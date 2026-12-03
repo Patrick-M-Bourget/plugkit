@@ -297,6 +297,10 @@ The other stages run by hand from the plugin's root: `null <ref>`, `cpu <ref>`, 
 - **Git hooks:** run `<plugkit>/scripts/install-hooks.sh` from the plugin's root. It points `core.hooksPath` at plugkit's `.githooks`. pre-commit runs `docs`, then builds and tests the tree (`gate.sh`). pre-push gates the pushed branch the same way, and holds a push onto a branch whose CI failed until `<prefix>FIXES_RED_CI=1`.
 - **Worktree hook:** add `.claude/hooks/one-branch-per-worktree.sh`, from plugkit's checkout, as a `PreToolUse` hook on `Bash` in the plugin's `.claude/settings.json`. It keeps the main checkout on `main`.
 
+### Releasing on macOS
+
+`scripts/release-mac.sh [--dry-run] <label>`, run from the plugin's root as `check.sh` is, builds the shipping configuration (Release, `<prefix>LTO=ON`, Universal), signs the VST3, AU and CLAP with a Developer ID (hardened runtime, secure timestamp), packages them in one installer, notarizes and staples it, and zips each bundle's .dSYM beside it, into `dist/<product>-<version>-<label>.pkg`. It reads `PLUGIN_NAME`, `PRODUCT_NAME`, `VAR_PREFIX` and `PLUGIN_DIR` from `plugkit.conf`, the version from the root `CMakeLists.txt`'s `project(<name> VERSION ...)`, and the package identifiers from the `BUNDLE_ID` in `<PLUGIN_DIR>/CMakeLists.txt`. The credentials stay in the login keychain: the two Developer ID identities (`SIGN_APP`, `SIGN_INSTALLER` choose among several) and a notarytool profile (`NOTARY_PROFILE`, default `<name>-notary`). `--dry-run` signs ad hoc and skips the installer's signature and notarization, to try the packaging without them. A plugin ignores `/dist/`.
+
 ### plugkit's own CI
 
 plugkit is a library, so `.github/workflows/ci.yml` runs only `docs`, `hooks` (on macOS, where the hooks run), and `build` and `test` of `plugkit-dsp`, `plugkit-ui` and their tests, using its own `plugkit.conf`. It runs on pushes to `main` and on pull requests to any branch.
