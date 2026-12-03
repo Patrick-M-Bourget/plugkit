@@ -4,9 +4,11 @@ The plugins share eq1's infrastructure through plugkit, a library in its own rep
 
 eq1 does not change until it ships. Until then, everything in plugkit is either a copy of eq1's code or new code eq1 takes when it migrates. A copied file names its eq1 source in a "Copied from eq1's <path> (eq1 at dbb1127)" header, a new one says "New in plugkit, for eq1 to take", and each one, with every eq1 fix ported here by hand, is listed in [eq1#231](https://github.com/Patrick-M-Bourget/eq1/issues/231). After eq1 ships, it migrates onto plugkit in that one gated ticket, and its null check must stay `exact`.
 
+**Amended 2026-12-03 (the user's decision): eq1 migrates before it ships.** The gate is lifted, so eq1 moves onto plugkit now, in slices tracked by eq1#231, and its null check must still stay `exact`. Before that, plugkit takes the eq1 changes made since it copied eq1 (eq1#242's draggable Output readout, eq1#243's minor Gain lines, eq1#239's harness helper), so eq1 loses nothing by moving. While the migration runs, an eq1 change to a file plugkit holds is made in plugkit first and reaches eq1 through its pin.
+
 ## Consequences
 
-- **Fixes go both ways by hand.** Until eq1 migrates, a bug fixed in eq1 must also be fixed in plugkit, and a fix made here that eq1's copy also needs is listed for the migration. eq1#231's list is how that drift is tracked.
+- **Fixes go both ways by hand.** Until eq1 has migrated a piece, a bug fixed in eq1 must also be fixed in plugkit, and a fix made here that eq1's copy also needs is listed for the migration. eq1#231's list is how that drift is tracked.
 - **EqDisplay stays in eq1.** It and its layers (curves, handles, ghost) carry eq1's Band model and its response maths, which no other plugin uses. `plugkit-ui` holds the generic layers instead (the display geometry, the grid, the Analyzer and the edge fades), and each plugin builds its own graphs on them.
 - **JUCE is the plugin's.** Each plugin pins JUCE, and `plugkit-ui` links the JUCE its consumer has already fetched (README.md, "Linking plugkit-ui").
 
