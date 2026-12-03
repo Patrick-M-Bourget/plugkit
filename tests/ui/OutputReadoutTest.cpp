@@ -6,6 +6,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/FooterPopoverFrame.h"
+#include "plugkit/ui/KeyboardControl.h"
 #include "plugkit/ui/OutputReadout.h"
 
 #include <catch2/catch_approx.hpp>
@@ -173,13 +174,17 @@ TEST_CASE ("The Output readout reads as its value, draws text4 while not applied
 
 // The footer with its Output readout made draggable, and attached to the test processor's Gain (linear, -30 to +30 dB,
 // 0 dB by default) as a plugin attaches it to Output Gain; the readout's text follows a drag at once, as eq1's does.
+// The editor-wide keys take in the footer's controls, the readout among them (KeyboardControl), as an editor's take in
+// every control it holds as it opens: the fixture adds the readout after. Return on it clicks it then, at once.
 struct DraggableFooter : Footer
 {
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
+    plugkit::ui::KeyboardControl keys { processor.editHistory() };
 
     DraggableFooter()
     {
         output.makeDraggable();
+        keys.adopt (footer);
         attachment = std::make_unique<juce::SliderParameterAttachment> (parameter (plugkit::test::TestProcessor::gainId),
                                                                          output.outputGain());
         output.outputGain().onValueChange = [this] { output.setButtonText (plugkit::ui::outputReadoutText (output.outputGain().getValue())); };
