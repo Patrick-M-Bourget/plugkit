@@ -20,10 +20,17 @@ juce::String outputReadoutText (double db, double silentDb = -std::numeric_limit
 // The footer's Output readout: a FooterReadout titled "Output", shrinking to "OUT", showing Output Gain, plus Auto
 // Gain's estimate while Auto Gain is on, as text the plugin sets (outputReadoutText) on its editor's tick. Its popover is
 // the plugin's output popover. It is not applied while Global Bypass is on.
+//
+// makeDraggable lets a drag, the up and down keys and a double-click (0 dB) move Output Gain, as eq1's does (eq1#242):
+// the plugin then attaches outputGain() to its Output Gain parameter.
 class OutputReadout final : public FooterReadout
 {
 public:
     OutputReadout();
+
+    // Draggable as Output Gain, with a tooltip saying so (FooterReadout::makeDraggable).
+    void makeDraggable();
+    KeyboardSlider& outputGain() { return setting(); }
 };
 
 } // namespace plugkit::ui

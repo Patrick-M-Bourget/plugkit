@@ -6,8 +6,10 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/FooterPopoverFrame.h"
+#include "plugkit/ui/KeyboardControl.h"
 #include "plugkit/ui/OutputReadout.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -168,6 +170,129 @@ TEST_CASE ("The Output readout reads as its value, draws text4 while not applied
     }
     readout.setOpen (false);
     CHECK (behindText (paintOf (readout)).getAlpha() == 0);
+}
+
+// The footer with its Output readout made draggable, and attached to the test processor's Gain (linear, -30 to +30 dB,
+// 0 dB by default) as a plugin attaches it to Output Gain; the readout's text follows a drag at once, as eq1's does.
+// The editor-wide keys take in the footer's controls, the readout among them (KeyboardControl), as an editor's take in
+// every control it holds as it opens: the fixture adds the readout after. Return on it clicks it then, at once.
+struct DraggableFooter : Footer
+{
+    std::unique_ptr<juce::SliderParameterAttachment> attachment;
+    plugkit::ui::KeyboardControl keys { processor.editHistory() };
+
+    DraggableFooter()
+    {
+        output.makeDraggable();
+        keys.adopt (footer);
+        attachment = std::make_unique<juce::SliderParameterAttachment> (parameter (plugkit::test::TestProcessor::gainId),
+                                                                         output.outputGain());
+        output.outputGain().onValueChange = [this] { output.setButtonText (plugkit::ui::outputReadoutText (output.outputGain().getValue())); };
+    }
+
+    void dragUp (float pixels, bool shift)
+    {
+        juce::Component& c = output;
+        const juce::Point<float> from { 10.0f, 10.0f }, to { 10.0f, 10.0f - pixels };
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | (shift ? juce::ModifierKeys::shiftModifier : 0));
+        c.mouseDown (harness::mouseEvent (c, from, mods, from));
+        c.mouseDrag (harness::mouseEvent (c, to, mods, from));
+        c.mouseUp (harness::mouseEvent (c, to, mods.withoutMouseButtons(), from));
+    }
+
+    void click (int clicks = 1)
+    {
+        juce::Component& c = output;
+        const juce::Point<float> at { 10.0f, 10.0f };
+        c.mouseDown (harness::mouseEvent (c, at, juce::ModifierKeys::leftButtonModifier, at, clicks));
+        c.mouseUp (harness::mouseEvent (c, at, {}, at, clicks));
+        if (clicks >= 2)
+            c.mouseDoubleClick (harness::mouseEvent (c, at, {}, at, clicks));
+    }
+
+    float gain() { return value (plugkit::test::TestProcessor::gainId); }
+    int undoSteps() { return processor.editHistory().undoSteps(); }
+};
+
+TEST_CASE ("A readout not made draggable moves nothing on a drag or up and down, and says only that a click opens its popover")
+{
+    Footer host;
+    // Its hidden slider is attached, so only the readout's own handling keeps Gain still.
+    juce::SliderParameterAttachment attachment { host.parameter (plugkit::test::TestProcessor::gainId), host.output.outputGain() };
+    CHECK_FALSE (host.output.isDraggable());
+    CHECK_FALSE (host.output.getTooltip().contains ("Drag"));
+    juce::Component& c = host.output;
+    const juce::Point<float> from { 10.0f, 10.0f }, to { 10.0f, -10.0f };
+    c.mouseDown (harness::mouseEvent (c, from, juce::ModifierKeys::leftButtonModifier, from));
+    c.mouseDrag (harness::mouseEvent (c, to, juce::ModifierKeys::leftButtonModifier, from));
+    c.mouseUp (harness::mouseEvent (c, to, {}, from));
+    CHECK_FALSE (host.output.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (host.value (plugkit::test::TestProcessor::gainId) == 0.0f);
+}
+
+TEST_CASE ("A vertical drag on a draggable Output readout moves Output Gain as a Knob does, one undo step, without opening the popover")
+{
+    DraggableFooter host;
+    CHECK (host.output.isDraggable());
+    CHECK (host.output.outputGain().getTitle() == "Output Gain");
+    const int steps = host.undoSteps();
+    // The whole range over 200 px, so 20 px up from the centre's 0 dB is 60% of it: +6 dB.
+    host.dragUp (20.0f, false);
+    CHECK (host.gain() == Catch::Approx (6.0f).margin (1.0e-3));
+    CHECK (host.undoSteps() == steps + 1);
+    CHECK_FALSE (host.popover.isOpen());
+    // The readout follows at once, not at the next tick.
+    CHECK (host.output.getButtonText() == "+6.0 dB");
+
+    // With Shift, the whole range over 800 px: 20 px down from 0 dB is 47.5% of it, -1.5 dB.
+    host.set (plugkit::test::TestProcessor::gainId, 0.0f);
+    host.dragUp (-20.0f, true);
+    CHECK (host.gain() == Catch::Approx (-1.5f).margin (1.0e-3));
+    CHECK (host.undoSteps() == steps + 2);
+    CHECK_FALSE (host.popover.isOpen());
+}
+
+TEST_CASE ("A click on a draggable Output readout without a drag opens and closes the output popover, moving nothing")
+{
+    DraggableFooter host;
+    const int steps = host.undoSteps();
+    host.click();
+    CHECK (host.popover.isOpen());
+    host.click();
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK (host.gain() == 0.0f);
+    CHECK (host.undoSteps() == steps);
+}
+
+TEST_CASE ("A double-click on a draggable Output readout sets Output Gain to 0 dB, one undo step, and leaves open the popover its first click opened")
+{
+    DraggableFooter host;
+    host.set (plugkit::test::TestProcessor::gainId, -6.0f);
+    const int steps = host.undoSteps();
+    host.click();
+    CHECK (host.popover.isOpen());
+    host.click (2);
+    CHECK (host.gain() == 0.0f);
+    CHECK (host.undoSteps() == steps + 1);
+    CHECK (host.popover.isOpen());
+}
+
+TEST_CASE ("A draggable Output readout steps Output Gain on up and down as a Knob does, each press one undo step, and opens the popover on Return")
+{
+    DraggableFooter host;
+    CHECK (host.output.getTooltip().contains ("Drag"));
+    host.output.grabKeyboardFocus();
+    REQUIRE (host.output.hasKeyboardFocus (false));
+    const int steps = host.undoSteps();
+    // 1% of the range, from its centre.
+    CHECK (host.press (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (host.gain() == Catch::Approx (0.6f).margin (1.0e-3));
+    CHECK (host.press (juce::KeyPress (juce::KeyPress::downKey)));
+    CHECK (host.gain() == Catch::Approx (0.0f).margin (1.0e-4));
+    CHECK (host.undoSteps() == steps + 2);
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (host.settleUntil ([&] { return host.popover.isOpen(); }));
 }
 
 TEST_CASE ("The output popover opens above the Output readout, right-aligned to it, and closes on a second click, Escape or a click outside")

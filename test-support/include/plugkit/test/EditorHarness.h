@@ -153,6 +153,19 @@ inline void deliverModalResults()
     ((juce::AsyncUpdater*) juce::ModalComponentManager::getInstance())->handleUpdateNowIfNeeded();
 }
 
+// A click on opener while the menu it opened is open, as JUCE delivers it in a host: the menu is modal,
+// so the press goes to the menu, not to opener, and the menu closes a moment later (JUCE posts the
+// close, so that the press can't open it again). A release before that close JUCE drops; one after it,
+// as in a slower click, reaches opener: this sends that one. Copied from eq1's tests/plugin/EditorHarness.h
+// at eq1 9d4b9d1 (eq1#239).
+inline void clickOpenerOfOpenMenu (juce::Component& opener)
+{
+    REQUIRE (openMenu() != nullptr);
+    juce::PopupMenu::dismissAllActiveMenus();
+    const auto centre = opener.getLocalBounds().getCentre().toFloat();
+    opener.mouseUp (mouseEvent (opener, centre));
+}
+
 // A layout with the given main input and output, and Sidechain (disabled unless given).
 inline juce::AudioProcessor::BusesLayout layoutOf (const juce::AudioChannelSet& in,
                                                   const juce::AudioChannelSet& out,

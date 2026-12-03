@@ -22,4 +22,10 @@ OutputReadout::OutputReadout()
     setButtonText (outputReadoutText (0.0));
 }
 
+void OutputReadout::makeDraggable()
+{
+    FooterReadout::makeDraggable ("Output Gain", "Output: Output Gain, with Auto Gain's estimate while Auto Gain is on. Drag up or "
+                                                 "down; double-click for 0 dB; click for the output controls");
+}
+
 } // namespace plugkit::ui
