@@ -127,6 +127,31 @@ TEST_CASE ("Every setting survives save and load, Ratio infinity:1 included")
     CHECK (harness::savedBlock (restored) == first);
 }
 
+TEST_CASE ("A parameter saved twice restores in range whichever copy is bad")
+{
+    // Each copy goes through restoredPlainValue(), not only the first: replaceState may read either. eq1's state fuzzing
+    // found the second copy's nan reaching the parameter (eq1#231).
+    juce::ScopedJuceInitialiser_GUI juce;
+    TestProcessor source;
+    for (const auto bad : { 0, 1 })
+    {
+        auto xml = harness::savedXml (source);
+        REQUIRE (xml != nullptr);
+        auto* gain = xml->getChildByAttribute ("id", TestProcessor::gainId);
+        REQUIRE (gain != nullptr);
+        auto* copy = new juce::XmlElement (*gain);
+        xml->addChildElement (copy);
+        (bad == 0 ? gain : copy)->setAttribute ("value", "nan");
+        (bad == 0 ? copy : gain)->setAttribute ("value", 1000.0);
+
+        TestProcessor processor;
+        harness::restoreState (processor, *xml);
+        CAPTURE (bad);
+        const float restored = value (processor, TestProcessor::gainId);
+        CHECK ((restored == 0.0f || restored == 30.0f));
+    }
+}
+
 TEST_CASE ("A session missing a parameter restores it to its default")
 {
     // Session adds it at its default itself (sanitiseSavedSettings), as comp1's restore does. JUCE 9.0.3's replaceState

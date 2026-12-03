@@ -84,25 +84,28 @@ float restoredPlainValue (const juce::RangedAudioParameter& parameter, const juc
 
 void sanitiseSavedSettings (juce::AudioProcessorValueTreeState& parameters, juce::ValueTree& tree)
 {
-    for (auto* p : parameters.processor.getParameters())
+    // Every PARAM child that names a parameter, a parameter saved twice included: replaceState may read either copy.
+    juce::StringArray saved;
+    for (auto setting : tree)
     {
-        const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
+        if (! setting.hasType (parameterType))
+            continue;
+        const auto* ranged = parameters.getParameter (setting.getProperty (idProperty).toString());
         if (ranged == nullptr)
             continue;
-        auto setting = tree.getChildWithProperty (idProperty, ranged->getParameterID());
-        if (! setting.hasType (parameterType))
-        {
+        saved.addIfNotAlreadyThere (ranged->getParameterID());
+        const auto value = setting.getProperty (valueProperty);
+        if (const double restored = restoredPlainNumber (*ranged, value);
+            ! setting.hasProperty (valueProperty) || ! juce::exactlyEqual (restored, static_cast<double> (value)))
+            setting.setProperty (valueProperty, restored, nullptr);
+    }
+    for (auto* p : parameters.processor.getParameters())
+        if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*> (p);
+            ranged != nullptr && ! saved.contains (ranged->getParameterID()))
             tree.appendChild (juce::ValueTree (parameterType)
                                   .setProperty (idProperty, ranged->getParameterID(), nullptr)
                                   .setProperty (valueProperty, defaultPlainValue (*ranged), nullptr),
                               nullptr);
-            continue;
-        }
-        const auto saved = setting.getProperty (valueProperty);
-        if (const double restored = restoredPlainNumber (*ranged, saved);
-            ! setting.hasProperty (valueProperty) || ! juce::exactlyEqual (restored, static_cast<double> (saved)))
-            setting.setProperty (valueProperty, restored, nullptr);
-    }
 }
 
 juce::ValueTree capturePresetSettings (juce::AudioProcessorValueTreeState& parameters,
