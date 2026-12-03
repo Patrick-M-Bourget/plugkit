@@ -2,7 +2,8 @@
 
 // Copied from eq1's plugin/display/GridLayer.h (eq1 at dbb1127), in namespace plugkit::ui::display, the narrow
 // display's width read from DisplayGeometry::narrowWidth rather than eq1's layout token, paintGrid's overload for
-// any GridLines, frequencyLabels, and Label's == kept from warning on its float, as AnalyzerSettings' is.
+// any GridLines, frequencyLabels, and Label's == kept from warning on its float, as AnalyzerSettings' is. The minor
+// Gain lines at the 6 dB Display Range are eq1's at eq1 13b7039 (eq1#243).
 
 #include "../AnalyzerSettings.h"
 #include "DisplayGeometry.h"
@@ -15,11 +16,12 @@ namespace plugkit::ui::display
 
 // The grid, behind the Analyzer, from 20 Hz to 20 kHz: major Frequency lines at 20, 50, 100 ... 20k,
 // minor ones between them (none below DisplayGeometry::narrowWidth), Gain lines a third of the Display
-// Range apart, and the 0 dB line.
+// Range apart, plus minor Gain lines halfway between them at the 6 dB Display Range, and the 0 dB line.
 struct GridLines
 {
     std::vector<float> majorX, minorX;
-    std::vector<float> gainY; // from the bottom up, 0 dB left out
+    std::vector<float> gainY;      // from the bottom up, 0 dB left out
+    std::vector<float> minorGainY; // at the 6 dB Display Range only: halfway between gainY's, at the odd dB, from the bottom up
     float zeroY = 0.0f;
 };
 GridLines gridLines (const DisplayGeometry& geometry);
@@ -51,8 +53,8 @@ std::vector<Label> analyzerScaleLabels (const DisplayGeometry& geometry, const A
 
 // The lines from gridLines, over the display.
 void paintGrid (juce::Graphics& g, const DisplayGeometry& geometry);
-// Any grid's lines, each across size (width, height) from 0: the minor vertical lines, then the major ones and the
-// horizontal ones (gainY), then the zero line, in the grid's colours.
+// Any grid's lines, each across size (width, height) from 0: the minor vertical and horizontal lines (minorX,
+// minorGainY), then the major vertical ones and the horizontal ones (gainY), then the zero line, in the grid's colours.
 void paintGrid (juce::Graphics& g, const GridLines& lines, juce::Point<int> size);
 void paintLabels (juce::Graphics& g, const std::vector<Label>& labels);
 

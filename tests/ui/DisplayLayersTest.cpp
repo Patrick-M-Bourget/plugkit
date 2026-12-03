@@ -79,6 +79,25 @@ TEST_CASE ("The grid's Gain lines are a third of the Display Range apart, with t
     CHECK_THAT (lines.zeroY, WithinAbs (geometry.yOf (0.0), 0.01));
 }
 
+// Copied from eq1's tests/plugin/DisplayLayersTest.cpp at eq1 13b7039 (eq1#243).
+TEST_CASE ("At the 6 dB Display Range the grid has faint Gain lines at the odd dB, between the 2 dB ones; none at 12 or 30")
+{
+    const DisplayGeometry six { .width = 1134, .height = 612, .rangeDb = 6 };
+    const auto lines = plugkit::ui::display::gridLines (six);
+    std::vector<float> expected;
+    for (double db : { -5.0, -3.0, -1.0, 1.0, 3.0, 5.0 })
+        expected.push_back (six.yOf (db));
+    REQUIRE (lines.minorGainY.size() == expected.size());
+    for (size_t i = 0; i < expected.size(); ++i)
+        CHECK_THAT (lines.minorGainY[i], WithinAbs (expected[i], 0.01));
+
+    // Below the width that hides the minor Frequency lines too.
+    CHECK (plugkit::ui::display::gridLines ({ .width = 799, .height = 612, .rangeDb = 6 }).minorGainY.size() == 6);
+
+    const auto range = GENERATE (12, 30);
+    CHECK (plugkit::ui::display::gridLines ({ .width = 1134, .height = 612, .rangeDb = range }).minorGainY.empty());
+}
+
 TEST_CASE ("The grid's Frequency lines run 20 Hz to 20 kHz: majors at 20, 50, 100 ..., minors between, hidden below 800 px")
 {
     const DisplayGeometry wide { .width = 1134, .height = 612, .narrowWidth = narrowWidth };
@@ -99,7 +118,8 @@ TEST_CASE ("Any grid's lines paint where they are given, across the size given: 
 {
     namespace colour = staple::tokens::colour;
     // Not a Frequency grid: lines placed by hand, as a time grid places its own.
-    const plugkit::ui::display::GridLines lines { .majorX = { 10.0f, 50.0f }, .minorX = { 30.0f }, .gainY = { 20.0f, 60.0f }, .zeroY = 40.0f };
+    const plugkit::ui::display::GridLines lines { .majorX = { 10.0f, 50.0f }, .minorX = { 30.0f }, .gainY = { 20.0f, 60.0f }, .minorGainY = { 70.0f },
+                                                  .zeroY = 40.0f };
     const auto image = harness::paintImage (100, 80, [&] (juce::Graphics& g) { plugkit::ui::display::paintGrid (g, lines, { 100, 80 }); });
     const auto drawn = [&] (int x, int y) { return image.getPixelAt (x, y).getAlpha() > 0; };
     const auto near = [] (juce::Colour actual, juce::Colour expected) {
@@ -117,12 +137,13 @@ TEST_CASE ("Any grid's lines paint where they are given, across the size given: 
     for (int y = 0; y < 80; ++y)
         if (drawn (80, y))
             rows.push_back (y);
-    CHECK (rows == std::vector<int> { 20, 40, 60 });
+    CHECK (rows == std::vector<int> { 20, 40, 60, 70 });
 
     CHECK (near (image.getPixelAt (10, 5), colour::gridMajor));
     CHECK (near (image.getPixelAt (30, 5), colour::gridMinor));
     CHECK (near (image.getPixelAt (80, 20), colour::gridMajor));
     CHECK (near (image.getPixelAt (80, 40), colour::gridZero));
+    CHECK (near (image.getPixelAt (80, 70), colour::gridMinor));
     // Edge to edge of the size.
     CHECK (drawn (50, 79));
     CHECK (drawn (99, 60));
