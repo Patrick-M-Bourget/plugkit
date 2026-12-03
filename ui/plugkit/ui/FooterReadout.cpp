@@ -1,9 +1,12 @@
 // New in plugkit, lifted from eq1's plugin/FooterBar.cpp (eq1 at dbb1127): its OutputReadout's look and behaviour, as
-// FooterReadout's; listed in eq1#231.
+// FooterReadout's; listed in eq1#231. Its drag, keys and double-click are eq1's OutputReadout's at eq1 df4ea6f
+// (eq1#242), behind makeDraggable.
 
 #include "FooterReadout.h"
 
+#include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
+#include "staple/controls/Knob.h"
 
 namespace plugkit::ui
 {
@@ -33,6 +36,77 @@ void FooterReadout::setOpen (bool o)
 {
     open = o;
     repaint();
+}
+
+void FooterReadout::makeDraggable (const juce::String& settingName, const juce::String& tooltip)
+{
+    draggable = true;
+    slider.setName (settingName);
+    slider.setTitle (settingName);
+    setTooltip (tooltip);
+    setWantsKeyboardFocus (true);
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+}
+
+double FooterReadout::Setting::valueDraggedBy (double from, float pixels, bool fine)
+{
+    return staple::draggedAlongRange (*this, from, pixels, fine);
+}
+
+void FooterReadout::mouseDown (const juce::MouseEvent& e)
+{
+    staple::TextChip::mouseDown (e);
+    // A double-click's second press sets the double-click return value, and a drag from it carries on from there.
+    if (draggable && isEnabled() && e.mods.isLeftButtonDown() && e.getNumberOfClicks() >= 2)
+        slider.startMouseDrag (e);
+}
+
+void FooterReadout::mouseDrag (const juce::MouseEvent& e)
+{
+    staple::TextChip::mouseDrag (e);
+    if (! draggable || ! isEnabled() || ! e.mouseWasDraggedSinceMouseDown())
+        return;
+    // A drag counts from the press, once it has moved far enough not to be a click.
+    if (! slider.isMouseDragging())
+        slider.startMouseDrag (e.withNewPosition (e.mouseDownPosition));
+    slider.continueMouseDrag (e);
+}
+
+void FooterReadout::mouseUp (const juce::MouseEvent& e)
+{
+    if (draggable)
+    {
+        slider.endMouseDrag();
+        // A drag isn't a click, nor is a double-click's second one: released as not pressed, it leaves the popover as
+        // it was (open, from the double-click's first).
+        if (e.mouseWasDraggedSinceMouseDown() || e.getNumberOfClicks() >= 2)
+            setState (buttonNormal);
+    }
+    staple::TextChip::mouseUp (e);
+}
+
+bool FooterReadout::keyPressed (const juce::KeyPress& key)
+{
+    if (draggable && slider.keyPressed (key))
+    {
+        staple::LookAndFeel::keyUsed (*this);
+        return true;
+    }
+    return staple::TextChip::keyPressed (key);
+}
+
+bool FooterReadout::keyStateChanged (bool isKeyDown)
+{
+    if (draggable)
+        slider.keyStateChanged (isKeyDown);
+    return staple::TextChip::keyStateChanged (isKeyDown);
+}
+
+void FooterReadout::focusLost (FocusChangeType cause)
+{
+    if (draggable)
+        slider.focusLost (cause);
+    staple::TextChip::focusLost (cause);
 }
 
 void FooterReadout::paintButton (juce::Graphics& g, bool highlighted, bool down)

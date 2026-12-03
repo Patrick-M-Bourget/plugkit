@@ -1,8 +1,10 @@
 #pragma once
 
 // New in plugkit, lifted from eq1's plugin/FooterBar.h (eq1 at dbb1127): its OutputReadout's look and behaviour, with
-// isOpen, as a readout any setting in the footer can use; listed in eq1#231.
+// isOpen, as a readout any setting in the footer can use; listed in eq1#231. Its drag, keys and double-click are
+// eq1's OutputReadout's at eq1 df4ea6f (eq1#242), made available to any readout through makeDraggable.
 
+#include "KeyboardSlider.h"
 #include "staple/controls/TextChip.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,6 +17,13 @@ namespace plugkit::ui
 // than that; it is never hidden. A click opens and closes its popover (FooterPopoverFrame), which the plugin's footer
 // wires to it; fill2 behind it while that is open. A screen reader reads it as a button titled by its setting whose
 // value is its whole text, shrunk or not. The Output readout (OutputReadout) is one.
+//
+// Made draggable (makeDraggable), it also moves its setting: a vertical drag moves it as a Knob does (the whole range
+// over 200 px, 800 px with Shift), as one gesture; the up and down keys step it as a Knob's do; a double-click sets
+// its double-click return value (its attachment's default), as one gesture, and leaves open the popover its first
+// click opened. A click without a drag, or Return, still opens and closes its popover. The value moves through
+// setting(), which the plugin attaches to the setting's parameter: a KeyboardSlider that is never shown, whose drags
+// and keys the readout passes on.
 class FooterReadout : public staple::TextChip
 {
 public:
@@ -34,14 +43,40 @@ public:
     void setOpen (bool open);
     bool isOpen() const { return open; }
 
+    // Lets a drag, the up and down keys and a double-click move its setting, settingName ("Output Gain"), through
+    // setting(); tooltip replaces its tooltip, to say so.
+    void makeDraggable (const juce::String& settingName, const juce::String& tooltip);
+    bool isDraggable() const { return draggable; }
+    // The hidden slider a drag moves, for the plugin to attach to the setting's parameter.
+    KeyboardSlider& setting() { return slider; }
+
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    bool keyPressed (const juce::KeyPress& key) override;
+    bool keyStateChanged (bool isKeyDown) override;
+    void focusLost (FocusChangeType cause) override;
 
 protected:
     juce::String shownText() const override { return isShrunk() ? label : getButtonText(); }
 
 private:
+    class Setting final : public KeyboardSlider
+    {
+    public:
+        using KeyboardSlider::continueMouseDrag;
+        using KeyboardSlider::endMouseDrag;
+        using KeyboardSlider::isMouseDragging;
+        using KeyboardSlider::startMouseDrag;
+
+    private:
+        double valueDraggedBy (double from, float pixels, bool fine) override;
+    };
+
     juce::String label;
-    bool notApplied = false, open = false;
+    Setting slider;
+    bool notApplied = false, open = false, draggable = false;
 };
 
 } // namespace plugkit::ui
