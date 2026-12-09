@@ -130,6 +130,36 @@ TEST_CASE ("A Preset holds the sound settings in the versioned state format, and
     CHECK (preset.getNumProperties() == 1);
 }
 
+TEST_CASE ("Global Bypass: exactly one parameter is excluded from the Preset settings")
+{
+    Host host;
+    CHECK (plugkit::ui::globalBypassId == TestProcessor::globalBypassId);
+    int excluded = 0;
+    for (auto* p : host.processor.getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p);
+        REQUIRE (ranged != nullptr);
+        const bool isGlobalBypass = ranged->getParameterID() == plugkit::ui::globalBypassId;
+        CHECK (plugkit::ui::everyParameterButGlobalBypass (*ranged) == ! isGlobalBypass);
+        if (isGlobalBypass)
+            ++excluded;
+    }
+    CHECK (excluded == 1);
+    CHECK_FALSE (plugkit::ui::everyParameterButGlobalBypass (host.parameter (TestProcessor::globalBypassId)));
+    CHECK (host.processor.getParameters().size() == 8);
+}
+
+TEST_CASE ("Global Bypass: ids that only look like it stay Preset settings")
+{
+    // The match is exact and case-sensitive.
+    const juce::AudioParameterBool globalBypass2 { juce::ParameterID { "global_bypass2", 1 }, "x", false };
+    const juce::AudioParameterBool global { juce::ParameterID { "global", 1 }, "x", false };
+    const juce::AudioParameterBool globalBypassCase { juce::ParameterID { "Global_Bypass", 1 }, "x", false };
+    CHECK (plugkit::ui::everyParameterButGlobalBypass (globalBypass2));
+    CHECK (plugkit::ui::everyParameterButGlobalBypass (global));
+    CHECK (plugkit::ui::everyParameterButGlobalBypass (globalBypassCase));
+}
+
 TEST_CASE ("A Preset in an older version of the format loads")
 {
     // A version 1 session's settings, as a version 1 Preset would hold them: before A/B Compare.
