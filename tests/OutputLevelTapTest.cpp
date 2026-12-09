@@ -190,6 +190,29 @@ TEST_CASE ("Output Level RMS is the RMS of the last 300 ms of what was played, o
     CHECK_THAT (tap.read().rmsDb, WithinAbs (10.0 * std::log10 (meanSquare), 0.01));
 }
 
+TEST_CASE ("After a single non-finite sample, the Output Level is back to the sine's level once more than 300 ms of ordinary audio has followed")
+{
+    // A +Inf, a -Inf and a NaN, each fed as one sample in the middle of a 0.5-amplitude sine.
+    const float bad = GENERATE (std::numeric_limits<float>::infinity(),
+                                -std::numeric_limits<float>::infinity(),
+                                std::numeric_limits<float>::quiet_NaN());
+    CAPTURE (bad);
+
+    OutputLevelTap tap;
+    tap.prepare (48000.0);
+
+    Player player { tap, 48000.0 };
+    player.sine (0.2, 0.5);
+    tap.process (&bad, 1);
+    const auto straight = tap.read();
+    player.sine (0.35, 0.5);
+    const auto after = tap.read();
+
+    CAPTURE (straight.peakDb, straight.rmsDb, after.peakDb, after.rmsDb);
+    CHECK_THAT (after.peakDb, WithinAbs (-6.02, 0.01));
+    CHECK_THAT (after.rmsDb, WithinAbs (-9.03, 0.1));
+}
+
 TEST_CASE ("A NaN peak reads the floor")
 {
     OutputLevelTap tap;
