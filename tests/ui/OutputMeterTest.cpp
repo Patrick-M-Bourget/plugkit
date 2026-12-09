@@ -10,6 +10,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/LevelBallistics.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -27,6 +28,7 @@ using Catch::Matchers::WithinAbs;
 using plugkit::OutputLevel;
 using plugkit::levelFloorDb;
 using plugkit::ui::ClipLights;
+using plugkit::ui::LevelBallistics;
 using plugkit::ui::OutputMeter;
 using plugkit::ui::OutputMeterChannel;
 
@@ -168,6 +170,42 @@ TEST_CASE ("A Clip Light lit on one thread reads lit on another")
     stop = true;
     lighting.join();
     CHECK_FALSE (lights.isLit (0));
+}
+
+TEST_CASE ("Level Ballistics falls at 20 dB/s and stops at the level read")
+{
+    LevelBallistics ballistics;
+    ballistics.update (-6.0, 0.0);
+    CHECK_THAT (ballistics.update (-20.0, 0.5), WithinAbs (-16.0, 1.0e-9)); // 0.5 s * 20 dB/s = 10 dB
+    CHECK_THAT (ballistics.update (-20.0, 0.5), WithinAbs (-20.0, 1.0e-9)); // fall would reach -26 dB, stops at the read
+
+    // Boundary: exactly at the fall distance shows the fall; one step below stays at the fall.
+    LevelBallistics atFall;
+    atFall.update (-6.0, 0.0);
+    CHECK_THAT (atFall.update (-16.0, 0.5), WithinAbs (-16.0, 1.0e-9)); // exactly 10 dB down
+    LevelBallistics belowFall;
+    belowFall.update (-6.0, 0.0);
+    CHECK_THAT (belowFall.update (-16.5, 0.5), WithinAbs (-16.0, 1.0e-9)); // read under the fall: fall wins
+}
+
+TEST_CASE ("Level Ballistics holds over a zero-second read")
+{
+    LevelBallistics ballistics;
+    ballistics.update (-6.0, 0.0);
+    CHECK_THAT (ballistics.update (-40.0, 0.0), WithinAbs (-6.0, 1.0e-9)); // no fall with no time
+    CHECK_THAT (ballistics.update (-3.0, 0.0), WithinAbs (-3.0, 1.0e-9)); // louder read rises at once
+}
+
+TEST_CASE ("Level Ballistics reset shows nothing, as before the first read")
+{
+    LevelBallistics ballistics;
+    ballistics.update (-6.0, 0.0);
+    ballistics.reset();
+    CHECK_THAT (ballistics.update (levelFloorDb, 0.0), WithinAbs (levelFloorDb, 1.0e-9));
+
+    // A fresh one shows nothing too.
+    LevelBallistics fresh;
+    CHECK_THAT (fresh.update (levelFloorDb, 0.0), WithinAbs (levelFloorDb, 1.0e-9));
 }
 
 TEST_CASE ("An Output Meter bar's peak rises at once and falls at 20 dB/s; its RMS is the RMS read")
