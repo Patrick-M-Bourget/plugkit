@@ -20,6 +20,7 @@ add_executable(plugkit_dsp_tests
     OutputLevelTapTest.cpp
     ShapeResponseTest.cpp
     SmootherTest.cpp
+    SmoothstepTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
     UnitsTest.cpp
