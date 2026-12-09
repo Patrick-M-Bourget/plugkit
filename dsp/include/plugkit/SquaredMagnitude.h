@@ -42,7 +42,7 @@ private:
 
 struct SquaredMagnitude
 {
-    double p0, p1, p2;
+    double p0 = 0.0, p1 = 0.0, p2 = 0.0;
 
     explicit SquaredMagnitude (double c0, double c1, double c2)
         : p0 ((c0 + c1 + c2) * (c0 + c1 + c2)), p1 ((c0 - c1 + c2) * (c0 - c1 + c2)), p2 (-4.0 * c0 * c2)
