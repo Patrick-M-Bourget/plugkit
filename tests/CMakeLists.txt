@@ -37,6 +37,7 @@ add_executable(plugkit_plugin_tests
     ui/ABCompareTest.cpp
     ui/AccessibilityTest.cpp
     ui/AnalyzerSpectrumTest.cpp
+    ui/AssumedSampleRateTest.cpp
     ui/DisplayLayersTest.cpp
     ui/EditHistoryTest.cpp
     ui/EditorShellTest.cpp
