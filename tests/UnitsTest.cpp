@@ -6,6 +6,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+
 using namespace plugkit;
 
 using Catch::Matchers::WithinAbs;
@@ -57,6 +58,5 @@ TEST_CASE ("Units: edges: zero gain is -infinity, zero time constant jumps at on
 
     CHECK (onePoleCoefficient (0.0) == 1.0);
 
-    // Negative inputs are not pinned: gainToDecibels and onePoleCoefficient are only defined for
-    // positive input. What they return is reported in the commit/test report.
+    // Negative inputs are not pinned: gainToDecibels and onePoleCoefficient are only defined for positive input.
 }
