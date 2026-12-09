@@ -47,8 +47,10 @@ public:
         float blockPeak = 0.0f;
         for (int i = 0; i < count; ++i)
         {
-            blockPeak = std::max (blockPeak, std::abs (samples[i]));
-            const double square = static_cast<double> (samples[i]) * samples[i];
+            // A non-finite sample is silence, so neither the peak nor the running sum ever holds it.
+            const float sample = std::isfinite (samples[i]) ? samples[i] : 0.0f;
+            blockPeak = std::max (blockPeak, std::abs (sample));
+            const double square = static_cast<double> (sample) * sample;
             runSum += square;
             silentSamples = square == 0.0 ? silentSamples + 1 : 0;
             if (++runCount == runSamples)
