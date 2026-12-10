@@ -3,6 +3,7 @@
 // plugkit's test processor in place of eq1's editor; listed in eq1#231.
 
 #include "TestProcessor.h"
+#include "plugkit/ui/staple/Accessibility.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,4 +29,79 @@ TEST_CASE ("A Staple Knob described by its parameter reads, and shows in its too
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "+3.50 dB");
     CHECK (knob.tooltipTitle() == "Gain");
     CHECK (knob.tooltipValue() == "+3.50 dB");
+}
+
+TEST_CASE ("staple::accessibility::handler: role and title")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+
+    auto button = staple::accessibility::handler (component, juce::AccessibilityRole::button, nullptr);
+    CHECK (button->getRole() == juce::AccessibilityRole::button);
+    CHECK (button->getTitle() == "Solo");
+
+    auto group = staple::accessibility::handler (component, juce::AccessibilityRole::group, nullptr);
+    CHECK (group->getRole() == juce::AccessibilityRole::group);
+    CHECK (group->getTitle() == "Solo");
+}
+
+TEST_CASE ("staple::accessibility::handler: value is live")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+    juce::String current = "On";
+
+    auto handler = staple::accessibility::handler (component, juce::AccessibilityRole::button, [&current] { return current; });
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "On");
+    current = "Off";
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "Off");
+}
+
+TEST_CASE ("staple::accessibility::handler: value is read-only")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+    juce::String current = "On";
+
+    auto handler = staple::accessibility::handler (component, juce::AccessibilityRole::button, [&current] { return current; });
+    CHECK (handler->getValueInterface()->isReadOnly());
+    handler->getValueInterface()->setValueAsString ("Off");
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "On");
+    CHECK (current == "On");
+}
+
+TEST_CASE ("staple::accessibility::handler: no value interface when value is null")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+
+    auto handler = staple::accessibility::handler (component, juce::AccessibilityRole::button, nullptr);
+    CHECK (handler->getValueInterface() == nullptr);
+}
+
+TEST_CASE ("staple::accessibility::handler: press action invokes the callback once")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+    int count = 0;
+
+    auto handler = staple::accessibility::handler (component, juce::AccessibilityRole::button, nullptr, [&count] { ++count; });
+    CHECK (handler->getActions().contains (juce::AccessibilityActionType::press));
+    handler->getActions().invoke (juce::AccessibilityActionType::press);
+    CHECK (count == 1);
+}
+
+TEST_CASE ("staple::accessibility::handler: no press action without a press function")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component component;
+    component.setTitle ("Solo");
+
+    auto handler = staple::accessibility::handler (component, juce::AccessibilityRole::button, nullptr);
+    CHECK (! handler->getActions().contains (juce::AccessibilityActionType::press));
 }
