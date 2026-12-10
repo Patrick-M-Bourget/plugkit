@@ -16,6 +16,7 @@ add_executable(plugkit_dsp_tests
     BellStabilityTest.cpp
     Double2Test.cpp
     LatestValueTest.cpp
+    MatchedDesignTest.cpp
     NoSubnormalsTest.cpp
     OutputLevelTapTest.cpp
     ShapeResponseTest.cpp
