@@ -14,6 +14,7 @@ add_executable(plugkit_dsp_tests
     AllocationGuardTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
+    BiquadTest.cpp
     Double2Test.cpp
     LatestValueTest.cpp
     MatchedDesignTest.cpp
