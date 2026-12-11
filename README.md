@@ -196,6 +196,7 @@ FetchContent_MakeAvailable(plugkit)
 | `SAMPLE_RATES` | Every sample rate the plugin supports, comma-separated, for pluginval | `44100,48000,88200,96000,176400,192000` | `validate` |
 | `AU_ID` | The AU's type, subtype and manufacturer codes, for auval | `"aufx Eq01 Pmbg"` | `validate`, `install` (macOS) |
 | `BUILD_INPUTS` | A bash array of what the build reads, so the hooks can check the tree they build is the one being committed or pushed | `(engine plugin tests cmake presets assets '*CMakeLists.txt')` | the git hooks |
+| `CI_JOBS` | A bash array of the CI jobs, by name, that `merge-on-green.sh` waits for and requires to pass; a job left out may be skipped (a Windows job that runs on `main` only), but not fail. Optional: it defaults to both platforms' jobs | `("macOS Universal")` | (optional: read by `merge-on-green.sh`) |
 
 eq1's `plugkit.conf` would read:
 
@@ -254,7 +255,7 @@ Code points only at open tickets (`CODING_STANDARDS.md`, "Comments and docs stat
 
 ### A plugin's CI
 
-The plugin's workflow mirrors plugkit's own: the macOS Universal and Windows x64 matrix, with sccache and a cached `.deps`. Its jobs keep the names `macOS Universal` and `Windows x64`, because `merge-on-green.sh` waits for both by name. Each step calls one stage, from the plugin's checkout:
+The plugin's workflow mirrors plugkit's own: the macOS Universal and Windows x64 matrix, with sccache and a cached `.deps`. Its jobs keep the names `macOS Universal` and `Windows x64`, because `merge-on-green.sh` waits for them by name: both, or the ones its `CI_JOBS` names. Each step calls one stage, from the plugin's checkout:
 
 ```yaml
     env:
@@ -289,6 +290,8 @@ The plugin's workflow mirrors plugkit's own: the macOS Universal and Windows x64
         timeout-minutes: 8
         run: '"$PLUGKIT/scripts/check.sh" validate'
 ```
+
+**On a self-hosted Mac.** A private plugin's Actions minutes are budgeted, and macOS minutes count ten times. Its macOS job can run on a Mac of its own instead, registered as a self-hosted runner for the plugin's repository, at no cost in minutes: `runs-on: [self-hosted, macOS, ARM64]`. The runner keeps its folders between jobs, so the job fetches into a `FETCHCONTENT_BASE_DIR` outside the checkout, which `actions/checkout` cleans, and skips the `.deps` cache and the GitHub Actions cache for sccache, using the Mac's own. The Windows job can then run on `main` only, and `CI_JOBS=("macOS Universal")` lets `merge-on-green.sh` merge while it is skipped.
 
 The other stages run by hand from the plugin's root: `null <ref>`, `cpu <ref>`, `paint`, `size`, `asan`, `focus <regex>`, `screens <dir>`, and `install` (macOS), which builds the VST3 and AU in `BUILD_DIR-install`, installs them into `~/Library/Audio/Plug-Ins` for a host test over any older copy, runs auval, and prints the `rm -rf` line that uninstalls them: `validate` refuses to run while the AU is installed. `hooks` tests plugkit's own scripts. A plugin can run it, but plugkit's CI already does.
 
