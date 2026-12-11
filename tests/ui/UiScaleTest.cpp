@@ -65,6 +65,15 @@ void restoreOlderSession (TestProcessor& processor)
     harness::restoreState (processor, *older);
 }
 
+// Collects what the plugin logs while it lives, so a failed check leaves no dangling logger behind.
+struct Log final : juce::Logger
+{
+    juce::StringArray lines;
+    Log() { juce::Logger::setCurrentLogger (this); }
+    ~Log() override { juce::Logger::setCurrentLogger (nullptr); }
+    void logMessage (const juce::String& message) override { lines.add (message); }
+};
+
 } // namespace
 
 TEST_CASE ("A new instance opens at 1200 x 760 and 100%, with a UI Scale menu of 75, 100, 125, 150 and 200%")
@@ -264,14 +273,7 @@ TEST_CASE ("A user settings save that fails is reported, keeps this instance's U
     juce::TemporaryFile blocking;
     REQUIRE (blocking.getFile().replaceWithText ("in the way"));
     const auto file = blocking.getFile().getChildFile ("plugkit test.settings");
-    // Collects what the plugin logs while it lives, so a failed check leaves no dangling logger behind.
-    struct Log final : juce::Logger
-    {
-        juce::StringArray lines;
-        Log() { juce::Logger::setCurrentLogger (this); }
-        ~Log() override { juce::Logger::setCurrentLogger (nullptr); }
-        void logMessage (const juce::String& message) override { lines.add (message); }
-    } log;
+    Log log;
 
     plugkit::ui::UserSettings settings ("plugkit test", file);
     CHECK_FALSE (settings.setUiScalePercent (150));
@@ -305,4 +307,33 @@ TEST_CASE ("The per-user settings file is in Application Support/<product name> 
 #elif JUCE_WINDOWS
     CHECK (folder.getParentDirectory() == juce::File (juce::SystemStats::getEnvironmentVariable ("APPDATA", {})));
 #endif
+}
+
+TEST_CASE ("UserSettings: with no file nothing is kept, written or logged")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Log log;
+    plugkit::ui::UserSettings settings ("plugkit test", juce::File());
+    CHECK (settings.uiScalePercent() == 100);
+    CHECK_FALSE (settings.setUiScalePercent (150));
+    CHECK (settings.uiScalePercent() == 100);
+    CHECK (log.lines.isEmpty());
+}
+
+TEST_CASE ("UserSettings: a UI Scale not offered is neither saved nor read")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Log log;
+    const juce::TemporaryFile file;
+    plugkit::ui::UserSettings settings ("plugkit test", file.getFile());
+    REQUIRE (settings.setUiScalePercent (150));
+    CHECK_FALSE (settings.setUiScalePercent (110));
+    CHECK_FALSE (settings.setUiScalePercent (0));
+    CHECK (plugkit::ui::UserSettings ("plugkit test", file.getFile()).uiScalePercent() == 150);
+    CHECK (! file.getFile().loadFileAsString().contains ("110"));
+    CHECK (log.lines.isEmpty());
+
+    // A value the editor would not offer is read as the default.
+    REQUIRE (file.getFile().replaceWithText (file.getFile().loadFileAsString().replace ("150", "110")));
+    CHECK (plugkit::ui::UserSettings ("plugkit test", file.getFile()).uiScalePercent() == 100);
 }
