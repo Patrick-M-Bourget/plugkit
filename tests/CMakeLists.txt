@@ -25,6 +25,7 @@ add_executable(plugkit_dsp_tests
     SmoothstepTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
+    TapRingTest.cpp
     UnitsTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
