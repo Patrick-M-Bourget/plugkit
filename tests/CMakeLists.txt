@@ -18,11 +18,15 @@ add_executable(plugkit_dsp_tests
     Double2Test.cpp
     LatestValueTest.cpp
     MatchedDesignTest.cpp
+    MeasureTest.cpp
     NoSubnormalsTest.cpp
     OutputLevelTapTest.cpp
+    RenderTest.cpp
     ShapeResponseTest.cpp
+    SignalsTest.cpp
     SmootherTest.cpp
     SmoothstepTest.cpp
+    SpectrumTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
     UnitsTest.cpp

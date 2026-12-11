@@ -37,21 +37,21 @@ TEST_CASE ("Bell stays finite when its settings jump at random between blocks")
 
     test::BandModel bell (sampleRate, 1);
 
+    // Drawn the same on every platform, so a failure here repeats on any machine.
     std::mt19937 random (1234);
-    std::uniform_real_distribution<double> unit (0.0, 1.0);
-    std::uniform_real_distribution<float> noise (-1.0f, 1.0f);
+    const auto unit = [&random] { return test::unitDraw (random); };
     std::vector<std::vector<float>> signal { std::vector<float> (64) };
     auto& left = signal[0];
 
     for (int block = 0; block < 20000; ++block)
     {
-        const double frequency = 10.0 * std::pow (3000.0, unit (random));
-        const double gain = -30.0 + 60.0 * unit (random);
-        const double q = 0.025 * std::pow (1600.0, unit (random));
+        const double frequency = 10.0 * std::pow (3000.0, unit());
+        const double gain = -30.0 + 60.0 * unit();
+        const double q = 0.025 * std::pow (1600.0, unit());
         bell.setShape (test::bellBand (frequency, gain, q));
 
         for (auto& s : left)
-            s = noise (random);
+            s = static_cast<float> (test::uniformDraw (random, -1.0, 1.0));
         bell.process (signal);
 
         // Random jumps every 64 samples may ring hard, but never blow up.
