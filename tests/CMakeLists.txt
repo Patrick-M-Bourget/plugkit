@@ -11,9 +11,11 @@ include(Catch)
 
 # One source per line, sorted, so tickets adding tests in parallel merge cleanly.
 add_executable(plugkit_dsp_tests
+    AliasingTest.cpp
     AllocationGuardTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
+    BesselTest.cpp
     BiquadTest.cpp
     Double2Test.cpp
     LatestValueTest.cpp
@@ -21,7 +23,10 @@ add_executable(plugkit_dsp_tests
     MeasureTest.cpp
     NoSubnormalsTest.cpp
     OutputLevelTapTest.cpp
+    OversampledSectionTest.cpp
+    OversamplerTest.cpp
     RenderTest.cpp
+    SaturationTest.cpp
     ShapeResponseTest.cpp
     SignalsTest.cpp
     SmootherTest.cpp
