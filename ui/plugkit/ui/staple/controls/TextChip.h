@@ -53,6 +53,9 @@ public:
     void setInk (std::optional<juce::Colour> colour);
     // Its text, padding and chevron.
     int getIdealWidth() const;
+    // The width it needs for the widest of texts, so it keeps one width whichever of them it shows (a choice chip's
+    // choices).
+    int widestIdealWidth (const juce::StringArray& texts) const;
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
 

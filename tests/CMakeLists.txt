@@ -64,6 +64,7 @@ add_executable(plugkit_plugin_tests
     ui/RestoreTest.cpp
     ui/SetTogetherTest.cpp
     ui/StapleControlsTest.cpp
+    ui/StapleParameterControlsTest.cpp
     ui/StapleTest.cpp
     ui/StateTest.cpp
     ui/TooltipHostedTest.cpp
