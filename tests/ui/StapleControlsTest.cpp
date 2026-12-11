@@ -165,6 +165,28 @@ TEST_CASE ("parseValue reads nothing from text that isn't a number with a unit i
     }
 }
 
+TEST_CASE ("parseValue refuses a number with a trailing point or a second point")
+{
+    for (const char* text : { "12.", "12. dB", "-.", "1.2.3", "1.2.3 dB" })
+    {
+        CAPTURE (text);
+        CHECK_FALSE (staple::parseValue (text, "dB").has_value());
+    }
+    CHECK (staple::parseValue ("12.5", "dB") == 12.5);
+}
+
+TEST_CASE ("parseValue reads Hz on a parameter with no unit, and refuses it on one in dB")
+{
+    const auto value = staple::parseValue ("450 Hz", "");
+    REQUIRE (value.has_value());
+    CHECK (*value == 450.0);
+    const auto lower = staple::parseValue ("450 hz", "");
+    REQUIRE (lower.has_value());
+    CHECK (*lower == 450.0);
+    CHECK_FALSE (staple::parseValue ("450 Hz", "dB").has_value());
+    CHECK_FALSE (staple::parseValue ("3 dB", "Hz").has_value());
+}
+
 TEST_CASE ("A double-click on a Knob resets its parameter to the default as one undo step")
 {
     Kit kit;
