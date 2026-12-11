@@ -1,0 +1,110 @@
+# The new-plugin template (template/, scripts/new-plugin.sh) can't rot: on every push and pull request this makes a
+# plugin with the script and runs the check harness's docs, build, test and validate stages on it, as the plugin's own
+# CI would, against this checkout of plugkit (FETCHCONTENT_SOURCE_DIR_PLUGKIT) rather than the tag it pins.
+name: Template
+
+on:
+  push:
+    branches: [main]
+  # Every pull request, whatever its base branch.
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The job names differ from CI's "macOS Universal" and "Windows x64", which merge-on-green waits for.
+jobs:
+  template:
+    name: New-plugin template (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+          - name: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_CACHE_MULTIARCH: "1"
+      CMAKE_C_COMPILER_LAUNCHER: sccache
+      CMAKE_CXX_COMPILER_LAUNCHER: sccache
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Ninja
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1.13.0
+        with:
+          arch: x64
+
+      # check.sh validate unzips the validators it downloads, and Git Bash on the Windows runner has no unzip. A plugin's
+      # own CI usually restores them from its dependencies' cache; this job's first run can't.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
+
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Cache the made plugin's dependencies
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/template-deps
+          key: template-deps-v1-${{ runner.os }}-${{ hashFiles('template/**/CMakeLists.txt', 'template/cmake/**', 'template/plugkit.conf') }}
+          restore-keys: template-deps-v1-${{ runner.os }}-
+
+      # A job's env can't read the runner context, so the later steps find their folders through GITHUB_ENV: paths
+      # Git Bash runs scripts from, and the checkout as CMake reads a path on Windows.
+      - name: Folders
+        run: |
+          TEMP=$(cygpath -u "$RUNNER_TEMP" 2> /dev/null || echo "$RUNNER_TEMP")
+          {
+              echo "PLUGKIT=$(cygpath -u "$GITHUB_WORKSPACE" 2> /dev/null || echo "$GITHUB_WORKSPACE")"
+              echo "MADE=$TEMP/tmplcheck"
+              echo "FETCHCONTENT_BASE_DIR=$(cygpath -m "$RUNNER_TEMP" 2> /dev/null || echo "$RUNNER_TEMP")/template-deps"
+              echo "FETCHCONTENT_SOURCE_DIR_PLUGKIT=$(cygpath -m "$GITHUB_WORKSPACE" 2> /dev/null || echo "$GITHUB_WORKSPACE")"
+          } >> "$GITHUB_ENV"
+
+      - name: The script's own tests
+        timeout-minutes: 2
+        run: scripts/new-plugin.test.sh
+
+      - name: Make a plugin
+        run: |
+          git config --global user.name "plugkit CI"
+          git config --global user.email "plugkit-ci@users.noreply.github.com"
+          scripts/new-plugin.sh "$MADE" --name tmplcheck --plugin-code Tck1 --product "Template Check"
+
+      - name: Doc references
+        working-directory: ${{ runner.temp }}/tmplcheck
+        run: '"$PLUGKIT/scripts/check.sh" docs'
+
+      - name: Build
+        working-directory: ${{ runner.temp }}/tmplcheck
+        run: '"$PLUGKIT/scripts/check.sh" build'
+
+      - name: Engine and Plugin Shell tests
+        working-directory: ${{ runner.temp }}/tmplcheck
+        timeout-minutes: 10
+        run: '"$PLUGKIT/scripts/check.sh" test'
+
+      - name: Validate plugins
+        working-directory: ${{ runner.temp }}/tmplcheck
+        timeout-minutes: 10
+        run: '"$PLUGKIT/scripts/check.sh" validate'
+
+      - name: Compiler cache statistics
+        if: always()
+        run: sccache --show-stats
