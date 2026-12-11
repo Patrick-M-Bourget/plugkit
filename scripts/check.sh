@@ -15,8 +15,9 @@
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
 #                               checks', close-ticket.sh's, the plugin config's, the README's needed keys', the plugkit
-#                               pin check's, the install stage's, install-hooks.sh's and code-by-library.py's tests,
-#                               against fakes and scratch repos (not run by git hooks, which run docs)
+#                               pin check's, the install stage's, install-hooks.sh's, code-by-library.py's and the
+#                               new-plugin script's tests, against fakes and scratch repos (not run by git hooks,
+#                               which run docs)
 #   scripts/check.sh build      configure and build every format (macOS Universal / Windows x64),
 #                               without link-time optimisation (<prefix>LTO=OFF; shipping builds keep its default, ON)
 #   scripts/check.sh test       the tests (headed TEST_STEP, by default "Engine and Plugin Shell tests")
@@ -290,8 +291,8 @@ coding_standards() {
     return 1
 }
 
-# The worktree hook (.claude/hooks/one-branch-per-worktree.sh), scripts/merge-on-green.sh and the pre-push
-# hook (.githooks/pre-push), in plugkit's checkout, against their cases.
+# The worktree hook (.claude/hooks/one-branch-per-worktree.sh), scripts/merge-on-green.sh, the pre-push
+# hook (.githooks/pre-push) and the other scripts in plugkit's checkout, against their cases.
 hooks() {
     step "Worktree hook"
     "$PLUGKIT_DIR/.claude/hooks/one-branch-per-worktree.test.sh"
@@ -321,6 +322,8 @@ hooks() {
     "$PLUGKIT_DIR/scripts/install-hooks.test.sh"
     step "Code by library"
     "$PLUGKIT_DIR/scripts/code-by-library.test.sh"
+    step "New-plugin script"
+    "$PLUGKIT_DIR/scripts/new-plugin.test.sh"
 }
 
 # Every colour in the editor comes from the UI kit's tokens (TOKENS_DIR's Tokens.h): a colour written as a
