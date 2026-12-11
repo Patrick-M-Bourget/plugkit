@@ -49,21 +49,19 @@ jobs:
         with:
           arch: x64
 
-      # check.sh validate unzips the validators it downloads, and Git Bash on the Windows runner has no unzip. A plugin's
-      # own CI usually restores them from its dependencies' cache; this job's first run can't.
-      - name: Install unzip
-        if: runner.os == 'Windows'
-        run: choco install unzip --yes --no-progress
-
       - name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
+      # Without the validators, which check.sh validate downloads and extracts on every run, so a fresh runner's
+      # extraction (Windows' tar.exe in Git Bash) is checked each time rather than only when the cache misses.
       - name: Cache the made plugin's dependencies
         uses: actions/cache@v5
         with:
-          path: ${{ runner.temp }}/template-deps
-          key: template-deps-v1-${{ runner.os }}-${{ hashFiles('template/**/CMakeLists.txt', 'template/cmake/**', 'template/plugkit.conf') }}
-          restore-keys: template-deps-v1-${{ runner.os }}-
+          path: |
+            ${{ runner.temp }}/template-deps
+            !${{ runner.temp }}/template-deps/validators
+          key: template-deps-v2-${{ runner.os }}-${{ hashFiles('template/**/CMakeLists.txt', 'template/cmake/**', 'template/plugkit.conf') }}
+          restore-keys: template-deps-v2-${{ runner.os }}-
 
       # A job's env can't read the runner context, so the later steps find their folders through GITHUB_ENV: paths
       # Git Bash runs scripts from, and the checkout as CMake reads a path on Windows.
