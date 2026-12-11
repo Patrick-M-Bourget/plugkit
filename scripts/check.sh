@@ -58,7 +58,8 @@
 # BUILD_DIR (default build) and FETCHCONTENT_BASE_DIR (default .deps, or the main checkout's .deps in a linked
 # worktree) can be overridden; CMake's
 # CMAKE_C_COMPILER_LAUNCHER and CMAKE_CXX_COMPILER_LAUNCHER environment variables (sccache in CI) apply. Validators
-# are downloaded into the dependencies folder with gh, which needs to be authenticated (GH_TOKEN in CI).
+# are downloaded into the dependencies folder with gh, which needs to be authenticated (GH_TOKEN in CI), and extracted
+# with unzip on macOS and with Windows' own tar.exe on Windows, so Git Bash needs nothing installed.
 #
 # In a linked worktree sharing the main checkout's .deps, the first CMake run of any stage checks the plugkit it
 # builds against: when the config sets PLUGKIT_TAG and .deps/plugkit-src is a git checkout, that checkout must be at
@@ -878,6 +879,16 @@ asan() {
         ctest --test-dir "$BUILD_DIR-$name" -j 8 --output-on-failure -LE 'response|sweep'
 }
 
+# A downloaded zip, extracted into the working directory. Git Bash has no unzip, and its own tar (GNU) reads no zip;
+# Windows' tar.exe (bsdtar, in System32 since Windows 10 1803) does.
+unzip_here() {
+    if [ "$os" = windows ]; then
+        "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -xf "$1"
+    else
+        unzip -q "$1"
+    fi
+}
+
 fetch_validators() {
     local dir="$DEPS/validators/$os-$PLUGINVAL_VERSION-$CLAP_VALIDATOR_VERSION"
     if [ ! -d "$dir" ]; then
@@ -887,13 +898,13 @@ fetch_validators() {
             if [ "$os" = macos ]; then
                 gh release download "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p pluginval_macOS.zip
                 gh release download "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p '*macos-universal.zip'
-                unzip -q pluginval_macOS.zip
-                unzip -q ./*macos-universal.zip && tar xzf ./*.tar.gz
+                unzip_here pluginval_macOS.zip
+                unzip_here ./*macos-universal.zip && tar xzf ./*.tar.gz
             else
                 gh release download "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p pluginval_Windows.zip
                 gh release download "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p '*windows.zip'
-                unzip -q pluginval_Windows.zip
-                unzip -q ./*windows.zip
+                unzip_here pluginval_Windows.zip
+                unzip_here ./*windows.zip
             fi
         )
         mv "$dir.partial" "$dir"
