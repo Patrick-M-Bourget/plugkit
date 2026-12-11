@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Squash-merges (or with --merge, merges) a PR once CI passes and a reviewer has passed its head commit (the
 # plugin's reviewer doc).
-# Stops, saying why, on a conflict with main, failed checks, no checks, a changes verdict or a head that moved
-# from the one CI ran on (gh pr merge --match-head-commit also refuses one that moves at the last moment).
+# Stops, saying why, on a conflict with main, failed checks (any job but a skipped one CI_JOBS doesn't require), no
+# checks, a required job that didn't run, a changes verdict or a head that moved from the one CI ran on (gh pr merge
+# --match-head-commit also refuses one that moves at the last moment).
 # It also refuses a head whose code still cites a ticket the PR closes (its closingIssuesReferences, or a
 # Closes/Fixes/Resolves #N in its body, as scripts/closing-tickets.sh reads them), listing each
 # "file:line: points at #N, which this PR closes": merged, that citation would point at a closed ticket, which
@@ -40,6 +41,13 @@ while [ $# -gt 0 ]; do
         *) echo "$usage" >&2; exit 2 ;;
     esac
 done
+
+# The jobs that must pass, by name: the plugin's CI_JOBS (README.md, "Per-plugin config"), or both platforms'.
+# shellcheck source=config.sh
+source "$(dirname "$0")/config.sh"
+if [ -z "${CI_JOBS+set}" ]; then
+    CI_JOBS=("Windows x64" "macOS Universal")
+fi
 
 # The head CI runs on: a push after this is judged by nothing that ran, so it stops the merge.
 read_head() { gh pr view "$pr" --json headRefOid -q .headRefOid; }
@@ -119,10 +127,14 @@ if [ -n "$closes" ]; then
 fi
 
 gh pr checks "$pr" --watch --interval 60 > /dev/null 2>&1
-# Both platforms' jobs must have run, by exact name: an empty or partial list of checks is not green.
-verdict='if length == 0 then "none" else
-    [(.[] | select(.bucket != "pass") | "\(.name) (\(.bucket))"),
-     ((["Windows x64", "macOS Universal"] - [.[].name])[] | "\(.) (did not run)")]
+# Every required job (CI_JOBS) must have passed, by exact name: an empty or partial list of checks is not green. A job
+# the workflow skipped on purpose (Windows x64 on a plugin whose Windows job runs on main only) is no failure, unless
+# it is required.
+required=$(printf '%s\n' "${CI_JOBS[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')
+verdict="$required as \$required | "'if length == 0 then "none" else
+    [(.[] | select(.bucket != "pass" and (.bucket != "skipping" or (.name | IN($required[]))))
+          | "\(.name) (\(.bucket))"),
+     (($required - [.[].name])[] | "\(.) (did not run)")]
     | if length == 0 then "green" else "failed: " + join(", ") end end'
 checks=$(gh pr checks "$pr" --json name,bucket -q "$verdict" 2>&1)
 case "$checks" in

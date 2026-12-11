@@ -199,6 +199,25 @@ expect 1 "checks failed: Windows x64 \(fail\)" unmerged "a failed job stops the 
 pr '[]' "$a"
 expect 1 "no checks ran" unmerged "no checks at all isn't green"
 
+skipped_windows='[{"name":"Windows x64","bucket":"skipping"},{"name":"macOS Universal","bucket":"pass"}]'
+pr "$skipped_windows" "$a"
+expect 1 "checks failed: Windows x64 \(skipping\)" unmerged "by default both platforms are required, so a skipped one stops the merge"
+
+# A plugin whose Windows job runs on main only requires macOS alone (CI_JOBS in its plugkit.conf).
+echo 'CI_JOBS=("macOS Universal")' >> plugkit.conf
+pr "$skipped_windows" "$a"
+expect 0 "^MERGED #7" merged "a skipped job CI_JOBS doesn't require doesn't stop the merge"
+
+pr '[{"name":"Windows x64","bucket":"fail"},{"name":"macOS Universal","bucket":"pass"}]' "$a"
+expect 1 "checks failed: Windows x64 \(fail\)" unmerged "a job CI_JOBS doesn't require still stops the merge when it fails"
+
+pr '[{"name":"Windows x64","bucket":"pass"},{"name":"macOS Universal","bucket":"skipping"}]' "$a"
+expect 1 "checks failed: macOS Universal \(skipping\)" unmerged "a required job that was skipped stops the merge"
+
+pr '[{"name":"Windows x64","bucket":"pass"}]' "$a"
+expect 1 "checks failed: macOS Universal \(did not run\)" unmerged "a required job that didn't run stops the merge"
+sed -i.bak '/^CI_JOBS=/d' plugkit.conf && rm plugkit.conf.bak
+
 pr "$green" "$a" "[\"qa-verdict: changes sha=${a:0:7}\"]"
 expect 1 "asked for changes on ${a:0:7}" unmerged "a changes verdict stops the merge"
 

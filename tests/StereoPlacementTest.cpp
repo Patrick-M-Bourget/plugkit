@@ -16,7 +16,6 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
-#include <random>
 #include <vector>
 
 using namespace plugkit;
@@ -26,14 +25,10 @@ namespace
 constexpr double sampleRate = 48000.0;
 constexpr int length = 8192;
 
+// Seeded white noise in -0.5 to 0.5, the same on every platform.
 std::vector<float> noise (unsigned seed)
 {
-    std::mt19937 random (seed);
-    std::uniform_real_distribution<float> unit (-0.5f, 0.5f);
-    std::vector<float> samples (length);
-    for (auto& s : samples)
-        s = unit (random);
-    return samples;
+    return test::noise (1, length, seed).front();
 }
 
 // Processes signal in place through a Band placed by placement, with as many channels as signal has: eq1's tests'
