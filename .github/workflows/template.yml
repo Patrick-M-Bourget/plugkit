@@ -49,6 +49,12 @@ jobs:
         with:
           arch: x64
 
+      # check.sh validate unzips the validators it downloads, and Git Bash on the Windows runner has no unzip. A plugin's
+      # own CI usually restores them from its dependencies' cache; this job's first run can't.
+      - name: Install unzip
+        if: runner.os == 'Windows'
+        run: choco install unzip --yes --no-progress
+
       - name: Install sccache
         uses: mozilla-actions/sccache-action@v0.0.11
 
