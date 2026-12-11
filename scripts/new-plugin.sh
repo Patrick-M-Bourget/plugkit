@@ -85,7 +85,8 @@ fi
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 
-# Every template file, its path's __NAME__ renamed and its @PLACEHOLDERS@ filled in.
+# Every template file, its path's __NAME__ renamed, a .template suffix dropped (it keeps plugkit's own checks off a file
+# such as GLOSSARY.md, which plugkit may hold only at its root), and its @PLACEHOLDERS@ filled in.
 substitute() {
     sed -e "s|@NAME@|$name|g" \
         -e "s|@PREFIX@|$prefix|g" \
@@ -100,6 +101,7 @@ substitute() {
 (cd "$template" && find . -type f) | while IFS= read -r file; do
     file=${file#./}
     target=$dir/${file//__NAME__/$name}
+    target=${target%.template}
     mkdir -p "$(dirname "$target")"
     substitute "$template/$file" >"$target"
     [ ! -x "$template/$file" ] || chmod +x "$target"
@@ -116,7 +118,7 @@ if [ -n "$commit" ]; then
     git -C "$dir" commit -q -m "Start $product from plugkit's new-plugin template (plugkit $plugkit_tag)"
 fi
 # plugkit's hooks (scripts/install-hooks.sh), from the plugkit the first build fetches into .deps/.
-git -C "$dir" config core.hooksPath "$dir/.deps/plugkit-src/.githooks"
+git -C "$dir" config core.hooksPath "$(git -C "$dir" rev-parse --show-toplevel)/.deps/plugkit-src/.githooks"
 
 cat <<EOF
 Made $product in $dir, pinned to plugkit $plugkit_tag.
