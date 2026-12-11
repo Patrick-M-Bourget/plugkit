@@ -18,6 +18,10 @@ option(PLUGKIT_BUILD_TESTS "Build plugkit's tests (only when plugkit is the top-
 # clang makes it an error too, so a Mac build can't pass where Windows fails. As eq1's root CMakeLists.txt.
 set(plugkit_compile_options "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Werror=c99-designator>")
 
+# The functions a plugin's Plugin Shell calls to fetch CLAP and to link, strip and sign its binaries (README.md,
+# "Building a plugin"). CMake functions are global, so a plugin that fetches plugkit can call them.
+include(cmake/PlugkitPlugin.cmake)
+
 add_subdirectory(dsp)
 
 include(FetchContent)
