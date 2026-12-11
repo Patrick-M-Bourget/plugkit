@@ -505,10 +505,11 @@ tagged() {
 }
 
 # Timings taken while the machine is busy (other builds, other agents) measure the machine, not the plugin:
-# a timing stage refuses, saying why, rather than report a false overrun. CI's runners are quiet, so CI
-# always measures.
+# a timing stage refuses, saying why, rather than report a false overrun. GitHub's own runners are quiet, so
+# CI there always measures; a self-hosted runner (README.md, "A plugin's CI") shares its Mac, so it checks.
 busy() {
-    [ "$os" = macos ] && [ -z "${GITHUB_ACTIONS:-}" ] || return 1
+    [ "$os" = macos ] || return 1
+    [ -z "${GITHUB_ACTIONS:-}" ] || [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ] || return 1
     local load cores
     load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
     cores=$(sysctl -n hw.ncpu)
