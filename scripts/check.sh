@@ -15,8 +15,8 @@
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
 #                               checks', close-ticket.sh's, the plugin config's, the README's needed keys', the plugkit
-#                               pin check's, the install stage's and code-by-library.py's tests, against fakes and
-#                               scratch repos (not run by git hooks, which run docs)
+#                               pin check's, the install stage's, install-hooks.sh's and code-by-library.py's tests,
+#                               against fakes and scratch repos (not run by git hooks, which run docs)
 #   scripts/check.sh build      configure and build every format (macOS Universal / Windows x64),
 #                               without link-time optimisation (<prefix>LTO=OFF; shipping builds keep its default, ON)
 #   scripts/check.sh test       the tests (headed TEST_STEP, by default "Engine and Plugin Shell tests")
@@ -317,6 +317,8 @@ hooks() {
     "$PLUGKIT_DIR/scripts/plugkit-pin.test.sh"
     step "Install stage"
     "$PLUGKIT_DIR/scripts/install.test.sh"
+    step "Install hooks"
+    "$PLUGKIT_DIR/scripts/install-hooks.test.sh"
     step "Code by library"
     "$PLUGKIT_DIR/scripts/code-by-library.test.sh"
 }
