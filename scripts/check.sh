@@ -48,6 +48,10 @@
 #                               (macOS only; not in the default run); where the toolchain's AddressSanitizer
 #                               hangs at startup, it says so and runs UndefinedBehaviorSanitizer alone; with
 #                               <prefix>REQUIRE_ASAN=1 (for a CI runner whose ASan works) it fails there instead
+#   scripts/check.sh rtsan      Engine and Plugin Shell tests under RealtimeSanitizer, built with a clang++ that has it
+#                               (LLVM 20 or later: Homebrew's llvm or llvm@<n>, or RTSAN_CXX); a realtime
+#                               AllocationGuard's thread fails on any allocation, lock or blocking call (macOS only;
+#                               not in the default run)
 #   scripts/check.sh validate   pluginval (VST3, AU) at every sample rate the plugin supports (SAMPLE_RATES), auval,
 #                               Sidechain routing (VST3, AU), clap-validator, AAX and Standalone built
 #   scripts/check.sh install    build the VST3 and AU (Release, Universal) in BUILD_DIR-install, copy them into
@@ -828,6 +832,60 @@ tsan() {
     TSAN_OPTIONS=halt_on_error=1 ctest --test-dir "$BUILD_DIR-tsan" --output-on-failure -LE 'response|sweep'
 }
 
+# A clang++ with RealtimeSanitizer (LLVM 20 or later; Apple's clang has none): RTSAN_CXX if set, else Homebrew's
+# llvm, else its newest versioned llvm@<n> that has one. The first whose empty program links with -fsanitize=realtime.
+rtsan_cxx() {
+    local candidates=() prefix cxx dir
+    if [ -n "${RTSAN_CXX:-}" ]; then
+        candidates=("$RTSAN_CXX")
+    elif command -v brew > /dev/null; then
+        prefix=$(brew --prefix)
+        candidates=("$prefix/opt/llvm/bin/clang++")
+        while IFS= read -r cxx; do candidates+=("$cxx"); done < <(ls -d "$prefix"/opt/llvm@*/bin/clang++ 2> /dev/null | sort -t@ -k2 -rn)
+    fi
+    dir=$(mktemp -d)
+    echo 'int main() { return 0; }' > "$dir/empty.cpp"
+    for cxx in "${candidates[@]}"; do
+        if [ -x "$cxx" ] && "$cxx" -fsanitize=realtime "$dir/empty.cpp" -o "$dir/empty" 2> /dev/null; then
+            rm -rf "$dir"
+            echo "$cxx"
+            return
+        fi
+    done
+    rm -rf "$dir"
+    echo "No clang++ with RealtimeSanitizer: install LLVM 20 or later (brew install llvm) or set RTSAN_CXX" >&2
+    return 1
+}
+
+rtsan() {
+    if [ "$os" != macos ]; then
+        echo "RealtimeSanitizer runs on macOS only here; skipped"
+        return
+    fi
+    need VAR_PREFIX
+    # A realtime AllocationGuard marks its thread as the audio thread (plugkit/test/AllocationGuard.h): under
+    # RealtimeSanitizer, any allocation (malloc and the rest, not only operator new), lock, condition-variable wait or
+    # blocking system call there stops the test with a report. The frequency response grids and the sweeps are
+    # left to the normal run, as tsan does.
+    local cxx cc
+    cxx=$(rtsan_cxx) || return
+    cc=${cxx%++}
+    step "Engine and Plugin Shell tests under RealtimeSanitizer ($("$cxx" --version | head -1))"
+    # The macOS 27 SDK's math.h includes float.h asking for INFINITY and NAN only, after which LLVM 20's float.h
+    # gives nothing more (DBL_MAX_10_EXP missing): every file includes all of float.h first, and the INFINITY and NAN
+    # math.h asked for, which float.h leaves out in strict C++.
+    local flags="-fsanitize=realtime -include float.h -include __float_infinity_nan.h"
+    sanitizer_deps rtsan
+    # Homebrew's clang finds the SDK only when told, and its module scanner would scan without it: plugkit has no
+    # C++ modules to scan for.
+    cmake -S . -B "$BUILD_DIR-rtsan" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-D${VAR_PREFIX}BUILD_PLUGIN=OFF" \
+        "-D${VAR_PREFIX}LTO=OFF" "${sanitizer_deps[@]}" "-DCMAKE_C_COMPILER=$cc" "-DCMAKE_CXX_COMPILER=$cxx" \
+        "-DCMAKE_OSX_SYSROOT=$(xcrun --show-sdk-path)" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+        "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags" -DCMAKE_EXE_LINKER_FLAGS=-fsanitize=realtime
+    cmake --build "$BUILD_DIR-rtsan" --parallel
+    RTSAN_OPTIONS=halt_on_error=1 ctest --test-dir "$BUILD_DIR-rtsan" -j 8 --output-on-failure -LE 'response|sweep'
+}
+
 # Some toolchains' AddressSanitizer runtime never finishes starting (Apple clang 17 on macOS 27 spins in
 # its own initialisation), which would hang the build at test discovery: an empty program built with it
 # must exit within 30 seconds.
@@ -1026,6 +1084,7 @@ case "${1:-all}" in
     screens) screens "${2:?usage: scripts/check.sh screens <dir>}" ;;
     tsan) tsan ;;
     asan) asan ;;
+    rtsan) rtsan ;;
     validate) validate ;;
     install) install_plugin ;;
     docs) docs; colours ;;
@@ -1033,5 +1092,5 @@ case "${1:-all}" in
     hooks) hooks ;;
     # A busy machine skips the CPU budget and the paint time (exit 3) but not the stages after them.
     all) docs; colours; hooks; build; run_tests; cpu || [ $? -eq 3 ]; paint || [ $? -eq 3 ]; tsan; validate ;;
-    *) sed -n '2,55p' "$0" >&2; exit 2 ;;
+    *) sed -n '2,60p' "$0" >&2; exit 2 ;;
 esac

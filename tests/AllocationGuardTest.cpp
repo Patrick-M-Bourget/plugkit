@@ -30,7 +30,7 @@ TEST_CASE ("AllocationGuard counts its thread's allocations and the bytes they h
 {
     Reading before {}, held {}, freed {};
     {
-        const AllocationGuard guard;
+        const AllocationGuard guard { AllocationGuard::Purpose::footprint };
         before = read (guard);
         auto block = std::make_unique<char[]> (1000);
         escaped = block.get();
@@ -61,7 +61,7 @@ TEST_CASE ("AllocationGuard counts nothing another thread allocates")
     });
     Reading after {};
     {
-        const AllocationGuard guard;
+        const AllocationGuard guard { AllocationGuard::Purpose::footprint };
         go = true;
         while (! allocated)
             std::this_thread::yield();
