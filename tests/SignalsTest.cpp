@@ -73,6 +73,23 @@ TEST_CASE ("Seeded noise repeats for a seed, differs between seeds and stays in 
     }
 }
 
+TEST_CASE ("Noise's standard-library sequence is std::uniform_real_distribution's, and portable is the default")
+{
+    const auto seed = GENERATE (1u, 2u, 12345u);
+    std::mt19937 random (seed);
+    std::uniform_real_distribution<float> unit { -1.0f, 1.0f };
+    test::Noise standardLibrary (seed, test::NoiseSequence::standardLibrary);
+    test::Noise portable (seed, test::NoiseSequence::portable), byDefault (seed);
+    for (int i = 0; i < 10000; ++i)
+    {
+        const float x = standardLibrary();
+        REQUIRE (x == unit (random));
+        REQUIRE (x >= -1.0f);
+        REQUIRE (x < 1.0f);
+        REQUIRE (portable() == byDefault());
+    }
+}
+
 TEST_CASE ("White noise is flat and pink noise falls 3 dB an octave, each at the level asked for")
 {
     constexpr int length = 1 << 18;

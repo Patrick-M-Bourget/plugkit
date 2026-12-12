@@ -34,16 +34,37 @@ inline double uniformDraw (std::mt19937& random, double low, double high)
     return low + (high - low) * unitDraw (random);
 }
 
-// White noise in [-1, 1), one sample a call: the same sequence for the same seed on every platform.
+// Which sequence a Noise plays. portable is the same for the same seed on every platform. standardLibrary is the one
+// std::uniform_real_distribution<float> (-1, 1) draws from the same std::mt19937: how the standard library turns the
+// engine's numbers into floats is its own choice, so libc++, libstdc++ and Microsoft's give different sequences. It is
+// for a check that compares builds on one platform and has always played that sequence, as eq1's null check does
+// (eq1's tests/render/RenderScenes.h), where a new one would fail against every earlier build.
+enum class NoiseSequence
+{
+    portable,
+    standardLibrary
+};
+
+// White noise in [-1, 1), one sample a call, the same sequence for the same seed: on every platform when portable.
 class Noise
 {
 public:
-    explicit Noise (std::uint32_t seed) : random (seed) {}
+    explicit Noise (std::uint32_t seed, NoiseSequence sequence = NoiseSequence::portable)
+        : random (seed), portable (sequence == NoiseSequence::portable)
+    {
+    }
 
-    float operator()() { return static_cast<float> (random() >> 8) / static_cast<float> (1 << 23) - 1.0f; }
+    float operator()()
+    {
+        if (portable)
+            return static_cast<float> (random() >> 8) / static_cast<float> (1 << 23) - 1.0f;
+        return unit (random);
+    }
 
 private:
     std::mt19937 random;
+    bool portable;
+    std::uniform_real_distribution<float> unit { -1.0f, 1.0f };
 };
 
 // Seeded white noise in [-0.5, 0.5), channel after channel, the same for the same seed on every platform: half of
