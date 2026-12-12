@@ -80,7 +80,7 @@ double peakDb (const Channels& audio, std::size_t from, std::size_t to)
 
 } // namespace
 
-TEST_CASE ("The wet Gate's settings: delay1's Threshold and Release, a hard gate to silence, 1 ms attack, 10 ms hold")
+TEST_CASE ("The wet Gate's settings: the plugin's Threshold and Release, a hard gate to silence, 1 ms attack, 10 ms hold unless set")
 {
     const auto gate = wetGateSettings (true, -45.0, 300.0);
     CHECK (gate.on);
@@ -91,7 +91,26 @@ TEST_CASE ("The wet Gate's settings: delay1's Threshold and Release, a hard gate
     CHECK (gate.inverseRatio == 0.0);
     CHECK (gate.attackMs == 1.0);
     CHECK (gate.holdMs == 10.0);
+    CHECK (wetGateSettings (true, -45.0, 300.0, 250.0).holdMs == 250.0);
     CHECK_FALSE (wetGateSettings (false, -45.0, 300.0).on);
+}
+
+TEST_CASE ("The wet Gate stays open for its Gate Hold after the key stops, then closes over Gate Release")
+{
+    const double holdMs = GENERATE (10.0, 250.0, 1000.0);
+    const double releaseMs = 40.0;
+    const auto input = keyThenSilence (-20.0, 0.3, 2.0);
+    const auto wet = test::noise (2, static_cast<int> (input.front().size()));
+    const auto out = gatedWet (wetGateSettings (true, -40.0, releaseMs, holdMs), wet, KeySource::Input, input, nullptr);
+
+    // Open, bit for bit, until the key has been under Gate Threshold for Gate Hold: the level hold first lets the
+    // key's Held Level fall (a few ms), so the hold starts a little after the key stops, never before.
+    const auto stops = static_cast<std::size_t> (0.3 * sampleRate);
+    const auto heldUntil = stops + static_cast<std::size_t> (samplesOf (holdMs));
+    CHECK (std::equal (out[0].begin(), out[0].begin() + static_cast<std::ptrdiff_t> (heldUntil), wet[0].begin()));
+    // Then closed within three Release times of the hold running out (plus the level hold's fall).
+    const auto closed = heldUntil + static_cast<std::size_t> (samplesOf (20.0 + 3.0 * releaseMs));
+    CHECK (peakDb (out, closed, closed + 4800) < -60.0);
 }
 
 TEST_CASE ("Keyed from the input, the wet Gate passes the repeats while the input plays and silences them once it stops")

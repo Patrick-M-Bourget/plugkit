@@ -1,0 +1,192 @@
+#pragma once
+
+// New in plugkit, lifted from delay1's plugin/Visualizer.cpp and plugin/Body.cpp (delay1 at 923bc0d): the frame its
+// visualizer and body drew around the Trail and Field views (the well, Freeze's tint and caption, the edge, the
+// missing-Sidechain message, the value pills), its view switch and state light, as one component a time effect's
+// view derives from. The view switch is Staple's SegmentedSwitch, where delay1 had a copy of its own; the drag handles
+// are sliders on the kit's shared drag (KeyboardSlider), where delay1's moved its parameters itself; and the frame can
+// name the view's sound at its top right (reverb1's Space), which delay1's did not.
+
+#include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace plugkit::ui
+{
+
+// The Time-effect View: the picture at the top of a time effect's editor (delay1's, reverb1's), with the same frame in
+// every plugin, so the suite's views never drift. A plugin derives from it and paints its own views in paintView, on the
+// frame's ground and inside its edge.
+//
+// The frame draws a dark well with rounded corners and a hairline edge; the View Switch in its top-left corner, one
+// segment a view ("Trail", "Field"; "Tail", "Room", "Field"); the State Light right of it, a dot and a word ("ECHOING",
+// "RINGING"), curve-main while the sound runs and ice blue (colour::freeze) while Freeze holds it; and, if the plugin
+// gives one, a name at its top right ("ROOM", the Space). While Freeze holds, an ice tint lies over the well, the state
+// light reads the frozen word ("FROZEN") and a caption across the top says what Freeze is doing. With a message
+// (missingSidechainText while the key is a Sidechain that isn't connected) a card in its centre says it.
+//
+// What the user drags on the view are Handles: each a slider on one host parameter, placed by the plugin where its
+// picture stands (an echo, a tail, an arrow). A press on a handle and its drag are one gesture, one undo step, through
+// the kit's shared drag (KeyboardSlider: Shift for fine, the second press of a double-click returning the default); Tab
+// reaches each one, the arrow keys step it, and a screen reader reads it as a slider titled as the plugin says, with its
+// parameter's value. The frame itself is skipped by a screen reader: its switch and handles are read on their own. The
+// frame takes only presses on its switch and handles, and lets every other one through.
+class TimeEffectView : public juce::Component
+{
+public:
+    // A drag handle on the view (above).
+    class Handle final : public KeyboardSlider
+    {
+    public:
+        enum class Axis
+        {
+            vertical,  // dragged up for more, as the plugin's dragged says
+            horizontal // dragged right
+        };
+
+        // Where a drag of pixels (up, or right) from the value from lands, fine while Shift is held; the plugin's
+        // mapping from its picture to the parameter.
+        using Dragged = std::function<double (double from, float pixels, bool fine)>;
+
+        Handle (TimeEffectView& view, juce::RangedAudioParameter& parameter, const juce::String& title, Axis axis, Dragged dragged);
+        ~Handle() override;
+
+        // Attaches it to another parameter (delay1's Time handle to the Note Value while Sync is on), titled as before.
+        void attachTo (juce::RangedAudioParameter& parameter);
+        juce::RangedAudioParameter& parameter() const { return *attached; }
+        // Dragged along another axis (delay1's Time handle: sideways in Trail, up and down the floor in Field).
+        void setAxis (Axis now);
+        Axis dragAxis() const { return axis; }
+
+        // Centred at centre, in the view, taking presses within hitRadius of it and, if given, inside grab (in the view
+        // too: an arrow's length).
+        void place (juce::Point<float> centre, juce::Rectangle<float> grab = {});
+        juce::Point<float> centre() const { return at; }
+
+        // Lit: hovered, dragged or focused. Dragged: held by a press. Hovered: the pointer over it.
+        bool isLit() const { return hovered || isMouseDragging() || hasKeyboardFocus (false); }
+        bool isDragged() const { return isMouseDragging(); }
+        bool isHovered() const { return hovered; }
+
+        // Called as a press takes it, and as the release lets it go (delay1 holds its span meanwhile).
+        std::function<void()> onGrab, onLetGo;
+
+        bool hitTest (int x, int y) override;
+        void paint (juce::Graphics&) override {}
+        void mouseEnter (const juce::MouseEvent&) override { setHovered (true); }
+        void mouseMove (const juce::MouseEvent&) override { setHovered (true); }
+        void mouseExit (const juce::MouseEvent&) override { setHovered (false); }
+        void mouseDown (const juce::MouseEvent& e) override;
+        void mouseDrag (const juce::MouseEvent& e) override;
+        void mouseUp (const juce::MouseEvent& e) override;
+        // A double-click the release didn't already reset returns the default, as one gesture.
+        void mouseDoubleClick (const juce::MouseEvent& e) override;
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+
+    private:
+        double valueDraggedBy (double from, float pixels, bool fine) override;
+        void setHovered (bool now);
+        // The event in the view's own coordinates, which stay still as the handle moves under the pointer.
+        juce::MouseEvent inView (const juce::MouseEvent& e) const;
+
+        TimeEffectView& view;
+        juce::RangedAudioParameter* attached = nullptr;
+        std::unique_ptr<juce::SliderParameterAttachment> attachment;
+        const juce::String title;
+        Axis axis;
+        const Dragged dragged;
+        juce::Point<float> at;
+        juce::Rectangle<float> grabArea;
+        bool hovered = false;
+    };
+
+    // Named name (for its owner and tests), with one view a name in views.
+    TimeEffectView (const juce::String& name, const juce::StringArray& views);
+    ~TimeEffectView() override;
+
+    // The View Switch, the view picked (an index into views) and what a pick calls: the owner keeps the view (delay1's
+    // processor saves it with the session) and shows it with setView.
+    staple::SegmentedSwitch& viewSwitch() { return views; }
+    int view() const { return views.chosen(); }
+    void setView (int index);
+    std::function<void (int)> onViewPicked;
+
+    // The State Light's words while the sound runs and while Freeze holds it ("Echoing", "Frozen"), and Freeze's
+    // caption across the top. The light shows one or the other as setFrozen says.
+    void setStateWords (const juce::String& running, const juce::String& frozen);
+    void setFrozenCaption (const juce::String& caption);
+    // Freeze holds: the ice tint, the caption, the frozen word, and the accent ice blue.
+    void setFrozen (bool frozen);
+    bool isFrozen() const { return frozen; }
+    // The word the State Light shows now.
+    juce::String stateText() const { return frozen ? frozenWord : runningWord; }
+    // The colour the view draws its handles, pills and paths in: curve-main, or ice blue while Freeze holds.
+    juce::Colour accent() const;
+
+    // The name at the top right (reverb1's Space, drawn in capitals), or none while empty.
+    void setCornerName (const juce::String& name);
+    juce::String cornerName() const { return cornerWord; }
+
+    // The card in the centre (empty for none).
+    void setMessage (const juce::String& text);
+    juce::String message() const { return shownMessage; }
+    static const char* missingSidechainText;
+
+    // A handle on parameter, titled title for a screen reader, dragged along axis as dragged says; the frame owns it.
+    // Handles added later lie over earlier ones, and take a press where they overlap.
+    Handle& addHandle (juce::RangedAudioParameter& parameter, const juce::String& title, Handle::Axis axis, Handle::Dragged dragged);
+    // The handle under p (in the view), or nullptr: the topmost visible one taking a press there.
+    Handle* handleAt (juce::Point<float> p) const;
+
+    // The value pill beside a handle at anchor: text on a pill right of it (or left, where rightOf is false), kept inside
+    // the view; filled with the accent while lit, otherwise the menu colour with the accent's text and edge.
+    void paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf = true) const;
+    // A handle's disc (staple::handles::paint): curve-main, ringed white while dragged or focused, lit while hovered.
+    static void paintHandle (juce::Graphics& g, const Handle& handle);
+    // A hollow handle: a ring in the accent (thicker while lit), on the window's ground where filled.
+    void paintRing (juce::Graphics& g, juce::Point<float> centre, bool lit, bool filled) const;
+
+    void paint (juce::Graphics& g) override;
+    void paintOverChildren (juce::Graphics& g) override;
+    void resized() override;
+    bool hitTest (int x, int y) override;
+    // A press, drag, release or double-click on the view itself goes to the handle under it.
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent& e) override;
+
+    // The switch's inset from the top-left corner, the State Light's gap after it and its width, and the corner name's
+    // inset from the right edge, in px. The switch, the light, the corner name and Freeze's caption share one row.
+    static constexpr int switchLeft = 12, switchTop = 10, lightGap = 16, lightWidth = 120, cornerRight = 16;
+    // A handle's disc and how near it a press takes it; a value pill's height, the text's padding and its gap from the
+    // handle, in px.
+    static constexpr float handleRadius = 7.0f, hitRadius = 13.0f, pillHeight = 24.0f, pillPadding = 28.0f, pillGap = 18.0f;
+
+protected:
+    // The plugin's view, painted over the well and the tint, clipped to the frame.
+    virtual void paintView (juce::Graphics& g) = 0;
+
+    // The row the switch, the light and the caption share.
+    juce::Rectangle<float> topRow() const;
+
+private:
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    void paintMessage (juce::Graphics& g) const;
+    juce::Rectangle<float> lightArea() const;
+
+    staple::SegmentedSwitch views;
+    std::vector<std::unique_ptr<Handle>> handles;
+    Handle* pressed = nullptr;
+    juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
+    bool frozen = false;
+};
+
+} // namespace plugkit::ui

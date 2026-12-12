@@ -4,7 +4,7 @@
 // attach to, its session state saved and restored through a Session, as a plugin's is, and an editor with the
 // session's widgets and a control of each kind (TestEditor). Its ranges and text are eq1's Band Frequency, Gain, Shape and Stereo
 // Placement ones (eq1's plugin/Parameters.cpp), so the tests copied from eq1 check the same values; its Global Bypass
-// is eq1's, and its Ratio is comp1's, whose range ends at +inf.
+// is eq1's, its Ratio is comp1's, whose range ends at +inf, and its Mix is the one Lock Mix keeps.
 
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/Session.h"
@@ -28,8 +28,9 @@ class TestProcessor : public juce::AudioProcessor
 public:
     // Frequency on a log scale, 10 Hz to 30 kHz from 1 kHz, in whole tenths; Gain linear, -30 to +30 dB from 0, to
     // 2 decimals; two switches; two choices; Global Bypass, in no Preset or A/B side; Ratio, 1:1 to inf:1 from
-    // 4:1; and a dynamics stage's Threshold, -80 to 0 dB from -40, and Depth, 0 to 80 dB from 40, to 1 decimal. Each
-    // comes after the ones before it, so their indexes stay.
+    // 4:1; a dynamics stage's Threshold, -80 to 0 dB from -40, and Depth, 0 to 80 dB from 40, to 1 decimal; and Mix,
+    // 0 to 100 % from 100, to 1 decimal, which its Session names for Lock Mix. Each comes after the ones before it, so
+    // their indexes stay.
     static constexpr const char* frequencyId = "frequency";
     static constexpr const char* gainId = "gain";
     static constexpr const char* invertId = "invert";
@@ -40,6 +41,7 @@ public:
     static constexpr const char* ratioId = "ratio";
     static constexpr const char* thresholdId = "threshold";
     static constexpr const char* depthId = "depth";
+    static constexpr const char* mixId = "mix";
 
     // The saved state's type, and the version of its format: version 1 is the state with its version, and version 2
     // added A/B Compare.
@@ -95,12 +97,13 @@ public:
     }
 
     // Its per-user settings in userSettingsFile (none kept without one), and its User Presets in presetFolder
-    // (Documents/plugkit test/Presets without one).
-    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {})
+    // (Documents/plugkit test/Presets without one). Without namesMix its Session isn't told which parameter is Mix,
+    // as a plugin with no Mix has it, so it offers no Lock Mix.
+    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
+          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix))
     {
     }
 
@@ -151,7 +154,7 @@ public:
 private:
     static inline const juce::Identifier zoomProperty { "zoom" };
 
-    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder)
+    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, bool namesMix)
     {
         const auto library = libraryConfig();
         plugkit::ui::Session::Config config;
@@ -164,6 +167,8 @@ private:
         config.window = window;
         config.presetFolder = std::move (presetFolder);
         config.userSettingsFile = std::move (userSettingsFile);
+        if (namesMix)
+            config.mixParameterId = mixId;
         return config;
     }
 
@@ -223,7 +228,10 @@ private:
                                                                  withText (1, "dB")),
                     std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { depthId, 1 }, "Depth",
                                                                  juce::NormalisableRange<float> { 0.0f, 80.0f }, 40.0f,
-                                                                 withText (1, "dB")));
+                                                                 withText (1, "dB")),
+                    std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { mixId, 1 }, "Mix",
+                                                                 juce::NormalisableRange<float> { 0.0f, 100.0f }, 100.0f,
+                                                                 withText (1, "%")));
         return layout;
     }
 

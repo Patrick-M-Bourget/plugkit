@@ -28,7 +28,9 @@ add_executable(plugkit_dsp_tests
     Double2Test.cpp
     DryWetTest.cpp
     DuckerTest.cpp
+    EarlyReflectionsTest.cpp
     FeedbackLoopTest.cpp
+    FreezeTest.cpp
     GateTest.cpp
     LatestValueTest.cpp
     LfoTest.cpp
@@ -43,6 +45,7 @@ add_executable(plugkit_dsp_tests
     OutputLevelTapTest.cpp
     OversampledSectionTest.cpp
     OversamplerTest.cpp
+    PitchShifterTest.cpp
     RenderTest.cpp
     ReverbTankTest.cpp
     SaturationTest.cpp
@@ -95,6 +98,7 @@ add_executable(plugkit_plugin_tests
     ui/OutputReadoutTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
+    ui/TimeEffectViewTest.cpp
     ui/PresetBrowserTest.cpp
     ui/PresetLibraryTest.cpp
     ui/PresetTest.cpp

@@ -1,7 +1,8 @@
 #pragma once
 
 // Copied from eq1's plugin/ABCompare.h (eq1 at dbb1127), in namespace plugkit::ui, its sides holding the settings
-// the plugin's IsPresetSetting names (PresetSettings.h), which it is built with.
+// the plugin's IsPresetSetting names (PresetSettings.h), which it is built with, and a Preset load able to keep one
+// setting where it is (Lock Mix).
 
 #include "EditHistory.h"
 #include "PresetSettings.h"
@@ -41,8 +42,12 @@ public:
 
     // Puts a Preset's settings on the side you're on, inside gestures, and makes it the side's Loaded
     // Preset, named name, as one undo step. folder is where the browser lists it (PresetLibrary::Entry),
-    // empty for a Preset from elsewhere.
-    void loadPreset (const juce::ValueTree& preset, const juce::String& name, const juce::String& folder = {});
+    // empty for a Preset from elsewhere. kept, when given, is a Preset setting the load leaves untouched
+    // (Lock Mix's Mix): no gesture or change reaches it, and the Loaded Preset holds its value now.
+    void loadPreset (const juce::ValueTree& preset,
+                     const juce::String& name,
+                     const juce::String& folder = {},
+                     const juce::RangedAudioParameter* kept = nullptr);
     // The side you're on was saved as a Preset holding preset, into folder: it becomes the side's Loaded
     // Preset, named name, as one undo step.
     void presetSaved (const juce::ValueTree& preset, const juce::String& name, const juce::String& folder = {});
@@ -89,8 +94,8 @@ private:
     State current() const;
     void set (State next);
     // Puts a side's or a Preset's settings on the parameters, telling a save made meanwhile what they
-    // will be. The A/B state changes with it, to next, as a save sees it.
-    void putOnParameters (const juce::ValueTree& settings, State next);
+    // will be, all but kept, when given. The A/B state changes with it, to next, as a save sees it.
+    void putOnParameters (const juce::ValueTree& settings, State next, const juce::RangedAudioParameter* kept = nullptr);
 
     juce::AudioProcessorValueTreeState& parameters;
     EditHistory& history;

@@ -9,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <memory>
 
@@ -420,6 +421,68 @@ TEST_CASE ("Each A/B side's browser mark and Previous and Next Preset follow the
 
     click (button ("Next Preset"));
     CHECK (session.loadedPresetName() == (side == CompareSide::A ? factory[1].name : juce::String ("zzz")));
+}
+
+TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and User, from the browser and from Previous and Next")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const UserFolder user;
+    TestProcessor processor ({}, user.folder);
+    auto& session = processor.sessionState();
+    auto& mix = *processor.parameterState().getParameter (TestProcessor::mixId);
+    auto& gain = *processor.parameterState().getParameter (TestProcessor::gainId);
+    // A User Preset with Mix at 20 % and Gain at -7 dB; the Factory Presets leave Mix at its default, 100 %.
+    {
+        const auto set = [] (juce::RangedAudioParameter& p, float plain) { p.setValueNotifyingHost (p.convertTo0to1 (plain)); };
+        set (mix, 20.0f);
+        set (gain, -7.0f);
+        REQUIRE (session.presetLibrary().save ("Wet", session.presetState()).has_value());
+        set (mix, 100.0f);
+        set (gain, 0.0f);
+    }
+    plugkit::ui::PresetBar bar { session };
+    auto& browser = dynamic_cast<PresetBrowser&> (bar.browserPanel());
+    const auto button = [&bar] (const juce::String& title) -> juce::Button& {
+        auto* found = findChild<juce::Button> (bar, [&title] (juce::Button& b) { return b.getTitle() == title; });
+        REQUIRE (found != nullptr);
+        return *found;
+    };
+    auto* list = findChild<juce::ListBox> (browser);
+    REQUIRE (list != nullptr);
+    const auto loadFirstIn = [&] (const juce::String& path) {
+        browser.selectFolder (path);
+        list->getListBoxModel()->listBoxItemClicked (0, harness::mouseEvent (*list, {}, juce::ModifierKeys::leftButtonModifier));
+    };
+
+    const bool locked = GENERATE (false, true);
+    CAPTURE (locked);
+    session.setMixLocked (locked);
+    mix.setValueNotifyingHost (mix.convertTo0to1 (55.0f));
+    const float kept = mix.getValue();
+    const auto mixIsKept = [&] { return juce::exactlyEqual (mix.getValue(), kept); };
+
+    click (button ("Presets"));
+    loadFirstIn ("User");
+    REQUIRE (session.loadedPresetName() == "Wet");
+    CHECK_THAT (gain.convertFrom0to1 (gain.getValue()), Catch::Matchers::WithinAbs (-7.0, 1.0e-4));
+    CHECK (mixIsKept() == locked);
+
+    mix.setValueNotifyingHost (kept);
+    loadFirstIn ("Factory");
+    REQUIRE (session.loadedPresetFolder() == "Factory");
+    CHECK (mixIsKept() == locked);
+
+    browser.close();
+    for (const auto* step : { "Next Preset", "Previous Preset" })
+    {
+        CAPTURE (step);
+        mix.setValueNotifyingHost (kept);
+        const auto before = session.loadedPresetName();
+        click (button (step));
+        REQUIRE (session.loadedPresetName() != before);
+        CHECK (mixIsKept() == locked);
+        CHECK_FALSE (session.isLoadedPresetModified());
+    }
 }
 
 TEST_CASE ("Factory groups show as folders under Factory, and the highlighted Preset's hint shows under the list")

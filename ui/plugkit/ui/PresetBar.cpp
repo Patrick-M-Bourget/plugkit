@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/PresetBar.cpp (eq1 at dbb1127), in namespace plugkit::ui, taking the Session and its
-// Preset Library, and saying a file that isn't a Preset is "not a Preset", where eq1's says "not an eq1 Preset".
+// Preset Library, and saying a file that isn't a Preset is "not a Preset", where eq1's says "not an eq1 Preset", with
+// plugkit's own Lock Mix switch (PresetBar.h).
 
 #include "PresetBar.h"
 
@@ -115,18 +116,35 @@ PresetBar::PresetBar (Session& s)
         button->setTitle (button->getName());
         button->setIconSize (16.0f);
     }
-    for (juce::Button* button : std::initializer_list<juce::Button*> { &previous, &presets, &next })
+    lockMix.setTitle (lockMix.getName());
+    lockMix.setTooltip ("Lock Mix: keep Mix where it is when a Preset loads");
+    lockMix.setIconSize (16.0f);
+    lockMix.setClickingTogglesState (true);
+    lockMix.setToggleState (session.isMixLocked(), juce::dontSendNotification);
+    lockMix.onClick = [this] { session.setMixLocked (lockMix.getToggleState()); };
+    for (juce::Button* button : std::initializer_list<juce::Button*> { &previous, &presets, &next, &lockMix })
     {
         // Tab reaches them, but a click leaves focus where it was, so Delete still reaches the display.
         button->setMouseClickGrabsKeyboardFocus (false);
-        addAndMakeVisible (*button);
+        addChildComponent (*button);
     }
+    for (juce::Button* button : std::initializer_list<juce::Button*> { &previous, &presets, &next })
+        button->setVisible (true);
+    lockMix.setVisible (session.offersLockMix());
     showLoadedPreset();
 }
 
-int PresetBar::getIdealWidth() const { return 2 * (stepButtonSize + gap) + presets.getIdealWidth(); }
+int PresetBar::lockMixRoom() const { return session.offersLockMix() ? lockMixSize + gap : 0; }
 
-void PresetBar::tick (double) { showLoadedPreset(); }
+int PresetBar::getIdealWidth() const { return 2 * (stepButtonSize + gap + lockMixRoom()) + presets.getIdealWidth(); }
+
+int PresetBar::getSmallestWidth() const { return 2 * (stepButtonSize + gap + lockMixRoom()) + PresetNameButton::minimumWidth; }
+
+void PresetBar::tick (double)
+{
+    showLoadedPreset();
+    lockMix.setToggleState (session.isMixLocked(), juce::dontSendNotification);
+}
 
 void PresetBar::showLoadedPreset()
 {
@@ -203,6 +221,12 @@ void PresetBar::chooseFileToLoad()
 void PresetBar::resized()
 {
     auto area = getLocalBounds();
+    // Lock Mix after ›, and as much room kept before ‹.
+    if (const int room = lockMixRoom(); room > 0)
+    {
+        lockMix.setBounds (area.removeFromRight (room).removeFromRight (lockMixSize).withSizeKeepingCentre (lockMixSize, lockMixSize));
+        area.removeFromLeft (room);
+    }
     previous.setBounds (area.removeFromLeft (stepButtonSize).withSizeKeepingCentre (stepButtonSize, stepButtonSize));
     next.setBounds (area.removeFromRight (stepButtonSize).withSizeKeepingCentre (stepButtonSize, stepButtonSize));
     presets.setBounds (area.reduced (gap, 0).withSizeKeepingCentre (area.getWidth() - 2 * gap, PresetNameButton::height));
