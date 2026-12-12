@@ -1,7 +1,7 @@
 #pragma once
 
-// New in plugkit, for delay1 (#156): the Ducker, which lowers a wet signal (a delay's repeats, a reverb's tail) while a
-// key is loud and lets it back up in the gaps, so the repeats sit under a part and bloom after it.
+// New in plugkit, for delay1: the Ducker, which lowers a wet signal (a delay's repeats, a reverb's tail) while a key is
+// loud and lets it back up in the gaps, so the repeats sit under a part and bloom after it.
 //
 // It follows the key's level with plugkit's own pieces: the loudest key channel's peak in dB, held over a short level
 // hold (the Gate's LevelHold, plugkit/Gate.h) so a low tone doesn't ripple it, then mapped to a share of Depth: none at

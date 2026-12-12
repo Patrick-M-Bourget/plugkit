@@ -246,6 +246,10 @@ The key's Held Level at which the Ducker starts to duck (−50 dBFS by default),
 **Duck Attack** / **Duck Release**:
 How quickly the Ducker's ducking comes in as the key gets louder (10 ms by default), and how quickly it goes as the key gets quieter (250 ms).
 
+**Wet Gate**:
+The Gate on a wet signal (a delay's repeats), keyed by Key Source, so the repeats stop when the part that keys them stops: open while the key's Held Level is at or over Gate Threshold, closing after Gate Hold over Gate Release to silence. With Key Source Sidechain and no sidechain connected it stays open.
+_Avoid_: Repeat gate, Echo gate
+
 **Key Source**:
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
