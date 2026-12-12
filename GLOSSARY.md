@@ -219,7 +219,7 @@ How early the Gate hears the audio it gates, so it opens in time for a drum hit'
 
 **Gate Mode**:
 Gate, the default, or Duck. Duck turns the Gate around: it lowers the signal by exactly Gate Range while the Held Level is loud, for a bed ducked under a voice on the Sidechain. Ducking starts when the Held Level reaches Gate Threshold and stops when the Gate would close; Gate Ratio and Gate Knee do nothing in Duck, and with External and no Sidechain connected it does not duck. Switching it glides the Gain Reduction, so it makes no click.
-_Avoid_: Ducker, Ducking mode
+_Avoid_: Ducking mode, and Ducker for this mode (the Ducker is its own piece, below)
 
 **Gate Attack** / **Gate Release**:
 How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out. In Duck, how quickly Gate Range comes in once ducking starts, and how quickly it goes once it stops.
@@ -232,6 +232,23 @@ The loudest Detection Level over a short window ending now (the level hold, 10 m
 
 **Hysteresis**:
 How far under Gate Threshold the Held Level must fall before the Gate closes (6 dB by default), so a level wavering about Gate Threshold doesn't flip it.
+
+**Ducker**:
+Lowers a wet signal (a delay's repeats, a reverb's tail) while its key is loud, and lets it back up in the gaps. Unlike Gate Mode Duck, which lowers by exactly Gate Range or not at all, it ducks further the louder the key: none at or under Duck Floor, all of Duck Depth at Duck Full and over, a straight line in dB between, coming in at Duck Attack and going at Duck Release. With no key it ducks nothing.
+_Avoid_: Sidechain compressor
+
+**Duck Depth**:
+The most the Ducker lowers the wet signal, in dB, with the key at Duck Full and over. At 0 the Ducker leaves the wet signal as it is, bit for bit.
+
+**Duck Floor** / **Duck Full**:
+The key's Held Level at which the Ducker starts to duck (−50 dBFS by default), and the one at which it ducks by all of Duck Depth (−20 dBFS).
+
+**Duck Attack** / **Duck Release**:
+How quickly the Ducker's ducking comes in as the key gets louder (10 ms by default), and how quickly it goes as the key gets quieter (250 ms).
+
+**Key Source**:
+What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
+_Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
 ## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`)
 
