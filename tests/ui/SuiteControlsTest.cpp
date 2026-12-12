@@ -80,6 +80,38 @@ TEST_CASE ("A labelled knob makes room for its hint's line only when it has one,
     CHECK (plain.valueText() == gain.getText (gain.getValue(), 64));
 }
 
+// The labelled knob's edges, pinned on a label that differs from the parameter's name: the name, title and tooltip
+// come from the parameter, Off outranks the knob's own text, a hint given later keeps its line, the accent is settable.
+TEST_CASE ("A labelled knob takes its name from its parameter, puts Off over its own text, keeps a hint's line once given one, and takes an accent")
+{
+    Editor host;
+    auto& knob = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Level", 36.0f,
+                                                                   [] (double plain) { return juce::String (plain, 1) + " dB"; }),
+                           { 10, 10, 90, 100 });
+    CHECK (knob.getName() == "Gain");
+    CHECK (knob.knob().getTitle() == "Gain");
+    CHECK (knob.knob().getTooltip() == "Gain");
+
+    CHECK (knob.knob().getArcColour() == staple::tokens::colour::curveMain);
+    knob.setAccent (staple::tokens::colour::freeze);
+    CHECK (knob.knob().getArcColour() == staple::tokens::colour::freeze);
+
+    bool off = true;
+    knob.off = [&off] { return off; };
+    knob.text = [] { return juce::String ("Custom"); };
+    CHECK (knob.valueText() == "Off");
+    off = false;
+    CHECK (knob.valueText() == "Custom");
+
+    const int bare = knob.idealHeight();
+    knob.setHint ("Later");
+    CHECK (knob.hintText() == "Later");
+    CHECK (knob.idealHeight() == bare + staple::LabelledKnob::hintHeight);
+    knob.setHint ("");
+    CHECK (knob.hintText().isEmpty());
+    CHECK (knob.idealHeight() == bare + staple::LabelledKnob::hintHeight);
+}
+
 TEST_CASE ("A hero control shows its title, value and hint, its value's line under the knob")
 {
     Editor host;
