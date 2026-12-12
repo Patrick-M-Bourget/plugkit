@@ -1,7 +1,8 @@
 // The Gate. dyn-lab's gate tables are ported from comp1's tests/engine/GateTest.cpp (comp1 at 754016a), read off the
 // stage itself where comp1 played its Engine at Ratio 1:1, and so are comp1's tests of what it listens to; the rows
 // that need comp1's Engine (Gate Position, the Dry path, latency) stay in comp1. New here: the level hold and the
-// hysteresis as settings, LevelHold against a plain sliding maximum, switching on and off, and allocations.
+// hysteresis as settings, LevelHold against a plain sliding maximum, switching on and off, Gate Ratio, Gate Knee, Gate
+// Lookahead, Duck, and allocations.
 
 #include "plugkit/Gate.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -16,8 +17,10 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace plugkit;
@@ -652,6 +655,167 @@ TEST_CASE ("Switching Gate Lookahead on or off crossfades the audio, with no cli
         CHECK (out[static_cast<std::size_t> (i)] == in[static_cast<std::size_t> (i - delay)]);
 }
 
+// The Gate in Duck.
+GateSettings duck (GateSettings gate = {})
+{
+    gate.on = true;
+    gate.mode = GateMode::Duck;
+    return gate;
+}
+
+TEST_CASE ("Duck's Attack, Release and the delay before its Release begins are the Gate's, mirrored, at every sample rate", "[sweep]")
+{
+    // Read against the Gate's own times, measured the same way: dyn-lab's tables round to a hundredth of a microsecond,
+    // and where a time constant lands on a sample, float's rounding of the level read puts the crossing a sample
+    // either side.
+    const auto& response = GENERATE (from_range (gateResponses()));
+    const auto& rate = GENERATE_REF (from_range (response.rates));
+    CAPTURE (response.command, rate.sampleRate);
+    const auto gate = on (response.gate), ducking = duck (response.gate);
+    const double quiet = gate.thresholdDb - stepDb, loud = gate.thresholdDb + stepDb;
+    const auto within = [] (std::optional<int> a, std::optional<int> b) { return a && b && std::abs (*a - *b) <= 1; };
+
+    // Ducking starts: Gate Range comes in at Gate Attack, from none, with nothing held first, as the Gate opens.
+    const double settleSeconds = (rate.step.releaseBegins + 14.0 * gate.releaseMs) / 1000.0;
+    const auto opening = test::crossings (reductionAfterStep (gate, rate.sampleRate, quiet, settleSeconds, loud, 0.01), gate.rangeDb, 0.0);
+    const auto starting = test::crossings (reductionAfterStep (ducking, rate.sampleRate, quiet, 0.05, loud, 0.01), 0.0, gate.rangeDb);
+    CHECK (starting.held == 0);
+    CHECK (within (starting.sixtyThree, opening.sixtyThree));
+    CHECK (within (starting.ninety, opening.ninety));
+
+    // Ducking stops: after Gate Hold and the level hold, Gate Range goes at Gate Release, as the Gate closes.
+    const double stoppingSeconds = (rate.step.releaseBegins + rate.step.release90) / 1000.0 + 0.01;
+    const auto closing = test::crossings (reductionAfterStep (gate, rate.sampleRate, loud, 0.05, quiet, stoppingSeconds), 0.0, gate.rangeDb);
+    const auto stopping = test::crossings (reductionAfterStep (ducking, rate.sampleRate, loud, 0.05, quiet, stoppingSeconds), gate.rangeDb, 0.0);
+    CHECK (std::abs (stopping.held - closing.held) <= 1);
+    CHECK (within (stopping.sixtyThree, closing.sixtyThree));
+    CHECK (within (stopping.ninety, closing.ninety));
+}
+
+TEST_CASE ("Duck lowers a loud input by exactly Gate Range, whatever Gate Ratio and Gate Knee are; a quiet one passes bit for bit")
+{
+    auto gate = duck();
+    gate.inverseRatio = GENERATE (0.0, 0.25, 0.5);
+    gate.kneeDb = GENERATE (0.0, 12.0);
+    CAPTURE (gate.inverseRatio, gate.kneeDb);
+    const auto loud = test::steadyLevel (2, 72000, gate.thresholdDb + stepDb);
+    const auto quiet = test::steadyLevel (2, 72000, gate.thresholdDb - stepDb);
+    const auto out = gated (gate, 48000.0, loud);
+    const auto loudDb = tailLevelsDb (loud, 480), duckedDb = tailLevelsDb (out.audio, 480);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (duckedDb[ch] - (loudDb[ch] - gate.rangeDb)) <= 0.001);
+    const auto reduction = reductionDb (out);
+    CHECK (std::abs (reduction.back() - gate.rangeDb) <= 1.0e-6);
+    CHECK (gated (gate, 48000.0, quiet).audio == quiet);
+}
+
+TEST_CASE ("Duck with no key passes the audio bit for bit: External with no Sidechain connected, or a silent one")
+{
+    const auto gate = duck();
+    const auto loud = test::steadyLevel (2, 72000, gate.thresholdDb + stepDb);
+    CHECK (gated (gate, 48000.0, loud, nullptr, DetectionSource::External).audio == loud);
+    const Channels silence (2, std::vector<float> (72000, 0.0f));
+    CHECK (gated (gate, 48000.0, loud, &silence, DetectionSource::External).audio == loud);
+}
+
+TEST_CASE ("With External, a loud Sidechain ducks a quiet main by Gate Range")
+{
+    const auto gate = duck();
+    const auto loud = test::steadyLevel (2, 72000, gate.thresholdDb + stepDb);
+    const auto quiet = test::steadyLevel (2, 72000, gate.thresholdDb - stepDb);
+    const auto duckedDb = tailLevelsDb (gated (gate, 48000.0, quiet, &loud, DetectionSource::External).audio, 480);
+    const auto quietDb = tailLevelsDb (quiet, 480);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (duckedDb[ch] - (quietDb[ch] - gate.rangeDb)) <= 0.001);
+}
+
+TEST_CASE ("Duck's Release begins after Gate Hold and the level hold together, as the Gate's does")
+{
+    const double sampleRate = 48000.0, sampleMs = 1000.0 / sampleRate;
+    const double levelHoldMs = GENERATE (0.0, 2.5, 10.0, 25.0);
+    const double holdMs = GENERATE (0.0, 20.0);
+    CAPTURE (levelHoldMs, holdMs);
+    const auto gate = duck ({ .holdMs = holdMs, .levelHoldMs = levelHoldMs });
+    auto input = test::steadyLevel (1, 2400, gate.thresholdDb + stepDb);
+    const auto after = test::steadyLevel (1, 24000, gate.thresholdDb - stepDb);
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (gate, sampleRate, input, nullptr, DetectionSource::Internal, {}, 25.0));
+    const auto stopping = test::crossings ({ reduction.begin() + 2400, reduction.end() }, gate.rangeDb, 0.0);
+    REQUIRE (stopping.ninety);
+    CHECK (std::abs (stopping.held * sampleMs - (holdMs + levelHoldMs)) <= sampleMs);
+}
+
+TEST_CASE ("The hysteresis sets how far under Gate Threshold the held level falls before Duck stops ducking")
+{
+    const double sampleRate = 48000.0;
+    const double hysteresisDb = GENERATE (0.0, 2.0, 6.0, 12.0);
+    const double underDb = GENERATE (1.0, 4.0, 9.0);
+    CAPTURE (hysteresisDb, underDb);
+    const auto gate = duck ({ .hysteresisDb = hysteresisDb });
+    auto input = test::steadyLevel (1, 4800, gate.thresholdDb + 10.0);
+    const auto after = test::steadyLevel (1, 96000, gate.thresholdDb - underDb);
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (gate, sampleRate, input));
+    const bool stops = underDb > hysteresisDb;
+    if (stops)
+        CHECK (reduction.back() <= 1.0e-6);
+    else
+        CHECK (std::abs (reduction.back() - gate.rangeDb) <= 1.0e-6);
+}
+
+TEST_CASE ("A level back above the closing level restarts Duck's Gate Hold, so ducking holds through a short dip")
+{
+    const double sampleRate = 48000.0;
+    const auto gate = duck ({ .holdMs = 20.0 });
+    // Loud, then 15 ms well under, then 3 dB under Gate Threshold (above the closing level) for 15 ms, then 15 ms well
+    // under: no stretch under the closing level is as long as Gate Hold and the level hold together.
+    Channels input (1);
+    for (const auto& [ms, db] : { std::pair { 100.0, 10.0 }, { 15.0, -30.0 }, { 15.0, -3.0 }, { 15.0, -30.0 } })
+    {
+        const auto part = test::steadyLevel (1, static_cast<int> (ms * sampleRate / 1000.0), gate.thresholdDb + db);
+        input.front().insert (input.front().end(), part.front().begin(), part.front().end());
+    }
+    const auto reduction = reductionDb (gated (gate, sampleRate, input));
+    CHECK (*std::min_element (reduction.begin() + 4800, reduction.end()) >= gate.rangeDb - 1.0e-6);
+}
+
+TEST_CASE ("Switching between Gate and Duck glides the Gain Reduction at Gate Attack, as an opening Gate or a starting Duck does")
+{
+    const double sampleRate = 48000.0;
+    const bool toDuck = GENERATE (true, false);
+    CAPTURE (toDuck);
+    // A level 20 dB over Gate Threshold: the Gate leaves it, Duck lowers it by Gate Range.
+    const GateSettings gate = on ({ .attackMs = 1.0, .releaseMs = 100.0 });
+    auto from = gate, to = gate;
+    (toDuck ? to : from).mode = GateMode::Duck;
+    const int length = 96000, switchAt = 24000;
+    const auto input = test::steadyLevel (1, length, gate.thresholdDb + stepDb);
+    auto audio = input;
+    GateStage stage;
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (from, DetectionSource::Internal, {}, true);
+    std::vector<double> reduction (static_cast<std::size_t> (length), 0.0);
+    for (int start = 0; start < length; start += runSamples)
+    {
+        if (start == switchAt)
+            stage.setSettings (to, DetectionSource::Internal, {}, false);
+        float* channels[] = { audio.front().data() + start };
+        stage.startRun();
+        stage.process ({ channels, 1, runSamples }, nullptr, [] (double) {});
+        for (int i = start; i < start + runSamples; ++i)
+            reduction[static_cast<std::size_t> (i)] = -20.0 * std::log10 (static_cast<double> (audio.front()[static_cast<std::size_t> (i)]) / input.front()[static_cast<std::size_t> (i)]);
+    }
+    // On a loud level, Duck's Gain Reduction comes in as ducking starts and the Gate's goes as it opens: both at Gate
+    // Attack. Each sample moves no more than Gate Attack's pole steps from the whole of Gate Range, so it glides.
+    const double largestStep = gate.rangeDb * (1.0 - pole (gate.attackMs, sampleRate));
+    double largest = 0.0;
+    for (std::size_t i = 1; i < reduction.size(); ++i)
+        largest = std::max (largest, std::abs (reduction[i] - reduction[i - 1]));
+    CHECK (largest <= largestStep * 1.001 + 1.0e-5);
+    CHECK (std::abs (reduction[static_cast<std::size_t> (switchAt) - 1] - (toDuck ? 0.0 : gate.rangeDb)) <= 1.0e-5);
+    CHECK (std::abs (reduction.back() - (toDuck ? gate.rangeDb : 0.0)) <= 1.0e-5);
+}
+
 TEST_CASE ("The Gate never allocates once prepared, whatever it hears and however its settings move")
 {
     const auto input = test::noise (2, runSamples);
@@ -670,6 +834,7 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
         if (run % 128 == 0)
         {
             const GateSettings gate { .on = run % 256 == 0,
+                                     .mode = run % 640 == 128 ? GateMode::Duck : GateMode::Gate,
                                      .thresholdDb = run % 384 == 0 ? -10.0 : -60.0,
                                      .inverseRatio = run % 640 == 0 ? 0.5 : 0.0,
                                      .kneeDb = run % 384 == 0 ? 12.0 : 0.0,

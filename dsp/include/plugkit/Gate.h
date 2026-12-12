@@ -28,6 +28,15 @@
 // less Gate Lookahead. Switched off, the default, or prepared with no budget, it delays nothing and has no latency.
 // Switching it crossfades the audio between undelayed and delayed over the glide time, so it makes no click, and the
 // Gate hears from then on as the new setting says.
+//
+// New in plugkit: Gate Mode. Duck turns the Gate around: it lowers the audio while its Detection Level is loud, for a
+// key-ducked bed under a voice. Ducking starts when the held level reaches Gate Threshold and stops when the Gate
+// would close: the held level the hysteresis under Gate Threshold and Gate Hold run out, a held level back above the
+// closing level restarting the count. While ducking it asks for exactly Gate Range of Gain Reduction, else none; Gate
+// Ratio and Gate Knee do nothing in Duck. Gate Attack is how fast the Gain Reduction comes in when ducking starts, and
+// Gate Release how fast it goes. Everything it listens with is the same in both modes; with External and no Sidechain
+// connected it does not duck. Gate, the default, is the Gate as above, bit for bit. Switching modes, Host Automation
+// included, glides the Gain Reduction to the new mode's at Gate Attack or Gate Release, so it makes no click.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/Detection.h"
@@ -46,6 +55,13 @@
 
 namespace plugkit::dynamics
 {
+
+// Gate: lower the audio while it is quiet. Duck: lower it while it is loud.
+enum class GateMode
+{
+    Gate,
+    Duck
+};
 
 // The settings a Gate's expansion curve reads.
 struct GateCurve
@@ -86,6 +102,7 @@ inline double expansion (double levelDb, const GateCurve& curve)
 struct GateSettings
 {
     bool on = false;
+    GateMode mode = GateMode::Gate;
     double thresholdDb = -40.0;
     double rangeDb = 20.0;
     double inverseRatio = 0.0; // 1/Gate Ratio: 0, the default, is the hard gate
@@ -203,6 +220,7 @@ public:
         share.reset (0.0);
         gainReductionDb = 0.0;
         open = true;
+        reached = false;
         held = 0;
     }
 
@@ -213,6 +231,7 @@ public:
         detection.setDetectionEq (eq, snap);
         listensTo = source;
         gateOn = gate.on;
+        mode = gate.mode;
         levelHold.setHoldSamples (samplesOf (gate.levelHoldMs));
         hysteresisDb = std::max (gate.hysteresisDb, 0.0);
         if (budget > 0)
@@ -331,6 +350,7 @@ private:
         if (noSidechain)
         {
             open = true;
+            reached = false;
             held = 0;
         }
         else
@@ -339,6 +359,7 @@ private:
             if (heldDb >= curve.thresholdDb)
             {
                 open = true;
+                reached = true;
                 held = 0;
             }
             else if (heldDb >= curve.thresholdDb - hysteresisDb)
@@ -348,14 +369,18 @@ private:
                 if (held < timing.holdSamples)
                     ++held;
                 else
-                    open = false;
+                    open = reached = false;
             }
-            if (! open)
+            if (mode == GateMode::Duck)
+                wanted = open && reached ? curve.rangeDb : 0.0;
+            else if (! open)
                 wanted = expansion (heldDb, curve);
             else if (held == 0)
                 wanted = expansion (heldDb, { curve.thresholdDb - hysteresisDb, curve.inverseRatio, curve.kneeDb, curve.rangeDb });
         }
-        const double k = wanted < gainReductionDb ? timing.attackPole : timing.releasePole;
+        // Gate Attack's pole as the Gate opens (its Gain Reduction falls), or as Duck starts ducking (it rises).
+        const bool attacking = mode == GateMode::Duck ? wanted > gainReductionDb : wanted < gainReductionDb;
+        const double k = attacking ? timing.attackPole : timing.releasePole;
         gainReductionDb = k * gainReductionDb + (1.0 - k) * wanted;
         if (gainReductionDb < settledDb)
             gainReductionDb = 0.0;
@@ -385,11 +410,13 @@ private:
     plugkit::Smoother glides[count];
     plugkit::Smoother share; // 0 off, 1 on: the share of the Gain Reduction applied
     bool gateOn = false;
+    GateMode mode = GateMode::Gate;
     GateCurve curve;
     double hysteresisDb = 6.0;
     Timing timing; // Gate Attack's pole for opening, Gate Release's for closing, and Gate Hold
     double gainReductionDb = 0.0;
-    bool open = true;
+    bool open = true;     // the held level reached Gate Threshold, or Gate Hold still counts since it fell away
+    bool reached = false; // ... and it did reach Gate Threshold, since prepare() or the Gate last closed: Duck ducks
     int held = 0;
 };
 
