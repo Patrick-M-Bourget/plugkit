@@ -57,6 +57,7 @@ add_executable(plugkit_dsp_tests
     TapRingTest.cpp
     TransferCurveTest.cpp
     UnitsTest.cpp
+    WetGateTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
 catch_discover_tests(plugkit_dsp_tests ADD_TAGS_AS_LABELS)
