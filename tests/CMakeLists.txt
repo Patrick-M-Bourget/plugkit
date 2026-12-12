@@ -19,6 +19,7 @@ add_executable(plugkit_dsp_tests
     BesselTest.cpp
     BiquadTest.cpp
     CrossfadeTest.cpp
+    DecayTest.cpp
     DelayLineTest.cpp
     DetectionEqTest.cpp
     DetectionTest.cpp
@@ -31,6 +32,7 @@ add_executable(plugkit_dsp_tests
     LookaheadTest.cpp
     MatchedDesignTest.cpp
     MeasureTest.cpp
+    ModulationTest.cpp
     NoSubnormalsTest.cpp
     NoteValueTest.cpp
     OutputLevelTapTest.cpp
