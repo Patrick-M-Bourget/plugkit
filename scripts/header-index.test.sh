@@ -15,7 +15,7 @@ listed=$(printf '%s\n' "$index" | grep -oE '`[A-Za-z0-9_/]+\.h`' | tr -d '`' | s
 for module in dsp/include/plugkit test-support/include/plugkit/test ui/plugkit/ui; do
     while IFS= read -r header; do
         rel=${header#"$root/$module/"}
-        if ! printf '%s\n' "$listed" | grep -qxF "$rel"; then
+        if ! grep -qxF "$rel" <<< "$listed"; then
             echo "README.md, \"Every header\": $module/$rel isn't listed; add it as \`$rel\` with a few words on what it offers" >&2
             failures=$((failures + 1))
         fi
