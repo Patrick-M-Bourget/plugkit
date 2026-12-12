@@ -39,8 +39,9 @@ void crossfade (Smoother& share, AudioBlock piece, Reference&& reference)
             sample = static_cast<float> ((1.0 - s) * sample + s * static_cast<double> (reference (ch, i)));
         }
     }
-    // Settled part-way: at 0 the rest is left as it is, at 1 it is the reference's.
-    if (share.value() == 0.0)
+    // Still moving at the piece's end: the next piece carries on from here. Settled part-way: at 0 the rest is left as
+    // it is, at 1 it is the reference's.
+    if (i == piece.numSamples || share.value() == 0.0)
         return;
     assert (share.value() == 1.0);
     for (int ch = 0; ch < piece.numChannels; ++ch)
