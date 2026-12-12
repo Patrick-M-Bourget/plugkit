@@ -108,17 +108,32 @@ juce::ValueTree PresetLibrary::read (const juce::File& file) const
 std::vector<PresetLibrary::FactoryPreset> PresetLibrary::factoryPresets() const
 {
     std::vector<FactoryPreset> presets;
-    for (const auto& [name, data, size] : config.factoryPresets)
-        presets.push_back ({ name, fromXml (juce::XmlDocument::parse (juce::String::fromUTF8 (data, size))) });
-    std::sort (presets.begin(), presets.end(), [] (const FactoryPreset& a, const FactoryPreset& b) { return byName (a.name, b.name); });
+    juce::StringArray groups; // in the order the config first names them
+    for (const auto& data : config.factoryPresets)
+    {
+        presets.push_back ({ data.name, fromXml (juce::XmlDocument::parse (juce::String::fromUTF8 (data.data, data.size))), data.group, data.hint });
+        if (data.group.isNotEmpty())
+            groups.addIfNotAlreadyThere (data.group);
+    }
+    // Ungrouped by name, ahead of the groups; a group's Presets keep the config's order, as the plugin curates it.
+    std::stable_sort (presets.begin(), presets.end(), [&groups] (const FactoryPreset& a, const FactoryPreset& b) {
+        const int ga = groups.indexOf (a.group), gb = groups.indexOf (b.group);
+        if (ga != gb)
+            return ga < gb;
+        return ga < 0 && byName (a.name, b.name);
+    });
     return presets;
 }
 
 std::vector<PresetLibrary::Entry> PresetLibrary::listing() const
 {
     std::vector<Entry> entries;
-    for (auto& [name, preset] : factoryPresets())
-        entries.push_back ({ name, "Factory", {}, preset });
+    for (auto& factory : factoryPresets())
+        entries.push_back ({ factory.name,
+                             factory.group.isEmpty() ? factoryFolderName : factoryFolderName + "/" + factory.group,
+                             {},
+                             factory.preset,
+                             factory.hint });
     for (const auto& file : userPresets())
         if (auto preset = read (file); preset.isValid())
             entries.push_back ({ file.getFileNameWithoutExtension(), folderPath (file.getParentDirectory(), userFolder), file, preset });
@@ -127,13 +142,20 @@ std::vector<PresetLibrary::Entry> PresetLibrary::listing() const
 
 std::vector<PresetLibrary::Folder> PresetLibrary::folders (const std::vector<Entry>& entries, const std::vector<juce::String>& subfolders)
 {
-    std::vector<Folder> found { { "Factory", "Factory", 0, 0 }, { userFolderName, userFolderName, 0, 0 } };
+    std::vector<Folder> found { { factoryFolderName, factoryFolderName, 0, 0 }, { userFolderName, userFolderName, 0, 0 } };
     const auto add = [&found] (const juce::String& path) -> Folder& {
         const auto at = std::find_if (found.begin(), found.end(), [&path] (const Folder& f) { return f.path == path; });
         if (at != found.end())
             return *at;
         const auto parts = juce::StringArray::fromTokens (path, "/", {});
-        return found.emplace_back (Folder { path, parts[parts.size() - 1], parts.size() - 1, 0 });
+        Folder folder { path, parts[parts.size() - 1], parts.size() - 1, 0 };
+        // A Factory group goes after Factory and the groups before it, ahead of User.
+        if (path.startsWith (factoryFolderName + "/"))
+        {
+            const auto user = std::find_if (found.begin(), found.end(), [] (const Folder& f) { return f.path == userFolderName; });
+            return *found.insert (user, std::move (folder));
+        }
+        return found.emplace_back (std::move (folder));
     };
     for (const auto& path : subfolders)
         add (path);
@@ -141,7 +163,7 @@ std::vector<PresetLibrary::Folder> PresetLibrary::folders (const std::vector<Ent
     {
         // Its enclosing folders first, so one holding only subfolders is listed above them.
         for (int slash = entry.folder.indexOfChar ('/'); slash > 0; slash = entry.folder.indexOfChar (slash + 1, '/'))
-            if (const auto enclosing = entry.folder.substring (0, slash); enclosing != userFolderName)
+            if (const auto enclosing = entry.folder.substring (0, slash); enclosing != userFolderName && enclosing != factoryFolderName)
                 add (enclosing);
         ++add (entry.folder).count;
     }

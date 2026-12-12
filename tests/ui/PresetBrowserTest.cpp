@@ -421,3 +421,62 @@ TEST_CASE ("Each A/B side's browser mark and Previous and Next Preset follow the
     click (button ("Next Preset"));
     CHECK (session.loadedPresetName() == (side == CompareSide::A ? factory[1].name : juce::String ("zzz")));
 }
+
+TEST_CASE ("Factory groups show as folders under Factory, and the highlighted Preset's hint shows under the list")
+{
+    static const char tree[] = R"(<plugkit_test version="2"><PARAM id="gain" value="1.0"/></plugkit_test>)";
+    const auto data = [] (const char* name, const char* group, const char* hint) {
+        return PresetLibrary::FactoryPresetData { name, tree, static_cast<int> (sizeof (tree) - 1), group, hint };
+    };
+    auto config = TestProcessor::libraryConfig();
+    config.factoryPresets = { data ("Default", "", ""),
+                              data ("Slapback", "Vocals", "Try: Mix, then Feedback"),
+                              data ("Vocal Throw", "Vocals", ""),
+                              data ("Dotted Eighth", "Guitar", "Try: Feedback") };
+
+    juce::ScopedJuceInitialiser_GUI juce;
+    UserFolder user;
+    const PresetLibrary library (config, user.folder);
+    PresetBrowser browser (library);
+    browser.addToDesktop (0);
+    browser.setSize (1200, 760);
+    const auto listEntry = [&browser] { return findChild<juce::ListBox> (browser); };
+
+    // Opened on the Loaded Preset's group, which it marks; its hint shows while nothing else is highlighted.
+    const PresetLibrary::Entry loaded { "Dotted Eighth", "Factory/Guitar", {}, {} };
+    browser.open ("Dotted Eighth", &loaded);
+    CHECK (browser.getSelectedFolder() == "Factory/Guitar");
+    CHECK (browser.getListTitle() == "Guitar");
+    CHECK (browser.showsHints());
+    CHECK (browser.getHintText() == "Try: Feedback");
+
+    // The groups sit under Factory, indented, ahead of User.
+    juce::StringArray folders;
+    for (const auto& folder : PresetLibrary::folders (library.listing(), library.userSubfolders()))
+        folders.add (folder.path);
+    CHECK (folders == juce::StringArray ({ "Factory", "Factory/Vocals", "Factory/Guitar", "User" }));
+
+    browser.selectFolder ("Factory/Vocals");
+    auto* list = listEntry();
+    REQUIRE (list != nullptr);
+    auto* model = list->getListBoxModel();
+    REQUIRE (model->getNumRows() == 2);
+    CHECK (model->getNameForRow (0) == "Slapback. Try: Mix, then Feedback");
+    CHECK (model->getNameForRow (1) == "Vocal Throw");
+    list->selectRow (0);
+    CHECK (browser.getHintText() == "Try: Mix, then Feedback");
+    // A Preset with no hint leaves the line empty.
+    list->selectRow (1);
+    CHECK (browser.getHintText().isEmpty());
+    // The line takes its own room under the list.
+    CHECK (list->getBottom() <= browser.getPanelBounds().getHeight() - 46 - 38);
+}
+
+TEST_CASE ("A library with no hints has no hint line: the list reaches the footer as before")
+{
+    Browser host;
+    host.browser.open ({}, nullptr);
+    CHECK_FALSE (host.browser.showsHints());
+    CHECK (host.browser.getHintText().isEmpty());
+    CHECK (host.list().getBottom() > host.browser.getPanelBounds().getHeight() - 46 - 38);
+}

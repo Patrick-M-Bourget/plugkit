@@ -54,6 +54,11 @@ public:
     juce::String getSelectedFolder() const;
     juce::String getCountText() const;
     juce::String getListTitle() const;
+    // The hint line under the list (PresetLibrary::FactoryPresetData::hint): the hint of the Preset under the mouse, or
+    // else the selected one's, or else the Loaded Preset's while the list shows it. Empty when that Preset has none.
+    // The line has room only while some Preset in the library has a hint, so a library with none looks as before.
+    juce::String getHintText() const;
+    bool showsHints() const;
     // Shows the Presets in the folder at path (PresetLibrary::Entry::folder), clearing the search.
     void selectFolder (const juce::String& path);
 
@@ -119,10 +124,11 @@ private:
 
     int getNumRows() override { return static_cast<int> (rows.size()); }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected) override;
+    void selectedRowsChanged (int lastRowSelected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent& event) override;
     void returnKeyPressed (int row) override;
-    // What a screen reader reads for a Preset: its name, with its folder while searching and "Loaded
-    // Preset" for the Loaded Preset's entry.
+    // What a screen reader reads for a Preset: its name, with its folder while searching, "Loaded
+    // Preset" for the Loaded Preset's entry, and its hint when it has one.
     juce::String getNameForRow (int row) override;
     // A group titled "Preset browser".
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;

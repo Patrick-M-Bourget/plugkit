@@ -26,6 +26,7 @@ constexpr int searchWidth = 340, searchHeight = 34, searchPadIn = 12, searchIcon
 constexpr int closeSize = 30, closeIcon = 12;
 constexpr int folderWidth = 200, folderPadY = 10, folderPadX = 8, folderRowHeight = 32, folderIndent = 12, folderGap = 1;
 constexpr int titleHeight = 34, listPadX = 8, listPadBottom = 10, rowHeight = 34, rowPadX = 10;
+constexpr int hintHeight = 38;
 constexpr int footerHeight = 46, footerPad = 10, footerGap = 4, actionHeight = 30, actionPad = 10, nameFieldWidth = 220, nameFieldHeight = 26;
 constexpr float folderDot = 5.0f, presetDot = 6.0f;
 
@@ -159,9 +160,19 @@ void PresetBrowser::Panel::paint (juce::Graphics& g)
     g.drawText (browser.getCountText(), countArea, juce::Justification::centredRight, false);
 
     // The list's title, set at the bottom of its row.
-    const auto listArea = juce::Rectangle<int> (folderWidth, listTop, getWidth() - folderWidth, footerTop - listTop);
+    auto listArea = juce::Rectangle<int> (folderWidth, listTop, getWidth() - folderWidth, footerTop - listTop);
     g.setFont (staple::font (size::fs2));
     g.drawText (browser.getListTitle(), listArea.withHeight (titleHeight).reduced (16, 0).withTrimmedBottom (6), juce::Justification::bottomLeft, true);
+    // The hint line under the list, over its own rule, while the library has hints.
+    if (browser.showsHints())
+    {
+        const auto hintArea = listArea.removeFromBottom (hintHeight);
+        g.setColour (colour::line1);
+        g.fillRect (hintArea.getX() + 16, hintArea.getY(), hintArea.getWidth() - 32, 1);
+        g.setColour (colour::text2);
+        g.setFont (staple::font (size::fs3));
+        g.drawText (browser.getHintText(), hintArea.reduced (18, 0), juce::Justification::centredLeft, true);
+    }
     if (browser.rows.empty() && browser.isSearching())
     {
         g.setFont (staple::font (size::fs4));
@@ -285,6 +296,8 @@ void PresetBrowser::open (const juce::String& loadedPreset, const PresetLibrary:
     showRows();
     if (auto* parent = getParentComponent())
         setBounds (parent->getLocalBounds());
+    // The hint line takes room or not by the listing just read.
+    layOutPanel();
     if (! isVisible())
         focusBefore = juce::Component::getCurrentlyFocusedComponent();
     toFront (false);
@@ -338,6 +351,28 @@ void PresetBrowser::selectFolder (const juce::String& path)
     search.clear();
     showRows();
 }
+
+bool PresetBrowser::showsHints() const
+{
+    return std::any_of (listing.begin(), listing.end(), [] (const PresetLibrary::Entry& e) { return e.hint.isNotEmpty(); });
+}
+
+juce::String PresetBrowser::getHintText() const
+{
+    const auto at = [this] (int row) -> const PresetLibrary::Entry* {
+        return row >= 0 && row < static_cast<int> (rows.size()) ? rows[static_cast<std::size_t> (row)] : nullptr;
+    };
+    const auto* entry = list.isMouseOver (true) ? at (list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y)) : nullptr;
+    if (entry == nullptr)
+        entry = at (list.getSelectedRow());
+    if (entry == nullptr)
+        for (const auto* row : rows)
+            if (isLoaded (*row))
+                entry = row;
+    return entry != nullptr ? entry->hint : juce::String();
+}
+
+void PresetBrowser::selectedRowsChanged (int) { panel.repaint(); }
 
 bool PresetBrowser::isSearching() const { return search.getText().trim().isNotEmpty(); }
 
@@ -425,6 +460,8 @@ juce::String PresetBrowser::getNameForRow (int row)
     auto name = isSearching() ? entry.name + ", " + entry.folder : entry.name;
     if (isLoaded (entry))
         name << ", Loaded Preset";
+    if (entry.hint.isNotEmpty())
+        name << ". " << entry.hint;
     return name;
 }
 
@@ -494,7 +531,12 @@ void PresetBrowser::mouseDown (const juce::MouseEvent& event)
 void PresetBrowser::mouseMove (const juce::MouseEvent& event)
 {
     if (event.eventComponent != this)
+    {
         list.repaint();
+        // The hint line follows the row under the mouse.
+        if (showsHints())
+            panel.repaint();
+    }
 }
 
 void PresetBrowser::mouseExit (const juce::MouseEvent& event) { mouseMove (event); }
@@ -540,6 +582,8 @@ void PresetBrowser::layOutPanel()
 
     folderView.setBounds (area.removeFromLeft (folderWidth - 1));
     area.removeFromLeft (1);
+    if (showsHints())
+        area.removeFromBottom (hintHeight);
     list.setBounds (area.withTrimmedTop (titleHeight).withTrimmedBottom (listPadBottom));
 }
 
