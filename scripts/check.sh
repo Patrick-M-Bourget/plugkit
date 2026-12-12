@@ -10,8 +10,11 @@
 #                               ranges match the plugin's, code cites no closed ticket nor one the branch closes (README.md,
 #                               "Ticket citations"), no test reads a saved state as raw bytes, runs timers itself, has a
 #                               non-ASCII title, reads a <prefix> environment variable or opens a Graphics on an image
-#                               outside the editor harness, and no colour is hard-coded in PLUGIN_DIR outside TOKENS_DIR
-#   scripts/check.sh colours    only that last check: no colour is hard-coded in PLUGIN_DIR outside TOKENS_DIR
+#                               outside the editor harness, and the design checks pass (design, below)
+#   scripts/check.sh design     the editor keeps to the suite's one design system: in PLUGIN_DIR outside TOKENS_DIR, no
+#                               colour, font, font size or corner radius is hard-coded, and no class copies one of
+#                               plugkit's UI library's
+#   scripts/check.sh colours    only the design checks' colours: no colour is hard-coded in PLUGIN_DIR outside TOKENS_DIR
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
 #                               checks', close-ticket.sh's, the plugin config's, the README's needed keys', the plugkit
@@ -333,11 +336,24 @@ hooks() {
     "$PLUGKIT_DIR/scripts/header-index.test.sh"
 }
 
-# Every colour in the editor comes from the UI kit's tokens (TOKENS_DIR's Tokens.h): a colour written as a
-# number (Colour (0xff..), Colour (255, ..), Colour (0.5f, ..), any case of 0x), made by a Colour:: factory
-# (fromRGB, fromFloatRGBA, fromString, greyLevel, ..), or a named juce::Colours one, belongs in TOKENS_DIR
-# only. The spellings caught are in scripts/colours.test.sh. A library with no Plugin Shell (plugkit itself) leaves
-# PLUGIN_DIR out, and the check is skipped.
+# The suite's one design system (plugkit's design-system/README.md): every plugin's editor takes its colours, fonts,
+# font sizes, corner radii and shared controls from the UI kit, so no plugin drifts from the others. Four checks, each
+# over the files git tracks in PLUGIN_DIR outside TOKENS_DIR (the plugin's own tokens header, the one place it may write
+# such a value). A library with no Plugin Shell (plugkit itself) leaves PLUGIN_DIR out, and the checks are skipped. The
+# spellings caught are in scripts/colours.test.sh.
+#
+# colours: every colour comes from a token (TOKENS_DIR's Tokens.h, or the kit's): a colour written as a number
+# (Colour (0xff..), Colour (255, ..), Colour (0.5f, ..), a named Colour declared from one, any case of 0x), made by a
+# Colour:: factory (fromRGB, fromFloatRGBA, fromString, greyLevel, ..), or a named juce::Colours one.
+design_files() {
+    git ls-files -z -- "$PLUGIN_DIR" ${TOKENS_DIR:+":!$TOKENS_DIR"}
+}
+
+design_report() {
+    local found=$1 what=$2
+    printf '%s\n' "$found" | sed "s|\$|  <- $what|" >&2
+}
+
 colours() {
     step "Colours from tokens"
     if [ -z "${PLUGIN_DIR:-}" ]; then
@@ -345,13 +361,91 @@ colours() {
         return
     fi
     local found tokens=${TOKENS_DIR:+${TOKENS_DIR%/}/}Tokens.h
-    found=$(git ls-files -z -- "$PLUGIN_DIR" ${TOKENS_DIR:+":!$TOKENS_DIR"} |
-        xargs -0 grep -HnE '(^|[^A-Za-z0-9_])Colour *[({] *[0-9.]|Colour::(from[A-Za-z]+|greyLevel) *\(|Colours::' || true)
+    found=$(design_files |
+        xargs -0 grep -HnE '(^|[^A-Za-z0-9_])Colour *[({] *[0-9.]|Colour::(from[A-Za-z]+|greyLevel) *\(|Colours::|(^|[^A-Za-z0-9_])Colour[^;]*[({=] *0[xX][0-9A-Fa-f]{6}' || true)
     if [ -n "$found" ]; then
-        printf '%s\n' "$found" | sed "s|\$|  <- hard-coded colour: use a token from $tokens|" >&2
+        design_report "$found" "hard-coded colour: use a token from $tokens or plugkit/ui/staple/Tokens.h"
         return 1
     fi
     echo "Every colour in $PLUGIN_DIR/ ${TOKENS_DIR:+outside $TOKENS_DIR }comes from a token"
+}
+
+# fonts: every font is Staple's (staple::font, staple::labelFont, staple::capsLabelFont, staple::sectionTitleFont) at
+# a size token (tokens::size::fs1 to fs5): no juce::Font or FontOptions made in the editor, no typeface loaded, no font
+# resized (withHeight, withPointHeight, setHeight on a font), and no staple::font at a number.
+fonts() {
+    step "Fonts from Staple"
+    if [ -z "${PLUGIN_DIR:-}" ]; then
+        echo "Skipped the fonts check: no PLUGIN_DIR, so no Plugin Shell to check"
+        return
+    fi
+    local found
+    found=$(design_files |
+        xargs -0 grep -HnE '(^|[^A-Za-z0-9_:])(juce::)?Font *[({] *[^)} ]|FontOptions *[({]|Typeface::create|createSystemTypefaceFor|[Ff]ont[A-Za-z]*\(\)\.with(Point)?Height *\(|staple::font *\( *[0-9.]|(^|[^A-Za-z0-9_])font *\( *[0-9.]+f? *[,)]' || true)
+    if [ -n "$found" ]; then
+        design_report "$found" "font outside Staple: use staple::font with a tokens::size::fs token"
+        return 1
+    fi
+    echo "Every font in $PLUGIN_DIR/ ${TOKENS_DIR:+outside $TOKENS_DIR }is Staple's at a size token"
+}
+
+# radii: every rounded corner's radius is a token (tokens::size::r1 to r3, the plugin's own) or comes from the shape
+# (height / 2, a pill): no number as the radius of fillRoundedRectangle, drawRoundedRectangle (its last number, the
+# line's thickness, may stay) or Path::addRoundedRectangle.
+radii() {
+    step "Corner radii from tokens"
+    if [ -z "${PLUGIN_DIR:-}" ]; then
+        echo "Skipped the radii check: no PLUGIN_DIR, so no Plugin Shell to check"
+        return
+    fi
+    local found
+    found=$(design_files |
+        xargs -0 grep -HnE '(fill|add)RoundedRectangle *\(.*, *[0-9]+(\.[0-9]*)?f? *\) *;|drawRoundedRectangle *\(.*, *[0-9]+(\.[0-9]*)?f? *, *[^,()]+\) *;' || true)
+    if [ -n "$found" ]; then
+        design_report "$found" "hard-coded corner radius: use tokens::size::r1, r2 or r3, or a token of the plugin's"
+        return 1
+    fi
+    echo "Every corner radius in $PLUGIN_DIR/ ${TOKENS_DIR:+outside $TOKENS_DIR }comes from a token"
+}
+
+# copies: no class or struct at namespace level in PLUGIN_DIR has the name of one at namespace level in plugkit's UI
+# library (ui/plugkit/), unless its file uses that very class of the kit's (comp1's GlobalBypassFade, which derives from
+# the kit's to bind it to its own parameter, and its LevelRing, which feeds the kit's a reading of comp1's level
+# history): a control the kit has is used from the kit, not copied, so the suite keeps one version of it.
+copies() {
+    step "No copies of the kit's controls"
+    if [ -z "${PLUGIN_DIR:-}" ]; then
+        echo "Skipped the copies check: no PLUGIN_DIR, so no Plugin Shell to check"
+        return
+    fi
+    local kit=$PLUGKIT_DIR/ui/plugkit kit_names found=""
+    kit_names=$(grep -rhoE '^(class|struct) +[A-Z][A-Za-z0-9_]* *(final)? *[:{]?' --include='*.h' "$kit" |
+        sed -E 's/^(class|struct) +([A-Za-z0-9_]+).*/\2/' | sort -u)
+    local file line name
+    while IFS= read -r -d '' file; do
+        case $file in *.h | *.cpp) ;; *) continue ;; esac
+        while IFS= read -r line; do
+            name=$(sed -E 's/^[0-9]+:(class|struct) +([A-Za-z0-9_]+).*/\2/' <<< "$line")
+            grep -qxF "$name" <<< "$kit_names" || continue
+            grep -qE "(staple|plugkit::ui[A-Za-z0-9_:]*)::$name([^A-Za-z0-9_]|$)" "$file" && continue
+            found+="$file:$line"$'\n'
+        done < <(grep -nE '^(class|struct) +[A-Z][A-Za-z0-9_]* *(final)? *[:{]?' "$file" | grep -vE '^[0-9]+:(class|struct) +[A-Za-z0-9_]+ *;')
+    done < <(design_files)
+    if [ -n "$found" ]; then
+        design_report "${found%$'\n'}" "a copy of plugkit's own: use the kit's (ui/plugkit/), or move what differs into it"
+        return 1
+    fi
+    echo "No class in $PLUGIN_DIR/ copies one of plugkit's UI library"
+}
+
+# The four design checks together; each runs, and the stage fails if any did.
+design() {
+    local failed=0
+    colours || failed=1
+    fonts || failed=1
+    radii || failed=1
+    copies || failed=1
+    return $failed
 }
 
 # A CMake build folder keeps the generator it was made with, and refuses another. The dependencies'
@@ -1087,10 +1181,11 @@ case "${1:-all}" in
     rtsan) rtsan ;;
     validate) validate ;;
     install) install_plugin ;;
-    docs) docs; colours ;;
+    docs) docs; design ;;
+    design) design ;;
     colours) colours ;;
     hooks) hooks ;;
     # A busy machine skips the CPU budget and the paint time (exit 3) but not the stages after them.
-    all) docs; colours; hooks; build; run_tests; cpu || [ $? -eq 3 ]; paint || [ $? -eq 3 ]; tsan; validate ;;
+    all) docs; design; hooks; build; run_tests; cpu || [ $? -eq 3 ]; paint || [ $? -eq 3 ]; tsan; validate ;;
     *) sed -n '2,60p' "$0" >&2; exit 2 ;;
 esac

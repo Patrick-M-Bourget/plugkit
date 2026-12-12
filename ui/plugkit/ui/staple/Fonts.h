@@ -43,6 +43,10 @@ juce::Font sectionTitleFont();
 // text in it adds .withExtraKerningFactor (tokens::size::capsTracking).
 juce::Font labelFont();
 
+// An uppercase label (a knob's name over it, a small caption): labelFont letter-spaced tokens::size::capsTracking. The
+// caller draws the text upper-cased.
+juce::Font capsLabelFont();
+
 // The bundled typeface itself.
 juce::Typeface::Ptr typeface (Weight weight);
 
