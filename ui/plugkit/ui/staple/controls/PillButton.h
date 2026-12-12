@@ -1,0 +1,27 @@
+#pragma once
+
+// New in plugkit, lifted from gate1's plugin/Body.h (gate1 at bb30112) and delay1's plugin/Controls.h (delay1 at
+// 7ada278), which had each copied it: one version for the suite, in gate1's look, lit in a colour of its own as
+// delay1's Freeze is.
+
+#include "../Tokens.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+namespace staple
+{
+
+// A rounded text button, lit in its colour while on (curveMain unless given): "Show advanced", "Sync", "Freeze".
+class PillButton final : public juce::Button
+{
+public:
+    explicit PillButton (const juce::String& name, juce::Colour lit = tokens::colour::curveMain);
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
+    int idealWidth() const;
+    static constexpr int height = tokens::controls::pillHeight;
+
+private:
+    juce::Colour litColour;
+};
+
+} // namespace staple

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Tests the colours check (scripts/check.sh colours) against scratch files in a throwaway plugin repo whose
+# Tests the design checks (scripts/check.sh design: colours, fonts, radii and copies) against scratch files in a throwaway plugin repo whose
 # plugkit.conf sets PLUGIN_DIR=plugin and TOKENS_DIR=plugin/staple/, the check run from inside it: each hard-coded
-# colour spelling under plugin/ must fail with its file and line, and the same spelling in plugin/staple/, or a colour
-# that isn't a literal, must pass.
+# colour, font, corner radius or copied kit class under plugin/ must fail with its file and line, and the same spelling
+# in plugin/staple/, or a value that isn't a literal, must pass.
 # Run: scripts/check.sh hooks (by hand, or in a full check; never from a git hook).
 # Copied from eq1's scripts/colours.test.sh (eq1 at dbb1127), adapted to run plugkit's check.sh in the plugin repo;
 # listed in eq1#231.
@@ -21,7 +21,7 @@ run_check() {
     printf '// scratch\n%s\n' "$line" > "$repo/plugin/$path"
     git -C "$repo" init -q
     git -C "$repo" add -A
-    (cd "$repo" && "$check" colours 2>&1)
+    (cd "$repo" && "$check" design 2>&1)
 }
 
 fails() {
@@ -59,12 +59,31 @@ fails 'auto c = juce::Colour::fromHSL (0.5f, 0.5f, 0.5f, 1.0f);'
 fails 'auto c = juce::Colour::greyLevel (0.5f);'
 fails 'g.setColour (juce::Colours::white);'
 fails 'g.fillAll (juce::Colours::transparentBlack);'
+fails 'inline const juce::Colour ice { 0xFF9CD9FF };'
+fails 'const auto c = juce::Colour { 0x7f102030 }.withAlpha (0.5f);'
+fails 'g.setFont (juce::Font (juce::FontOptions (14.0f)));'
+fails 'g.setFont (juce::FontOptions (14.0f));'
+fails 'g.setFont (staple::font (20.0f, staple::Weight::semiBold));'
+fails 'g.setFont (staple::labelFont().withHeight (14.0f));'
+fails 'auto t = juce::Typeface::createSystemTypefaceFor (data, size);'
+fails 'g.fillRoundedRectangle (bounds, 10.0f);'
+fails 'g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);'
+fails 'slab.addRoundedRectangle (bounds, 6);'
+fails 'class Knob final : public juce::Slider'
 
 passes staple/Tokens.h 'inline const juce::Colour ink { 0xff102030 };'
 passes staple/Tokens.h 'inline const juce::Colour grey = juce::Colour::greyLevel (0.5f);'
 passes editor/Scratch.cpp 'g.setColour (staple::ink.withAlpha (0.5f));'
 passes editor/Scratch.cpp 'setColour (0x1000280, staple::ink);'
 passes editor/Scratch.cpp 'juce::Colour c;'
+passes editor/Scratch.cpp 'g.setFont (staple::font (size::fs3, staple::Weight::medium));'
+passes editor/Scratch.cpp 'juce::Font capsFont() { return staple::capsLabelFont(); }'
+passes editor/Scratch.cpp 'g.fillRoundedRectangle (bounds, size::r3);'
+passes editor/Scratch.cpp 'g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight() / 2.0f, 1.0f);'
+passes editor/Scratch.cpp 'g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (c), layout::lineRadius);'
+passes editor/Scratch.cpp 'class Body final : public juce::Component'
+passes editor/Scratch.cpp 'class Knob final : public staple::Knob'
+passes staple/Tokens.h 'constexpr float lineRadius = 1.0f; // g.fillRoundedRectangle (r, 1.0f);'
 
-[ "$failures" = 0 ] && echo "Colours check: every hard-coded spelling caught, tokens and non-literals pass"
+[ "$failures" = 0 ] && echo "Design checks: every hard-coded colour, font, radius and kit copy caught, tokens and non-literals pass"
 exit $((failures > 0))

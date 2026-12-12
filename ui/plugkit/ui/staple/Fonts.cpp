@@ -39,6 +39,8 @@ juce::Font sectionTitleFont() { return font (tokens::size::fs3, Weight::bold).wi
 
 juce::Font labelFont() { return font (tokens::size::fs2, Weight::medium); }
 
+juce::Font capsLabelFont() { return labelFont().withExtraKerningFactor (tokens::size::capsTracking); }
+
 int textWidth (const juce::Font& font, const juce::String& text)
 {
     return static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));

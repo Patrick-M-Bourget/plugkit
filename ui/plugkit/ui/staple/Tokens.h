@@ -38,6 +38,8 @@ namespace colour
     inline const juce::Colour focus { 0xBFFFFFFF };
     inline const juce::Colour curveMain { 0xFFF5B930 };
     inline const juce::Colour curveMainHalo { 0x1AF5B930 };
+    inline const juce::Colour curveMainDeep { 0xFF7A4E10 }; // curveMain sunk toward brown: where delay1's echoes fade
+    inline const juce::Colour freeze { 0xFF9CD9FF };        // ice blue: a held (frozen) sound, delay1's Freeze
     inline const juce::Colour anSc { 0xFF7FCFC4 };
     inline const juce::Colour dynRange { 0xFFD6455A };
     inline const juce::Colour dynLive { 0xFFF5C451 };
@@ -170,6 +172,18 @@ namespace toggle
 {
     constexpr float inset = 2.0f, box = 14.0f, labelGap = 6.0f;
 } // namespace toggle
+
+// The suite's control row (staple/controls/LabelledKnob.h, HeroControl.h, PillButton.h, SegmentedSwitch.h and
+// ControlSlab.h, lifted from gate1), in px: a Segmented Switch's track height, its segments' text padding and the
+// corner of a focused segment's ring; a Pill Button's height and its text's padding; and the slab's wash from the top
+// centre and its hairline along the top, as alphas of curveMain.
+namespace controls
+{
+    constexpr int switchHeight = 26, segmentPadding = 14;
+    constexpr float segmentFocusRadius = 5.0f;
+    constexpr int pillHeight = 30, pillPadding = 20;
+    constexpr float slabWashTop = 0.09f, slabWashMid = 0.025f, slabHairline = 0.45f;
+} // namespace controls
 
 // Shadows: CSS blur radius and offset, as juce::DropShadow takes them.
 namespace shadow
