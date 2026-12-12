@@ -46,7 +46,7 @@ A soft-clip distortion with first-order ADAA on its residual; an OversampledSect
 **Placement**:
 Which part of the stereo signal a stage processes: Stereo, Left, Right, Mid or Side. On a mono track it is all Mid.
 
-## Filters (`Biquad.h`, `ShapeDesign.h`, `BandShape.h`)
+## Filters (`Biquad.h`, `ShapeDesign.h`, `BandShape.h`, `OnePole.h`, `Svf.h`)
 
 **Band**:
 One independently controlled filter, defined by its Shape, Frequency, Gain, Q and Slope (`BandShape`). eq1's Bands and the Detection EQ's bands are designed the same way.
@@ -75,6 +75,22 @@ _Avoid_: Order, steepness, poles
 **Brickwall**:
 The steepest Slope, on Low Cut and High Cut only, removing everything beyond Frequency.
 _Avoid_: Infinite slope, wall
+
+**Sweepable filter**:
+A filter that can be moved every sample without blowing up: the One-pole and the SVF, in the topology-preserving (zero-delay feedback) form, whose state is the analogue integrators' own. A Biquad is for a filter that glides, not one swept every sample.
+_Avoid_: TPT filter, ZDF filter (as the name), modulated biquad
+
+**One-pole**:
+A first-order Sweepable filter giving low-pass, high-pass and first-order allpass from one step (`OnePoleState`).
+_Avoid_: One-pole biquad, RC filter
+
+**SVF**:
+The state-variable filter: a second-order Sweepable filter giving low-pass, band-pass, high-pass, notch, peak and allpass from one step, and bell and shelves as mixes of them (`SvfState`, `SvfShape`).
+_Avoid_: State variable (without "filter"), multimode filter
+
+**DC blocker**:
+A One-pole high-pass at 10 Hz by default that removes a DC offset from audio, as a feedback loop needs.
+_Avoid_: DC filter, DC offset filter
 
 **Solo**:
 Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
