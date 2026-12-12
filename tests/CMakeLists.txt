@@ -20,10 +20,13 @@ add_executable(plugkit_dsp_tests
     BiquadTest.cpp
     CrossfadeTest.cpp
     DelayLineTest.cpp
+    DetectionEqTest.cpp
+    DetectionTest.cpp
     DetectorTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
     LatestValueTest.cpp
+    LookaheadTest.cpp
     MatchedDesignTest.cpp
     MeasureTest.cpp
     NoSubnormalsTest.cpp
@@ -33,6 +36,7 @@ add_executable(plugkit_dsp_tests
     RenderTest.cpp
     SaturationTest.cpp
     ShapeResponseTest.cpp
+    SidechainDelayTest.cpp
     SignalsTest.cpp
     SmootherTest.cpp
     SmoothstepTest.cpp
