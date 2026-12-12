@@ -57,7 +57,10 @@ endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/plugkit.conf")
 file(STRINGS "${PROJECT_SOURCE_DIR}/plugkit.conf" @NAME@_plugkit_tag REGEX "^PLUGKIT_TAG=")
 string(REPLACE "PLUGKIT_TAG=" "" @NAME@_plugkit_tag "${@NAME@_plugkit_tag}")
-if(NOT @NAME@_plugkit_tag MATCHES "^(v[0-9]+\\.[0-9]+\\.[0-9]+|[0-9a-f]{40})$")
+# CMake's regular expressions have no {n}, so a commit hash is checked as hex digits and its length as 40.
+string(LENGTH "${@NAME@_plugkit_tag}" @NAME@_plugkit_tag_length)
+if(NOT (@NAME@_plugkit_tag MATCHES "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+        OR (@NAME@_plugkit_tag MATCHES "^[0-9a-f]+$" AND @NAME@_plugkit_tag_length EQUAL 40)))
     message(FATAL_ERROR "plugkit.conf pins plugkit to '${@NAME@_plugkit_tag}': PLUGKIT_TAG must be a release tag (vX.Y.Z) "
         "or a full commit hash, never a branch (plugkit's docs/adr/0002-each-plugin-pins-plugkit.md)")
 endif()
@@ -67,10 +70,16 @@ endif()
 if(DEFINED ENV{FETCHCONTENT_SOURCE_DIR_PLUGKIT} AND NOT DEFINED FETCHCONTENT_SOURCE_DIR_PLUGKIT)
     set(FETCHCONTENT_SOURCE_DIR_PLUGKIT "$ENV{FETCHCONTENT_SOURCE_DIR_PLUGKIT}" CACHE PATH "A plugkit checkout used in place of PLUGKIT_TAG")
 endif()
+# A tag is cloned shallow. A commit hash can't be (git clone --branch takes no hash), so it's cloned whole.
+if(@NAME@_plugkit_tag MATCHES "^v")
+    set(@NAME@_plugkit_shallow TRUE)
+else()
+    set(@NAME@_plugkit_shallow FALSE)
+endif()
 FetchContent_Declare(plugkit
     GIT_REPOSITORY https://github.com/Patrick-M-Bourget/plugkit.git
     GIT_TAG "${@NAME@_plugkit_tag}"
-    GIT_SHALLOW TRUE
+    GIT_SHALLOW ${@NAME@_plugkit_shallow}
     SYSTEM
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(plugkit)
