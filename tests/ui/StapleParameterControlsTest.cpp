@@ -395,6 +395,32 @@ TEST_CASE ("A level ring placed around a Threshold passes its knob's pointer exa
     CHECK_THAT (place (10.0), WithinAbs (pointer, 1.0e-9));
 }
 
+// A Threshold below or above the scale, or exactly at an end, sits at that end for the placement.
+TEST_CASE ("A level ring placed around a Threshold at or outside its scale's ends places the level as if the Threshold sat at that end")
+{
+    double threshold = -40.0;
+    Ringed r ({ false, staple::tokens::colour::anSc }, {});
+    const auto place = staple::LevelRing::aroundThreshold (r.knob, r.gain, [&] { return threshold; });
+    r.knob.setValue (r.knob.proportionOfLengthToValue (0.25));
+    const double pointer = r.knob.valueToProportionOfLength (r.knob.getValue());
+
+    // A Threshold below the bottom sits at the bottom.
+    CHECK_THAT (place (-30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (0.0), WithinAbs (pointer + (1.0 - pointer) * 0.5, 1.0e-9));
+    CHECK_THAT (place (30.0), WithinAbs (1.0, 1.0e-9));
+
+    // A Threshold at the bottom places a level at the bottom on the pointer, not NaN.
+    threshold = -30.0;
+    CHECK_THAT (place (-30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (0.0), WithinAbs (pointer + (1.0 - pointer) * 0.5, 1.0e-9));
+
+    // A Threshold above the top sits at the top.
+    threshold = 50.0;
+    CHECK_THAT (place (0.0), WithinAbs (pointer * 0.5, 1.0e-9));
+    CHECK_THAT (place (30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (90.0), WithinAbs (pointer, 1.0e-9));
+}
+
 TEST_CASE ("A level ring repaints its knob only while its level moves, and keeps the tick active only while it shows a level")
 {
     Ringed r ({ false, staple::tokens::colour::anSc });
