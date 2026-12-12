@@ -70,6 +70,11 @@ fails 'g.fillRoundedRectangle (bounds, 10.0f);'
 fails 'g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);'
 fails 'slab.addRoundedRectangle (bounds, 6);'
 fails 'class Knob final : public juce::Slider'
+fails 'g.setFont (font (14.0f));'
+fails 'g.setFont (staple::capsLabelFont().withPointHeight (11.0f));'
+fails 'g.drawRoundedRectangle (bounds, 5.0f, size::line);'
+fails 'struct PillButton : juce::Button'
+fails 'class Knob final : public staple::KnobTooltip'
 
 passes staple/Tokens.h 'inline const juce::Colour ink { 0xff102030 };'
 passes staple/Tokens.h 'inline const juce::Colour grey = juce::Colour::greyLevel (0.5f);'
@@ -83,6 +88,11 @@ passes editor/Scratch.cpp 'g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight
 passes editor/Scratch.cpp 'g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (c), layout::lineRadius);'
 passes editor/Scratch.cpp 'class Body final : public juce::Component'
 passes editor/Scratch.cpp 'class Knob final : public staple::Knob'
+passes editor/Scratch.cpp 'g.setFont (font (size::fs2));'
+passes editor/Scratch.cpp 'class Knob;'
+passes editor/Scratch.cpp 'class KnobPanel final : public juce::Component'
+passes editor/Scratch.cpp 'class GlobalBypassFade final : public plugkit::ui::GlobalBypassFade'
+passes editor/Notes.md 'class Knob final : public juce::Slider'
 passes staple/Tokens.h 'constexpr float lineRadius = 1.0f; // g.fillRoundedRectangle (r, 1.0f);'
 
 [ "$failures" = 0 ] && echo "Design checks: every hard-coded colour, font, radius and kit copy caught, tokens and non-literals pass"
