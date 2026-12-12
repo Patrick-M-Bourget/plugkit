@@ -328,3 +328,49 @@ TEST_CASE ("A screen reader finds the Level and Gain Reduction Graph as a read-o
     CHECK (graph.valueText() == "Input Level " + level (-12.04) + ", Output Level " + level (-3.0) + ", Gain Reduction 6.3 dB");
     CHECK (graph.valueText().contains ("12.0 dBFS"));
 }
+
+// Renders the graph for checking by hand against comp1's expanded-level-graph screens (harness::writeSnapshot), on
+// records made as comp1's scene makes them: a compressor at -30 dB and 4:1 with a hard knee, a 10 ms Attack and a
+// 100 ms Release, on a tone stepping from -50 dBFS up to -10 dBFS and back, then a burst train of a 50 ms period
+// between the two; then the same graph faded into Global Bypass.
+TEST_CASE ("Level and Gain Reduction Graph snapshots: a compressed tone stepping up and down, a burst train, and under Global Bypass", "[.screens]")
+{
+    Host host;
+    constexpr double rate = plugkit::ui::assumedSampleRate, runSeconds = plugkit::runSamples / rate;
+    const double attack = std::exp (-runSeconds / 0.010), release = std::exp (-runSeconds / 0.100);
+    constexpr double loudDb = -10.0, quietDb = -50.0;
+    constexpr int period = 2400 / plugkit::runSamples; // 50 ms at 48 kHz, in runs
+    double gainReductionDb = 0.0;
+    std::vector<Record> records;
+    const auto playFor = [&] (double seconds, auto&& inputDbAt) {
+        const int runs = Host::runsIn (seconds, rate);
+        for (int run = 0; run < runs; ++run)
+        {
+            const double inputDb = inputDbAt (run);
+            const double target = std::max (0.0, (inputDb + 30.0) * 0.75);
+            gainReductionDb = target + (gainReductionDb - target) * (target > gainReductionDb ? attack : release);
+            records.push_back ({ .inputDb = inputDb, .outputDb = inputDb - gainReductionDb, .gainReductionDb = gainReductionDb });
+        }
+    };
+    const auto steady = [] (double db) { return [db] (int) { return db; }; };
+    playFor (0.4, steady (quietDb));
+    playFor (1.6, steady (loudDb));
+    playFor (0.6, steady (quietDb));
+    playFor (2.4, [] (int run) { return run % period < period / 2 ? loudDb : quietDb; });
+
+    auto& graph = host.graph();
+    for (std::size_t done = 0; done < records.size(); done += GraphProcessor::capacity)
+    {
+        const auto now = std::min (records.size() - done, static_cast<std::size_t> (GraphProcessor::capacity));
+        const auto expected = graph.recordsTaken() + now;
+        for (std::size_t i = 0; i < now; ++i)
+            host.processor.play (records[done + i]);
+        REQUIRE (host.settleUntil ([&] { return graph.recordsTaken() >= expected; }));
+    }
+    harness::writeSnapshot (*host.editor, "level-graph", {}, 1.0f);
+
+    // With no more records the graph holds still while it fades into Global Bypass.
+    host.setGlobalBypass (true);
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (graph.globalBypassFade(), 1.0f); }));
+    harness::writeSnapshot (*host.editor, "level-graph-global-bypass", {}, 1.0f);
+}

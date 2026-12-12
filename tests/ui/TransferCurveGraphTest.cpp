@@ -469,3 +469,18 @@ TEST_CASE ("The Transfer Curve Graph is named Transfer Curve, has no Tab stop an
     CHECK_FALSE (clicks);
     CHECK_FALSE (childClicks);
 }
+
+// Renders the graphs for checking by hand against comp1's inset-transfer-curve screens (harness::writeSnapshot): the
+// curve at -30 dB and 4:1 with a hard Knee and a 24 dB one, the left graph with no Detection Level (no dot), the right
+// with one set at -20 dB (its dot on the curve).
+TEST_CASE ("Transfer Curve Graph snapshots: a hard and a wide Knee", "[.screens]")
+{
+    Graphing host;
+    REQUIRE (host.setsLevel (-20.0));
+    for (const auto kneeDb : { 0.0, 24.0 })
+    {
+        REQUIRE (host.drawsFrom ({ .thresholdDb = -30.0, .inverseRatio = 0.25, .kneeDb = kneeDb, .rangeDb = 60.0 }));
+        REQUIRE (host.setGraph().dotDb().has_value());
+        harness::writeSnapshot (*host.editor, kneeDb > 0.0 ? "transfer-curve-wide-knee" : "transfer-curve-hard-knee");
+    }
+}
