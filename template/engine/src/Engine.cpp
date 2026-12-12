@@ -18,6 +18,10 @@ void Engine::setSettings (const Settings& settings)
     gain.setTarget (targetGain());
 }
 
+double Engine::tailSecondsFor (const Settings&) { return 0.0; }
+
+int Engine::latencySamplesFor (const Settings&, double) { return 0; }
+
 double Engine::targetGain() const { return current.globalBypass ? 1.0 : plugkit::decibelsToGain (current.outputGainDb); }
 
 void Engine::process (float* const* channels, int numChannels, int numSamples)
