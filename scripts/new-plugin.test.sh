@@ -40,6 +40,7 @@ refuses "a three-character plugin code" --name ok --plugin-code Abc
 refuses "a lowercase first letter in the plugin code" --name ok --plugin-code abcd
 refuses "a bad manufacturer code" --name ok --plugin-code Abcd --manufacturer-code xy
 refuses "a branch for the plugkit tag" --name ok --plugin-code Abcd --plugkit-tag main
+refuses "a short commit hash for the plugkit tag" --name ok --plugin-code Abcd --plugkit-tag eb8c8c2
 refuses "a | in the product" --name ok --plugin-code Abcd --product "a|b"
 refuses "an unknown option" --name ok --plugin-code Abcd --sidechain
 mkdir -p "$tmp/full" && touch "$tmp/full/keep"
@@ -74,6 +75,12 @@ grep -q 'BUNDLE_ID "com.pbourget.demo7"' "$repo/plugin/CMakeLists.txt" || fail "
 [ "$(git -C "$repo" symbolic-ref --short HEAD)" = main ] || fail "the branch isn't main"
 [ "$(git -C "$repo" config core.hooksPath)" = "$(git -C "$repo" rev-parse --show-toplevel)/.deps/plugkit-src/.githooks" ] ||
     fail "core.hooksPath is '$(git -C "$repo" config core.hooksPath)'"
+
+# A full commit hash pins too, until a release has what the plugin needs.
+hash=0123456789abcdef0123456789abcdef01234567
+"$script" "$tmp/hashed" --name hp --plugin-code Hpxx --no-commit --plugkit-tag $hash > /dev/null 2>&1 ||
+    fail "a full commit hash for the plugkit tag: refused"
+grep -qx "PLUGKIT_TAG=$hash" "$tmp/hashed/plugkit.conf" 2> /dev/null || fail "a full commit hash: plugkit.conf doesn't pin it"
 
 nocommit=$tmp/nocommit
 "$script" "$nocommit" --name nc --plugin-code Ncxx --no-commit --plugkit-tag v1.0.0 > /dev/null 2>&1 || fail "--no-commit failed"
