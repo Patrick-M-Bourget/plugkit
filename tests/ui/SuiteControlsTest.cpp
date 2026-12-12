@@ -5,6 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
@@ -138,6 +139,31 @@ TEST_CASE ("A segmented switch on plain choices calls picked and shows what its 
     sw.setChosen (0);
     CHECK (sw.segment (0).getToggleState());
     CHECK (sw.idealWidth() > 0);
+}
+
+// The edges of setChosen on a plain switch: it clamps, never calls picked, and says what it draws by itself.
+TEST_CASE ("A segmented switch clamps what it is set to without calling picked, and splits its width evenly")
+{
+    Editor host;
+    int calls = 0;
+    auto& sw = host.add (std::make_unique<staple::SegmentedSwitch> ("View", juce::StringArray { "A", "Wide choice", "B" },
+                                                                     [&calls] (int) { ++calls; }),
+                         { 10, 10, 400, staple::SegmentedSwitch::height });
+    sw.setChosen (-1);
+    CHECK (sw.chosen() == 0);
+    CHECK (sw.segment (0).getToggleState());
+    CHECK_FALSE (sw.segment (1).getToggleState());
+    CHECK_FALSE (sw.segment (2).getToggleState());
+    sw.setChosen (99);
+    CHECK (sw.chosen() == 2);
+    CHECK_FALSE (sw.segment (0).getToggleState());
+    CHECK_FALSE (sw.segment (1).getToggleState());
+    CHECK (sw.segment (2).getToggleState());
+    CHECK (calls == 0);
+    CHECK (sw.segment (1).getTooltip() == "View: Wide choice");
+    CHECK (sw.idealWidth() == 3 * (staple::textWidth (staple::font (staple::tokens::size::fs3, staple::Weight::semiBold), "Wide choice") + 2 * staple::tokens::controls::segmentPadding) + 4);
+    CHECK (sw.segment (0).getBounds() == juce::Rectangle<int> (2, 2, 132, 22));
+    CHECK (sw.segment (2).getBounds() == juce::Rectangle<int> (266, 2, 132, 22));
 }
 
 TEST_CASE ("A control slab lets every click through, and starts its controls under its bell only when it has one")
