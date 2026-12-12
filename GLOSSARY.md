@@ -247,7 +247,7 @@ The key's Held Level at which the Ducker starts to duck (−50 dBFS by default),
 How quickly the Ducker's ducking comes in as the key gets louder (10 ms by default), and how quickly it goes as the key gets quieter (250 ms).
 
 **Wet Gate**:
-The Gate on a wet signal (a delay's repeats), keyed by Key Source, so the repeats stop when the part that keys them stops: open while the key's Held Level is at or over Gate Threshold, closing after Gate Hold over Gate Release to silence. With Key Source Sidechain and no sidechain connected it stays open.
+The Gate on a wet signal (a delay's repeats), keyed by Key Source, so the repeats stop when the part that keys them stops: open while the key's Held Level is at or over Gate Threshold, closing after Gate Hold (10 ms unless the plugin sets one, as reverb1's gated sounds do) over Gate Release to silence. With Key Source Sidechain and no sidechain connected it stays open.
 _Avoid_: Repeat gate, Echo gate
 
 **Key Source**:
