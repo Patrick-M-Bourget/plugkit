@@ -1,0 +1,130 @@
+#pragma once
+
+// New in plugkit, lifted from gate1's plugin/Body.h (gate1 at 07e2e62): its ThresholdLine and DepthLine, as sliders
+// attached to any host parameter on any graph's dB scale, where gate1's read its own processor and LevelGraph::scaleDb,
+// and a screen reader skipped them.
+
+#include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/LevelGraph.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <optional>
+
+namespace plugkit::ui
+{
+
+// The Threshold Line: a level on a graph that runs 0 dB at its top to scaleDb down at its bottom (LevelGraph's scale by
+// default), drawn across it and dragged up and down to set a host parameter in dB (a dynamics stage's Threshold), so the
+// setting is made on the graph itself. Laid over the graph with the graph's bounds, it draws a curve-main line at the
+// level, from a value pill near its left edge ("−40.0 dB") to the right edge, with a handle handleInset from the right
+// edge; the line, the pill and the handle light while hovered or dragged. Only the line (within grabDistance), the pill
+// and the handle take the mouse, so a press anywhere else passes through to what lies under it.
+//
+// A press and its drag are one gesture, one undo step, moving the parameter by the graph's own dB per pixel (a quarter
+// of that with Shift), stopping at the parameter's ends; the second press of a double-click returns it to its default.
+// It is a KeyboardSlider: Tab reaches it, the arrow keys step it 1 dB (0.1 dB with Shift) while it has focus, a held key
+// being one undo step, and a screen reader finds it as a slider titled and read as its parameter is.
+//
+// While the parameter is under the scale the line is not drawn and takes no mouse. A plugin that covers part of the
+// graph (gate1's Timing inset in its corner) keeps the pill clear of that area: the pill moves to its right when the
+// line passes through it.
+class ThresholdLine : public KeyboardSlider
+{
+public:
+    // Attached to threshold, in dB, on a graph whose scale reaches scaleDb down; threshold must outlive the line.
+    explicit ThresholdLine (juce::RangedAudioParameter& threshold, double scaleDb = LevelGraph::scaleDb);
+    ~ThresholdLine() override;
+
+    // Where the line is, as a share of the height down from the top, or nothing while the value is under the scale.
+    std::optional<float> position() const;
+    // The y the line is drawn at, kept inside the component.
+    float lineY() const;
+    // The pill that reads the value, in this component's coordinates.
+    juce::Rectangle<float> pillBounds() const;
+    // The handle's centre, in this component's coordinates.
+    juce::Point<float> handleCentre() const;
+    // An area the pill moves right of when the line passes through it, in this component's coordinates; an empty one
+    // (the default) keeps it at the left.
+    void keepPillClearOf (juce::Rectangle<float> area);
+
+    double scaleDb() const { return scale; }
+
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+    // How close to the line a press takes it, the handles' inset from the right edge, their radius and how close to a
+    // handle a press takes it, in px.
+    static constexpr float grabDistance = 5.0f, handleInset = 64.0f, handleRadius = 7.0f, hitRadius = 11.0f;
+    // The pill's height and its inset from the left edge (or from the area it keeps clear of), in px.
+    static constexpr float pillHeight = 20.0f, pillLeft = 14.0f;
+
+    // How the value reads on the pill: "−40.0 dB", with a true minus.
+    static juce::String pillText (double db);
+
+private:
+    double valueDraggedBy (double from, float pixels, bool fine) override;
+
+    const double scale;
+    juce::Rectangle<float> clearOf;
+    juce::SliderParameterAttachment attachment;
+};
+
+// The Depth Line: how far a dynamics stage lowers the signal under its Threshold (a Gate Range), shown hanging below
+// the Threshold Line on the same scale and dragged up and down to set its own host parameter in dB, down being deeper.
+// Laid over the graph with the graph's bounds, it draws a dashed dyn-range floor at Threshold less the depth, kept
+// inside the graph (and above keepFloorAbove from its bottom), a bracket and a faint drop from the Threshold Line down
+// to it, and a handle on it under the Threshold Line's, captioned at its left ("DEPTH 40.0 dB"); only the handle and its
+// caption take the mouse. A drag is one undo step, the second press of a double-click returns the default, the arrow
+// keys step it while it has focus, and a screen reader finds it as a slider, as the Threshold Line. While Threshold is
+// under the scale it is not drawn and takes no mouse.
+class DepthLine : public KeyboardSlider
+{
+public:
+    // Attached to depth, in dB, and following threshold, in dB, on a graph whose scale reaches scaleDb down; caption is
+    // drawn upper-cased before the value. Both parameters must outlive the line.
+    DepthLine (juce::RangedAudioParameter& depth, juce::RangedAudioParameter& threshold, const juce::String& caption = "Depth",
+               double scaleDb = LevelGraph::scaleDb);
+    ~DepthLine() override;
+
+    // The handle's centre, or nothing while Threshold is under the scale.
+    std::optional<juce::Point<float>> handleCentre() const;
+    // The y where the floor is drawn, kept inside the graph and above keepFloorAbove from its bottom.
+    float floorY() const;
+    // The handle's caption, in this component's coordinates.
+    juce::Rectangle<float> captionBounds() const;
+    // How far above the graph's bottom the floor stops at the lowest (gate1 keeps it clear of its control slab); 0 by
+    // default.
+    void keepFloorAbove (float fromBottom);
+
+    double thresholdDb() const { return threshold; }
+
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+private:
+    double valueDraggedBy (double from, float pixels, bool fine) override;
+    float yOf (double db) const;
+
+    const double scale;
+    const juce::String caption;
+    float lowestFromBottom = 0.0f;
+    double threshold = 0.0;
+    juce::SliderParameterAttachment attachment;
+    juce::ParameterAttachment thresholdAttachment;
+};
+
+} // namespace plugkit::ui
