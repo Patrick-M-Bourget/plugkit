@@ -60,6 +60,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Session.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UserSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ValueText.cpp
