@@ -44,6 +44,7 @@ add_executable(plugkit_dsp_tests
     SpectrumTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
+    TapRingTest.cpp
     TransferCurveTest.cpp
     UnitsTest.cpp
 )
