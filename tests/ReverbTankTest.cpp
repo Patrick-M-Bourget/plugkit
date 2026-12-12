@@ -311,6 +311,84 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
     CHECK (a != c);
 }
 
+// reset() silences the lines and the filters and restarts the modulation, keeping the settings, so a tank that has
+// run and been reset sounds exactly like a fresh one. The copy, taken right after the reset, runs the second
+// noise against a fresh tank; the reset tank itself runs zeros and comes out clean. The first noise is not a
+// multiple of the 16 samples per run, so the reset lands partway through a run and restarts it.
+TEST_CASE ("A reverb tank, once reset, plays as a freshly prepared one", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto make = []
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.setDecayMultipliers (2.0, 0.5);
+        tank.setHighCut (6000.0);
+        tank.setModulation (1.0);
+        tank.prepare (sampleRate, 2);
+        return tank;
+    };
+    auto resetTank = make();
+    auto first = test::noise (2, 24007, 20);
+    std::vector<float*> pa { first[0].data(), first[1].data() };
+    resetTank.process ({ pa.data(), 2, 24007 }, { pa.data(), 2, 24007 });
+    resetTank.reset();
+    auto resetCopy = resetTank;
+    // The reset tank, run on its own, comes out all zeros: nothing is left of the first noise.
+    auto zeros = test::Channels (2, std::vector<float> (4096, 0.0f));
+    std::vector<float*> pz { zeros[0].data(), zeros[1].data() };
+    resetTank.process ({ pz.data(), 2, 4096 }, { pz.data(), 2, 4096 });
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (zeros[ch] == std::vector<float> (4096, 0.0f));
+    // The copy plays exactly as a fresh tank with the same settings does.
+    auto second = test::noise (2, 24000, 21);
+    auto fresh = make();
+    auto copied = second, fromFresh = second;
+    std::vector<float*> pc { copied[0].data(), copied[1].data() }, pf { fromFresh[0].data(), fromFresh[1].data() };
+    resetCopy.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 });
+    fresh.process ({ pf.data(), 2, 24000 }, { pf.data(), 2, 24000 });
+    CHECK (copied == fromFresh);
+}
+
+// A mono tank and a stereo tank, fed the same one channel, play it as the stereo left: an in of one channel feeds
+// every line from its left, and a mono out writes only the left.
+TEST_CASE ("A reverb tank, prepared mono, plays its stereo left with the same input", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    ReverbTank mono;
+    mono.setDecay (3.0);
+    mono.setModulation (1.0);
+    mono.prepare (sampleRate, 1);
+    ReverbTank stereo;
+    stereo.setDecay (3.0);
+    stereo.setModulation (1.0);
+    stereo.prepare (sampleRate, 2);
+    CHECK (mono.getNumChannels() == 1);
+    auto channel = test::noise (1, 24000, 30);
+    auto monoOut = test::Channels (1, std::vector<float> (24000, 0.0f));
+    std::vector<float*> outPtrs { monoOut[0].data() };
+    std::vector<float*> inPtrs { channel[0].data() };
+    mono.process ({ inPtrs.data(), 1, 24000 }, { outPtrs.data(), 1, 24000 });
+    auto stereoIn = test::Channels { channel[0], channel[0] };
+    auto stereoOut = test::Channels (2, std::vector<float> (24000, 0.0f));
+    std::vector<float*> stereoInPtrs { stereoIn[0].data(), stereoIn[1].data() };
+    std::vector<float*> stereoOutPtrs { stereoOut[0].data(), stereoOut[1].data() };
+    stereo.process ({ stereoInPtrs.data(), 2, 24000 }, { stereoOutPtrs.data(), 2, 24000 });
+    CHECK (monoOut[0] == stereoOut[0]);
+    // The left and the right are different sums: a tank that wrote the right sum to the left would still
+    // match a mono in on the same channel, but the stereo tank's two channels would not differ.
+    CHECK (stereoOut[0] != stereoOut[1]);
+    // A stereo tank, fed a one-channel in and a one-channel out, writes the left too.
+    ReverbTank stereoMonoIn;
+    stereoMonoIn.setDecay (3.0);
+    stereoMonoIn.setModulation (1.0);
+    stereoMonoIn.prepare (sampleRate, 2);
+    auto stereoMonoOut = test::Channels (1, std::vector<float> (24000, 0.0f));
+    std::vector<float*> monoInPtrs { stereoIn[0].data() }, monoOutPtrs { stereoMonoOut[0].data() };
+    stereoMonoIn.process ({ monoInPtrs.data(), 1, 24000 }, { monoOutPtrs.data(), 1, 24000 });
+    CHECK (stereoMonoOut[0] == stereoOut[0]);
+}
+
 TEST_CASE ("A reverb tank allocates nothing once prepared", "[reverb][realtime]")
 {
     ReverbTank tank;
