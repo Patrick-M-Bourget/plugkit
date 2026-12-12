@@ -64,6 +64,8 @@ add_executable(plugkit_plugin_tests
     ui/AccessibilityTest.cpp
     ui/AnalyzerSpectrumTest.cpp
     ui/AssumedSampleRateTest.cpp
+    ui/CachedGradientFillTest.cpp
+    ui/DisplayFadesTest.cpp
     ui/DisplayGeometryTest.cpp
     ui/DisplayLayersTest.cpp
     ui/EditHistoryTest.cpp
