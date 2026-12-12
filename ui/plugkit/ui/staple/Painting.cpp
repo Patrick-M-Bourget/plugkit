@@ -112,7 +112,7 @@ juce::ColourGradient meterGradient (float bottomY, float clipY, double stop2, do
 
 float readoutCardWidth (const juce::String& title, const juce::String& value)
 {
-    const int text = std::max (textWidth (font (size::fs2), title), textWidth (font (size::fs4), value));
+    const int text = std::max (textWidth (readoutLabelFont(), title), textWidth (readoutValueFont(), value));
     return static_cast<float> (text + 2 * readoutCard::paddingSide);
 }
 
@@ -125,13 +125,13 @@ void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce:
     g.drawRoundedRectangle (box.reduced (0.5f), size::r2, 1.0f);
 
     auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0.0f);
-    g.setFont (font (size::fs2));
-    g.setColour (colour::text3);
+    g.setFont (readoutLabelFont());
+    g.setColour (tokens::readout::label);
     g.drawText (title, text.removeFromTop (readoutCard::titleLine), juce::Justification::centred, false);
     if (value.isNotEmpty())
     {
-        g.setFont (font (size::fs4));
-        g.setColour (colour::text1);
+        g.setFont (readoutValueFont());
+        g.setColour (tokens::readout::value);
         g.drawText (value, text.removeFromTop (readoutCard::valueLine), juce::Justification::centred, false);
     }
 }

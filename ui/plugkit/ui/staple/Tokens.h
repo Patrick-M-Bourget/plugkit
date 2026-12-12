@@ -185,6 +185,17 @@ namespace controls
     constexpr float slabWashTop = 0.09f, slabWashMid = 0.025f, slabHairline = 0.45f;
 } // namespace controls
 
+// The readouts' colours, in eq1's look (its knob names and its Knob Readout): a control's name and its hint line in
+// text3, its value in text1. A control's own colour is on its knob's arc, not its value. A control switched off or
+// disabled draws both dimmed, offAlpha of text3.
+namespace readout
+{
+    inline const juce::Colour label = colour::text3;
+    inline const juce::Colour value = colour::text1;
+    inline const juce::Colour hint = colour::text3;
+    constexpr float offAlpha = 0.6f;
+} // namespace readout
+
 // Shadows: CSS blur radius and offset, as juce::DropShadow takes them.
 namespace shadow
 {

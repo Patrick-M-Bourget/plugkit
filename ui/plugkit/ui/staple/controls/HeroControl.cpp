@@ -56,15 +56,15 @@ void HeroControl::resized()
 void HeroControl::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
-    g.setFont (sectionTitleFont());
-    g.setColour (colour::text1);
-    g.drawText (title.toUpperCase(), area.removeFromTop (titleHeight), juce::Justification::centred, false);
+    g.setFont (readoutValueFont());
+    g.setColour (colour::text2);
+    g.drawText (title, area.removeFromTop (titleHeight), juce::Justification::centred, false);
     area.removeFromTop (gap + dial.getIdealSize() + gap);
-    g.setFont (font (size::fs5, Weight::semiBold));
-    g.setColour (colour::curveMain);
+    g.setFont (readoutHeroValueFont());
+    g.setColour (tokens::readout::value);
     g.drawText (value, area.removeFromTop (valueHeight), juce::Justification::centred, false);
-    g.setFont (font (size::fs2));
-    g.setColour (colour::text3);
+    g.setFont (readoutLabelFont());
+    g.setColour (tokens::readout::hint);
     g.drawText (hint, area.removeFromTop (hintHeight), juce::Justification::centred, true);
     if (lowEnd.isNotEmpty())
     {
