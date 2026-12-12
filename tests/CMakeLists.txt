@@ -27,6 +27,7 @@ add_executable(plugkit_dsp_tests
     DetectorTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
+    DuckerTest.cpp
     FeedbackLoopTest.cpp
     GateTest.cpp
     LatestValueTest.cpp
