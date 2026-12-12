@@ -1,0 +1,448 @@
+// The Gate. dyn-lab's gate tables are ported from comp1's tests/engine/GateTest.cpp (comp1 at 754016a), read off the
+// stage itself where comp1 played its Engine at Ratio 1:1, and so are comp1's tests of what it listens to; the rows
+// that need comp1's Engine (Gate Position, the Dry path, latency) stay in comp1. New here: the level hold and the
+// hysteresis as settings, LevelHold against a plain sliding maximum, switching on and off, and allocations.
+
+#include "plugkit/Gate.h"
+#include "plugkit/test/AllocationGuard.h"
+#include "plugkit/test/Measure.h"
+#include "plugkit/test/Signals.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <random>
+#include <string>
+#include <vector>
+
+using namespace plugkit;
+using namespace plugkit::dynamics;
+
+namespace
+{
+
+using test::Channels;
+
+// The Gate on at gate's settings.
+GateSettings on (GateSettings gate = {})
+{
+    gate.on = true;
+    return gate;
+}
+
+// main (and the Sidechain, when given) through a Gate stage set to gate with source, in runs, from prepare() with the
+// settings snapped: main gated, and the gain it applied at each sample (1 where it applied none).
+struct Gated
+{
+    Channels audio;
+    std::vector<double> gains;
+};
+
+Gated gated (const GateSettings& gate,
+             double sampleRate,
+             Channels main,
+             const Channels* sidechain = nullptr,
+             DetectionSource source = DetectionSource::Internal,
+             const DetectionEq& eq = {},
+             double maxLevelHoldMs = GateSettings {}.levelHoldMs)
+{
+    GateStage stage;
+    stage.prepare (sampleRate, static_cast<int> (main.size()), maxLevelHoldMs);
+    stage.setSettings (gate, source, eq, true);
+    Gated out;
+    const int length = static_cast<int> (main.front().size());
+    for (int start = 0; start < length; start += runSamples)
+    {
+        const int size = std::min (runSamples, length - start);
+        stage.startRun();
+        std::vector<float*> channels;
+        for (auto& channel : main)
+            channels.push_back (channel.data() + start);
+        std::vector<const float*> keyChannels;
+        ConstAudioBlock key;
+        if (sidechain != nullptr)
+        {
+            for (const auto& channel : *sidechain)
+                keyChannels.push_back (channel.data() + start);
+            key = { keyChannels.data(), static_cast<int> (keyChannels.size()), size };
+        }
+        const auto before = out.gains.size();
+        out.gains.resize (before + static_cast<std::size_t> (size), 1.0);
+        // The gain at each sample, read off the first channel: the tests' signals have no zero samples where it matters.
+        const std::vector<float> first (channels.front(), channels.front() + size);
+        stage.process ({ channels.data(), static_cast<int> (channels.size()), size }, sidechain != nullptr ? &key : nullptr);
+        for (int i = 0; i < size; ++i)
+            if (first[static_cast<std::size_t> (i)] != 0.0f)
+                out.gains[before + static_cast<std::size_t> (i)] = static_cast<double> (channels.front()[i]) / first[static_cast<std::size_t> (i)];
+    }
+    out.audio = std::move (main);
+    return out;
+}
+
+// The Gain Reduction in dB the Gate applied at each sample.
+std::vector<double> reductionDb (const Gated& out)
+{
+    std::vector<double> reduction;
+    for (const double gain : out.gains)
+        reduction.push_back (-20.0 * std::log10 (gain));
+    return reduction;
+}
+
+// A steady level of fromDb for fromSeconds, then toDb for toSeconds, through the Gate alone: the Gain Reduction in dB
+// at each sample from the step on.
+std::vector<double> reductionAfterStep (const GateSettings& gate, double sampleRate, double fromDb, double fromSeconds, double toDb, double toSeconds)
+{
+    auto input = test::steadyLevel (1, static_cast<int> (fromSeconds * sampleRate), fromDb);
+    const auto after = test::steadyLevel (1, static_cast<int> (toSeconds * sampleRate), toDb);
+    const auto from = static_cast<std::ptrdiff_t> (input.front().size());
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (on (gate), sampleRate, input));
+    return { reduction.begin() + from, reduction.end() };
+}
+
+// A Gate step response's times in ms, as dyn-lab's gate prints them.
+struct GateStep
+{
+    double releaseBegins, release63, release90, attack63, attack90;
+};
+
+struct GateRate
+{
+    double sampleRate;
+    GateStep step;
+};
+
+struct GateResponse
+{
+    std::string command; // the dyn-lab command that printed rates
+    GateSettings gate;
+    std::vector<GateRate> rates;
+};
+
+// Each table is the output of the dyn-lab command named with it, copied as printed (comp1 at 754016a).
+const std::vector<GateResponse>& gateResponses()
+{
+    static const std::vector<GateResponse> all {
+        { "python3 tools/dyn-lab/dynlab.py gate --rates 44100 48000 88200 96000 176400 192000",
+          {},
+          { { 44100, { 30.0000, 100.0227, 230.2721, 1.0204, 2.3129 } },
+            { 48000, { 30.0000, 100.0208, 230.2708, 1.0000, 2.3125 } },
+            { 88200, { 30.0000, 100.0113, 230.2608, 1.0091, 2.3129 } },
+            { 96000, { 30.0000, 100.0104, 230.2604, 1.0000, 2.3125 } },
+            { 176400, { 30.0000, 100.0057, 230.2608, 1.0034, 2.3073 } },
+            { 192000, { 30.0000, 100.0000, 230.2604, 1.0000, 2.3073 } } } },
+        { "python3 tools/dyn-lab/dynlab.py gate --gate-attack 0.5 --gate-release 50 --gate-hold 0 --rates 44100 48000 88200 96000 176400 192000",
+          { .attackMs = 0.5, .releaseMs = 50.0, .holdMs = 0.0 },
+          { { 44100, { 10.0000, 50.0227, 115.1474, 0.5215, 1.1565 } },
+            { 48000, { 10.0000, 50.0000, 115.1458, 0.5000, 1.1667 } },
+            { 88200, { 10.0000, 50.0113, 115.1361, 0.5102, 1.1565 } },
+            { 96000, { 10.0000, 50.0104, 115.1354, 0.5000, 1.1562 } },
+            { 176400, { 10.0000, 50.0057, 115.1304, 0.5045, 1.1565 } },
+            { 192000, { 10.0000, 50.0052, 115.1302, 0.5000, 1.1562 } } } },
+    };
+    return all;
+}
+
+constexpr double stepDb = 20.0;
+
+// The level in dB of each channel of audio over its last samples, as a power.
+std::vector<double> tailLevelsDb (const Channels& audio, std::size_t samples)
+{
+    std::vector<double> levels;
+    for (const auto& channel : audio)
+    {
+        double power = 0.0;
+        for (std::size_t i = channel.size() - samples; i < channel.size(); ++i)
+            power += static_cast<double> (channel[i]) * channel[i];
+        levels.push_back (10.0 * std::log10 (power / static_cast<double> (samples)));
+    }
+    return levels;
+}
+
+} // namespace
+
+TEST_CASE ("Gate Attack, Gate Release and the delay before Gate Release begins match dyn-lab's gate within one sample, at every sample rate", "[sweep]")
+{
+    const auto& response = GENERATE (from_range (gateResponses()));
+    const auto& rate = GENERATE_REF (from_range (response.rates));
+    CAPTURE (response.command, rate.sampleRate);
+    const double sampleMs = 1000.0 / rate.sampleRate;
+    const auto& gate = response.gate;
+    const double quiet = gate.thresholdDb - stepDb, loud = gate.thresholdDb + stepDb;
+
+    // Closing, from open: when Gate Release begins, and its times from then.
+    const double closingSeconds = (rate.step.releaseBegins + rate.step.release90) / 1000.0 + 0.01;
+    const auto closing = test::crossings (reductionAfterStep (gate, rate.sampleRate, loud, 0.05, quiet, closingSeconds), 0.0, gate.rangeDb);
+    REQUIRE (closing.ninety);
+    CHECK (std::abs (closing.held * sampleMs - rate.step.releaseBegins) <= sampleMs);
+    CHECK (std::abs ((*closing.sixtyThree - closing.held) * sampleMs - rate.step.release63) <= sampleMs);
+    CHECK (std::abs ((*closing.ninety - closing.held) * sampleMs - rate.step.release90) <= sampleMs);
+
+    // Opening, from closed and settled: 14 Gate Release time constants leave under 1e-5 of Gate Range to go.
+    const double settleSeconds = (rate.step.releaseBegins + 14.0 * gate.releaseMs) / 1000.0;
+    const auto opening = test::crossings (reductionAfterStep (gate, rate.sampleRate, quiet, settleSeconds, loud, 0.01), gate.rangeDb, 0.0);
+    REQUIRE (opening.ninety);
+    CHECK (std::abs (*opening.sixtyThree * sampleMs - rate.step.attack63) <= sampleMs);
+    CHECK (std::abs (*opening.ninety * sampleMs - rate.step.attack90) <= sampleMs);
+}
+
+TEST_CASE ("Gate Release begins after Gate Hold and the level hold together, whatever the level hold is set to")
+{
+    const double sampleRate = 48000.0, sampleMs = 1000.0 / sampleRate;
+    const double levelHoldMs = GENERATE (0.0, 2.5, 10.0, 25.0);
+    const double holdMs = GENERATE (0.0, 20.0);
+    CAPTURE (levelHoldMs, holdMs);
+    const GateSettings gate { .holdMs = holdMs, .levelHoldMs = levelHoldMs };
+    auto input = test::steadyLevel (1, 2400, gate.thresholdDb + stepDb);
+    const auto after = test::steadyLevel (1, 24000, gate.thresholdDb - stepDb);
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, 25.0));
+    const auto closing = test::crossings ({ reduction.begin() + 2400, reduction.end() }, 0.0, gate.rangeDb);
+    REQUIRE (closing.ninety);
+    CHECK (std::abs (closing.held * sampleMs - (holdMs + levelHoldMs)) <= sampleMs);
+}
+
+TEST_CASE ("The hysteresis sets how far under Gate Threshold the held level falls before an open Gate closes")
+{
+    const double sampleRate = 48000.0;
+    const double hysteresisDb = GENERATE (0.0, 2.0, 6.0, 12.0);
+    const double underDb = GENERATE (1.0, 4.0, 9.0);
+    CAPTURE (hysteresisDb, underDb);
+    const GateSettings gate { .hysteresisDb = hysteresisDb };
+    // Open on a loud level, then underDb under Gate Threshold for 2 s, long past Gate Hold and Gate Release.
+    auto input = test::steadyLevel (1, 4800, gate.thresholdDb + 10.0);
+    const auto after = test::steadyLevel (1, 96000, gate.thresholdDb - underDb);
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (on (gate), sampleRate, input));
+    const bool closes = underDb > hysteresisDb;
+    CHECK (std::abs (reduction.back() - (closes ? gate.rangeDb : 0.0)) <= 1.0e-6);
+}
+
+TEST_CASE ("The level hold keeps a low tone over Gate Threshold from opening and closing the Gate every cycle")
+{
+    // A 50 Hz tone 10 dB over Gate Threshold, with Gate Hold 0 and a fast Gate Release: its samples near each zero
+    // crossing fall far under it. Read from the tone's second cycle on, once the level hold has heard a peak.
+    const double sampleRate = 48000.0;
+    const GateSettings gate { .releaseMs = 1.0, .holdMs = 0.0 };
+    const Channels tone { test::sine (50.0, gate.thresholdDb + 10.0, sampleRate, 48000) };
+    const auto from = static_cast<std::ptrdiff_t> (0.02 * sampleRate);
+    const auto held = reductionDb (gated (on (gate), sampleRate, tone));
+    CHECK (*std::max_element (held.begin() + from, held.end()) < 1.0e-6);
+
+    auto noLevelHold = gate;
+    noLevelHold.levelHoldMs = 0.0;
+    const auto chattering = reductionDb (gated (on (noLevelHold), sampleRate, tone));
+    CHECK (*std::max_element (chattering.begin() + from, chattering.end()) > 1.0);
+}
+
+TEST_CASE ("The level hold is the most it was prepared for, at most")
+{
+    const double sampleRate = 48000.0, sampleMs = 1000.0 / sampleRate;
+    const GateSettings gate { .holdMs = 0.0, .levelHoldMs = 40.0 };
+    auto input = test::steadyLevel (1, 2400, gate.thresholdDb + stepDb);
+    const auto after = test::steadyLevel (1, 24000, gate.thresholdDb - stepDb);
+    input.front().insert (input.front().end(), after.front().begin(), after.front().end());
+    const auto reduction = reductionDb (gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, 15.0));
+    const auto closing = test::crossings ({ reduction.begin() + 2400, reduction.end() }, 0.0, gate.rangeDb);
+    CHECK (std::abs (closing.held * sampleMs - 15.0) <= sampleMs);
+}
+
+TEST_CASE ("With its Detection Level 20 dB under Gate Threshold the Gate lowers the input by Gate Range; above it, it passes bit for bit")
+{
+    const GateSettings gate {};
+    const auto quiet = test::steadyLevel (2, 72000, gate.thresholdDb - stepDb);
+    const auto loud = test::steadyLevel (2, 72000, gate.thresholdDb + stepDb);
+    const auto quietDb = tailLevelsDb (quiet, 480), gatedDb = tailLevelsDb (gated (on (gate), 48000.0, quiet).audio, 480);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (gatedDb[ch] - (quietDb[ch] - gate.rangeDb)) <= 0.001);
+    CHECK (gated (on (gate), 48000.0, loud).audio == loud);
+}
+
+TEST_CASE ("With the Gate off, it changes nothing, bit for bit, whatever its settings")
+{
+    const auto input = test::noise (2, 4000);
+    const GateSettings gate { .on = false, .thresholdDb = 0.0, .rangeDb = 60.0, .attackMs = 0.005, .releaseMs = 5.0, .holdMs = 0.0 };
+    CHECK (gated (gate, 48000.0, input).audio == input);
+}
+
+TEST_CASE ("The Gate never listens to a feedback path: from silence, closed, a tone 1 dB over Gate Threshold opens it within Gate Attack's 90% time")
+{
+    // A feedback Gate would hear its own closed output, Gate Range under the input, and never open.
+    const double sampleRate = 48000.0;
+    const GateSettings gate { .releaseMs = 5.0, .holdMs = 0.0 };
+    auto input = Channels (1, std::vector<float> (24000, 0.0f));
+    const auto tone = test::steadyLevel (1, 480, gate.thresholdDb + 1.0);
+    input.front().insert (input.front().end(), tone.front().begin(), tone.front().end());
+    const auto reduction = reductionDb (gated (on (gate), sampleRate, input));
+    const auto opening = test::crossings ({ reduction.begin() + 24000, reduction.end() }, gate.rangeDb, 0.0);
+    REQUIRE (opening.ninety);
+    CHECK (*opening.ninety * 1000.0 / sampleRate <= 2.3125 + 1000.0 / sampleRate);
+}
+
+TEST_CASE ("With External, the Sidechain opens and closes the Gate whatever the main's level")
+{
+    const GateSettings gate {};
+    const auto loud = test::steadyLevel (2, 72000, gate.thresholdDb + stepDb);
+    const auto quiet = test::steadyLevel (2, 72000, gate.thresholdDb - stepDb);
+    // A quiet main, opened by a loud Sidechain: untouched.
+    CHECK (gated (on (gate), 48000.0, quiet, &loud, DetectionSource::External).audio == quiet);
+    // A loud main, closed by a quiet Sidechain: lowered by Gate Range.
+    const auto closedDb = tailLevelsDb (gated (on (gate), 48000.0, loud, &quiet, DetectionSource::External).audio, 480);
+    const auto loudDb = tailLevelsDb (loud, 480);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (closedDb[ch] - (loudDb[ch] - gate.rangeDb)) <= 0.001);
+}
+
+TEST_CASE ("With External and no Sidechain connected the Gate stays open; a connected silent Sidechain closes it by Gate Range")
+{
+    const GateSettings gate {};
+    const auto quiet = test::steadyLevel (2, 72000, gate.thresholdDb - stepDb);
+    CHECK (gated (on (gate), 48000.0, quiet, nullptr, DetectionSource::External).audio == quiet);
+    const Channels silence (2, std::vector<float> (72000, 0.0f));
+    const auto closedDb = tailLevelsDb (gated (on (gate), 48000.0, quiet, &silence, DetectionSource::External).audio, 480);
+    const auto quietDb = tailLevelsDb (quiet, 480);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (closedDb[ch] - (quietDb[ch] - gate.rangeDb)) <= 0.001);
+}
+
+TEST_CASE ("On a stereo signal the Gate puts one gain on both channels, from the louder")
+{
+    const GateSettings gate {};
+    // The left over Gate Threshold, the right far under it: both stay open, so the Gate changes nothing.
+    const auto input = test::steadyLevels ({ gate.thresholdDb + 3.0, gate.thresholdDb - 40.0 }, 72000);
+    CHECK (gated (on (gate), 48000.0, input).audio == input);
+    // Both under it, one gain on each: the two keep their difference.
+    const auto under = test::steadyLevels ({ gate.thresholdDb - 10.0, gate.thresholdDb - 30.0 }, 72000);
+    const auto out = gated (on (gate), 48000.0, under).audio;
+    for (std::size_t i = 0; i < under[0].size(); i += 997)
+    {
+        CAPTURE (i);
+        CHECK (std::abs (out[0][i] / under[0][i] - out[1][i] / under[1][i]) <= 1.0e-6f);
+    }
+}
+
+TEST_CASE ("The Gate listens after the Detection EQ: its high-pass closes the Gate on a low tone that would keep it open")
+{
+    // A -20 dB 50 Hz tone, 10 dB over Gate Threshold.
+    const double sampleRate = 48000.0;
+    const GateSettings gate { .thresholdDb = -30.0 };
+    const Channels tone { test::sine (50.0, -20.0, sampleRate, 72000) };
+    CHECK (gated (on (gate), sampleRate, tone).audio == tone);
+    // The high-pass at 500 Hz, 48 dB/oct, takes the tone about 160 dB down in what the Gate hears.
+    DetectionEq eq;
+    eq.highPass.on = true;
+    eq.highPass.filter.frequency = 500.0;
+    eq.highPass.filter.slope = 48.0;
+    const auto gatedDb = tailLevelsDb (gated (on (gate), sampleRate, tone, nullptr, DetectionSource::Internal, eq).audio, 4800);
+    CHECK (std::abs (gatedDb[0] - (tailLevelsDb (tone, 4800)[0] - gate.rangeDb)) <= 0.001);
+}
+
+TEST_CASE ("Switching the Gate on or off glides its Gain Reduction in or out, and isOff() says when it is gone exactly")
+{
+    const double sampleRate = 48000.0;
+    const GateSettings gate {};
+    const int length = 168000; // 3.5 s
+    auto input = test::steadyLevel (1, length, gate.thresholdDb - stepDb);
+    GateStage stage;
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (gate, DetectionSource::Internal, {}, true);
+    CHECK (stage.isOff());
+
+    std::vector<double> reduction;
+    std::vector<bool> offAfter; // isOff() after each run
+    for (int start = 0, run = 0; start < length; start += runSamples, ++run)
+    {
+        if (run == 6000) // 2 s in, its detector closed and settled all along: on
+            stage.setOn (true);
+        if (run == 9000) // 3 s in: off again
+            stage.setOn (false);
+        stage.startRun();
+        std::vector<float> piece (input.front().begin() + start, input.front().begin() + start + runSamples);
+        float* channels[] = { piece.data() };
+        stage.process ({ channels, 1, runSamples }, nullptr);
+        for (int i = 0; i < runSamples; ++i)
+            reduction.push_back (-20.0 * std::log10 (static_cast<double> (piece[static_cast<std::size_t> (i)]) / input.front()[static_cast<std::size_t> (start + i)]));
+        offAfter.push_back (stage.isOff());
+    }
+    // Off, nothing; switched on, it glides in from nothing over the glide time; then off, out, to nothing exactly.
+    CHECK (std::all_of (reduction.begin(), reduction.begin() + 96000, [] (double db) { return db == 0.0; }));
+    CHECK (reduction[96000] < 0.01 * gate.rangeDb);
+    CHECK (reduction[96000 + 240] < 0.5 * gate.rangeDb);
+    CHECK (std::abs (reduction[144000 - 1] - gate.rangeDb) <= 1.0e-6);
+    for (std::size_t n = 96001; n < 144000; ++n)
+        REQUIRE (reduction[n] >= reduction[n - 1]);
+    CHECK (reduction.back() == 0.0);
+    CHECK (stage.isOff());
+    // Off only while it applies nothing: not while it glides in or out.
+    for (std::size_t run = 0; run < offAfter.size(); ++run)
+    {
+        CAPTURE (run);
+        const auto last = reduction.begin() + static_cast<std::ptrdiff_t> ((run + 1) * runSamples);
+        if (run >= 6000 && run < 9000)
+            REQUIRE_FALSE (offAfter[run]);
+        if (offAfter[run])
+            REQUIRE (*(last - 1) == 0.0);
+    }
+    CHECK_FALSE (offAfter[9000]);
+}
+
+TEST_CASE ("LevelHold is the loudest level over the sample and the window before it, as the window changes")
+{
+    std::mt19937 random (7);
+    std::uniform_real_distribution<double> level (-90.0, 0.0);
+    std::uniform_int_distribution<int> window (0, 40);
+    LevelHold hold;
+    hold.prepare (40);
+    std::vector<double> levels;
+    int holdSamples = 40;
+    for (int n = 0; n < 20000; ++n)
+    {
+        if (n % 500 == 0)
+        {
+            holdSamples = window (random);
+            hold.setHoldSamples (holdSamples);
+        }
+        levels.push_back (level (random));
+        const auto from = levels.size() - std::min (levels.size(), static_cast<std::size_t> (holdSamples) + 1);
+        const double expected = *std::max_element (levels.begin() + static_cast<std::ptrdiff_t> (from), levels.end());
+        CAPTURE (n, holdSamples);
+        const double got = hold.next (levels.back());
+        // A window that grows has only what it kept: never more than the plain maximum, and the same once it has filled.
+        REQUIRE (got <= expected);
+        if (n % 500 >= 41)
+            REQUIRE (got == expected);
+    }
+}
+
+TEST_CASE ("The Gate never allocates once prepared, whatever it hears and however its settings move")
+{
+    const auto input = test::noise (2, runSamples);
+    auto audio = input;
+    float* channels[] = { audio[0].data(), audio[1].data() };
+    const float* keyChannels[] = { input[0].data(), input[1].data() };
+    const ConstAudioBlock key { keyChannels, 2, runSamples };
+    GateStage stage;
+    stage.prepare (48000.0, 2, 50.0);
+    stage.setSettings (on(), DetectionSource::Internal, {}, true);
+    double noted = 0.0;
+
+    test::AllocationGuard guard;
+    for (int run = 0; run < 1024; ++run)
+    {
+        if (run % 128 == 0)
+        {
+            const GateSettings gate { .on = run % 256 == 0, .thresholdDb = run % 384 == 0 ? -10.0 : -60.0, .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0 };
+            stage.setSettings (gate, run % 3 == 0 ? DetectionSource::External : DetectionSource::Internal, {}, false);
+        }
+        audio = input;
+        channels[0] = audio[0].data();
+        channels[1] = audio[1].data();
+        stage.startRun();
+        stage.process ({ channels, 2, runSamples }, run % 2 == 0 ? &key : nullptr, [&] (double gain) { noted += gain; });
+    }
+    CHECK (guard.allocations() == 0);
+}

@@ -15,8 +15,9 @@
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
 #                               checks', close-ticket.sh's, the plugin config's, the README's needed keys', the plugkit
-#                               pin check's, the install stage's, install-hooks.sh's and code-by-library.py's tests,
-#                               against fakes and scratch repos (not run by git hooks, which run docs)
+#                               pin check's, the install stage's, install-hooks.sh's, code-by-library.py's and the
+#                               new-plugin script's tests, against fakes and scratch repos (not run by git hooks,
+#                               which run docs)
 #   scripts/check.sh build      configure and build every format (macOS Universal / Windows x64),
 #                               without link-time optimisation (<prefix>LTO=OFF; shipping builds keep its default, ON)
 #   scripts/check.sh test       the tests (headed TEST_STEP, by default "Engine and Plugin Shell tests")
@@ -57,7 +58,8 @@
 # BUILD_DIR (default build) and FETCHCONTENT_BASE_DIR (default .deps, or the main checkout's .deps in a linked
 # worktree) can be overridden; CMake's
 # CMAKE_C_COMPILER_LAUNCHER and CMAKE_CXX_COMPILER_LAUNCHER environment variables (sccache in CI) apply. Validators
-# are downloaded into the dependencies folder with gh, which needs to be authenticated (GH_TOKEN in CI).
+# are downloaded into the dependencies folder with gh, which needs to be authenticated (GH_TOKEN in CI), and extracted
+# with unzip on macOS and with Windows' own tar.exe on Windows, so Git Bash needs nothing installed.
 #
 # In a linked worktree sharing the main checkout's .deps, the first CMake run of any stage checks the plugkit it
 # builds against: when the config sets PLUGKIT_TAG and .deps/plugkit-src is a git checkout, that checkout must be at
@@ -290,8 +292,8 @@ coding_standards() {
     return 1
 }
 
-# The worktree hook (.claude/hooks/one-branch-per-worktree.sh), scripts/merge-on-green.sh and the pre-push
-# hook (.githooks/pre-push), in plugkit's checkout, against their cases.
+# The worktree hook (.claude/hooks/one-branch-per-worktree.sh), scripts/merge-on-green.sh, the pre-push
+# hook (.githooks/pre-push) and the other scripts in plugkit's checkout, against their cases.
 hooks() {
     step "Worktree hook"
     "$PLUGKIT_DIR/.claude/hooks/one-branch-per-worktree.test.sh"
@@ -321,6 +323,8 @@ hooks() {
     "$PLUGKIT_DIR/scripts/install-hooks.test.sh"
     step "Code by library"
     "$PLUGKIT_DIR/scripts/code-by-library.test.sh"
+    step "New-plugin script"
+    "$PLUGKIT_DIR/scripts/new-plugin.test.sh"
 }
 
 # Every colour in the editor comes from the UI kit's tokens (TOKENS_DIR's Tokens.h): a colour written as a
@@ -505,10 +509,11 @@ tagged() {
 }
 
 # Timings taken while the machine is busy (other builds, other agents) measure the machine, not the plugin:
-# a timing stage refuses, saying why, rather than report a false overrun. CI's runners are quiet, so CI
-# always measures.
+# a timing stage refuses, saying why, rather than report a false overrun. GitHub's own runners are quiet, so
+# CI there always measures; a self-hosted runner (README.md, "A plugin's CI") shares its Mac, so it checks.
 busy() {
-    [ "$os" = macos ] && [ -z "${GITHUB_ACTIONS:-}" ] || return 1
+    [ "$os" = macos ] || return 1
+    [ -z "${GITHUB_ACTIONS:-}" ] || [ "${RUNNER_ENVIRONMENT:-}" = self-hosted ] || return 1
     local load cores
     load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
     cores=$(sysctl -n hw.ncpu)
@@ -874,6 +879,16 @@ asan() {
         ctest --test-dir "$BUILD_DIR-$name" -j 8 --output-on-failure -LE 'response|sweep'
 }
 
+# A downloaded zip, extracted into the working directory. Git Bash has no unzip, and its own tar (GNU) reads no zip;
+# Windows' tar.exe (bsdtar, in System32 since Windows 10 1803) does.
+unzip_here() {
+    if [ "$os" = windows ]; then
+        "$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -xf "$1"
+    else
+        unzip -q "$1"
+    fi
+}
+
 fetch_validators() {
     local dir="$DEPS/validators/$os-$PLUGINVAL_VERSION-$CLAP_VALIDATOR_VERSION"
     if [ ! -d "$dir" ]; then
@@ -883,13 +898,13 @@ fetch_validators() {
             if [ "$os" = macos ]; then
                 gh release download "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p pluginval_macOS.zip
                 gh release download "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p '*macos-universal.zip'
-                unzip -q pluginval_macOS.zip
-                unzip -q ./*macos-universal.zip && tar xzf ./*.tar.gz
+                unzip_here pluginval_macOS.zip
+                unzip_here ./*macos-universal.zip && tar xzf ./*.tar.gz
             else
                 gh release download "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p pluginval_Windows.zip
                 gh release download "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p '*windows.zip'
-                unzip -q pluginval_Windows.zip
-                unzip -q ./*windows.zip
+                unzip_here pluginval_Windows.zip
+                unzip_here ./*windows.zip
             fi
         )
         mv "$dir.partial" "$dir"

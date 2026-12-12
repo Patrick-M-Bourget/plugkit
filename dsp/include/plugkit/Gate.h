@@ -1,0 +1,274 @@
+#pragma once
+
+// New in plugkit, lifted from comp1's engine/src/Gate.h (comp1 at 754016a): the Gate, in namespace plugkit::dynamics,
+// with its settings (GateSettings, from comp1's engine/include/comp1/Settings.h) beside it. Changed from comp1's: the
+// level hold and the hysteresis are settings, with dyn-lab's figures as their defaults, where comp1 fixed them; Gate
+// Position stays in comp1, which moves the stage with setOn() and isOff(); and the gain applied at each sample is
+// handed to a callback, in place of comp1's meters.
+//
+// A downward expander with an infinite ratio: a hard gate. It listens to its own detection stage (plugkit/Detection.h),
+// fed the audio it gates and the Sidechain with the Detection Source and Detection EQ it is given. So it never listens
+// to its own output or any feedback path. One gain goes on every channel, from the louder channel's Detection Level.
+//
+// The held level is the loudest Detection Level over the sample and the level hold before it, so a low tone, whose
+// samples near each zero crossing fall far under Gate Threshold, doesn't open and close it every cycle. The Gate opens
+// when the held level reaches Gate Threshold and closes once it is the hysteresis under it. Gate Hold keeps it open for
+// Gate Hold after it would close, before Gate Release begins; a held level back above the closing level restarts the
+// count. Open, it asks for no Gain Reduction; closed, exactly Gate Range. Gate Attack is how fast it opens and Gate
+// Release how fast it closes, each one pole in dB. With External and no Sidechain connected it is open.
+
+#include "plugkit/AudioBlock.h"
+#include "plugkit/Detection.h"
+#include "plugkit/Detector.h"
+#include "plugkit/Glide.h"
+#include "plugkit/RunGrid.h"
+#include "plugkit/Smoother.h"
+#include "plugkit/Units.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace plugkit::dynamics
+{
+
+// The Gate's settings. levelHoldMs and hysteresisDb default to dyn-lab's GATE_LEVEL_HOLD_MS and GATE_HYSTERESIS_DB,
+// which comp1 plays; the rest to comp1's Gate defaults.
+struct GateSettings
+{
+    bool on = false;
+    double thresholdDb = -40.0;
+    double rangeDb = 20.0;
+    double attackMs = 1.0;
+    double releaseMs = 100.0;
+    double holdMs = 20.0;
+    double levelHoldMs = 10.0; // up to the most given at prepare()
+    double hysteresisDb = 6.0; // how far under Gate Threshold the held level falls before the Gate closes
+
+#if defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wfloat-equal" // exactly equal: settings that changed nothing are skipped
+#endif
+    bool operator== (const GateSettings&) const = default;
+#if defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
+};
+
+// The loudest of the last few levels: a sliding maximum over a window of the sample and holdSamples before it, kept as
+// the levels each louder than every later one, oldest first, in storage sized at prepare(). The window can be changed
+// without allocating, up to the most it was prepared for: a shorter one drops what falls outside it at the next
+// sample, and a longer one grows as samples come.
+class LevelHold
+{
+public:
+    // Allocates for a window of up to maxHoldSamples samples before each, and sets the window to that.
+    void prepare (int maxHoldSamples)
+    {
+        capacity = std::max (maxHoldSamples, 0);
+        holdSamples = capacity;
+        entries.assign (static_cast<std::size_t> (capacity) + 2, {});
+        reset();
+    }
+
+    // The window from now on: holdSamples before each sample, 0 to the most prepared for.
+    void setHoldSamples (int newHoldSamples) { holdSamples = std::clamp (newHoldSamples, 0, capacity); }
+
+    void reset()
+    {
+        first = count = 0;
+        n = 0;
+    }
+
+    // The loudest level of the window, after one more sample at levelDb.
+    double next (double levelDb)
+    {
+        ++n;
+        while (count > 0 && at (count - 1).levelDb <= levelDb)
+            --count;
+        at (count++) = { n, levelDb };
+        while (at (0).sample < n - holdSamples)
+        {
+            first = (first + 1) % entries.size();
+            --count;
+        }
+        return at (0).levelDb;
+    }
+
+private:
+    struct Entry
+    {
+        std::int64_t sample = 0;
+        double levelDb = 0.0;
+    };
+
+    Entry& at (std::size_t i) { return entries[(first + i) % entries.size()]; }
+
+    int capacity = 0, holdSamples = 0;
+    std::vector<Entry> entries;
+    std::size_t first = 0, count = 0;
+    std::int64_t n = 0;
+};
+
+// The Gate stage. Its settings glide with plugkit's Smoother a step of a run at each run's start: Gate Threshold, Gate
+// Range and Gate Hold as they are, Gate Attack and Gate Release in log time. So a change, Host Automation included, is
+// click-free and lands the same at every host block size. The level hold and the hysteresis take a new value at once:
+// they only move when the Gate opens or closes, which then glides. Switching it on or off glides its Gain Reduction in
+// or out over the glide time, a sample at a time; its detector runs either way. Settled off, or open with no Gain
+// Reduction, it leaves the audio as it is, bit for bit.
+//
+// It is fed the pieces of each run in order, from the grid's start at prepare(), and no piece crosses a run's end; the
+// caller calls startRun() before each run's first piece.
+class GateStage
+{
+public:
+    // dyn-lab's GATE_SETTLED_DB: a Gain Reduction under it is none.
+    static constexpr double settledDb = 1.0e-7;
+
+    // Allocates for up to numChannels channels of up to a run a piece, a stereo Sidechain, and a level hold of up to
+    // maxLevelHoldMs.
+    void prepare (double newSampleRate, int numChannels, double maxLevelHoldMs = GateSettings {}.levelHoldMs)
+    {
+        sampleRate = newSampleRate;
+        detection.prepare (sampleRate, numChannels, plugkit::runSamples);
+        levelHold.prepare (samplesOf (maxLevelHoldMs));
+        for (auto& setting : glides)
+            setting.configure (plugkit::glideTimeConstantSeconds * sampleRate, arrivalTolerance);
+        share.configure (plugkit::glideTimeConstantSeconds * sampleRate, 1.0e-6);
+        share.reset (0.0);
+        gainReductionDb = 0.0;
+        open = true;
+        held = 0;
+    }
+
+    // With snap, the settings take effect at once instead of gliding. The Gate listens with source and the Detection EQ.
+    void setSettings (const GateSettings& gate, DetectionSource source, const DetectionEq& eq, bool snap)
+    {
+        detection.setSource (source);
+        detection.setDetectionEq (eq, snap);
+        listensTo = source;
+        gateOn = gate.on;
+        levelHold.setHoldSamples (samplesOf (gate.levelHoldMs));
+        hysteresisDb = std::max (gate.hysteresisDb, 0.0);
+        glideTo (glides[threshold], gate.thresholdDb, snap);
+        glideTo (glides[range], gate.rangeDb, snap);
+        glideTo (glides[hold], gate.holdMs, snap);
+        glideTo (glides[logAttack], std::log (gate.attackMs), snap);
+        glideTo (glides[logRelease], std::log (gate.releaseMs), snap);
+        glideTo (share, gateOn ? 1.0 : 0.0, snap);
+        if (snap)
+            update();
+    }
+
+    // Switches the Gate on or off as setSettings does, gliding, without touching the rest: for a plugin that moves the
+    // stage (comp1's Gate Position), which switches it off, waits for isOff(), moves it and switches it back on.
+    void setOn (bool on) { gateOn = on; }
+
+    // Off and faded out exactly: it applies no gain at all.
+    bool isOff() const { return ! gateOn && share.isSettled() && share.value() == 0.0; }
+
+    // At the start of each run: the settings move on by a run.
+    void startRun()
+    {
+        share.setTarget (gateOn ? 1.0 : 0.0);
+        bool moving = false;
+        for (auto& setting : glides)
+            if (! setting.isSettled())
+            {
+                setting.skip (plugkit::runSamples);
+                moving = true;
+            }
+        if (moving)
+            update();
+    }
+
+    // Gates main, a piece of at most a run, in place, listening to it and the Sidechain's piece (or none), which meets
+    // main as the input meets the Sidechain. It hands noteGain the gain it applies at each sample it lowers, its on/off
+    // share included.
+    template <typename NoteGain>
+    void process (AudioBlock main, const ConstAudioBlock* sidechain, NoteGain&& noteGain)
+    {
+        const auto detected = detection.process ({ main.channels, main.numChannels, main.numSamples }, sidechain);
+        const bool noSidechain = listensTo == DetectionSource::External && sidechain == nullptr;
+        for (int i = 0; i < main.numSamples; ++i)
+        {
+            double louder = 0.0;
+            for (int ch = 0; ch < main.numChannels; ++ch)
+                louder = std::max (louder, std::abs (static_cast<double> (detected.channelFollowedBy (ch)[i])));
+            const double reductionDb = step (noSidechain, plugkit::gainToDecibels (louder));
+            const double on = share.isSettled() ? share.value() : share.next();
+            if (const double applied = on * reductionDb; applied > 0.0)
+            {
+                const double gain = plugkit::decibelsToGain (-applied);
+                noteGain (gain);
+                for (int ch = 0; ch < main.numChannels; ++ch)
+                    main.channels[ch][i] = static_cast<float> (gain * main.channels[ch][i]);
+            }
+        }
+    }
+
+    void process (AudioBlock main, const ConstAudioBlock* sidechain)
+    {
+        process (main, sidechain, [] (double) {});
+    }
+
+private:
+    int samplesOf (double ms) const { return static_cast<int> (std::lround (std::max (ms, 0.0) * sampleRate / 1000.0)); }
+
+    // One sample of the Gate, from its Detection Level in dB (or none, with no Sidechain to listen to): its Gain
+    // Reduction in dB.
+    double step (bool noSidechain, double levelDb)
+    {
+        if (noSidechain)
+        {
+            open = true;
+            held = 0;
+        }
+        else if (const double heldDb = levelHold.next (levelDb); heldDb >= thresholdDb)
+        {
+            open = true;
+            held = 0;
+        }
+        else if (heldDb >= thresholdDb - hysteresisDb)
+            held = 0;
+        else if (open)
+        {
+            if (held < timing.holdSamples)
+                ++held;
+            else
+                open = false;
+        }
+        const double wanted = open ? 0.0 : rangeDb;
+        const double k = wanted < gainReductionDb ? timing.attackPole : timing.releasePole;
+        gainReductionDb = k * gainReductionDb + (1.0 - k) * wanted;
+        if (gainReductionDb < settledDb)
+            gainReductionDb = 0.0;
+        return gainReductionDb;
+    }
+
+    void update()
+    {
+        thresholdDb = glides[threshold].value();
+        rangeDb = glides[range].value();
+        timing = dynamics::timing (std::exp (glides[logAttack].value()), std::exp (glides[logRelease].value()), glides[hold].value(), sampleRate);
+    }
+
+    enum Glide : std::size_t { threshold, range, hold, logAttack, logRelease, count };
+
+    double sampleRate = 44100.0;
+    DetectionStage detection;
+    DetectionSource listensTo = DetectionSource::Internal;
+    LevelHold levelHold;
+    plugkit::Smoother glides[count];
+    plugkit::Smoother share; // 0 off, 1 on: the share of the Gain Reduction applied
+    bool gateOn = false;
+    double thresholdDb = 0.0, rangeDb = 0.0, hysteresisDb = 6.0;
+    Timing timing; // Gate Attack's pole for opening, Gate Release's for closing, and Gate Hold
+    double gainReductionDb = 0.0;
+    bool open = true;
+    int held = 0;
+};
+
+} // namespace plugkit::dynamics
