@@ -405,6 +405,50 @@ TEST_CASE ("LFO: a rate change carries on from the same phase", "[lfo]")
     CHECK (std::abs (lfo.phase() - (phase + 9.0 / 48000.0)) < 1.0e-12);
 }
 
+// A rate of 0 or below clamps to 0, so the phase never moves.
+TEST_CASE ("LFO: a rate of 0 or below holds it still", "[lfo]")
+{
+    Lfo lfo;
+    lfo.prepare (48000.0, 1);
+    for (const double rate : { 0.0, -3.0 })
+    {
+        lfo.setSettings ({ .shape = LfoShape::sawUp, .rateHz = rate });
+        lfo.reset();
+        lfo.beginBlock ({});
+        CHECK (lfo.rate() == 0.0);
+        lfo.skip (48000);
+        CHECK (lfo.phase() == 0.0);
+        CHECK (lfo.cycle() == 0);
+        CHECK (lfo.value (0) == -1.0);
+    }
+}
+
+// A prepare restarts at phase 0 and forgets that the transport was playing, so the first playing block after it
+// retriggers.
+TEST_CASE ("LFO: prepare restarts at phase 0 and forgets that the transport was playing", "[lfo]")
+{
+    Lfo lfo;
+    lfo.prepare (48000.0, 1);
+    lfo.setSettings ({ .shape = LfoShape::sawUp, .rateHz = 1.7 });
+    Transport transport;
+    transport.playing = true;
+    lfo.beginBlock (transport);
+    lfo.skip (4800);
+    REQUIRE (lfo.phase() > 0.1);
+
+    lfo.prepare (96000.0, 1);
+    CHECK (lfo.phase() == 0.0);
+    CHECK (lfo.cycle() == 0);
+
+    lfo.setSettings ({ .shape = LfoShape::sawUp, .rateHz = 1.7 });
+    lfo.skip (4800);
+    REQUIRE (lfo.phase() > 0.05);
+
+    lfo.beginBlock (transport);
+    CHECK (lfo.phase() == 0.0);
+    CHECK (lfo.value (0) == -1.0);
+}
+
 TEST_CASE ("LFO: a run at a time is a sample at a time, and through a Smoother tracks it closely", "[lfo]")
 {
     const double sampleRate = 48000.0;
