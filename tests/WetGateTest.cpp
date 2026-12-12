@@ -1,6 +1,6 @@
-// The Gate on a wet signal (#157, plugkit/WetGate.h), keyed by Key Source: it passes the wet while the key is over
-// Gate Threshold and closes to silence once it falls under; keyed from the dry input, the wet's own repeats never hold
-// it open; a missing sidechain leaves it open; off, it leaves the wet bit for bit; it makes no click; and it never
+// The Gate on a wet signal (plugkit/WetGate.h), keyed by Key Source: it passes the wet while the key is over Gate
+// Threshold and closes to silence once it falls under; keyed from the dry input, the wet's own repeats never hold it
+// open; a missing sidechain leaves it open; off, it leaves the wet bit for bit; it makes no click; and it never
 // allocates once prepared.
 
 #include "plugkit/KeySource.h"

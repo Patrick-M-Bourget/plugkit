@@ -1,6 +1,6 @@
-// The Ducker (#156), delay1's wet ducking, and Key Source (plugkit/KeySource.h): no key ducks nothing, a loud steady
-// key ducks by all of Depth and a key between Duck Floor and Duck Full by its share, at Duck Attack and Duck Release;
-// Depth 0 leaves the wet signal bit for bit; moving Depth and the key make no click; nothing allocates once prepared.
+// The Ducker, delay1's wet ducking, and Key Source (plugkit/KeySource.h): no key ducks nothing, a loud steady key ducks
+// by all of Depth and a key between Duck Floor and Duck Full by its share, at Duck Attack and Duck Release; Depth 0
+// leaves the wet signal bit for bit; moving Depth and the key make no click; nothing allocates once prepared.
 
 #include "plugkit/Ducker.h"
 #include "plugkit/KeySource.h"

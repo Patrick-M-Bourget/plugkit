@@ -1,8 +1,8 @@
 #pragma once
 
-// New in plugkit, for delay1 (#156, #157): what a stage on a wet signal (a delay's repeats, a reverb's tail) listens
-// to. Key Source Input keys it from the dry input, before the wet path; Sidechain from the plugin's sidechain bus. It
-// never listens to the wet signal itself or to a feedback path, so the repeats can't hold it open or duck themselves.
+// New in plugkit, for delay1: what a stage on a wet signal (a delay's repeats, a reverb's tail) listens to. Key Source
+// Input keys it from the dry input, before the wet path; Sidechain from the plugin's sidechain bus. It never listens to
+// the wet signal itself or to a feedback path, so the repeats can't hold it open or duck themselves.
 
 #include "plugkit/AudioBlock.h"
 

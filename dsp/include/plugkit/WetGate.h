@@ -1,8 +1,8 @@
 #pragma once
 
-// New in plugkit, for delay1 (#157): the Gate (plugkit/Gate.h) on a wet signal, keyed by Key Source (plugkit/
-// KeySource.h), so a delay's repeats stop when the part that keys them stops. No new stage: a GateStage given the wet
-// signal as its audio, Detection Source External, and the key as its Sidechain:
+// New in plugkit, for delay1: the Gate (plugkit/Gate.h) on a wet signal, keyed by Key Source (plugkit/KeySource.h), so
+// a delay's repeats stop when the part that keys them stops. No new stage: a GateStage given the wet signal as its
+// audio, Detection Source External, and the key as its Sidechain:
 //
 //     gate.setSettings (wetGateSettings (on, thresholdDb, releaseMs), DetectionSource::External, {}, snap);
 //     gate.process (wet, keyBlock (keySource, input, sidechain));
