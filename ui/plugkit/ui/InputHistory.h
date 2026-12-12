@@ -2,13 +2,14 @@
 
 // New in plugkit, lifted from delay1's plugin/Visualizer.cpp (delay1 at 923bc0d): the readings of the input and the key
 // its visualizer kept for its Trail view, as a class of its own any time-effect view draws from, with the input's level
-// as its Field view sizes the input puck by.
+// as its Field view sizes the input puck by, and the envelope its Trail view drew the input and the key's Duck band by.
 
 #include "plugkit/OutputLevel.h"
 #include "plugkit/ui/LevelBallistics.h"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdlib>
 #include <span>
 #include <vector>
 
@@ -69,6 +70,32 @@ public:
                 keyBins[b] = std::max (keyBins[b], r.keyDb);
             }
     }
+
+    // A level's envelope as a view draws it, from levels in dBFS binned by age (as bin lays them out): each bin's share
+    // of a 60 dB scale (0 at -60 dBFS and below, 1 at 0 dBFS), averaged with the bins within reach of it, the nearer
+    // weighing more (reach + 1 less the distance), so a phrase reads as one shape rather than as each reading's peak.
+    // shape is levelsDb's size; with any other size it is left as it is.
+    static void envelope (std::span<const double> levelsDb, std::span<double> shape, int reach = envelopeReach)
+    {
+        const auto count = static_cast<int> (levelsDb.size());
+        if (shape.size() != levelsDb.size())
+            return;
+        const auto share = [] (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); };
+        for (int b = 0; b < count; ++b)
+        {
+            double sum = 0.0, weights = 0.0;
+            for (int k = -reach; k <= reach; ++k)
+                if (const int at = b + k; at >= 0 && at < count)
+                {
+                    const double weight = reach + 1 - std::abs (k);
+                    sum += weight * share (levelsDb[static_cast<std::size_t> (at)]);
+                    weights += weight;
+                }
+            shape[static_cast<std::size_t> (b)] = sum / weights;
+        }
+    }
+    // How many bins either side envelope averages over unless told otherwise.
+    static constexpr int envelopeReach = 4;
 
 private:
     double longest;
