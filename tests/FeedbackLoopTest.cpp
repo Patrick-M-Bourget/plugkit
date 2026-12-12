@@ -372,3 +372,38 @@ TEST_CASE ("The feedback loop allocates nothing once prepared", "[feedback]")
     loop.reset();
     CHECK (guard.allocations() == 0);
 }
+
+// The other tests use outputBound only as a ceiling on real output, so any larger value would pass them. Pin its value:
+// the input plus |feedback| times the larger stage bound, doubled only for a stereo Mid/Side loop.
+TEST_CASE ("The loop's output bound is the input plus the feedback times the larger stage bound, doubled only for stereo Mid/Side", "[feedback]")
+{
+    SECTION ("Stereo")
+    {
+        FeedbackLoop loop;
+        loop.prepare (2, 0.1, sampleRate);
+        loop.stage (0).setCeiling (0.5);
+        loop.stage (1).setCeiling (0.75); // larger bound: 1.5
+
+        loop.setFeedback (1.5);
+        CHECK (loop.outputBound (0.25) == 2.5); // 0.25 + 1.5 x 1.5
+
+        loop.setFeedback (-1.5);
+        CHECK (loop.outputBound (0.25) == 2.5); // the sign of the feedback does not matter
+
+        loop.setChannels (LoopChannels::midSide);
+        CHECK (loop.outputBound (0.25) == 5.0); // stereo Mid/Side doubles it
+    }
+
+    SECTION ("Mono")
+    {
+        FeedbackLoop loop;
+        loop.prepare (1, 0.1, sampleRate);
+        loop.stage (0).setCeiling (0.5);
+        loop.setFeedback (1.5);
+
+        CHECK (loop.outputBound (0.25) == 1.75); // 0.25 + 1.5 x 1.0
+
+        loop.setChannels (LoopChannels::midSide);
+        CHECK (loop.outputBound (0.25) == 1.75); // mono is never doubled
+    }
+}
