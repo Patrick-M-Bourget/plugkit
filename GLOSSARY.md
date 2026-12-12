@@ -254,7 +254,7 @@ _Avoid_: Repeat gate, Echo gate
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
-## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`)
+## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Freeze.h`)
 
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
@@ -287,6 +287,10 @@ _Avoid_: Feedback mode
 
 **Loop Channels**:
 Whether a stereo loop runs on Left and Right or on Mid and Side (encoded and decoded as Stereo Placement does), so the Mid and the Side can each take a delay and a Loop Stage of their own. Ping-pong always bounces between Left and Right.
+
+**Freeze**:
+Holding what is in a Feedback loop, or a reverb's tank, as it is: no new input goes in, and what goes back round is the loop's content at 100%, through no Loop Stage, so it neither fades nor changes. On and off it fades over the glide (the input share out and the hold share in, and back). Global Bypass fades the input too and leaves a Freeze held (ADR 0005). Freeze is never saved in a Preset.
+_Avoid_: Infinite hold, loop hold
 
 ## Levels and meters
 
