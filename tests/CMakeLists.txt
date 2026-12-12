@@ -29,6 +29,7 @@ add_executable(plugkit_dsp_tests
     DryWetTest.cpp
     DuckerTest.cpp
     FeedbackLoopTest.cpp
+    FreezeTest.cpp
     GateTest.cpp
     LatestValueTest.cpp
     LfoTest.cpp
