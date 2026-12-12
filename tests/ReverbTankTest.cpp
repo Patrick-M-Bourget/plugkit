@@ -1,0 +1,336 @@
+// The reverb tank (ReverbTank.h): its lines are different primes; its RT60, read off an impulse response, is the one
+// set within 10% at every sample rate a plugin runs at; every setting decays, to under -120 dBFS within twice its
+// longest band's RT60 at the longest Decay (and one pass of its longest line more at the shortest); High Decay x0.5 halves the high band's RT60 and Low Decay x2 doubles the
+// low band's; lossless holds a tail's level over 30 s; turning Decay, Size, the multipliers and Tone doesn't click; a
+// stage in the feedback at share 0 leaves the tank bit for bit as it was; and nothing allocates once it is prepared.
+//
+// Unless a test says otherwise, the tank runs at its defaults: Size 1 with lines from 29 to 83 ms, no modulation, no
+// high cut and both multipliers at 1.
+
+#include "plugkit/ReverbTank.h"
+#include "plugkit/Svf.h"
+#include "plugkit/test/AllocationGuard.h"
+#include "plugkit/test/Decay.h"
+#include "plugkit/test/Measure.h"
+#include "plugkit/test/Signals.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <numeric>
+#include <vector>
+
+using namespace plugkit;
+
+namespace
+{
+// The rates a plugin runs at. Measure.h names no shared list, so the tank's tests name the six a host offers.
+constexpr double sampleRates[] = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
+
+// Runs a stereo audio through the tank in place, in blocks of 512.
+void run (ReverbTank& tank, test::Channels& audio)
+{
+    test::processInBlocks (
+        [&] (float* const* channels, int numChannels, int numSamples) {
+            tank.process ({ channels, numChannels, numSamples }, { channels, numChannels, numSamples });
+        },
+        audio);
+}
+
+// The tank's response on the left to a unit impulse on the left, seconds long.
+std::vector<float> impulseResponse (ReverbTank& tank, double sampleRate, double seconds)
+{
+    test::Channels audio (2, std::vector<float> (static_cast<std::size_t> (seconds * sampleRate)));
+    audio[0][0] = 1.0f;
+    run (tank, audio);
+    return audio[0];
+}
+
+// A response through a band: two second-order high-passes at low and two low-passes at high (Butterworth SVFs), so
+// the band's edges fall at 24 dB an octave.
+std::vector<float> band (const std::vector<float>& response, double low, double high, double sampleRate)
+{
+    const auto highPass = svf (SvfShape::highPass, low, 0.7071, 0.0, sampleRate);
+    const auto lowPass = svf (SvfShape::lowPass, high, 0.7071, 0.0, sampleRate);
+    SvfState a, b, c, d;
+    std::vector<float> out (response.size());
+    for (std::size_t n = 0; n < response.size(); ++n)
+        out[n] = static_cast<float> (d.process (lowPass, c.process (lowPass, b.process (highPass, a.process (highPass, static_cast<double> (response[n]))))));
+    return out;
+}
+
+double rmsDb (const std::vector<float>& samples, std::size_t from, std::size_t count) { return test::rmsDb (samples.data() + from, static_cast<int> (count)); }
+} // namespace
+
+TEST_CASE ("A reverb tank's lines are different primes, so no two share a period", "[reverb]")
+{
+    for (const double sampleRate : sampleRates)
+        for (const double size : { 0.5, 1.0, 2.0, 4.0 })
+        {
+            ReverbTank tank;
+            tank.setSize (size);
+            tank.prepare (sampleRate, 2);
+            INFO ("fs " << sampleRate << ", Size " << size);
+            for (int i = 0; i < reverbTankLines; ++i)
+            {
+                const auto length = static_cast<long> (tank.lineSamples (i));
+                CHECK (static_cast<double> (length) == tank.lineSamples (i));
+                CHECK (isPrime (length));
+                if (i > 0)
+                    CHECK (tank.lineSamples (i) > tank.lineSamples (i - 1));
+            }
+            // At the Size asked for, unless it runs past what was allocated (Size 4: 0.33 s against 0.4 s).
+            CHECK (tank.lineSamples (reverbTankLines - 1) <= defaultMaxTankLineSeconds * sampleRate);
+            CHECK (std::abs (tank.lineSamples (0) / (defaultTankShortestSeconds * size * sampleRate) - 1.0) < 0.01);
+        }
+}
+
+TEST_CASE ("A reverb tank's RT60 is the Decay set, within 10%, at every sample rate", "[reverb]")
+{
+    for (const double sampleRate : sampleRates)
+        for (const double decay : { 0.5, 2.4, 8.0 })
+        {
+            ReverbTank tank;
+            tank.setDecay (decay);
+            tank.prepare (sampleRate, 2);
+            const double measured = test::rt60 (impulseResponse (tank, sampleRate, decay + 0.2), sampleRate);
+            INFO ("fs " << sampleRate << ", Decay " << decay << " s: RT60 " << measured << " s");
+            CHECK (std::abs (measured / decay - 1.0) < 0.1);
+        }
+
+    // With the lines' reads wobbling 2 ms at 0.6 Hz and at Size 1.5, the loss still follows each line's length.
+    ReverbTank tank;
+    tank.setDecay (2.4);
+    tank.setSize (1.5);
+    tank.setModulation (2.0);
+    tank.prepare (48000.0, 2);
+    const double measured = test::rt60 (impulseResponse (tank, 48000.0, 2.6), 48000.0);
+    INFO ("modulated: RT60 " << measured << " s");
+    CHECK (std::abs (measured / 2.4 - 1.0) < 0.1);
+}
+
+TEST_CASE ("A reverb tank decays at every setting", "[reverb]")
+{
+    SECTION ("At the longest Decay, under -120 dBFS within twice its longest band's RT60")
+    {
+        struct Setting
+        {
+            double low, high, highCut, size, modulationMs;
+        };
+        for (const Setting setting : { Setting { 1.0, 1.0, 0.0, 1.0, 0.0 }, Setting { 2.0, 0.2, 1000.0, 2.0, 4.0 }, Setting { 0.5, 1.0, 20000.0, 0.5, 2.0 } })
+        {
+            constexpr double sampleRate = 44100.0;
+            ReverbTank tank;
+            tank.setDecay (20.0);
+            tank.setDecayMultipliers (setting.low, setting.high);
+            tank.setHighCut (setting.highCut);
+            tank.setSize (setting.size);
+            tank.setModulation (setting.modulationMs);
+            tank.prepare (sampleRate, 2);
+            const double longestRt60 = std::max (tank.getDecay(), tank.lowDecaySeconds());
+            test::Channels audio (2, std::vector<float> (static_cast<std::size_t> (2.2 * longestRt60 * sampleRate)));
+            audio[0][0] = audio[1][0] = 1.0f;
+            run (tank, audio);
+            INFO ("Low x" << setting.low << ", High x" << setting.high << ", Tone " << setting.highCut << " Hz, Size " << setting.size
+                          << ", modulation " << setting.modulationMs << " ms");
+            CHECK (static_cast<double> (test::silentFrom (audio)) <= 2.0 * longestRt60 * sampleRate);
+            // And it only falls: each quarter of an RT60 quieter than the one before.
+            const auto quarter = static_cast<std::size_t> (0.25 * longestRt60 * sampleRate);
+            for (std::size_t from = quarter; from + quarter <= audio[0].size(); from += quarter)
+                CHECK (rmsDb (audio[0], from, quarter) < rmsDb (audio[0], from - quarter, quarter));
+        }
+    }
+
+    // At a short Decay a pass of the longest line is a large part of the RT60, and the loss comes a pass at a time, so
+    // the bound allows one pass more.
+    SECTION ("At the shortest Decay, every extreme of the other settings, after a full-scale noise burst")
+    {
+        constexpr double sampleRate = 48000.0;
+        for (const double low : { minTankLowMultiplier, maxTankLowMultiplier })
+            for (const double high : { minTankHighMultiplier, maxTankHighMultiplier })
+                for (const double size : { 0.5, 2.0 })
+                    for (const double modulationMs : { 0.0, maxTankModulationMs })
+                        for (const double highCut : { 0.0, 1000.0 })
+                        {
+                            ReverbTank tank;
+                            tank.setDecay (0.2);
+                            tank.setDecayMultipliers (low, high);
+                            tank.setHighCut (highCut);
+                            tank.setSize (size);
+                            tank.setModulation (modulationMs);
+                            tank.prepare (sampleRate, 2);
+                            const double longestRt60 = std::max (tank.getDecay(), tank.lowDecaySeconds());
+                            auto audio = test::tailScene (2, sampleRate, 0.1, 2.0 * longestRt60 + 0.5);
+                            const auto burst = static_cast<std::size_t> (0.1 * sampleRate);
+                            run (tank, audio);
+                            INFO ("Low x" << low << ", High x" << high << ", Tone " << highCut << " Hz, Size " << size << ", modulation "
+                                          << modulationMs << " ms");
+                            CHECK (static_cast<double> (test::silentFrom (audio))
+                                   <= static_cast<double> (burst) + 2.0 * longestRt60 * sampleRate + tank.lineSamples (reverbTankLines - 1));
+                        }
+    }
+}
+
+TEST_CASE ("A reverb tank's High Decay x0.5 halves the high band's RT60, and Low Decay x2 doubles the low band's", "[reverb]")
+{
+    // At 96 kHz, where the band-limiting SVFs are exact over the high band (12 to 24 kHz, well under Nyquist). The
+    // mid band is 500 Hz to 1 kHz and the low band 40 to 80 Hz, each an octave clear of the crossovers (250 Hz and
+    // 4 kHz). A first-order shelf reaches its full gain only far from its corner, so the low band reads a little under
+    // double.
+    constexpr double sampleRate = 96000.0;
+    constexpr double decay = 2.4;
+    const auto bandRt60s = [&] (double low, double high)
+    {
+        ReverbTank tank;
+        tank.setDecay (decay);
+        tank.setDecayMultipliers (low, high);
+        tank.prepare (sampleRate, 2);
+        const auto response = impulseResponse (tank, sampleRate, decay * std::max (low, 1.0) + 0.5);
+        return std::array { test::rt60 (band (response, 40.0, 80.0, sampleRate), sampleRate),
+                            test::rt60 (band (response, 500.0, 1000.0, sampleRate), sampleRate),
+                            test::rt60 (band (response, 12000.0, 24000.0, sampleRate), sampleRate) };
+    };
+
+    const auto even = bandRt60s (1.0, 1.0);
+    INFO ("multipliers 1: low " << even[0] << " s, mid " << even[1] << " s, high " << even[2] << " s");
+    CHECK (std::abs (even[1] / decay - 1.0) < 0.1);
+    CHECK (std::abs (even[2] / even[1] - 1.0) < 0.1);
+    CHECK (std::abs (even[0] / even[1] - 1.0) < 0.1);
+
+    const auto shaped = bandRt60s (2.0, 0.5);
+    INFO ("Low x2, High x0.5: low " << shaped[0] << " s, mid " << shaped[1] << " s, high " << shaped[2] << " s");
+    CHECK (std::abs (shaped[1] / decay - 1.0) < 0.1);
+    CHECK (std::abs (shaped[2] / shaped[1] / 0.5 - 1.0) < 0.1);
+    CHECK (shaped[0] / shaped[1] > 1.7);
+    CHECK (shaped[0] / shaped[1] < 2.1);
+}
+
+TEST_CASE ("A lossless reverb tank holds a tail's level within 0.5 dB over 30 s", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto second = static_cast<std::size_t> (sampleRate);
+    for (const double modulationMs : { 0.0, 2.0 })
+        for (const bool fromTheStart : { true, false })
+        {
+            // Damping that lossless must take away: a short Decay, both multipliers off 1 and a dark Tone.
+            ReverbTank tank;
+            tank.setDecay (1.0);
+            tank.setDecayMultipliers (0.5, 0.2);
+            tank.setHighCut (2000.0);
+            tank.setModulation (modulationMs);
+            tank.setLossless (fromTheStart);
+            tank.prepare (sampleRate, 2);
+            auto audio = test::tailScene (2, sampleRate, 0.5, 31.0);
+            if (! fromTheStart)
+            {
+                // Switched on while the burst plays, gliding in.
+                auto first = test::Channels { std::vector<float> (audio[0].begin(), audio[0].begin() + 12000),
+                                              std::vector<float> (audio[1].begin(), audio[1].begin() + 12000) };
+                run (tank, first);
+                tank.setLossless (true);
+                for (auto& channel : audio)
+                    channel.erase (channel.begin(), channel.begin() + 12000);
+            }
+            run (tank, audio);
+            INFO ("modulation " << modulationMs << " ms, lossless " << (fromTheStart ? "from the start" : "switched on"));
+            for (std::size_t ch = 0; ch < 2; ++ch)
+            {
+                const double reference = rmsDb (audio[ch], second, second);
+                for (std::size_t from = 2 * second; from + second <= audio[ch].size(); from += second)
+                {
+                    INFO ("channel " << ch << ", second " << from / second);
+                    CHECK (std::abs (rmsDb (audio[ch], from, second) - reference) < 0.5);
+                }
+            }
+        }
+}
+
+TEST_CASE ("Turning a reverb tank's Decay, Size, multipliers and Tone doesn't click", "[reverb]")
+{
+    // A steady tone through the tank, then every setting turned at once: its output stays as smooth as a sine.
+    constexpr double sampleRate = 48000.0;
+    constexpr double frequency = 440.0;
+    for (const double modulationMs : { 0.0, 1.0 })
+    {
+        ReverbTank tank;
+        tank.setDecay (0.5);
+        tank.setModulation (modulationMs);
+        tank.prepare (sampleRate, 2);
+        const auto tone = test::sine (frequency, -12.0, sampleRate, static_cast<int> (4.0 * sampleRate));
+        const auto change = static_cast<std::ptrdiff_t> (3.0 * sampleRate);
+        test::Channels before { { tone.begin(), tone.begin() + change }, { tone.begin(), tone.begin() + change } };
+        test::Channels after { { tone.begin() + change, tone.end() }, { tone.begin() + change, tone.end() } };
+        run (tank, before);
+        tank.setDecay (4.0);
+        tank.setSize (1.6);
+        tank.setDecayMultipliers (2.0, 0.3);
+        tank.setHighCut (3000.0);
+        run (tank, after);
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            before[ch].insert (before[ch].end(), after[ch].begin(), after[ch].end());
+        INFO ("modulation " << modulationMs << " ms");
+        CHECK (test::discontinuity (before, frequency, sampleRate, static_cast<std::size_t> (change) - 4800) < test::clickLimit);
+    }
+}
+
+TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit as with no stage", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto make = []
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.setModulation (1.0);
+        tank.setHighCut (8000.0);
+        tank.prepare (sampleRate, 2);
+        return tank;
+    };
+    // A stage that changes what it is handed a lot: it flips and boosts the left and swaps in the right's square.
+    long calls = 0;
+    const auto stage = [&calls] (float& left, float& right)
+    {
+        ++calls;
+        const float l = left;
+        left = -3.0f * right;
+        right = l * l;
+    };
+    auto plain = make(), staged = make(), shared = make();
+    shared.setFeedbackShare (0.5);
+    shared.snap();
+    auto input = test::noise (2, 24000, 10);
+    auto a = input, b = input, c = input;
+    std::vector<float*> pa { a[0].data(), a[1].data() }, pb { b[0].data(), b[1].data() }, pc { c[0].data(), c[1].data() };
+    plain.process ({ pa.data(), 2, 24000 }, { pa.data(), 2, 24000 });
+    staged.process ({ pb.data(), 2, 24000 }, { pb.data(), 2, 24000 }, stage);
+    CHECK (a == b);
+    CHECK (calls == 24000);
+    // And the stage reaches the tank once it has a share.
+    shared.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 }, stage);
+    CHECK (a != c);
+}
+
+TEST_CASE ("A reverb tank allocates nothing once prepared", "[reverb][realtime]")
+{
+    ReverbTank tank;
+    tank.prepare (192000.0, 2);
+    auto audio = test::noise (2, 4096, 11);
+    float* channels[] = { audio[0].data(), audio[1].data() };
+    test::AllocationGuard guard;
+    tank.setDecay (5.0);
+    tank.setDecayMultipliers (1.5, 0.4);
+    tank.setCrossovers (300.0, 5000.0);
+    tank.setHighCut (6000.0);
+    tank.setLengths (0.02, 0.1);
+    tank.setSize (1.7);
+    tank.setModulation (1.5, 0.3);
+    tank.setFeedbackShare (0.4);
+    tank.process ({ channels, 2, 4096 }, { channels, 2, 4096 }, [] (float& left, float& right) { std::swap (left, right); });
+    tank.setLossless (true);
+    tank.process ({ channels, 2, 4096 }, { channels, 2, 4096 });
+    tank.snap();
+    tank.reset();
+    tank.process ({ channels, 1, 100 }, { channels, 1, 100 });
+    CHECK (guard.allocations() == 0);
+}

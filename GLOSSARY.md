@@ -106,7 +106,7 @@ _Avoid_: DC filter, DC offset filter
 Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
 _Avoid_: Listen, audition (for Bands)
 
-## Reverb (`EarlyReflections.h`)
+## Reverb (`EarlyReflections.h`, `ReverbTank.h`)
 
 **Early Reflections**:
 The first echoes of a space, off its nearest walls, before its tail: a few distinct reflections, each at its own time and gain and on the left or the right, read from a Delay Line of the input's Mid. They play as a wet signal, at their Level.
@@ -119,6 +119,21 @@ _Avoid_: Room type, preset
 **Reflection Size**:
 How far apart a Reflection Pattern's reflections land, from 50% to 200%: every time scales by it, the gains stay. A change crossfades.
 _Avoid_: Room size (unqualified)
+
+**Reverb tank**:
+The loop at a reverb's heart: eight Delay Lines of different prime lengths, read before they are written, each read losing what the Decay asks and mixed into all eight through an orthogonal (Householder) matrix. Its lengths spread between a shortest and a longest, scaled by a Size, and each read can wobble (Modulation).
+_Avoid_: FDN (in the UI), reverb (for the tank alone)
+
+**Decay**:
+A reverb's RT60 in the mid band: how long its tail takes to fall 60 dB, in seconds. Low Decay and High Decay multiply it below the low crossover (250 Hz) and above the high one (4 kHz), so the bass or the treble rings longer or shorter.
+_Avoid_: Reverb time, length
+
+**Lossless**:
+A Reverb tank with no loss and no damping, every pass returning exactly what went round, so its tail holds: a reverb's Freeze (with its input faded out by the plugin) and its Infinite Decay.
+_Avoid_: Hold, sustain
+
+**Feedback stage**:
+A stage run on what a Reverb tank feeds back (its two output sums, each sample), with a share from 0 to 1 of those sums replaced by what it makes: Shimmer's pitch shifter. At share 0 the tank is bit for bit as with none.
 
 ## Tempo and sync (`Transport.h`, `NoteValue.h`)
 
