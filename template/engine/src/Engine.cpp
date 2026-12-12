@@ -1,5 +1,6 @@
 #include "@NAME@/Engine.h"
 
+#include "plugkit/NonFinite.h"
 #include "plugkit/Units.h"
 
 namespace @NAME@
@@ -26,6 +27,9 @@ double Engine::targetGain() const { return current.globalBypass ? 1.0 : plugkit:
 
 void Engine::process (float* const* channels, int numChannels, int numSamples)
 {
+    // A NaN or infinite input sample plays as silence, before anything reads it: once inside a filter's state, a
+    // detector or a feedback loop, one would make every sample after it NaN.
+    plugkit::silenceNonFinite ({ channels, numChannels, numSamples });
     for (int i = 0; i < numSamples; ++i)
     {
         const auto g = static_cast<float> (gain.next());
