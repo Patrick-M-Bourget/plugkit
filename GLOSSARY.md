@@ -106,6 +106,20 @@ _Avoid_: DC filter, DC offset filter
 Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
 _Avoid_: Listen, audition (for Bands)
 
+## Reverb (`EarlyReflections.h`)
+
+**Early Reflections**:
+The first echoes of a space, off its nearest walls, before its tail: a few distinct reflections, each at its own time and gain and on the left or the right, read from a Delay Line of the input's Mid. They play as a wet signal, at their Level.
+_Avoid_: Taps (a meter's or the Analyzer's), ER
+
+**Reflection Pattern**:
+Which space's Early Reflections play: Room (strong and close together, within 40 ms), Chamber (medium and even, within 60 ms), Hall (wide and late, the first after about 17 ms, within 100 ms), or None (silence, as a plate has). A switch crossfades.
+_Avoid_: Room type, preset
+
+**Reflection Size**:
+How far apart a Reflection Pattern's reflections land, from 50% to 200%: every time scales by it, the gains stay. A change crossfades.
+_Avoid_: Room size (unqualified)
+
 ## Tempo and sync (`Transport.h`, `NoteValue.h`)
 
 **Transport**:
