@@ -132,7 +132,7 @@ public:
 
     // The name at the top right (reverb1's Space, drawn in capitals), or none while empty.
     void setCornerName (const juce::String& name);
-    juce::String cornerName() const { return corner; }
+    juce::String cornerName() const { return cornerWord; }
 
     // The card in the centre (empty for none).
     void setMessage (const juce::String& text);
@@ -185,7 +185,7 @@ private:
     staple::SegmentedSwitch views;
     std::vector<std::unique_ptr<Handle>> handles;
     Handle* pressed = nullptr;
-    juce::String runningWord, frozenWord, caption, corner, shownMessage;
+    juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
 };
 

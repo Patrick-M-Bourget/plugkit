@@ -181,9 +181,9 @@ juce::Colour TimeEffectView::accent() const { return frozen ? colour::freeze : c
 
 void TimeEffectView::setCornerName (const juce::String& name)
 {
-    if (corner == name)
+    if (cornerWord == name)
         return;
-    corner = name;
+    cornerWord = name;
     repaint (topRow().toNearestInt());
 }
 
@@ -307,10 +307,10 @@ void TimeEffectView::paintOverChildren (juce::Graphics& g)
     g.setFont (staple::capsLabelFont());
     g.drawText (stateText().toUpperCase(), area.withTrimmedLeft (15.0f), juce::Justification::centredLeft, false);
 
-    if (corner.isNotEmpty())
+    if (cornerWord.isNotEmpty())
     {
         g.setColour (colour::text3);
-        g.drawText (corner.toUpperCase(), topRow().withTrimmedRight (static_cast<float> (cornerRight)), juce::Justification::centredRight, false);
+        g.drawText (cornerWord.toUpperCase(), topRow().withTrimmedRight (static_cast<float> (cornerRight)), juce::Justification::centredRight, false);
     }
 }
 
