@@ -1,0 +1,344 @@
+// New in plugkit: the editor's level history (LevelHistory, ShownLevel), the Gain Reduction meter and the meter label,
+// lifted from comp1's plugin/ (comp1 at 754016a), with comp1's cases from tests/plugin/LevelHistoryTest.cpp,
+// MeterLabelTest.cpp and EditorMetersTest.cpp against a test source, LevelProcessor, in place of comp1's Engine: what
+// each case plays is a record per 16-sample run, as comp1's Engine writes them. The cases on what comp1's Engine
+// measures (a Transfer Curve's or the Gate's Gain Reduction on a steady level) stay in comp1.
+
+#include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/GainReductionMeter.h"
+#include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/MeterLabel.h"
+#include "plugkit/ui/staple/Tokens.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using plugkit::ui::GainReductionMeter;
+using plugkit::ui::LevelHistory;
+using plugkit::ui::LevelHistorySource;
+using plugkit::ui::MeterLabel;
+using plugkit::ui::ShownLevel;
+
+namespace
+{
+
+// A plugin's level record: two stages' Gain Reductions and a level, in dB.
+struct Record
+{
+    double gainReductionDb = 0.0;
+    double gateGainReductionDb = 0.0;
+    double inputDb = -100.0;
+};
+
+// A plugin's processor as the level history reads it: what a test plays waits until it is read, as in an Engine's
+// TapRing, up to capacity records, the rest dropped; and its editor is two Gain Reduction meters, the compressor's and
+// the Gate's, on the editor's tick and one level history.
+class LevelProcessor final : public plugkit::test::TestProcessor, public LevelHistorySource<Record>
+{
+public:
+    static constexpr int capacity = 512;
+
+    void play (const Record& record, int runs = 1)
+    {
+        for (int run = 0; run < runs && static_cast<int> (pending.size()) < capacity; ++run)
+            pending.push_back (record);
+    }
+    int reads = 0, skips = 0;
+
+    int readLevels (Record* destination, int maxRecords) override
+    {
+        ++reads;
+        const auto n = std::min (static_cast<int> (pending.size()), std::max (maxRecords, 0));
+        std::copy_n (pending.begin(), n, destination);
+        pending.erase (pending.begin(), pending.begin() + n);
+        return n;
+    }
+    void skipLevels() override
+    {
+        ++skips;
+        pending.clear();
+    }
+    int levelHistoryCapacity() const override { return capacity; }
+
+    juce::AudioProcessorEditor* createEditor() override;
+
+private:
+    std::vector<Record> pending;
+};
+
+class LevelEditor final : public juce::AudioProcessorEditor, public plugkit::ui::EditorTick::Host
+{
+public:
+    explicit LevelEditor (LevelProcessor& p)
+        : AudioProcessorEditor (p),
+          tick (p),
+          history (*this, p),
+          compressor (history, &Record::gainReductionDb, "Gain Reduction"),
+          gate (history, &Record::gateGainReductionDb, "Gate Gain Reduction")
+    {
+        addAndMakeVisible (compressor);
+        addAndMakeVisible (gate);
+        setSize (200, 400);
+    }
+
+    plugkit::ui::EditorTick& editorTick() override { return tick; }
+    LevelHistory<Record>& levelHistory() { return history; }
+    void paint (juce::Graphics& g) override { g.fillAll (staple::tokens::colour::bg0); }
+    void resized() override
+    {
+        auto area = getLocalBounds();
+        compressor.setBounds (area.removeFromLeft (40));
+        gate.setBounds (area.removeFromLeft (40));
+    }
+
+private:
+    plugkit::ui::EditorTick tick;
+    LevelHistory<Record> history;
+    GainReductionMeter compressor, gate;
+};
+
+juce::AudioProcessorEditor* LevelProcessor::createEditor() { return new LevelEditor (*this); }
+
+using Host = harness::OpenEditor<LevelProcessor>;
+
+// A subscriber that keeps every record handed to it.
+struct Recorder final : LevelHistory<Record>::Subscriber
+{
+    std::vector<Record> records;
+    void levelsRead (std::span<const Record> read) override { records.insert (records.end(), read.begin(), read.end()); }
+};
+
+LevelEditor& editorOf (Host& host) { return dynamic_cast<LevelEditor&> (*host.editor); }
+
+} // namespace
+
+TEST_CASE ("The editor's level history hands every record played after it opened to every subscriber, in order")
+{
+    Host host;
+    CHECK (host.processor.skips == 1);
+    // Played while no editor is open: old by the time one opens, which drops it.
+    host.editor.reset();
+    host.processor.play ({ .inputDb = 9.0 }, 64);
+    host.editor.reset (host.processor.createEditor());
+    host.editor->addToDesktop (0);
+    host.editor->setVisible (true);
+    CHECK (host.processor.skips == 2);
+    auto& history = editorOf (host).levelHistory();
+    Recorder first, second;
+    history.subscribe (first);
+    history.subscribe (second);
+    history.subscribe (first); // twice is once
+    constexpr int runs = 200;
+    for (int k = 0; k < runs; ++k)
+        host.processor.play ({ .inputDb = -static_cast<double> (k) });
+
+    REQUIRE (host.settleUntil ([&] { return first.records.size() >= runs && second.records.size() >= runs; }));
+    host.settle (200);
+    REQUIRE (first.records.size() == static_cast<size_t> (runs));
+    REQUIRE (second.records.size() == static_cast<size_t> (runs));
+    for (int k = 0; k < runs; ++k)
+    {
+        CAPTURE (k);
+        CHECK_THAT (first.records[static_cast<size_t> (k)].inputDb, WithinAbs (-k, 0.0));
+        CHECK_THAT (second.records[static_cast<size_t> (k)].inputDb, WithinAbs (-k, 0.0));
+    }
+
+    // Unsubscribed, it is handed nothing more.
+    history.unsubscribe (second);
+    host.processor.play ({ .inputDb = 1.0 }, 10);
+    REQUIRE (host.settleUntil ([&] { return first.records.size() == static_cast<size_t> (runs + 10); }));
+    CHECK (second.records.size() == static_cast<size_t> (runs));
+    history.unsubscribe (first);
+}
+
+TEST_CASE ("The level history keeps the editor's tick at its active rate while records arrive, and lets it idle after")
+{
+    Host host;
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::idleHz; }));
+    host.processor.play ({ .inputDb = -6.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::activeHz; }));
+    CHECK (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::idleHz; }));
+}
+
+TEST_CASE ("A shown level shows the loudest read since the last tick, rises at once, falls at 20 dB/s, and stays within its floor and ceiling")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    LevelProcessor processor;
+    juce::Component editor;
+    LevelHistory<Record> history (editor, processor);
+    ShownLevel<Record> shown (history, &Record::gainReductionDb, 0.0, 24.0);
+    const auto read = [&] (std::vector<double> levels) {
+        for (auto db : levels)
+            processor.play ({ .gainReductionDb = db });
+        history.tick (0.0);
+    };
+
+    read ({ 3.0, 12.0, 6.0 });
+    CHECK_THAT (shown.next (0.0), WithinAbs (12.0, 1.0e-12));
+    // Nothing louder since: it falls 20 dB/s, 2 dB in 0.1 s, no lower than what it read.
+    read ({ 1.0 });
+    CHECK_THAT (shown.next (0.1), WithinAbs (10.0, 1.0e-12));
+    read ({ 9.5 });
+    CHECK_THAT (shown.next (0.1), WithinAbs (9.5, 1.0e-12));
+    // Nothing read: from the floor, so it goes on falling to it.
+    CHECK_THAT (shown.next (0.25), WithinAbs (4.5, 1.0e-12));
+    CHECK_THAT (shown.next (1.0), WithinAbs (0.0, 1.0e-12));
+    // Over the ceiling it shows the ceiling, and below the floor the floor.
+    read ({ 40.0 });
+    CHECK_THAT (shown.next (0.0), WithinAbs (24.0, 1.0e-12));
+    read ({ -5.0 });
+    CHECK_THAT (shown.next (10.0), WithinAbs (0.0, 1.0e-12));
+}
+
+TEST_CASE ("A shown level unsubscribes as it goes, and a subscriber may unsubscribe while it is handed records")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    LevelProcessor processor;
+    juce::Component editor;
+    LevelHistory<Record> history (editor, processor);
+    {
+        ShownLevel<Record> gone (history, &Record::gainReductionDb, 0.0);
+    }
+    struct Leaving final : LevelHistory<Record>::Subscriber
+    {
+        LevelHistory<Record>* from = nullptr;
+        int handed = 0;
+        void levelsRead (std::span<const Record>) override
+        {
+            ++handed;
+            from->unsubscribe (*this);
+        }
+    } leaving;
+    leaving.from = &history;
+    Recorder after;
+    history.subscribe (leaving);
+    history.subscribe (after);
+    processor.play ({}, 3);
+    history.tick (0.0);
+    processor.play ({}, 3);
+    history.tick (0.0);
+    CHECK (leaving.handed == 1);
+    CHECK (after.records.size() == 6);
+}
+
+TEST_CASE ("The Gain Reduction meter reads 0 with no Gain Reduction, and repaints only while it moves")
+{
+    Host host;
+    host.fixTickSeconds (1.0 / 60.0);
+    auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::idleHz; }));
+    auto& repaints = harness::countRepaintsOf (meter);
+    host.processor.play ({}, 64);
+    host.settle (300);
+    CHECK (meter.shownDb() == 0.0);
+    CHECK (repaints.count == 0);
+
+    host.processor.play ({ .gainReductionDb = 6.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return meter.shownDb() > 0.0; }));
+    CHECK (repaints.count > 0);
+    meter.setCachedComponentImage (nullptr);
+}
+
+TEST_CASE ("The Gain Reduction meter reads its own stage's Gain Reduction, and falls at 20 dB/s when it stops")
+{
+    Host host;
+    host.fixTickSeconds (1.0 / 60.0);
+    auto& compressor = host.showing<GainReductionMeter> ("Gain Reduction");
+    auto& gate = host.showing<GainReductionMeter> ("Gate Gain Reduction");
+    host.processor.play ({ .gainReductionDb = 7.5, .gateGainReductionDb = 0.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return compressor.shownDb() > 0.0; }));
+    CHECK_THAT (compressor.shownDb(), WithinAbs (7.5, 1.0e-9));
+    CHECK (gate.shownDb() == 0.0);
+
+    // Nothing more: each tick falls 20 dB/s * 1/60 s.
+    const double before = compressor.shownDb();
+    const int ticks = host.editorTick().count();
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().count() >= ticks + 6; }));
+    const int fell = host.editorTick().count() - ticks;
+    CHECK_THAT (compressor.shownDb(), WithinAbs (std::max (0.0, before - 20.0 * fell / 60.0), 1.0e-9));
+    REQUIRE (host.settleUntil ([&] { return compressor.shownDb() == 0.0; }));
+}
+
+TEST_CASE ("A Gain Reduction over the meter's scale fills the bar, and a screen reader reads the true dB")
+{
+    Host host;
+    auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
+    CHECK (meter.getName() == "Gain Reduction");
+    CHECK (meter.getTooltip() == "Gain Reduction");
+    CHECK_FALSE (meter.getWantsKeyboardFocus());
+    host.processor.play ({ .gainReductionDb = 30.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return meter.shownDb() > 0.0; }));
+    CHECK (meter.shownDb() == 30.0);
+    CHECK (GainReductionMeter::position (meter.shownDb()) == 1.0);
+    auto* handler = meter.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    CHECK (handler->getRole() == juce::AccessibilityRole::progressBar);
+    CHECK (handler->getTitle() == "Gain Reduction");
+    REQUIRE (handler->getValueInterface() != nullptr);
+    CHECK (handler->getValueInterface()->isReadOnly());
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "30.0 dB");
+}
+
+TEST_CASE ("The Gain Reduction meter's scale runs linearly from 0 dB at the top to 24 dB at the bottom")
+{
+    CHECK (GainReductionMeter::position (0.0) == 0.0);
+    CHECK (GainReductionMeter::position (-3.0) == 0.0);
+    CHECK_THAT (GainReductionMeter::position (6.0), WithinAbs (0.25, 1.0e-12));
+    CHECK (GainReductionMeter::position (24.0) == 1.0);
+    CHECK (GainReductionMeter::position (48.0) == 1.0);
+}
+
+TEST_CASE ("The Gain Reduction meter's rail is the design system's meter track, and its bar hangs from the top in the dynamics range gradient")
+{
+    Host host;
+    host.fixTickSeconds (0.0); // no fall, so the bar stays where it read
+    auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
+    const auto near = [] (juce::Colour a, juce::Colour b) {
+        return std::abs (a.getRed() - b.getRed()) <= 4 && std::abs (a.getGreen() - b.getGreen()) <= 4 && std::abs (a.getBlue() - b.getBlue()) <= 4
+               && std::abs (a.getAlpha() - b.getAlpha()) <= 4;
+    };
+    const auto paint = [&] {
+        return harness::paintImage (meter.getWidth(), meter.getHeight(), [&] (juce::Graphics& g) { meter.paintEntireComponent (g, false); });
+    };
+    // The bar: the right half of the 40 px meter, inset 3 px each side, from 6 px down to 6 px above the bottom.
+    const int x = 30, top = GainReductionMeter::labelHeight / 2, length = meter.getHeight() - GainReductionMeter::labelHeight;
+    const auto yOf = [&] (double db) { return top + juce::roundToInt (length * GainReductionMeter::position (db)); };
+    const auto silent = paint();
+    CHECK (near (silent.getPixelAt (x, yOf (3.0)), staple::tokens::colour::meterTrack));
+    CHECK (near (silent.getPixelAt (x, yOf (18.0)), staple::tokens::colour::meterTrack));
+
+    host.processor.play ({ .gainReductionDb = 12.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return meter.shownDb() == 12.0; }));
+    const auto reading = paint();
+    // Above 12 dB the bar, from dynRange at its top toward dynRangeInner; below it the track.
+    const auto bar = juce::ColourGradient::vertical (staple::tokens::colour::dynRange,
+                                                     static_cast<float> (top),
+                                                     staple::tokens::colour::dynRangeInner,
+                                                     static_cast<float> (top + length));
+    for (double db : { 1.0, 6.0, 11.0 })
+    {
+        CAPTURE (db);
+        CHECK (near (reading.getPixelAt (x, yOf (db)), bar.getColourAtPosition ((yOf (db) + 0.5 - top) / length)));
+    }
+    CHECK (near (reading.getPixelAt (x, yOf (13.0)), staple::tokens::colour::meterTrack));
+    // The left half holds the scale's labels, not the bar.
+    CHECK_FALSE (near (reading.getPixelAt (10, yOf (1.0)), bar.getColourAtPosition (0.0)));
+}
+
+TEST_CASE ("A meter label is named by its text in uppercase, and is hidden from a screen reader")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    MeterLabel label { "Gate" };
+    CHECK (label.getName() == "GATE");
+    CHECK_FALSE (label.isAccessible());
+    CHECK (label.getAccessibilityHandler() == nullptr);
+    CHECK (label.textWidth() > 0);
+}

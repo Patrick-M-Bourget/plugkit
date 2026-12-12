@@ -44,10 +44,12 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditorTick.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterPopoverFrame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterReadout.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GainReductionMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GlobalBypassFade.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardControl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardSlider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterLabel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputReadout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PopoverSlider.cpp
