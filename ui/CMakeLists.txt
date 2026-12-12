@@ -42,6 +42,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditHistory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditorShell.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditorTick.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FieldFloor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterPopoverFrame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterReadout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GainReductionMeter.cpp
@@ -61,6 +62,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Session.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ThresholdLine.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TimeEffectView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UserSettings.cpp

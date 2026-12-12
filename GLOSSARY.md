@@ -348,6 +348,38 @@ _Avoid_: Knob tooltip, value popup
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
 
+## Time-effect views (`TimeEffectView.h`, `FieldFloor.h`, `InputHistory.h`)
+
+**Time-effect View**:
+The frame a delay or reverb draws its echoes or tail in, at the top of its editor: the View Switch and State Light at top left, the plugin's name for what it shows at top right, the Freeze tint, the missing-sidechain message and the Handles. The plugin paints what is inside it, such as each Style's echoes.
+_Avoid_: Visualizer (that is a plugin's own class), scope
+
+**View Switch**:
+The switch at a Time-effect View's top left that picks what it shows, two or three views such as delay1's Trail and Field. Which view shows is editor state the processor saves with the session, never an undo step.
+_Avoid_: Tabs, mode
+
+**State Light**:
+The dot and word beside the View Switch saying what the effect is doing: ECHOING or RINGING in the main colour, FROZEN in ice blue while Freeze holds.
+
+**Freeze tint**:
+The ice-blue wash over a Time-effect View while Freeze holds, with a caption across its top saying the sound holds until you let go.
+
+**Handle**:
+A point on a Time-effect View the user drags to set a parameter, such as the first echo for Time or the tail for Feedback. Each drag is one undo step, Shift drags finely, a double-click sets it back to its default, and a screen reader reads it as a slider.
+_Avoid_: Node, grip
+
+**Value Pill**:
+The rounded label beside a Handle showing the value it sets ("1/4 · 500 ms"), filled with the accent while the Handle is hovered or dragged.
+_Avoid_: Tooltip (that follows the pointer onto a control)
+
+**Field**:
+A view of a time effect as a stereo floor in perspective: what comes later stands deeper, panned sound stands to its side, and the input sits at the front centre. A plugin places its own echoes or reflections on it by depth and pan.
+_Avoid_: Room (reverb1's name for its own view), stage
+
+**Input History**:
+The input and key levels of the last few seconds, as a Time-effect View draws them: delay1's Trail shows its input travelling along with its echoes.
+_Avoid_: Trails (a Tail under Global Bypass), waveform
+
 ## Session state
 
 **Session**:
