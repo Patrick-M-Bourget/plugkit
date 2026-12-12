@@ -17,7 +17,10 @@ add_executable(plugkit_dsp_tests
     BellStabilityTest.cpp
     BesselTest.cpp
     BiquadTest.cpp
+    CrossfadeTest.cpp
+    DelayLineTest.cpp
     Double2Test.cpp
+    DryWetTest.cpp
     LatestValueTest.cpp
     MatchedDesignTest.cpp
     MeasureTest.cpp
