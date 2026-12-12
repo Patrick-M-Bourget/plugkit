@@ -1,0 +1,28 @@
+# @PRODUCT@
+
+An audio effect plugin (VST3, AU, AAX, CLAP and Standalone) built on [plugkit](https://github.com/Patrick-M-Bourget/plugkit), pinned at `PLUGKIT_TAG` in `plugkit.conf`. It started from plugkit's new-plugin template at @PLUGKIT_TAG@.
+
+## Layout
+
+- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it). It starts as Output Gain and Global Bypass.
+- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), and the editor on plugkit's Editor Shell, with an empty body and a footer holding the Output readout and the UI Scale menu.
+- `presets/factory/`: the Factory Presets, bundled into the plugin.
+- `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
+
+## Building and checking
+
+On macOS or Windows (Git Bash), from this folder, with a plugkit checkout at `$PLUGKIT`:
+
+```
+"$PLUGKIT/scripts/check.sh" build
+"$PLUGKIT/scripts/check.sh" test
+"$PLUGKIT/scripts/check.sh" validate
+"$PLUGKIT/scripts/check.sh" docs
+```
+
+The first build fetches JUCE and plugkit into `.deps/`. From then on the git hooks, which `core.hooksPath` points at `.deps/plugkit-src/.githooks`, build and test before each commit. CI (`.github/workflows/ci.yml`) runs the same stages on every push and pull request.
+
+## Before the first release
+
+- Check the plugin and manufacturer codes, the bundle ID and the Preset extension: hosts and saved sessions keep them, so they are permanent once released.
+- Add the plugin's own parameters to `plugin/Parameters.*` and its `Settings`, its DSP to the Engine, and its controls to the editor's body.
