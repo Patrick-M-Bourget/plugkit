@@ -13,12 +13,14 @@ include(Catch)
 add_executable(plugkit_dsp_tests
     AliasingTest.cpp
     AllocationGuardTest.cpp
+    AutoReleaseTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
     BesselTest.cpp
     BiquadTest.cpp
     CrossfadeTest.cpp
     DelayLineTest.cpp
+    DetectorTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
     LatestValueTest.cpp
@@ -37,6 +39,7 @@ add_executable(plugkit_dsp_tests
     SpectrumTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
+    TransferCurveTest.cpp
     UnitsTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
