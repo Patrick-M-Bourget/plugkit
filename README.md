@@ -34,7 +34,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 ### plugkit-dsp (`dsp/include/plugkit/`, namespace `plugkit`)
 
-- **Audio and units:** `AudioBlock.h` (a piece of audio to change in place, and its const form), `Units.h` (dB to gain and back, each conversion defined once), `Smoothstep.h` (a cornerless path from 0 to 1), `NoSubnormals.h` (flush subnormals to zero for a `process()`), `Double2.h` (two doubles in one SIMD register, for a stereo pair).
+- **Audio and units:** `AudioBlock.h` (a piece of audio to change in place, and its const form), `Units.h` (dB to gain and back, each conversion defined once), `Smoothstep.h` (a cornerless path from 0 to 1), `NoSubnormals.h` (flush subnormals to zero for a `process()`), `NonFinite.h` (silence the NaN and infinite samples a host can hand an Engine, before anything reads them), `Double2.h` (two doubles in one SIMD register, for a stereo pair).
 - **Glides and switches:** `Smoother.h` (the time constant of every glide and crossfade), `RunGrid.h` (the 16-sample run grid), `Glide.h` (how a gliding setting takes a new value, or snaps at `prepare()`), `Crossfade.h` (the one crossfade a plugin's switches share), `LatestValue.h` (the newest settings from the UI thread to the audio thread, lock-free).
 - **Tempo and sync:** `Transport.h` (the host's tempo and play head for a block, with a 120 BPM fallback), `NoteValue.h` (note values from 1/64 to 4 bars, dotted and triplet, in seconds and samples at a tempo).
 - **Modulation:** `Lfo.h` (the LFO: sine, triangle, saw up and down, square with smoothed edges, sample-and-hold and smooth random, at a rate in Hz or synced to a Note Value on the host's beat, with a stereo spread and retrigger on transport start).

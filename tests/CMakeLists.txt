@@ -35,6 +35,7 @@ add_executable(plugkit_dsp_tests
     MeasureTest.cpp
     ModulationTest.cpp
     NoSubnormalsTest.cpp
+    NonFiniteTest.cpp
     NoteValueTest.cpp
     OutputLevelTapTest.cpp
     OversampledSectionTest.cpp
