@@ -541,24 +541,40 @@ Channels loudQuietLoud (double sampleRate, double levelDb, double loudMs, double
     return input;
 }
 
-TEST_CASE ("With no Lookahead budget the Gate has no latency; with one, its latency is the budget")
+TEST_CASE ("The Gate's latency is its Lookahead budget while Gate Lookahead is on, and 0 while it is off or with no budget")
 {
+    const GateSettings lookaheadOn { .lookaheadOn = true };
     GateStage stage;
     stage.prepare (48000.0, 2);
     CHECK (stage.latencySamples() == 0);
+    stage.setSettings (lookaheadOn, DetectionSource::Internal, {}, true);
+    CHECK (stage.latencySamples() == 0);
     stage.prepare (48000.0, 2, 10.0, 10.0);
+    CHECK (stage.latencySamples() == 0);
+    stage.setSettings (lookaheadOn, DetectionSource::Internal, {}, false);
     CHECK (stage.latencySamples() == 480);
+    stage.setSettings ({}, DetectionSource::Internal, {}, false);
+    CHECK (stage.latencySamples() == 0);
     stage.prepare (44100.0, 2, 10.0, 10.0);
+    stage.setSettings (lookaheadOn, DetectionSource::Internal, {}, true);
     CHECK (stage.latencySamples() == 441);
 }
 
-TEST_CASE ("With a Lookahead budget and Gate Lookahead 0 the Gate gates as with none, delayed by the budget, bit for bit")
+TEST_CASE ("With a Lookahead budget and Gate Lookahead off the Gate gates as with no budget, bit for bit")
+{
+    const double sampleRate = 48000.0;
+    const auto input = loudQuietLoud (sampleRate, -20.0, 50.0, 300.0, 50.0);
+    const GateSettings gate { .rangeDb = 30.0, .lookaheadMs = 5.0 };
+    CHECK (gated (on (gate), sampleRate, input).audio == gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, GateSettings {}.levelHoldMs, 10.0).audio);
+}
+
+TEST_CASE ("With Gate Lookahead on at 0 ms the Gate gates as with no budget, delayed by the budget, bit for bit")
 {
     const double sampleRate = 48000.0;
     const double budgetMs = GENERATE (1.0, 10.0);
     CAPTURE (budgetMs);
     const auto input = loudQuietLoud (sampleRate, -20.0, 50.0, 300.0, 50.0);
-    const GateSettings gate { .rangeDb = 30.0 };
+    const GateSettings gate { .rangeDb = 30.0, .lookaheadOn = true };
     const auto plain = gated (on (gate), sampleRate, input).audio.front();
     const auto delayed = gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, GateSettings {}.levelHoldMs, budgetMs).audio.front();
     const auto budget = static_cast<std::size_t> (std::lround (budgetMs * sampleRate / 1000.0));
@@ -574,7 +590,7 @@ TEST_CASE ("Gate Lookahead opens a closed Gate early, so a burst's first samples
     const auto input = loudQuietLoud (sampleRate, -20.0, 0.0, 300.0, 50.0);
     const auto burstAt = static_cast<std::size_t> (std::lround (0.3 * sampleRate)) + budget; // where it comes out
     const auto gainAtBurst = [&] (double lookaheadMs) {
-        const GateSettings gate { .rangeDb = 30.0, .lookaheadMs = lookaheadMs };
+        const GateSettings gate { .rangeDb = 30.0, .lookaheadOn = true, .lookaheadMs = lookaheadMs };
         const auto out = gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, GateSettings {}.levelHoldMs, budgetMs).audio.front();
         return static_cast<double> (out[burstAt]) / static_cast<double> (input.front()[burstAt - budget]);
     };
@@ -585,15 +601,55 @@ TEST_CASE ("Gate Lookahead opens a closed Gate early, so a burst's first samples
     CHECK (gainAtBurst (50.0) == gainAtBurst (budgetMs));
 }
 
-TEST_CASE ("With a Lookahead budget and the Gate off, the audio comes out delayed by the budget, bit for bit")
+TEST_CASE ("With Gate Lookahead on and the Gate off, the audio comes out delayed by the budget, bit for bit")
 {
     const auto input = test::noise (2, 4000);
-    const auto out = gated ({ .on = false, .thresholdDb = 0.0, .rangeDb = 60.0, .lookaheadMs = 3.0 }, 48000.0, input, nullptr, DetectionSource::Internal, {}, 10.0, 10.0).audio;
+    const auto out = gated ({ .on = false, .thresholdDb = 0.0, .rangeDb = 60.0, .lookaheadOn = true, .lookaheadMs = 3.0 }, 48000.0, input, nullptr, DetectionSource::Internal, {}, 10.0, 10.0).audio;
     for (std::size_t ch = 0; ch < 2; ++ch)
     {
         CHECK (std::all_of (out[ch].begin(), out[ch].begin() + 480, [] (float x) { return x == 0.0f; }));
         CHECK (std::equal (input[ch].begin(), input[ch].end() - 480, out[ch].begin() + 480));
     }
+}
+
+TEST_CASE ("Switching Gate Lookahead on or off crossfades the audio, with no click, to undelayed or delayed exactly")
+{
+    // An open Gate on a 70 Hz tone, Gate Lookahead switched at half a second: a jump to the tone 10 ms earlier would
+    // step by far more than the tone moves in a sample.
+    const double sampleRate = 48000.0;
+    const int length = 48000, at = 24000, budget = 480;
+    const bool switchOn = GENERATE (true, false);
+    CAPTURE (switchOn);
+    const Channels input { test::sine (70.0, -20.0, sampleRate, length) };
+    const GateSettings before { .thresholdDb = -80.0, .lookaheadOn = ! switchOn }, after { .thresholdDb = -80.0, .lookaheadOn = switchOn };
+    GateStage stage;
+    stage.prepare (sampleRate, 1, 10.0, 10.0);
+    stage.setSettings (on (before), DetectionSource::Internal, {}, true);
+    auto audio = input;
+    for (int start = 0; start < length; start += runSamples)
+    {
+        if (start == at)
+        {
+            stage.setSettings (on (after), DetectionSource::Internal, {}, false);
+            CHECK (stage.latencySamples() == (switchOn ? budget : 0));
+        }
+        float* channels[] = { audio[0].data() + start };
+        stage.startRun();
+        stage.process ({ channels, 1, runSamples }, nullptr);
+    }
+    const auto& out = audio.front();
+    const auto& in = input.front();
+    double largestStep = 0.0, toneStep = 0.0;
+    for (std::size_t i = 1; i < out.size(); ++i)
+    {
+        largestStep = std::max (largestStep, std::abs (static_cast<double> (out[i]) - out[i - 1]));
+        toneStep = std::max (toneStep, std::abs (static_cast<double> (in[i]) - in[i - 1]));
+    }
+    CHECK (largestStep <= 1.01 * toneStep);
+    // Settled, the last 0.3 s are the input, delayed by the budget or not, exactly.
+    const int delay = switchOn ? budget : 0;
+    for (int i = length - 14400; i < length; ++i)
+        CHECK (out[static_cast<std::size_t> (i)] == in[static_cast<std::size_t> (i - delay)]);
 }
 
 TEST_CASE ("The Gate never allocates once prepared, whatever it hears and however its settings move")
@@ -618,6 +674,7 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
                                      .inverseRatio = run % 640 == 0 ? 0.5 : 0.0,
                                      .kneeDb = run % 384 == 0 ? 12.0 : 0.0,
                                      .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0,
+                                     .lookaheadOn = run % 384 != 0,
                                      .lookaheadMs = run % 256 == 0 ? 10.0 : 2.5 };
             stage.setSettings (gate, run % 3 == 0 ? DetectionSource::External : DetectionSource::Internal, {}, false);
         }
