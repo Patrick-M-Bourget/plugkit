@@ -288,6 +288,23 @@ _Avoid_: Feedback mode
 **Loop Channels**:
 Whether a stereo loop runs on Left and Right or on Mid and Side (encoded and decoded as Stereo Placement does), so the Mid and the Side can each take a delay and a Loop Stage of their own. Ping-pong always bounces between Left and Right.
 
+## Reverb (`ReverbTank.h`)
+
+**Reverb tank**:
+The loop at a reverb's heart: eight Delay Lines of different prime lengths, read before they are written, each read losing what the Decay asks and mixed into all eight through an orthogonal (Householder) matrix. Its lengths spread between a shortest and a longest, scaled by a Size, and each read can wobble (Modulation).
+_Avoid_: FDN (in the UI), reverb (for the tank alone)
+
+**Decay**:
+A reverb's RT60 in the mid band: how long its tail takes to fall 60 dB, in seconds. Low Decay and High Decay multiply it below the low crossover (250 Hz) and above the high one (4 kHz), so the bass or the treble rings longer or shorter.
+_Avoid_: Reverb time, length
+
+**Lossless**:
+A Reverb tank with no loss and no damping, every pass returning exactly what went round, so its tail holds: a reverb's Freeze (with its input faded out by the plugin) and its Infinite Decay.
+_Avoid_: Hold, sustain
+
+**Feedback stage**:
+A stage run on what a Reverb tank feeds back (its two output sums, each sample), with a share from 0 to 1 of those sums replaced by what it makes: Shimmer's pitch shifter. At share 0 the tank is bit for bit as with none.
+
 ## Levels and meters
 
 **Output Level**:

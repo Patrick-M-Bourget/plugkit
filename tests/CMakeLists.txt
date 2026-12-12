@@ -44,6 +44,7 @@ add_executable(plugkit_dsp_tests
     OversampledSectionTest.cpp
     OversamplerTest.cpp
     RenderTest.cpp
+    ReverbTankTest.cpp
     SaturationTest.cpp
     ShapeResponseTest.cpp
     SidechainDelayTest.cpp
