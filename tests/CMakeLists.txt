@@ -32,6 +32,7 @@ add_executable(plugkit_dsp_tests
     MatchedDesignTest.cpp
     MeasureTest.cpp
     NoSubnormalsTest.cpp
+    NoteValueTest.cpp
     OutputLevelTapTest.cpp
     OversampledSectionTest.cpp
     OversamplerTest.cpp
@@ -75,6 +76,7 @@ add_executable(plugkit_plugin_tests
     ui/GainReductionMeterTest.cpp
     ui/GlobalBypassFadeTest.cpp
     ui/HeaderTest.cpp
+    ui/HostTransportTest.cpp
     ui/KeyboardControlTest.cpp
     ui/KnobReadoutTest.cpp
     ui/LevelGraphTest.cpp
