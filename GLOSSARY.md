@@ -159,7 +159,7 @@ The Detection EQ's third band, a Bell, Low Shelf or High Shelf with its own Freq
 _Avoid_: Mid band, peak band
 
 **Detection Audition**:
-Listening to the signal the detector hears instead of the plugin's output. It switches through the shared Crossfade.
+Listening to the signal the detector hears instead of the plugin's output. It switches through the shared Crossfade. The Gate hands out the detection signal it listened to, and how far it ran ahead of the audio, so a plugin plays it with no second detection stage.
 _Avoid_: Sidechain solo, listen, Solo (for detection)
 
 **Stereo Placement**:

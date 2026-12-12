@@ -2,7 +2,7 @@
 // stage itself where comp1 played its Engine at Ratio 1:1, and so are comp1's tests of what it listens to; the rows
 // that need comp1's Engine (Gate Position, the Dry path, latency) stay in comp1. New here: the level hold and the
 // hysteresis as settings, LevelHold against a plain sliding maximum, switching on and off, Gate Ratio, Gate Knee, Gate
-// Lookahead, Duck, and allocations.
+// Lookahead, Duck, the detection signal a plugin reads, and allocations.
 
 #include "plugkit/Gate.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <random>
@@ -816,6 +817,169 @@ TEST_CASE ("Switching between Gate and Duck glides the Gain Reduction at Gate At
     CHECK (std::abs (reduction.back() - (toDuck ? gate.rangeDb : 0.0)) <= 1.0e-5);
 }
 
+// How Gate Lookahead moves while a detection-signal test plays: off, on, switched on or off half way, or on with Gate
+// Lookahead gliding from 2 ms to 8 ms half way.
+enum class LookaheadMove
+{
+    off,
+    on,
+    switchOn,
+    switchOff,
+    glide
+};
+
+// The settings a detection-signal test plays at the start (first) or from half way (second).
+GateSettings lookaheadSettings (LookaheadMove move, bool second)
+{
+    GateSettings gate { .on = true, .thresholdDb = -25.0, .rangeDb = 40.0, .attackMs = 0.5, .releaseMs = 30.0, .holdMs = 5.0, .lookaheadMs = 4.0 };
+    gate.lookaheadOn = move == LookaheadMove::on || move == LookaheadMove::glide || (move == LookaheadMove::switchOn) == second;
+    if (move == LookaheadMove::off)
+        gate.lookaheadOn = false;
+    if (move == LookaheadMove::glide)
+        gate.lookaheadMs = second ? 8.0 : 2.0;
+    return gate;
+}
+
+// A signal whose level comes and goes, so the Gate opens and closes: noise under a 3 Hz swell from about -60 dBFS to
+// -10 dBFS.
+Channels swelling (int numChannels, int numSamples, double sampleRate, std::uint32_t seed)
+{
+    auto signal = test::noise (numChannels, numSamples, seed);
+    for (auto& channel : signal)
+        for (std::size_t i = 0; i < channel.size(); ++i)
+            channel[i] *= static_cast<float> (0.3 * std::pow (0.5 + 0.5 * std::sin (2.0 * 3.141592653589793 * 3.0 * static_cast<double> (i) / sampleRate), 3.0));
+    return signal;
+}
+
+TEST_CASE ("detectionSignal() is the detection signal the Gate's gain computer read, sample for sample, with Gate Lookahead off, on, switching and gliding")
+{
+    // A second Gate with no Detection EQ and no Lookahead budget, listening to the first's detectionSignal() as its
+    // Sidechain, asks for the same Gain Reduction at every sample only if that is what the first one read.
+    const double sampleRate = 48000.0;
+    const int length = 24000, half = 12000;
+    const auto move = GENERATE (LookaheadMove::off, LookaheadMove::on, LookaheadMove::switchOn, LookaheadMove::switchOff, LookaheadMove::glide);
+    // Internal on a mono and a stereo main, and External with a mono and a stereo key under each.
+    const auto [source, mainChannels, keyChannels] = GENERATE (table<DetectionSource, int, int> ({ { DetectionSource::Internal, 1, 1 },
+                                                                                                    { DetectionSource::Internal, 2, 2 },
+                                                                                                    { DetectionSource::External, 1, 1 },
+                                                                                                    { DetectionSource::External, 1, 2 },
+                                                                                                    { DetectionSource::External, 2, 1 },
+                                                                                                    { DetectionSource::External, 2, 2 } }));
+    CAPTURE (static_cast<int> (move), source == DetectionSource::External, mainChannels, keyChannels);
+    DetectionEq eq;
+    eq.highPass.on = true;
+    eq.highPass.filter.frequency = 150.0;
+    const auto input = swelling (mainChannels, length, sampleRate, 3);
+    const auto key = swelling (keyChannels, length, sampleRate, 4);
+    auto audio = input;
+    const auto ones = test::constantLevel (mainChannels, runSamples, 0.0);
+
+    GateStage stage, listener;
+    stage.prepare (sampleRate, mainChannels, 10.0, 10.0);
+    listener.prepare (sampleRate, mainChannels, 10.0);
+    const auto set = [&] (bool second, bool snap) {
+        const auto gate = lookaheadSettings (move, second);
+        stage.setSettings (gate, source, eq, snap);
+        auto plain = gate;
+        plain.lookaheadOn = false;
+        listener.setSettings (plain, DetectionSource::External, {}, snap);
+    };
+    set (false, true);
+    std::vector<double> gains, heardGains;
+    for (int start = 0; start < length; start += runSamples)
+    {
+        if (start == half)
+            set (true, false);
+        std::vector<float*> mainPointers;
+        for (auto& channel : audio)
+            mainPointers.push_back (channel.data() + start);
+        std::vector<const float*> keyPointers;
+        for (const auto& channel : key)
+            keyPointers.push_back (channel.data() + start);
+        const ConstAudioBlock keyBlock { keyPointers.data(), keyChannels, runSamples };
+        stage.startRun();
+        stage.process ({ mainPointers.data(), mainChannels, runSamples }, source == DetectionSource::External ? &keyBlock : nullptr,
+                       [&] (double gain) { gains.push_back (gain); });
+
+        const auto& heard = stage.detectionSignal();
+        REQUIRE (heard.numSamples == runSamples);
+        Channels followed;
+        for (int ch = 0; ch < mainChannels; ++ch)
+            followed.emplace_back (heard.channelFollowedBy (ch), heard.channelFollowedBy (ch) + runSamples);
+        if (mainChannels == 2 && source == DetectionSource::Internal)
+            for (int i = 0; i < runSamples; ++i)
+            {
+                const auto s = static_cast<std::size_t> (i);
+                CHECK (heard.mid[i] == encodeMid (followed[0][s], followed[1][s]));
+                CHECK (heard.side[i] == encodeSide (followed[0][s], followed[1][s]));
+            }
+        std::vector<const float*> followedPointers;
+        for (const auto& channel : followed)
+            followedPointers.push_back (channel.data());
+        const ConstAudioBlock heardBlock { followedPointers.data(), mainChannels, runSamples };
+        auto unity = ones;
+        std::vector<float*> unityPointers;
+        for (auto& channel : unity)
+            unityPointers.push_back (channel.data());
+        listener.startRun();
+        listener.process ({ unityPointers.data(), mainChannels, runSamples }, &heardBlock, [&] (double gain) { heardGains.push_back (gain); });
+    }
+    // The Gate opened and closed, so the comparison reaches both.
+    CHECK (std::count_if (gains.begin(), gains.end(), [] (double g) { return g < 0.1; }) > 1000);
+    CHECK (gains.size() < static_cast<std::size_t> (length - 1000));
+    CHECK (gains == heardGains);
+}
+
+TEST_CASE ("Delayed by detectionLeadSamples(), the detection signal plays in time with the audio the Gate plays")
+{
+    // Internal with no Detection EQ: the detection signal is the input. The Gate's audio is the input delayed by its
+    // latency, and the detection signal the latency less its lead.
+    const double sampleRate = 48000.0;
+    const int length = 24000, half = 12000, budget = 480;
+    const auto move = GENERATE (LookaheadMove::off, LookaheadMove::on, LookaheadMove::switchOn, LookaheadMove::switchOff, LookaheadMove::glide);
+    CAPTURE (static_cast<int> (move));
+    const auto input = swelling (2, length, sampleRate, 5);
+    auto audio = input;
+    GateStage stage;
+    stage.prepare (sampleRate, 2, 10.0, 10.0);
+    stage.setSettings (lookaheadSettings (move, false), DetectionSource::Internal, {}, true);
+    std::vector<int> leads;
+    for (int start = 0; start < length; start += runSamples)
+    {
+        if (start == half)
+            stage.setSettings (lookaheadSettings (move, true), DetectionSource::Internal, {}, false);
+        float* channels[] = { audio[0].data() + start, audio[1].data() + start };
+        stage.startRun();
+        stage.process ({ channels, 2, runSamples }, nullptr);
+        const int lead = stage.detectionLeadSamples();
+        leads.push_back (lead);
+        const int behind = stage.latencySamples() - lead;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < runSamples; ++i)
+            {
+                const int from = start + i - behind;
+                const float expected = from >= 0 ? input[static_cast<std::size_t> (ch)][static_cast<std::size_t> (from)] : 0.0f;
+                if (stage.detectionSignal().channelFollowedBy (ch)[i] != expected)
+                {
+                    FAIL_CHECK ("sample " << start + i << " channel " << ch);
+                    return;
+                }
+            }
+    }
+    if (move == LookaheadMove::glide)
+    {
+        // Gate Lookahead glides from 2 ms to 8 ms: the lead steps from 96 samples to 384.
+        CHECK (leads.front() == 96);
+        CHECK (leads.back() == 384);
+        CHECK (std::is_sorted (leads.begin(), leads.end()));
+    }
+    // Gate Lookahead on at 4 ms leads by 192 samples; off, by none.
+    if (move == LookaheadMove::on || move == LookaheadMove::switchOn)
+        CHECK (leads.back() == 192);
+    if (move == LookaheadMove::off || move == LookaheadMove::switchOff)
+        CHECK (leads.back() == 0);
+}
+
 TEST_CASE ("The Gate never allocates once prepared, whatever it hears and however its settings move")
 {
     const auto input = test::noise (2, runSamples);
@@ -848,6 +1012,7 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
         channels[1] = audio[1].data();
         stage.startRun();
         stage.process ({ channels, 2, runSamples }, run % 2 == 0 ? &key : nullptr, [&] (double gain) { noted += gain; });
+        noted += stage.detectionSignal().channelFollowedBy (1)[runSamples - 1] + stage.detectionLeadSamples();
     }
     CHECK (guard.allocations() == 0);
 }

@@ -37,6 +37,10 @@
 // Gate Release how fast it goes. Everything it listens with is the same in both modes; with External and no Sidechain
 // connected it does not duck. Gate, the default, is the Gate as above, bit for bit. Switching modes, Host Automation
 // included, glides the Gain Reduction to the new mode's at Gate Attack or Gate Release, so it makes no click.
+//
+// New in plugkit: a plugin can read the detection signal the Gate listened to (detectionSignal()), for Detection
+// Audition (a key listen) with no second detection stage, and how far it ran ahead of the audio
+// (detectionLeadSamples()), to play it in time with the audio.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/Detection.h"
@@ -289,8 +293,10 @@ public:
     void process (AudioBlock main, const ConstAudioBlock* sidechain, NoteGain&& noteGain)
     {
         auto detected = detection.process ({ main.channels, main.numChannels, main.numSamples }, sidechain);
+        lead = 0;
         if (budget > 0)
             detected = lookAhead (detected, main);
+        heard = detected;
         const bool noSidechain = listensTo == DetectionSource::External && sidechain == nullptr;
         for (int i = 0; i < main.numSamples; ++i)
         {
@@ -314,6 +320,18 @@ public:
         process (main, sidechain, [] (double) {});
     }
 
+    // The detection signal the Gate listened to in the last process(), sample for sample as its gain computer read
+    // it: after the Detection EQ, and with Gate Lookahead on, delayed as Gate Lookahead delays it, while it crossfades
+    // too. Each main channel's is channelFollowedBy (channel): the loudest of a stereo Sidechain's two under a mono
+    // main. It points into the stage's own storage and holds until the next process(); reading it allocates nothing,
+    // and the stage keeps it whether it is read or not, at the cost of a few pointers. What Detection Audition plays.
+    const DetectionSignal& detectionSignal() const { return heard; }
+
+    // How many samples detectionSignal() ran ahead of the audio the last process() played: with Gate Lookahead on
+    // (switched on, or crossfading to on), its Gate Lookahead, rounded to a whole sample as the Gate hears it; else
+    // 0. Delayed by this much, the detection signal plays in time with the audio.
+    int detectionLeadSamples() const { return lead; }
+
 private:
     // Delays main by the Lookahead budget and returns the detection signal Gate Lookahead ahead of it, with Gate
     // Lookahead on; off, leaves both as they are. Between the two it crossfades main from undelayed to delayed or
@@ -324,7 +342,11 @@ private:
         if (settled && delayShare.value() == 0.0)
             return lookahead.process (detected, main, false);
         if (settled)
-            return lookahead.process (detected, main, true);
+        {
+            const auto ahead = lookahead.process (detected, main, true);
+            lead = budget - lookahead.detectionDelaySamples();
+            return ahead;
+        }
         for (int ch = 0; ch < main.numChannels; ++ch)
             std::copy_n (main.channels[ch], main.numSamples, undelayed[static_cast<std::size_t> (ch)].begin());
         const auto ahead = lookahead.process (detected, main, true);
@@ -337,6 +359,8 @@ private:
                 sample = static_cast<float> ((1.0 - s) * undelayed[static_cast<std::size_t> (ch)][static_cast<std::size_t> (i)] + s * sample);
             }
         }
+        if (delayed)
+            lead = budget - lookahead.detectionDelaySamples();
         return delayed ? ahead : detected;
     }
 
@@ -404,6 +428,8 @@ private:
     LevelHold levelHold;
     LookaheadStage lookahead;
     int budget = 0; // the Lookahead budget, in samples: the delay on the audio while Gate Lookahead is on
+    DetectionSignal heard; // what the last process() listened to
+    int lead = 0;          // how far it ran ahead of the audio, in samples
     bool delayed = false;                     // Gate Lookahead on
     plugkit::Smoother delayShare;             // 0 undelayed, 1 delayed: the audio's crossfade between the two
     std::vector<std::vector<float>> undelayed; // a piece of main before its delay, while the crossfade moves

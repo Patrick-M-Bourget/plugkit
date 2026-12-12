@@ -84,7 +84,7 @@ public:
         // The detection signal's delay is a whole number of samples, so the detector reads the detection signal's own
         // samples, never a level between two of them. While Lookahead glides, the delay steps by a sample or two a
         // run; the detector, smoothing with Attack and Release, makes no click of it.
-        const int delay = std::clamp (budget - static_cast<int> (std::lround (lookahead.value())), 0, budget);
+        delay = std::clamp (budget - static_cast<int> (std::lround (lookahead.value())), 0, budget);
         detectionDelay.process (detectedBlock, { pointers.data(), detectedBlock.numChannels, detectedBlock.numSamples }, delay);
         return { .channels = pointers.data(),
                  .numChannels = audio.numChannels,
@@ -95,9 +95,14 @@ public:
                  .runPosition = ((detected.runPosition - delay) % plugkit::runSamples + plugkit::runSamples) % plugkit::runSamples };
     }
 
+    // The detection signal's delay in the last delayed process(), in samples: the budget less Lookahead, rounded to a
+    // whole sample as the detector hears it. So it runs budget less this ahead of the audio.
+    int detectionDelaySamples() const { return delay; }
+
 private:
     double sampleRate = 44100.0;
     int budget = 0; // the Lookahead budget, in samples
+    int delay = 0;  // the detection signal's, in the last delayed process()
     DelayLine audioDelay, detectionDelay;
     plugkit::Smoother lookahead;             // in samples
     std::vector<const float*> inputs;        // per audio channel what it follows, then the Mid and the Side
