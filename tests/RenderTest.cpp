@@ -82,6 +82,22 @@ TEST_CASE ("Two renders compare as exact, within the bar, over it, or of differe
     CHECK (! shorter.passes (0.0));
 }
 
+TEST_CASE ("Readings in double compare the same way as float samples")
+{
+    const std::vector<double> a { 0.1, -0.2, 0.3 };
+    CHECK (test::compare (a, a) == test::Comparison { .exact = true });
+    // A difference below float's precision still counts: double readings compare in double.
+    auto near = a;
+    near[1] += 1.0e-9;
+    const auto close = test::compare (a, near);
+    CHECK_FALSE (close.exact);
+    CHECK (std::abs (close.worstDb - -180.0) < 0.1);
+    CHECK (close.passes (test::nullBarDb));
+    const auto shorter = test::compare (a, std::vector<double> { 0.1, -0.2 });
+    CHECK_FALSE (shorter.sameLength);
+    CHECK_FALSE (shorter.passes (test::nullBarDb));
+}
+
 TEST_CASE ("A render is stored interleaved, and reads back bit for bit")
 {
     CHECK (test::interleaved ({ { 1.0f, 2.0f }, { -1.0f, -2.0f } }) == std::vector<float> { 1.0f, -1.0f, 2.0f, -2.0f });

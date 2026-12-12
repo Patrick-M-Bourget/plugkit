@@ -36,7 +36,10 @@ struct Comparison
     bool operator== (const Comparison&) const = default;
 };
 
-inline Comparison compare (const std::vector<float>& a, const std::vector<float>& b)
+namespace detail
+{
+template <typename Sample>
+Comparison compare (const std::vector<Sample>& a, const std::vector<Sample>& b)
 {
     if (a.size() != b.size())
         return { .exact = false, .sameLength = false, .worstDb = std::numeric_limits<double>::infinity() };
@@ -47,6 +50,12 @@ inline Comparison compare (const std::vector<float>& a, const std::vector<float>
         return { .exact = true };
     return { .exact = false, .sameLength = true, .worstDb = 20.0 * std::log10 (worst) };
 }
+} // namespace detail
+
+inline Comparison compare (const std::vector<float>& a, const std::vector<float>& b) { return detail::compare (a, b); }
+
+// Readings kept in double, such as a detector's levels, compare the same way.
+inline Comparison compare (const std::vector<double>& a, const std::vector<double>& b) { return detail::compare (a, b); }
 
 // The null check's bar: a deviation under it is far below anything audible, and above the last-bit differences a
 // change that only reorders arithmetic makes.
