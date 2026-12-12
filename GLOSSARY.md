@@ -233,7 +233,7 @@ The loudest Detection Level over a short window ending now (the level hold, 10 m
 **Hysteresis**:
 How far under Gate Threshold the Held Level must fall before the Gate closes (6 dB by default), so a level wavering about Gate Threshold doesn't flip it.
 
-## Delays (`DelayLine.h`, `DelayTime.h`)
+## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`)
 
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
@@ -252,6 +252,20 @@ _Avoid_: Tape mode, jump mode
 **Synced delay time**:
 A delay time set as a Note Value, followed as the host's tempo changes, with the change made in the delay's Glide or Crossfade mode.
 _Avoid_: Tempo delay
+
+**Loop Stage**:
+What each echo goes through on its way back into a Feedback loop, in order: a low cut and a high cut (one-pole), saturation at 1x (the soft clip with ADAA), a DC blocker and a soft limit. Each part can be off; with all off an echo passes bit for bit.
+
+**Feedback**:
+How loud each echo is against the last, as a gain: 1 is 100%, where echoes hold. Above 100% they grow until the Loop Stage's soft limit holds them, bounded at twice its ceiling.
+_Avoid_: Regeneration, repeats
+
+**Feedback Routing**:
+Where each echo feeds back on a stereo loop: Straight (each side to itself), Cross-feed (each side to the other, so echoes alternate) or Ping-pong (Cross-feed with the input summed to mono into the left, so the first echo is on the left).
+_Avoid_: Feedback mode
+
+**Loop Channels**:
+Whether a stereo loop runs on Left and Right or on Mid and Side (encoded and decoded as Stereo Placement does), so the Mid and the Side can each take a delay and a Loop Stage of their own. Ping-pong always bounces between Left and Right.
 
 ## Levels and meters
 

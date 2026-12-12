@@ -101,6 +101,16 @@ public:
         prepare (numChannels, delaySamplesFor (maxDelaySeconds, sampleRate));
     }
 
+    // Fills the line with silence again, keeping its length: safe on the audio thread, as it allocates nothing.
+    void clear()
+    {
+        for (auto& buffer : buffers)
+            std::fill (buffer.begin(), buffer.end(), 0.0f);
+        for (auto& state : allpassStates)
+            state.reset();
+        position = 0;
+    }
+
     int getNumChannels() const { return static_cast<int> (buffers.size()); }
 
     int getLength() const { return length; }
