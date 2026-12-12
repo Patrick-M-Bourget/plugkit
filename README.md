@@ -48,6 +48,23 @@ The CI scripts and the check harness live here too.
   `harness::OpenEditor<Processor>` opens the plugin's editor in a window of its own; a plugin's subclass of it adds helpers for its own displays. The editor must be an `EditorTick::Host`. A test of where the pointer is (a hover card that must go when it leaves) puts the editor in a `harness::HostWindow` and moves the pointer through that window, so JUCE sends the enters and exits as it does in a host. The harness lives in plugkit's checkout, not the plugin's tests, so a plugin's `plugkit.conf` leaves `EDITOR_HARNESS` out.
 - **Tokens:** Staple's tokens are the kit's (`plugkit/ui/staple/Tokens.h`), documented for every plugin in `ui/plugkit/ui/staple/design-system/` (the brand book, `tokens.json` and the component guidelines). A plugin's own colours and sizes live in its own tokens header, which its `TOKENS_DIR` names.
 
+## Building a plugin
+
+plugkit's root `CMakeLists.txt` includes `cmake/PlugkitPlugin.cmake`, whose two functions a plugin's `plugin/CMakeLists.txt` calls in place of the CMake every plugin repeated:
+
+- **`plugkit_fetch_clap_juce_extensions()`** fetches clap-juce-extensions at the commit plugkit pins, with plugkit's patch (`cmake/patches/`, applied by `cmake/ApplyPatch.cmake`), so a plugin can call `clap_juce_extensions_plugin()`. Call it after fetching JUCE.
+- **`plugkit_finish_plugin(<target> STRIP <value>)`** links, strips and signs each format's binary of the `juce_add_plugin` target: dead-stripping, debug information kept beside the bundle (a .dSYM or a PDB), local symbols stripped, the binary and then the whole bundle signed ad hoc. `STRIP` is the plugin's `<prefix>STRIP` option: empty (every configuration but Debug), `ON` or `OFF`. Call it after `clap_juce_extensions_plugin()`.
+
+```cmake
+plugkit_fetch_clap_juce_extensions()
+juce_add_plugin(comp1 ...)
+# ... sources, binary data, definitions, link libraries, LTO
+clap_juce_extensions_plugin(TARGET comp1 CLAP_ID "com.pbourget.comp1" CLAP_FEATURES audio-effect compressor mono stereo)
+plugkit_finish_plugin(comp1 STRIP "${COMP1_STRIP}")
+```
+
+The new-plugin template's `plugin/CMakeLists.txt` calls both, so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.14.0.
+
 ## Session state
 
 A plugin's processor owns one `plugkit::ui::Session`, built after its parameters from the processor, its `AudioProcessorValueTreeState` and a `Session::Config`:
