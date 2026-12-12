@@ -389,3 +389,78 @@ TEST_CASE ("The browser's folders include each User subfolder on disk that holds
     // No User folder yet: no subfolders.
     CHECK (libraryIn (user.folder.getChildFile ("Missing")).userSubfolders().empty());
 }
+
+namespace
+{
+// A library whose Factory Presets have groups and hints, as a plugin with many Factory Presets gives them: Default with
+// none, then Vocals and Guitar in that order, each group's Presets in the plugin's order, not by name.
+PresetLibrary::Config groupedConfig()
+{
+    static const char tree[] = R"(<plugkit_test version="2"><PARAM id="gain" value="1.0"/></plugkit_test>)";
+    const auto data = [] (const char* name, const char* group, const char* hint) {
+        return PresetLibrary::FactoryPresetData { name, tree, static_cast<int> (sizeof (tree) - 1), group, hint };
+    };
+    auto config = TestProcessor::libraryConfig();
+    config.factoryPresets = { data ("Slapback", "Vocals", "Try: Mix, then Feedback"),
+                              data ("Dotted Eighth", "Guitar", "Try: Feedback"),
+                              data ("Vocal Throw", "Vocals", ""),
+                              data ("Default", "", ""),
+                              data ("Gated Echo", "Vocals", "Try: the Gate's threshold"),
+                              data ("Basic", "", "") };
+    return config;
+}
+} // namespace
+
+TEST_CASE ("Factory Presets with groups list in Factory subfolders, in the plugin's order, after those with none")
+{
+    Folder user;
+    writePreset (user.folder.getChildFile ("Mine" + fileExtension));
+    writePreset (user.folder.getChildFile ("Drums/Kick" + fileExtension));
+    const PresetLibrary library (groupedConfig(), user.folder);
+
+    juce::StringArray factory;
+    for (const auto& preset : library.factoryPresets())
+        factory.add (preset.group + ": " + preset.name);
+    CHECK (factory == juce::StringArray ({ ": Basic", ": Default", "Vocals: Slapback", "Vocals: Vocal Throw", "Vocals: Gated Echo", "Guitar: Dotted Eighth" }));
+
+    const auto listing = library.listing();
+    CHECK (namesAndFolders (listing)
+           == juce::StringArray ({ "Factory: Basic",
+                                   "Factory: Default",
+                                   "Factory/Vocals: Slapback",
+                                   "Factory/Vocals: Vocal Throw",
+                                   "Factory/Vocals: Gated Echo",
+                                   "Factory/Guitar: Dotted Eighth",
+                                   "User: Mine",
+                                   "User/Drums: Kick" }));
+    // Each carries its hint; a User Preset has none.
+    CHECK (listing[2].hint == "Try: Mix, then Feedback");
+    CHECK (listing[3].hint.isEmpty());
+    CHECK (listing[6].hint.isEmpty());
+
+    // The groups sit under Factory, ahead of User, with their counts.
+    juce::StringArray folders;
+    for (const auto& folder : PresetLibrary::folders (listing, library.userSubfolders()))
+        folders.add (folder.path + " " + juce::String (folder.depth) + " " + juce::String (folder.count));
+    CHECK (folders == juce::StringArray ({ "Factory 0 2", "Factory/Vocals 1 3", "Factory/Guitar 1 1", "User 0 1", "User/Drums 1 1" }));
+
+    // Stepping walks the groups in that order, as the browser lists them.
+    const auto next = PresetLibrary::step (listing, "Vocal Throw", 1);
+    REQUIRE (next.has_value());
+    CHECK (listing[*next].name == "Gated Echo");
+}
+
+TEST_CASE ("Factory Presets with no groups list as before: all in Factory, by name, with no hints")
+{
+    const auto listing = anyLibrary().listing();
+    REQUIRE (listing.size() >= 2);
+    for (std::size_t i = 0; i < 2; ++i)
+    {
+        CHECK (listing[i].folder == "Factory");
+        CHECK (listing[i].hint.isEmpty());
+    }
+    const auto folders = PresetLibrary::folders (listing);
+    REQUIRE (folders.size() == 2);
+    CHECK (folders[0].path == "Factory");
+    CHECK (folders[1].path == "User");
+}

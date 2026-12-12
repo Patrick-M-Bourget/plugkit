@@ -19,12 +19,17 @@ namespace plugkit::ui
 class PresetLibrary
 {
 public:
-    // A Factory Preset as the plugin bundles it (its juce_add_binary_data): its name, and its file's bytes.
+    // A Factory Preset as the plugin bundles it (its juce_add_binary_data): its name, and its file's bytes. A plugin
+    // may also give it a group, which lists it in a Factory subfolder of that name ("Factory/Vocals"), and a hint, one
+    // line the browser shows while the Preset is highlighted ("Try: Duck, then Mix"). Both are empty by default, which
+    // lists it in Factory itself with no hint, as before.
     struct FactoryPresetData
     {
         juce::String name;
         const char* data = nullptr;
         int size = 0;
+        juce::String group = {};
+        juce::String hint = {};
     };
     // What the plugin's library is.
     struct Config
@@ -45,6 +50,8 @@ public:
     const juce::String& fileExtension() const { return config.fileExtension; }
     // The User folder itself as Entry::folder names it; its subfolders' paths start with it and a /.
     static inline const juce::String userFolderName { "User" };
+    // The Factory Presets' folder as Entry::folder names it; a group's path starts with it and a /.
+    static inline const juce::String factoryFolderName { "Factory" };
 
     // The User Presets' files, in browser order: the User folder's own, then its subfolders' at any
     // depth, depth-first, each level by name. None when the folder doesn't exist yet.
@@ -69,19 +76,25 @@ public:
     {
         juce::String name;
         juce::ValueTree preset;
+        juce::String group = {};
+        juce::String hint = {};
     };
-    // The Factory Presets, by name. One whose data isn't XML holds an invalid tree.
+    // The Factory Presets: those with no group first, by name, then each group in the order the config first names
+    // it, its Presets in the config's order. One whose data isn't XML holds an invalid tree.
     std::vector<FactoryPreset> factoryPresets() const;
 
     // A Preset as the browser lists it.
     struct Entry
     {
         juce::String name;
-        // "Factory", "User", or a User subfolder's path, such as "User/Drums/Acoustic".
+        // "Factory", a Factory group's path, such as "Factory/Vocals", "User", or a User subfolder's path, such as
+        // "User/Drums/Acoustic".
         juce::String folder;
         // A User Preset's file; none for a Factory Preset.
         juce::File file;
         juce::ValueTree preset;
+        // A Factory Preset's hint (FactoryPresetData::hint); empty for any other.
+        juce::String hint = {};
     };
     // Every Preset, read from the disk now, in browser order: Factory, then User (userPresets()). A
     // User Preset file that doesn't read as a Preset is left out.
@@ -94,8 +107,9 @@ public:
         int depth = 0;     // 0 for Factory and User, 1 for User's subfolders, and so on
         int count = 0;     // the Presets directly in it
     };
-    // Factory, User and each User subfolder, in browser order, a subfolder after the folder it is in:
-    // those in subfolders (userSubfolders()), and those the entries' Presets are in.
+    // Factory, its groups, User and each User subfolder, in browser order, a subfolder after the folder it is in:
+    // those in subfolders (userSubfolders()), and those the entries' Presets are in. Factory's groups come right
+    // after Factory, before User.
     static std::vector<Folder> folders (const std::vector<Entry>& entries, const std::vector<juce::String>& subfolders = {});
     // The entries whose Preset names contain text, ignoring case, in their order. All of them for no text.
     static std::vector<Entry> search (const std::vector<Entry>& entries, const juce::String& text);
