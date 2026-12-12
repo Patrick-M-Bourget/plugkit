@@ -1,6 +1,6 @@
 // New in plugkit, lifted from eq1's plugin/PluginProcessor.cpp (eq1 at dbb1127): presetState, loadPreset, the
 // window's size and UI Scale, and the save and restore of getStateInformation and setStateInformation, with comp1's
-// restore rule (Session.h).
+// restore rule (Session.h), and plugkit's own Lock Mix.
 
 #include "Session.h"
 
@@ -12,7 +12,16 @@ namespace plugkit::ui
 namespace
 {
 const juce::Identifier versionProperty { "version" }, editorWidthProperty { "editorWidth" }, editorHeightProperty { "editorHeight" },
-    uiScaleProperty { "uiScalePercent" };
+    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" };
+
+// The parameter named id, when it is a Preset setting: the Mix Lock Mix keeps.
+juce::RangedAudioParameter* presetSettingNamed (juce::AudioProcessorValueTreeState& parameters,
+                                                const juce::String& id,
+                                                const IsPresetSetting& isPresetSetting)
+{
+    auto* parameter = id.isEmpty() ? nullptr : parameters.getParameter (id);
+    return parameter != nullptr && isPresetSetting (*parameter) ? parameter : nullptr;
+}
 } // namespace
 
 Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& p, Config c)
@@ -28,7 +37,8 @@ Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTree
                config.presetFolder),
       userSettings (config.productName, config.userSettingsFile),
       editorWidth (config.window.defaultSize.x),
-      editorHeight (config.window.defaultSize.y)
+      editorHeight (config.window.defaultSize.y),
+      mix (presetSettingNamed (parameters, config.mixParameterId, config.isPresetSetting))
 {
 }
 
@@ -45,8 +55,14 @@ bool Session::loadPreset (const juce::ValueTree& preset, const juce::String& nam
     auto settings = preset.createCopy();
     if (config.migrate)
         config.migrate (settings);
-    compare.loadPreset (settings, name, folder);
+    compare.loadPreset (settings, name, folder, isMixLocked() ? mix : nullptr);
     return true;
+}
+
+void Session::setMixLocked (bool locked)
+{
+    if (offersLockMix())
+        mixLocked = locked;
 }
 
 void Session::setEditorSize (juce::Point<int> logical)
@@ -81,6 +97,8 @@ juce::ValueTree Session::saved() const
     state.setProperty (editorHeightProperty, editorHeight.load(), nullptr);
     if (const int percent = uiScale.load(); percent != 0)
         state.setProperty (uiScaleProperty, percent, nullptr);
+    if (offersLockMix())
+        state.setProperty (lockMixProperty, isMixLocked(), nullptr);
     return state;
 }
 
@@ -100,7 +118,9 @@ bool Session::restore (juce::ValueTree state, const ViewReader& readView)
     }
     const int percent = state.getProperty (uiScaleProperty, 0);
     uiScale = uiScale::isOffered (percent) ? percent : 0;
-    for (const auto& property : { editorWidthProperty, editorHeightProperty, uiScaleProperty })
+    // Off unless the session saved it on: a session from before it, or from a plugin without a Mix.
+    mixLocked = offersLockMix() && static_cast<bool> (state.getProperty (lockMixProperty, false));
+    for (const auto& property : { editorWidthProperty, editorHeightProperty, uiScaleProperty, lockMixProperty })
         state.removeProperty (property, nullptr);
     if (readView)
         readView (state);
