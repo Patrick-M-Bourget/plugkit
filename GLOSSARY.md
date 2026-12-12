@@ -233,7 +233,7 @@ The loudest Detection Level over a short window ending now (the level hold, 10 m
 **Hysteresis**:
 How far under Gate Threshold the Held Level must fall before the Gate closes (6 dB by default), so a level wavering about Gate Threshold doesn't flip it.
 
-## Delays (`DelayLine.h`)
+## Delays (`DelayLine.h`, `DelayTime.h`)
 
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
@@ -244,6 +244,14 @@ _Avoid_: Tap (a meter's or the Analyzer's), voice
 
 **Feedback loop**:
 A Delay Line read before the sample is written, and the read (filtered, saturated, scaled) summed into what is written, so each echo returns a delay later at the loop's gain.
+
+**Delay time change**:
+How a delay moves when its time is set: in Glide mode the time slides there (one smoothed glide, 0.1 s by default), bending the pitch of what is in the line like tape; in Crossfade mode the read jumps and the old read fades into the new over the switch glide (7 ms), with no bend. A change that comes during a crossfade waits for it to finish.
+_Avoid_: Tape mode, jump mode
+
+**Synced delay time**:
+A delay time set as a Note Value, followed as the host's tempo changes, with the change made in the delay's Glide or Crossfade mode.
+_Avoid_: Tempo delay
 
 ## Levels and meters
 
