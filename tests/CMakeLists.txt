@@ -76,6 +76,7 @@ add_executable(plugkit_plugin_tests
     ui/HeaderTest.cpp
     ui/KeyboardControlTest.cpp
     ui/KnobReadoutTest.cpp
+    ui/LevelGraphTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputReadoutTest.cpp
     ui/PopoverSliderTest.cpp
