@@ -5,7 +5,8 @@
 // level hold and the hysteresis are settings, with dyn-lab's figures as their defaults, where comp1 fixed them; Gate
 // Position stays in comp1, which moves the stage with setOn() and isOff(); and the gain applied at each sample is
 // handed to a callback, in place of comp1's meters. New in plugkit: Gate Ratio and Gate Knee, which make it a downward
-// expander; at their defaults (a hard gate, no knee) it is comp1's Gate exactly.
+// expander; at their defaults (a hard gate, no knee) it is comp1's Gate exactly. And Gate Lookahead, through plugkit's
+// Lookahead stage (plugkit/Lookahead.h), with no budget and no latency unless one is given at prepare().
 //
 // A downward expander, a hard gate at its default Gate Ratio of infinity. It listens to its own detection stage
 // (plugkit/Detection.h), fed the audio it gates and the Sidechain with the Detection Source and Detection EQ it is
@@ -21,11 +22,16 @@
 // and while Gate Hold counts, for none. At the hard gate with no knee, that is none open and exactly Gate Range closed.
 // Gate Attack is how fast it opens and Gate Release how fast it closes, each one pole in dB. With External and no
 // Sidechain connected it is open.
+//
+// Gate Lookahead lets the Gate open early, so a drum hit keeps its first edge: prepared with a Lookahead budget, the
+// Gate delays the audio it gates by the whole budget, its latency, and what it hears by the budget less Gate
+// Lookahead. Prepared with none, the default, it delays nothing.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/Detection.h"
 #include "plugkit/Detector.h"
 #include "plugkit/Glide.h"
+#include "plugkit/Lookahead.h"
 #include "plugkit/RunGrid.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/Units.h"
@@ -87,6 +93,7 @@ struct GateSettings
     double holdMs = 20.0;
     double levelHoldMs = 10.0; // up to the most given at prepare()
     double hysteresisDb = 6.0; // how far under Gate Threshold the held level falls before the Gate closes
+    double lookaheadMs = 0.0;  // how early the Gate hears the audio: 0 up to the Lookahead budget given at prepare()
 
 #if defined(__GNUC__)
     #pragma GCC diagnostic push
@@ -156,9 +163,10 @@ private:
 // The Gate stage. Its settings glide with plugkit's Smoother a step of a run at each run's start: Gate Threshold, Gate
 // Range, 1/Gate Ratio, Gate Knee and Gate Hold as they are, Gate Attack and Gate Release in log time. So a change, Host Automation included, is
 // click-free and lands the same at every host block size. The level hold and the hysteresis take a new value at once:
-// they only move when the Gate opens or closes, which then glides. Switching it on or off glides its Gain Reduction in
-// or out over the glide time, a sample at a time; its detector runs either way. Settled off, or open with no Gain
-// Reduction, it leaves the audio as it is, bit for bit.
+// they only move when the Gate opens or closes, which then glides; Gate Lookahead glides as the Lookahead stage glides
+// it. Switching it on or off glides its Gain Reduction in or out over the glide time, a sample at a time; its detector
+// runs either way. Settled off, or open with no Gain Reduction, it leaves the audio as it is, bit for bit, but for the
+// Lookahead budget's delay.
 //
 // It is fed the pieces of each run in order, from the grid's start at prepare(), and no piece crosses a run's end; the
 // caller calls startRun() before each run's first piece.
@@ -168,13 +176,17 @@ public:
     // dyn-lab's GATE_SETTLED_DB: a Gain Reduction under it is none.
     static constexpr double settledDb = 1.0e-7;
 
-    // Allocates for up to numChannels channels of up to a run a piece, a stereo Sidechain, and a level hold of up to
-    // maxLevelHoldMs.
-    void prepare (double newSampleRate, int numChannels, double maxLevelHoldMs = GateSettings {}.levelHoldMs)
+    // Allocates for up to numChannels channels of up to a run a piece, a stereo Sidechain, a level hold of up to
+    // maxLevelHoldMs, and a Lookahead budget of lookaheadBudgetMs: the most Gate Lookahead can be, and the delay the
+    // Gate puts on the audio (latencySamples()). With no budget, the default, it has no Lookahead and no latency.
+    void prepare (double newSampleRate, int numChannels, double maxLevelHoldMs = GateSettings {}.levelHoldMs, double lookaheadBudgetMs = 0.0)
     {
         sampleRate = newSampleRate;
         detection.prepare (sampleRate, numChannels, plugkit::runSamples);
         levelHold.prepare (samplesOf (maxLevelHoldMs));
+        budget = samplesOf (lookaheadBudgetMs);
+        if (budget > 0)
+            lookahead.prepare (sampleRate, numChannels, plugkit::runSamples, budget);
         for (auto& setting : glides)
             setting.configure (plugkit::glideTimeConstantSeconds * sampleRate, arrivalTolerance);
         share.configure (plugkit::glideTimeConstantSeconds * sampleRate, 1.0e-6);
@@ -193,6 +205,8 @@ public:
         gateOn = gate.on;
         levelHold.setHoldSamples (samplesOf (gate.levelHoldMs));
         hysteresisDb = std::max (gate.hysteresisDb, 0.0);
+        if (budget > 0)
+            lookahead.setLookahead (std::clamp (gate.lookaheadMs, 0.0, budget * 1000.0 / sampleRate), snap);
         glideTo (glides[threshold], gate.thresholdDb, snap);
         glideTo (glides[range], gate.rangeDb, snap);
         glideTo (glides[inverseRatio], std::clamp (gate.inverseRatio, 0.0, 1.0), snap);
@@ -212,9 +226,14 @@ public:
     // Off and faded out exactly: it applies no gain at all.
     bool isOff() const { return ! gateOn && share.isSettled() && share.value() == 0.0; }
 
+    // The delay the Gate puts on the audio, in samples: its Lookahead budget.
+    int latencySamples() const { return budget; }
+
     // At the start of each run: the settings move on by a run.
     void startRun()
     {
+        if (budget > 0)
+            lookahead.startRun();
         share.setTarget (gateOn ? 1.0 : 0.0);
         bool moving = false;
         for (auto& setting : glides)
@@ -228,12 +247,14 @@ public:
     }
 
     // Gates main, a piece of at most a run, in place, listening to it and the Sidechain's piece (or none), which meets
-    // main as the input meets the Sidechain. It hands noteGain the gain it applies at each sample it lowers, its on/off
-    // share included.
+    // main as the input meets the Sidechain; with a Lookahead budget, main comes out delayed by it. It hands noteGain
+    // the gain it applies at each sample it lowers, its on/off share included.
     template <typename NoteGain>
     void process (AudioBlock main, const ConstAudioBlock* sidechain, NoteGain&& noteGain)
     {
-        const auto detected = detection.process ({ main.channels, main.numChannels, main.numSamples }, sidechain);
+        auto detected = detection.process ({ main.channels, main.numChannels, main.numSamples }, sidechain);
+        if (budget > 0)
+            detected = lookahead.process (detected, main, true);
         const bool noSidechain = listensTo == DetectionSource::External && sidechain == nullptr;
         for (int i = 0; i < main.numSamples; ++i)
         {
@@ -314,6 +335,8 @@ private:
     DetectionStage detection;
     DetectionSource listensTo = DetectionSource::Internal;
     LevelHold levelHold;
+    LookaheadStage lookahead;
+    int budget = 0; // the Lookahead budget, in samples: the delay on the audio
     plugkit::Smoother glides[count];
     plugkit::Smoother share; // 0 off, 1 on: the share of the Gain Reduction applied
     bool gateOn = false;

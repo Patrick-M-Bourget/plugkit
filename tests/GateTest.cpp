@@ -49,10 +49,11 @@ Gated gated (const GateSettings& gate,
              const Channels* sidechain = nullptr,
              DetectionSource source = DetectionSource::Internal,
              const DetectionEq& eq = {},
-             double maxLevelHoldMs = GateSettings {}.levelHoldMs)
+             double maxLevelHoldMs = GateSettings {}.levelHoldMs,
+             double lookaheadBudgetMs = 0.0)
 {
     GateStage stage;
-    stage.prepare (sampleRate, static_cast<int> (main.size()), maxLevelHoldMs);
+    stage.prepare (sampleRate, static_cast<int> (main.size()), maxLevelHoldMs, lookaheadBudgetMs);
     stage.setSettings (gate, source, eq, true);
     Gated out;
     const int length = static_cast<int> (main.front().size());
@@ -529,6 +530,72 @@ TEST_CASE ("LevelHold is the loudest level over the sample and the window before
     }
 }
 
+// A loud level for loudMs, then silence for quietMs, then a loud burst: one channel, as the Gate hears it.
+Channels loudQuietLoud (double sampleRate, double levelDb, double loudMs, double quietMs, double burstMs)
+{
+    const auto samples = [&] (double ms) { return static_cast<int> (std::lround (ms * sampleRate / 1000.0)); };
+    auto input = test::steadyLevel (1, samples (loudMs), levelDb);
+    input.front().resize (input.front().size() + static_cast<std::size_t> (samples (quietMs)), 0.0f);
+    const auto burst = test::steadyLevel (1, samples (burstMs), levelDb);
+    input.front().insert (input.front().end(), burst.front().begin(), burst.front().end());
+    return input;
+}
+
+TEST_CASE ("With no Lookahead budget the Gate has no latency; with one, its latency is the budget")
+{
+    GateStage stage;
+    stage.prepare (48000.0, 2);
+    CHECK (stage.latencySamples() == 0);
+    stage.prepare (48000.0, 2, 10.0, 10.0);
+    CHECK (stage.latencySamples() == 480);
+    stage.prepare (44100.0, 2, 10.0, 10.0);
+    CHECK (stage.latencySamples() == 441);
+}
+
+TEST_CASE ("With a Lookahead budget and Gate Lookahead 0 the Gate gates as with none, delayed by the budget, bit for bit")
+{
+    const double sampleRate = 48000.0;
+    const double budgetMs = GENERATE (1.0, 10.0);
+    CAPTURE (budgetMs);
+    const auto input = loudQuietLoud (sampleRate, -20.0, 50.0, 300.0, 50.0);
+    const GateSettings gate { .rangeDb = 30.0 };
+    const auto plain = gated (on (gate), sampleRate, input).audio.front();
+    const auto delayed = gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, GateSettings {}.levelHoldMs, budgetMs).audio.front();
+    const auto budget = static_cast<std::size_t> (std::lround (budgetMs * sampleRate / 1000.0));
+    CHECK (std::all_of (delayed.begin(), delayed.begin() + static_cast<std::ptrdiff_t> (budget), [] (float x) { return x == 0.0f; }));
+    CHECK (std::equal (plain.begin(), plain.end() - static_cast<std::ptrdiff_t> (budget), delayed.begin() + static_cast<std::ptrdiff_t> (budget)));
+}
+
+TEST_CASE ("Gate Lookahead opens a closed Gate early, so a burst's first samples pass; without it they are lowered")
+{
+    const double sampleRate = 48000.0, budgetMs = 10.0;
+    const auto budget = static_cast<std::size_t> (std::lround (budgetMs * sampleRate / 1000.0));
+    // Closed on 300 ms of silence, then a burst 20 dB over Gate Threshold.
+    const auto input = loudQuietLoud (sampleRate, -20.0, 0.0, 300.0, 50.0);
+    const auto burstAt = static_cast<std::size_t> (std::lround (0.3 * sampleRate)) + budget; // where it comes out
+    const auto gainAtBurst = [&] (double lookaheadMs) {
+        const GateSettings gate { .rangeDb = 30.0, .lookaheadMs = lookaheadMs };
+        const auto out = gated (on (gate), sampleRate, input, nullptr, DetectionSource::Internal, {}, GateSettings {}.levelHoldMs, budgetMs).audio.front();
+        return static_cast<double> (out[burstAt]) / static_cast<double> (input.front()[burstAt - budget]);
+    };
+    // Gate Attack's 1 ms pole, 5 ms early: all but open.
+    CHECK (std::abs (20.0 * std::log10 (gainAtBurst (5.0))) <= 30.0 * std::exp (-4.9) + 1.0e-3);
+    CHECK (20.0 * std::log10 (gainAtBurst (0.0)) <= -25.0);
+    // More than the budget is the budget.
+    CHECK (gainAtBurst (50.0) == gainAtBurst (budgetMs));
+}
+
+TEST_CASE ("With a Lookahead budget and the Gate off, the audio comes out delayed by the budget, bit for bit")
+{
+    const auto input = test::noise (2, 4000);
+    const auto out = gated ({ .on = false, .thresholdDb = 0.0, .rangeDb = 60.0, .lookaheadMs = 3.0 }, 48000.0, input, nullptr, DetectionSource::Internal, {}, 10.0, 10.0).audio;
+    for (std::size_t ch = 0; ch < 2; ++ch)
+    {
+        CHECK (std::all_of (out[ch].begin(), out[ch].begin() + 480, [] (float x) { return x == 0.0f; }));
+        CHECK (std::equal (input[ch].begin(), input[ch].end() - 480, out[ch].begin() + 480));
+    }
+}
+
 TEST_CASE ("The Gate never allocates once prepared, whatever it hears and however its settings move")
 {
     const auto input = test::noise (2, runSamples);
@@ -537,7 +604,7 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
     const float* keyChannels[] = { input[0].data(), input[1].data() };
     const ConstAudioBlock key { keyChannels, 2, runSamples };
     GateStage stage;
-    stage.prepare (48000.0, 2, 50.0);
+    stage.prepare (48000.0, 2, 50.0, 10.0);
     stage.setSettings (on(), DetectionSource::Internal, {}, true);
     double noted = 0.0;
 
@@ -550,7 +617,8 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
                                      .thresholdDb = run % 384 == 0 ? -10.0 : -60.0,
                                      .inverseRatio = run % 640 == 0 ? 0.5 : 0.0,
                                      .kneeDb = run % 384 == 0 ? 12.0 : 0.0,
-                                     .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0 };
+                                     .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0,
+                                     .lookaheadMs = run % 256 == 0 ? 10.0 : 2.5 };
             stage.setSettings (gate, run % 3 == 0 ? DetectionSource::External : DetectionSource::Internal, {}, false);
         }
         audio = input;
