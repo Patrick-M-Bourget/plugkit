@@ -1,5 +1,5 @@
-// Copied from eq1's plugin/staple/Icons.cpp (eq1 at dbb1127), with plugkit's expand and collapse added; listed in
-// eq1#231.
+// Copied from eq1's plugin/staple/Icons.cpp (eq1 at dbb1127), with plugkit's expand, collapse and lock added;
+// listed in eq1#231.
 
 #include "Icons.h"
 
@@ -65,7 +65,9 @@ const Definition definitions[numIcons] = {
     { "detectionRangeFree", 16, 12, "M2 6 H14 M4.5 3.5 L2 6 L4.5 8.5 M11.5 3.5 L14 6 L11.5 8.5" },
     // collapse is the Footer preview's (design-system/components/Footer), and expand its arrows turned outwards.
     { "expand", 16, 16, "M9.5 6.5 L14 2 M10.5 2 H14 V5.5 M6.5 9.5 L2 14 M2 10.5 V14 H5.5" },
-    { "collapse", 16, 16, "M14 2 L9.5 6.5 M9.5 3 V6.5 H13 M2 14 L6.5 9.5 M6.5 13 V9.5 H3" }
+    { "collapse", 16, 16, "M14 2 L9.5 6.5 M9.5 3 V6.5 H13 M2 14 L6.5 9.5 M6.5 13 V9.5 H3" },
+    // lock is plugkit's own, on the same grid and stroke: a shackle over a body with a keyhole.
+    { "lock", 16, 16, "M5.25 7.25 V5 a2.75 2.75 0 0 1 5.5 0 V7.25 M3.5 7.25 H12.5 V14 H3.5 Z M8 10 V11.5" }
 };
 
 const Definition& definitionOf (Icon icon)

@@ -1,7 +1,8 @@
 #pragma once
 
 // Copied from eq1's plugin/PresetBar.h (eq1 at dbb1127), in namespace plugkit::ui, taking the Session, whose Preset
-// Library it uses, where eq1's takes eq1's PluginProcessor and a User folder for a library of its own.
+// Library it uses, where eq1's takes eq1's PluginProcessor and a User folder for a library of its own, and with
+// plugkit's own Lock Mix switch after ›.
 
 #include "Accessibility.h"
 #include "EditorTick.h"
@@ -55,6 +56,12 @@ private:
 // whole library. Each load and save is one undo step; a load replaces a Modified side's settings
 // without asking, as undo brings them back. It follows the side's Loaded Preset and Modified on the
 // editor's tick (EditorTick).
+//
+// When the plugin offers Lock Mix (Session::offersLockMix), a lock icon button after › switches it: a
+// toggle titled "Lock Mix", its padlock text3 while off and lit in text1 while on, which a screen reader
+// reads as a checkable button, On or Off. The bar keeps as much room before ‹ as the switch takes after
+// ›, so ‹ Presets › stays centred where the header centres the bar. It follows a restored session's
+// Lock Mix on the tick.
 class PresetBar final : public juce::Component, private EditorTick::Client
 {
 public:
@@ -63,9 +70,11 @@ public:
 
     void resized() override;
 
-    // The width ‹, Presets and › want: the Presets button grows with a long name, from 250 px.
+    // The width ‹, Presets and › want, and Lock Mix's room on either side when it shows: the Presets
+    // button grows with a long name, from 250 px, the smallest width.
     int getIdealWidth() const;
-    static constexpr int stepButtonSize = 36, gap = 4;
+    int getSmallestWidth() const;
+    static constexpr int stepButtonSize = 36, gap = 4, lockMixSize = 36;
 
     // The browser, for the editor to place over its whole content.
     juce::Component& browserPanel() { return browser; }
@@ -76,8 +85,11 @@ public:
     std::function<void()> onIdealWidthChange;
 
 private:
-    // Follows the side's Loaded Preset, which edits, undo, A/B Compare and restoring a session change too.
+    // Follows the side's Loaded Preset, which edits, undo, A/B Compare and restoring a session change too, and
+    // Lock Mix, which restoring a session changes.
     void tick (double seconds) override;
+    // The room Lock Mix takes after › (and the bar keeps before ‹): none without it.
+    int lockMixRoom() const;
     void showLoadedPreset();
     void edited();
     // Loads a Preset, the side remembering the folder it is listed in (none for a file from anywhere).
@@ -98,6 +110,7 @@ private:
     PresetBrowser browser { library };
     PresetNameButton presets;
     staple::IconButton previous { "Previous Preset", staple::Icon::previous }, next { "Next Preset", staple::Icon::next };
+    staple::IconButton lockMix { "Lock Mix", staple::Icon::lock };
     std::unique_ptr<juce::FileChooser> chooser;
 };
 

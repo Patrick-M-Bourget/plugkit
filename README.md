@@ -52,7 +52,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 ### plugkit-ui (`ui/plugkit/ui/`, namespace `plugkit::ui`)
 
 - **The editor and its tick:** `EditorShell.h` (the base of a plugin's editor), `HeaderBar.h` and `CompareGroup.h` (the header: wordmark, Presets, Undo, Redo, A/B Compare and Copy), `EditorTick.h` (the editor's one tick), `GlobalBypassFade.h` (how far a display shows Global Bypass), `AssumedSampleRate.h` (the rate the editor assumes before the host gives one).
-- **Session state:** `Session.h` (undo, A/B Compare, Presets and window state, and how they save and restore), `EditHistory.h` (undo and redo), `SetTogether.h` (set several parameters as one edit), `ABCompare.h`, `PresetSettings.h` (which parameters a Preset holds), `PresetLibrary.h` (Factory and User Presets on disk), `PresetBar.h` and `PresetBrowser.h` (the Presets button and browser), `UserSettings.h` (what the plugin keeps per user), `UiScale.h` and `UiScaleMenu.h`.
+- **Session state:** `Session.h` (undo, A/B Compare, Presets and window state, and how they save and restore), `EditHistory.h` (undo and redo), `SetTogether.h` (set several parameters as one edit), `ABCompare.h`, `PresetSettings.h` (which parameters a Preset holds), `PresetLibrary.h` (Factory and User Presets on disk), `PresetBar.h` and `PresetBrowser.h` (the Presets button, Lock Mix and the browser), `UserSettings.h` (what the plugin keeps per user), `UiScale.h` and `UiScaleMenu.h`.
 - **The host's transport:** `HostTransport.h` (a `Transport` filled from JUCE's play head once a block).
 - **Latency to the host:** `LatencyReporter.h` (a latency the audio thread posts, lock-free, handed to the host's `setLatencySamples()` from the message thread when it changes).
 - **Keys, values and accessibility:** `KeyboardSlider.h`, `KeyboardControl.h` (the editor-wide keys), `ValueText.h` (values as the editor writes them), `Accessibility.h` (a value as a screen reader says it), `ShowMenu.h` (a popup menu placed for its owner).
@@ -114,6 +114,7 @@ A plugin's processor owns one `plugkit::ui::Session`, built after its parameters
 - **`stateVersion`** and **`migrate`:** the saved format's version and the plugin's migration to it. A plugin adding A/B Compare appends `ABCompare::initialState()` in that version's step.
 - **`window`:** the window's default logical size and its limits.
 - **`presetFolder`** and **`userSettingsFile`:** where User Presets and the per-user settings live; a shipped plugin passes `UserSettings::defaultFile (productName)`, and tests leave both empty or point them at a temporary folder.
+- **`mixParameterId`:** the ID of the plugin's Mix (its Dry/Wet balance), a Preset setting, for Lock Mix; empty, the default, for a plugin without one, which shows no Lock Mix. With Lock Mix on, a Preset load (from the browser, ‹ › or a file) keeps Mix where it is and sets everything else, and the Loaded Preset holds the kept Mix, so the side isn't Modified. Lock Mix is off in a new instance, saved with the session (`lockMix`), in no Preset or A/B side, and no undo step; undoing a load leaves it as it is.
 
 The processor saves and restores through it:
 
@@ -143,7 +144,7 @@ void setStateInformation (const void* data, int size) override
 
 A plugin's editor derives from `plugkit::ui::EditorShell`, which lays out the Staple window:
 
-- **The header** (`HeaderBar`), 52 px: the wordmark on the left, PresetBar centred in the window, and CompareGroup on the right. The Preset browser opens over everything.
+- **The header** (`HeaderBar`), 52 px: the wordmark on the left, PresetBar centred in the window (‹, Presets and ›, with Lock Mix's padlock after › when the plugin names a Mix), and CompareGroup on the right. The Preset browser opens over everything.
 - **The plugin's body** between the header and the footer, which takes whatever the window grows by, and **its footer**, 44 px, along the bottom. The window has 14 px padding and 12 px gaps (`staple::tokens::layout`).
 - **The window:** resizable within the Session's `window` limits, sized and drawn at the UI Scale through one transform on the content (the overlay layer for popovers), with `staple::paintWindowBackground` under everything. It follows a restored session's size and UI Scale on its tick (EditorTick), which it owns.
 - **The keys:** Cmd-Z undoes, Shift-Cmd-Z and Cmd-Y redo, Cmd-B toggles Global Bypass as one undo step (Ctrl on Windows), and with nothing focused Tab focuses the first control and Shift+Tab the last. KeyboardControl takes in every control.

@@ -202,6 +202,37 @@ TEST_CASE ("The expand and collapse arrows point out to the corners and in to th
         }
 }
 
+// Lock Mix's padlock: on the 16 px grid, a shackle arching over a body that holds a keyhole.
+TEST_CASE ("The lock icon is a shackle over a body with a keyhole, unlike any other icon")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    CHECK (juce::String (staple::nameOf (staple::Icon::lock)) == "lock");
+    CHECK (staple::gridOf (staple::Icon::lock) == juce::Rectangle<float> (16.0f, 16.0f));
+    CHECK (juce::Rectangle<float> (1.0f, 1.0f, 14.0f, 14.0f).contains (staple::pathOf (staple::Icon::lock).getBounds()));
+
+    const auto lock = drawnIcon (staple::Icon::lock);
+    // The shackle's top, and its two legs down to the body.
+    CHECK (alphaAt (lock, 8.0f, 2.25f) > 128);
+    CHECK (alphaAt (lock, 5.25f, 5.5f) > 128);
+    CHECK (alphaAt (lock, 10.75f, 5.5f) > 128);
+    CHECK (alphaAt (lock, 8.0f, 5.0f) < 32);
+    // The body's outline, open inside but for the keyhole.
+    CHECK (alphaAt (lock, 3.5f, 11.0f) > 128);
+    CHECK (alphaAt (lock, 12.5f, 11.0f) > 128);
+    CHECK (alphaAt (lock, 8.0f, 14.0f) > 128);
+    CHECK (alphaAt (lock, 8.0f, 10.75f) > 128);
+    CHECK (alphaAt (lock, 5.5f, 11.0f) < 32);
+
+    for (int i = 0; i < staple::numIcons; ++i)
+    {
+        const auto other = static_cast<staple::Icon> (i);
+        if (other == staple::Icon::lock)
+            continue;
+        CAPTURE (staple::nameOf (other));
+        CHECK (largestAlphaDifference (lock, drawnIcon (other), [] (juce::Point<float>) { return true; }) > 128);
+    }
+}
+
 // A shadow that blurs renders an image on every paint; the kit's controls repaint at frame rate, so
 // their shadows are drawSoftShadow's stacked shapes instead (HANDOFF.md §4). Outside the control, what
 // the LookAndFeel draws is that shadow and nothing else.

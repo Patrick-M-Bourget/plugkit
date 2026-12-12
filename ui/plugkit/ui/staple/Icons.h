@@ -1,7 +1,7 @@
 #pragma once
 
-// Copied from eq1's plugin/staple/Icons.h (eq1 at dbb1127), with plugkit's expand and collapse added; listed in
-// eq1#231.
+// Copied from eq1's plugin/staple/Icons.h (eq1 at dbb1127), with plugkit's expand, collapse and lock added; listed
+// in eq1#231.
 
 #include <juce_graphics/juce_graphics.h>
 
@@ -24,10 +24,12 @@ enum class Icon
     // Detection Range
     detectionRangeBand, detectionRangeFree,
     // A view or window-size switch: plugkit's own, from the design system's Footer preview
-    expand, collapse
+    expand, collapse,
+    // A padlock: plugkit's own, for a setting a Preset load leaves where it is (Lock Mix)
+    lock
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::collapse) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::lock) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);
