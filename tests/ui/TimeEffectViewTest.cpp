@@ -248,6 +248,56 @@ TEST_CASE ("The State Light reads its running word in curve-main, and the frozen
     CHECK (render (view).getPixelAt (well.x, well.y) == running.getPixelAt (well.x, well.y));
 }
 
+TEST_CASE ("Freeze's caption goes across the top by default, or at the bottom right where the view places it there")
+{
+    Editor host;
+    auto& view = host.add ({ "Tail", "Room", "Field" });
+    host.settle();
+    CHECK (view.captionPlace() == TimeEffectView::CaptionPlace::top);
+    const int row = staple::SegmentedSwitch::height;
+    const juce::Rectangle<int> top { 0, TimeEffectView::switchTop, view.getWidth(), row };
+    const juce::Rectangle<int> bottom { 0, view.getHeight() - TimeEffectView::switchTop - row, view.getWidth(), row };
+    // Where the caption is drawn: the pixels that differ from the same frozen view with no caption.
+    view.setFrozen (true);
+    const auto drawnWhere = [&] (const juce::String& caption) {
+        view.setFrozenCaption ({});
+        const auto without = render (view);
+        view.setFrozenCaption (caption);
+        const auto with = render (view);
+        juce::Rectangle<int> drawn;
+        for (int y = 0; y < with.getHeight(); ++y)
+            for (int x = 0; x < with.getWidth(); ++x)
+                if (with.getPixelAt (x, y) != without.getPixelAt (x, y))
+                    drawn = drawn.isEmpty() ? juce::Rectangle<int> (x, y, 1, 1) : drawn.getUnion ({ x, y, 1, 1 });
+        return drawn;
+    };
+    const auto caption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 HOLDING THE TAIL");
+    const auto across = drawnWhere (caption);
+    REQUIRE_FALSE (across.isEmpty());
+    CHECK (top.contains (across));
+    CHECK (std::abs (across.getCentreX() - view.getWidth() / 2) <= 2);
+
+    auto& repaints = harness::countRepaintsOf (view);
+    view.setCaptionPlace (TimeEffectView::CaptionPlace::bottomRight);
+    CHECK (repaints.count > 0);
+    view.setCachedComponentImage (nullptr);
+    CHECK (view.captionPlace() == TimeEffectView::CaptionPlace::bottomRight);
+    CHECK (view.captionArea() == bottom.withTrimmedRight (TimeEffectView::cornerRight).toFloat());
+    const auto corner = drawnWhere (caption);
+    REQUIRE_FALSE (corner.isEmpty());
+    CHECK (bottom.contains (corner));
+    // Ending cornerRight in from the right edge, as the corner name does at the top.
+    CHECK (corner.getRight() <= view.getWidth() - TimeEffectView::cornerRight + 1);
+    CHECK (corner.getRight() >= view.getWidth() - TimeEffectView::cornerRight - 3);
+    CHECK (std::abs (corner.getWidth() - across.getWidth()) <= 1);
+
+    // Only while Freeze holds.
+    view.setFrozen (false);
+    const auto running = render (view);
+    view.setFrozenCaption ({});
+    CHECK (render (view).getPixelAt (corner.getCentreX(), corner.getCentreY()) == running.getPixelAt (corner.getCentreX(), corner.getCentreY()));
+}
+
 TEST_CASE ("A Time-effect View names its sound at the top right only when given a name, and shows a message in a card at its centre")
 {
     Editor host;
@@ -545,6 +595,10 @@ TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on 
     harness::writeSnapshot (render (three), "field-floor-scene");
     three.setFrozen (true);
     harness::writeSnapshot (render (three), "field-floor-scene-frozen");
+    three.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 HOLDING THE TAIL"));
+    three.setCaptionPlace (TimeEffectView::CaptionPlace::bottomRight);
+    harness::writeSnapshot (render (three), "time-effect-view-caption-bottom-right");
+    three.setCaptionPlace (TimeEffectView::CaptionPlace::top);
     three.setFrozen (false);
     three.setView (0);
     three.setMessage (TimeEffectView::missingSidechainText);

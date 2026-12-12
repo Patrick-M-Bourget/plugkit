@@ -29,8 +29,8 @@ namespace plugkit::ui
 // segment a view ("Trail", "Field"; "Tail", "Room", "Field"); the State Light right of it, a dot and a word ("ECHOING",
 // "RINGING"), curve-main while the sound runs and ice blue (colour::freeze) while Freeze holds it; and, if the plugin
 // gives one, a name at its top right ("ROOM", the Space). While Freeze holds, an ice tint lies over the well, the state
-// light reads the frozen word ("FROZEN") and a caption across the top says what Freeze is doing. With a message
-// (missingSidechainText while the key is a Sidechain that isn't connected) a card in its centre says it.
+// light reads the frozen word ("FROZEN") and a caption says what Freeze is doing, across the top or at the bottom right.
+// With a message (missingSidechainText while the key is a Sidechain that isn't connected) a card in its centre says it.
 //
 // What the user drags on the view are Handles: each a slider on one host parameter, placed by the plugin where its
 // picture stands (an echo, a tail, an arrow). A press on a handle and its drag are one gesture, one undo step, through
@@ -119,9 +119,21 @@ public:
     std::function<void (int)> onViewPicked;
 
     // The State Light's words while the sound runs and while Freeze holds it ("Echoing", "Frozen"), and Freeze's
-    // caption across the top. The light shows one or the other as setFrozen says.
+    // caption. The light shows one or the other as setFrozen says.
     void setStateWords (const juce::String& running, const juce::String& frozen);
     void setFrozenCaption (const juce::String& caption);
+    // Where Freeze's caption goes: centred across the top row (the default, delay1's), or at the bottom right, its right
+    // edge cornerRight in from the view's and its row as far up from the bottom as the top row is down from the top
+    // (reverb1's, whose top row names its Space).
+    enum class CaptionPlace
+    {
+        top,
+        bottomRight
+    };
+    void setCaptionPlace (CaptionPlace place);
+    CaptionPlace captionPlace() const { return captionAt; }
+    // The area the caption is drawn in, where it is placed now.
+    juce::Rectangle<float> captionArea() const;
     // Freeze holds: the ice tint, the caption, the frozen word, and the accent ice blue.
     void setFrozen (bool frozen);
     bool isFrozen() const { return frozen; }
@@ -187,6 +199,7 @@ private:
     Handle* pressed = nullptr;
     juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
+    CaptionPlace captionAt = CaptionPlace::top;
 };
 
 } // namespace plugkit::ui

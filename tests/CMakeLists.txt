@@ -92,6 +92,7 @@ add_executable(plugkit_plugin_tests
     ui/HeaderTest.cpp
     ui/HostTransportTest.cpp
     ui/KeyboardControlTest.cpp
+    ui/KeyMeterTest.cpp
     ui/KnobReadoutTest.cpp
     ui/LatencyReporterTest.cpp
     ui/LevelGraphTest.cpp

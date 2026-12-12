@@ -169,6 +169,15 @@ void TimeEffectView::setFrozenCaption (const juce::String& text)
         repaint();
 }
 
+void TimeEffectView::setCaptionPlace (CaptionPlace place)
+{
+    if (captionAt == place)
+        return;
+    captionAt = place;
+    if (frozen)
+        repaint();
+}
+
 void TimeEffectView::setFrozen (bool now)
 {
     if (frozen == now)
@@ -220,6 +229,14 @@ TimeEffectView::Handle* TimeEffectView::handleAt (juce::Point<float> p) const
 juce::Rectangle<float> TimeEffectView::topRow() const
 {
     return { 0.0f, static_cast<float> (switchTop), static_cast<float> (getWidth()), static_cast<float> (staple::SegmentedSwitch::height) };
+}
+
+juce::Rectangle<float> TimeEffectView::captionArea() const
+{
+    if (captionAt == CaptionPlace::top)
+        return topRow();
+    const auto row = static_cast<float> (staple::SegmentedSwitch::height);
+    return { 0.0f, static_cast<float> (getHeight() - switchTop) - row, static_cast<float> (getWidth() - cornerRight), row };
 }
 
 juce::Rectangle<float> TimeEffectView::lightArea() const
@@ -287,10 +304,10 @@ void TimeEffectView::paint (juce::Graphics& g)
     }
     if (frozen && caption.isNotEmpty())
     {
-        // What Freeze is doing, across the top.
+        // What Freeze is doing, across the top or at the bottom right.
         g.setFont (staple::capsLabelFont());
         g.setColour (colour::freeze.withAlpha (0.85f));
-        g.drawText (caption, topRow(), juce::Justification::centred, false);
+        g.drawText (caption, captionArea(), captionAt == CaptionPlace::top ? juce::Justification::centred : juce::Justification::centredRight, false);
     }
     g.setColour (colour::line1);
     g.drawRoundedRectangle (bounds.reduced (0.5f), size::r3, 1.0f);
