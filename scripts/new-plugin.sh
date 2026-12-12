@@ -14,7 +14,8 @@
 #   --company            the company hosts show (default Patrick Bourget).
 #   --bundle-id          the bundle ID, also the CLAP ID (default com.pbourget.<id>).
 #   --plugkit-tag        the plugkit release the plugin pins (default: the tag at this checkout's HEAD, else its
-#                        newest v* tag, else v<the version in plugkit's CMakeLists.txt>).
+#                        newest v* tag, else v<the version in plugkit's CMakeLists.txt>), or a full commit hash on
+#                        plugkit's main, until a release has what the plugin needs (then move PLUGKIT_TAG to it).
 #   --no-commit          leave the files uncommitted (the repo is still git-initialised).
 #
 # Then, from the new repo's root, on macOS or Windows, run plugkit's check harness as eq1 and comp1 do:
@@ -77,7 +78,8 @@ if [ -z "$plugkit_tag" ]; then
         echo "new-plugin: no v* tag in this checkout; pinning $plugkit_tag from plugkit's CMakeLists.txt (--plugkit-tag to choose)" >&2
     fi
 fi
-[[ $plugkit_tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--plugkit-tag '$plugkit_tag' must be a release tag, vMAJOR.MINOR.PATCH"
+[[ $plugkit_tag =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]] ||
+    die "--plugkit-tag '$plugkit_tag' must be a release tag, vMAJOR.MINOR.PATCH, or a full 40-character commit hash"
 
 if [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     die "$dir exists and isn't empty"
