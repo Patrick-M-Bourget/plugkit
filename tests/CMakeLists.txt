@@ -89,6 +89,7 @@ add_executable(plugkit_plugin_tests
     ui/StapleTest.cpp
     ui/StateTest.cpp
     ui/TooltipHostedTest.cpp
+    ui/TransferCurveGraphTest.cpp
     ui/TypeInTest.cpp
     ui/UiScaleTest.cpp
     ui/ValueTextTest.cpp
