@@ -161,8 +161,12 @@ The width in dB, centred on Gate Threshold, across which the Gate's expansion cu
 **Gate Lookahead**:
 How early the Gate hears the audio it gates, so it opens in time for a drum hit's first edge: Lookahead for the Gate, from 0 up to the Lookahead budget it was prepared with. It switches on and off; on, the budget is the Gate's latency, and off, the default, the Gate has none. Switching crossfades the audio, so it makes no click.
 
+**Gate Mode**:
+Gate, the default, or Duck. Duck turns the Gate around: it lowers the signal by exactly Gate Range while the Held Level is loud, for a bed ducked under a voice on the Sidechain. Ducking starts when the Held Level reaches Gate Threshold and stops when the Gate would close; Gate Ratio and Gate Knee do nothing in Duck, and with External and no Sidechain connected it does not duck. Switching it glides the Gain Reduction, so it makes no click.
+_Avoid_: Ducker, Ducking mode
+
 **Gate Attack** / **Gate Release**:
-How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out.
+How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out. In Duck, how quickly Gate Range comes in once ducking starts, and how quickly it goes once it stops.
 
 **Gate Hold**:
 How long the Gate stays open after the Held Level falls the hysteresis under Gate Threshold, before it closes.
