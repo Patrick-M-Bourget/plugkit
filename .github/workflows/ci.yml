@@ -84,6 +84,16 @@ jobs:
         timeout-minutes: 8
         run: scripts/check.sh test
 
+      # A realtime AllocationGuard's thread under RealtimeSanitizer, which Apple's clang lacks: Homebrew's LLVM 20.
+      - name: Install LLVM 20
+        if: runner.os == 'macOS'
+        run: brew install llvm@20
+
+      - name: plugkit tests under RealtimeSanitizer
+        if: runner.os == 'macOS'
+        timeout-minutes: 20
+        run: scripts/check.sh rtsan
+
       - name: Compiler cache statistics
         if: always()
         run: sccache --show-stats

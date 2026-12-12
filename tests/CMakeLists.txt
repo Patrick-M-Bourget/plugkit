@@ -115,3 +115,27 @@ target_link_libraries(plugkit_plugin_tests PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 catch_discover_tests(plugkit_plugin_tests)
+
+# Under RealtimeSanitizer only (scripts/check.sh rtsan): a realtime AllocationGuard reports each call that isn't
+# realtime-safe on its thread, and leaves alone what its thread does once its counts are read and a footprint guard.
+if(CMAKE_CXX_FLAGS MATCHES "-fsanitize=realtime")
+    add_executable(plugkit_realtime_sanitizer_probe RealtimeSanitizerProbe.cpp)
+    target_link_libraries(plugkit_realtime_sanitizer_probe PRIVATE plugkit::test_support)
+    foreach(call malloc calloc realloc free mutex condition_variable)
+        add_test(NAME "A realtime AllocationGuard reports ${call}"
+            COMMAND plugkit_realtime_sanitizer_probe ${call})
+        # RealtimeSanitizer's report, naming the call; a probe that runs on unreported fails both expressions. The
+        # report exits with an error rather than aborting (its default on macOS), which ctest would fail whatever the
+        # output.
+        set_tests_properties("A realtime AllocationGuard reports ${call}" PROPERTIES
+            ENVIRONMENT "RTSAN_OPTIONS=halt_on_error=1:abort_on_error=0"
+            PASS_REGULAR_EXPRESSION "RealtimeSanitizer: (unsafe-library-call|blocking-call)"
+            FAIL_REGULAR_EXPRESSION "nothing reported")
+    endforeach()
+    foreach(call after-read footprint)
+        add_test(NAME "A realtime AllocationGuard leaves ${call} alone"
+            COMMAND plugkit_realtime_sanitizer_probe ${call})
+        set_tests_properties("A realtime AllocationGuard leaves ${call} alone" PROPERTIES
+            FAIL_REGULAR_EXPRESSION "RealtimeSanitizer")
+    endforeach()
+endif()

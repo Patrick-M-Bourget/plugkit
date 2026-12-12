@@ -12,11 +12,39 @@
 #endif
 #include <new>
 
+#if defined(__has_feature)
+    #if __has_feature(realtime_sanitizer)
+        #define PLUGKIT_REALTIME_SANITIZER 1
+// What the compiler calls on entering and leaving a [[clang::nonblocking]] function, which the RealtimeSanitizer
+// runtime exports (LLVM 20 and later) but its public header, sanitizer/rtsan_interface.h, doesn't declare.
+extern "C" void __rtsan_realtime_enter();
+extern "C" void __rtsan_realtime_exit();
+    #endif
+#endif
+
 namespace
 {
 thread_local bool guarding = false;
 thread_local std::size_t count = 0;
 thread_local std::size_t held = 0;
+// Whether a realtime guard has this thread marked as the audio thread for RealtimeSanitizer.
+thread_local bool marked = false;
+
+void mark() noexcept
+{
+#if defined(PLUGKIT_REALTIME_SANITIZER)
+    __rtsan_realtime_enter();
+    marked = true;
+#endif
+}
+void unmark() noexcept
+{
+#if defined(PLUGKIT_REALTIME_SANITIZER)
+    if (marked)
+        __rtsan_realtime_exit();
+#endif
+    marked = false;
+}
 
 // The bytes a block really takes in the heap (the allocator rounds a request up), so that what an
 // allocation adds and what its free takes away agree.
@@ -101,15 +129,29 @@ void freeAligned (void* p, std::align_val_t alignment) noexcept
 
 namespace plugkit::test
 {
-AllocationGuard::AllocationGuard()
+AllocationGuard::AllocationGuard (Purpose purpose)
 {
     count = 0;
     held = 0;
     guarding = true;
+    if (purpose == Purpose::realtime)
+        mark();
 }
-AllocationGuard::~AllocationGuard() { guarding = false; }
-std::size_t AllocationGuard::allocations() const { return count; }
-std::size_t AllocationGuard::bytesHeld() const { return held; }
+AllocationGuard::~AllocationGuard()
+{
+    unmark();
+    guarding = false;
+}
+std::size_t AllocationGuard::allocations() const
+{
+    unmark();
+    return count;
+}
+std::size_t AllocationGuard::bytesHeld() const
+{
+    unmark();
+    return held;
+}
 } // namespace plugkit::test
 
 void* operator new (std::size_t size) { return allocate (size); }
