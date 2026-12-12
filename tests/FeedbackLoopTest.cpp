@@ -1,7 +1,8 @@
 // The feedback-path kit (FeedbackLoop.h): a LoopStage with everything off passes bit for bit and with everything on is
 // its parts in order; echoes decay or hold exactly as the feedback says with no saturation; feedback above 100% stays
 // bounded and finite with no DC build-up; Straight, Cross-feed, Ping-pong and Mid/Side put each echo on the expected
-// channel at the expected time; and nothing allocates once prepared.
+// channel at the expected time; Loop Stage corners are those corners through prepare (set before it, or re-prepared
+// at a new rate) and off again at 0; and nothing allocates once prepared.
 
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -105,6 +106,98 @@ TEST_CASE ("Saturation passes a quiet echo unchanged and rounds off a loud one",
         loudest = std::max (loudest, std::abs (static_cast<double> (stage.process (static_cast<float> (4.0 * std::sin (0.01 * n))))));
     CHECK (loudest < 1.05); // driven toward 2 and scaled back by 1/2, the ADAA a touch over at the turns
     CHECK (loudest > 0.9);
+}
+
+// The two corners a Loop Stage is set with before prepare (so prepare has to re-derive the coefficients) and after a
+// re-prepare at a new rate (so the old-rate coefficients must be re-derived too) are those corners at that rate.
+TEST_CASE ("Loop Stage corners set before prepare, or prepared again at a new rate, are those corners at that rate", "[feedback]")
+{
+    SECTION ("Set before prepare")
+    {
+        LoopStage early, late;
+        early.setLowCut (120.0);
+        early.setHighCut (3000.0);
+        early.prepare (48000.0);
+        late.prepare (48000.0);
+        late.setLowCut (120.0);
+        late.setHighCut (3000.0);
+        early.setDcBlocker (false);
+        early.setCeiling (0.0);
+        late.setDcBlocker (false);
+        late.setCeiling (0.0);
+
+        std::mt19937 random (101);
+        std::uniform_real_distribution<float> noise (-1.0f, 1.0f);
+        int differing = 0;
+        for (int n = 0; n < 2000; ++n)
+        {
+            const float x = noise (random);
+            const float e = early.process (x);
+            const float l = late.process (x);
+            REQUIRE (e == l);
+            if (e != x)
+                ++differing;
+        }
+        CHECK (differing > 1000); // the comparison is not vacuous: most samples really are cut
+    }
+    SECTION ("Prepared again at a new rate")
+    {
+        constexpr double newRate = 96000.0;
+        LoopStage moved, fresh;
+        moved.prepare (48000.0);
+        moved.setLowCut (120.0);
+        moved.setHighCut (3000.0);
+        moved.setDcBlocker (false);
+        moved.setCeiling (0.0);
+        fresh.prepare (newRate);
+        fresh.setLowCut (120.0);
+        fresh.setHighCut (3000.0);
+        fresh.setDcBlocker (false);
+        fresh.setCeiling (0.0);
+
+        std::mt19937 random (102);
+        std::uniform_real_distribution<float> noise (-1.0f, 1.0f);
+        for (int n = 0; n < 500; ++n)
+            moved.process (noise (random));
+        moved.prepare (newRate);
+        for (int n = 0; n < 2000; ++n)
+        {
+            const float x = noise (random);
+            REQUIRE (moved.process (x) == fresh.process (x));
+        }
+        CHECK (moved.getLowCut() == 120.0);
+        CHECK (moved.getHighCut() == 3000.0);
+    }
+}
+
+// A corner set back to 0 is off again, bit for bit: the Hz is checked, not the coefficients.
+TEST_CASE ("Loop Stage corners set back to 0 are off again, bit for bit", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (48000.0);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    stage.setLowCut (120.0);
+    stage.setHighCut (3000.0);
+
+    std::mt19937 random (103);
+    std::uniform_real_distribution<float> noise (-1.0f, 1.0f);
+    int differing = 0;
+    for (int n = 0; n < 1000; ++n)
+    {
+        const float x = noise (random);
+        if (stage.process (x) != x)
+            ++differing;
+    }
+    CHECK (differing > 0); // the cuts really are on before they are switched off
+
+    stage.setLowCut (0.0);
+    stage.setHighCut (0.0);
+    for (int n = 0; n < 10000; ++n)
+    {
+        const float x = noise (random);
+        REQUIRE (stage.process (x) == x);
+    }
 }
 
 TEST_CASE ("With feedback up to 100% and no saturation, echoes decay or hold exactly as the feedback says", "[feedback]")
