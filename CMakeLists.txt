@@ -20,7 +20,7 @@ set(plugkit_compile_options "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Werr
 
 # The functions a plugin's Plugin Shell calls to fetch CLAP and to link, strip and sign its binaries (README.md,
 # "Building a plugin"). CMake functions are global, so a plugin that fetches plugkit can call them.
-include(cmake/PlugkitPlugin.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/PlugkitPlugin.cmake)
 
 add_subdirectory(dsp)
 
