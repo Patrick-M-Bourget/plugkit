@@ -159,3 +159,32 @@ TEST_CASE ("A control slab lets every click through, and starts its controls und
         CHECK (image.getPixelAt (slab->getWidth() / 2, slab->getHeight() / 2).getAlpha() > 0);
     }
 }
+
+// The bell's rise pinned at a sample point, not its exact curve, a flat slab's straight top, and dividers that
+// paint where set and go when cleared.
+TEST_CASE ("A control slab's bell rises only at its centre, a flat slab's top is straight, and its dividers paint where set and go when cleared")
+{
+    Editor host;
+    auto& bell = host.add (std::make_unique<staple::ControlSlab>(), { 0, 0, 400, 200 });
+    auto& flat = host.add (std::make_unique<staple::ControlSlab> (staple::ControlSlab::Shape::flat), { 0, 200, 400, 150 });
+    auto paint = [&] (staple::ControlSlab& slab)
+    {
+        return harness::paintImage (slab.getWidth(), slab.getHeight(),
+                                    [&slab] (juce::Graphics& g) { slab.paintEntireComponent (g, false); });
+    };
+    const auto bellImage = paint (bell);
+    CHECK (bellImage.getPixelAt (200, 2).getAlpha() > 0);
+    CHECK (bellImage.getPixelAt (40, 2).getAlpha() == 0);
+    CHECK (bellImage.getPixelAt (360, 2).getAlpha() == 0);
+    CHECK (bellImage.getPixelAt (40, 30).getAlpha() > 0);
+    const auto flatImage = paint (flat);
+    CHECK (flatImage.getPixelAt (40, 2).getAlpha() > 0);
+    const auto before = paint (bell);
+    bell.setDividers ({ { 100, 40, 1, 80 } });
+    const auto with = paint (bell);
+    CHECK (with.getPixelAt (100, 60) != before.getPixelAt (100, 60));
+    CHECK (with.getPixelAt (110, 60) == before.getPixelAt (110, 60));
+    bell.setDividers ({});
+    const auto cleared = paint (bell);
+    CHECK (cleared.getPixelAt (100, 60) == before.getPixelAt (100, 60));
+}
