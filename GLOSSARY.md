@@ -106,6 +106,26 @@ _Avoid_: Play head (JUCE's object the Plugin Shell reads it from), host info
 A length that follows the tempo, from 1/64 to 4 bars, straight, dotted (half as long again) or triplet (two thirds as long). A bar is a bar of 4/4. A synced delay time or LFO rate is set as one.
 _Avoid_: Division, sync rate
 
+## Modulation (`Lfo.h`)
+
+**LFO**:
+A low-frequency oscillator from -1 to 1 that moves a setting: a delay's read for a chorus or vibrato, a gain for a tremolo, a filter for a phaser. Its shape is sine, triangle, saw up or down, square (with smoothed edges), sample-and-hold or smooth random.
+_Avoid_: Modulator (any source), oscillator (unqualified)
+
+**Rate**:
+How many cycles an LFO makes a second, in Hz, or one cycle a Note Value when synced.
+
+**Synced**:
+An LFO whose cycles are laid on the host's beat: cycle k starts at beat k times its Note Value, so it lands on the same phase at the same beat on every pass of a loop. Stopped, it runs on at its Note Value's rate.
+_Avoid_: Tempo sync (unqualified), locked
+
+**Stereo Spread**:
+How far each channel's LFO phase leads the one before, in degrees of a cycle: 90 degrees is the usual chorus, 0 keeps the channels in phase.
+_Avoid_: Phase offset (unqualified), width
+
+**Retrigger**:
+A free-running LFO restarting at the start of its cycle when the host's transport starts.
+
 ## Dynamics (`plugkit::dynamics`)
 
 **Detection Level**:
