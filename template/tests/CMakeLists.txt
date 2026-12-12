@@ -12,6 +12,7 @@ include(Catch)
 add_executable(@NAME@_engine_tests
     engine/OutputGainTest.cpp
     engine/RealtimeSafetyTest.cpp
+    engine/TailAndLatencyTest.cpp
 )
 # plugkit::test_support's AllocationGuard replaces operator new and delete in this executable.
 target_link_libraries(@NAME@_engine_tests PRIVATE @NAME@::engine plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
@@ -39,6 +40,7 @@ if(@PREFIX@BUILD_PLUGIN)
     add_executable(@NAME@_plugin_tests
         plugin/EditorTest.cpp
         plugin/StateTest.cpp
+        plugin/TailAndLatencyTest.cpp
     )
     # plugkit-ui's headers, not its sources, which compile into the plugin target alone.
     target_include_directories(@NAME@_plugin_tests PRIVATE

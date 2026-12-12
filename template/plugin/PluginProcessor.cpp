@@ -77,6 +77,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
 {
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
     publishedSincePrepare = false;
+    latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
 }
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -108,6 +109,8 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
         publishedSettings = settings;
         publishedSincePrepare = true;
         engine.setSettings (settings);
+        // A setting that changes the latency reaches the host from the message thread, a timer tick later.
+        latency.post (Engine::latencySamplesFor (settings, getSampleRate()));
     }
 
     auto main = getBusBuffer (buffer, false, 0);

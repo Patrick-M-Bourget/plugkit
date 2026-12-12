@@ -11,10 +11,20 @@ The DSP, plain C++ with no JUCE (a plugin's `engine/`, built on plugkit-dsp).
 The JUCE processor around the Engine: host parameters, saved state and the editor (a plugin's `plugin/`, built on plugkit-ui). It reads the host parameters into the Engine's Settings once a block.
 
 **Global Bypass**:
-The plugin's own click-free switch that passes the input through unchanged, separate from the host's bypass. It belongs to no Preset or A/B Compare side, Cmd-B toggles it, and a display dims under it but never hides (ADR 0003).
+The plugin's own click-free switch that passes the input through unchanged, separate from the host's bypass. It belongs to no Preset or A/B Compare side, Cmd-B toggles it, and a display dims under it but never hides (ADR 0003). A Tail rings out under it (ADR 0005).
 
 **Output Gain**:
 The gain applied to the plugin's output, in dB, gliding to each new value.
+
+**Latency**:
+How many samples the Engine's output lags its input, for its settings at the sample rate. The Plugin Shell tells the host at `prepareToPlay()`, and again from the message thread when a setting changes it (`LatencyReporter.h`), so the host delays the other tracks to match. Global Bypass doesn't change it.
+
+**Tail**:
+How long the output rings on after the input stops, such as a delay's repeats or a reverb's decay. The Engine gives it for its settings and the Plugin Shell tells the host, which keeps calling the plugin that long after silence.
+
+**Trails**:
+A Tail ringing out under Global Bypass: the input stops going into it, with the bypass fade, and what is in it plays on over the input (ADR 0005).
+_Avoid_: Spillover
 
 **Processing Mode**:
 How the whole plugin trades latency against quality, such as comp1's Zero Latency or High Quality (with Oversampling and Lookahead). DryWet takes it as a flag, Dry delayed or not.
