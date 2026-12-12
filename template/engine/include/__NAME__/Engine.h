@@ -36,7 +36,8 @@ public:
     // so switching lines up. Any thread.
     static int latencySamplesFor (const Settings& settings, double sampleRate);
 
-    // Plays numSamples of numChannels channels in place. Audio thread; allocates nothing.
+    // Plays numSamples of numChannels channels in place, a NaN or infinite input sample as silence. Audio thread;
+    // allocates nothing.
     void process (float* const* channels, int numChannels, int numSamples);
 
 private:
