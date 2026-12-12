@@ -158,6 +158,9 @@ _Avoid_: Expansion ratio, Ratio (unqualified) for the Gate's
 **Gate Knee**:
 The width in dB, centred on Gate Threshold, across which the Gate's expansion curve bends from none to its full slope; at the hard gate, from none to all of Gate Range. 0, the default, is a hard knee.
 
+**Gate Lookahead**:
+How early the Gate hears the audio it gates, so it opens in time for a drum hit's first edge: Lookahead for the Gate, from 0 up to the Lookahead budget it was prepared with, which is its latency. With no budget, the default, the Gate has no Lookahead and no latency.
+
 **Gate Attack** / **Gate Release**:
 How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out.
 
