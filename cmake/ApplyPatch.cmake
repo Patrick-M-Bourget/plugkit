@@ -1,6 +1,7 @@
-# Copied from comp1's cmake/ApplyPatch.cmake (comp1 at 1b33045) by plugkit's new-plugin template.
-# Applies PATCH to the working directory once; a no-op when it is already applied.
+# Applies PATCH to the working directory once; a no-op when it is already applied. FetchContent runs it as a
+# dependency's PATCH_COMMAND (PlugkitPlugin.cmake).
 # Usage: cmake -DPATCH=<file> -P ApplyPatch.cmake
+# New in plugkit, lifted from eq1's and comp1's cmake/ApplyPatch.cmake, which were the same file.
 execute_process(COMMAND git apply --reverse --check "${PATCH}"
     RESULT_VARIABLE alreadyApplied OUTPUT_QUIET ERROR_QUIET)
 if(NOT alreadyApplied EQUAL 0)
