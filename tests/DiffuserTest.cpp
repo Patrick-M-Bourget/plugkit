@@ -1,7 +1,8 @@
 // The Diffuser (Diffuser.h): at Diffusion 0 it passes its input through bit for bit; at every other Diffusion its
 // level stays flat across the spectrum (a long noise burst's averaged spectrum against the input's), with and without
 // its modulation, at every sample rate a plugin runs at; its impulse response grows denser as Diffusion rises; its
-// left and right come out decorrelated; and nothing allocates once it is prepared.
+// left and right come out decorrelated; its tail length reports the longest stages at Size and Diffusion; Diffusion,
+// Size and the stage lengths hold to their ranges; and nothing allocates once it is prepared.
 
 #include "plugkit/Diffuser.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -169,6 +170,102 @@ TEST_CASE ("A Diffuser's left and right come out decorrelated", "[diffuser]")
         rr += static_cast<double> (audio[1][n]) * audio[1][n];
     }
     CHECK (std::abs (lr / std::sqrt (ll * rr)) < 0.2);
+}
+
+// What the tail length reports: over the prepared stages, the longer base length per stage, scaled by Size, times
+// 1 + 3 / -log10 (g) at g = 0.75 Diffusion; stages beyond the prepared count do not ring.
+TEST_CASE ("A Diffuser reports its tail from its longest stages, Size and Diffusion", "[diffuser]")
+{
+    // Stereo, default four stages, at the default sample rate, full Diffusion.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (48000.0, 2);
+        CHECK (std::abs (diffuser.tailSeconds() - 0.7998763514797259) < 1.0e-9);
+    }
+    // Mono, whose stages use the left's base length.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (48000.0, 1);
+        CHECK (std::abs (diffuser.tailSeconds() - 0.7605578516508913) < 1.0e-9);
+    }
+    // Half Diffusion.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (0.5);
+        diffuser.prepare (48000.0, 2);
+        CHECK (std::abs (diffuser.tailSeconds() - 0.2572077989706407) < 1.0e-9);
+    }
+    // The same chain, at Size 2.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (48000.0, 2);
+        diffuser.setSize (2.0);
+        CHECK (diffuser.getSize() == 2.0);
+        CHECK (std::abs (diffuser.tailSeconds() - 1.5997527029594518) < 1.0e-9);
+    }
+    // All eight stages.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (48000.0, 2, maxDiffuserStages);
+        CHECK (std::abs (diffuser.tailSeconds() - 1.3818001536538131) < 1.0e-9);
+    }
+    // An over-long stage length is held at 50 ms.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (48000.0, 2);
+        diffuser.setStageLengths (0, 80.0, 1.0);
+        CHECK (std::abs (diffuser.tailSeconds() - 1.9201784671497826) < 1.0e-9);
+    }
+    // A different sample rate: the tail runs in seconds, so it is unchanged.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.prepare (44100.0, 2);
+        CHECK (std::abs (diffuser.tailSeconds() - 0.7998763514797259) < 1.0e-9);
+    }
+    // At Diffusion 0 the chain does not ring.
+    {
+        Diffuser diffuser;
+        diffuser.prepare (48000.0, 2);
+        CHECK (diffuser.tailSeconds() == 0.0);
+    }
+}
+
+// Diffusion, Size and each stage's length are held to their ranges, at set time and at prepare time.
+TEST_CASE ("A Diffuser holds Diffusion, Size and stage lengths to their ranges", "[diffuser]")
+{
+    // Diffusion: held to 0..1, and the tail follows it.
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.5);
+        diffuser.prepare (48000.0, 2);
+        CHECK (diffuser.getDiffusion() == 1.0);
+        CHECK (std::abs (diffuser.tailSeconds() - 0.7998763514797259) < 1.0e-9);
+        diffuser.setDiffusion (-0.5);
+        CHECK (diffuser.getDiffusion() == 0.0);
+        CHECK (diffuser.tailSeconds() == 0.0);
+    }
+    // Size, at prepare with the default maxSize: held to 0.1 .. 2.0.
+    {
+        Diffuser diffuser;
+        diffuser.prepare (48000.0, 2);
+        diffuser.setSize (5.0);
+        CHECK (diffuser.getSize() == 2.0);
+        diffuser.setSize (0.01);
+        CHECK (diffuser.getSize() == 0.1);
+    }
+    // Size set before prepare, at a prepare with a smaller maxSize: prepare clamps it.
+    {
+        Diffuser diffuser;
+        diffuser.setSize (2.0);
+        diffuser.prepare (48000.0, 2, defaultDiffuserStages, 1.5);
+        CHECK (diffuser.getSize() == 1.5);
+    }
 }
 
 TEST_CASE ("A Diffuser allocates nothing once prepared", "[diffuser][realtime]")
