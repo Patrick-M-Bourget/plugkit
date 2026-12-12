@@ -96,6 +96,7 @@ add_executable(plugkit_plugin_tests
     ui/OutputReadoutTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
+    ui/TimeEffectViewTest.cpp
     ui/PresetBrowserTest.cpp
     ui/PresetLibraryTest.cpp
     ui/PresetTest.cpp
