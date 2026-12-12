@@ -372,7 +372,8 @@ colours() {
 
 # fonts: every font is Staple's (staple::font, staple::labelFont, staple::capsLabelFont, staple::sectionTitleFont) at
 # a size token (tokens::size::fs1 to fs5): no juce::Font or FontOptions made in the editor, no typeface loaded, no font
-# resized (withHeight, withPointHeight, setHeight on a font), and no staple::font at a number.
+# resized where it is made (labelFont().withHeight, withPointHeight), and no staple::font at a number. A font kept in a
+# variable and resized later (f.withHeight, f.setHeight) isn't caught: juce::Rectangle has the same names.
 fonts() {
     step "Fonts from Staple"
     if [ -z "${PLUGIN_DIR:-}" ]; then
