@@ -5,6 +5,7 @@
 #include "../Accessibility.h"
 #include "../Light.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace staple
@@ -59,6 +60,14 @@ void TextChip::setInk (std::optional<juce::Colour> colour)
 juce::Font TextChip::textFont() const { return font (fontSize, weight); }
 
 int TextChip::getIdealWidth() const { return idealWidthFor (getButtonText()); }
+
+int TextChip::widestIdealWidth (const juce::StringArray& texts) const
+{
+    int widest = 0;
+    for (const auto& text : texts)
+        widest = std::max (widest, idealWidthFor (text));
+    return widest;
+}
 
 int TextChip::idealWidthFor (const juce::String& text) const
 {

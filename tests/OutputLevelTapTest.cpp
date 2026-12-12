@@ -5,6 +5,7 @@
 #include "plugkit/OutputLevel.h"
 #include "plugkit/OutputLevelTap.h"
 #include "plugkit/test/AllocationGuard.h"
+#include "plugkit/test/Signals.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -16,7 +17,6 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
-#include <random>
 #include <thread>
 #include <vector>
 
@@ -42,12 +42,11 @@ struct Player
 
     void silence (double seconds) { sine (seconds, 0.0); }
 
-    // White noise, uniform between -amplitude and amplitude.
+    // Seeded white noise between -amplitude and amplitude, the same on every platform.
     void noise (double seconds, double amplitude, unsigned seed)
     {
-        std::mt19937 random (seed);
-        std::uniform_real_distribution<float> uniform (static_cast<float> (-amplitude), static_cast<float> (amplitude));
-        play (seconds, [&] (long long) { return uniform (random); });
+        test::Noise white (seed);
+        play (seconds, [&] (long long) { return static_cast<float> (amplitude * white()); });
     }
 
 private:

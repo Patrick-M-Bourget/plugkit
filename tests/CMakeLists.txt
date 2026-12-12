@@ -11,20 +11,41 @@ include(Catch)
 
 # One source per line, sorted, so tickets adding tests in parallel merge cleanly.
 add_executable(plugkit_dsp_tests
+    AliasingTest.cpp
     AllocationGuardTest.cpp
+    AutoReleaseTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
+    BesselTest.cpp
     BiquadTest.cpp
+    CrossfadeTest.cpp
+    DelayLineTest.cpp
+    DetectionEqTest.cpp
+    DetectionTest.cpp
+    DetectorTest.cpp
     Double2Test.cpp
+    DryWetTest.cpp
+    GateTest.cpp
     LatestValueTest.cpp
+    LookaheadTest.cpp
     MatchedDesignTest.cpp
+    MeasureTest.cpp
     NoSubnormalsTest.cpp
     OutputLevelTapTest.cpp
+    OversampledSectionTest.cpp
+    OversamplerTest.cpp
+    RenderTest.cpp
+    SaturationTest.cpp
     ShapeResponseTest.cpp
+    SidechainDelayTest.cpp
+    SignalsTest.cpp
     SmootherTest.cpp
     SmoothstepTest.cpp
+    SpectrumTest.cpp
     SquaredMagnitudeTest.cpp
     StereoPlacementTest.cpp
+    TapRingTest.cpp
+    TransferCurveTest.cpp
     UnitsTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
@@ -60,6 +81,7 @@ add_executable(plugkit_plugin_tests
     ui/RestoreTest.cpp
     ui/SetTogetherTest.cpp
     ui/StapleControlsTest.cpp
+    ui/StapleParameterControlsTest.cpp
     ui/StapleTest.cpp
     ui/StateTest.cpp
     ui/TooltipHostedTest.cpp
