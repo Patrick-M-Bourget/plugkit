@@ -25,6 +25,7 @@ add_executable(plugkit_dsp_tests
     DetectorTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
+    GateTest.cpp
     LatestValueTest.cpp
     LookaheadTest.cpp
     MatchedDesignTest.cpp
