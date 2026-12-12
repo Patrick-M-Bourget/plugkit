@@ -254,7 +254,7 @@ _Avoid_: Repeat gate, Echo gate
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
-## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`)
+## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Diffuser.h`)
 
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
@@ -265,6 +265,13 @@ _Avoid_: Tap (a meter's or the Analyzer's), voice
 
 **Feedback loop**:
 A Delay Line read before the sample is written, and the read (filtered, saturated, scaled) summed into what is written, so each echo returns a delay later at the loop's gain.
+
+**Diffuser**:
+A chain of Schroeder allpass stages, each a short Feedback loop on a Delay Line, that smears each echo into a dense wash and leaves the spectrum flat. Each channel's stages have lengths of their own, so a stereo Diffuser decorrelates left from right. A reverb diffuses its input before its tank.
+_Avoid_: Smearer, allpass (for the whole chain)
+
+**Diffusion**:
+How much a Diffuser smears, 0 to 1: each stage's allpass coefficient, up to 0.75. At 0 the input passes through bit for bit.
 
 **Delay time change**:
 How a delay moves when its time is set: in Glide mode the time slides there (one smoothed glide, 0.1 s by default), bending the pitch of what is in the line like tape; in Crossfade mode the read jumps and the old read fades into the new over the switch glide (7 ms), with no bend. A change that comes during a crossfade waits for it to finish.
