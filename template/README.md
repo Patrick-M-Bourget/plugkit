@@ -9,6 +9,10 @@ An audio effect plugin (VST3, AU, AAX, CLAP and Standalone) built on [plugkit](h
 - `presets/factory/`: the Factory Presets, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
 
+## What plugkit offers
+
+Before writing a DSP stage, a control, a meter or a test helper, look for it in plugkit. Its `README.md` lists every header under "Every header": the filters, glides, crossfade, delay line, Dry/Wet, oversampling and saturation, the dynamics kit (Transfer Curve, detector, Auto Release, Detection EQ, sidechain delay, Lookahead and the Gate), the taps and meters, the session state, the Analyzer, Staple's controls, the test helpers (signals, measurements, spectra, render checks, allocation counts) and the editor harness. Its `GLOSSARY.md` defines the terms they share. Both are in `.deps/plugkit-src/` once the first build has run, at the `PLUGKIT_TAG` this plugin pins.
+
 ## Building and checking
 
 On macOS or Windows (Git Bash), from this folder, with a plugkit checkout at `$PLUGKIT`:

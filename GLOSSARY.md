@@ -1,0 +1,241 @@
+# plugkit
+
+The terms plugkit's code uses, shared by every plugin built on it. A plugin's own GLOSSARY.md defines its own terms and refers here for these; where a plugin narrows one (comp1's Gate Position, its Styles), its glossary says so. README.md, "Every header", says where each piece lives.
+
+## A plugin
+
+**Engine**:
+The DSP, plain C++ with no JUCE (a plugin's `engine/`, built on plugkit-dsp).
+
+**Plugin Shell**:
+The JUCE processor around the Engine: host parameters, saved state and the editor (a plugin's `plugin/`, built on plugkit-ui). It reads the host parameters into the Engine's Settings once a block.
+
+**Global Bypass**:
+The plugin's own click-free switch that passes the input through unchanged, separate from the host's bypass. It belongs to no Preset or A/B Compare side, Cmd-B toggles it, and a display dims under it but never hides (ADR 0003).
+
+**Output Gain**:
+The gain applied to the plugin's output, in dB, gliding to each new value.
+
+**Processing Mode**:
+How the whole plugin trades latency against quality, such as comp1's Zero Latency or High Quality (with Oversampling and Lookahead). DryWet takes it as a flag, Dry delayed or not.
+_Avoid_: Phase mode, quality setting
+
+**Host Automation**:
+Parameter changes recorded and played back by the DAW hosting the plugin. Every glide and fade in plugkit treats them as any other change, so they are click-free.
+_Avoid_: Automation (unqualified)
+
+**Run grid**:
+The 16-sample runs the Engine cuts the audio into, whatever the host's blocks: settings and glides step once a run.
+_Avoid_: Block (a host's block is any length)
+
+**Glide**:
+How a setting moves to a new value over the Smoother's time constant rather than jumping; with snap (at `prepare()`) it is there at once.
+
+**Crossfade**:
+The one fade a plugin's switches share (Global Bypass, a solo, an audition, a filter's change of structure), so none clicks.
+
+**Dry** / **Wet**:
+The unprocessed and the processed signal, summed by DryWet with the Dry delayed to match the Wet's latency.
+
+**Oversampling**:
+Running a nonlinear stage's residual at 2x, 4x or 8x the host's sample rate, capped so the internal rate stays in range.
+
+**Saturation**:
+A soft-clip distortion with first-order ADAA on its residual; an OversampledSection can run that residual oversampled.
+
+**Placement**:
+Which part of the stereo signal a stage processes: Stereo, Left, Right, Mid or Side. On a mono track it is all Mid.
+
+## Filters (`Biquad.h`, `ShapeDesign.h`, `BandShape.h`)
+
+**Band**:
+One independently controlled filter, defined by its Shape, Frequency, Gain, Q and Slope (`BandShape`). eq1's Bands and the Detection EQ's bands are designed the same way.
+_Avoid_: Node, point, filter (when meaning the whole band)
+
+**Shape**:
+The kind of filter a Band applies: Bell, Low Shelf, Low Cut, High Shelf, High Cut, Notch, Band Pass, Tilt Shelf, Flat Tilt or All Pass (`plugkit::Shape`, in that order).
+_Avoid_: Type, filter type, mode
+
+**Frequency**:
+The center or corner frequency of a Band, in Hz.
+_Avoid_: Freq, cutoff (except informally for Cut shapes)
+
+**Gain**:
+The size of a Band's boost or cut, in dB, as the user sets it.
+_Avoid_: Level, amount, boost
+
+**Q**:
+How sharply a Band's curve bends around its Frequency: its width on a Bell, its resonance at the corner of a Shelf or Cut.
+_Avoid_: Bandwidth, width, resonance (as the control's name)
+
+**Slope**:
+How steeply a Band's curve rolls off beyond its Frequency, in dB per octave. The design rounds it to a whole order and keeps the set value, so switching Shape and back restores it.
+_Avoid_: Order, steepness, poles
+
+**Brickwall**:
+The steepest Slope, on Low Cut and High Cut only, removing everything beyond Frequency.
+_Avoid_: Infinite slope, wall
+
+**Solo**:
+Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
+_Avoid_: Listen, audition (for Bands)
+
+## Dynamics (`plugkit::dynamics`)
+
+**Detection Level**:
+The level of the signal a dynamics stage listens to, in dB where a full-scale sine reads 0.
+
+**Detection Source**:
+What the detector hears: Internal (the main input) or External (the Sidechain).
+
+**Sidechain**:
+The plugin's separate audio input, used only for detection.
+
+**Detection EQ**:
+The High-pass, Low-pass and Free band that shape what the detector hears without changing the processed sound.
+
+**High-pass** / **Low-pass**:
+The Detection EQ's bands that take out what lies below (High-pass) or above (Low-pass) their Frequency, at their Slope: plain Butterworth, with no Brickwall.
+_Avoid_: Low cut, high cut (for the Detection EQ), HPF, LPF
+
+**Free band**:
+The Detection EQ's third band, a Bell, Low Shelf or High Shelf with its own Frequency, Gain and Q.
+_Avoid_: Mid band, peak band
+
+**Detection Audition**:
+Listening to the signal the detector hears instead of the plugin's output. It switches through the shared Crossfade.
+_Avoid_: Sidechain solo, listen, Solo (for detection)
+
+**Stereo Placement**:
+Which part of a stereo signal a dynamics stage detects and processes: Stereo, Mid or Side.
+
+**Transfer Curve**:
+The Gain Reduction asked for at each steady Detection Level, set by Threshold, Ratio, Knee and Range. An editor draws it from the same function the Engine plays.
+_Avoid_: Static curve
+
+**Threshold**:
+The Detection Level above which a compressor starts reducing gain.
+
+**Ratio**:
+How many dB the input must rise above Threshold for the output to rise by 1 dB, up to ∞:1.
+
+**Knee**:
+The width of the region around Threshold over which compression fades in.
+
+**Range**:
+The most Gain Reduction a compressor will apply, in dB. The Gate's is Gate Range.
+_Avoid_: Depth, max GR; Range (unqualified) for the Gate's
+
+**Attack** / **Release**:
+How quickly Gain Reduction rises once asked for, and how quickly gain comes back.
+
+**Hold**:
+How long Gain Reduction is held where it is once it stops rising, before Release begins.
+
+**Auto Release**:
+Release that follows the material: short after transients, longer after sustained compression.
+
+**Gain Reduction**:
+How far a dynamics stage is lowering the level at this moment, in dB.
+
+**Lookahead**:
+How far a dynamics stage sees ahead of the audio it processes: the audio is delayed by the whole Lookahead budget and the detection signal by the budget less Lookahead, so moving Lookahead never resamples the audio.
+
+**Gate**:
+A hard gate: it lowers the signal by its Range once the Held Level falls the hysteresis under Gate Threshold and Gate Hold runs out, and opens again when the Held Level reaches Gate Threshold.
+
+**Gate Threshold**:
+The Held Level at which the Gate opens.
+
+**Gate Range**:
+How far the Gate lowers the signal while closed, in dB: closed, it asks for exactly this much Gain Reduction; open, none.
+_Avoid_: Gate depth, floor
+
+**Gate Attack** / **Gate Release**:
+How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out.
+
+**Gate Hold**:
+How long the Gate stays open after the Held Level falls the hysteresis under Gate Threshold, before it closes.
+
+**Held Level**:
+The loudest Detection Level over a short window ending now (the level hold, 10 ms by default), so a low tone's zero crossings don't close the Gate.
+
+**Hysteresis**:
+How far under Gate Threshold the Held Level must fall before the Gate closes (6 dB by default), so a level wavering about Gate Threshold doesn't flip it.
+
+## Levels and meters
+
+**Output Level**:
+What the plugin sends on, per channel: its sample peak and its RMS over 300 ms, in dBFS.
+
+**Output Meter**:
+The display of the Output Level per channel, with a Clip Light. It rises at once and falls at 20 dB/s.
+
+**Clip Light**:
+A per-channel light that comes on when the output peaks above 0 dBFS and stays on until clicked or a session is restored.
+
+**Tap**:
+A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
+
+**Analyzer**:
+A display's spectrum of a tap, with smoothing, Peak Hold and Analyzer Tilt.
+
+**Peak Hold**:
+A faint line on the Analyzer that holds the highest level each frequency reached, then falls back slowly.
+_Avoid_: Freeze, max hold
+
+**Analyzer Tilt**:
+A display-only slope applied to the Analyzer's spectra so that typical music looks level; it never changes the sound.
+_Avoid_: Tilt (unqualified) for the Analyzer, since Tilt Shelf and Flat Tilt are Shapes
+
+**Display Range**:
+How many dB above and below 0 dB a display shows; it changes the view, never the sound.
+_Avoid_: Zoom, scale
+
+## The editor
+
+**Editor Shell**:
+The base of a plugin's editor: the window, its limits and the header.
+
+**Editor tick**:
+The editor's one timer, at 60 Hz while something moves and 10 Hz when idle. Everything that follows the processor reads on it.
+
+**Staple**:
+The UI kit plugkit-ui holds: tokens, the Manrope font, icons, the LookAndFeel and the controls.
+
+**UI Scale**:
+How large the editor is drawn, per instance. It changes the view, never the sound.
+
+**Tooltip**:
+The help text a control shows while the pointer rests on it, centred below the control over its label (above it where there is no room below). It goes as soon as the pointer does (ADR 0004).
+_Avoid_: Hint, help bubble
+
+**Knob Readout**:
+The card showing a knob's title and value while it is hovered or dragged, placed as a Tooltip is; a double-click on it types a value.
+_Avoid_: Knob tooltip, value popup
+
+**Footer readout**:
+A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
+
+## Session state
+
+**Session**:
+What the Plugin Shell saves and restores beyond the parameters: undo history, A/B Compare, the Preset Library and the window.
+
+**Preset**:
+A saved, named set of every setting that affects the sound (every parameter but Global Bypass, unless the plugin says otherwise).
+
+**Factory Preset** / **User Preset**:
+A Preset bundled with the plugin, or one the user saved in Documents/<product>/Presets.
+
+**Loaded Preset**:
+The Preset last loaded onto, or saved from, an A/B Compare side.
+
+**Modified**:
+An A/B Compare side whose settings differ from its Loaded Preset's.
+
+**A/B Compare**:
+Two independent sets of the settings a Preset holds, in one instance, to switch between.
+
+**Edit**:
+What the editor sets inside one gesture, undone and redone as one step.
