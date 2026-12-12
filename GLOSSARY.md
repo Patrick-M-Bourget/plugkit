@@ -359,6 +359,12 @@ A saved, named set of every setting that affects the sound (every parameter but 
 **Factory Preset** / **User Preset**:
 A Preset bundled with the plugin, or one the user saved in Documents/<product>/Presets.
 
+**Preset Group**:
+A Factory subfolder a plugin sorts some of its Factory Presets into, such as Factory/Vocals, listed after Factory and before User, its Presets in the plugin's order.
+
+**Preset Hint**:
+One line a plugin gives a Factory Preset, shown under the browser's list while that Preset is highlighted, such as "Try: Mix, then Feedback".
+
 **Loaded Preset**:
 The Preset last loaded onto, or saved from, an A/B Compare side.
 

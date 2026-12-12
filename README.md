@@ -109,7 +109,7 @@ A plugin's processor owns one `plugkit::ui::Session`, built after its parameters
 - **`isPresetSetting`:** the parameters a Preset and each A/B side hold; by default every one but `global_bypass`.
 - **`productName`:** names the User Preset folder (`Documents/<name>/Presets`) and the per-user settings' folder and lock.
 - **`presetFileExtension`** and **`presetType`:** a Preset file's extension, and its root type, the saved state's type.
-- **`factoryPresets`:** name and data pairs, from the plugin's own `juce_add_binary_data`.
+- **`factoryPresets`:** name and data pairs, from the plugin's own `juce_add_binary_data`, each with an optional group (listed in a Factory subfolder, "Factory/Vocals") and hint (one line the browser shows under the list). With neither, the browser looks as before.
 - **`stateVersion`** and **`migrate`:** the saved format's version and the plugin's migration to it. A plugin adding A/B Compare appends `ABCompare::initialState()` in that version's step.
 - **`window`:** the window's default logical size and its limits.
 - **`presetFolder`** and **`userSettingsFile`:** where User Presets and the per-user settings live; a shipped plugin passes `UserSettings::defaultFile (productName)`, and tests leave both empty or point them at a temporary folder.
