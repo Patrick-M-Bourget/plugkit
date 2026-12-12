@@ -80,6 +80,16 @@ _Avoid_: Infinite slope, wall
 Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
 _Avoid_: Listen, audition (for Bands)
 
+## Tempo and sync (`Transport.h`, `NoteValue.h`)
+
+**Transport**:
+The host's tempo and play head at the start of a block: tempo, beat position (in quarter notes), bar start, time signature, whether it plays and loops. Each part is empty when the host doesn't give it; a synced time uses 120 BPM when the host gives no tempo.
+_Avoid_: Play head (JUCE's object the Plugin Shell reads it from), host info
+
+**Note Value**:
+A length that follows the tempo, from 1/64 to 4 bars, straight, dotted (half as long again) or triplet (two thirds as long). A bar is a bar of 4/4. A synced delay time or LFO rate is set as one.
+_Avoid_: Division, sync rate
+
 ## Dynamics (`plugkit::dynamics`)
 
 **Detection Level**:
