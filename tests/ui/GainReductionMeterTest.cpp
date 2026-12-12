@@ -363,3 +363,16 @@ TEST_CASE ("A meter label is named by its text in uppercase, and is hidden from 
     CHECK (label.getAccessibilityHandler() == nullptr);
     CHECK (label.textWidth() > 0);
 }
+
+// Renders the meters for checking by hand against comp1's expanded-gain-reduction-meters screen
+// (harness::writeSnapshot): the compressor's at 18 dB of Gain Reduction and the Gate's at 20 dB, both held.
+TEST_CASE ("Gain Reduction meter snapshot: two stages reading", "[.screens]")
+{
+    Host host;
+    host.fixTickSeconds (1.0e-9); // ticks all but no time long, so the meters hold what they read
+    auto& compressor = host.showing<GainReductionMeter> ("Gain Reduction");
+    auto& gate = host.showing<GainReductionMeter> ("Gate Gain Reduction");
+    host.processor.play ({ .gainReductionDb = 18.0, .gateGainReductionDb = 20.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return compressor.shownDb() > 17.9 && gate.shownDb() > 19.9; }));
+    harness::writeSnapshot (*host.editor, "gain-reduction-meters", { 0, 0, 80, 400 });
+}
