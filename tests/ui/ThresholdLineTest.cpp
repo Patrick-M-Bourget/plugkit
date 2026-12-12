@@ -327,6 +327,41 @@ TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follo
     CHECK_FALSE (depth.hitTest (656, 316));
 }
 
+// Pinned at the edges: the pill near 0 dB, a Threshold at the scale's bottom (still drawn), and a fine or stopped Depth drag.
+TEST_CASE ("The Threshold and Depth Lines at their edges: the pill near 0 dB, a Threshold at the scale's bottom, a fine or stopped Depth drag")
+{
+    Host host;
+    auto& line = host.line();
+    auto& depth = host.depth();
+    // The pill reads 0.0 dB for anything in (-0.05, 0), and a true minus past it.
+    CHECK (ThresholdLine::pillText (-0.04) == "0.0 dB");
+    CHECK (ThresholdLine::pillText (-0.06) == juce::String::fromUTF8 ("\xe2\x88\x92") + "0.1 dB");
+    CHECK (ThresholdLine::pillText (6.0) == "6.0 dB");
+
+    // A Threshold at the scale's bottom is still drawn, at the bottom of the graph.
+    host.set (TestProcessor::thresholdId, -60.0f);
+    host.settle();
+    REQUIRE (line.getValue() == -60.0);
+    REQUIRE (line.position().has_value());
+    CHECK_THAT (*line.position(), WithinAbs (1.0, 1.0e-6));
+    CHECK_THAT (line.lineY(), WithinAbs (359.5, 1.0e-4));
+    CHECK (depth.handleCentre().has_value());
+
+    // Threshold back to -40 and Depth at its default; a Shift drag moves it a quarter as far.
+    host.set (TestProcessor::thresholdId, -40.0f);
+    host.settle();
+    REQUIRE (host.depthDb() == 40.0);
+    Host::drag (depth, *depth.handleCentre(), 24.0f, true);
+    CHECK_THAT (host.depthDb(), WithinAbs (41.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // Clamped at the ends: a big drag up stops at 0 dB, and a big drag down at 80 dB.
+    Host::drag (depth, *depth.handleCentre(), -1000.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (0.0, 1.0e-3));
+    Host::drag (depth, *depth.handleCentre(), 1000.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (80.0, 1.0e-3));
+    CHECK (host.undoSteps() == 3);
+}
+
 TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill moved clear of a covered area", "[.screens]")
 {
     Host host;
