@@ -4,18 +4,23 @@
 // with its settings (GateSettings, from comp1's engine/include/comp1/Settings.h) beside it. Changed from comp1's: the
 // level hold and the hysteresis are settings, with dyn-lab's figures as their defaults, where comp1 fixed them; Gate
 // Position stays in comp1, which moves the stage with setOn() and isOff(); and the gain applied at each sample is
-// handed to a callback, in place of comp1's meters.
+// handed to a callback, in place of comp1's meters. New in plugkit: Gate Ratio and Gate Knee, which make it a downward
+// expander; at their defaults (a hard gate, no knee) it is comp1's Gate exactly.
 //
-// A downward expander with an infinite ratio: a hard gate. It listens to its own detection stage (plugkit/Detection.h),
-// fed the audio it gates and the Sidechain with the Detection Source and Detection EQ it is given. So it never listens
-// to its own output or any feedback path. One gain goes on every channel, from the louder channel's Detection Level.
+// A downward expander, a hard gate at its default Gate Ratio of infinity. It listens to its own detection stage
+// (plugkit/Detection.h), fed the audio it gates and the Sidechain with the Detection Source and Detection EQ it is
+// given. So it never listens to its own output or any feedback path. One gain goes on every channel, from the louder
+// channel's Detection Level.
 //
 // The held level is the loudest Detection Level over the sample and the level hold before it, so a low tone, whose
 // samples near each zero crossing fall far under Gate Threshold, doesn't open and close it every cycle. The Gate opens
 // when the held level reaches Gate Threshold and closes once it is the hysteresis under it. Gate Hold keeps it open for
 // Gate Hold after it would close, before Gate Release begins; a held level back above the closing level restarts the
-// count. Open, it asks for no Gain Reduction; closed, exactly Gate Range. Gate Attack is how fast it opens and Gate
-// Release how fast it closes, each one pole in dB. With External and no Sidechain connected it is open.
+// count. Closed, it asks for its expansion curve's Gain Reduction (expansion(), below) at the held level, from Gate
+// Threshold; open, for the same curve's from the closing level, so the hysteresis keeps an open Gate open as before;
+// and while Gate Hold counts, for none. At the hard gate with no knee, that is none open and exactly Gate Range closed.
+// Gate Attack is how fast it opens and Gate Release how fast it closes, each one pole in dB. With External and no
+// Sidechain connected it is open.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/Detection.h"
@@ -34,6 +39,40 @@
 namespace plugkit::dynamics
 {
 
+// The settings a Gate's expansion curve reads.
+struct GateCurve
+{
+    double thresholdDb = 0.0;
+    double inverseRatio = 0.0; // 1/Gate Ratio: 0 at the hard gate (∞:1), 1 at 1:1
+    double kneeDb = 0.0;
+    double rangeDb = 0.0;
+};
+
+// The Gain Reduction in dB a downward expander asks for at a level in dB: none at or above Gate Threshold, and below it
+// Gate Ratio - 1 dB for each dB under, so the output falls Gate Ratio dB for each dB the input falls, capped at Gate
+// Range; across a knee of kneeDb centred on Gate Threshold, the quadratic of the Transfer Curve's soft knee (plugkit/
+// TransferCurve.h), mirrored. At the hard gate it is all of Gate Range under Gate Threshold, and across a knee the same
+// quadratic rises from none at its top to all of Gate Range at its bottom. Exactly 0 at 1:1 and above the knee, and
+// exactly Gate Range well under it, -infinity dB (silence) included.
+inline double expansion (double levelDb, const GateCurve& curve)
+{
+    const double under = curve.thresholdDb - levelDb;
+    const double halfKnee = curve.kneeDb / 2.0;
+    if (! (under > -halfKnee) || curve.inverseRatio >= 1.0)
+        return 0.0;
+    const bool inKnee = under < halfKnee;
+    if (curve.inverseRatio <= 0.0)
+    {
+        if (! inKnee)
+            return curve.rangeDb;
+        const double across = (under + halfKnee) / curve.kneeDb;
+        return curve.rangeDb * across * across;
+    }
+    const double slope = 1.0 / curve.inverseRatio - 1.0;
+    const double reduction = inKnee ? slope * (under + halfKnee) * (under + halfKnee) / (2.0 * curve.kneeDb) : slope * under;
+    return reduction < curve.rangeDb ? reduction : curve.rangeDb;
+}
+
 // The Gate's settings. levelHoldMs and hysteresisDb default to dyn-lab's GATE_LEVEL_HOLD_MS and GATE_HYSTERESIS_DB,
 // which comp1 plays; the rest to comp1's Gate defaults.
 struct GateSettings
@@ -41,6 +80,8 @@ struct GateSettings
     bool on = false;
     double thresholdDb = -40.0;
     double rangeDb = 20.0;
+    double inverseRatio = 0.0; // 1/Gate Ratio: 0, the default, is the hard gate
+    double kneeDb = 0.0;
     double attackMs = 1.0;
     double releaseMs = 100.0;
     double holdMs = 20.0;
@@ -113,7 +154,7 @@ private:
 };
 
 // The Gate stage. Its settings glide with plugkit's Smoother a step of a run at each run's start: Gate Threshold, Gate
-// Range and Gate Hold as they are, Gate Attack and Gate Release in log time. So a change, Host Automation included, is
+// Range, 1/Gate Ratio, Gate Knee and Gate Hold as they are, Gate Attack and Gate Release in log time. So a change, Host Automation included, is
 // click-free and lands the same at every host block size. The level hold and the hysteresis take a new value at once:
 // they only move when the Gate opens or closes, which then glides. Switching it on or off glides its Gain Reduction in
 // or out over the glide time, a sample at a time; its detector runs either way. Settled off, or open with no Gain
@@ -154,6 +195,8 @@ public:
         hysteresisDb = std::max (gate.hysteresisDb, 0.0);
         glideTo (glides[threshold], gate.thresholdDb, snap);
         glideTo (glides[range], gate.rangeDb, snap);
+        glideTo (glides[inverseRatio], std::clamp (gate.inverseRatio, 0.0, 1.0), snap);
+        glideTo (glides[knee], std::max (gate.kneeDb, 0.0), snap);
         glideTo (glides[hold], gate.holdMs, snap);
         glideTo (glides[logAttack], std::log (gate.attackMs), snap);
         glideTo (glides[logRelease], std::log (gate.releaseMs), snap);
@@ -221,26 +264,34 @@ private:
     // Reduction in dB.
     double step (bool noSidechain, double levelDb)
     {
+        double wanted = 0.0;
         if (noSidechain)
         {
             open = true;
             held = 0;
         }
-        else if (const double heldDb = levelHold.next (levelDb); heldDb >= thresholdDb)
+        else
         {
-            open = true;
-            held = 0;
+            const double heldDb = levelHold.next (levelDb);
+            if (heldDb >= curve.thresholdDb)
+            {
+                open = true;
+                held = 0;
+            }
+            else if (heldDb >= curve.thresholdDb - hysteresisDb)
+                held = 0;
+            else if (open)
+            {
+                if (held < timing.holdSamples)
+                    ++held;
+                else
+                    open = false;
+            }
+            if (! open)
+                wanted = expansion (heldDb, curve);
+            else if (held == 0)
+                wanted = expansion (heldDb, { curve.thresholdDb - hysteresisDb, curve.inverseRatio, curve.kneeDb, curve.rangeDb });
         }
-        else if (heldDb >= thresholdDb - hysteresisDb)
-            held = 0;
-        else if (open)
-        {
-            if (held < timing.holdSamples)
-                ++held;
-            else
-                open = false;
-        }
-        const double wanted = open ? 0.0 : rangeDb;
         const double k = wanted < gainReductionDb ? timing.attackPole : timing.releasePole;
         gainReductionDb = k * gainReductionDb + (1.0 - k) * wanted;
         if (gainReductionDb < settledDb)
@@ -250,12 +301,14 @@ private:
 
     void update()
     {
-        thresholdDb = glides[threshold].value();
-        rangeDb = glides[range].value();
+        curve = { .thresholdDb = glides[threshold].value(),
+                  .inverseRatio = glides[inverseRatio].value(),
+                  .kneeDb = glides[knee].value(),
+                  .rangeDb = glides[range].value() };
         timing = dynamics::timing (std::exp (glides[logAttack].value()), std::exp (glides[logRelease].value()), glides[hold].value(), sampleRate);
     }
 
-    enum Glide : std::size_t { threshold, range, hold, logAttack, logRelease, count };
+    enum Glide : std::size_t { threshold, range, inverseRatio, knee, hold, logAttack, logRelease, count };
 
     double sampleRate = 44100.0;
     DetectionStage detection;
@@ -264,7 +317,8 @@ private:
     plugkit::Smoother glides[count];
     plugkit::Smoother share; // 0 off, 1 on: the share of the Gain Reduction applied
     bool gateOn = false;
-    double thresholdDb = 0.0, rangeDb = 0.0, hysteresisDb = 6.0;
+    GateCurve curve;
+    double hysteresisDb = 6.0;
     Timing timing; // Gate Attack's pole for opening, Gate Release's for closing, and Gate Hold
     double gainReductionDb = 0.0;
     bool open = true;

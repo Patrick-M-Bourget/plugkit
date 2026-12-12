@@ -142,14 +142,21 @@ How far a dynamics stage is lowering the level at this moment, in dB.
 How far a dynamics stage sees ahead of the audio it processes: the audio is delayed by the whole Lookahead budget and the detection signal by the budget less Lookahead, so moving Lookahead never resamples the audio.
 
 **Gate**:
-A hard gate: it lowers the signal by its Range once the Held Level falls the hysteresis under Gate Threshold and Gate Hold runs out, and opens again when the Held Level reaches Gate Threshold.
+A downward expander, a hard gate at its default Gate Ratio: it closes once the Held Level falls the hysteresis under Gate Threshold and Gate Hold runs out, and opens again when the Held Level reaches Gate Threshold. Closed, it lowers the signal by its expansion curve at the Held Level, which at the hard gate is all of Gate Range.
 
 **Gate Threshold**:
 The Held Level at which the Gate opens.
 
 **Gate Range**:
-How far the Gate lowers the signal while closed, in dB: closed, it asks for exactly this much Gain Reduction; open, none.
+The most the Gate lowers the signal, in dB: at the hard gate it asks for exactly this much Gain Reduction while closed, and none while open.
 _Avoid_: Gate depth, floor
+
+**Gate Ratio**:
+How steeply the Gate lowers the signal under Gate Threshold: at 2:1 the output falls 2 dB for each dB the input falls, so it asks for 1 dB more Gain Reduction for each dB under, up to Gate Range. ∞:1, the default, is the hard gate. Held in code as its inverse, 0 at the hard gate.
+_Avoid_: Expansion ratio, Ratio (unqualified) for the Gate's
+
+**Gate Knee**:
+The width in dB, centred on Gate Threshold, across which the Gate's expansion curve bends from none to its full slope; at the hard gate, from none to all of Gate Range. 0, the default, is a hard knee.
 
 **Gate Attack** / **Gate Release**:
 How quickly the Gate opens once the Held Level reaches Gate Threshold, and how quickly it closes once Gate Hold has run out.

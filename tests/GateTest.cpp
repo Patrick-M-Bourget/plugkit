@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -262,6 +263,116 @@ TEST_CASE ("With its Detection Level 20 dB under Gate Threshold the Gate lowers 
     CHECK (gated (on (gate), 48000.0, loud).audio == loud);
 }
 
+TEST_CASE ("The expansion curve at hand-checked points: 2:1 and 4:1, a hard gate, 1:1, with and without a knee")
+{
+    const GateCurve twoToOne { .thresholdDb = -40.0, .inverseRatio = 0.5, .kneeDb = 0.0, .rangeDb = 30.0 };
+    CHECK (expansion (-30.0, twoToOne) == 0.0);
+    CHECK (expansion (-40.0, twoToOne) == 0.0);
+    CHECK (std::abs (expansion (-50.0, twoToOne) - 10.0) <= 1.0e-12); // 1 dB more Gain Reduction for each dB under
+    CHECK (expansion (-80.0, twoToOne) == 30.0);                      // capped at Gate Range
+    CHECK (expansion (-std::numeric_limits<double>::infinity(), twoToOne) == 30.0);
+    const GateCurve fourToOne { .thresholdDb = -40.0, .inverseRatio = 0.25, .kneeDb = 0.0, .rangeDb = 30.0 };
+    CHECK (std::abs (expansion (-45.0, fourToOne) - 15.0) <= 1.0e-12);
+
+    // A 10 dB knee: none at its top, the quadratic across it, and the straight line from its bottom.
+    auto knee = twoToOne;
+    knee.kneeDb = 10.0;
+    CHECK (expansion (-35.0, knee) == 0.0);
+    CHECK (std::abs (expansion (-40.0, knee) - 1.25) <= 1.0e-12); // 1 * 5^2 / (2 * 10)
+    CHECK (std::abs (expansion (-45.0, knee) - 5.0) <= 1.0e-12);
+    CHECK (std::abs (expansion (-50.0, knee) - 10.0) <= 1.0e-12);
+
+    // The hard gate: all of Gate Range under Gate Threshold; across a knee, the quadratic from none to all of it.
+    const GateCurve hard { .thresholdDb = -40.0, .inverseRatio = 0.0, .kneeDb = 0.0, .rangeDb = 30.0 };
+    CHECK (expansion (-40.0, hard) == 0.0);
+    CHECK (expansion (-40.0001, hard) == 30.0);
+    auto hardKnee = hard;
+    hardKnee.kneeDb = 10.0;
+    CHECK (expansion (-35.0, hardKnee) == 0.0);
+    CHECK (std::abs (expansion (-40.0, hardKnee) - 7.5) <= 1.0e-12); // 30 * (5 / 10)^2
+    CHECK (expansion (-45.0, hardKnee) == 30.0);
+
+    const GateCurve unity { .thresholdDb = -40.0, .inverseRatio = 1.0, .kneeDb = 6.0, .rangeDb = 30.0 };
+    CHECK (expansion (-60.0, unity) == 0.0);
+    CHECK (expansion (-std::numeric_limits<double>::infinity(), unity) == 0.0);
+}
+
+TEST_CASE ("With a Gate Ratio, a closed Gate settles to the expansion curve's Gain Reduction at its Detection Level")
+{
+    const double sampleRate = 48000.0;
+    const double inverseRatio = GENERATE (1.0 / 1.5, 0.5, 0.25);
+    const double kneeDb = GENERATE (0.0, 12.0);
+    const double underDb = GENERATE (8.0, 15.0, 40.0);
+    CAPTURE (inverseRatio, kneeDb, underDb);
+    const GateSettings gate { .rangeDb = 40.0, .inverseRatio = inverseRatio, .kneeDb = kneeDb };
+    // Silence, then underDb under Gate Threshold for 2 s, long past Gate Attack.
+    const auto reduction = reductionAfterStep (gate, sampleRate, -150.0, 0.1, gate.thresholdDb - underDb, 2.0);
+    const GateCurve curve { gate.thresholdDb, inverseRatio, kneeDb, gate.rangeDb };
+    CHECK (std::abs (reduction.back() - expansion (gate.thresholdDb - underDb, curve)) <= 0.01);
+}
+
+TEST_CASE ("With a Gate Ratio, an open Gate expands from the closing level, none while Gate Hold counts, then from Gate Threshold once closed")
+{
+    const double sampleRate = 48000.0;
+    // 2:1, Gate Threshold -40 dB, the hysteresis 6 dB: open, the curve starts at -46 dB.
+    const GateSettings gate { .rangeDb = 40.0, .inverseRatio = 0.5, .holdMs = 20.0 };
+    // 4 dB under Gate Threshold, inside the hysteresis: it stays open, with no Gain Reduction.
+    CHECK (std::abs (reductionAfterStep (gate, sampleRate, -20.0, 0.1, -44.0, 2.0).back()) <= 1.0e-6);
+    // 8 dB under: past the closing level, so Gate Hold counts with none, then the Gate closes on Gate Threshold's curve.
+    const auto reduction = reductionAfterStep (gate, sampleRate, -20.0, 0.1, -48.0, 2.0);
+    const auto holdEnds = static_cast<std::size_t> ((gate.holdMs + gate.levelHoldMs) / 1000.0 * sampleRate) - 48;
+    CHECK (*std::max_element (reduction.begin(), reduction.begin() + static_cast<std::ptrdiff_t> (holdEnds)) <= 1.0e-6);
+    CHECK (std::abs (reduction.back() - 8.0) <= 0.01);
+}
+
+TEST_CASE ("At the default Gate Ratio and Gate Knee the Gate is the hard gate, bit for bit, whatever else is set")
+{
+    // Noise, 60 dB down after its first quarter, so the Gate opens on the first and closes on the rest.
+    auto input = test::noise (2, 48000);
+    for (auto& channel : input)
+        for (std::size_t i = 12000; i < channel.size(); ++i)
+            channel[i] *= 0.001f;
+    const GateSettings hard { .thresholdDb = -20.0, .rangeDb = 30.0, .holdMs = 5.0 };
+    auto explicitHard = hard;
+    explicitHard.inverseRatio = 0.0;
+    explicitHard.kneeDb = 0.0;
+    const auto out = gated (on (hard), 48000.0, input);
+    CHECK (out.audio == gated (on (explicitHard), 48000.0, input).audio);
+    const auto reduction = reductionDb (out);
+    CHECK (*std::max_element (reduction.begin(), reduction.begin() + 12000) == 0.0);
+    const auto inputDb = tailLevelsDb (input, 4800), gatedDb = tailLevelsDb (out.audio, 4800);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (std::abs (gatedDb[ch] - (inputDb[ch] - 30.0)) <= 0.1); // Gate Release all but done
+}
+
+TEST_CASE ("Gate Ratio and Gate Knee glide: a change moves the Gain Reduction smoothly to the new curve's")
+{
+    const double sampleRate = 48000.0;
+    const GateSettings from { .rangeDb = 40.0, .inverseRatio = 0.5 }, to { .rangeDb = 40.0, .inverseRatio = 0.25, .kneeDb = 6.0 };
+    const auto input = test::steadyLevel (1, 96000, from.thresholdDb - 10.0);
+    GateStage stage;
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (on (from), DetectionSource::Internal, {}, true);
+    std::vector<double> reduction;
+    auto audio = input;
+    for (int start = 0; start < 96000; start += runSamples)
+    {
+        if (start == 48000)
+            stage.setSettings (on (to), DetectionSource::Internal, {}, false);
+        float* channels[] = { audio[0].data() + start };
+        stage.startRun();
+        double applied = 1.0;
+        stage.process ({ channels, 1, runSamples }, nullptr, [&] (double gain) { applied = gain; });
+        reduction.push_back (-20.0 * std::log10 (applied));
+    }
+    CHECK (std::abs (reduction[48000 / runSamples - 1] - 10.0) <= 0.01);
+    CHECK (std::abs (reduction.back() - expansion (from.thresholdDb - 10.0, { from.thresholdDb, 0.25, 6.0, 40.0 })) <= 0.01);
+    double largestStep = 0.0;
+    for (std::size_t i = 1; i < reduction.size(); ++i)
+        largestStep = std::max (largestStep, std::abs (reduction[i] - reduction[i - 1]));
+    CHECK (largestStep < 1.0); // 20 dB over about 50 ms, in runs of a third of a ms
+}
+
 TEST_CASE ("With the Gate off, it changes nothing, bit for bit, whatever its settings")
 {
     const auto input = test::noise (2, 4000);
@@ -435,7 +546,11 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
     {
         if (run % 128 == 0)
         {
-            const GateSettings gate { .on = run % 256 == 0, .thresholdDb = run % 384 == 0 ? -10.0 : -60.0, .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0 };
+            const GateSettings gate { .on = run % 256 == 0,
+                                     .thresholdDb = run % 384 == 0 ? -10.0 : -60.0,
+                                     .inverseRatio = run % 640 == 0 ? 0.5 : 0.0,
+                                     .kneeDb = run % 384 == 0 ? 12.0 : 0.0,
+                                     .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0 };
             stage.setSettings (gate, run % 3 == 0 ? DetectionSource::External : DetectionSource::Internal, {}, false);
         }
         audio = input;
