@@ -7,6 +7,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
+#include "plugkit/ui/staple/Painting.h"
 #include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/controls/EdgeSelector.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -287,6 +288,58 @@ TEST_CASE ("A Knob Readout covers its knob's label from the label's top, and sta
     CHECK (tooltip.getY() == shown.getY());
     CHECK (tooltip.getBounds().getCentreX() == shown.getCentreX());
     knob.mouseUp (harness::mouseEvent (knob, from.translated (0.0f, -60.0f), {}, from));
+}
+
+// The readouts' fonts are regular Manrope at 11, 13 and 16 pt, not letter-spaced, and the card that
+// shows them is as wide as its title or its value plus 10 px a side, never narrower than 86 px.
+// The short knob gets a two-decimal range so its card stays narrower than 86 px.
+TEST_CASE ("The readout fonts are regular Manrope at 11, 13 and 16 pt, and a Knob Readout card is as wide as its title or value in them plus 10 px a side, at least 86 px")
+{
+    Kit kit;
+    const juce::SharedResourcePointer<staple::Typefaces> held;
+
+    const auto label = staple::readoutLabelFont();
+    CHECK (label.getTypefacePtr() == staple::typeface (staple::Weight::regular));
+    CHECK_THAT (label.getHeightInPoints(), WithinAbs (11.0f, 1.0e-4));
+    CHECK_THAT (label.getExtraKerningFactor(), WithinAbs (0.0f, 1.0e-6));
+    const auto value = staple::readoutValueFont();
+    CHECK (value.getTypefacePtr() == staple::typeface (staple::Weight::regular));
+    CHECK_THAT (value.getHeightInPoints(), WithinAbs (13.0f, 1.0e-4));
+    CHECK_THAT (value.getExtraKerningFactor(), WithinAbs (0.0f, 1.0e-6));
+    const auto hero = staple::readoutHeroValueFont();
+    CHECK (hero.getTypefacePtr() == staple::typeface (staple::Weight::regular));
+    CHECK_THAT (hero.getHeightInPoints(), WithinAbs (16.0f, 1.0e-4));
+    CHECK_THAT (hero.getExtraKerningFactor(), WithinAbs (0.0f, 1.0e-6));
+
+    CHECK (staple::tokens::readout::label == staple::tokens::colour::text3);
+    CHECK (staple::tokens::readout::hint == staple::tokens::colour::text3);
+    CHECK (staple::tokens::readout::value == staple::tokens::colour::text1);
+
+    // The title is wider here, the value there, so the width is the max of the two, not a fixed size.
+    CHECK (staple::readoutCardWidth ("Band 4 Frequency", "1")
+           == static_cast<float> (staple::textWidth (staple::font (11.0f), "Band 4 Frequency") + 20));
+    CHECK (staple::readoutCardWidth ("Q", "20.00 kHz")
+           == static_cast<float> (staple::textWidth (staple::font (13.0f), "20.00 kHz") + 20));
+
+    staple::Knob shortKnob (staple::tokens::knob::small);
+    shortKnob.setTitle ("Q");
+    shortKnob.setRange (0.0, 1.0, 0.01);
+    const auto size = shortKnob.getIdealSize();
+    kit.add (shortKnob, { 60, 100, size, size });
+    shortKnob.mouseEnter (harness::mouseEvent (shortKnob, centreOf (shortKnob), {}, centreOf (shortKnob)));
+    REQUIRE (shortKnob.isTooltipShown());
+    auto& shortTip = *shortKnob.getKnobTooltip();
+    REQUIRE (staple::readoutCardWidth (shortTip.titleText(), shortTip.valueText()) < 86.0f);
+    CHECK (shortTip.getWidth() == 86);
+
+    staple::Knob longKnob (staple::tokens::knob::small);
+    longKnob.setTitle ("Band 4 Frequency, Low Shelf");
+    kit.add (longKnob, { 250, 100, size, size });
+    longKnob.mouseEnter (harness::mouseEvent (longKnob, centreOf (longKnob), {}, centreOf (longKnob)));
+    REQUIRE (longKnob.isTooltipShown());
+    auto& longTip = *longKnob.getKnobTooltip();
+    CHECK (longTip.getWidth() == static_cast<int> (staple::readoutCardWidth (longTip.titleText(), longTip.valueText())));
+    CHECK (longTip.getWidth() > 86);
 }
 
 TEST_CASE ("A value typed into a Knob's tooltip commits as one undo step on Enter, and Esc cancels it")
