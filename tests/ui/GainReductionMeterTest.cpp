@@ -159,13 +159,31 @@ TEST_CASE ("The editor's level history hands every record played after it opened
     history.unsubscribe (first);
 }
 
+// Notes the rate the editor's tick runs at, at every tick: a tick at activeHz lasts one interval, which a test that
+// looks between its own waits can miss.
+struct RateProbe final : plugkit::ui::EditorTick::Client
+{
+    RateProbe (juce::Component& component, const plugkit::ui::EditorTick& t) : Client (component), editorTick (t) {}
+    void tick (double) override { rates.push_back (editorTick.rateHz()); }
+    bool saw (int hz, std::size_t from) const { return std::find (rates.begin() + static_cast<std::ptrdiff_t> (from), rates.end(), hz) != rates.end(); }
+    const plugkit::ui::EditorTick& editorTick;
+    std::vector<int> rates;
+};
+
 TEST_CASE ("The level history keeps the editor's tick at its active rate while records arrive, and lets it idle after")
 {
     Host host;
+    juce::Component probed;
+    RateProbe probe (probed, host.editorTick());
+    host.editor->addAndMakeVisible (probed);
     REQUIRE (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::idleHz; }));
+    const std::size_t before = probe.rates.size();
     host.processor.play ({ .inputDb = -6.0 }, 4);
-    REQUIRE (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::activeHz; }));
-    CHECK (host.settleUntil ([&] { return host.editorTick().rateHz() == plugkit::ui::EditorTick::idleHz; }));
+    REQUIRE (host.settleUntil ([&] { return probe.saw (plugkit::ui::EditorTick::activeHz, before); }));
+    const auto active = static_cast<std::size_t> (
+        std::find (probe.rates.begin() + static_cast<std::ptrdiff_t> (before), probe.rates.end(), plugkit::ui::EditorTick::activeHz) - probe.rates.begin());
+    CHECK (host.settleUntil ([&] { return probe.saw (plugkit::ui::EditorTick::idleHz, active); }));
+    host.editor->removeChildComponent (&probed);
 }
 
 TEST_CASE ("A shown level shows the loudest read since the last tick, rises at once, falls at 20 dB/s, and stays within its floor and ceiling")
