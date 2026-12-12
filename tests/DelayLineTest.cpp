@@ -1,11 +1,15 @@
 // The delay line, ported from comp1's tests/engine/DelayLineTest.cpp (comp1 at 754016a), with the reads between
 // samples added: a whole number of samples is the whole-sample read bit for bit, a read between samples is within its
 // interpolation's error bound of a band-limited reference (a sine delayed exactly), for a fixed delay and a moving one,
-// the same however the audio is cut, and nothing allocates once prepared.
+// the same however the audio is cut, and nothing allocates once prepared. Then the reads for feedback and stereo:
+// Hermite and allpass reads within their own error bounds, a delay of its own on each channel, reads before writing
+// (several a sample) matching separate lines, a loop of N samples echoing exactly N samples apart, and a length in
+// seconds.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/DelayLine.h"
 #include "plugkit/test/AllocationGuard.h"
+#include "plugkit/test/Measure.h"
 #include "plugkit/test/Signals.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -422,5 +427,277 @@ TEST_CASE ("Delay Line: nothing allocates once prepared, whatever the read")
     line.write (input);
     line.process (input, block, 99.5, Interpolation::linear);
     line.process (input, block, [] (int i) { return 240.0 + 200.0 * std::sin (0.001 * i); }, Interpolation::lagrange);
+    CHECK (guard.allocations() == 0);
+}
+
+namespace
+{
+// Hermite's and the allpass's error on a unit sine at w radians a sample, as measured over the delays and frequencies
+// below with room to spare: Hermite's under w^3 / 40, the allpass's (all of it phase, since its level is flat) under
+// w^3 / 15. Plus float rounding.
+double feedbackReadErrorBound (Interpolation interpolation, double w)
+{
+    const double rounding = 1.0e-6;
+    return std::pow (w, 3.0) / (interpolation == Interpolation::hermite ? 32.0 : 12.0) + rounding;
+}
+
+} // namespace
+
+TEST_CASE ("Delay Line: Hermite and allpass reads at a whole number of samples are the whole-sample read, bit for bit")
+{
+    const auto interpolation = GENERATE (Interpolation::hermite, Interpolation::allpass);
+    const int delay = GENERATE (1, 2, 7, 8);
+    CAPTURE (interpolation == Interpolation::hermite, delay);
+    constexpr int length = 8;
+    const std::vector<int> sizes { 3, 7, 1, 20, 2 };
+
+    auto input = test::noise (1, 200)[0];
+    input[17] = std::numeric_limits<float>::quiet_NaN();
+    input[40] = std::numeric_limits<float>::infinity();
+
+    const auto whole = throughLine (input, length, sizes, [delay] (DelayLine& line, ConstAudioBlock in, AudioBlock out, int) {
+        line.process (in, out, delay);
+    });
+    const auto between = throughLine (input, length, sizes, [delay, interpolation] (DelayLine& line, ConstAudioBlock in, AudioBlock out, int) {
+        line.process (in, out, static_cast<double> (delay), interpolation);
+    });
+    CHECK (bitsOf (between) == bitsOf (whole));
+}
+
+TEST_CASE ("Delay Line: a fixed delay through a Hermite or allpass read is a sine delayed exactly, within its error")
+{
+    const auto interpolation = GENERATE (Interpolation::hermite, Interpolation::allpass);
+    const double frequency = GENERATE (100.0, 1000.0, 5000.0, 10000.0);
+    const double delay = GENERATE (1.25, 2.5, 3.9, 5.1, 10.75, 31.5, 32.0);
+    CAPTURE (interpolation == Interpolation::hermite, frequency, delay);
+    constexpr double sampleRate = 48000.0;
+    constexpr int length = 32;
+    constexpr int total = 2000;
+
+    const double cycles = frequency / sampleRate;
+    const auto output = throughLine (sine (cycles, total), length, { 64, 5, 1 }, [delay, interpolation] (DelayLine& line, ConstAudioBlock in, AudioBlock out, int) {
+        line.process (in, out, delay, interpolation);
+    });
+
+    // Past the allpass's start, which dies away by a factor of at least 3 a sample.
+    const double w = 2.0 * std::numbers::pi * cycles;
+    double worst = 0.0;
+    for (int n = length + 40; n < total; ++n)
+        worst = std::max (worst, std::abs (output[static_cast<std::size_t> (n)] - std::sin (w * (n - delay))));
+    CHECK (worst <= feedbackReadErrorBound (interpolation, w));
+}
+
+TEST_CASE ("Delay Line: Hermite dulls less than linear, and the allpass passes every frequency at full level")
+{
+    constexpr double sampleRate = 48000.0;
+    constexpr double delay = 10.5; // the worst fraction for linear's dulling
+    const auto responseOf = [] (Interpolation interpolation) {
+        std::vector<float> impulse (512);
+        impulse[0] = 1.0f;
+        return throughLine (impulse, 32, { 512 }, [interpolation] (DelayLine& line, ConstAudioBlock in, AudioBlock out, int) {
+            line.process (in, out, delay, interpolation);
+        });
+    };
+    const auto linear = responseOf (Interpolation::linear);
+    const auto hermite = responseOf (Interpolation::hermite);
+    const auto allpass = responseOf (Interpolation::allpass);
+    for (const double frequency : { 100.0, 1000.0, 5000.0, 10000.0, 18000.0, 23000.0 })
+    {
+        CAPTURE (frequency);
+        // Linear's half-sample read is the average of two samples: cos (w / 2).
+        const double w = 2.0 * std::numbers::pi * frequency / sampleRate;
+        const double linearLevel = std::abs (test::responseAt (linear, frequency, sampleRate));
+        CHECK (std::abs (linearLevel - std::cos (w / 2.0)) <= 1.0e-6);
+        CHECK (std::abs (test::responseAt (hermite, frequency, sampleRate)) >= linearLevel);
+        CHECK (std::abs (std::abs (test::responseAt (allpass, frequency, sampleRate)) - 1.0) <= 1.0e-6);
+    }
+}
+
+TEST_CASE ("Delay Line: each channel's own delay is the delay of a line of its own")
+{
+    const auto interpolation = GENERATE (Interpolation::linear, Interpolation::lagrange, Interpolation::hermite, Interpolation::allpass);
+    CAPTURE (static_cast<int> (interpolation));
+    constexpr int length = 64;
+    constexpr int total = 1500;
+    auto channels = test::noise (2, total);
+    const auto original = channels;
+    // Left and right at different times, the right one moving, as a stereo delay's.
+    const auto delayOf = [] (int ch, int n) { return ch == 0 ? 12.25 : 30.0 + 20.0 * std::sin (0.003 * n); };
+
+    DelayLine line;
+    line.prepare (2, length);
+    float* pointers[] { channels[0].data(), channels[1].data() };
+    std::size_t start = 0;
+    for (const int size : { 64, 5, 1, 333, 1097 })
+    {
+        float* piece[] { pointers[0] + start, pointers[1] + start };
+        const AudioBlock block { piece, 2, size };
+        line.process ({ block.channels, 2, size }, block, [&] (int ch, int i) { return delayOf (ch, static_cast<int> (start) + i); }, interpolation);
+        start += static_cast<std::size_t> (size);
+    }
+    REQUIRE (start == total);
+
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const auto alone = throughLine (original[static_cast<std::size_t> (ch)], length, { total }, [&] (DelayLine& one, ConstAudioBlock in, AudioBlock out, int) {
+            one.process (in, out, [&] (int i) { return delayOf (ch, i); }, interpolation);
+        });
+        CHECK (bitsOf (channels[static_cast<std::size_t> (ch)]) == bitsOf (alone));
+    }
+}
+
+TEST_CASE ("Delay Line: reads before writing, several a sample, are the reads of separate lines")
+{
+    constexpr int length = 100;
+    constexpr int total = 3000;
+    const auto input = test::noise (1, total)[0];
+    // Each tap read d samples before writing is a line written then read at d.
+    const auto writeThenRead = [&] (auto delayAt, Interpolation interpolation) {
+        return throughLine (input, length, { total }, [&] (DelayLine& line, ConstAudioBlock in, AudioBlock out, int) {
+            line.process (in, out, [&] (int i) { return delayAt (i); }, interpolation);
+        });
+    };
+    const auto fixedA = [] (int) { return 1.0; };
+    const auto fixedB = [] (int) { return 37.0; };
+    const auto movingC = [] (int n) { return 50.0 + 45.0 * std::sin (0.002 * n); };
+    const auto fixedD = [] (int) { return 99.6; };
+    const auto movingE = [] (int n) { return 20.0 + 10.0 * std::sin (0.0005 * n); };
+
+    std::vector<float> a (total), b (total), c (total), d (total), e (total), f (total);
+    DelayLine line;
+    line.prepare (1, length);
+    AllpassState allpass;
+    for (int n = 0; n < total; ++n)
+    {
+        const auto i = static_cast<std::size_t> (n);
+        a[i] = line.read (0, fixedA (n), Interpolation::linear);
+        b[i] = line.read (0, fixedB (n), Interpolation::linear);
+        c[i] = line.read (0, movingC (n), Interpolation::lagrange);
+        d[i] = line.read (0, fixedD (n), Interpolation::hermite);
+        e[i] = line.read (0, movingE (n), allpass);
+        f[i] = line.read (0, static_cast<double> (length), Interpolation::linear);
+        line.write (0, input[i]);
+        line.advance();
+    }
+    CHECK (bitsOf (a) == bitsOf (writeThenRead (fixedA, Interpolation::linear)));
+    CHECK (bitsOf (b) == bitsOf (writeThenRead (fixedB, Interpolation::linear)));
+    CHECK (bitsOf (c) == bitsOf (writeThenRead (movingC, Interpolation::lagrange)));
+    CHECK (bitsOf (d) == bitsOf (writeThenRead (fixedD, Interpolation::hermite)));
+    CHECK (bitsOf (e) == bitsOf (writeThenRead (movingE, Interpolation::allpass)));
+    CHECK (bitsOf (f) == bitsOf (writeThenRead ([] (int) { return static_cast<double> (length); }, Interpolation::linear)));
+}
+
+TEST_CASE ("Delay Line: a loop of N samples puts its echoes exactly N samples apart, decaying by its gain")
+{
+    const int loop = GENERATE (1, 2, 37, 480);
+    const float gain = GENERATE (0.5f, 0.9f);
+    CAPTURE (loop, gain);
+    const int total = loop * 12 + 5;
+
+    std::vector<float> impulse (static_cast<std::size_t> (total));
+    impulse[0] = 1.0f;
+
+    DelayLine line;
+    line.prepare (1, loop);
+    std::vector<float> echoes (static_cast<std::size_t> (total));
+    for (int n = 0; n < total; ++n)
+    {
+        const float fedBack = line.read (0, static_cast<double> (loop), Interpolation::linear);
+        echoes[static_cast<std::size_t> (n)] = fedBack;
+        line.write (0, impulse[static_cast<std::size_t> (n)] + gain * fedBack);
+        line.advance();
+    }
+
+    float expected = 1.0f;
+    for (int n = 0; n < total; ++n)
+    {
+        CAPTURE (n);
+        if (n > 0 && n % loop == 0)
+        {
+            CHECK (echoes[static_cast<std::size_t> (n)] == expected);
+            expected *= gain;
+        }
+        else
+            CHECK (echoes[static_cast<std::size_t> (n)] == 0.0f);
+    }
+}
+
+TEST_CASE ("Delay Line: a loop between samples responds as a loop of that length, within its read's error")
+{
+    // A loop of 20.5 samples with gain 0.7, as y[n] = x[n] + 0.7 y[n - 20.5]: its response at w is
+    // 1 / (1 - 0.7 e^(-jw 20.5)), up to the read's own error at w. The allpass's error is in phase alone, so its loop
+    // keeps its peaks' level.
+    constexpr double sampleRate = 48000.0;
+    constexpr double loop = 20.5;
+    constexpr double gain = 0.7;
+    constexpr int total = 8192; // 0.7 to the power 400: the response has died away
+
+    for (const auto interpolation : { Interpolation::linear, Interpolation::lagrange, Interpolation::hermite, Interpolation::allpass })
+    {
+        CAPTURE (static_cast<int> (interpolation));
+        DelayLine line;
+        line.prepare (1, 32);
+        AllpassState state;
+        std::vector<float> response (total);
+        for (int n = 0; n < total; ++n)
+        {
+            const float fedBack = interpolation == Interpolation::allpass ? line.read (0, loop, state) : line.read (0, loop, interpolation);
+            const float out = (n == 0 ? 1.0f : 0.0f) + static_cast<float> (gain) * fedBack;
+            response[static_cast<std::size_t> (n)] = out;
+            line.write (0, out);
+            line.advance();
+        }
+        for (const double frequency : { 100.0, 1000.0, 3000.0 })
+        {
+            CAPTURE (frequency);
+            const double w = 2.0 * std::numbers::pi * frequency / sampleRate;
+            const std::complex<double> ideal = 1.0 / (1.0 - gain * std::polar (1.0, -w * loop));
+            const std::complex<double> measured = test::responseAt (response, frequency, sampleRate);
+            // An error e in the read moves the loop's response by under g e / (1 - g)^2 of the ideal's level.
+            const bool polynomial = interpolation == Interpolation::linear || interpolation == Interpolation::lagrange;
+            const double readError = polynomial ? errorBound (interpolation, w) : feedbackReadErrorBound (interpolation, w);
+            CHECK (std::abs (measured - ideal) <= gain / ((1.0 - gain) * (1.0 - gain)) * readError * std::abs (ideal) + 1.0e-5);
+        }
+    }
+}
+
+TEST_CASE ("Delay Line: a length in seconds holds that delay at the rate")
+{
+    CHECK (delaySamplesFor (0.1, 48000.0) == 4800);
+    CHECK (delaySamplesFor (1.0, 44100.0) == 44100);
+    CHECK (delaySamplesFor (0.0105, 44100.0) == 464); // 463.05, rounded up
+    CHECK (delaySamplesFor (2.0, 192000.0) == 384000);
+    CHECK (delaySamplesFor (0.0, 48000.0) == 0);
+    CHECK (delaySamplesFor (-1.0, 48000.0) == 0);
+
+    DelayLine line;
+    line.prepare (2, 2.5, 96000.0);
+    CHECK (line.getLength() == 240000);
+    CHECK (line.getNumChannels() == 2);
+}
+
+TEST_CASE ("Delay Line: nothing allocates once prepared, reading before writing or per channel")
+{
+    DelayLine line;
+    line.prepare (2, 0.01, 48000.0);
+    auto audio = test::noise (2, 4000);
+    float* pointers[] { audio[0].data(), audio[1].data() };
+    const AudioBlock block { pointers, 2, 4000 };
+    const ConstAudioBlock input { block.channels, 2, 4000 };
+    AllpassState states[2];
+
+    test::AllocationGuard guard;
+    line.process (input, block, [] (int ch, int i) { return 100.0 + 50.0 * ch + 0.01 * i; }, Interpolation::hermite);
+    line.process (input, block, 99.5, Interpolation::allpass);
+    for (int n = 0; n < 4000; ++n)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float a = line.read (ch, 3.5, Interpolation::hermite);
+            const float b = line.read (ch, 200.25, states[ch]);
+            line.write (ch, 0.5f * (a + b) + audio[static_cast<std::size_t> (ch)][static_cast<std::size_t> (n)]);
+        }
+        line.advance();
+    }
     CHECK (guard.allocations() == 0);
 }

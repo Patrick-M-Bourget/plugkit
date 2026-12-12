@@ -177,6 +177,18 @@ The loudest Detection Level over a short window ending now (the level hold, 10 m
 **Hysteresis**:
 How far under Gate Threshold the Held Level must fall before the Gate closes (6 dB by default), so a level wavering about Gate Threshold doesn't flip it.
 
+## Delays (`DelayLine.h`)
+
+**Delay Line**:
+A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
+
+**Delay read**:
+One read of a Delay Line: whole-sample, or between samples by linear, Lagrange, Hermite or allpass interpolation. Several a sample make a multi-tap delay; each channel can read at its own delay.
+_Avoid_: Tap (a meter's or the Analyzer's), voice
+
+**Feedback loop**:
+A Delay Line read before the sample is written, and the read (filtered, saturated, scaled) summed into what is written, so each echo returns a delay later at the loop's gain.
+
 ## Levels and meters
 
 **Output Level**:
