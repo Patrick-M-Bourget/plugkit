@@ -62,7 +62,7 @@ clap_juce_extensions_plugin(TARGET comp1 CLAP_ID "com.pbourget.comp1" CLAP_FEATU
 plugkit_finish_plugin(comp1 STRIP "${COMP1_STRIP}")
 ```
 
-The new-plugin template's `plugin/CMakeLists.txt` calls both, so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.15.0.
+The new-plugin template's `plugin/CMakeLists.txt` calls both, so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.14.0.
 
 ## Session state
 
