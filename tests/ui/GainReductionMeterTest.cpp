@@ -82,10 +82,14 @@ public:
           tick (p),
           history (*this, p),
           compressor (history, &Record::gainReductionDb, "Gain Reduction"),
-          gate (history, &Record::gateGainReductionDb, "Gate Gain Reduction")
+          gate (history, &Record::gateGainReductionDb, "Gate Gain Reduction"),
+          wideGate (history, &Record::gateGainReductionDb, "Gate Gain Reduction (48 dB scale)", 48.0),
+          deepGate (history, &Record::gateGainReductionDb, "Gate Gain Reduction (90 dB scale)", 90.0)
     {
         addAndMakeVisible (compressor);
         addAndMakeVisible (gate);
+        addAndMakeVisible (wideGate);
+        addAndMakeVisible (deepGate);
         setSize (200, 400);
     }
 
@@ -97,12 +101,14 @@ public:
         auto area = getLocalBounds();
         compressor.setBounds (area.removeFromLeft (40));
         gate.setBounds (area.removeFromLeft (40));
+        wideGate.setBounds (area.removeFromLeft (40));
+        deepGate.setBounds (area.removeFromLeft (40));
     }
 
 private:
     plugkit::ui::EditorTick tick;
     LevelHistory<Record> history;
-    GainReductionMeter compressor, gate;
+    GainReductionMeter compressor, gate, wideGate, deepGate; // the Gate's on its default, 48 dB and 90 dB scales
 };
 
 juce::AudioProcessorEditor* LevelProcessor::createEditor() { return new LevelEditor (*this); }
@@ -298,7 +304,7 @@ TEST_CASE ("A Gain Reduction over the meter's scale fills the bar, and a screen 
     host.processor.play ({ .gainReductionDb = 30.0 }, 4);
     REQUIRE (host.settleUntil ([&] { return meter.shownDb() > 0.0; }));
     CHECK (meter.shownDb() == 30.0);
-    CHECK (GainReductionMeter::position (meter.shownDb()) == 1.0);
+    CHECK (meter.position (meter.shownDb()) == 1.0);
     auto* handler = meter.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
     CHECK (handler->getRole() == juce::AccessibilityRole::progressBar);
@@ -308,13 +314,91 @@ TEST_CASE ("A Gain Reduction over the meter's scale fills the bar, and a screen 
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "30.0 dB");
 }
 
-TEST_CASE ("The Gain Reduction meter's scale runs linearly from 0 dB at the top to 24 dB at the bottom")
+TEST_CASE ("The Gain Reduction meter's scale runs linearly from 0 dB at the top to 24 dB at the bottom, unless the plugin sets another")
 {
-    CHECK (GainReductionMeter::position (0.0) == 0.0);
-    CHECK (GainReductionMeter::position (-3.0) == 0.0);
-    CHECK_THAT (GainReductionMeter::position (6.0), WithinAbs (0.25, 1.0e-12));
-    CHECK (GainReductionMeter::position (24.0) == 1.0);
-    CHECK (GainReductionMeter::position (48.0) == 1.0);
+    Host host;
+    const auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
+    CHECK (meter.scaleDb() == GainReductionMeter::defaultScaleDb);
+    CHECK (meter.scaleDb() == 24.0);
+    CHECK (meter.labelStepDb() == 6.0);
+    CHECK (meter.position (0.0) == 0.0);
+    CHECK (meter.position (-3.0) == 0.0);
+    CHECK_THAT (meter.position (6.0), WithinAbs (0.25, 1.0e-12));
+    CHECK (meter.position (24.0) == 1.0);
+    CHECK (meter.position (48.0) == 1.0);
+
+    const auto& deep = host.showing<GainReductionMeter> ("Gate Gain Reduction (90 dB scale)");
+    CHECK (deep.scaleDb() == 90.0);
+    CHECK (deep.labelStepDb() == 18.0);
+    CHECK_THAT (deep.position (45.0), WithinAbs (0.5, 1.0e-12));
+    CHECK_THAT (deep.position (24.0), WithinAbs (24.0 / 90.0, 1.0e-12));
+    CHECK (deep.position (90.0) == 1.0);
+    CHECK (deep.position (120.0) == 1.0);
+}
+
+TEST_CASE ("The Gain Reduction meter's labels are spaced to suit its scale, five steps at most")
+{
+    CHECK (GainReductionMeter::labelStepFor (5.0) == 1.0);
+    CHECK (GainReductionMeter::labelStepFor (12.0) == 3.0);
+    CHECK (GainReductionMeter::labelStepFor (15.0) == 3.0);
+    CHECK (GainReductionMeter::labelStepFor (24.0) == 6.0);
+    CHECK (GainReductionMeter::labelStepFor (48.0) == 12.0);
+    CHECK (GainReductionMeter::labelStepFor (60.0) == 12.0);
+    CHECK (GainReductionMeter::labelStepFor (72.0) == 18.0);
+    CHECK (GainReductionMeter::labelStepFor (90.0) == 18.0);
+    CHECK (GainReductionMeter::labelStepFor (120.0) == 24.0);
+    CHECK (GainReductionMeter::labelStepFor (150.0) == 30.0);
+    CHECK (GainReductionMeter::labelStepFor (200.0) == 60.0);
+    for (double scale = 1.0; scale <= 300.0; scale += 1.0)
+    {
+        CAPTURE (scale);
+        CHECK (scale / GainReductionMeter::labelStepFor (scale) <= 5.0);
+    }
+}
+
+TEST_CASE ("On a 90 dB scale the bar follows a deep Gain Reduction, its labels run 0 to 90, and a screen reader reads the same value")
+{
+    Host host;
+    host.fixTickSeconds (0.0); // no fall, so the bar stays where it read
+    auto& meter = host.showing<GainReductionMeter> ("Gate Gain Reduction (90 dB scale)");
+    auto& narrow = host.showing<GainReductionMeter> ("Gate Gain Reduction");
+    const auto paint = [&] {
+        return harness::paintImage (meter.getWidth(), meter.getHeight(), [&] (juce::Graphics& g) { meter.paintEntireComponent (g, false); });
+    };
+    const int x = 30, top = GainReductionMeter::labelHeight / 2, length = meter.getHeight() - GainReductionMeter::labelHeight;
+    const auto yOf = [&] (double db) { return top + juce::roundToInt (length * meter.position (db)); };
+    const auto near = [] (juce::Colour a, juce::Colour b) {
+        return std::abs (a.getRed() - b.getRed()) <= 4 && std::abs (a.getGreen() - b.getGreen()) <= 4 && std::abs (a.getBlue() - b.getBlue()) <= 4;
+    };
+    host.processor.play ({ .gateGainReductionDb = 60.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return meter.shownDb() == 60.0; }));
+    const auto reading = paint();
+    // The bar reaches two thirds down: filled at 55 dB, the track at 65 dB. The 24 dB meter beside it is full.
+    CHECK_FALSE (near (reading.getPixelAt (x, yOf (55.0)), staple::tokens::colour::meterTrack));
+    CHECK (near (reading.getPixelAt (x, yOf (65.0)), staple::tokens::colour::meterTrack));
+    CHECK (narrow.position (narrow.shownDb()) == 1.0);
+    // Labels at 0, 18, 36, 54, 72 and 90 dB: text to the bar's left at each, none between.
+    const auto inkAt = [&] (double db) {
+        for (int dx = 2; dx < 18; ++dx)
+            for (int dy = -2; dy <= 2; ++dy)
+                if (! near (reading.getPixelAt (dx, yOf (db) + dy), staple::tokens::colour::bg0) && reading.getPixelAt (dx, yOf (db) + dy).getAlpha() > 0)
+                    return true;
+        return false;
+    };
+    for (double db : { 0.0, 18.0, 36.0, 54.0, 72.0, 90.0 })
+    {
+        CAPTURE (db);
+        CHECK (inkAt (db));
+    }
+    for (double db : { 9.0, 27.0, 45.0, 63.0, 81.0 })
+    {
+        CAPTURE (db);
+        CHECK_FALSE (inkAt (db));
+    }
+    auto* handler = meter.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "60.0 dB");
+    CHECK (narrow.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString() == "60.0 dB");
 }
 
 TEST_CASE ("The Gain Reduction meter's rail is the design system's meter track, and its bar hangs from the top in the dynamics range gradient")
@@ -331,7 +415,7 @@ TEST_CASE ("The Gain Reduction meter's rail is the design system's meter track, 
     };
     // The bar: the right half of the 40 px meter, inset 3 px each side, from 6 px down to 6 px above the bottom.
     const int x = 30, top = GainReductionMeter::labelHeight / 2, length = meter.getHeight() - GainReductionMeter::labelHeight;
-    const auto yOf = [&] (double db) { return top + juce::roundToInt (length * GainReductionMeter::position (db)); };
+    const auto yOf = [&] (double db) { return top + juce::roundToInt (length * meter.position (db)); };
     const auto silent = paint();
     CHECK (near (silent.getPixelAt (x, yOf (3.0)), staple::tokens::colour::meterTrack));
     CHECK (near (silent.getPixelAt (x, yOf (18.0)), staple::tokens::colour::meterTrack));
@@ -375,4 +459,16 @@ TEST_CASE ("Gain Reduction meter snapshot: two stages reading", "[.screens]")
     host.processor.play ({ .gainReductionDb = 18.0, .gateGainReductionDb = 20.0 }, 8);
     REQUIRE (host.settleUntil ([&] { return compressor.shownDb() > 17.9 && gate.shownDb() > 19.9; }));
     harness::writeSnapshot (*host.editor, "gain-reduction-meters", { 0, 0, 80, 400 });
+}
+
+// Renders the Gate's meter at 40 dB of Gain Reduction on the default 24 dB scale, on 48 dB and on 90 dB, side by side
+// (harness::writeSnapshot), to check the labels and the bar by hand.
+TEST_CASE ("Gain Reduction meter snapshot: one reading on a 24, 48 and 90 dB scale", "[.screens]")
+{
+    Host host;
+    host.fixTickSeconds (1.0e-9); // ticks all but no time long, so the meters hold what they read
+    auto& deep = host.showing<GainReductionMeter> ("Gate Gain Reduction (90 dB scale)");
+    host.processor.play ({ .gateGainReductionDb = 40.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return deep.shownDb() > 39.9; }));
+    harness::writeSnapshot (*host.editor, "gain-reduction-meter-scales", { 40, 0, 120, 400 });
 }
