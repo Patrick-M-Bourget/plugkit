@@ -49,6 +49,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardControl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardSlider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LevelGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterLabel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputReadout.cpp
@@ -59,10 +60,13 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Session.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UserSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ValueText.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/AnalyzerLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/CachedGradientFill.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayFades.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayGeometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/EdgeFadeLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
