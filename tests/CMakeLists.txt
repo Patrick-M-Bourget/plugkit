@@ -43,6 +43,7 @@ add_executable(plugkit_dsp_tests
     OutputLevelTapTest.cpp
     OversampledSectionTest.cpp
     OversamplerTest.cpp
+    PitchShifterTest.cpp
     RenderTest.cpp
     SaturationTest.cpp
     ShapeResponseTest.cpp

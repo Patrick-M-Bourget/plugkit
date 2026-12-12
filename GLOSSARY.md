@@ -116,7 +116,7 @@ _Avoid_: Play head (JUCE's object the Plugin Shell reads it from), host info
 A length that follows the tempo, from 1/64 to 4 bars, straight, dotted (half as long again) or triplet (two thirds as long). A bar is a bar of 4/4. A synced delay time or LFO rate is set as one.
 _Avoid_: Division, sync rate
 
-## Modulation (`Lfo.h`)
+## Modulation (`Lfo.h`, `PitchShifter.h`)
 
 **LFO**:
 A low-frequency oscillator from -1 to 1 that moves a setting: a delay's read for a chorus or vibrato, a gain for a tremolo, a filter for a phaser. Its shape is sine, triangle, saw up or down, square (with smoothed edges), sample-and-hold or smooth random.
@@ -135,6 +135,10 @@ _Avoid_: Phase offset (unqualified), width
 
 **Retrigger**:
 A free-running LFO restarting at the start of its cycle when the host's transport starts.
+
+**Pitch Shifter**:
+Shifts a wet signal by an interval from -24 to +24 semitones: two heads sweep a Delay Line at 1 less the pitch ratio, each wrapping after a window (0.06 s by default) and crossfading with the other over a raised cosine where it wraps. The heads' gains sum to 1, so it never adds gain and is safe inside a Feedback loop (a reverb's Shimmer). A new interval glides.
+_Avoid_: Harmonizer, pitch shift (for the piece)
 
 ## Dynamics (`plugkit::dynamics`)
 
