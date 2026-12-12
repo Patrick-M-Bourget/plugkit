@@ -146,7 +146,7 @@ TEST_CASE ("Global Bypass: exactly one parameter is excluded from the Preset set
     }
     CHECK (excluded == 1);
     CHECK_FALSE (plugkit::ui::everyParameterButGlobalBypass (host.parameter (TestProcessor::globalBypassId)));
-    CHECK (host.processor.getParameters().size() == 10);
+    CHECK (host.processor.getParameters().size() == 11);
 }
 
 TEST_CASE ("Global Bypass: ids that only look like it stay Preset settings")
@@ -413,4 +413,135 @@ TEST_CASE ("A Preset file with nan, inf and out-of-range values loads in-range s
     // Loaded as sanitised, the side is not Modified.
     CHECK_FALSE (host.session.isLoadedPresetModified());
     folder.getFile().deleteRecursively();
+}
+
+namespace
+{
+// Counts what reaches a parameter: value changes and gestures.
+struct Reached final : juce::AudioProcessorParameter::Listener
+{
+    explicit Reached (juce::AudioProcessorParameter& p) : parameter (p) { parameter.addListener (this); }
+    ~Reached() override { parameter.removeListener (this); }
+    void parameterValueChanged (int, float) override { ++changes; }
+    void parameterGestureChanged (int, bool) override { ++gestures; }
+
+    juce::AudioProcessorParameter& parameter;
+    int changes = 0, gestures = 0;
+};
+} // namespace
+
+TEST_CASE ("Lock Mix is off in a new instance, and off, a Preset loads Mix as saved")
+{
+    const auto preset = presetWith ({ { TestProcessor::mixId, 20.0f }, { TestProcessor::gainId, -7.0f } });
+    Host host;
+    REQUIRE (host.session.offersLockMix());
+    CHECK_FALSE (host.session.isMixLocked());
+    host.edit (TestProcessor::mixId, 65.0f);
+
+    REQUIRE (host.session.loadPreset (preset, "Wet"));
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (20.0, 1.0e-4));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-7.0, 1.0e-4));
+}
+
+TEST_CASE ("With Lock Mix on, a Preset load leaves Mix exactly where it is, reaching it not at all, and sets everything else")
+{
+    // A Preset with its own Mix, and one without, whose Mix would load at its default.
+    const bool presetHoldsMix = GENERATE (true, false);
+    const float mixNow = GENERATE (0.0f, 37.3f, 65.0f, 99.9f);
+    CAPTURE (presetHoldsMix, mixNow);
+    auto preset = presetWith ({ { TestProcessor::mixId, 20.0f }, { TestProcessor::gainId, -7.0f }, { TestProcessor::invertId, 1.0f } });
+    if (! presetHoldsMix)
+        preset.removeChild (preset.getChildWithProperty ("id", TestProcessor::mixId), nullptr);
+    REQUIRE (preset.getChildWithProperty ("id", TestProcessor::mixId).isValid() == presetHoldsMix);
+    Host host;
+    host.edit (TestProcessor::frequencyId, 5000.0f);
+    host.edit (TestProcessor::mixId, mixNow);
+    auto& mix = host.parameter (TestProcessor::mixId);
+    const float mixBefore = mix.getValue();
+
+    host.session.setMixLocked (true);
+    REQUIRE (host.session.isMixLocked());
+    const Reached reached (mix);
+    REQUIRE (host.session.loadPreset (preset, "Wet"));
+    CHECK (juce::exactlyEqual (mix.getValue(), mixBefore));
+    CHECK (reached.changes == 0);
+    CHECK (reached.gestures == 0);
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-7.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::invertId) == 1.0f);
+    CHECK_THAT (host.value (TestProcessor::frequencyId), WithinAbs (1000.0, 1.0e-2));
+    // The Loaded Preset holds Mix as kept, so the side isn't Modified until Mix moves.
+    CHECK (host.session.loadedPresetName() == "Wet");
+    CHECK_FALSE (host.session.isLoadedPresetModified());
+    host.edit (TestProcessor::mixId, mixNow > 50.0f ? 10.0f : 90.0f);
+    CHECK (host.session.isLoadedPresetModified());
+}
+
+TEST_CASE ("Lock Mix keeps Mix on whichever A/B side loads the Preset")
+{
+    const auto preset = presetWith ({ { TestProcessor::mixId, 20.0f }, { TestProcessor::gainId, -7.0f } });
+    Host host;
+    host.session.setMixLocked (true);
+    host.session.selectCompareSide (CompareSide::B);
+    host.edit (TestProcessor::mixId, 80.0f);
+    REQUIRE (host.session.loadPreset (preset, "Wet"));
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (80.0, 1.0e-4));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-7.0, 1.0e-4));
+    // A/B switching isn't a Preset load: each side keeps its own Mix.
+    host.session.selectCompareSide (CompareSide::A);
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (100.0, 1.0e-4));
+}
+
+TEST_CASE ("Undoing a locked Preset load puts every setting back and leaves Lock Mix on; redo loads it again, Mix still kept")
+{
+    const auto preset = presetWith ({ { TestProcessor::mixId, 20.0f }, { TestProcessor::gainId, -7.0f } });
+    Host host;
+    host.edit (TestProcessor::gainId, 4.0f);
+    host.edit (TestProcessor::mixId, 70.0f);
+    host.session.setMixLocked (true);
+    REQUIRE (host.session.loadPreset (preset, "Wet"));
+    // Mix moved after the load is the next step: undo takes it back, then the load.
+    host.edit (TestProcessor::mixId, 30.0f);
+
+    host.history.undo();
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (70.0, 1.0e-4));
+    host.history.undo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (4.0, 1.0e-4));
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (70.0, 1.0e-4));
+    CHECK (host.session.loadedPresetName().isEmpty());
+    CHECK (host.session.isMixLocked());
+
+    host.history.redo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-7.0, 1.0e-4));
+    CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (70.0, 1.0e-4));
+    CHECK (host.session.loadedPresetName() == "Wet");
+    CHECK_FALSE (host.session.isLoadedPresetModified());
+    CHECK (host.session.isMixLocked());
+}
+
+TEST_CASE ("Lock Mix is in no Preset, isn't an undo step and doesn't make a side Modified")
+{
+    Host host;
+    REQUIRE (host.session.loadPreset (host.session.presetState(), "Current"));
+    const int steps = host.history.undoSteps();
+    host.session.setMixLocked (true);
+    CHECK (host.history.undoSteps() == steps);
+    CHECK_FALSE (host.session.isLoadedPresetModified());
+    const auto preset = host.session.presetState();
+    CHECK (preset.getNumProperties() == 1);
+    CHECK_FALSE (preset.hasProperty ("lockMix"));
+    host.session.setMixLocked (false);
+    CHECK (host.history.undoSteps() == steps);
+}
+
+TEST_CASE ("Without a named Mix there is no Lock Mix: turning it on does nothing, and Mix loads as saved")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const auto preset = presetWith ({ { TestProcessor::mixId, 20.0f } });
+    TestProcessor processor ({}, {}, false);
+    auto& session = processor.sessionState();
+    CHECK_FALSE (session.offersLockMix());
+    session.setMixLocked (true);
+    CHECK_FALSE (session.isMixLocked());
+    REQUIRE (session.loadPreset (preset, "Wet"));
+    CHECK_THAT (processor.parameterState().getRawParameterValue (TestProcessor::mixId)->load(), WithinAbs (20.0, 1.0e-4));
 }

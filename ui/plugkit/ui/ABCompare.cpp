@@ -1,4 +1,5 @@
-// Copied from eq1's plugin/ABCompare.cpp (eq1 at dbb1127), in namespace plugkit::ui, with the plugin's IsPresetSetting.
+// Copied from eq1's plugin/ABCompare.cpp (eq1 at dbb1127), in namespace plugkit::ui, with the plugin's IsPresetSetting
+// and a Preset load that can keep one setting where it is (ABCompare.h).
 
 #include "ABCompare.h"
 
@@ -49,7 +50,7 @@ void ABCompare::set (State next)
     ++changes;
 }
 
-void ABCompare::putOnParameters (const juce::ValueTree& settings, State next)
+void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, const juce::RangedAudioParameter* kept)
 {
     {
         const juce::SpinLock::ScopedLockType hold (lock);
@@ -57,7 +58,11 @@ void ABCompare::putOnParameters (const juce::ValueTree& settings, State next)
         arriving = settings;
         ++changes;
     }
-    applyPresetSettings (parameters, isPresetSetting, settings);
+    if (kept == nullptr)
+        applyPresetSettings (parameters, isPresetSetting, settings);
+    else
+        applyPresetSettings (
+            parameters, [this, kept] (const juce::RangedAudioParameter& p) { return &p != kept && isPresetSetting (p); }, settings);
     const juce::SpinLock::ScopedLockType hold (lock);
     arriving = {};
     ++changes;
@@ -95,14 +100,22 @@ void ABCompare::copyToOther()
     history.endTransaction();
 }
 
-void ABCompare::loadPreset (const juce::ValueTree& preset, const juce::String& name, const juce::String& folder)
+void ABCompare::loadPreset (const juce::ValueTree& preset,
+                            const juce::String& name,
+                            const juce::String& folder,
+                            const juce::RangedAudioParameter* kept)
 {
     loadedFrom[indexOf (side())] = { name, folder };
-    const auto loaded = loadedPresetOf (preset, name);
+    auto loaded = loadedPresetOf (preset, name);
+    // The Loaded Preset holds the kept setting's value now, so the side isn't Modified by it, and a save made
+    // meanwhile sees that value (putOnParameters' settings).
+    if (kept != nullptr)
+        loaded.getChildWithProperty (idProperty, kept->getParameterID())
+            .setProperty (valueProperty, kept->convertFrom0to1 (kept->getValue()), nullptr);
     history.beginTransaction();
     auto next = current();
     next.loadedOn (next.active) = loaded;
-    putOnParameters (loaded, std::move (next));
+    putOnParameters (loaded, std::move (next), kept);
     history.endTransaction();
 }
 

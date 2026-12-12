@@ -106,6 +106,20 @@ _Avoid_: DC filter, DC offset filter
 Auditioning only the region of the spectrum a Band affects. It switches through the shared Crossfade.
 _Avoid_: Listen, audition (for Bands)
 
+## Reverb (`EarlyReflections.h`)
+
+**Early Reflections**:
+The first echoes of a space, off its nearest walls, before its tail: a few distinct reflections, each at its own time and gain and on the left or the right, read from a Delay Line of the input's Mid. They play as a wet signal, at their Level.
+_Avoid_: Taps (a meter's or the Analyzer's), ER
+
+**Reflection Pattern**:
+Which space's Early Reflections play: Room (strong and close together, within 40 ms), Chamber (medium and even, within 60 ms), Hall (wide and late, the first after about 17 ms, within 100 ms), or None (silence, as a plate has). A switch crossfades.
+_Avoid_: Room type, preset
+
+**Reflection Size**:
+How far apart a Reflection Pattern's reflections land, from 50% to 200%: every time scales by it, the gains stay. A change crossfades.
+_Avoid_: Room size (unqualified)
+
 ## Tempo and sync (`Transport.h`, `NoteValue.h`)
 
 **Transport**:
@@ -247,14 +261,14 @@ The key's Held Level at which the Ducker starts to duck (−50 dBFS by default),
 How quickly the Ducker's ducking comes in as the key gets louder (10 ms by default), and how quickly it goes as the key gets quieter (250 ms).
 
 **Wet Gate**:
-The Gate on a wet signal (a delay's repeats), keyed by Key Source, so the repeats stop when the part that keys them stops: open while the key's Held Level is at or over Gate Threshold, closing after Gate Hold over Gate Release to silence. With Key Source Sidechain and no sidechain connected it stays open.
+The Gate on a wet signal (a delay's repeats), keyed by Key Source, so the repeats stop when the part that keys them stops: open while the key's Held Level is at or over Gate Threshold, closing after Gate Hold (10 ms unless the plugin sets one, as reverb1's gated sounds do) over Gate Release to silence. With Key Source Sidechain and no sidechain connected it stays open.
 _Avoid_: Repeat gate, Echo gate
 
 **Key Source**:
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
-## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Diffuser.h`)
+## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Freeze.h`, `Diffuser.h`)
 
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
@@ -294,6 +308,10 @@ _Avoid_: Feedback mode
 
 **Loop Channels**:
 Whether a stereo loop runs on Left and Right or on Mid and Side (encoded and decoded as Stereo Placement does), so the Mid and the Side can each take a delay and a Loop Stage of their own. Ping-pong always bounces between Left and Right.
+
+**Freeze**:
+Holding what is in a Feedback loop, or a reverb's tank, as it is: no new input goes in, and what goes back round is the loop's content at 100%, through no Loop Stage, so it neither fades nor changes. On and off it fades over the glide (the input share out and the hold share in, and back). Global Bypass fades the input too and leaves a Freeze held (ADR 0005). Freeze is never saved in a Preset.
+_Avoid_: Infinite hold, loop hold
 
 ## Levels and meters
 
@@ -355,6 +373,38 @@ _Avoid_: Knob tooltip, value popup
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
 
+## Time-effect views (`TimeEffectView.h`, `FieldFloor.h`, `InputHistory.h`)
+
+**Time-effect View**:
+The frame a delay or reverb draws its echoes or tail in, at the top of its editor: the View Switch and State Light at top left, the plugin's name for what it shows at top right, the Freeze tint, the missing-sidechain message and the Handles. The plugin paints what is inside it, such as each Style's echoes.
+_Avoid_: Visualizer (that is a plugin's own class), scope
+
+**View Switch**:
+The switch at a Time-effect View's top left that picks what it shows, two or three views such as delay1's Trail and Field. Which view shows is editor state the processor saves with the session, never an undo step.
+_Avoid_: Tabs, mode
+
+**State Light**:
+The dot and word beside the View Switch saying what the effect is doing: ECHOING or RINGING in the main colour, FROZEN in ice blue while Freeze holds.
+
+**Freeze tint**:
+The ice-blue wash over a Time-effect View while Freeze holds, with a caption across its top saying the sound holds until you let go.
+
+**Handle**:
+A point on a Time-effect View the user drags to set a parameter, such as the first echo for Time or the tail for Feedback. Each drag is one undo step, Shift drags finely, a double-click sets it back to its default, and a screen reader reads it as a slider.
+_Avoid_: Node, grip
+
+**Value Pill**:
+The rounded label beside a Handle showing the value it sets ("1/4 · 500 ms"), filled with the accent while the Handle is hovered or dragged.
+_Avoid_: Tooltip (that follows the pointer onto a control)
+
+**Field**:
+A view of a time effect as a stereo floor in perspective: what comes later stands deeper, panned sound stands to its side, and the input sits at the front centre. A plugin places its own echoes or reflections on it by depth and pan.
+_Avoid_: Room (reverb1's name for its own view), stage
+
+**Input History**:
+The input and key levels of the last few seconds, as a Time-effect View draws them: delay1's Trail shows its input travelling along with its echoes.
+_Avoid_: Trails (a Tail under Global Bypass), waveform
+
 ## Session state
 
 **Session**:
@@ -380,6 +430,10 @@ An A/B Compare side whose settings differ from its Loaded Preset's.
 
 **A/B Compare**:
 Two independent sets of the settings a Preset holds, in one instance, to switch between.
+
+**Lock Mix**:
+A switch in the Preset bar, shown when the plugin has a Mix (its Dry/Wet balance), that keeps Mix where it is while a Preset loads, so a plugin at 100% wet on an aux send can browse Presets without jumping to an insert's mix. Everything else loads as saved. It is saved with the Session, off by default, and in no Preset or A/B Compare side.
+_Avoid_: Mix lock, Keep Mix
 
 **Edit**:
 What the editor sets inside one gesture, undone and redone as one step.

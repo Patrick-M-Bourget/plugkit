@@ -41,6 +41,10 @@ juce::Font labelFont() { return font (tokens::size::fs2, Weight::medium); }
 
 juce::Font capsLabelFont() { return labelFont().withExtraKerningFactor (tokens::size::capsTracking); }
 
+juce::Font readoutLabelFont() { return font (tokens::size::fs2); }
+juce::Font readoutValueFont() { return font (tokens::size::fs4); }
+juce::Font readoutHeroValueFont() { return font (tokens::size::fs5); }
+
 int textWidth (const juce::Font& font, const juce::String& text)
 {
     return static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));

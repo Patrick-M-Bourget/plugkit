@@ -4,7 +4,8 @@
 // edit history, A/B Compare, the Preset Library and the window's state its processor holds, with presetState,
 // loadPreset and the save and restore order of its getStateInformation and setStateInformation. The restore rule is
 // comp1's: an infinity at a parameter's own range end is kept, where eq1's restores the default, and a parameter the
-// state lacks is added at its default explicitly, which eq1 leaves to replaceState (PresetSettings.h).
+// state lacks is added at its default explicitly, which eq1 leaves to replaceState (PresetSettings.h). Lock Mix is
+// plugkit's own.
 
 #include "ABCompare.h"
 #include "EditHistory.h"
@@ -26,8 +27,8 @@ namespace plugkit::ui
 // editor window's logical size and UI Scale. The editor's widgets (PresetBar, CompareGroup, UiScaleMenu) take it.
 //
 // Saved with the session: every host parameter, A/B Compare's side, the other side's settings and each side's
-// Loaded Preset, the window's size, the UI Scale once the instance has one, the version, and what the plugin adds
-// itself (its view). Not saved: the undo history, which empties on restore, the Loaded Preset's folder, and the
+// Loaded Preset, the window's size, the UI Scale once the instance has one, Lock Mix when the plugin names a Mix, the
+// version, and what the plugin adds itself (its view). Not saved: the undo history, which empties on restore, the Loaded Preset's folder, and the
 // plugin's transient state, which the plugin clears itself before restoring.
 //
 // A Preset holds every Preset setting (Config::isPresetSetting) as plain values with the version, and nothing of the
@@ -35,6 +36,11 @@ namespace plugkit::ui
 // (Global Bypass, the view) is untouched, an older format migrates first, and anything that isn't a Preset changes
 // nothing. Modified compares only Preset settings. Neither the window's size nor its UI Scale is an undo step or
 // makes a side Modified.
+//
+// Lock Mix, offered when the plugin names its Mix parameter (Config::mixParameterId), keeps Mix where it is while a
+// Preset loads, from the browser, ‹ › or a file alike: everything else loads as saved, and the Loaded Preset holds
+// Mix's value as kept, so the side isn't Modified. Off, Mix loads as saved. Lock Mix is in no Preset or A/B side, and
+// switching it is no undo step and doesn't make a side Modified; undoing a load leaves it as it is.
 //
 // Message thread only, except compareSide(), the window's size, saved() and restore().
 class Session
@@ -68,6 +74,9 @@ public:
         // Where User Presets are kept (empty for Documents/<productName>/Presets) and the per-user settings file
         // (empty for none, so nothing is kept: UserSettings::defaultFile (productName) is the plugin's).
         juce::File presetFolder, userSettingsFile;
+        // The ID of the plugin's Mix parameter, the Dry/Wet balance Lock Mix keeps; empty for none, so the plugin
+        // offers no Lock Mix. It must name a Preset setting, or Lock Mix isn't offered.
+        juce::String mixParameterId;
     };
 
     Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& parameters, Config config);
@@ -95,6 +104,13 @@ public:
     {
         compare.presetSaved (preset, name, folder);
     }
+    // Lock Mix: whether the plugin offers it (it names a Mix parameter that a Preset holds), and whether it is on,
+    // from any thread. Off in a new instance and in a session saved without it; setting it does nothing without a
+    // Mix. Saved with the session, not in Presets, not undoable.
+    bool offersLockMix() const { return mix != nullptr; }
+    bool isMixLocked() const { return mixLocked.load(); }
+    void setMixLocked (bool locked);
+
     // The Loaded Preset of the side you're on, or an empty name for none; the folder it was last loaded or saved
     // in, in memory only (ABCompare); and whether the side is Modified.
     juce::String loadedPresetName() const { return compare.loadedPresetName(); }
@@ -113,7 +129,8 @@ public:
     void pickUiScale (int percent);
 
     // The session to save, from any thread: A/B Compare's race-safe copy of the parameters' state
-    // (ABCompare::savedState), with the version, the window's size and the UI Scale once the instance has one. The
+    // (ABCompare::savedState), with the version, the window's size, the UI Scale once the instance has one and Lock
+    // Mix when the plugin offers it. The
     // plugin adds its view's properties and children to it, then writes it out.
     juce::ValueTree saved() const;
 
@@ -121,7 +138,7 @@ public:
     using ViewReader = std::function<void (juce::ValueTree& state)>;
     // Restores a saved session, from any thread, as hosts restore from theirs: one of another type (not the saved
     // state's) changes nothing and returns false. In order, it runs the plugin's migration, takes off the version,
-    // reads and takes off the window's size and UI Scale, calls readView, takes off the A/B Compare child and
+    // reads and takes off the window's size, UI Scale and Lock Mix, calls readView, takes off the A/B Compare child and
     // restores it (none puts the settings on A, with B a copy), restores the parameters, and empties the undo
     // history. A parameter's saved value restores as restoredPlainValue() gives it, one the state lacks at its
     // default, and what the state holds that this version doesn't know is kept and saved again as it was
@@ -140,6 +157,8 @@ private:
     // when saving.
     std::atomic<int> editorWidth, editorHeight;
     std::atomic<int> uiScale { 0 }; // 0 until the instance has one
+    juce::RangedAudioParameter* const mix; // the Mix Lock Mix keeps, or nullptr when the plugin offers no Lock Mix
+    std::atomic<bool> mixLocked { false };
 
     JUCE_DECLARE_NON_COPYABLE (Session)
 };

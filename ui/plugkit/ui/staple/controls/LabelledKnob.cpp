@@ -72,17 +72,18 @@ void LabelledKnob::paint (juce::Graphics& g)
 {
     const bool live = isEnabled() && dial.isEnabled() && ! (off != nullptr && off());
     auto area = getLocalBounds();
-    g.setFont (capsLabelFont());
-    g.setColour (live ? colour::text2 : colour::text3.withMultipliedAlpha (0.6f));
-    g.drawText (label.toUpperCase(), area.removeFromTop (labelHeight), juce::Justification::centred, false);
+    const auto dimmed = colour::text3.withMultipliedAlpha (tokens::readout::offAlpha);
+    g.setFont (readoutLabelFont());
+    g.setColour (live ? tokens::readout::label : dimmed);
+    g.drawText (label, area.removeFromTop (labelHeight), juce::Justification::centred, false);
     area.removeFromTop (gap + dial.getIdealSize() + gap);
-    g.setFont (font (size::fs3, Weight::semiBold));
-    g.setColour (live ? accent : colour::text3.withMultipliedAlpha (0.6f));
+    g.setFont (readoutValueFont());
+    g.setColour (live ? tokens::readout::value : dimmed);
     g.drawText (valueText(), area.removeFromTop (valueHeight), juce::Justification::centred, false);
     if (hasHint)
     {
-        g.setFont (font (size::fs2));
-        g.setColour (colour::text3);
+        g.setFont (readoutLabelFont());
+        g.setColour (tokens::readout::hint);
         g.drawText (hint, area.removeFromTop (hintHeight), juce::Justification::centred, true);
     }
 }

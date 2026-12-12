@@ -46,7 +46,7 @@ void HeaderBar::resized()
     // The Preset group as wide as it wants, short of crowding the side groups.
     const int rightGroupWidth = compareGroup.getIdealWidth();
     const int roomForCentre = row.getWidth() - 2 * groupGap - 2 * rightGroupWidth;
-    constexpr int smallestCentre = 2 * (PresetBar::stepButtonSize + PresetBar::gap) + PresetNameButton::minimumWidth;
+    const int smallestCentre = presetBar.getSmallestWidth();
     const int centreWidth = juce::jmax (smallestCentre, juce::jmin (presetBar.getIdealWidth(), roomForCentre));
     const int side = (row.getWidth() - centreWidth - 2 * groupGap) / 2;
     auto left = row.removeFromLeft (side);

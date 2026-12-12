@@ -47,6 +47,12 @@ juce::Font labelFont();
 // caller draws the text upper-cased.
 juce::Font capsLabelFont();
 
+// The suite's readouts, in eq1's look (eq1's knob names and its Knob Readout): a control's name, regular fs2, mixed
+// case; its value, regular fs4; a hero control's value, a step up at fs5. Their colours are tokens::readout's.
+juce::Font readoutLabelFont();
+juce::Font readoutValueFont();
+juce::Font readoutHeroValueFont();
+
 // The bundled typeface itself.
 juce::Typeface::Ptr typeface (Weight weight);
 
