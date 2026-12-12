@@ -268,15 +268,17 @@ TEST_CASE ("The Gain Reduction meter reads 0 with no Gain Reduction, and repaint
 TEST_CASE ("The Gain Reduction meter reads its own stage's Gain Reduction, and falls at 20 dB/s when it stops")
 {
     Host host;
-    host.fixTickSeconds (1.0 / 60.0);
+    // Ticks all but no time long while it rises, so a tick that lands before the look doesn't move it.
+    host.fixTickSeconds (1.0e-9);
     auto& compressor = host.showing<GainReductionMeter> ("Gain Reduction");
     auto& gate = host.showing<GainReductionMeter> ("Gate Gain Reduction");
     host.processor.play ({ .gainReductionDb = 7.5, .gateGainReductionDb = 0.0 }, 8);
     REQUIRE (host.settleUntil ([&] { return compressor.shownDb() > 0.0; }));
-    CHECK_THAT (compressor.shownDb(), WithinAbs (7.5, 1.0e-9));
+    CHECK_THAT (compressor.shownDb(), WithinAbs (7.5, 1.0e-6));
     CHECK (gate.shownDb() == 0.0);
 
     // Nothing more: each tick falls 20 dB/s * 1/60 s.
+    host.fixTickSeconds (1.0 / 60.0);
     const double before = compressor.shownDb();
     const int ticks = host.editorTick().count();
     REQUIRE (host.settleUntil ([&] { return host.editorTick().count() >= ticks + 6; }));
@@ -288,6 +290,7 @@ TEST_CASE ("The Gain Reduction meter reads its own stage's Gain Reduction, and f
 TEST_CASE ("A Gain Reduction over the meter's scale fills the bar, and a screen reader reads the true dB")
 {
     Host host;
+    host.fixTickSeconds (0.0); // no fall, so a tick before the look leaves it where it read
     auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
     CHECK (meter.getName() == "Gain Reduction");
     CHECK (meter.getTooltip() == "Gain Reduction");

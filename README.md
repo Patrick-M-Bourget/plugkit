@@ -24,6 +24,37 @@ The shared library for the [eq1](https://github.com/Patrick-M-Bourget/eq1) and [
 
 The CI scripts and the check harness live here too.
 
+"Every header", below, lists each header with what it offers, and `GLOSSARY.md` defines the terms plugkit shares with every plugin. A plugin made from the template (`scripts/new-plugin.sh`) points its agent at both.
+
+## Every header
+
+What plugkit offers, one line a header, so a plugin can find a piece before writing its own. GLOSSARY.md defines the terms. `scripts/header-index.test.sh`, which `check.sh hooks` runs, fails when a header is missing here or listed but gone.
+
+### plugkit-dsp (`dsp/include/plugkit/`, namespace `plugkit`)
+
+- **Audio and units:** `AudioBlock.h` (a piece of audio to change in place, and its const form), `Units.h` (dB to gain and back, each conversion defined once), `Smoothstep.h` (a cornerless path from 0 to 1), `NoSubnormals.h` (flush subnormals to zero for a `process()`), `Double2.h` (two doubles in one SIMD register, for a stereo pair).
+- **Glides and switches:** `Smoother.h` (the time constant of every glide and crossfade), `RunGrid.h` (the 16-sample run grid), `Glide.h` (how a gliding setting takes a new value, or snaps at `prepare()`), `Crossfade.h` (the one crossfade a plugin's switches share), `LatestValue.h` (the newest settings from the UI thread to the audio thread, lock-free).
+- **Filters:** `Biquad.h` (a biquad section), `MatchedDesign.h` (analog sections matched to the digital domain), `ShapeDesign.h` (a Band's filter as a cascade of biquads), `BandShape.h` (the fields a filter design reads), `SquaredMagnitude.h` (a biquad's magnitude on the unit circle, for drawing a response), `Placement.h` (Stereo, Left, Right, Mid or Side).
+- **Delays and mixing:** `DelayLine.h` (whole-sample, linear or Lagrange reads at a fixed or moving delay), `DryWet.h` (the delay-matched Dry/Wet sum).
+- **Oversampling and saturation:** `Oversampling.h` (the 1x to 8x choices and each sample rate's cap), `Oversampler.h` (the half-band filters), `Bessel.h` (the Kaiser window's Bessel function), `OversampledSection.h` (a nonlinear stage's residual run oversampled at a fixed delay), `Saturation.h` (a soft clip with first-order ADAA, in `plugkit::saturation`).
+- **Levels and taps:** `OutputLevel.h` (a channel's peak and RMS in dBFS, and the silence floor), `OutputLevelTap.h` (measures it on the audio thread for one reader), `TapRing.h` (a single-producer single-consumer ring from the audio thread to one reader: samples for an Analyzer, or records for a level history).
+- **Dynamics** (namespace `plugkit::dynamics`): `TransferCurve.h` (Threshold, Ratio, Knee and Range to the Gain Reduction asked for), `Detector.h` (the branching detector with Attack, Release and Hold), `AutoRelease.h` (Release that follows the material), `Detection.h` (Internal or External detection, and the Mid and Side for Stereo Placement), `DetectionEq.h` (the Detection EQ's High-pass, Low-pass and free band), `SidechainDelay.h` (the sidechain delayed to match the audio), `Lookahead.h` (the Lookahead stage), `Gate.h` (a hard gate with Gate Hold, a level hold and hysteresis, and `GateSettings`).
+
+### plugkit::test_support (`test-support/include/plugkit/test/`)
+
+- `AllocationGuard.h` (counts a thread's heap allocations, for realtime-safety tests), `Signals.h` (seeded noise, tones, impulses, steps, bursts), `Measure.h` (block cuts, impulse and step responses, magnitude and phase, peaks, clicks), `Spectrum.h` (an FFT, aliasing and THD), `Render.h` (render checks against stored renders), `EditorHarness.h` (the editor test harness, namespace `harness`; see "Linking plugkit-ui").
+
+### plugkit-ui (`ui/plugkit/ui/`, namespace `plugkit::ui`)
+
+- **The editor and its tick:** `EditorShell.h` (the base of a plugin's editor), `HeaderBar.h` and `CompareGroup.h` (the header: wordmark, Presets, Undo, Redo, A/B Compare and Copy), `EditorTick.h` (the editor's one tick), `GlobalBypassFade.h` (how far a display shows Global Bypass), `AssumedSampleRate.h` (the rate the editor assumes before the host gives one).
+- **Session state:** `Session.h` (undo, A/B Compare, Presets and window state, and how they save and restore), `EditHistory.h` (undo and redo), `SetTogether.h` (set several parameters as one edit), `ABCompare.h`, `PresetSettings.h` (which parameters a Preset holds), `PresetLibrary.h` (Factory and User Presets on disk), `PresetBar.h` and `PresetBrowser.h` (the Presets button and browser), `UserSettings.h` (what the plugin keeps per user), `UiScale.h` and `UiScaleMenu.h`.
+- **Keys, values and accessibility:** `KeyboardSlider.h`, `KeyboardControl.h` (the editor-wide keys), `ValueText.h` (values as the editor writes them), `Accessibility.h` (a value as a screen reader says it), `ShowMenu.h` (a popup menu placed for its owner).
+- **Meters:** `OutputMeter.h`, `OutputLevelSource.h` (what the processor implements for it), `ClipLights.h`, `LevelBallistics.h` (rise at once, fall at 20 dB/s), `LevelHistory.h` (a processor's level records read once a tick and handed to subscribers, and `ShownLevel`, one reading of them with the meter ballistics), `GainReductionMeter.h`, `MeterLabel.h` and `GainReductionShading.h` (the alpha a display shades Gain Reduction at).
+- **The footer:** `FooterReadout.h` (a setting's value as footer text), `OutputReadout.h`, `FooterPopoverFrame.h` (the base of a readout's popover, and `OutputToggle`), `PopoverSlider.h`.
+- **The Analyzer and displays** (`display/`, namespace `plugkit::ui::display`): `AnalyzerSpectrum.h` (FFT, smoothing, Peak Hold, Tilt), `AnalyzerSettings.h`, `display/AnalyzerFrame.h`, `display/AnalyzerLayer.h`, `display/DisplayGeometry.h` (a display's Frequency range and narrow width), `display/GridLayer.h` (grid lines and Frequency labels), `display/EdgeFadeLayer.h` (a display's edge fades).
+- **Staple, the UI kit** (`staple/`, namespace `staple`): `staple/Tokens.h` (colours and sizes), `staple/LookAndFeel.h`, `staple/Fonts.h` (Manrope), `staple/Icons.h`, `staple/Light.h` (hover and press brightening), `staple/Painting.h` (shared drawings: shadows and the like), `staple/WindowBackground.h`, `staple/CachedLayer.h` (drawing on whole device pixels), `staple/Accessibility.h` (an element's role, title and value), `staple/TooltipWindow.h` and `staple/TipWatchdog.h` (tips that go when the pointer goes).
+- **Staple's controls** (`staple/controls/`): `staple/controls/Knob.h`, `staple/controls/KnobTooltip.h` (the Knob Readout), `staple/controls/TypeIn.h` and `staple/controls/ParseValue.h` (typing a value), `staple/controls/LevelRing.h` (a level in a knob's ring), `staple/controls/TextChip.h`, `staple/controls/ChoiceChip.h`, `staple/controls/IconButton.h`, `staple/controls/EdgeSelector.h`, `staple/controls/Popover.h`, `staple/controls/Overlay.h` (where floating things go), `staple/controls/DragHandle.h` and `staple/controls/HandlePainting.h` (a display's drag handles), `staple/controls/Tween.h` (an eased value over time).
+
 ## Rules
 
 - **Shared decisions:** `docs/adr/` holds the decisions every plugin on plugkit shares, such as how Global Bypass dims a display and when a tip shows. A plugin respects them as they read at the `PLUGKIT_TAG` it pins, and keeps its own decisions in its own `docs/adr/`.
