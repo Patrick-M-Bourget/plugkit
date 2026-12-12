@@ -464,3 +464,71 @@ TEST_CASE ("Factory Presets with no groups list as before: all in Factory, by na
     CHECK (folders[0].path == "Factory");
     CHECK (folders[1].path == "User");
 }
+
+namespace
+{
+// One Factory Preset as the config gives it: name, group and hint.
+struct FactoryPresetRow
+{
+    const char* name;
+    const char* group;
+    const char* hint;
+};
+
+// A config whose Factory Presets are the given rows, in the order given.
+PresetLibrary::Config configWithFactoryPresets (const std::vector<FactoryPresetRow>& presets)
+{
+    static const char tree[] = R"(<plugkit_test version="2"><PARAM id="gain" value="1.0"/></plugkit_test>)";
+    auto config = TestProcessor::libraryConfig();
+    config.factoryPresets.clear();
+    for (const auto& row : presets)
+        config.factoryPresets.push_back ({ row.name, tree, static_cast<int> (sizeof (tree) - 1), row.group, row.hint });
+    return config;
+}
+} // namespace
+
+TEST_CASE ("Grouped Factory Presets: a hint with no group stays in Factory and keeps its hint")
+{
+    Folder user;
+    const auto config = configWithFactoryPresets ({ { "Default", "", "Start here" },
+                                                    { "Slapback", "Vocals", "Try: Mix" },
+                                                    { "Basic", "", "" } });
+    const PresetLibrary library (config, user.folder);
+
+    const auto listing = library.listing();
+    CHECK (namesAndFolders (listing)
+           == juce::StringArray ({ "Factory: Basic", "Factory: Default", "Factory/Vocals: Slapback" }));
+    CHECK (listing[0].hint.isEmpty());
+    CHECK (listing[1].hint == "Start here");
+    CHECK (listing[2].hint == "Try: Mix");
+
+    REQUIRE (library.factoryPresets().size() == 3);
+    CHECK (library.factoryPresets()[1].name == "Default");
+    CHECK (library.factoryPresets()[1].group.isEmpty());
+    CHECK (library.factoryPresets()[1].hint == "Start here");
+}
+
+TEST_CASE ("Grouped Factory Presets: with every Preset grouped, Factory is listed empty ahead of the groups")
+{
+    Folder user;
+    const auto config = configWithFactoryPresets ({ { "Zed", "Guitar", "" },
+                                                    { "Alpha", "Vocals", "" },
+                                                    { "Mid", "Guitar", "" } });
+    const PresetLibrary library (config, user.folder);
+
+    const auto listing = library.listing();
+    CHECK (namesAndFolders (listing)
+           == juce::StringArray ({ "Factory/Guitar: Zed", "Factory/Guitar: Mid", "Factory/Vocals: Alpha" }));
+
+    juce::StringArray folders;
+    for (const auto& folder : PresetLibrary::folders (listing, library.userSubfolders()))
+        folders.add (folder.path + " " + juce::String (folder.depth) + " " + juce::String (folder.count));
+    CHECK (folders == juce::StringArray ({ "Factory 0 0", "Factory/Guitar 1 2", "Factory/Vocals 1 1", "User 0 0" }));
+
+    const auto next = PresetLibrary::step (listing, "", 1);
+    REQUIRE (next.has_value());
+    CHECK (*next == 0u);
+    const auto back = PresetLibrary::step (listing, "", -1);
+    REQUIRE (back.has_value());
+    CHECK (*back == 2u);
+}
