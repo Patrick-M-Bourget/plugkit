@@ -21,6 +21,7 @@ add_executable(plugkit_dsp_tests
     CrossfadeTest.cpp
     DecayTest.cpp
     DelayLineTest.cpp
+    DelayTimeTest.cpp
     DetectionEqTest.cpp
     DetectionTest.cpp
     DetectorTest.cpp
