@@ -1,0 +1,343 @@
+// New in plugkit, with the Threshold Line and Depth Line lifted from gate1 (gate1 at 07e2e62): against plugkit's test
+// processor's Threshold and Depth (TestProcessor.h), laid over a Level and Gain Reduction Graph as gate1 lays them.
+
+#include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/LevelGraph.h"
+#include "plugkit/ui/ThresholdLine.h"
+#include "plugkit/ui/staple/Tokens.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using plugkit::test::TestProcessor;
+using plugkit::ui::DepthLine;
+using plugkit::ui::LevelGraph;
+using plugkit::ui::LevelHistory;
+using plugkit::ui::LevelHistorySource;
+using plugkit::ui::ThresholdLine;
+
+namespace
+{
+
+struct Record
+{
+    double inputDb = -150.0, outputDb = -150.0, gainReductionDb = 0.0;
+};
+
+// The test processor, with a level history that holds what a test plays until it is read.
+class LinesProcessor final : public TestProcessor, public LevelHistorySource<Record>
+{
+public:
+    static constexpr int capacity = 4096;
+
+    void play (const Record& record, int runs = 1)
+    {
+        for (int run = 0; run < runs && static_cast<int> (pending.size()) < capacity; ++run)
+            pending.push_back (record);
+    }
+    int readLevels (Record* destination, int maxRecords) override
+    {
+        const auto n = std::min (static_cast<int> (pending.size()), std::max (maxRecords, 0));
+        std::copy_n (pending.begin(), n, destination);
+        pending.erase (pending.begin(), pending.begin() + n);
+        return n;
+    }
+    void skipLevels() override { pending.clear(); }
+    int levelHistoryCapacity() const override { return capacity; }
+
+    const std::atomic<float>& globalBypass() { return *parameterState().getRawParameterValue (globalBypassId); }
+    juce::RangedAudioParameter& parameterOf (const char* id) { return *parameterState().getParameter (id); }
+
+    juce::AudioProcessorEditor* createEditor() override;
+
+private:
+    std::vector<Record> pending;
+};
+
+// The editor: the graph, a corner inset over it (gate1's Timing inset) and the two lines laid over it with its bounds,
+// the Threshold Line keeping its pill clear of the inset.
+class LinesEditor final : public juce::AudioProcessorEditor, public plugkit::ui::EditorTick::Host
+{
+public:
+    explicit LinesEditor (LinesProcessor& p)
+        : AudioProcessorEditor (p),
+          tick (p),
+          history (*this, p),
+          graph (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb, p, p.globalBypass()),
+          threshold (p.parameterOf (TestProcessor::thresholdId)),
+          depth (p.parameterOf (TestProcessor::depthId), p.parameterOf (TestProcessor::thresholdId))
+    {
+        addAndMakeVisible (graph);
+        addAndMakeVisible (inset);
+        addAndMakeVisible (depth);
+        addAndMakeVisible (threshold);
+        inset.setTitle ("Inset");
+        setSize (800, 400);
+    }
+
+    plugkit::ui::EditorTick& editorTick() override { return tick; }
+    void paint (juce::Graphics& g) override { g.fillAll (staple::tokens::colour::bg0); }
+    void resized() override
+    {
+        const auto area = getLocalBounds().reduced (40, 20);
+        graph.setBounds (area);
+        threshold.setBounds (area);
+        depth.setBounds (area);
+        inset.setBounds (area.getX() + 12, area.getY() + 12, 200, 120);
+        threshold.keepPillClearOf (inset.getBounds().translated (-area.getX(), -area.getY()).toFloat());
+    }
+
+    struct Inset final : juce::Component
+    {
+        void paint (juce::Graphics& g) override
+        {
+            g.setColour (staple::tokens::colour::menu.withAlpha (0.9f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), 8.0f);
+        }
+    };
+
+    plugkit::ui::EditorTick tick;
+    LevelHistory<Record> history;
+    LevelGraph graph;
+    Inset inset;
+    ThresholdLine threshold;
+    DepthLine depth;
+};
+
+juce::AudioProcessorEditor* LinesProcessor::createEditor() { return new LinesEditor (*this); }
+
+struct Host : harness::OpenEditor<LinesProcessor>
+{
+    LinesEditor& editorOf() { return dynamic_cast<LinesEditor&> (*editor); }
+    ThresholdLine& line() { return editorOf().threshold; }
+    DepthLine& depth() { return editorOf().depth; }
+    int undoSteps() { return processor.editHistory().undoSteps(); }
+    float threshold() { return value (TestProcessor::thresholdId); }
+    float depthDb() { return value (TestProcessor::depthId); }
+
+    // A press at from on c, a drag by dy (with Shift if fine) and a release, as one gesture; clicks 2 for a double-click's
+    // second press.
+    static void drag (juce::Component& c, juce::Point<float> from, float dy, bool fine = false, int clicks = 1)
+    {
+        const juce::Point<float> to = from.translated (0.0f, dy);
+        const auto held = fine ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier)
+                               : juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        c.mouseDown (harness::mouseEvent (c, from, held, from, clicks));
+        if (dy != 0.0f)
+            c.mouseDrag (harness::mouseEvent (c, to, held, from, clicks));
+        c.mouseUp (harness::mouseEvent (c, to, {}, from, clicks));
+    }
+    static void doubleClick (juce::Component& c, juce::Point<float> at)
+    {
+        drag (c, at, 0.0f);
+        drag (c, at, 0.0f, false, 2);
+        c.mouseDoubleClick (harness::mouseEvent (c, at, {}, at, 2));
+    }
+};
+
+// Whether any pixel of the row y, across x0 to x1, is near colour.
+bool rowHas (const juce::Image& image, int y, int x0, int x1, juce::Colour colour)
+{
+    for (int x = x0; x < x1; ++x)
+    {
+        const auto p = image.getPixelAt (x, y);
+        if (std::abs (p.getRed() - colour.getRed()) <= 24 && std::abs (p.getGreen() - colour.getGreen()) <= 24
+            && std::abs (p.getBlue() - colour.getBlue()) <= 24 && p.getAlpha() > 40)
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_CASE ("The Threshold Line sits where the graph draws that level, at any size, and hides while the value is under the scale")
+{
+    Host host;
+    auto& line = host.line();
+    REQUIRE (line.getHeight() == 360);
+    CHECK (line.scaleDb() == LevelGraph::scaleDb);
+    // -40 dB, two thirds down a 60 dB scale.
+    REQUIRE_THAT (host.threshold(), WithinAbs (-40.0, 1.0e-6));
+    CHECK_THAT (*line.position(), WithinAbs (2.0 / 3.0, 1.0e-6));
+    CHECK_THAT (line.lineY(), WithinAbs (240.0, 1.0e-4));
+    CHECK (line.handleCentre() == juce::Point<float> (720.0f - ThresholdLine::handleInset, 240.0f));
+    const auto image = harness::paintImage (line.getWidth(), line.getHeight(), [&] (juce::Graphics& g) { line.paint (g); });
+    CHECK (rowHas (image, 240, 300, 600, staple::tokens::colour::curveMain));
+    CHECK_FALSE (rowHas (image, 200, 300, 600, staple::tokens::colour::curveMain));
+
+    // Wherever the editor makes the graph, the line keeps to the level: -15 dB a quarter of the way down.
+    host.set (TestProcessor::thresholdId, -15.0f);
+    host.settle();
+    host.editor->setSize (500, 200);
+    REQUIRE (line.getHeight() == 160);
+    CHECK_THAT (line.lineY(), WithinAbs (40.0, 1.0e-4));
+    CHECK (line.hitTest (300, 40));
+    CHECK (line.hitTest (300, 44));
+    CHECK_FALSE (line.hitTest (300, 50));
+    CHECK_FALSE (line.hitTest (300, 100));
+
+    // At 0 dB the line keeps inside the top; under the 60 dB scale it is gone and takes no mouse.
+    host.set (TestProcessor::thresholdId, 0.0f);
+    host.settle();
+    CHECK_THAT (line.lineY(), WithinAbs (0.5, 1.0e-4));
+    host.set (TestProcessor::thresholdId, -70.0f);
+    host.settle();
+    CHECK_FALSE (line.position().has_value());
+    for (int y = 0; y < line.getHeight(); y += 4)
+        CHECK_FALSE (line.hitTest (300, y));
+    const auto gone = harness::paintImage (line.getWidth(), line.getHeight(), [&] (juce::Graphics& g) { line.paint (g); });
+    for (int y = 0; y < gone.getHeight(); ++y)
+        CHECK_FALSE (rowHas (gone, y, 0, gone.getWidth(), staple::tokens::colour::curveMain));
+}
+
+TEST_CASE ("A Threshold Line drag is one undo step on the graph's dB scale, Shift a quarter as far; a double-click returns its default")
+{
+    Host host;
+    auto& line = host.line();
+    // 360 px for 60 dB: 6 px a dB. A press on the line and a drag 60 px up: 10 dB louder.
+    Host::drag (line, { 400.0f, 240.0f }, -60.0f);
+    CHECK_THAT (host.threshold(), WithinAbs (-30.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // With Shift, a quarter as far: 24 px down, 1 dB.
+    Host::drag (line, { 400.0f, line.lineY() }, 24.0f, true);
+    CHECK_THAT (host.threshold(), WithinAbs (-31.0, 1.0e-3));
+    CHECK (host.undoSteps() == 2);
+    // On the pill too, and past the top it stops at 0 dB.
+    const auto pill = line.pillBounds().getCentre();
+    CHECK (line.hitTest (juce::roundToInt (pill.x), juce::roundToInt (pill.y)));
+    Host::drag (line, pill, -1000.0f);
+    CHECK_THAT (host.threshold(), WithinAbs (0.0, 1.0e-3));
+    CHECK (host.undoSteps() == 3);
+    // The second press of a double-click returns -40 dB, in its own gesture; the first, moving nothing, adds no step.
+    Host::doubleClick (line, line.handleCentre());
+    CHECK_THAT (host.threshold(), WithinAbs (-40.0, 1.0e-3));
+    CHECK (host.undoSteps() == 4);
+    host.processor.editHistory().undo();
+    CHECK_THAT (host.threshold(), WithinAbs (0.0, 1.0e-3));
+}
+
+TEST_CASE ("The Threshold Line's arrow keys step it 1 dB, 0.1 dB with Shift, a held key one undo step")
+{
+    // The keys as the line has them while it has focus: each press, and the release that ends a held key's step.
+    Host host;
+    auto& line = host.line();
+    const auto press = [&line] (const juce::KeyPress& key, int repeats = 1) {
+        bool used = true;
+        for (int i = 0; i < repeats; ++i)
+            used = line.keyPressed (key) && used;
+        line.keyStateChanged (false);
+        return used;
+    };
+    CHECK (press (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK_THAT (host.threshold(), WithinAbs (-39.0, 1.0e-3));
+    CHECK (press (harness::withShift (juce::KeyPress (juce::KeyPress::downKey))));
+    CHECK_THAT (host.threshold(), WithinAbs (-39.1, 1.0e-3));
+    CHECK (host.undoSteps() == 2);
+    CHECK (press (juce::KeyPress (juce::KeyPress::downKey), 2));
+    CHECK_THAT (host.threshold(), WithinAbs (-41.1, 1.0e-3));
+    CHECK (host.undoSteps() == 3);
+    // Keys other than the arrows are left to the editor.
+    CHECK_FALSE (press (juce::KeyPress ('a')));
+}
+
+TEST_CASE ("A screen reader finds the Threshold Line and the Depth Line as sliders, titled and read as their parameters")
+{
+    Host host;
+    for (auto* slider : std::initializer_list<juce::Slider*> { &host.line(), &host.depth() })
+    {
+        auto* handler = slider->getAccessibilityHandler();
+        REQUIRE (handler != nullptr);
+        CHECK (handler->getRole() == juce::AccessibilityRole::slider);
+        CHECK (slider->getWantsKeyboardFocus());
+    }
+    auto* line = host.line().getAccessibilityHandler();
+    CHECK (line->getTitle() == "Threshold");
+    CHECK (line->getValueInterface()->getCurrentValueAsString().endsWith ("40.0 dB"));
+    line->getValueInterface()->setValue (-22.0);
+    CHECK_THAT (host.threshold(), WithinAbs (-22.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    auto* depth = host.depth().getAccessibilityHandler();
+    CHECK (depth->getTitle() == "Depth");
+    CHECK (depth->getValueInterface()->getCurrentValueAsString().endsWith ("40.0 dB"));
+}
+
+TEST_CASE ("The Threshold Line's pill moves right of a covered area while the line passes through it")
+{
+    Host host;
+    auto& line = host.line();
+    // The inset covers 12 to 132 px down the graph, 12 to 212 px across.
+    host.set (TestProcessor::thresholdId, -10.0f); // 60 px down
+    host.settle();
+    CHECK (line.pillBounds().getX() == 212.0f + ThresholdLine::pillLeft);
+    host.set (TestProcessor::thresholdId, -40.0f); // 240 px down
+    host.settle();
+    CHECK (line.pillBounds().getX() == ThresholdLine::pillLeft);
+    CHECK_THAT (line.pillBounds().getCentreY(), WithinAbs (240.0, 1.0e-4));
+    // An empty area keeps it at the left.
+    line.keepPillClearOf ({});
+    host.set (TestProcessor::thresholdId, -10.0f);
+    host.settle();
+    CHECK (line.pillBounds().getX() == ThresholdLine::pillLeft);
+    CHECK (ThresholdLine::pillText (-10.0) == juce::String::fromUTF8 ("\xe2\x88\x92") + "10.0 dB");
+    CHECK (ThresholdLine::pillText (0.0) == "0.0 dB");
+}
+
+TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follows Threshold, and a drag down deepens it as one undo step")
+{
+    Host host;
+    auto& depth = host.depth();
+    // Threshold -40 dB, Depth 40 dB: the floor at -80 dB, under the scale, so kept inside the graph's bottom.
+    CHECK_THAT (depth.thresholdDb(), WithinAbs (-40.0, 1.0e-6));
+    CHECK_THAT (depth.floorY(), WithinAbs (359.5, 1.0e-4));
+    host.set (TestProcessor::depthId, 10.0f);
+    host.settle();
+    CHECK_THAT (depth.floorY(), WithinAbs (300.0, 1.0e-4)); // -50 dB
+    // It follows Threshold.
+    host.set (TestProcessor::thresholdId, -20.0f);
+    host.settle();
+    CHECK_THAT (depth.thresholdDb(), WithinAbs (-20.0, 1.0e-6));
+    CHECK_THAT (depth.floorY(), WithinAbs (180.0, 1.0e-4)); // -30 dB
+    REQUIRE (depth.handleCentre().has_value());
+    CHECK (*depth.handleCentre() == juce::Point<float> (720.0f - ThresholdLine::handleInset, 180.0f));
+
+    // A drag of its handle 30 px down: 5 dB deeper, one undo step.
+    Host::drag (depth, *depth.handleCentre(), 30.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (15.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // Its caption takes the mouse too; a press elsewhere on the graph passes through.
+    const auto caption = depth.captionBounds().getCentre();
+    CHECK (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    CHECK_FALSE (depth.hitTest (300, 20));
+    // A double-click returns 40 dB.
+    Host::doubleClick (depth, *depth.handleCentre());
+    CHECK_THAT (host.depthDb(), WithinAbs (40.0, 1.0e-3));
+
+    // Kept above 44 px from the bottom, as gate1 keeps it clear of its control slab.
+    depth.keepFloorAbove (44.0f);
+    CHECK_THAT (depth.floorY(), WithinAbs (316.0, 1.0e-4));
+    // With Threshold under the scale, it is gone.
+    host.set (TestProcessor::thresholdId, -70.0f);
+    host.settle();
+    CHECK_FALSE (depth.handleCentre().has_value());
+    CHECK_FALSE (depth.hitTest (656, 316));
+}
+
+TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill moved clear of a covered area", "[.screens]")
+{
+    Host host;
+    host.processor.play ({ .inputDb = -22.0, .outputDb = -22.0, .gainReductionDb = 0.0 }, 2000);
+    host.processor.play ({ .inputDb = -55.0, .outputDb = -95.0, .gainReductionDb = 40.0 }, 2000);
+    host.settle (200);
+    host.set (TestProcessor::thresholdId, -36.0f);
+    host.set (TestProcessor::depthId, 18.0f);
+    host.settle();
+    harness::writeSnapshot (*host.editor, "threshold-line", {}, 1.0f);
+    host.set (TestProcessor::thresholdId, -12.0f);
+    host.settle();
+    harness::writeSnapshot (*host.editor, "threshold-line-pill-clear", {}, 1.0f);
+}

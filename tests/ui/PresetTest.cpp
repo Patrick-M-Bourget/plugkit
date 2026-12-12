@@ -146,7 +146,7 @@ TEST_CASE ("Global Bypass: exactly one parameter is excluded from the Preset set
     }
     CHECK (excluded == 1);
     CHECK_FALSE (plugkit::ui::everyParameterButGlobalBypass (host.parameter (TestProcessor::globalBypassId)));
-    CHECK (host.processor.getParameters().size() == 8);
+    CHECK (host.processor.getParameters().size() == 10);
 }
 
 TEST_CASE ("Global Bypass: ids that only look like it stay Preset settings")

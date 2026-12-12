@@ -27,8 +27,9 @@ class TestProcessor : public juce::AudioProcessor
 {
 public:
     // Frequency on a log scale, 10 Hz to 30 kHz from 1 kHz, in whole tenths; Gain linear, -30 to +30 dB from 0, to
-    // 2 decimals; two switches; two choices; Global Bypass, in no Preset or A/B side; and Ratio, 1:1 to inf:1 from
-    // 4:1. Each comes after the ones before it, so their indexes stay.
+    // 2 decimals; two switches; two choices; Global Bypass, in no Preset or A/B side; Ratio, 1:1 to inf:1 from
+    // 4:1; and a dynamics stage's Threshold, -80 to 0 dB from -40, and Depth, 0 to 80 dB from 40, to 1 decimal. Each
+    // comes after the ones before it, so their indexes stay.
     static constexpr const char* frequencyId = "frequency";
     static constexpr const char* gainId = "gain";
     static constexpr const char* invertId = "invert";
@@ -37,6 +38,8 @@ public:
     static constexpr const char* placementId = "placement";
     static constexpr const char* globalBypassId = "global_bypass";
     static constexpr const char* ratioId = "ratio";
+    static constexpr const char* thresholdId = "threshold";
+    static constexpr const char* depthId = "depth";
 
     // The saved state's type, and the version of its format: version 1 is the state with its version, and version 2
     // added A/B Compare.
@@ -214,7 +217,13 @@ private:
                                                                   placementNames(), 0),
                     std::make_unique<juce::AudioParameterBool> (juce::ParameterID { globalBypassId, 1 }, "Global Bypass", false),
                     std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ratioId, 1 }, "Ratio", ratioRange(), 4.0f,
-                                                                 withText (2, ":1")));
+                                                                 withText (2, ":1")),
+                    std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { thresholdId, 1 }, "Threshold",
+                                                                 juce::NormalisableRange<float> { -80.0f, 0.0f }, -40.0f,
+                                                                 withText (1, "dB")),
+                    std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { depthId, 1 }, "Depth",
+                                                                 juce::NormalisableRange<float> { 0.0f, 80.0f }, 40.0f,
+                                                                 withText (1, "dB")));
         return layout;
     }
 

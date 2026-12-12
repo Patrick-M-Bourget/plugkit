@@ -296,6 +296,12 @@ _Avoid_: Tilt (unqualified) for the Analyzer, since Tilt Shelf and Flat Tilt are
 How many dB above and below 0 dB a display shows; it changes the view, never the sound.
 _Avoid_: Zoom, scale
 
+**Threshold Line**:
+A line across the Level and Gain Reduction Graph at a dynamics stage's Threshold, on the graph's own dB scale, that the user drags up and down to set it. It is not drawn while Threshold is under the scale.
+
+**Depth Line**:
+A dashed floor on the same graph, Gate Range below the Threshold Line, that the user drags down to lower the signal further.
+
 ## The editor
 
 **Editor Shell**:
