@@ -27,6 +27,7 @@ add_executable(plugkit_dsp_tests
     DetectionTest.cpp
     DetectorTest.cpp
     DiffuserTest.cpp
+    DitherTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
     DuckerTest.cpp
@@ -105,6 +106,7 @@ add_executable(plugkit_plugin_tests
     ui/LoudnessMeterTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputReadoutTest.cpp
+    ui/PeakHistoryGraphTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
     ui/TimeEffectViewTest.cpp

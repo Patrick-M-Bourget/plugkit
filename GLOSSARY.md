@@ -368,6 +368,12 @@ _Avoid_: dynamic range, LRA in prose (LRA on a meter's label)
 **Loudness Meter**:
 The display of the Loudness: Short-term loudness as a bar from -36 to 0 LUFS with its number above, Momentary as a line over it, the Target as a tick. Its tooltip lists Momentary, Short-term, Integrated, Loudness Range and True Peak; a click restarts Integrated, Loudness Range and True Peak.
 
+**Dither**:
+Noise added before the audio is rounded to a word length (16 or 24 bit), so the rounding error is a steady hiss that never follows the music. The last stage before the output.
+
+**Noise Shaping**:
+How Dither's noise is spread: Flat, or Light and Strong, which lower it around 3.5 kHz, where the ear hears it most, and raise it toward Nyquist.
+
 **Tap**:
 A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
 
@@ -391,6 +397,13 @@ A line across the Level and Gain Reduction Graph at a dynamics stage's Threshold
 
 **Depth Line**:
 A dashed floor on the same graph, Gate Range below the Threshold Line, that the user drags down to lower the signal further.
+
+**Peak History Graph**:
+A limiter's last 5 seconds of peaks, left channel in the top half and right in the bottom half, mirrored, 0 dBFS towards each outer edge: the output peak as an amber area, and what the limiter removed (from the output peak up to the peak before it) in red. In Delta it shows only the red.
+_Avoid_: waveform, Level Graph (that is the Level and Gain Reduction Graph)
+
+**Ceiling Line**:
+A line across both halves of the Peak History Graph at the limiter's Ceiling, that the user drags to set it, outwards for louder.
 
 ## The editor
 
