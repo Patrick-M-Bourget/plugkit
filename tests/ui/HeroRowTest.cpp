@@ -107,3 +107,41 @@ TEST_CASE ("Tab walks the hero row as it reads: each hero, then its opener, then
     CHECK (chevron.getExplicitFocusOrder() < host.panel.getExplicitFocusOrder());
     CHECK (host.panel.getExplicitFocusOrder() < host.third.getExplicitFocusOrder());
 }
+
+TEST_CASE ("A hero's opener lights in its section's colour while the section is on, closed or open, and reads On")
+{
+    Row host;
+    auto& row = host.row;
+    auto& chevron = *row.opener (host.second);
+    const auto accent = staple::tokens::colour::dynRange;
+    bool on = false;
+
+    // Without a section, it rests as before.
+    CHECK_FALSE (row.isSectionLit (host.second));
+    CHECK (chevron.getDescription().isEmpty());
+
+    row.setSectionOn (host.second, [&on] { return on; }, accent);
+    CHECK_FALSE (row.isSectionLit (host.second));
+
+    // Read on the editor's tick: turned on with the panel closed, the » lights and reads On.
+    on = true;
+    REQUIRE (host.settleUntil ([&] { return row.isSectionLit (host.second); }));
+    CHECK_FALSE (row.isPanelOpen (host.second));
+    CHECK (chevron.getDescription() == "On");
+
+    // Opening and closing the panel keeps it lit while the section is on.
+    row.showPanel (host.second, true, false);
+    CHECK (row.isSectionLit (host.second));
+    row.showPanel (host.second, false, false);
+    CHECK (row.isSectionLit (host.second));
+    CHECK (chevron.getDescription() == "On");
+
+    // Off again, it rests and says nothing more.
+    on = false;
+    REQUIRE (host.settleUntil ([&] { return ! row.isSectionLit (host.second); }));
+    CHECK (chevron.getDescription().isEmpty());
+
+    // A hero with no panel has no opener to light.
+    row.setSectionOn (host.first, [] { return true; }, accent);
+    CHECK_FALSE (row.isSectionLit (host.first));
+}

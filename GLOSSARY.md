@@ -483,7 +483,7 @@ A Frequency range set on a display: a line across it with the range between two 
 A range set from a knob's value, drawn in the knob's outer ring, as eq1's Dynamic Range ring around its Gain knob.
 
 **Slide-out panel**:
-The card a plugin slides out beside a control to hold its detection settings, at eq1's size and with eq1's look (eq1's dynamics section made general): the Threshold Fader at its left, and to its right up to two icon buttons, one control under them and two small knobs. The plugin chooses what it holds and attaches it.
+The card a plugin slides out beside a control to hold its detection settings, at eq1's size and with eq1's look (eq1's dynamics section made general): the Threshold Fader at its left, and to its right up to two icon buttons, one control under them and two small knobs. The plugin chooses what it holds and attaches it. A panel can hold a whole section (delay1's Duck & Gate); then its opener is lit while the section is on, even with the panel closed.
 _Avoid_: Drawer, flyout
 
 **Threshold Fader**:
