@@ -28,6 +28,14 @@ juce::Component& titled (juce::Component& editor, const juce::String& title)
     return *found;
 }
 
+// A press and a release at the centre of target, as the mouse makes them.
+void click (juce::Component& target)
+{
+    const auto at = target.getLocalBounds().toFloat().getCentre();
+    target.mouseDown (harness::mouseEvent (target, at, juce::ModifierKeys::leftButtonModifier, at));
+    target.mouseUp (harness::mouseEvent (target, at, {}, at));
+}
+
 } // namespace
 
 TEST_CASE ("A component's help is its own or its nearest parent's, named by its title, and goes no further up than asked")
@@ -85,8 +93,7 @@ TEST_CASE ("Closing the help strip leaves a lip that opens it; the body takes th
         CHECK (strip.getHeight() == plugkit::ui::HelpStrip::openHeight);
         const int bodyOpen = body.getHeight();
 
-        strip.toggleButton().triggerClick();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        click (strip.toggleButton());
         CHECK_FALSE (strip.isOpen());
         CHECK (strip.getHeight() == plugkit::ui::HelpStrip::closedHeight);
         CHECK (body.getHeight() == bodyOpen + plugkit::ui::HelpStrip::openHeight - plugkit::ui::HelpStrip::closedHeight);
@@ -98,8 +105,7 @@ TEST_CASE ("Closing the help strip leaves a lip that opens it; the body takes th
     TestProcessor next (settings.getFile());
     std::unique_ptr<juce::AudioProcessorEditor> editor (next.createEditor());
     CHECK_FALSE (stripOf (*editor).isOpen());
-    stripOf (*editor).toggleButton().triggerClick();
-    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+    click (stripOf (*editor).toggleButton());
     TestProcessor third (settings.getFile());
     std::unique_ptr<juce::AudioProcessorEditor> thirdEditor (third.createEditor());
     CHECK (stripOf (*thirdEditor).isOpen());

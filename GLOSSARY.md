@@ -439,6 +439,10 @@ How large the editor is drawn, per instance. It changes the view, never the soun
 The help text a control shows while the pointer rests on it, centred below the control over its label (above it where there is no room below). It goes as soon as the pointer does (ADR 0004).
 _Avoid_: Hint, help bubble
 
+**Help strip**:
+The thin strip under the footer that names the control under the pointer and says what it does, as Ableton's info view does. It replaces the hint line under a knob; a knob's control row shows only its name. It starts open, and closes to a lip that opens it again; whether it is open is the user's, kept across instances.
+_Avoid_: Hint bar, info bar, status bar
+
 **Knob Readout**:
 The card showing a knob's title and value while it is hovered or dragged, placed as a Tooltip is; a double-click on it types a value.
 _Avoid_: Knob tooltip, value popup
