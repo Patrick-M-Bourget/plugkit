@@ -69,8 +69,9 @@ public:
 
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    // Hover is kept here, as the Time-effect View's handles keep it, so it follows the mouse events the component gets.
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
@@ -86,6 +87,7 @@ public:
     static juce::String pillText (double db);
 
 private:
+    bool hovered = false;
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
     const double scale;
@@ -129,14 +131,16 @@ public:
 
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
-    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    // Hover is kept here, as the Time-effect View's handles keep it, so it follows the mouse events the component gets.
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent&) override {}
 
 private:
+    bool hovered = false;
     double valueDraggedBy (double from, float pixels, bool fine) override;
     float yOf (double db) const;
 

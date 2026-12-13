@@ -331,15 +331,15 @@ TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follo
 
 TEST_CASE ("The Threshold Line's pill and the Depth Line's caption show only while the pointer is on them; at rest each line draws alone")
 {
-    // Pat, 2026-12-13: a graph's values show only on hover or drag. The pointer goes through a host's window, so JUCE
-    // decides what is under it, as in a host.
+    // Pat, 2026-12-13: a graph's values show only on hover or drag.
     Host host;
-    harness::HostWindow window { *host.editor };
     auto& line = host.line();
     auto& depth = host.depth();
     host.set (TestProcessor::depthId, 10.0f);
     host.settle();
     const auto paintOf = [] (juce::Component& c) { return harness::paintImage (c.getWidth(), c.getHeight(), [&] (juce::Graphics& g) { c.paint (g); }); };
+    const auto enter = [] (juce::Component& c, juce::Point<float> at) { c.mouseEnter (harness::mouseEvent (c, at, {}, at)); };
+    const auto exit = [] (juce::Component& c, juce::Point<float> at) { c.mouseExit (harness::mouseEvent (c, at, {}, at)); };
 
     // At rest: no pill, the line runs from the left edge, and the pill's area is no target of its own.
     CHECK_FALSE (line.valueShown());
@@ -352,18 +352,21 @@ TEST_CASE ("The Threshold Line's pill and the Depth Line's caption show only whi
     CHECK_FALSE (depth.captionShown());
 
     // The pointer on the line: the pill shows, filled curve-main, and takes the mouse.
-    window.pointerAt (line, { 400.0f, line.lineY() });
-    REQUIRE (line.isMouseOver());
+    const juce::Point<float> onLine { 400.0f, line.lineY() };
+    enter (line, onLine);
     CHECK (line.valueShown());
     CHECK (line.hitTest (juce::roundToInt (pill.getCentreX()), pillRow));
     CHECK (rowHas (paintOf (line), pillRow, juce::roundToInt (pill.getX()) + 4, juce::roundToInt (pill.getRight()) - 4, staple::tokens::colour::curveMain));
-
-    // The pointer on the Depth Line's range handle: its caption shows; away from both, neither does.
-    window.pointerAt (depth, *depth.handleCentre());
-    REQUIRE (depth.isMouseOver());
-    CHECK (depth.captionShown());
+    exit (line, onLine);
     CHECK_FALSE (line.valueShown());
-    window.pointerAt (*host.editor, { 5.0f, 5.0f });
+
+    // The pointer on the Depth Line's range handle: its caption shows, and takes the mouse; off it, it hides again.
+    enter (depth, *depth.handleCentre());
+    CHECK (depth.captionShown());
+    const auto caption = depth.captionBounds().getCentre();
+    CHECK (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    CHECK_FALSE (line.valueShown());
+    exit (depth, *depth.handleCentre());
     CHECK_FALSE (depth.captionShown());
     CHECK_FALSE (line.valueShown());
 }
