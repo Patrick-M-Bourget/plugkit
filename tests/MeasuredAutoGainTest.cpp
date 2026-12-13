@@ -234,3 +234,64 @@ TEST_CASE ("Measured Auto Gain allocates nothing as it measures")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Measured Auto Gain glide: a tenth of the way to its aim each step, 24 dB when the output is silent")
+{
+    const bool silent = GENERATE (false, true);
+    CAPTURE (silent);
+    MeasuredAutoGain autoGain;
+    autoGain.prepare (sampleRate, 2, 2);
+    // Blocks of 4800 samples, one step each: the output is half of the input sample for sample, a K-weighted step's
+    // input mean square is exactly 4x its output's, so the aim is 10 log10 (4) from the first step. A silent output
+    // makes the aim the limit, 24 dB.
+    const int blocks = 30;
+    const auto noise = test::pinkNoise (2, blocks * 4800, -20.0, 11);
+    const double aim = silent ? MeasuredAutoGain::limitDb : 10.0 * std::log10 (4.0);
+    std::vector<std::vector<float>> out (2, std::vector<float> (4800));
+    const float* outPointers[] = { out[0].data(), out[1].data() };
+    CHECK (autoGain.correctionDb() == 0.0);
+    for (int k = 1; k <= blocks; ++k)
+    {
+        const auto start = static_cast<std::size_t> ((k - 1) * 4800);
+        const float* piece[] = { noise[0].data() + start, noise[1].data() + start };
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 4800; ++i)
+                out[ch][static_cast<std::size_t> (i)] = silent ? 0.0f : 0.5f * noise[ch][start + static_cast<std::size_t> (i)];
+        autoGain.measureInput ({ piece, 2, 4800 });
+        autoGain.measureOutput ({ outPointers, 2, 4800 });
+        REQUIRE_THAT (autoGain.correctionDb(), WithinAbs (aim * (1.0 - std::exp (-0.1 * k)), 1.0e-9));
+    }
+}
+
+TEST_CASE ("Measured Auto Gain glide after one block of 40 steps: only its last 32 count")
+{
+    MeasuredAutoGain autoGain;
+    autoGain.prepare (sampleRate, 2, 2);
+    // One block of 192000 samples: 40 steps, but the pending queue holds 32, so the first 8 steps are dropped and
+    // the last 32 are counted; the aim is 10 log10 (4), and a step moves the correction a tenth of the way to it.
+    const int total = 192000;
+    const auto noise = test::pinkNoise (2, total + 4800, -20.0, 13);
+    const double aim = 10.0 * std::log10 (4.0);
+    std::vector<std::vector<float>> out (2, std::vector<float> (total));
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < total; ++i)
+            out[ch][static_cast<std::size_t> (i)] = 0.5f * noise[ch][static_cast<std::size_t> (i)];
+    const float* inPointers[] = { noise[0].data(), noise[1].data() };
+    const float* outPointers[] = { out[0].data(), out[1].data() };
+    autoGain.measureInput ({ inPointers, 2, total });
+    autoGain.measureOutput ({ outPointers, 2, total });
+    CHECK_THAT (autoGain.correctionDb(), WithinAbs (aim * (1.0 - std::exp (-3.2)), 1.0e-9));
+    // One more block, the queue back in step: this step counts too.
+    const auto start = static_cast<std::size_t> (total);
+    std::vector<float> out0(4800), out1(4800);
+    const float* piece[] = { noise[0].data() + start, noise[1].data() + start };
+    const float* lastPointers[] = { out0.data(), out1.data() };
+    for (int i = 0; i < 4800; ++i)
+    {
+        out0[static_cast<std::size_t> (i)] = 0.5f * noise[0][start + static_cast<std::size_t> (i)];
+        out1[static_cast<std::size_t> (i)] = 0.5f * noise[1][start + static_cast<std::size_t> (i)];
+    }
+    autoGain.measureInput ({ piece, 2, 4800 });
+    autoGain.measureOutput ({ lastPointers, 2, 4800 });
+    CHECK_THAT (autoGain.correctionDb(), WithinAbs (aim * (1.0 - std::exp (-3.3)), 1.0e-9));
+}
