@@ -478,3 +478,31 @@ TEST_CASE ("A Tween lands on its target on its first frame after its duration, h
     if (stalled)
         CHECK (frames.size() == 1);
 }
+
+// The display's well is the dark ground every plugin's picture sits in: paintWell fills it flat in shadow at 22 %,
+// rounded by r3, and paintWellEdge draws its line-1 hairline over it, 1 px inside the bounds.
+TEST_CASE ("paintWell fills the well in shadow at 22 % rounded by r3, and paintWellEdge draws a 1 px line1 edge inside the bounds")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const auto bounds = juce::Rectangle<float> (0.0f, 0.0f, 120.0f, 60.0f);
+
+    SECTION ("the well")
+    {
+        const auto well = harness::paintImage (120, 60, [&] (juce::Graphics& g) { staple::paintWell (g, bounds); });
+        CHECK (well.getPixelAt (60, 30) == juce::Colour (0x38000000));
+        CHECK (well.getPixelAt (60, 0) == juce::Colour (0x38000000));
+        CHECK (well.getPixelAt (0, 0).getAlpha() == 0);
+        CHECK (well.getPixelAt (1, 1).getAlpha() == 0);
+    }
+
+    SECTION ("the edge")
+    {
+        const auto edge = harness::paintImage (120, 60, [&] (juce::Graphics& g) { staple::paintWellEdge (g, bounds); });
+        CHECK (edge.getPixelAt (60, 0) == juce::Colour (0x0DFFFFFF));
+        CHECK (edge.getPixelAt (0, 30) == juce::Colour (0x0DFFFFFF));
+        CHECK (edge.getPixelAt (60, 1).getAlpha() == 0);
+        CHECK (edge.getPixelAt (1, 30).getAlpha() == 0);
+        CHECK (edge.getPixelAt (60, 30).getAlpha() == 0);
+        CHECK (edge.getPixelAt (0, 0).getAlpha() == 0);
+    }
+}
