@@ -156,6 +156,44 @@ TEST_CASE ("Mono weighs its one channel as BS.1770 does: 3 dB under the same sin
     CHECK (measure (mono, sampleRate).integrated == Catch::Approx (-20.0 - 10.0 * std::log10 (2.0)).margin (0.1));
 }
 
+TEST_CASE ("Loudness gating histogram keeps blocks over -70 LUFS and gates on the summed mean squares")
+{
+    const auto ms = [] (double lufs) { return std::pow (10.0, (lufs - loudness::offsetDb) / 10.0); };
+    loudness::GatingHistogram histogram;
+    histogram.prepare();
+    CHECK (histogram.count() == 0);
+    CHECK (histogram.gatedLufs (-10.0) == loudness::silence);
+    CHECK (histogram.range() == 0.0);
+    histogram.add (ms (-70.005));
+    histogram.add (0.0);
+    CHECK (histogram.count() == 0);
+    histogram.add (ms (-69.995));
+    CHECK (histogram.count() == 1);
+    histogram.reset();
+    histogram.add (ms (-20.0));
+    histogram.add (ms (-40.0));
+    // The mean of both is -22.967 LUFS, so the -10 relative gate sits at -32.967 and -40 is out; the -20 gate keeps both.
+    CHECK (std::abs (histogram.gatedLufs (loudness::integratedRelativeGateLu) - (-20.0)) < 1.0e-9);
+    CHECK (std::abs (histogram.gatedLufs (loudness::rangeRelativeGateLu) - loudness::lufsOf ((ms (-20.0) + ms (-40.0)) / 2.0)) < 1.0e-9);
+    histogram.reset();
+    histogram.add (ms (40.0));
+    CHECK (histogram.count() == 1);
+}
+
+TEST_CASE ("Loudness gating histogram reads the range by nearest rank, over its relative gate")
+{
+    const auto ms = [] (double lufs) { return std::pow (10.0, (lufs - loudness::offsetDb) / 10.0); };
+    loudness::GatingHistogram histogram;
+    histogram.prepare();
+    for (const double lufs : { -30.0, -29.0, -28.0, -27.0, -26.0, -25.0, -24.0, -23.0, -22.0, -18.0 })
+        histogram.add (ms (lufs));
+    // n = 10: ranks llround (9 * 0.10) = 1 -> -29 and llround (9 * 0.95) = 9 -> -18.
+    CHECK (histogram.range() == Catch::Approx (11.0).margin (0.02));
+    histogram.add (ms (-60.0));
+    // The range gate is about -43.7 LUFS, so -60 is out; kept, it would read 12.
+    CHECK (histogram.range() == Catch::Approx (11.0).margin (0.02));
+}
+
 TEST_CASE ("Starting Integrated loudness again forgets what came before and keeps the momentary window")
 {
     const double sampleRate = 48000.0;
