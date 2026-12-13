@@ -478,3 +478,39 @@ TEST_CASE ("A Tween lands on its target on its first frame after its duration, h
     if (stalled)
         CHECK (frames.size() == 1);
 }
+
+// The Loudness Panel's pause and restart: two upright bars, and a circle open at the top right with its arrowhead.
+TEST_CASE ("The pause icon is two bars and the restart icon a circling arrow, unlike any other icon")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    CHECK (juce::String (staple::nameOf (staple::Icon::pause)) == "pause");
+    CHECK (juce::String (staple::nameOf (staple::Icon::restart)) == "restart");
+    for (const auto icon : { staple::Icon::pause, staple::Icon::restart })
+    {
+        CHECK (staple::gridOf (icon) == juce::Rectangle<float> (16.0f, 16.0f));
+        CHECK (juce::Rectangle<float> (1.0f, 1.0f, 14.0f, 14.0f).contains (staple::pathOf (icon).getBounds()));
+    }
+
+    const auto pause = drawnIcon (staple::Icon::pause);
+    CHECK (alphaAt (pause, 5.5f, 8.0f) > 128);
+    CHECK (alphaAt (pause, 10.5f, 8.0f) > 128);
+    CHECK (alphaAt (pause, 8.0f, 8.0f) < 32);
+
+    const auto restart = drawnIcon (staple::Icon::restart);
+    // The circle round the left, bottom and right, open in the middle, with its head at the top right.
+    CHECK (alphaAt (restart, 3.0f, 8.0f) > 128);
+    CHECK (alphaAt (restart, 8.0f, 13.0f) > 128);
+    CHECK (alphaAt (restart, 13.0f, 8.0f) > 128);
+    CHECK (alphaAt (restart, 8.0f, 8.0f) < 32);
+    CHECK (alphaAt (restart, 12.0f, 3.0f) > 128);
+
+    for (const auto icon : { staple::Icon::pause, staple::Icon::restart })
+        for (int i = 0; i < staple::numIcons; ++i)
+        {
+            const auto other = static_cast<staple::Icon> (i);
+            if (other == icon)
+                continue;
+            CAPTURE (staple::nameOf (icon), staple::nameOf (other));
+            CHECK (largestAlphaDifference (drawnIcon (icon), drawnIcon (other), [] (juce::Point<float>) { return true; }) > 128);
+        }
+}

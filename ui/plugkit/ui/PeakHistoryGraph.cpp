@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <tuple>
 #include <utility>
 
 namespace plugkit::ui
@@ -28,6 +29,10 @@ namespace size = staple::tokens::size;
 using Half = PeakHistoryGraph::Half;
 
 constexpr double gridDb[] = { 0.0, -12.0, -24.0 };
+constexpr double combinedGridDb[] = { 0.0, -6.0, -12.0, -18.0, -24.0, -30.0 };
+// The peak before the limiter behind the combined output, faint.
+constexpr float inputFillAlpha = 0.10f;
+constexpr float tagHeight = 15.0f, tagGap = 3.0f;
 constexpr float labelHeight = 12.0f, edgeLineWidth = 1.25f;
 // The output peak's fill: this strong at 0 dB, fading to this at the middle.
 constexpr float fillAlphaAtZero = 0.30f, fillAlphaAtMiddle = 0.04f;
@@ -76,6 +81,73 @@ float PeakHistoryGraph::yOf (double db, juce::Rectangle<float> plot, Half half)
     const float halfHeight = plot.getHeight() / 2.0f;
     const auto fromEdge = static_cast<float> (std::clamp ((topDb - db) / (topDb - bottomDb), 0.0, 1.0)) * halfHeight;
     return half == Half::left ? plot.getY() + fromEdge : plot.getBottom() - fromEdge;
+}
+
+float PeakHistoryGraph::yOfCombined (double db, juce::Rectangle<float> plot)
+{
+    const auto up = static_cast<float> (std::clamp ((db - bottomDb) / (topDb - bottomDb), 0.0, 1.0));
+    return plot.getBottom() - up * plot.getHeight();
+}
+
+void PeakHistoryGraph::setLayout (Layout l)
+{
+    if (std::exchange (shownLayout, l) != l)
+    {
+        repaint();
+        if (auto* handler = getAccessibilityHandler())
+            handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    }
+}
+
+void PeakHistoryGraph::setLoudnessLine (std::function<double()> now)
+{
+    loudnessNow = std::move (now);
+    repaint();
+}
+
+double PeakHistoryGraph::loudnessAgo (int runsAgo) const
+{
+    if (runsAgo < 0 || runsAgo >= held)
+        return std::numeric_limits<double>::quiet_NaN();
+    return static_cast<double> (heldAgo (runsAgo).loudness);
+}
+
+juce::String PeakHistoryGraph::tagText (double db) { return minus + juce::String (std::abs (db), 1); }
+
+std::vector<PeakHistoryGraph::ReductionTag> PeakHistoryGraph::reductionTags() const
+{
+    // Windows of half a second, counted from the first record ever taken, so a tag stays on its peak as the plot moves.
+    const auto window = std::max<std::uint64_t> (1, static_cast<std::uint64_t> (std::llround (tagSeconds * sampleRate() / plugkit::runSamples)));
+    const int shown = std::min (held, static_cast<int> (std::ceil (spanRecords())));
+    std::vector<ReductionTag> tags;
+    std::uint64_t current = std::numeric_limits<std::uint64_t>::max();
+    ReductionTag deepest { -1, 0.0 };
+    const auto close = [&] {
+        if (deepest.runsAgo >= 0 && deepest.db >= tagLeastDb)
+            tags.push_back (deepest);
+        deepest = { -1, 0.0 };
+    };
+    for (int ago = 0; ago < shown; ++ago)
+    {
+        const auto index = (taken - 1 - static_cast<std::uint64_t> (ago)) / window;
+        if (index != current)
+        {
+            close();
+            current = index;
+        }
+        const auto& p = heldAgo (ago);
+        const double removed = monoOn ? static_cast<double> (p.leftInputDb - p.leftOutputDb)
+                                      : std::max (static_cast<double> (p.leftInputDb - p.leftOutputDb), static_cast<double> (p.rightInputDb - p.rightOutputDb));
+        if (removed > deepest.db)
+            deepest = { ago, removed };
+    }
+    close();
+    return tags;
+}
+
+float PeakHistoryGraph::xOfRunsAgo (int runsAgo, juce::Rectangle<float> area) const
+{
+    return area.getRight() - static_cast<float> (runsAgo) / static_cast<float> (spanRecords()) * area.getWidth() - 0.5f;
 }
 
 void PeakHistoryGraph::setDelta (bool shouldShowDelta)
@@ -186,6 +258,8 @@ juce::String PeakHistoryGraph::valueText() const
                                            .rightInputDb = plugkit::levelFloorDb };
     if (monoOn)
         return spokenChannel ("Peak", latest.leftOutputDb, latest.leftInputDb);
+    if (shownLayout == Layout::combined)
+        return spokenChannel ("Peak", std::max (latest.leftOutputDb, latest.rightOutputDb), std::max (latest.leftInputDb, latest.rightInputDb));
     return spokenChannel ("Left", latest.leftOutputDb, latest.leftInputDb) + ", "
            + spokenChannel ("Right", latest.rightOutputDb, latest.rightInputDb);
 }
@@ -276,22 +350,127 @@ void PeakHistoryGraph::paintHalf (juce::Graphics& g, juce::Rectangle<float> area
     }
 }
 
+void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> area, int columns, int width) const
+{
+    // Each column the louder channel's: its output peak, its peak before the limiter, and what was taken off.
+    juce::Path output, input, removed;
+    const auto xOf = [&area] (int c) { return area.getRight() - static_cast<float> (c) - 0.5f; };
+    const auto at = [&] (int c) {
+        const auto drawn = column (c, width);
+        const double out = std::max (drawn.leftOutputDb, drawn.rightOutputDb), in = std::max (drawn.leftInputDb, drawn.rightInputDb);
+        // The most taken off either channel, so a hard hit on one side shows whole.
+        const double gone = std::max ({ 0.0, drawn.leftInputDb - drawn.leftOutputDb, drawn.rightInputDb - drawn.rightOutputDb });
+        return std::tuple { out, in, gone };
+    };
+    for (int c = 0; c < columns; ++c)
+    {
+        const auto [out, in, gone] = at (c);
+        const float x = xOf (c);
+        if (c == 0)
+        {
+            output.startNewSubPath (x, yOfCombined (out, area));
+            input.startNewSubPath (x, yOfCombined (in, area));
+            removed.startNewSubPath (x, area.getY());
+        }
+        output.lineTo (x, yOfCombined (out, area));
+        input.lineTo (x, yOfCombined (in, area));
+        removed.lineTo (x, gone < removedTraceDb ? area.getY() : yOfCombined (topDb - gone, area));
+    }
+    const float newestX = xOf (0), oldestX = xOf (columns - 1);
+
+    if (! deltaOn)
+    {
+        auto inputArea = input;
+        inputArea.lineTo (oldestX, area.getBottom());
+        inputArea.lineTo (newestX, area.getBottom());
+        inputArea.closeSubPath();
+        g.setColour (colour::text1.withAlpha (bypassFade.dim (inputFillAlpha)));
+        g.fillPath (inputArea);
+
+        auto outputArea = output;
+        outputArea.lineTo (oldestX, area.getBottom());
+        outputArea.lineTo (newestX, area.getBottom());
+        outputArea.closeSubPath();
+        g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (fillAlphaAtZero), 0.0f, yOfCombined (0.0, area),
+                                                 colour::curveMain.withAlpha (fillAlphaAtMiddle), 0.0f, area.getBottom(), false));
+        g.fillPath (outputArea);
+        g.setColour (colour::curveMain);
+        g.strokePath (output, juce::PathStrokeType (edgeLineWidth));
+    }
+
+    // What was taken off, hanging from the top.
+    removed.lineTo (oldestX, area.getY());
+    removed.closeSubPath();
+    g.setColour (colour::dynRange.withAlpha (removedAlpha()));
+    g.fillPath (removed);
+
+    // The loudness line, where the records carry one.
+    if (loudnessNow)
+    {
+        juce::Path line;
+        bool drawing = false;
+        const double perColumn = spanRecords() / width;
+        for (int c = 0; c < columns; ++c)
+        {
+            const double lufs = loudnessAgo (static_cast<int> (c * perColumn));
+            if (! std::isfinite (lufs) || lufs < bottomDb)
+            {
+                drawing = false;
+                continue;
+            }
+            const float y = yOfCombined (lufs, area);
+            if (drawing)
+                line.lineTo (xOf (c), y);
+            else
+                line.startNewSubPath (xOf (c), y);
+            drawing = true;
+        }
+        g.setColour (colour::loudnessLine.withAlpha (bypassFade.dim (0.9f)));
+        g.strokePath (line, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    // A tag under each half-second's deepest reduction.
+    g.setFont (staple::font (size::fs1, staple::Weight::semiBold));
+    for (const auto& tag : reductionTags())
+    {
+        const auto text = tagText (tag.db);
+        const float w = static_cast<float> (staple::textWidth (staple::font (size::fs1, staple::Weight::semiBold), text)) + 10.0f;
+        const float x = xOfRunsAgo (tag.runsAgo, area);
+        const float y = yOfCombined (topDb - tag.db, area) + tagGap;
+        const juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
+        g.setColour (colour::menu.withAlpha (bypassFade.dim (0.85f)));
+        g.fillRoundedRectangle (box, tagHeight / 2.0f);
+        g.setColour (colour::curveMain.withAlpha (bypassFade.dim (1.0f)));
+        g.drawText (text, box, juce::Justification::centred, false);
+    }
+}
+
 void PeakHistoryGraph::paint (juce::Graphics& g)
 {
+    const bool combinedLayout = shownLayout == Layout::combined;
     const auto area = plot();
     const int width = static_cast<int> (area.getWidth());
     if (width <= 0 || area.getHeight() <= 0.0f)
         return;
 
-    // The grid: 0, -12 and -24 dB in each half, and the middle between them.
-    for (const auto half : { Half::left, Half::right })
-        for (const double db : gridDb)
+    // The grid: 0, -12 and -24 dB in each half, and the middle between them; combined, every 6 dB.
+    if (combinedLayout)
+        for (const double db : combinedGridDb)
         {
             g.setColour (db >= 0.0 ? colour::gridZero : colour::gridMajor);
-            g.fillRect (juce::Rectangle<float> (area.getX(), std::round (yOf (db, area, half)) - 0.5f, area.getWidth(), 1.0f));
+            g.fillRect (juce::Rectangle<float> (area.getX(), std::round (yOfCombined (db, area)) - 0.5f, area.getWidth(), 1.0f));
         }
-    g.setColour (colour::gridMajor);
-    g.fillRect (juce::Rectangle<float> (area.getX(), std::round (area.getCentreY()) - 0.5f, area.getWidth(), 1.0f));
+    else
+    {
+        for (const auto half : { Half::left, Half::right })
+            for (const double db : gridDb)
+            {
+                g.setColour (db >= 0.0 ? colour::gridZero : colour::gridMajor);
+                g.fillRect (juce::Rectangle<float> (area.getX(), std::round (yOf (db, area, half)) - 0.5f, area.getWidth(), 1.0f));
+            }
+        g.setColour (colour::gridMajor);
+        g.fillRect (juce::Rectangle<float> (area.getX(), std::round (area.getCentreY()) - 0.5f, area.getWidth(), 1.0f));
+    }
 
     // The columns holding records, from the right edge.
     const double perColumn = spanRecords() / width;
@@ -300,8 +479,13 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
     {
         g.saveState();
         g.reduceClipRegion (area.toNearestIntEdges());
-        paintHalf (g, area, Half::left, columns, width);
-        paintHalf (g, area, Half::right, columns, width);
+        if (combinedLayout)
+            paintCombined (g, area, columns, width);
+        else
+        {
+            paintHalf (g, area, Half::left, columns, width);
+            paintHalf (g, area, Half::right, columns, width);
+        }
         g.restoreState();
     }
     // The plot's edges dissolve into the window: no box.
@@ -309,15 +493,25 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.
     std::vector<display::Label> text;
-    for (const double db : gridDb)
-        text.push_back ({ valueText::signedDb (db, { .decimals = 0, .unit = false }),
-                          { area.getRight() + 4.0f, yOf (db, area, Half::left) - labelHeight / 2.0f, labelsRight - 4.0f, labelHeight },
-                          juce::Justification::centredLeft,
-                          colour::text3,
-                          size::fs1 });
-    const float halfHeight = area.getHeight() / 2.0f;
-    text.push_back ({ "L", { 0.0f, area.getY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
-    text.push_back ({ "R", { 0.0f, area.getCentreY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
+    if (combinedLayout)
+        for (const double db : combinedGridDb)
+            text.push_back ({ valueText::signedDb (db, { .decimals = 0, .unit = false }),
+                              { area.getRight() + 4.0f, yOfCombined (db, area) - labelHeight / 2.0f, labelsRight - 4.0f, labelHeight },
+                              juce::Justification::centredLeft,
+                              colour::text3,
+                              size::fs1 });
+    else
+    {
+        for (const double db : gridDb)
+            text.push_back ({ valueText::signedDb (db, { .decimals = 0, .unit = false }),
+                              { area.getRight() + 4.0f, yOf (db, area, Half::left) - labelHeight / 2.0f, labelsRight - 4.0f, labelHeight },
+                              juce::Justification::centredLeft,
+                              colour::text3,
+                              size::fs1 });
+        const float halfHeight = area.getHeight() / 2.0f;
+        text.push_back ({ "L", { 0.0f, area.getY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
+        text.push_back ({ "R", { 0.0f, area.getCentreY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
+    }
     const float perSecond = area.getWidth() / static_cast<float> (spanSeconds), timeY = area.getBottom() + 2.0f, timeWidth = 40.0f;
     for (int s = 1; s <= static_cast<int> (spanSeconds); ++s)
     {
@@ -364,6 +558,12 @@ void CeilingLine::setGraphTop (float y)
     repaint();
 }
 
+void CeilingLine::setCombined (bool c)
+{
+    combinedOn = c;
+    repaint();
+}
+
 juce::Rectangle<float> CeilingLine::plot() const
 {
     return PeakHistoryGraph::plotIn (getLocalBounds().toFloat().withTrimmedTop (graphTop));
@@ -373,6 +573,8 @@ std::optional<float> CeilingLine::lineY (PeakHistoryGraph::Half half) const
 {
     if (getValue() < PeakHistoryGraph::bottomDb)
         return std::nullopt;
+    if (combinedOn)
+        return PeakHistoryGraph::yOfCombined (getValue(), plot());
     return PeakHistoryGraph::yOf (getValue(), plot(), half);
 }
 
@@ -435,7 +637,7 @@ bool CeilingLine::hitTest (int x, int y)
 
 void CeilingLine::mouseDown (const juce::MouseEvent& e)
 {
-    draggingRight = e.position.y > plot().getCentreY() && e.position.getDistanceFrom (handleCentre()) > hitRadius;
+    draggingRight = ! combinedOn && e.position.y > plot().getCentreY() && e.position.getDistanceFrom (handleCentre()) > hitRadius;
     if (isEnabled() && e.mods.isLeftButtonDown())
         startMouseDrag (e);
     repaint();
@@ -455,7 +657,8 @@ void CeilingLine::mouseUp (const juce::MouseEvent&)
 double CeilingLine::valueDraggedBy (double from, float pixels, bool fine)
 {
     // Outwards is louder, on the graph's own dB scale: up in the top half, down in the bottom half.
-    const double perPixel = (PeakHistoryGraph::topDb - PeakHistoryGraph::bottomDb) / std::max (1.0f, plot().getHeight() / 2.0f) * (fine ? 0.25 : 1.0);
+    const float span = combinedOn ? plot().getHeight() : plot().getHeight() / 2.0f;
+    const double perPixel = (PeakHistoryGraph::topDb - PeakHistoryGraph::bottomDb) / std::max (1.0f, span) * (fine ? 0.25 : 1.0);
     const double outwards = draggingRight ? -pixels : pixels;
     return juce::jlimit (getMinimum(), getMaximum(), from + outwards * perPixel);
 }

@@ -5,6 +5,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/ViewSwitch.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -265,4 +266,32 @@ TEST_CASE ("A plugin's own view property is its own: the Session saves its view 
     REQUIRE (older.sessionState().restore (former, [&read] (juce::ValueTree& state) { read = state.getProperty ("view").toString(); }));
     CHECK (older.sessionState().view() == View::compact);
     CHECK (read.isEmpty());
+}
+
+TEST_CASE ("The footer's Full | Compact switch picks the view as the UI Scale menu does, and follows the session")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    CompactProcessor processor;
+    const auto editor = openEditor (processor);
+    auto* footer = harness::findChild<juce::Component> (*editor, [] (juce::Component& c) { return c.getTitle() == "Footer"; });
+    REQUIRE (footer != nullptr);
+    plugkit::ui::ViewSwitch views (processor.sessionState());
+    footer->addAndMakeVisible (views);
+    views.onPicked = [&] { shell (*editor).applyUiScale(); };
+    CHECK (views.shownView() == View::full);
+    CHECK (views.getTitle() == "View");
+
+    views.setBounds (0, 0, views.idealWidth(), 24);
+    views.switcher().segment (1).onClick();
+    harness::settle (100);
+    CHECK (processor.sessionState().view() == View::compact);
+    CHECK (views.shownView() == View::compact);
+    CHECK (shell (*editor).showsCompactView());
+    CHECK (editor->getWidth() == 760);
+
+    // A pick in the UI Scale menu shows here on the next tick.
+    uiScaleMenu (*editor).pick (plugkit::ui::UiScaleMenu::fullViewItem);
+    harness::settle (300);
+    CHECK (views.shownView() == View::full);
+    footer->removeChildComponent (&views);
 }

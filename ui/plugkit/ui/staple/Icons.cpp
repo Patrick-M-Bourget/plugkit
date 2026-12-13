@@ -67,7 +67,11 @@ const Definition definitions[numIcons] = {
     { "expand", 16, 16, "M9.5 6.5 L14 2 M10.5 2 H14 V5.5 M6.5 9.5 L2 14 M2 10.5 V14 H5.5" },
     { "collapse", 16, 16, "M14 2 L9.5 6.5 M9.5 3 V6.5 H13 M2 14 L6.5 9.5 M6.5 13 V9.5 H3" },
     // lock is plugkit's own, on the same grid and stroke: a shackle over a body with a keyhole.
-    { "lock", 16, 16, "M5.25 7.25 V5 a2.75 2.75 0 0 1 5.5 0 V7.25 M3.5 7.25 H12.5 V14 H3.5 Z M8 10 V11.5" }
+    { "lock", 16, 16, "M5.25 7.25 V5 a2.75 2.75 0 0 1 5.5 0 V7.25 M3.5 7.25 H12.5 V14 H3.5 Z M8 10 V11.5" },
+    // pause and restart are plugkit's own, on the same grid and stroke: two bars, and a circle open at the top right
+    // with its arrowhead.
+    { "pause", 16, 16, "M5.5 3.5 V12.5 M10.5 3.5 V12.5" },
+    { "restart", 16, 16, "M13 8 a5 5 0 1 1 -1.46 -3.54 M12 1.75 V4.75 H9" }
 };
 
 const Definition& definitionOf (Icon icon)

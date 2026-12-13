@@ -1,6 +1,7 @@
 // staple::FaderColumn, the Full view's edge fader with its tray's pill (FaderColumn.h), and staple::compactRow, the
 // Compact view's row of main controls (CompactRow.h).
 
+#include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/CompactRow.h"
 #include "plugkit/ui/staple/controls/FaderColumn.h"
@@ -86,4 +87,34 @@ TEST_CASE ("The Compact view's row: the controls on a slab centred in the room t
             CHECK (row.controls[i].getX() == row.controls[i - 1].getRight() + compactRow::gap);
     }
     CHECK (row.controls.front().getY() == staple::ControlSlab::contentArea (row.slab).getY());
+}
+
+TEST_CASE ("The edge fader's riding tag: its value sits beside the thumb and follows it, with no value line over the fader")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    staple::FaderColumn column ("Gain", "How much louder", 0.0, 24.0);
+    column.fader().setRange (0.0, 24.0, 0.1);
+    column.fader().textFromValueFunction = [] (double db) { return juce::String (db, 1) + " dB"; };
+    column.fader().setValue (0.0, juce::dontSendNotification);
+    CHECK (column.tagArea().isEmpty());
+    column.setValueRides (true);
+    CHECK (column.valueRides());
+    column.setBounds (0, 0, staple::FaderColumn::width, 400);
+
+    CHECK (column.valueArea().isEmpty());
+    const auto fader = column.fader().getBounds().toFloat();
+    auto low = column.tagArea();
+    CHECK (low.getX() >= fader.getRight());
+    CHECK (low.getRight() <= static_cast<float> (column.getWidth()) + 1.0f);
+    column.fader().setValue (24.0, juce::dontSendNotification);
+    auto high = column.tagArea();
+    // Louder is higher up, and the tag follows the thumb.
+    CHECK (high.getCentreY() < low.getCentreY());
+    CHECK (std::abs (high.getCentreY() - (fader.getY() + column.fader().thumbCentreY (24.0))) < 0.5f);
+    CHECK (high.getBottom() <= static_cast<float> (column.nameArea().getY()) + staple::FaderColumn::tagHeight);
+
+    harness::paintImage (column.getWidth(), column.getHeight(), [&] (juce::Graphics& g) { column.paintEntireComponent (g, false); });
+    column.setValueRides (false);
+    CHECK_FALSE (column.valueArea().isEmpty());
+    CHECK (column.tagArea().isEmpty());
 }

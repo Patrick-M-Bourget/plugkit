@@ -109,8 +109,11 @@ add_executable(plugkit_plugin_tests
     ui/LatencyReporterTest.cpp
     ui/LevelGraphTest.cpp
     ui/LoudnessMeterTest.cpp
+    ui/LoudnessPanelTest.cpp
+    ui/PeakMeterTest.cpp
     ui/MainPanelRowTest.cpp
     ui/FaderColumnTest.cpp
+    ui/DisplayTrayTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputPopoverTest.cpp
     ui/OutputReadoutTest.cpp
