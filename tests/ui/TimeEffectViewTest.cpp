@@ -115,6 +115,10 @@ public:
         floor.paintWidth (g, "Width 130%", false, false, accent());
     }
 
+    // The view's open-area changes, counted by the test.
+    int openAreaChanges = 0;
+    void openAreaChanged() override { ++openAreaChanges; }
+
     const int fieldIndex;
     FieldFloor floor;
     Handle& decay;
@@ -360,6 +364,53 @@ TEST_CASE ("A Time-effect View names its sound at the top right only when given 
     CHECK (edge);
     view.setMessage ({});
     CHECK (view.message().isEmpty());
+}
+
+TEST_CASE ("A Time-effect View's covered bottom tells the view once per change, and the message card sits at the open area's centre")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    // (a) a fresh view has nothing covered and has not been told.
+    CHECK (view.coveredBottom() == 0);
+    CHECK (view.openArea() == view.getLocalBounds().toFloat());
+    CHECK (view.openAreaChanges == 0);
+    // (b) a new bottom stores it, tells the view once and repaints.
+    auto& repaints = harness::countRepaintsOf (view);
+    view.setCoveredBottom (100);
+    CHECK (view.openAreaChanges == 1);
+    CHECK (view.coveredBottom() == 100);
+    CHECK (repaints.count > 0);
+    // (c) the same bottom again: no telling, no repaint.
+    const int before = repaints.count;
+    view.setCoveredBottom (100);
+    CHECK (view.openAreaChanges == 1);
+    CHECK (repaints.count == before);
+    view.setCachedComponentImage (nullptr);
+    // The card in the open area: where the message is drawn, empty versus set.
+    const auto cardWhere = [&]() {
+        view.setMessage ({});
+        const auto without = render (view);
+        view.setMessage (TimeEffectView::missingSidechainText);
+        const auto with = render (view);
+        juce::Rectangle<int> drawn;
+        for (int y = 0; y < with.getHeight(); ++y)
+            for (int x = 0; x < with.getWidth(); ++x)
+                if (with.getPixelAt (x, y) != without.getPixelAt (x, y))
+                    drawn = drawn.isEmpty() ? juce::Rectangle<int> (x, y, 1, 1) : drawn.getUnion ({ x, y, 1, 1 });
+        return drawn;
+    };
+    // (d) with 100 px covered, the card sits at the open area's centre: (420 - 100) / 2 = 160 down.
+    const auto card = cardWhere();
+    REQUIRE_FALSE (card.isEmpty());
+    CHECK (std::abs (card.getCentreY() - 160) <= 1);
+    CHECK (std::abs (card.getCentreX() - 450) <= 1);
+    CHECK (std::abs (card.getHeight() - 40) <= 2);
+    // (e) uncovering tells the view again, and the card goes back to the whole view's centre.
+    view.setCoveredBottom (0);
+    CHECK (view.openAreaChanges == 2);
+    const auto centred = cardWhere();
+    CHECK (std::abs (centred.getCentreY() - 210) <= 1);
 }
 
 TEST_CASE ("A handle's drag is one undo step through the kit's shared drag: Shift a quarter as far, a double-click its default")
