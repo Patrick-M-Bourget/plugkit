@@ -53,6 +53,14 @@ Running a nonlinear stage's residual at 2x, 4x or 8x the host's sample rate, cap
 **Saturation**:
 A soft-clip distortion with first-order ADAA on its residual; an OversampledSection can run that residual oversampled.
 
+**Inflate**:
+A waveshaper ahead of a limiter that lifts everything under full scale without passing it, for density. Effect sets how much (0% passes the audio through as it is); Curve moves the lift between the quiet parts (-50) and the parts near full scale (+50).
+_Avoid_: Inflator, exciter
+
+**Clip**:
+Saturation's soft clip set a number of dB under a limiter's Ceiling, so the sharpest peaks are rounded off before the limiter. 0 dB is off.
+_Avoid_: clipper (in the UI), hard clip
+
 **Placement**:
 Which part of the stereo signal a stage processes: Stereo, Left, Right, Mid or Side. On a mono track it is all Mid.
 
