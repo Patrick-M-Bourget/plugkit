@@ -1,8 +1,10 @@
 #pragma once
 
-// New in plugkit: the main row limiter1's Body and comp1's Compressor section each laid out by hand (limiter1 at
-// 45261a8, comp1 at 987322a), large knobs with eq1's slide-out panel opening beside one of them, made one piece so every
-// plugin's main row opens its panels the same way (Pat, 2026-12-13: every UI piece lives in plugkit).
+// New in plugkit: the middle of the main panel's row (staple::mainPanel, MainPanelRow.h), the main knobs that
+// limiter1's Body and comp1's Compressor section each laid out by hand (limiter1 at 45261a8, comp1 at 987322a), large
+// knobs with eq1's slide-out panel opening beside one of them. One row, two pieces: MainPanelRow.h lays the row out,
+// and this is always its knobs, so every plugin's main row opens its panels the same way (Pat, 2026-12-13: every UI
+// piece lives in plugkit, no drift).
 
 #include "HeroControl.h"
 #include "IconButton.h"
