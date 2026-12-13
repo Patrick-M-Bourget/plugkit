@@ -99,27 +99,32 @@ void ThresholdLine::keepPillClearOf (juce::Rectangle<float> area)
     repaint();
 }
 
+bool ThresholdLine::valueShown() const { return (hovered || isMouseDragging()) || focusedByKeyboard(); }
+
 void ThresholdLine::paint (juce::Graphics& g)
 {
     if (! position())
         return;
     const bool dragging = isMouseDragging();
-    const bool lit = dragging || isMouseOverOrDragging() || hasKeyboardFocus (false);
+    // Lit, and its value pill showing, only while hovered, dragged or focused: at rest the graph shows the line alone
+    // (Pat, 2026-12-13: a graph's value pills show only on hover or drag, one rule for the suite).
+    const bool lit = valueShown();
     const float y = lineY();
     const auto pill = pillBounds();
-    // The line, from the pill to the right edge, brighter while it is lit.
+    // The line, from the pill (or the left edge while it is hidden) to the right edge, brighter while it is lit.
+    const float from = lit ? pill.getRight() : 0.0f;
     g.setColour (colour::curveMain.withMultipliedAlpha (lit ? 0.95f : 0.7f));
-    g.fillRect (juce::Rectangle<float> (pill.getRight(), y - (lit ? 1.0f : 0.5f), std::max (0.0f, static_cast<float> (getWidth()) - pill.getRight()),
-                                        lit ? 2.0f : 1.0f));
-    // The pill: curve-main with menu text while lit, otherwise menu with curve-main text and edge.
-    g.setColour (lit ? colour::curveMain : colour::menu.withAlpha (0.92f));
-    g.fillRoundedRectangle (pill, pill.getHeight() / 2.0f);
-    g.setColour (colour::curveMain.withAlpha (lit ? 1.0f : 0.6f));
-    g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() / 2.0f, 1.0f);
-    g.setColour (lit ? colour::menu : colour::curveMain);
-    g.setFont (pillFont());
-    g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
-    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f });
+    g.fillRect (juce::Rectangle<float> (from, y - (lit ? 1.0f : 0.5f), std::max (0.0f, static_cast<float> (getWidth()) - from), lit ? 2.0f : 1.0f));
+    if (lit)
+    {
+        // The pill: curve-main with menu text.
+        g.setColour (colour::curveMain);
+        g.fillRoundedRectangle (pill, pill.getHeight() / 2.0f);
+        g.setColour (colour::menu);
+        g.setFont (pillFont());
+        g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
+    }
+    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || focusedByKeyboard(), hovered, 1.0f });
 }
 
 bool ThresholdLine::hitTest (int x, int y)
@@ -127,7 +132,9 @@ bool ThresholdLine::hitTest (int x, int y)
     if (! position())
         return false;
     const juce::Point<float> p { static_cast<float> (x), static_cast<float> (y) };
-    return std::abs (p.y - lineY()) <= grabDistance || pillBounds().contains (p) || p.getDistanceFrom (handleCentre()) <= hitRadius;
+    // The pill takes the mouse only while it shows, so the pointer can move from the line onto it.
+    return std::abs (p.y - lineY()) <= grabDistance || (valueShown() && pillBounds().contains (p))
+        || p.getDistanceFrom (handleCentre()) <= hitRadius;
 }
 
 void ThresholdLine::mouseDown (const juce::MouseEvent& e)
@@ -207,13 +214,15 @@ void DepthLine::keepFloorAbove (float fromBottom)
     repaint();
 }
 
+bool DepthLine::captionShown() const { return (hovered || focusedByKeyboard()) && ! isMouseDragging(); }
+
 void DepthLine::paint (juce::Graphics& g)
 {
     const auto centre = handleCentre();
     if (! centre)
         return;
     const bool dragging = isMouseDragging();
-    const bool lit = dragging || isMouseOverOrDragging() || hasKeyboardFocus (false);
+    const bool lit = (hovered || isMouseDragging()) || focusedByKeyboard();
     const float top = juce::jlimit (0.5f, std::max (0.5f, static_cast<float> (getHeight()) - 0.5f), yOf (threshold));
     const float bottom = centre->y;
     const float width = static_cast<float> (getWidth());
@@ -239,13 +248,18 @@ void DepthLine::paint (juce::Graphics& g)
     g.setColour (colour::dynRange.withAlpha (lit ? 0.85f : 0.55f));
     g.fillPath (dashed);
 
-    // Its caption, left of the handle.
+    // Its caption, left of the handle, only while hovered or focused; a drag shows the readout card instead (Pat,
+    // 2026-12-13: a graph's values show only on hover or drag).
     const auto value = ThresholdLine::pillText (getValue());
-    g.setFont (staple::labelFont().withExtraKerningFactor (size::capsTracking));
-    g.setColour (lit ? colour::text1 : colour::text3);
-    g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
+    if (captionShown())
+    {
+        g.setFont (staple::labelFont().withExtraKerningFactor (size::capsTracking));
+        g.setColour (colour::text1);
+        g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
+    }
 
-    staple::handles::paint (g, *centre, { ThresholdLine::handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f });
+    // The suite's range handle, as eq1's Dynamic Range Handle: a depth is a range dragged down from the Threshold.
+    staple::handles::paintRangeHandle (g, *centre, colour::dynRange, lit ? 1.0f : 0.55f);
     if (dragging)
         staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value);
 }
@@ -256,7 +270,7 @@ bool DepthLine::hitTest (int x, int y)
     if (! centre)
         return false;
     const juce::Point<float> p { static_cast<float> (x), static_cast<float> (y) };
-    return p.getDistanceFrom (*centre) <= ThresholdLine::hitRadius || captionBounds().contains (p);
+    return staple::handles::rangeHandleArea (*centre).contains (p) || (captionShown() && captionBounds().contains (p));
 }
 
 void DepthLine::mouseDown (const juce::MouseEvent& e)

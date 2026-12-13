@@ -53,7 +53,7 @@ TEST_CASE ("Without sides, the main panel's row is the knobs alone, centred, wit
     CHECK (mainPanel::rowWidth (0, heroes, 0) == heroes);
 }
 
-TEST_CASE ("The slab is the row plus its padding and the room for a knob's », and no wider")
+TEST_CASE ("The slab is the row plus its padding and the room for a knob's chevron, and no wider")
 {
     const int heroes = mainPanel::heroesWidth (3);
     CHECK (mainPanel::slabWidth (120, heroes, 140)

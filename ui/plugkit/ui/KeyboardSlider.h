@@ -50,7 +50,13 @@ public:
 
     bool keyPressed (const juce::KeyPress& key) override;
     bool keyStateChanged (bool isKeyDown) override;
+    void focusGained (FocusChangeType cause) override;
     void focusLost (FocusChangeType cause) override;
+
+    // Whether it has the keyboard focus because the user tabbed to it: a window that opens focuses its first control,
+    // and a press focuses what it lands on, neither of which should light a graph's value (the Threshold and Depth
+    // Lines' pill and caption show on hover, drag or this).
+    bool focusedByKeyboard() const { return tabbedTo && hasKeyboardFocus (false); }
 
 protected:
     // A mouse drag along one axis, from where the press left it: the press, its drag and its release are
@@ -73,6 +79,7 @@ protected:
     virtual double valueDraggedBy (double from, float pixels, bool fine);
 
 private:
+    bool tabbedTo = false;
     struct MouseDrag
     {
         explicit MouseDrag (KeyboardSlider& slider) : gesture (slider) {}

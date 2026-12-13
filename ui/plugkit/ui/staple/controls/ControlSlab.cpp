@@ -5,6 +5,7 @@
 #include "../Painting.h"
 #include "../Tokens.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace staple
@@ -30,6 +31,12 @@ ControlSlab::ControlSlab (Shape s) : shape (s)
 {
     setName ("Controls");
     setInterceptsMouseClicks (false, false);
+}
+
+juce::Rectangle<int> ControlSlab::floatingBounds (juce::Rectangle<int> area, int contentWidth, int contentHeight)
+{
+    const int width = std::min (contentWidth + 2 * paddingSide, area.getWidth());
+    return area.withSizeKeepingCentre (width, bell + paddingTop + contentHeight + paddingBottom).withBottomY (area.getBottom());
 }
 
 void ControlSlab::setDividers (std::vector<juce::Rectangle<int>> lines)
