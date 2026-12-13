@@ -5,6 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
@@ -66,30 +67,44 @@ TEST_CASE ("A labelled knob is named for its parameter, reads its value as told,
     CHECK (knob.valueText() == "Custom");
 }
 
-TEST_CASE ("A labelled knob makes room for its hint's line only when it has one, and reads its parameter's own text unless given a reading")
+TEST_CASE ("A labelled knob shows only its name, under the knob; its value is in its Knob Readout and its hint is its help")
 {
     Editor host;
-    auto& plain = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Gain", 36.0f),
-                            { 10, 10, 90, 100 });
-    auto& hinted = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Gain", 36.0f,
-                                                                     staple::LabelledKnob::Reading {}, "How loud"),
-                             { 110, 10, 90, 100 });
-    CHECK (hinted.idealHeight() == plain.idealHeight() + staple::LabelledKnob::hintHeight);
-    CHECK (hinted.hintText() == "How loud");
+    auto& knob = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Gain", 36.0f,
+                                                                   [] (double plain) { return juce::String (plain, 1) + " dB"; }, "How loud"),
+                           { 10, 10, 90, 100 });
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle();
+    // Name under the knob, as eq1's Band panel has it, and nothing more.
+    CHECK (knob.idealHeight() == knob.knob().getIdealSize() + staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight);
+    CHECK (knob.labelTop() == knob.knob().getBottom() + staple::LabelledKnob::gap);
+    // The Readout reads as the knob's words: its reading, then Off while off says so.
+    CHECK (knob.knob().tooltipValue() == "6.0 dB");
+    knob.off = [] { return true; };
+    CHECK (knob.knob().tooltipValue() == "Off");
+    // Its hint is help, named by the parameter, for the help strip; no hover tooltip repeats the name.
+    CHECK (staple::helpAt (&knob.knob()) == staple::Help { "Gain", "How loud" });
+    CHECK (knob.knob().getTooltip().isEmpty());
+    knob.setHint ("Louder or softer");
+    CHECK (staple::helpAt (&knob.knob()).text == "Louder or softer");
     auto& gain = host.parameter (TestProcessor::gainId);
+    auto& plain = host.add (std::make_unique<staple::LabelledKnob> (gain, "Gain", 36.0f), { 110, 10, 90, 100 });
     CHECK (plain.valueText() == gain.getText (gain.getValue(), 64));
+    CHECK (staple::helpAt (&plain.knob()).isEmpty());
 }
 
-TEST_CASE ("A hero control shows its title, value and hint, its value's line under the knob")
+TEST_CASE ("A hero control shows its title under the knob; its value is in its Knob Readout and its hint is its help")
 {
     Editor host;
     auto& hero = host.add (std::make_unique<staple::HeroControl> ("Threshold", "Where it opens", 72.0f), { 10, 10, 156, 160 });
     hero.setValueText ("-40 dB");
     hero.setEnds ("Tight", "Natural");
     CHECK (hero.valueText() == "-40 dB");
+    CHECK (hero.knob().tooltipValue() == "-40 dB");
     CHECK (hero.hintText() == "Where it opens");
-    CHECK (hero.valueTop() == staple::HeroControl::titleHeight + staple::HeroControl::gap + hero.knob().getIdealSize() + staple::HeroControl::gap);
-    CHECK (hero.idealHeight() == hero.valueTop() + staple::HeroControl::valueHeight + staple::HeroControl::hintHeight);
+    CHECK (staple::helpAt (&hero.knob()) == staple::Help { "Threshold", "Where it opens" });
+    CHECK (hero.titleTop() == hero.knob().getIdealSize() + staple::HeroControl::gap);
+    CHECK (hero.idealHeight() == hero.titleTop() + staple::HeroControl::titleHeight);
 }
 
 namespace
@@ -105,35 +120,25 @@ bool samePixels (const juce::Image& a, const juce::Image& b)
 }
 } // namespace
 
-TEST_CASE ("A knob its plugin attaches itself draws its words as a labelled knob and a hero control do, with paintKnobReadout")
+TEST_CASE ("A knob its plugin attaches itself draws its name as a labelled knob and a hero control do, with paintKnobName")
 {
     Editor host;
     auto& knob = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Gain", 36.0f,
                                                                    [] (double plain) { return juce::String (plain, 1) + " dB"; }, "How loud"),
                            { 10, 10, 90, 120 });
-    host.set (TestProcessor::gainId, 6.0f);
     host.settle();
     const auto bounds = knob.getLocalBounds();
     const auto drawn = harness::paintImage (bounds.getWidth(), bounds.getHeight(), [&] (juce::Graphics& g) { knob.paint (g); });
     const auto painted = harness::paintImage (bounds.getWidth(), bounds.getHeight(), [&] (juce::Graphics& g) {
-        auto area = bounds;
-        const auto label = area.removeFromTop (staple::LabelledKnob::labelHeight);
-        area.removeFromTop (staple::LabelledKnob::gap + knob.knob().getIdealSize() + staple::LabelledKnob::gap);
-        const auto value = area.removeFromTop (staple::LabelledKnob::valueHeight);
-        staple::paintKnobReadout (g, { "Gain", "6.0 dB", "How loud" }, label, value, area.removeFromTop (staple::LabelledKnob::hintHeight));
+        staple::paintKnobName (g, { "Gain" }, bounds.withTop (knob.labelTop()).withHeight (staple::LabelledKnob::labelHeight));
     });
     CHECK (samePixels (drawn, painted));
 
     auto& hero = host.add (std::make_unique<staple::HeroControl> ("Comp", "How much it squeezes", 72.0f), { 110, 10, 156, 180 });
-    hero.setValueText ("45%");
     const auto heroDrawn = harness::paintImage (hero.getWidth(), hero.getHeight(), [&] (juce::Graphics& g) { hero.paint (g); });
     const auto heroPainted = harness::paintImage (hero.getWidth(), hero.getHeight(), [&] (juce::Graphics& g) {
-        auto area = hero.getLocalBounds();
-        const auto title = area.removeFromTop (staple::HeroControl::titleHeight);
-        area.removeFromTop (staple::HeroControl::gap + hero.knob().getIdealSize() + staple::HeroControl::gap);
-        const auto value = area.removeFromTop (staple::HeroControl::valueHeight);
-        staple::paintKnobReadout (g, { "Comp", "45%", "How much it squeezes", true, staple::KnobReadout::Size::hero }, title, value,
-                                  area.removeFromTop (staple::HeroControl::hintHeight));
+        staple::paintKnobName (g, { "Comp", true, staple::KnobName::Size::hero },
+                               hero.getLocalBounds().withTop (hero.titleTop()).withHeight (staple::HeroControl::titleHeight));
     });
     CHECK (samePixels (heroDrawn, heroPainted));
 }

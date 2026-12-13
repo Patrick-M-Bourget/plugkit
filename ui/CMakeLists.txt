@@ -52,6 +52,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GainReductionMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GlobalBypassFade.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HelpStrip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardControl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardSlider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyMeter.cpp
@@ -84,6 +85,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Accessibility.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Fonts.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Help.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Icons.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/LookAndFeel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Painting.cpp

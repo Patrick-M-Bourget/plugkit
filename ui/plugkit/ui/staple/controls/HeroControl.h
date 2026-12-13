@@ -10,9 +10,11 @@
 namespace staple
 {
 
-// One of a main row's large controls: its title above, a large knob, its value under it a step larger than a small
-// knob's, and a line saying what it does, with words at the knob's two ends where they help (gate1's "Tight" and
-// "Natural"). The owner attaches the knob and sets the value's text. Its width is the owner's (each plugin's row lays it out).
+// One of a main row's large controls: a large knob with its title under it, a step larger than a small knob's name
+// (paintKnobName), with words at the knob's two ends where they help (gate1's "Tight" and "Natural"). Its value shows in
+// the Knob Readout (as the owner sets it, else the knob's own text), and its hint, what it does, is its help
+// (staple::setHelp), which the help strip shows. The owner attaches the knob and sets the value's text. Its width is the
+// owner's (each plugin's row lays it out).
 class HeroControl final : public juce::Component
 {
 public:
@@ -28,13 +30,14 @@ public:
     void resized() override;
     void paint (juce::Graphics& g) override;
 
-    static constexpr int titleHeight = 18, valueHeight = 20, hintHeight = 16, gap = 4;
-    int idealHeight() const { return titleHeight + gap + dial.getIdealSize() + gap + valueHeight + hintHeight; }
-    // Where the value's line starts, from the top.
-    int valueTop() const { return titleHeight + gap + dial.getIdealSize() + gap; }
+    static constexpr int titleHeight = 18, gap = 4;
+    int idealHeight() const { return dial.getIdealSize() + gap + titleHeight; }
+    // Where the title's line starts, from the top.
+    int titleTop() const { return dial.getIdealSize() + gap; }
 
 private:
     Knob dial;
+    juce::Component titleSpot;
     juce::String title, value, hint, lowEnd, highEnd;
     float diameter;
 };

@@ -6,6 +6,8 @@
 
 #include "Knob.h"
 
+#include "../Help.h"
+
 #include "../Painting.h"
 #include "../TipWatchdog.h"
 #include "KnobTooltip.h"
@@ -350,6 +352,9 @@ void Knob::showTooltip()
     if (tooltip->getParentComponent() != &layer)
         layer.addChildComponent (*tooltip);
     tooltip->refresh();
+    // While the pointer is on the Readout, the help strip still says what the knob does.
+    const auto help = helpAt (this);
+    setHelp (*tooltip, help.text, help.title);
     if (! tooltip->isVisible())
         tooltip->appear();
     // One Knob Readout at a time on the layer: another knob's, kept on the way to it across this knob, goes, unless a

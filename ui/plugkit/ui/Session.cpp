@@ -81,6 +81,19 @@ int Session::uiScalePercent()
     return uiScale.load();
 }
 
+bool Session::isHelpStripOpen()
+{
+    if (! helpStripOpen.has_value())
+        helpStripOpen = userSettings.helpStripOpen();
+    return *helpStripOpen;
+}
+
+void Session::setHelpStripOpen (bool open)
+{
+    helpStripOpen = open;
+    userSettings.setHelpStripOpen (open);
+}
+
 void Session::pickUiScale (int percent)
 {
     if (! uiScale::isOffered (percent))

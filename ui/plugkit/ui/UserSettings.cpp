@@ -10,7 +10,7 @@ namespace plugkit::ui
 
 namespace
 {
-const juce::String uiScaleKey { "uiScalePercent" };
+const juce::String uiScaleKey { "uiScalePercent" }, helpStripKey { "helpStripOpen" };
 }
 
 UserSettings::UserSettings (const juce::String& name, juce::File f)
@@ -55,6 +55,27 @@ bool UserSettings::setUiScalePercent (int percent)
         return true;
     juce::Logger::writeToLog (productName + ": couldn't save the user settings to " + file.getFullPathName()
                               + "; the UI Scale will be saved again on the next pick");
+    return false;
+}
+
+bool UserSettings::helpStripOpen() const
+{
+    if (file == juce::File())
+        return true;
+    const juce::PropertiesFile settings (file, options());
+    return settings.getBoolValue (helpStripKey, true);
+}
+
+bool UserSettings::setHelpStripOpen (bool open)
+{
+    if (file == juce::File())
+        return false;
+    juce::PropertiesFile settings (file, options());
+    settings.setValue (helpStripKey, open);
+    if (settings.save())
+        return true;
+    juce::Logger::writeToLog (productName + ": couldn't save the user settings to " + file.getFullPathName()
+                              + "; the help strip's state will be saved again on the next toggle");
     return false;
 }
 

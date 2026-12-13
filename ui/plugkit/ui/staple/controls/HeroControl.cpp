@@ -5,6 +5,7 @@
 #include "LabelledKnob.h"
 
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Tokens.h"
 
 namespace staple
@@ -17,27 +18,28 @@ HeroControl::HeroControl (const juce::String& t, const juce::String& h, float kn
     : dial (knobDiameter, t), title (t), hint (h), diameter (knobDiameter)
 {
     setName (t);
+    setTitle (t);
     dial.setTitle (t);
     dial.setArcColour (colour::curveMain);
+    // The Readout reads the value its owner sets, else the knob's own text.
+    dial.spokenValue = [this] (double v) { return value.isNotEmpty() ? value : dial.getTextFromValue (v); };
     addAndMakeVisible (dial);
+    titleSpot.setInterceptsMouseClicks (false, false);
+    titleSpot.setAccessible (false);
+    addAndMakeVisible (titleSpot);
+    dial.setLabel (&titleSpot);
+    setHelp (*this, hint);
 }
 
 void HeroControl::setValueText (const juce::String& text)
 {
-    if (text != value)
-    {
-        value = text;
-        repaint();
-    }
+    value = text;
 }
 
 void HeroControl::setHint (const juce::String& text)
 {
-    if (text != hint)
-    {
-        hint = text;
-        repaint();
-    }
+    hint = text;
+    setHelp (*this, hint);
 }
 
 void HeroControl::setEnds (const juce::String& low, const juce::String& high)
@@ -50,18 +52,15 @@ void HeroControl::setEnds (const juce::String& low, const juce::String& high)
 void HeroControl::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromTop (titleHeight + gap);
     const int side = dial.getIdealSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
+    area.removeFromTop (gap);
+    titleSpot.setBounds (area.removeFromTop (titleHeight));
 }
 
 void HeroControl::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds();
-    const auto titleArea = area.removeFromTop (titleHeight);
-    area.removeFromTop (gap + dial.getIdealSize() + gap);
-    const auto valueArea = area.removeFromTop (valueHeight);
-    paintKnobReadout (g, { title, value, hint, true, KnobReadout::Size::hero }, titleArea, valueArea, area.removeFromTop (hintHeight));
+    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, titleSpot.getBounds());
     if (lowEnd.isNotEmpty())
     {
         // The ends' words under the knob's two ends, where its arc starts and stops.

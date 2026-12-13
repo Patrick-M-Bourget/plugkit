@@ -99,6 +99,7 @@ add_executable(plugkit_plugin_tests
     ui/GainReductionMeterTest.cpp
     ui/GlobalBypassFadeTest.cpp
     ui/HeaderTest.cpp
+    ui/HelpStripTest.cpp
     ui/HostTransportTest.cpp
     ui/KeyboardControlTest.cpp
     ui/KeyMeterTest.cpp
