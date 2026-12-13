@@ -83,9 +83,9 @@ TEST_CASE ("A change of Effect or Curve glides, with no click; a snapped one wou
 {
     const double sampleRate = 48000.0;
     const auto tone = test::stereo (test::sine (100.0, -3.0, sampleRate, 24000));
-    const auto played = [&] (auto change) {
+    const auto played = [&] (double effect, double curve, auto change) {
         Inflate inflate;
-        inflate.set (0.0, -1.0, true);
+        inflate.set (effect, curve, true);
         inflate.prepare (sampleRate, 2);
         auto audio = stageHarness::toDouble (tone);
         stageHarness::run (inflate, audio, 256, [&] (int block) {
@@ -94,14 +94,14 @@ TEST_CASE ("A change of Effect or Curve glides, with no click; a snapped one wou
         });
         return stageHarness::toFloat (audio);
     };
-    const auto steady = [&] (double effect, double curve) {
-        return played ([=] (Inflate& i) { i.set (effect, curve, true); });
-    };
-    const double inherent = std::max (test::discontinuity (steady (0.0, -1.0), 100.0, sampleRate), test::discontinuity (steady (1.0, 1.0), 100.0, sampleRate));
-    const auto glided = played ([] (Inflate& i) { i.set (1.0, 1.0, false); });
+    const auto unchanged = [] (Inflate&) {};
+    // What the test measures with no change at all, at either end: the tone's own shape through each setting.
+    const double inherent = std::max (test::discontinuity (played (0.0, -1.0, unchanged), 100.0, sampleRate),
+                                      test::discontinuity (played (1.0, 1.0, unchanged), 100.0, sampleRate));
+    const auto glided = played (0.0, -1.0, [] (Inflate& i) { i.set (1.0, 1.0, false); });
     CHECK (test::discontinuity (glided, 100.0, sampleRate) < inherent * 1.05);
     // Snapped at the same point, the step is a click: the test can see one.
-    const auto snapped = played ([] (Inflate& i) { i.set (1.0, 1.0, true); });
+    const auto snapped = played (0.0, -1.0, [] (Inflate& i) { i.set (1.0, 1.0, true); });
     CHECK (test::discontinuity (snapped, 100.0, sampleRate) > inherent * 2.0);
 }
 
