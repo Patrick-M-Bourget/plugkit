@@ -1,21 +1,25 @@
 #pragma once
 
-// New in plugkit, for limiter1 (Pat's pick, Dec 13): the main panel's row, the one arrangement of a plugin's up-front
+// New in plugkit, for limiter1 (Dec 13): the main panel's row, the one arrangement of a plugin's up-front
 // controls on its ControlSlab, as eq1's Band panel lays out its band: a side control at the left (eq1's filter type
 // chip), the main knobs together in the middle (HeroControl columns, an open SlideOutPanel taking its room beside its
 // knob), a side control at the right (eq1's Stereo chip), with a hairline between each side and the knobs. Either side
 // may be left out (width 0), and then so is its hairline. The slab is as wide as the row and no wider, so no dead space
 // sits between the controls, and the row is centred where the plugin puts it.
 //
-// Layout only: the plugin owns its controls (a FooterSelector or ChoiceChip at each side, its HeroControls) and places
+// A mode or type choice (limiter1's Style and Target, eq1's Analyzer) is never a side control: it is a FooterSelector
+// dropdown in the bottom bar, after Global Bypass, the same place in every plugin. A side holds a control that belongs
+// with the knobs themselves, as eq1's band type chip does.
+//
+// Layout only: the plugin owns its controls (a ChoiceChip at a side, its HeroControls) and places
 // them in the rectangles it gets back, and hands the hairlines to its ControlSlab (setDividers).
 //
 //   const int heroes = staple::mainPanel::heroesWidth (3, openRoom);
-//   const int width = staple::mainPanel::slabWidth (style.getIdealWidth(), heroes, target.getIdealWidth());
+//   const int width = staple::mainPanel::slabWidth (typeChip.getIdealWidth(), heroes, 0);
 //   ... slab.setBounds (centred, width wide) ...
-//   const auto row = staple::mainPanel::layOut (content, style.getIdealWidth(), heroes, target.getIdealWidth(),
+//   const auto row = staple::mainPanel::layOut (content, typeChip.getIdealWidth(), heroes, 0,
 //                                               faceCentreY, staple::tokens::footer::itemHeight);
-//   style.setBounds (row.left); target.setBounds (row.right); // heroes from row.heroes.getX(), heroColumn apart
+//   typeChip.setBounds (row.left); // heroes from row.heroes.getX(), heroColumn apart
 //   slab.setDividers (row.dividers);   // in the slab's coordinates: subtract its position
 
 #include "plugkit/ui/staple/controls/ControlSlab.h"
