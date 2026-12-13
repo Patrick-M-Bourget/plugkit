@@ -96,7 +96,8 @@ struct KWeightingState
 };
 
 // Blocks' mean squares by loudness, in 0.01 LU bins from the absolute gate to +30 LUFS: how many, and their mean
-// squares summed. A block under the absolute gate is never kept: both gates start there.
+// squares summed. A block under the absolute gate is never kept: both gates start there. A block louder than +30
+// LUFS is kept in the top bin, which counts over any gate above it.
 class GatingHistogram
 {
 public:
@@ -149,7 +150,7 @@ public:
         const double gate = lufsOf (totalSum / static_cast<double> (total)) + relativeGateLu;
         std::int64_t n = 0;
         double sum = 0.0;
-        for (int b = firstBinOver (gate); b < bins; ++b)
+        for (int b = std::min (firstBinOver (gate), bins - 1); b < bins; ++b)
         {
             n += counts[static_cast<std::size_t> (b)];
             sum += sums[static_cast<std::size_t> (b)];
