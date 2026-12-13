@@ -160,6 +160,18 @@ void fillSquashedRadial (juce::Graphics& g, juce::Rectangle<float> area, juce::P
     g.fillRect (area.transformedBy (squash.inverted()));
 }
 
+void paintWell (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    g.setColour (tokens::colour::shadow.withAlpha (0.22f));
+    g.fillRoundedRectangle (bounds, tokens::size::r3);
+}
+
+void paintWellEdge (juce::Graphics& g, juce::Rectangle<float> bounds)
+{
+    g.setColour (tokens::colour::line1);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), tokens::size::r3, 1.0f);
+}
+
 void paintStateLight (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour light, const juce::String& word)
 {
     g.setColour (light);

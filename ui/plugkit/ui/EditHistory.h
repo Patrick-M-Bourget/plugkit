@@ -3,6 +3,8 @@
 // Copied from eq1's plugin/EditHistory.h (eq1 at dbb1127), in namespace plugkit::ui, naming the plugin's editor where
 // eq1's named eq1's; it sets values through plugkit::ui::setTogether (SetTogether.h).
 
+#include "SetTogether.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
@@ -42,6 +44,11 @@ public:
     // one after another: adding a Band, or Spectrum Grab and its drag, in eq1. Transactions nest.
     void beginTransaction();
     void endTransaction();
+    // Sets several parameters inside gestures as one undo step, as a single edit in the editor does: a Style that
+    // writes its own settings (comp1's, limiter1's), or Match writing Gain. Through setTogether, so the host sees every
+    // gesture begin before the first value changes; inside one transaction, so the step is one however the host orders
+    // the gestures, and one with an edit the editor already holds open.
+    void setAsOneEdit (const std::vector<NewValue>& values);
 
     bool canUndo() const { return upToDate() && ! undoStack.empty(); }
     bool canRedo() const { return upToDate() && ! redoStack.empty(); }

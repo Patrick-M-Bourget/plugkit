@@ -114,6 +114,13 @@ void EditHistory::endTransaction()
     closeStep();
 }
 
+void EditHistory::setAsOneEdit (const std::vector<NewValue>& values)
+{
+    beginTransaction();
+    setTogether (values);
+    endTransaction();
+}
+
 void EditHistory::apply (const Step& step, bool forward)
 {
     const juce::ScopedValueSetter<bool> notAnEdit (applying, true);
