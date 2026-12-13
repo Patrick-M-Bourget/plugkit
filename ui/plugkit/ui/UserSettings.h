@@ -8,8 +8,8 @@
 namespace plugkit::ui
 {
 
-// What the plugin keeps per user, across instances, formats and hosts, in one settings file: for now, the
-// UI Scale last picked, the default for new instances. Every read and write goes through an
+// What the plugin keeps per user, across instances, formats and hosts, in one settings file: the UI Scale last
+// picked, the default for new instances, and whether the help strip (HelpStrip) is open. Every read and write goes through an
 // inter-process lock, "<productName>-user-settings", as several hosts may run the plugin at once. Message
 // thread only.
 class UserSettings
@@ -27,6 +27,11 @@ public:
     // can't be made, no permission, a full disk), which is logged with the file's path, and the
     // instance keeps its own UI Scale; the next pick, in any instance, writes the file afresh.
     bool setUiScalePercent (int percent);
+
+    // Whether the help strip was last left open: open (true) when there is none or the file can't be read.
+    bool helpStripOpen() const;
+    // Saves whether the help strip is open. False when the file can't be written, logged as setUiScalePercent's is.
+    bool setHelpStripOpen (bool open);
 
 private:
     juce::String productName;

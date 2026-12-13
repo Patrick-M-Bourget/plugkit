@@ -44,6 +44,14 @@ void EditorShell::open (juce::Component& plugins)
         last = std::max (last, child->getExplicitFocusOrder());
     footer->setExplicitFocusOrder (last + 1);
     contentComponent.addAndMakeVisible (*footer);
+    // The help strip under it, last in Tab's order, open or closed as the user last left it.
+    help.setExplicitFocusOrder (last + 2);
+    help.setOpen (session.isHelpStripOpen());
+    help.onToggle = [this] (bool open) {
+        session.setHelpStripOpen (open);
+        resized();
+    };
+    contentComponent.addAndMakeVisible (help);
     // The Preset browser, a modal over everything.
     headerBar.presetBrowser().toFront (false);
 
@@ -155,6 +163,8 @@ void EditorShell::resized()
     headerBar.presetBrowser().setBounds (contentComponent.getLocalBounds());
     if (footer == nullptr)
         return;
+    help.setBounds (area.removeFromBottom (help.idealHeight()));
+    area.removeFromBottom (helpGap);
     footer->setBounds (area.removeFromBottom (layout::footerHeight));
     area.removeFromBottom (layout::gap);
     layOutBody (area);

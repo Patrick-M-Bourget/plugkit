@@ -13,6 +13,8 @@
 #include "PresetSettings.h"
 #include "UserSettings.h"
 
+#include <optional>
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
@@ -127,6 +129,10 @@ public:
     int uiScalePercent();
     // The UI Scale picked by hand: this instance's, and the default for new ones.
     void pickUiScale (int percent);
+    // Whether the help strip is open: the user's, across instances (UserSettings), open until they first close it.
+    // Message thread only; not saved with the session, not undoable.
+    bool isHelpStripOpen();
+    void setHelpStripOpen (bool open);
 
     // The session to save, from any thread: A/B Compare's race-safe copy of the parameters' state
     // (ABCompare::savedState), with the version, the window's size, the UI Scale once the instance has one and Lock
@@ -157,6 +163,7 @@ private:
     // when saving.
     std::atomic<int> editorWidth, editorHeight;
     std::atomic<int> uiScale { 0 }; // 0 until the instance has one
+    std::optional<bool> helpStripOpen; // read from UserSettings when first asked
     juce::RangedAudioParameter* const mix; // the Mix Lock Mix keeps, or nullptr when the plugin offers no Lock Mix
     std::atomic<bool> mixLocked { false };
 

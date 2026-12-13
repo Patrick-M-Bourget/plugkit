@@ -7,6 +7,7 @@
 
 #include "EditorTick.h"
 #include "HeaderBar.h"
+#include "HelpStrip.h"
 #include "KeyboardControl.h"
 #include "PresetSettings.h"
 #include "staple/CachedLayer.h"
@@ -21,7 +22,7 @@ namespace plugkit::ui
 class Session;
 
 // The native editor's shell, laid out as the Staple window (HANDOFF.md §4, §9B): the header (HeaderBar), the plugin's
-// body and its footer, over bg0 and three soft highlights (staple::paintWindowBackground). The header and footer keep
+// body, its footer and, under the footer, the help strip (HelpStrip), open or closed as the user last left it, over bg0 and three soft highlights (staple::paintWindowBackground). The header and footer keep
 // their height; the body takes the rest. The Preset browser opens as a modal over everything. Resizable within the
 // Session's window limits, and drawn at the instance's UI Scale through one transform on the content component,
 // marked as the overlay layer, so popovers and knob tooltips float in it scaled; everything is drawn as vectors, so it
@@ -55,6 +56,8 @@ public:
     EditorTick& editorTick() override { return ticker; }
 
     HeaderBar& header() { return headerBar; }
+    // The thin strip under the footer that says what the control under the pointer does (Pat, 2026-12-13).
+    HelpStrip& helpStrip() { return help; }
     // Sizes the window to the Session's logical size and UI Scale, kept within its limits: what the plugin's UI Scale
     // menu calls after a pick (UiScaleMenu::onPicked), so the window doesn't wait for the tick.
     void applyUiScale();
@@ -63,6 +66,8 @@ public:
 
     // The Tab order of the plugin's first component in content(): the header and the Preset browser come before it.
     static constexpr int firstFocusOrder = 3;
+    // The space between the footer and the help strip under it.
+    static constexpr int helpGap = 4;
 
 protected:
     // Everything the editor shows, laid out in logical pixels (as at 100%) and drawn at the UI Scale through one
@@ -97,6 +102,7 @@ private:
     HeaderBar headerBar;
     staple::TooltipWindow tooltips { &contentComponent };
     juce::Component* footer = nullptr; // the plugin's, once open
+    HelpStrip help { contentComponent };
     float scale = 1.0f;
     // What the window last took from the Session, to follow a restored session.
     int shownScalePercent = 0;

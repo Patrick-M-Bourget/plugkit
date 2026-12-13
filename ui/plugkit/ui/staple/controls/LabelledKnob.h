@@ -13,32 +13,32 @@
 namespace staple
 {
 
-// The words around a knob in eq1's look, as the suite's knobs draw them: the knob's name over it and, under it, its
-// value and a line saying what it does. A small knob's name is tokens::readout::label in readoutLabelFont and its
-// value readoutValueFont; a hero's (a main row's large control) name is text2 in readoutValueFont and its value a step
-// up, readoutHeroValueFont. While not live (switched off, disabled) the name and value are dimmed. LabelledKnob and
-// HeroControl draw theirs with it, and so does a plugin's knob that is attached its own way (comp1's, under Comp
-// Follow), so the suite's readouts never drift.
-struct KnobReadout
+// The words around a knob in eq1's look, as the suite's knobs draw them (Pat, 2026-12-13: one label and tooltip system,
+// eq1's): only the knob's name, under it. Its value shows in its Knob Readout while the pointer is over it or it is
+// dragged (a double-click there types one, a double-click on the knob resets it), and what it does in the help strip
+// (plugkit/ui/HelpStrip.h, staple::setHelp). A small knob's name is tokens::readout::label in readoutLabelFont, as eq1's
+// Band panel names its knobs; a hero's (a main row's large control) is text2 in readoutValueFont. While not live
+// (switched off, disabled) the name is dimmed. LabelledKnob and HeroControl draw theirs with it, and so does a plugin's
+// knob that is attached its own way (comp1's, under Comp Follow), so the suite's names never drift.
+struct KnobName
 {
     enum class Size
     {
         small,
         hero
     };
-    juce::String label, value, hint;
+    juce::String name;
     bool live = true;
     Size size = Size::small;
 };
-// Draws readout's name centred in labelArea, its value in valueArea and its hint, if any, in hintArea.
-void paintKnobReadout (juce::Graphics& g, const KnobReadout& readout, juce::Rectangle<int> labelArea, juce::Rectangle<int> valueArea,
-                       juce::Rectangle<int> hintArea);
+// Draws name centred at the top of area.
+void paintKnobName (juce::Graphics& g, const KnobName& name, juce::Rectangle<int> area);
 
-// A small knob on one host parameter: its name above, the knob with its arc in its accent colour (curveMain unless
-// set), its value under it and, where given, a line saying what it does; "Off" in grey while off() says so (a filter
-// switched off), the knob dimmed. The knob is named, titled and tooltipped with the parameter's name, as a screen reader
-// and a test find it. The value reads as reading() writes the parameter's plain value (the parameter's own text unless
-// given), or as text() says where set.
+// A small knob on one host parameter: the knob with its arc in its accent colour (curveMain unless set) and its name
+// under it, dimmed while off() says so (a filter switched off). The knob is named and titled with the parameter's
+// name, as a screen reader and a test find it. Its Knob Readout reads as valueText(): "Off" while off() says so, else
+// text() where set, else reading() of the parameter's plain value, else the parameter's own text. The hint, what it
+// does, is its help (staple::setHelp), which the help strip shows.
 class LabelledKnob final : public juce::Component
 {
 public:
@@ -48,11 +48,12 @@ public:
                   const juce::String& hint = {});
 
     Knob& knob() { return dial; }
+    juce::String labelText() const { return label; }
     juce::String valueText() const;
     juce::String hintText() const { return hint; }
     void setHint (const juce::String& text);
     void setAccent (juce::Colour colour);
-    // While it says so, the value reads "Off", in grey.
+    // While it says so, the value reads "Off" and the name is dimmed.
     std::function<bool()> off;
     // In place of the parameter's own reading, where set.
     std::function<juce::String()> text;
@@ -60,9 +61,10 @@ public:
     void resized() override;
     void paint (juce::Graphics& g) override;
 
-    static constexpr int labelHeight = 16, valueHeight = 18, hintHeight = 14, gap = 4;
-    // With the hint's line only where the knob was given one.
-    int idealHeight() const;
+    static constexpr int labelHeight = 16, gap = 4;
+    int idealHeight() const { return dial.getIdealSize() + gap + labelHeight; }
+    // Where the name's line starts, from the top.
+    int labelTop() const { return dial.getIdealSize() + gap; }
 
 private:
     juce::RangedAudioParameter& parameter;
@@ -71,7 +73,8 @@ private:
     juce::String label, hint;
     Reading reading;
     juce::Colour accent;
-    bool hasHint;
+    // Where the name is drawn: the Knob Readout covers it from its top, as eq1's Readout covers its knobs' labels.
+    juce::Component nameSpot;
 };
 
 } // namespace staple

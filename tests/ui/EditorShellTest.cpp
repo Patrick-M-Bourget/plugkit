@@ -8,6 +8,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/HeaderBar.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/UiScaleMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -25,7 +26,7 @@ namespace
 // The editor's areas, in the content's logical pixels (as at 100%).
 struct Areas
 {
-    juce::Rectangle<int> header, body, footer;
+    juce::Rectangle<int> header, body, footer, help;
 };
 
 juce::Component& titledComponent (juce::Component& editor, const juce::String& title)
@@ -41,14 +42,16 @@ Areas areasOf (juce::AudioProcessorEditor& editor)
     REQUIRE (header != nullptr);
     auto& content = *header->getParentComponent();
     const auto in = [&content] (juce::Component& c) { return content.getLocalArea (c.getParentComponent(), c.getBounds()); };
-    return { in (*header), in (titledComponent (editor, "Body")), in (titledComponent (editor, "Footer")) };
+    auto* help = harness::findChild<plugkit::ui::HelpStrip> (editor);
+    REQUIRE (help != nullptr);
+    return { in (*header), in (titledComponent (editor, "Body")), in (titledComponent (editor, "Footer")), in (*help) };
 }
 
 const auto command = juce::ModifierKeys::commandModifier;
 
 } // namespace
 
-TEST_CASE ("The window is a 52 px header, the plugin's body and a 44 px footer, and only the body resizes")
+TEST_CASE ("The window is a 52 px header, the plugin's body, a 44 px footer and the 22 px help strip, and only the body resizes")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     TestProcessor processor;
@@ -56,21 +59,23 @@ TEST_CASE ("The window is a 52 px header, the plugin's body and a 44 px footer, 
     REQUIRE (editor->getWidth() == 1200);
     REQUIRE (editor->getHeight() == 760);
 
-    // 14 px padding and 12 px gaps.
+    // 14 px padding and 12 px gaps, 4 px between the footer and the help strip.
     auto areas = areasOf (*editor);
     CHECK (areas.header == juce::Rectangle<int> (14, 14, 1172, 52));
-    CHECK (areas.body == juce::Rectangle<int> (14, 78, 1172, 612));
-    CHECK (areas.footer == juce::Rectangle<int> (14, 702, 1172, 44));
+    CHECK (areas.body == juce::Rectangle<int> (14, 78, 1172, 586));
+    CHECK (areas.footer == juce::Rectangle<int> (14, 676, 1172, 44));
+    CHECK (areas.help == juce::Rectangle<int> (14, 724, 1172, 22));
 
-    // Larger: the header and footer keep their height.
+    // Larger: the header, footer and help strip keep their height.
     editor->setSize (1500, 900);
     areas = areasOf (*editor);
     CHECK (areas.header == juce::Rectangle<int> (14, 14, 1472, 52));
-    CHECK (areas.body == juce::Rectangle<int> (14, 78, 1472, 752));
-    CHECK (areas.footer == juce::Rectangle<int> (14, 842, 1472, 44));
+    CHECK (areas.body == juce::Rectangle<int> (14, 78, 1472, 726));
+    CHECK (areas.footer == juce::Rectangle<int> (14, 816, 1472, 44));
+    CHECK (areas.help == juce::Rectangle<int> (14, 864, 1472, 22));
 }
 
-TEST_CASE ("At every UI Scale, and at the window's minimum, default and maximum sizes, the header, body and footer fill the window without overlapping")
+TEST_CASE ("At every UI Scale, and at the window's minimum, default and maximum sizes, the header, body, footer and help strip fill the window without overlapping")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     TestProcessor processor;
@@ -87,10 +92,12 @@ TEST_CASE ("At every UI Scale, and at the window's minimum, default and maximum 
 
     const auto areas = areasOf (*editor);
     CHECK (areas.header == juce::Rectangle<int> (14, 14, size.x - 28, 52));
-    CHECK (areas.footer == juce::Rectangle<int> (14, size.y - 58, size.x - 28, 44));
-    CHECK (areas.body == juce::Rectangle<int> (14, 78, size.x - 28, size.y - 148));
+    CHECK (areas.help == juce::Rectangle<int> (14, size.y - 36, size.x - 28, 22));
+    CHECK (areas.footer == juce::Rectangle<int> (14, size.y - 84, size.x - 28, 44));
+    CHECK (areas.body == juce::Rectangle<int> (14, 78, size.x - 28, size.y - 174));
     CHECK_FALSE (areas.header.intersects (areas.body));
     CHECK_FALSE (areas.body.intersects (areas.footer));
+    CHECK_FALSE (areas.footer.intersects (areas.help));
 }
 
 TEST_CASE ("Cmd-Z undoes, and Shift-Cmd-Z and Cmd-Y redo, from a control or with nothing focused")

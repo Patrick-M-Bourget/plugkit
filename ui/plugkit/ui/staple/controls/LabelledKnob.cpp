@@ -3,6 +3,7 @@
 #include "LabelledKnob.h"
 
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Tokens.h"
 
 namespace staple
@@ -14,19 +15,21 @@ namespace size = tokens::size;
 LabelledKnob::LabelledKnob (juce::RangedAudioParameter& p, const juce::String& labelText, float diameter, Reading r,
                             const juce::String& hintText)
     : parameter (p), dial (diameter, p.getName (64)), attachment (p, dial), label (labelText), hint (hintText),
-      reading (std::move (r)), accent (colour::curveMain), hasHint (hintText.isNotEmpty())
+      reading (std::move (r)), accent (colour::curveMain)
 {
     setName (p.getName (64));
+    setTitle (p.getName (64));
     dial.setTitle (p.getName (64));
-    dial.setTooltip (p.getName (64));
     dial.setArcColour (accent);
+    // The Readout reads as the knob's words do ("Off", a plugin's own reading).
+    dial.spokenValue = [this] (double) { return valueText(); };
     dial.onValueChange = [this] { repaint(); };
     addAndMakeVisible (dial);
-}
-
-int LabelledKnob::idealHeight() const
-{
-    return labelHeight + gap + dial.getIdealSize() + gap + valueHeight + (hasHint ? hintHeight : 0);
+    nameSpot.setInterceptsMouseClicks (false, false);
+    nameSpot.setAccessible (false);
+    addAndMakeVisible (nameSpot);
+    dial.setLabel (&nameSpot);
+    setHelp (*this, hint);
 }
 
 juce::String LabelledKnob::valueText() const
@@ -43,12 +46,8 @@ juce::String LabelledKnob::valueText() const
 
 void LabelledKnob::setHint (const juce::String& newHint)
 {
-    if (newHint != hint)
-    {
-        hint = newHint;
-        hasHint = hasHint || hint.isNotEmpty();
-        repaint();
-    }
+    hint = newHint;
+    setHelp (*this, hint);
 }
 
 void LabelledKnob::setAccent (juce::Colour colour)
@@ -63,38 +62,25 @@ void LabelledKnob::setAccent (juce::Colour colour)
 void LabelledKnob::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromTop (labelHeight + gap);
     const int side = dial.getIdealSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
+    area.removeFromTop (gap);
+    nameSpot.setBounds (area.removeFromTop (labelHeight));
 }
 
 void LabelledKnob::paint (juce::Graphics& g)
 {
     const bool live = isEnabled() && dial.isEnabled() && ! (off != nullptr && off());
-    auto area = getLocalBounds();
-    const auto labelArea = area.removeFromTop (labelHeight);
-    area.removeFromTop (gap + dial.getIdealSize() + gap);
-    const auto valueArea = area.removeFromTop (valueHeight);
-    paintKnobReadout (g, { label, valueText(), hasHint ? hint : juce::String(), live }, labelArea, valueArea, area.removeFromTop (hintHeight));
+    paintKnobName (g, { label, live }, nameSpot.getBounds());
 }
 
-void paintKnobReadout (juce::Graphics& g, const KnobReadout& readout, juce::Rectangle<int> labelArea, juce::Rectangle<int> valueArea,
-                       juce::Rectangle<int> hintArea)
+void paintKnobName (juce::Graphics& g, const KnobName& name, juce::Rectangle<int> area)
 {
-    const bool hero = readout.size == KnobReadout::Size::hero;
+    const bool hero = name.size == KnobName::Size::hero;
     const auto dimmed = colour::text3.withMultipliedAlpha (tokens::readout::offAlpha);
     g.setFont (hero ? readoutValueFont() : readoutLabelFont());
-    g.setColour (! readout.live ? dimmed : hero ? colour::text2 : tokens::readout::label);
-    g.drawText (readout.label, labelArea, juce::Justification::centred, false);
-    g.setFont (hero ? readoutHeroValueFont() : readoutValueFont());
-    g.setColour (readout.live ? tokens::readout::value : dimmed);
-    g.drawText (readout.value, valueArea, juce::Justification::centred, false);
-    if (readout.hint.isNotEmpty())
-    {
-        g.setFont (readoutLabelFont());
-        g.setColour (tokens::readout::hint);
-        g.drawText (readout.hint, hintArea, juce::Justification::centred, true);
-    }
+    g.setColour (! name.live ? dimmed : hero ? colour::text2 : tokens::readout::label);
+    g.drawText (name.name, area, juce::Justification::centredTop, false);
 }
 
 } // namespace staple
