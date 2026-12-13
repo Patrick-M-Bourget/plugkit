@@ -29,21 +29,28 @@ juce::Point<float> DisplayFades::originInWindow (const juce::Component& graph)
 
 void DisplayFades::paint (juce::Graphics& g, const juce::Component& graph)
 {
+    paint (g, graph, graph.getLocalBounds());
+}
+
+void DisplayFades::paint (juce::Graphics& g, const juce::Component& graph, juce::Rectangle<int> faded)
+{
     const auto* window = windowOf (graph);
-    if (window == nullptr)
+    if (window == nullptr || faded.isEmpty())
         return;
     const float scale = g.getInternalContext().getPhysicalPixelScaleFactor();
-    const auto at = window->getLocalPoint (&graph, juce::Point<float>());
-    const auto area = juce::Rectangle<float> (at.x, at.y, static_cast<float> (graph.getWidth()), static_cast<float> (graph.getHeight()));
+    const auto at = window->getLocalPoint (&graph, faded.getPosition().toFloat());
+    const auto area = juce::Rectangle<float> (at.x, at.y, static_cast<float> (faded.getWidth()), static_cast<float> (faded.getHeight()));
     if (area != madeFor || ! juce::exactlyEqual (scale, fades.scale))
     {
         madeFor = area;
         const auto windowArea = window->getLocalBounds().toFloat();
-        fades = edgeFadeOverlay ({ .width = graph.getWidth(), .height = graph.getHeight() }, edges, scale, [&] (juce::Graphics& behind) {
+        fades = edgeFadeOverlay ({ .width = faded.getWidth(), .height = faded.getHeight() }, edges, scale, [&] (juce::Graphics& behind) {
             behind.addTransform (juce::AffineTransform::translation (-at.x, -at.y));
             staple::paintWindowBackground (behind, windowArea);
         });
     }
+    juce::Graphics::ScopedSaveState state (g);
+    g.addTransform (juce::AffineTransform::translation (static_cast<float> (faded.getX()), static_cast<float> (faded.getY())));
     paintEdgeFades (g, fades);
 }
 

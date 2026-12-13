@@ -41,7 +41,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 **The display.**
 - Grid: minor lines at `grid-minor`, major at `grid-major`, the 0 dB line at `grid-zero`.
-- Edges dissolve over 18 px at the top, 84 px at the bottom, 36 px on the left and 56 px on the right. Handles and panels are not faded.
+- Edges dissolve over 18 px at the top, 84 px at the bottom, 36 px on the left and 56 px on the right. Handles and panels are not faded. The Peak History Graph's plot dissolves too, over 40 px at its oldest end and 8 to 10 px elsewhere, so its peaks near 0 dB and the newest stay clear; its labels round it stay crisp.
 - Analyzer: a fill from `an-fill-top` through `an-fill-mid` to nothing, a 1 px `an-line`, Peak Hold in `an-peak`, and the Sidechain in `an-sc-line`.
 - Main curve: 2 px `curve-main` over a 4 px `curve-main-halo`.
 - Handles: the three types in the Handles component. A point takes its colour from the suite's 24-colour palette (`band-01…24`, `tokens::band`), and its Bypassed colour from `tokens::bandBypassed`.
@@ -90,6 +90,9 @@ The header is `Tokens.h`'s `layout::headerHeight` (52 px) tall and the footer `l
 - **A control row keeps its knobs close.** A group's knobs keep their column width, and the row's spare width goes equally into the spaces between groups and at its two ends (`staple::spreadEvenly`), so the row sits centred with its groups evenly apart, never with its knobs pulled wide.
 - **A control's helpers sit on its caption line,** as small pill buttons either side of its name: delay1's Tap at Time's left and Sync at its right, reverb1's Sync at Pre-delay's right.
 - **A display's toggles sit on its top bar.** Freeze is a compact pill (`PillButton::setCompact`, with the freeze icon) after the View Switch and the State Light, in delay1 and reverb1 alike.
+- **Full and Compact views** (`Session::View`, Pat, Dec 13, after FabFilter Pro-L 2): every plugin has its Full view, the whole editor, and opens in it. A plugin may also offer a Compact view (`Session::Config::compactWindow`): its main controls and meters alone, no display, for when it should take little of the screen. The switch is always in the same place, the footer's UI Scale menu, under a "View" section (Full, Compact) after the UI Scales, so whoever has switched one plugin knows where it is in the others. Each view keeps its own size; the UI Scale applies to both; the view is saved with the session.
+- **The Compact view's body** (`staple::compactRow`, `CompactRow.h`): the main controls as hero knobs (120 px) on 160 px columns, 8 px apart, on the floating bell slab, centred in what the meters leave; the meters at the right as in the Full view, 24 px from the slab. Nothing else: no slide-out panels, no advanced row (the footer's Advanced hides), no display toggles. The header, the bottom bar and the help strip stay.
+- **The edge fader and its tray** (`staple::FaderColumn`, `FaderColumn.h`): a plugin whose one control matters most (limiter1's Gain, as Pro-L 2's) may put it in the Full view as a tall `ThresholdFader` down the display's left edge, 84 px wide, its value over it in `readoutValueFont`, its name under it as a hero's, and the level it is set against beside the thumb. At its foot, a compact pill (limiter1's "Limiter") opens a tray: the floating slab with the plugin's other main controls and their slide-out panels, closed until asked for, so the display has the window. A plugin with several equal controls keeps them on its slab instead.
 - **Footer selectors:** every footer selector takes eq1's look: its label in `text-2` (fs-3), then, 8 px after it, its value in a filled box (`fill-1`, `r-2`, 28 px tall) in `text-1`, with a chevron after the value, as eq1's "Analyzer [Pre + Post]". See the Footer component.
 
 ## Per-plugin vocabulary on the shared system
@@ -117,7 +120,7 @@ gate1, delay1 and reverb1 keep no colour tokens of their own: every colour they 
 
 ## Window scaling
 
-The window is resizable, with eq1's UI Scale choices. Everything is drawn from these tokens at 100 % and scaled, so sizes here are 100 % values.
+The window is resizable, with eq1's UI Scale choices; a Compact view held to one size is not (limiter1's). Everything is drawn from these tokens at 100 % and scaled, so sizes here are 100 % values.
 
 ## Not synced
 

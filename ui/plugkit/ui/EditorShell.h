@@ -10,6 +10,7 @@
 #include "HelpStrip.h"
 #include "KeyboardControl.h"
 #include "PresetSettings.h"
+#include "Session.h"
 #include "staple/CachedLayer.h"
 #include "staple/LookAndFeel.h"
 #include "staple/TooltipWindow.h"
@@ -19,14 +20,13 @@
 namespace plugkit::ui
 {
 
-class Session;
-
 // The native editor's shell, laid out as the Staple window (HANDOFF.md §4, §9B): the header (HeaderBar), the plugin's
 // body, its footer and, under the footer, the help strip (HelpStrip), open or closed as the user last left it, over bg0 and three soft highlights (staple::paintWindowBackground). The header and footer keep
 // their height; the body takes the rest. The Preset browser opens as a modal over everything. Resizable within the
 // Session's window limits, and drawn at the instance's UI Scale through one transform on the content component,
 // marked as the overlay layer, so popovers and knob tooltips float in it scaled; everything is drawn as vectors, so it
-// stays sharp at any UI Scale and display scale. It owns the one tick its components follow the processor on
+// stays sharp at any UI Scale and display scale. A plugin that offers a Compact view (Session::View) has the window take
+// that view's size and limits while it shows; layOutBody lays out for the view the window shows (showsCompactView). It owns the one tick its components follow the processor on
 // (EditorTick), and follows the window's size and UI Scale on it itself, so a restored session shows its own.
 //
 // A plugin's editor derives from it: it adds its components to content() (and its footer's), numbers their Tab order
@@ -58,9 +58,13 @@ public:
     HeaderBar& header() { return headerBar; }
     // The thin strip under the footer that says what the control under the pointer does (Pat, 2026-12-13).
     HelpStrip& helpStrip() { return help; }
-    // Sizes the window to the Session's logical size and UI Scale, kept within its limits: what the plugin's UI Scale
-    // menu calls after a pick (UiScaleMenu::onPicked), so the window doesn't wait for the tick.
+    // Sizes the window to the Session's view and UI Scale: the view's logical size, kept within its limits, and
+    // resizable unless the view is held to one size. What the plugin's UI Scale menu calls after a pick
+    // (UiScaleMenu::onPicked), so the window doesn't wait for the tick.
     void applyUiScale();
+    // Whether the window shows the Compact view (Session::View): what the plugin's layOutBody lays out for. It follows
+    // the Session's view when the window takes it, on a pick or the tick.
+    bool showsCompactView() const { return shownView == Session::View::compact; }
     // Global Bypass on or off, as one undo step: what Cmd-B does.
     void toggleGlobalBypass();
 
@@ -107,6 +111,7 @@ private:
     // What the window last took from the Session, to follow a restored session.
     int shownScalePercent = 0;
     juce::Point<int> shownSize;
+    Session::View shownView = Session::View::full;
     bool applyingScale = true; // until the window first takes its size
 
     // Last, so it lets go of the shell's controls before they go; the plugin's go first, and it holds them safely.

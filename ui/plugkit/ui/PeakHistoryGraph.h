@@ -12,6 +12,7 @@
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/GlobalBypassFade.h"
+#include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/display/GridLayer.h"
@@ -56,6 +57,10 @@ public:
     static constexpr double fastestSampleRate = 768000.0;
     // The margins around the plot: L and R at the left, the dB labels at the right, the seconds along the bottom.
     static constexpr float labelsLeft = 18.0f, labelsRight = 30.0f, labelsBottom = 18.0f;
+    // The plot has no box (Pat, 2026-12-13: smooth faded borders, never a rectangular outline): its grid, fills and
+    // edges dissolve into the window at its edges, most at the oldest end, and only a little at the top, the bottom
+    // and now, so the peaks near 0 dB and the newest stay clear. The labels round it stay crisp.
+    static constexpr display::EdgeFades edgeFades { .top = 10.0f, .bottom = 10.0f, .left = 40.0f, .right = 8.0f };
 
     enum class Half
     {
@@ -159,6 +164,7 @@ private:
     std::uint64_t taken = 0;
     bool deltaOn = false, monoOn = false;
     GlobalBypassFade bypassFade;
+    display::DisplayFades fades { edgeFades };
     display::CachedLabels labels;
     std::unique_ptr<FeedBase> feed; // last: it goes first, so nothing is handed records once the rest is going
 };

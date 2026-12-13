@@ -304,6 +304,8 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         paintHalf (g, area, Half::right, columns, width);
         g.restoreState();
     }
+    // The plot's edges dissolve into the window: no box.
+    fades.paint (g, *this, area.toNearestIntEdges());
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.
     std::vector<display::Label> text;

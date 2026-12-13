@@ -23,6 +23,9 @@ public:
 
     // Paints the fades over graph, from the window's background behind it; nothing while it isn't in a window.
     void paint (juce::Graphics& g, const juce::Component& graph);
+    // The same over area only, in graph's coordinates: for a graph whose labels sit round its plot, outside the fades
+    // (the Peak History Graph's).
+    void paint (juce::Graphics& g, const juce::Component& graph, juce::Rectangle<int> area);
     // Where graph's top left is in the window the editor shell draws the background over (the origin CachedLabels and
     // CachedGradientFill take); 0, 0 while it isn't in one.
     static juce::Point<float> originInWindow (const juce::Component& graph);

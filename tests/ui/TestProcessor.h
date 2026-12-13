@@ -52,6 +52,8 @@ public:
     // The window's logical size, and its limits: eq1's, so the header's and the editor's layout cases copied from eq1
     // run at the sizes they were written for.
     static constexpr plugkit::ui::Session::Window window { { 1200, 760 }, { 960, 600 }, { 2560, 1600 } };
+    // The Compact view's window, offered with offersCompactView: one size, as limiter1's is.
+    static constexpr plugkit::ui::Session::Window compactWindow { { 760, 470 }, { 760, 470 }, { 760, 470 } };
 
     static const juce::StringArray& shapeNames()
     {
@@ -101,14 +103,15 @@ public:
     // Its per-user settings in userSettingsFile (none kept without one), and its User Presets in presetFolder
     // (Documents/plugkit test/Presets without one). Without namesMix its Session isn't told which parameter is Mix,
     // as a plugin with no Mix has it, so it offers no Lock Mix. With withOutputSection, its layout ends with the Output
-    // section's parameters, Auto Gain's among them unless without outputAutoGain.
+    // section's parameters, Auto Gain's among them unless without outputAutoGain. With offersCompactView, its Session
+    // offers the Compact view at compactWindow.
     explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true, bool withOutputSection = false,
-                            bool outputAutoGain = true)
+                            bool outputAutoGain = true, bool offersCompactView = false)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
           parameters (*this, nullptr, stateType, layout (withOutputSection, outputAutoGain)),
-          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix))
+          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix, offersCompactView))
     {
     }
 
@@ -159,7 +162,7 @@ public:
 private:
     static inline const juce::Identifier zoomProperty { "zoom" };
 
-    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, bool namesMix)
+    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, bool namesMix, bool offersCompactView)
     {
         const auto library = libraryConfig();
         plugkit::ui::Session::Config config;
@@ -170,6 +173,8 @@ private:
         config.stateVersion = stateVersion;
         config.migrate = migrate;
         config.window = window;
+        if (offersCompactView)
+            config.compactWindow = compactWindow;
         config.presetFolder = std::move (presetFolder);
         config.userSettingsFile = std::move (userSettingsFile);
         if (namesMix)
@@ -291,6 +296,8 @@ private:
 
     void layOutBody (juce::Rectangle<int> area) override
     {
+        // As a plugin's does, for the view the window shows: here only the Shape box hides in the Compact view.
+        shape.setVisible (! showsCompactView());
         body.setBounds (area);
         frequency.setBounds (6, 0, frequency.getIdealSize(), frequency.getIdealSize());
         gain.setBounds (146, 0, gain.getIdealSize(), gain.getIdealSize());
