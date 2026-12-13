@@ -1,5 +1,6 @@
 // New in plugkit, lifted from eq1's plugin/OutputPopover.cpp (eq1 at dbb1127): OutputPopover's openFrom and tick, as
-// FooterPopoverFrame's, and its OutputToggle; listed in eq1#231.
+// FooterPopoverFrame's, and its OutputToggle; attachTo is eq1's plugin/FooterBar.cpp's wiring of its Output readout to
+// the popover (eq1 at 9f171ae). Listed in eq1#231.
 
 #include "FooterPopoverFrame.h"
 
@@ -62,6 +63,24 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
         const auto anchor = layer->getLocalArea (&readout, readout.getLocalBounds());
         setTopLeftPosition (std::max (-getCardBounds().getX(), anchor.getRight() - getCardBounds().getRight()), getY());
     }
+}
+
+void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
+{
+    readout.onClick = [this, &readout] {
+        if (isOpen())
+            close();
+        else
+        {
+            openFrom (readout);
+            readout.setOpen (isOpen());
+        }
+    };
+    onClose = [this, &readout, &footer] {
+        readout.setOpen (false);
+        footer.addChildComponent (*this);
+    };
+    footer.addChildComponent (*this);
 }
 
 void FooterPopoverFrame::tick (double)

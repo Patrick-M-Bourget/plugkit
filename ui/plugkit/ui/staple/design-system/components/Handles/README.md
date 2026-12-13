@@ -29,11 +29,12 @@ The marks you drag on a display or one of its insets to set the values it draws.
 
 ## Control handle
 
-**Anatomy.**
-- **Disc:** `curve-main`, at the radius its display gives it, in a 1.5 px `handle-ring` ring.
-- **Selected:** while focused or dragged, the ring turns white.
-- **Hover:** the pointer over it lights the disc as hover lights a control.
-- **Off:** the whole handle dims while what it sets is off.
+**Anatomy.** The point handle's recipe, in `curve-main` (one look for every handle in the suite):
+- **Disc:** `curve-main`, at the radius its display gives it, on a soft shadow, with a centred white sheen and a 1 px `handle-ring` ring.
+- **Selected:** while focused or dragged, x1.375 with a 2 px white ring and a soft `curve-main` glow.
+- **Hover:** the pointer over it grows it x1.15.
+- **Off:** while what it sets is off it turns `curve-main-off` (curve-main's bypassed look), with no glow.
+- **Room:** a component that draws one keeps `paintedReach` of its centre clear, for the glow and shadow.
 
 **Behaviour.**
 - **Hit area:** a press counts only within the handle's hit radius of its centre, so a press beside it reaches what lies under it.

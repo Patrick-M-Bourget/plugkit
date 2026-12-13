@@ -61,6 +61,8 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterLabel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterNumber.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputParameters.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputPopover.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputReadout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PeakHistoryGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PopoverSlider.cpp

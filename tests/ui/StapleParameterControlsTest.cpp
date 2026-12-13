@@ -17,6 +17,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -233,11 +234,14 @@ TEST_CASE ("A drag handle takes a press only within its hit radius of its centre
     staple::DragHandle handle (owner, "Threshold", 10.0f, juce::MouseCursor::DraggingHandCursor);
     handle.place ({ 50.0f, 40.0f });
     CHECK (handle.getBounds().toFloat().getCentre() == juce::Point<float> (50.0f, 40.0f));
-    CHECK (handle.localCentre() == juce::Point<float> (11.0f, 11.0f));
+    // Its bounds hold the handle's glow (handles::paintedReach), past its hit radius.
+    const auto c = handle.localCentre().toInt();
+    CHECK (handle.localCentre() == c.toFloat());
+    CHECK (static_cast<float> (c.x) >= staple::handles::paintedReach (6.0f));
 
-    CHECK (handle.hitTest (11, 11));
-    CHECK (handle.hitTest (11 + 8, 11));
-    CHECK_FALSE (handle.hitTest (11 + 11, 11));
+    CHECK (handle.hitTest (c.x, c.y));
+    CHECK (handle.hitTest (c.x + 8, c.y));
+    CHECK_FALSE (handle.hitTest (c.x + 11, c.y));
     CHECK_FALSE (handle.hitTest (0, 0));
 
     CHECK_FALSE (handle.isAccessible());
@@ -293,18 +297,30 @@ TEST_CASE ("A dragged handle's readout card sits beside it, to its right unless 
     CHECK (bottom.getBottom() == area.getBottom());
 }
 
-TEST_CASE ("A drag handle draws its look: a disc ringed brighter while selected")
+TEST_CASE ("A control handle draws eq1's look: a curve-main disc, larger and white-ringed while selected, grown on hover, grey when off")
 {
     juce::ScopedJuceInitialiser_GUI juce;
-    const auto drawn = [] (bool selected) {
-        return harness::paintImage (24, 24, [selected] (juce::Graphics& g) { staple::handles::paint (g, { 12.0f, 12.0f }, { 8.0f, selected }); });
+    namespace handles = staple::handles;
+    const auto drawn = [] (handles::Look look) {
+        return harness::paintImage (48, 48, [look] (juce::Graphics& g) { handles::paint (g, { 24.0f, 24.0f }, look); });
     };
-    const auto plain = drawn (false), selected = drawn (true);
-    // The disc's centre in curveMain either way; its ring differs.
-    CHECK (plain.getPixelAt (12, 12) == selected.getPixelAt (12, 12));
-    CHECK (plain.getPixelAt (12, 12).getAlpha() > 0);
-    CHECK (plain.getPixelAt (12 + 8, 12) != selected.getPixelAt (12 + 8, 12));
+    const auto plain = drawn ({ 8.0f }), selected = drawn ({ 8.0f, true }), hovered = drawn ({ 8.0f, false, true }),
+               off = drawn ({ 8.0f, false, false, handles::offAlpha });
+    // The disc's centre is curveMain under the sheen, the same selected or not; off, it is curveMainOff's.
+    const auto same = [] (juce::Colour a, juce::Colour b) {
+        return std::abs (a.getRed() - b.getRed()) <= 3 && std::abs (a.getGreen() - b.getGreen()) <= 3 && std::abs (a.getBlue() - b.getBlue()) <= 3;
+    };
+    CHECK (same (plain.getPixelAt (24, 24), selected.getPixelAt (24, 24)));
+    CHECK (plain.getPixelAt (24, 24).getRed() > plain.getPixelAt (24, 24).getBlue());
+    CHECK_FALSE (same (off.getPixelAt (24, 24), plain.getPixelAt (24, 24)));
+    // Selected, the disc reaches past the plain one's edge, ringed white there; hovered, it reaches a little past too.
+    const auto ringAt = selected.getPixelAt (24 + 10, 24);
+    CHECK (ringAt.getBrightness() > 0.9f);
+    CHECK (plain.getPixelAt (24 + 9, 24).getAlpha() < hovered.getPixelAt (24 + 9, 24).getAlpha());
+    // Nothing far from it.
     CHECK (plain.getPixelAt (1, 1).getAlpha() == 0);
+    // A component holding one has room for its selected glow.
+    CHECK (handles::paintedReach (8.0f) >= 8.0f * 22.0f / 16.0f + 10.0f);
 }
 
 namespace

@@ -2,6 +2,7 @@
 
 #include "DragHandle.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace staple
@@ -20,7 +21,8 @@ void DragHandle::place (juce::Point<float> at)
     if (at == centre && ! getBounds().isEmpty())
         return;
     centre = at;
-    const float half = hitRadius + 1.0f;
+    // Room for the handle's glow and shadow, past where it takes the mouse (hitTest).
+    const float half = std::max (hitRadius, handles::paintedReach (owner.lookOf (*this).radius)) + 1.0f;
     setBounds (juce::Rectangle<float> (2.0f * half, 2.0f * half).withCentre (at).getSmallestIntegerContainer());
     repaint();
 }

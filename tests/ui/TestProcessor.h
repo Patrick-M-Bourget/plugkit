@@ -4,9 +4,11 @@
 // attach to, its session state saved and restored through a Session, as a plugin's is, and an editor with the
 // session's widgets and a control of each kind (TestEditor). Its ranges and text are eq1's Band Frequency, Gain, Shape and Stereo
 // Placement ones (eq1's plugin/Parameters.cpp), so the tests copied from eq1 check the same values; its Global Bypass
-// is eq1's, its Ratio is comp1's, whose range ends at +inf, and its Mix is the one Lock Mix keeps.
+// is eq1's, its Ratio is comp1's, whose range ends at +inf, and its Mix is the one Lock Mix keeps. Made with the Output
+// section, it also holds plugkit's five output parameters (addOutputParameters), after the others.
 
 #include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/Session.h"
 #include "plugkit/ui/SetTogether.h"
 #include "plugkit/ui/UiScaleMenu.h"
@@ -98,11 +100,13 @@ public:
 
     // Its per-user settings in userSettingsFile (none kept without one), and its User Presets in presetFolder
     // (Documents/plugkit test/Presets without one). Without namesMix its Session isn't told which parameter is Mix,
-    // as a plugin with no Mix has it, so it offers no Lock Mix.
-    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true)
+    // as a plugin with no Mix has it, so it offers no Lock Mix. With withOutputSection, its layout ends with the Output
+    // section's parameters.
+    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true, bool withOutputSection = false)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+          parameters (*this, nullptr, stateType, layout (withOutputSection)),
           session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix))
     {
     }
@@ -207,7 +211,7 @@ private:
                  [] (float, float, float value) { return value; } };
     }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout (bool withOutputSection)
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { frequencyId, 1 }, "Frequency",
@@ -232,10 +236,12 @@ private:
                     std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { mixId, 1 }, "Mix",
                                                                  juce::NormalisableRange<float> { 0.0f, 100.0f }, 100.0f,
                                                                  withText (1, "%")));
+        if (withOutputSection)
+            plugkit::ui::addOutputParameters (layout);
         return layout;
     }
 
-    juce::AudioProcessorValueTreeState parameters { *this, nullptr, stateType, layout() };
+    juce::AudioProcessorValueTreeState parameters;
     plugkit::ui::Session session;
     std::atomic<int> zoomLevel { 1 };
 };
