@@ -1,4 +1,4 @@
-// Inflate (plugkit/Inflate.h), new in plugkit for limiter1 (#215): Effect 0 passes the audio through bit for bit; the
+// Inflate (plugkit/Inflate.h), new in plugkit for limiter1: Effect 0 passes the audio through bit for bit; the
 // curve is odd, rising and never over full scale at every Curve; Curve moves the lift between the quiet parts and the
 // parts near full scale; oversampled 4x, a 10 kHz tone's aliases stay under the 4x ceiling comp1's dyn-lab sets for
 // Saturation; a change of Effect or Curve glides without a click; and nothing allocates.

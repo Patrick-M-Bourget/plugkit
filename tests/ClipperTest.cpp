@@ -1,4 +1,4 @@
-// The Clipper (plugkit/Clipper.h), new in plugkit for limiter1's Clip (#216): off, and under its clip point, it passes
+// The Clipper (plugkit/Clipper.h), new in plugkit for limiter1's Clip: off, and under its clip point, it passes
 // the audio through bit for bit; above it, a peak comes out as Saturation's shape makes it, so the peaks into the
 // limiter drop by what the shape gives; oversampled 4x, a 10 kHz tone's aliases stay under the 4x ceiling; turning it
 // on or moving it glides without a click; and nothing allocates.
