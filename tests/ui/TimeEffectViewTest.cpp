@@ -719,6 +719,74 @@ TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the 
     CHECK (litPixels (held, readout) > 0);
 }
 
+TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a lit one stays, R fades, the right arrow alone holds the readout, whole by default")
+{
+    FieldFloor floor;
+    floor.setArea ({ 0.0f, 0.0f, 900.0f, 420.0f });
+    floor.setTimeScale (0.05, 0.35);
+    const auto leftArrow = juce::Rectangle<int> (100, 384, 40, 12);
+    const auto rightArrow = juce::Rectangle<int> (760, 384, 40, 12);
+    const auto rCorner = juce::Rectangle<int> (850, 380, 40, 30);
+    const auto readout = juce::Rectangle<float> (120.0f, 32.0f).withCentre (floor.widthArrow (false).translated (0.0f, -22.0f)).toNearestInt();
+    const auto drawn = [&floor] (float hints, bool leftLit, bool rightLit) {
+        return harness::paintImage (900, 420, [&] (juce::Graphics& g) {
+            g.fillAll (colour::bg0);
+            floor.paintInput (g, -60.0, hints);
+            floor.paintWidth (g, "Width 100%", leftLit, rightLit, colour::curveMain, hints);
+        });
+    };
+    // At full hints, nothing lit: both arrows and R show.
+    const auto shown = drawn (1.0f, false, false);
+    CHECK (litPixels (shown, leftArrow) > 0);
+    CHECK (litPixels (shown, rightArrow) > 0);
+    CHECK (litPixels (shown, rCorner) > 0);
+    // Faded to nothing, neither arrow stays and neither corner shows.
+    const auto hidden = drawn (0.0f, false, false);
+    CHECK (litPixels (hidden, leftArrow) == 0);
+    CHECK (litPixels (hidden, rightArrow) == 0);
+    CHECK (litPixels (hidden, rCorner) == 0);
+    // The right arrow lit alone: it stays whole, the left one stays dark and the readout holds up.
+    const auto held = drawn (0.0f, false, true);
+    CHECK (litPixels (held, rightArrow) > 0);
+    CHECK (litPixels (held, leftArrow) == 0);
+    CHECK (litPixels (held, readout) > 0);
+    // Whole by default, no hints argument: the floor draws its hints at 1.
+    const auto whole = harness::paintImage (900, 420, [&] (juce::Graphics& g) {
+        g.fillAll (colour::bg0);
+        floor.paintInput (g, -60.0);
+        floor.paintWidth (g, "Width 100%", false, false, colour::curveMain);
+    });
+    CHECK (litPixels (whole, leftArrow) > 0);
+    CHECK (litPixels (whole, rCorner) > 0);
+}
+
+TEST_CASE ("A Time-effect View shows no hints while hidden, and counts the pointer on its edge pixel as over it")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    juce::Point<int> pointer = view.getScreenBounds().getCentre();
+    view.pointerOnScreen = [&pointer] { return pointer; };
+    // Hidden, the hints show nothing even with the pointer over the view's centre; shown again, they fade in.
+    view.setVisible (false);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+    view.setVisible (true);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 1.0f);
+    // One pixel left of the view's top-left corner is not over it; the corner pixel itself is.
+    pointer = view.getScreenBounds().getTopLeft() - juce::Point<int> (1, 0);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+    pointer = view.getScreenBounds().getTopLeft();
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 1.0f);
+}
+
 TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on and off, and the Field floor with a reverb's scene", "[.screens]")
 {
     Editor host;
