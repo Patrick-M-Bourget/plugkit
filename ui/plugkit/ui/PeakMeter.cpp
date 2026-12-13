@@ -227,7 +227,7 @@ void PeakMeter::paint (juce::Graphics& g)
         if (lying())
         {
             g.setFont (staple::font (size::fs2, staple::Weight::semiBold));
-            g.setColour (! reduction() && held > 0.0 ? colour::meterClip : colour::text1);
+            g.setColour (settings.numberColour != nullptr ? settings.numberColour (held) : (! reduction() && held > 0.0 ? colour::meterClip : colour::text1));
             g.drawText (numberText(), box.withHeight (static_cast<int> (std::ceil (area.getHeight()))), juce::Justification::centredRight, false);
         }
         else

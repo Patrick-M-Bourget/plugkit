@@ -9,6 +9,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -54,6 +55,9 @@ public:
         float barThickness = 6.0f, barGap = 3.0f;
         // The bars' names, as a screen reader reads their levels ("Left", "Right"); none for one bar.
         juce::StringArray barNames;
+        // The held number's colour for a held level; text1, or meterClip above 0 dB, unless given (limiter1's is meter1,
+        // green, while the held peak stays under the Ceiling).
+        std::function<juce::Colour (double heldDb)> numberColour;
     };
 
     PeakMeter (std::vector<std::unique_ptr<LevelReading>> readings, const juce::String& name, Config config);

@@ -59,11 +59,11 @@ PeakMeter::Config standing()
 }
 PeakMeter::Config lying()
 {
-    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::level, .lowDb = -32.0, .highDb = 0.0, .showsNumber = true, .scaleStepDb = 4.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = { "Left", "Right" } };
+    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::level, .lowDb = -32.0, .highDb = 0.0, .showsNumber = true, .scaleStepDb = 4.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = { "Left", "Right" }, .numberColour = {} };
 }
 PeakMeter::Config reduction()
 {
-    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0, .highDb = 0.0, .showsNumber = false, .scaleStepDb = 0.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = {} };
+    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0, .highDb = 0.0, .showsNumber = false, .scaleStepDb = 0.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = {}, .numberColour = {} };
 }
 
 class PeakEditor final : public juce::AudioProcessorEditor, public plugkit::ui::EditorTick::Host
