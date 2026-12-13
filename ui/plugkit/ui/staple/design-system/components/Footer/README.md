@@ -10,7 +10,7 @@ It is `layout::footerHeight` (44 px) tall, in every plugin: eq1, comp1, gate1, d
 
 ## Selectors
 
-Every footer selector has eq1's look, as its Analyzer selector, "Analyzer [Pre + Post]", shows:
+Every footer selector has eq1's look, as its Analyzer selector, "Analyzer [Pre + Post]", shows. plugkit-ui's `FooterSelector` draws it, from a choice parameter and its label, with its sizes from `staple::tokens::footer`:
 - **Label:** the setting's name in `text-2`, fs-3, as plain text. It is no stop for a screen reader: the box carries the setting's name.
 - **Value:** 8 px after the label, the value in a filled box: `fill-1` with `r-2` corners, 28 px tall, its text in `text-1`, lit on hover. Numbers keep their width (tabular figures).
 - **Chevron:** after the value. A selector that opens a popover shows a chevron pointing up and opens the popover above it, `space-popover-above` away.
