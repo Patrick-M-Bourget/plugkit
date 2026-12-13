@@ -330,6 +330,20 @@ The plugin's workflow mirrors plugkit's own: the macOS Universal and Windows x64
     steps:
       - uses: actions/checkout@v5
       # ... Ninja, the MSVC developer environment, sccache and the .deps cache, as in plugkit's ci.yml
+      # plugkit is private: with a PLUGKIT_READ_TOKEN secret, every git fetch of it (this clone, FetchContent in
+      # Build) signs in through a URL rewrite in GITHUB_ENV, so no runner's git config changes.
+      - name: Sign in to plugkit
+        env:
+          PLUGKIT_READ_TOKEN: ${{ secrets.PLUGKIT_READ_TOKEN }}
+        run: |
+          if [ -n "$PLUGKIT_READ_TOKEN" ]; then
+              echo "::add-mask::$PLUGKIT_READ_TOKEN"
+              {
+                  echo "GIT_CONFIG_COUNT=1"
+                  echo "GIT_CONFIG_KEY_0=url.https://x-access-token:$PLUGKIT_READ_TOKEN@github.com/Patrick-M-Bourget/plugkit.insteadOf"
+                  echo "GIT_CONFIG_VALUE_0=https://github.com/Patrick-M-Bourget/plugkit"
+              } >> "$GITHUB_ENV"
+          fi
       # A job's env can't read the runner context, so the later steps find the checkout through GITHUB_ENV, as a
       # path Git Bash runs scripts from on Windows too.
       - name: plugkit at the pinned tag
@@ -356,6 +370,8 @@ The plugin's workflow mirrors plugkit's own: the macOS Universal and Windows x64
         timeout-minutes: 8
         run: '"$PLUGKIT/scripts/check.sh" validate'
 ```
+
+**Signing in to plugkit.** plugkit is a private repository, so a plugin's CI reads it with `PLUGKIT_READ_TOKEN`, a fine-grained token with read-only access to plugkit's contents, saved as an Actions secret in each plugin's repository. The "Sign in to plugkit" step above turns it into a URL rewrite that only the job's git sees. Locally, FetchContent signs in as your own git does for GitHub (`gh auth setup-git` sets that up).
 
 **On a self-hosted Mac.** A private plugin's Actions minutes are budgeted, and macOS minutes count ten times. Its macOS job can run on a Mac of its own instead, registered as a self-hosted runner for the plugin's repository, at no cost in minutes: `runs-on: [self-hosted, macOS, ARM64]`. The runner keeps its folders between jobs, so the job fetches into a `FETCHCONTENT_BASE_DIR` outside the checkout, which `actions/checkout` cleans, and skips the `.deps` cache and the GitHub Actions cache for sccache, using the Mac's own. The Mac may be busy with other work, so there `cpu` measures nothing on a busy machine and exits 3, as it does locally: the step can turn that into a warning (`|| { [ $? = 3 ] && echo '::warning::CPU budget not measured: the Mac was busy'; }`). The Windows job can then run on `main` only, and `CI_JOBS=("macOS Universal")` lets `merge-on-green.sh` merge while it is skipped.
 
