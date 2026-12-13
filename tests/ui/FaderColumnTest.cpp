@@ -1,6 +1,7 @@
 // staple::FaderColumn, the Full view's edge fader with its tray's pill (FaderColumn.h), and staple::compactRow, the
 // Compact view's row of main controls (CompactRow.h).
 
+#include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/controls/CompactRow.h"
 #include "plugkit/ui/staple/controls/FaderColumn.h"
@@ -112,9 +113,7 @@ TEST_CASE ("The edge fader's riding tag: its value sits beside the thumb and fol
     CHECK (std::abs (high.getCentreY() - (fader.getY() + column.fader().thumbCentreY (24.0))) < 0.5f);
     CHECK (high.getBottom() <= static_cast<float> (column.nameArea().getY()) + staple::FaderColumn::tagHeight);
 
-    juce::Image image (juce::Image::ARGB, column.getWidth(), column.getHeight(), true);
-    juce::Graphics g (image);
-    column.paintEntireComponent (g, false);
+    harness::paintImage (column.getWidth(), column.getHeight(), [&] (juce::Graphics& g) { column.paintEntireComponent (g, false); });
     column.setValueRides (false);
     CHECK_FALSE (column.valueArea().isEmpty());
     CHECK (column.tagArea().isEmpty());

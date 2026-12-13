@@ -1,6 +1,7 @@
 // staple::ControlGroups, the captioned control groups (ControlGroups.h), and staple::DisplayTray, a display's tray
 // (DisplayTray.h), as limiter1's advanced tray uses them.
 
+#include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/controls/ControlGroups.h"
 #include "plugkit/ui/staple/controls/DisplayTray.h"
 
@@ -41,9 +42,7 @@ TEST_CASE ("Control groups: captions over their cells, a hairline between groups
     CHECK (controls[3].getX() == left + 50);
     CHECK (groups.groupArea (2).getRight() == groups.getWidth());
 
-    juce::Image image (juce::Image::ARGB, groups.getWidth(), groups.getHeight(), true);
-    juce::Graphics g (image);
-    groups.paintEntireComponent (g, false);
+    harness::paintImage (groups.getWidth(), groups.getHeight(), [&] (juce::Graphics& g) { groups.paintEntireComponent (g, false); });
 }
 
 TEST_CASE ("A display's tray: a tab at the bottom-left opens the card over the display's foot; the close tab shuts it")
@@ -88,9 +87,7 @@ TEST_CASE ("A display's tray: a tab at the bottom-left opens the card over the d
     CHECK_FALSE (content.getBounds().intersects (tray.closeTab().getBounds()));
     CHECK (tray.hitTest (200, 350));
 
-    juce::Image image (juce::Image::ARGB, tray.getWidth(), tray.getHeight(), true);
-    juce::Graphics g (image);
-    tray.paintEntireComponent (g, false);
+    harness::paintImage (tray.getWidth(), tray.getHeight(), [&] (juce::Graphics& g) { tray.paintEntireComponent (g, false); });
 
     told = false;
     tray.closeTab().onClick();
