@@ -405,7 +405,7 @@ A display-only slope applied to the Analyzer's spectra so that typical music loo
 _Avoid_: Tilt (unqualified) for the Analyzer, since Tilt Shelf and Flat Tilt are Shapes
 
 **Display Range**:
-How many dB above and below 0 dB a display shows; it changes the view, never the sound.
+How many dB above and below 0 dB a display shows: ±6, 12 or 30 dB, picked from its chip. It zooms out by itself when a gain changes beyond it, never back in. It changes the view, never the sound.
 _Avoid_: Zoom, scale
 
 **Threshold Line**:
@@ -463,8 +463,12 @@ A Frequency range set on a display: a line across it with the range between two 
 **Range ring**:
 A range set from a knob's value, drawn in the knob's outer ring, as eq1's Dynamic Range ring around its Gain knob.
 
-**Display Range**:
-How far above and below 0 dB a display shows: ±6, 12 or 30 dB, picked from its chip. It zooms out by itself when a gain changes beyond it, never back in.
+**Slide-out panel**:
+The card a plugin slides out beside a control to hold its detection settings, at eq1's size and with eq1's look (eq1's dynamics section made general): the Threshold Fader at its left, and to its right up to two icon buttons, one control under them and two small knobs. The plugin chooses what it holds and attaches it.
+_Avoid_: Drawer, flyout
+
+**Threshold Fader**:
+A Threshold set as a vertical fader over the level it is set against, so the user sets it against what the detector hears. It can have one more step at the top for an automatic Threshold (eq1's Auto Threshold, comp1's Follows Comp). Dragged only; a double-click sets the automatic step, or the top of the range without one.
 
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.

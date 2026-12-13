@@ -1,6 +1,6 @@
 # Staple
 
-Staple is the shared interface system for the plugin family: **eq1** (the EQ), **comp1** (the compressor), **gate1** (the gate), **delay1** (the delay) and **reverb1** (the reverb). It exists so a producer who knows one plugin already knows the others. Same ground, same knobs, same header and footer, same words for the same things.
+Staple is the shared interface system for the plugin family: **eq1** (the EQ), **comp1** (the compressor), **gate1** (the gate), **delay1** (the delay), **reverb1** (the reverb) and **limiter1** (the limiter). It exists so a producer who knows one plugin already knows the others. Same ground, same knobs, same header and footer, same words for the same things.
 
 This folder is the system's written form, beside `Tokens.h`, which is its shipping source. A browsable copy with live previews is the "Staple design system" artifact (https://claude.ai/artifact/AApLC9jminUtzVHNofpF3y); when they differ, this folder and `Tokens.h` win.
 
@@ -44,6 +44,9 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 - Edges dissolve over 18 px at the top, 84 px at the bottom, 36 px on the left and 56 px on the right. Handles and panels are not faded.
 - Analyzer: a fill from `an-fill-top` through `an-fill-mid` to nothing, a 1 px `an-line`, Peak Hold in `an-peak`, and the Sidechain in `an-sc-line`.
 - Main curve: 2 px `curve-main` over a 4 px `curve-main-halo`.
+- Handles: the three types in the Handles component. A point takes its colour from the suite's 24-colour palette (`band-01…24`, `tokens::band`), and its Bypassed colour from `tokens::bandBypassed`.
+- Range bar (`RangeBar`): a Frequency range set on the display, a 3 px segment in its colour between two `pill-top`/`pill-bottom` pill handles, their Frequencies above them in fs-1 `text-3`, and a faint column of its colour rising from it (eq1's Detection Range bar).
+- Display Range chip (`DisplayRangeChip`): at the display's top right, reading "±12 dB" with a chevron; its menu offers ±6, 12 and 30 dB. The display zooms out by itself when a gain goes beyond the range, and never back in.
 
 **Knobs** (`knob-large` 66 px, `knob-medium` 50 px, `knob-small` 30 px; `knob-hero` 120 px for a view's one-knob control, centred, with smaller controls beside it, comp1's Compact View Comp).
 - **Face:** a radial gradient from `knob-face-top` through `knob-face-mid` to `knob-face-edge`, lit from the top, with a `knob-rim` rim (2 px, or 1.5 px at 30 px).
@@ -51,6 +54,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 - **Ring:** an optional 12 px lane in `knob-ring-lane`, 10 px outside the knob.
   - eq1 fills it with Dynamic Range: a `dyn-range` gradient, with live reduction in `dyn-live`.
   - comp1 fills it with the Detection Level on Threshold, in `an-sc`, and with Gain Reduction on Ceiling, in `dyn-range`.
+  - plugkit-ui's `RangeRing` is eq1's Dynamic Range ring for any plugin: a range set from the knob's value, dragged on the lane. `LevelRing` shows a level there instead, and sets nothing.
 - **Readout:** a knob in a plugin's control row shows only its name, centred under it, as eq1's Band panel does. Its value shows in its Knob Readout while the pointer is over it or it is dragged (a double-click there types a value; a double-click on the knob resets it), and what it does shows in the help strip under the footer (`HelpStrip`, `staple::setHelp`), not as a line under the knob or a hover tooltip. A small knob is plugkit-ui's `LabelledKnob`; a main row's large knob is `HeroControl`, which can also name the knob's two ends (gate1's "Tight" and "Natural"). A knob attached its own way draws the same name with `staple::paintKnobName`. While its setting is off, a small knob's name is dimmed and its Readout reads "Off".
 - **Handling:** drag vertically, 200 px for the full range (800 px with Shift). Arrow keys step 1 %. Double-click resets to the default.
 
@@ -61,7 +65,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 **The control row.** One version for every plugin, in plugkit-ui's `staple` controls, sized by `Tokens.h`'s `controls`:
 - **Control slab** (`ControlSlab`): what a plugin's controls sit on, filled in `dialog`, with a `curve-main` wash from the top centre (9 %, 2.5 % halfway down) and a `curve-main` hairline along the top, brightest (45 %) at the centre and gone at the ends, and `fill-2` hairlines between its groups. It has a bell rising from the centre of its top edge into the display (gate1), or is a flat card with `r-3` corners and a `line-1` edge (delay1). It only paints: clicks go through to the controls on it and the display around it.
 - **Knobs** with their readouts (`LabelledKnob`, `HeroControl`): see Knobs.
-- **Slide-out panel** (`SlideOutPanel`): eq1's dynamics section, one version for every plugin. A » icon button beside a main knob (rotating half a turn, `text-1` while open) slides open a `surface-1` card with `r-3` corners, 134 × 108 (`slideOut`): the Threshold fader at its left (`ThresholdFader`: a 7 px `fader-track` with the meter's colours faint behind it and the detected level filling it, a pill thumb with a line, or the automatic step's letter at the top step above the range), and a column of up to two icon buttons, one control and two small bipolar knobs labelled in `fs-1` `text-3` under their faces. The plugin chooses what each holds: eq1 a Band's detection, comp1 its Threshold, Ratio and Knee.
+- **Slide-out panel** (`SlideOutPanel`): eq1's dynamics section, one version for every plugin. A » icon button beside a main knob (rotating half a turn, `text-1` while open) slides open a `surface-1` card with `r-3` corners, 134 × 108 (`slideOut`): the Threshold fader at its left (`ThresholdFader`: a 7 px `fader-track` with the meter's colours faint behind it and the detected level filling it, a pill thumb with a line, or the automatic step's letter at the top step above the range), and a column of up to two icon buttons, one control and two small bipolar knobs labelled in `fs-1` `text-3` under their faces. The plugin chooses what each holds and attaches it, as eq1's own dynamics section holds a Band's detection.
 - **Pill button** and **segmented switch**: see the Buttons component.
 
 **The State Light.** A picture's top row (a time effect's view, comp1's display) shows what the plugin is doing as a 7 px dot in its colour, then a word in capitals in `text-2` (`staple::paintStateLight`).
@@ -98,7 +102,9 @@ The header is `Tokens.h`'s `layout::headerHeight` (52 px) tall and the footer `l
 
 comp1 adds **no new colours**. Every comp1 element maps onto an existing Staple token.
 
-gate1 shows its Gain Reduction on plugkit-ui's Level and Gain Reduction Graph, with its shading and meter in `dyn-range`, and sets Threshold and Gate Range by dragging the Threshold Line and Depth Line on the graph. delay1 and reverb1 draw their echoes or tail in plugkit-ui's Time-effect View: in `curve-main`, sinking toward `Tokens.h`'s `curveMainDeep` where delay1's echoes fade, in its ice blue `freeze` while Freeze holds the sound, with the Duck band in `dyn-range` and the Key Meter beside the view. gate1, delay1 and reverb1 keep no colour tokens of their own: every colour they draw is the kit's.
+gate1 shows its Gain Reduction on plugkit-ui's Level and Gain Reduction Graph, with its shading and meter in `dyn-range`, and sets Threshold and Gate Range by dragging the Threshold Line and Depth Line on the graph. delay1 and reverb1 draw their echoes or tail in plugkit-ui's Time-effect View: in `curve-main`, sinking toward `Tokens.h`'s `curveMainDeep` where delay1's echoes fade, in its ice blue `freeze` while Freeze holds the sound, with the Duck band in `dyn-range` and the Key Meter beside the view. For limiter1, plugkit-ui draws a limiter's history on the Peak History Graph: the output peaks in `curve-main` and what the limiter removed in `dyn-range`, with the Ceiling Line dragged on it. Its Loudness Meter shows its number above its bar, in fs-1 `text-2`, and the Gain Reduction meter and Output Meter can show theirs the same way (`showNumberAbove`).
+
+gate1, delay1 and reverb1 keep no colour tokens of their own: every colour they draw is the kit's.
 
 ## Accessibility
 
@@ -113,8 +119,8 @@ The window is resizable, with eq1's UI Scale choices. Everything is drawn from t
 
 ## Not synced
 
-- eq1's 24 `bandBypassed` colours: they're derived per Band in code (`oklch(0.72 0.045 h)`), so they're not listed as tokens.
+- The 24 Bypassed band colours (`Tokens.h`'s `bandBypassed`, one desaturated variant of each `band-` colour): `Tokens.h` lists them, `tokens.json` doesn't.
 - Motion durations and easing: described above, not tokens; this format has no motion family.
-- `Tokens.h`'s newer tokens: the window's layout (`layout`: `headerHeight`, `footerHeight`, `meterWidth`, `outerPadding`, `gap`), the control row's sizes (`controls`), the readouts' colours (`readout`), and the colours `curveMainDeep` and `freeze`. They're described above, but `tokens.json` doesn't list them yet.
+- `Tokens.h`'s newer tokens: the window's layout (`layout`: `headerHeight`, `footerHeight`, `meterWidth`, `outerPadding`, `gap`), the control row's sizes (`controls`), the readouts' colours (`readout`), the header's and footer's sizes (`header`, `footer`), the slide-out panel's (`slideOut`), the handles' and the range bar's (`handle`, `dynamicRangeHandle`, `rangeBar`), and the colours `curveMainDeep` and `freeze`. They're described above, but `tokens.json` doesn't list them yet.
 - The knob tooltip, Band panel bell shape and edge selectors are described in eq1's `HANDOFF.md` §4. Only the tooltip has a card here.
 - The component cards are **static renditions, hand-written** from eq1's prototype (`docs/staple-handoff/prototype/Main.dc.html`) and `HANDOFF.md`. The shipping components are C++ in plugkit-ui, so there's no JavaScript bundle.
