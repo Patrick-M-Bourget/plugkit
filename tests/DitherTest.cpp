@@ -176,3 +176,71 @@ TEST_CASE ("Dither allocates nothing as it plays and its settings change")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Dither's shaping taps: exact at 48 kHz, redesigned by prepare, the notch held to 0.45 of the rate")
+{
+    Dither d;
+    d.prepare (48000.0, 1);
+    d.set (Depth::bits16, Shaping::light);
+    auto taps = d.shapingTaps();
+    CHECK (std::abs (taps[0] - 1.2556218381457636) <= 1.0e-12);
+    CHECK (std::abs (taps[1] - -0.49) <= 1.0e-12);
+    d.set (Depth::bits16, Shaping::strong);
+    taps = d.shapingTaps();
+    CHECK (std::abs (taps[0] - 1.704058208912108) <= 1.0e-12);
+    CHECK (std::abs (taps[1] - -0.9025) <= 1.0e-12);
+    d.set (Depth::bits16, Shaping::flat);
+    taps = d.shapingTaps();
+    CHECK (taps[0] == 0.0);
+    CHECK (taps[1] == 0.0);
+    d.set (Depth::bits16, Shaping::strong);
+    d.prepare (6000.0, 1);
+    taps = d.shapingTaps();
+    CHECK (std::abs (taps[0] - -1.8070073809607918) <= 1.0e-12);
+    CHECK (std::abs (taps[1] - -0.9025) <= 1.0e-12);
+}
+
+TEST_CASE ("Dither holds full scale under 1 - step, and reset starts a render again")
+{
+    Dither d;
+    d.prepare (48000.0, 1);
+    d.set (Depth::bits16, Shaping::flat);
+    const int count = 4096;
+    const double step = Dither::stepOf (Depth::bits16);
+    std::vector<float> audio (count, 1.0f);
+    float* channels[] { audio.data() };
+    d.process (channels, 1, count);
+    for (const float s : audio)
+        CHECK (s == static_cast<float> (1.0 - step));
+    std::vector<float> down (count, -1.0f);
+    channels[0] = down.data();
+    d.process (channels, 1, count);
+    bool sawFull = false;
+    for (const float s : down)
+    {
+        CHECK (s >= -1.0f);
+        CHECK (s <= -1.0f + step);
+        sawFull = sawFull || (s == -1.0f);
+    }
+    CHECK (sawFull);
+
+    auto noiseA = test::noise (1, 4096, 9).front();
+    Dither a;
+    a.prepare (48000.0, 1, 5);
+    a.set (Depth::bits16, Shaping::strong);
+    float* chA[] { noiseA.data() };
+    a.process (chA, 1, 4096);
+    a.reset();
+    auto noiseB = test::noise (1, 4096, 9).front();
+    float* chB[] { noiseB.data() };
+    a.process (chB, 1, 4096);
+
+    auto noiseC = test::noise (1, 4096, 9).front();
+    Dither b;
+    b.prepare (48000.0, 1, 5);
+    b.set (Depth::bits16, Shaping::strong);
+    float* chC[] { noiseC.data() };
+    b.process (chC, 1, 4096);
+
+    CHECK (noiseB == noiseC);
+}
