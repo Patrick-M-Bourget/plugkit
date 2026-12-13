@@ -12,10 +12,13 @@ namespace plugkit::ui
 namespace
 {
 const juce::Identifier versionProperty { "version" }, editorWidthProperty { "editorWidth" }, editorHeightProperty { "editorHeight" },
-    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" }, viewProperty { "view" },
+    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" }, viewProperty { "editorView" },
     compactWidthProperty { "compactWidth" }, compactHeightProperty { "compactHeight" };
 // What a session saved in the Compact view holds as its view.
 const juce::String compactViewText { "compact" };
+// Where sessions saved on Dec 13 2026, before editorView, held it. A plugin's own "view" (delay1's Trail or Field,
+// reverb1's, comp1's) is its own: only "compact" there is the Session's, and anything else is left for the plugin.
+const juce::Identifier formerViewProperty { "view" };
 
 // The parameter named id, when it is a Preset setting: the Mix Lock Mix keeps.
 juce::RangedAudioParameter* presetSettingNamed (juce::AudioProcessorValueTreeState& parameters,
@@ -173,7 +176,10 @@ bool Session::restore (juce::ValueTree state, const ViewReader& readView)
     // Off unless the session saved it on: a session from before it, or from a plugin without a Mix.
     mixLocked = offersLockMix() && static_cast<bool> (state.getProperty (lockMixProperty, false));
     // Full unless the session saved Compact and the plugin offers it.
-    setView (state.getProperty (viewProperty).toString() == compactViewText ? View::compact : View::full);
+    const bool formerCompact = state.getProperty (formerViewProperty).toString() == compactViewText;
+    if (formerCompact)
+        state.removeProperty (formerViewProperty, nullptr);
+    setView (formerCompact || state.getProperty (viewProperty).toString() == compactViewText ? View::compact : View::full);
     for (const auto& property :
          { editorWidthProperty, editorHeightProperty, uiScaleProperty, lockMixProperty, viewProperty, compactWidthProperty, compactHeightProperty })
         state.removeProperty (property, nullptr);
