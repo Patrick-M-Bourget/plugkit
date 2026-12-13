@@ -1,0 +1,207 @@
+#pragma once
+
+// New in plugkit, for limiter1: the Peak History Graph, the last five seconds of a limiter's peaks with what it took off
+// them, and the Ceiling Line laid over it to set the limiter's ceiling. Modelled on LevelGraph: it reads any record type's
+// members from a plugin's level history, moves on audio time and repaints only when records arrive.
+//
+// The left channel draws in the top half and the right in the bottom half, mirrored, 0 dBFS towards the outer edge and
+// quieter towards the middle. Each half shows the output peak as a soft amber fill with a clear edge, and the part the
+// limiter removed (from the output peak out to the peak before the limiter) in the suite's gain-reduction red. Delta mode
+// shows only the removed part. Grid lines at 0, -12 and -24 dB, dB labels at the right, L and R at the left, and seconds
+// along the bottom.
+
+#include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/GlobalBypassFade.h"
+#include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/display/GridLayer.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace plugkit::ui
+{
+
+class PeakHistoryGraph final : public juce::Component, private EditorTick::Client
+{
+public:
+    // Reads each record's left and right output peaks and left and right peaks before the limiter, in dBFS. A mono
+    // plugin can point the right members at the left ones, or call setMono, to show its one channel in both halves.
+    template <typename Record>
+    PeakHistoryGraph (LevelHistory<Record>& history,
+                      double Record::* leftOutputDb,
+                      double Record::* rightOutputDb,
+                      double Record::* leftInputDb,
+                      double Record::* rightInputDb,
+                      const juce::AudioProcessor& audioProcessor,
+                      const std::atomic<float>& globalBypass)
+        : PeakHistoryGraph (audioProcessor, globalBypass)
+    {
+        feed = std::make_unique<Feed<Record>> (*this, history, Members<Record> { leftOutputDb, rightOutputDb, leftInputDb, rightInputDb });
+    }
+    ~PeakHistoryGraph() override;
+
+    PeakHistoryGraph (const PeakHistoryGraph&) = delete;
+    PeakHistoryGraph& operator= (const PeakHistoryGraph&) = delete;
+
+    // Five seconds across; each half from topDb at its outer edge to bottomDb at the middle.
+    static constexpr double spanSeconds = 5.0, topDb = 3.0, bottomDb = -30.0;
+    static constexpr double fastestSampleRate = 768000.0;
+    // The margins around the plot: L and R at the left, the dB labels at the right, the seconds along the bottom.
+    static constexpr float labelsLeft = 18.0f, labelsRight = 30.0f, labelsBottom = 18.0f;
+
+    enum class Half
+    {
+        left,  // the top half
+        right, // the bottom half
+    };
+
+    // The plot inside a graph of these bounds, and where a level draws in it: the same for the Ceiling Line laid over it.
+    static juce::Rectangle<float> plotIn (juce::Rectangle<float> bounds);
+    static float yOf (double db, juce::Rectangle<float> plot, Half half);
+    juce::Rectangle<float> plot() const { return plotIn (getLocalBounds().toFloat()); }
+
+    // Delta: only what the limiter removed, without the output peaks.
+    void setDelta (bool shouldShowDelta);
+    bool delta() const { return deltaOn; }
+    // Mono: the left members in both halves.
+    void setMono (bool shouldShowMono);
+    bool mono() const { return monoOn; }
+
+    struct Peaks
+    {
+        double leftOutputDb = bottomDb, rightOutputDb = bottomDb, leftInputDb = bottomDb, rightInputDb = bottomDb;
+    };
+    // What the column secondsAgo from the right edge draws: the loudest of the records it covers.
+    Peaks drawnAt (double secondsAgo) const;
+
+    std::uint64_t recordsTaken() const { return taken; }
+    int recordsHeld() const { return held; }
+    Peaks peaksAgo (int runsAgo) const;
+
+    juce::String valueText() const;
+
+    float globalBypassFade() const { return bypassFade.value(); }
+    float removedAlpha() const;
+
+    void paint (juce::Graphics& g) override;
+
+private:
+    struct Held
+    {
+        float leftOutputDb, rightOutputDb, leftInputDb, rightInputDb;
+    };
+
+    template <typename Record>
+    struct Members
+    {
+        double Record::* leftOutputDb;
+        double Record::* rightOutputDb;
+        double Record::* leftInputDb;
+        double Record::* rightInputDb;
+    };
+
+    struct FeedBase
+    {
+        virtual ~FeedBase() = default;
+    };
+    template <typename Record>
+    struct Feed final : FeedBase, LevelHistory<Record>::Subscriber
+    {
+        Feed (PeakHistoryGraph& g, LevelHistory<Record>& h, Members<Record> m) : graph (g), history (h), members (m)
+        {
+            history.subscribe (*this);
+        }
+        ~Feed() override { history.unsubscribe (*this); }
+        Feed (const Feed&) = delete;
+        Feed& operator= (const Feed&) = delete;
+
+        void levelsRead (std::span<const Record> records) override
+        {
+            graph.sizeFor (graph.sampleRate());
+            for (const auto& record : records)
+                graph.take ({ static_cast<float> (record.*members.leftOutputDb),
+                              static_cast<float> (record.*members.rightOutputDb),
+                              static_cast<float> (record.*members.leftInputDb),
+                              static_cast<float> (record.*members.rightInputDb) });
+            graph.taken += records.size();
+            graph.repaint();
+        }
+
+        PeakHistoryGraph& graph;
+        LevelHistory<Record>& history;
+        Members<Record> members;
+    };
+
+    PeakHistoryGraph (const juce::AudioProcessor& audioProcessor, const std::atomic<float>& globalBypass);
+
+    void take (const Held& peaks);
+    void tick (double seconds) override;
+    bool isActive() const override { return isShowing() && bypassFade.isMoving(); }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+    double sampleRate() const;
+    double spanRecords() const;
+    void sizeFor (double rate);
+    Peaks column (int index, int columns) const;
+    const Held& heldAgo (int runsAgo) const;
+    void paintHalf (juce::Graphics& g, juce::Rectangle<float> plotArea, Half half, int columns, int width) const;
+
+    const juce::AudioProcessor& processor;
+    std::vector<Held> peaks; // a ring of the newest records, newest at newest
+    int newest = -1, held = 0;
+    std::uint64_t taken = 0;
+    bool deltaOn = false, monoOn = false;
+    GlobalBypassFade bypassFade;
+    display::CachedLabels labels;
+    std::unique_ptr<FeedBase> feed; // last: it goes first, so nothing is handed records once the rest is going
+};
+
+// The Ceiling Line: the limiter's ceiling across both halves of a Peak History Graph, laid over the graph (at its bounds,
+// or taller with setGraphTop, so the readout pill has room above). Dragged up or down on its handle or on either line, it
+// sets the parameter in one undo step, a quarter as fast with Shift; a double-click returns the default; while hovered,
+// dragged or focused it shows "Ceiling · -1.0 dB". A screen reader finds it as a slider, as the Threshold Line.
+class CeilingLine : public KeyboardSlider
+{
+public:
+    explicit CeilingLine (juce::RangedAudioParameter& ceiling);
+    ~CeilingLine() override;
+
+    // Where the graph starts, down from this line's top; the graph's bounds are this line's below it.
+    void setGraphTop (float y);
+    juce::Rectangle<float> plot() const;
+
+    // Where the line draws in each half, or nothing while the ceiling is under the graph's scale.
+    std::optional<float> lineY (PeakHistoryGraph::Half half) const;
+    juce::Point<float> handleCentre() const;
+    juce::Rectangle<float> pillBounds() const;
+    bool isLit() const;
+
+    static juce::String pillText (double db);
+    static constexpr float grabDistance = 5.0f, handleInset = 64.0f, handleRadius = 7.0f, hitRadius = 11.0f;
+    static constexpr float pillHeight = 20.0f, pillGap = 6.0f;
+
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+private:
+    double valueDraggedBy (double from, float pixels, bool fine) override;
+
+    float graphTop = 0.0f;
+    bool draggingRight = false; // a drag on the bottom half's line: down is louder there
+    juce::SliderParameterAttachment attachment;
+};
+
+} // namespace plugkit::ui
