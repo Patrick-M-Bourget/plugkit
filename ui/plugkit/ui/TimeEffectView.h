@@ -120,7 +120,9 @@ public:
     std::function<void (int)> onViewPicked;
 
     // The State Light's words while the sound runs and while Freeze holds it ("Echoing", "Frozen"), and Freeze's
-    // caption. The light shows one or the other as setFrozen says.
+    // caption. The light shows one or the other as setFrozen says. A view given no words (or empty ones) draws no State
+    // Light at all: its Freeze button, lit while Freeze holds, already says which it is (reverb1's, Pat's note of
+    // Dec 13), and a pill on the top row then starts afterSwitch.
     void setStateWords (const juce::String& running, const juce::String& frozen);
     void setFrozenCaption (const juce::String& caption);
     // Where Freeze's caption goes: centred across the top row (the default, delay1's), or at the bottom right, its right
@@ -187,6 +189,10 @@ public:
         const int word = staple::stateLightWordInset + longestWordWidth;
         return switchRight + lightGap + (word < lightWidth ? word : lightWidth) + lightGap;
     }
+    // Where a pill on the top row starts in a view with no State Light: a light gap after the switch.
+    static constexpr int afterSwitch (int switchRight) { return switchRight + lightGap; }
+    // Whether the State Light is drawn: it has a running word.
+    bool hasStateLight() const { return runningWord.isNotEmpty(); }
     // A handle's disc and how near it a press takes it; a value pill's height, the text's padding and its gap from the
     // handle, in px.
     static constexpr float handleRadius = 7.0f, hitRadius = 13.0f, pillHeight = 24.0f, pillPadding = 28.0f, pillGap = 18.0f;

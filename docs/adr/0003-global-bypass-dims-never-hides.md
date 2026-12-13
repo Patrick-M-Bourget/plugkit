@@ -6,7 +6,7 @@ Global Bypass changes what the plugin outputs, and nothing upstream of that. The
 
 `plugkit::ui::GlobalBypassFade` (`ui/plugkit/ui/GlobalBypassFade.h`) is the glide: a display steps it on the editor's tick and draws its work at `dim()` of its alpha, and one made under Global Bypass starts at 1. The plugins draw it on their own displays: comp1's Spectrum display and graphs, and eq1's `plugin/display/CurvesLayer.cpp`, which glides with eq1's own display fades.
 
-**Update (2026-12-13): the whole suite.** The decision holds for every plugin on plugkit: eq1, comp1, gate1, delay1 and reverb1. plugkit-ui's own Level and Gain Reduction Graph (`LevelGraph`) and Transfer Curve graph (`TransferCurveGraph`) dim through `GlobalBypassFade`, so a plugin that shows them, as gate1 does, dims them with no code of its own. For a plugin with a tail (delay1, reverb1), [ADR 0005](0005-global-bypass-lets-a-tail-ring-out.md) adds that the tail rings out under Global Bypass.
+**Update (2026-12-13): the whole suite.** The decision holds for every plugin on plugkit: eq1, comp1, gate1, delay1, reverb1 and limiter1. plugkit-ui's own Level and Gain Reduction Graph (`LevelGraph`), Transfer Curve graph (`TransferCurveGraph`) and Peak History Graph (`PeakHistoryGraph`) dim through `GlobalBypassFade`, so a plugin that shows them, as gate1 does, dims them with no code of its own. For a plugin with a tail (delay1, reverb1), [ADR 0005](0005-global-bypass-lets-a-tail-ring-out.md) adds that the tail rings out under Global Bypass.
 
 ## Consequences
 
