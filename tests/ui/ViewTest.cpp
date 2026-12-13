@@ -228,10 +228,9 @@ TEST_CASE ("A session restored while the editor is open shows its view on the ne
 
 TEST_CASE ("A screen reader reads the UI Scale menu's value with the view when it is Compact")
 {
-    juce::ScopedJuceInitialiser_GUI juce;
-    CompactProcessor processor;
-    const auto editor = openEditor (processor);
-    auto& menu = uiScaleMenu (*editor);
+    // On the desktop, as a host shows it, so the menu has its screen reader's value.
+    harness::OpenEditor<CompactProcessor> host;
+    auto& menu = uiScaleMenu (*host.editor);
     auto* handler = menu.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
     REQUIRE (handler->getValueInterface() != nullptr);

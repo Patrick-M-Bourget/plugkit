@@ -57,6 +57,10 @@ EdgeFadeOverlay edgeFadeOverlay (const DisplayGeometry& geometry, const EdgeFade
 
 void paintEdgeFades (juce::Graphics& g, const EdgeFadeOverlay& overlay)
 {
+    // An image is drawn at the opacity of the colour last set, so whatever the display painted last (the Peak History
+    // Graph's faint fill) would leave the fades faint or gone: they draw whole.
+    juce::Graphics::ScopedSaveState state (g);
+    g.setOpacity (1.0f);
     for (const auto& strip : overlay.strips)
         if (strip.image.isValid())
             g.drawImageTransformed (strip.image, juce::AffineTransform::translation (strip.at.toFloat()).scaled (1.0f / overlay.scale));
