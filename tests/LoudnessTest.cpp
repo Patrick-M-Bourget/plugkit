@@ -229,3 +229,71 @@ TEST_CASE ("The loudness meter and its tap allocate nothing as they play and sta
     CHECK (readings >= 200);
     CHECK (tap.audioMeter().reading().seconds == Catch::Approx (1000.0 * 512.0 / sampleRate).margin (0.11));
 }
+
+TEST_CASE ("Restarting the loudness meter clears its windows and readings; a step is 100 ms of samples")
+{
+    const double sampleRate = 48000.0;
+    loudness::Meter meter;
+    meter.prepare (sampleRate, 2);
+    CHECK (meter.samplesPerStep() == 4800);
+    measure (meter, tones ({ { -14.0, 4.0 } }, sampleRate));
+    meter.restart();
+    CHECK (meter.reading().momentary == loudness::silence);
+    CHECK (meter.reading().shortTerm == loudness::silence);
+    CHECK (meter.reading().integrated == loudness::silence);
+    CHECK (meter.reading().seconds == 0.0);
+    CHECK (meter.reading().truePeak == 0.0);
+    const auto reading = measure (meter, tones ({ { -30.0, 0.4 } }, sampleRate));
+    // Exactly 4 steps, so the momentary window holds them all while the short-term window holds the 4 plus 26 silent steps.
+    CHECK (reading.momentary == Catch::Approx (-30.0).margin (0.1));
+    CHECK (reading.shortTerm == Catch::Approx (-30.0 + 10.0 * std::log10 (4.0 / 30.0)).margin (0.1));
+    CHECK (reading.seconds == Catch::Approx (0.4).margin (1.0e-9));
+    meter.prepare (44100.0, 2);
+    CHECK (meter.samplesPerStep() == 4410);
+    meter.prepare (4.0, 1);
+    CHECK (meter.samplesPerStep() == 1);
+}
+
+TEST_CASE ("The loudness tap publishes on prepare, and at once when a reset is asked")
+{
+    const double sampleRate = 48000.0;
+    loudness::Tap tap;
+    tap.prepare (sampleRate, 2);
+    const auto* first = tap.takeLatest();
+    REQUIRE (first != nullptr);
+    CHECK (first->momentary == loudness::silence);
+    CHECK (tap.takeLatest() == nullptr);
+
+    const auto audio = tones ({ { -14.0, 1.0 } }, sampleRate);
+    const std::size_t length = audio.front().size();
+    std::vector<const float*> channels (audio.size(), nullptr);
+    for (std::size_t start = 0; start < length; start += 512)
+    {
+        const auto count = std::min<std::size_t> (512, length - start);
+        for (std::size_t ch = 0; ch < audio.size(); ++ch)
+            channels[ch] = audio[ch].data() + start;
+        tap.process (channels.data(), static_cast<int> (audio.size()), static_cast<int> (count));
+    }
+    // 48000 samples at 48 kHz end exactly on the 10th step, so one reading was published.
+    CHECK (tap.takeLatest() != nullptr);
+    CHECK (tap.takeLatest() == nullptr);
+
+    tap.askReset();
+    // A reset asks, but publishes only once the audio thread has taken it.
+    CHECK (tap.takeLatest() == nullptr);
+    const std::vector<float> silenceSample (1, 0.0f);
+    const float* const zeros[] = { silenceSample.data(), silenceSample.data() };
+    tap.process (zeros, 2, 1);
+    const auto* reset = tap.takeLatest();
+    REQUIRE (reset != nullptr);
+    CHECK (reset->integrated == loudness::silence);
+    CHECK (reset->truePeak == 0.0);
+    CHECK (reset->seconds == 0.0);
+    // The momentary window survives the reset, so the steady tone still reads.
+    CHECK (reset->momentary == Catch::Approx (-14.0).margin (0.1));
+    CHECK (tap.takeLatest() == nullptr);
+
+    // One more sample of silence: the reset was used once, and no step ends, so nothing publishes.
+    tap.process (zeros, 2, 1);
+    CHECK (tap.takeLatest() == nullptr);
+}
