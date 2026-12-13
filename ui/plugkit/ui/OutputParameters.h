@@ -16,7 +16,9 @@ namespace plugkit::ui
 {
 
 // The Output section's parameter IDs: eq1's. Hosts store them in sessions and automation, so they never change; a
-// plugin passes its own only if it already shipped others.
+// plugin passes its own only if it already shipped others. An empty autoGain is a plugin without Auto Gain
+// (withoutAutoGain(), limiter1's: its Unity does that job): addOutputParameters adds no Auto Gain parameter,
+// OutputParameterReader reads it as off, and the output popover has no Auto Gain toggle, Phase Invert alone in its row.
 struct OutputParameterIds
 {
     juce::String autoGain { "auto_gain" };
@@ -24,6 +26,15 @@ struct OutputParameterIds
     juce::String outputPan { "output_pan" };
     juce::String panMode { "pan_mode" };
     juce::String phaseInvert { "phase_invert" };
+
+    // eq1's IDs, without Auto Gain.
+    static OutputParameterIds withoutAutoGain()
+    {
+        OutputParameterIds ids;
+        ids.autoGain = {};
+        return ids;
+    }
+    bool hasAutoGain() const { return autoGain.isNotEmpty(); }
 };
 
 // Output Gain's bottom, in dB: silence, shown as -inf (outputRanges::gainLowDb).
@@ -37,7 +48,7 @@ juce::NormalisableRange<float> outputGainRange();
 // value.
 const juce::StringArray& panModeNames();
 
-// Adds the Output section's parameters to layout, in eq1's order: Auto Gain (off), Output Gain (0 dB, "dB", to 2
+// Adds the Output section's parameters to layout, in eq1's order: Auto Gain (off; none without its ID), Output Gain (0 dB, "dB", to 2
 // decimals, "-inf" at its bottom), Output Pan (-100 to 100 %, centred, to 1 decimal), Pan Mode (L/R) and Phase Invert
 // (off). Each takes versionHint, as JUCE's ParameterID does: 1 in eq1.
 void addOutputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const OutputParameterIds& ids = {},
@@ -52,7 +63,8 @@ public:
 
     // Output Gain in dB (-infinity at its silent bottom), Output Pan -1 to 1, Pan Mode and Phase Invert.
     OutputSettings read() const;
-    // Whether Auto Gain is on: the plugin then hands the Output stage its Auto Gain as the extra gain.
+    // Whether Auto Gain is on: the plugin then hands the Output stage its Auto Gain as the extra gain. Always off for a
+    // plugin without Auto Gain (OutputParameterIds::withoutAutoGain()).
     bool autoGain() const;
 
 private:

@@ -41,6 +41,12 @@ struct OutputTestProcessor final : plugkit::test::TestProcessor
     OutputTestProcessor() : TestProcessor ({}, {}, true, true) {}
 };
 
+// The test processor with the Output section's parameters but no Auto Gain (OutputParameterIds::withoutAutoGain()).
+struct NoAutoGainProcessor final : plugkit::test::TestProcessor
+{
+    NoAutoGainProcessor() : TestProcessor ({}, {}, true, true, false) {}
+};
+
 // The test editor with the Output readout and the output popover in its footer, left of its UI Scale menu: the readout
 // draggable as Output Gain, the popover attached to it (attachTo), with the Output Meter's toggle over meterShown,
 // standing in for eq1's isOutputMeterShown, unless made without it.
@@ -408,4 +414,39 @@ TEST_CASE ("OutputParameterReader reads the output parameters as OutputSettings,
     CHECK (reader.read().gainDb == -std::numeric_limits<double>::infinity());
     host.set ("output_pan", -100.0f);
     CHECK (reader.read().pan == -1.0);
+}
+
+TEST_CASE ("Without Auto Gain there is no Auto Gain parameter, the reader reads it as off, and the popover's row holds Phase Invert alone")
+{
+    harness::OpenEditor<NoAutoGainProcessor> host;
+    auto& state = host.processor.parameterState();
+    const auto ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
+    CHECK_FALSE (ids.hasAutoGain());
+    CHECK (state.getParameter ("auto_gain") == nullptr);
+    for (const auto* id : { "output_gain", "output_pan", "pan_mode", "phase_invert" })
+        CHECK (state.getParameter (id) != nullptr);
+
+    const plugkit::ui::OutputParameterReader reader (state, ids);
+    CHECK_FALSE (reader.autoGain());
+    host.set ("output_gain", 6.0f);
+    CHECK_THAT (reader.read().gainDb, WithinAbs (6.0, 1.0e-4));
+
+    plugkit::ui::OutputPopover::Options options;
+    options.ids = ids;
+    plugkit::ui::OutputPopover popover (host.processor, state, options);
+    CHECK_FALSE (popover.hasAutoGainToggle());
+    popover.setBounds (0, 0, 600, 600);
+    juce::Component *phaseInvert = nullptr, *pan = nullptr;
+    for (auto* child : popover.getChildren())
+    {
+        CHECK (child->getTitle() != "Auto Gain");
+        if (child->getTitle() == "Phase Invert")
+            phaseInvert = child;
+        if (child->getTitle() == "Output Pan")
+            pan = child;
+    }
+    REQUIRE (phaseInvert != nullptr);
+    REQUIRE (pan != nullptr);
+    CHECK (phaseInvert->getX() == pan->getX());
+    CHECK (phaseInvert->getWidth() == pan->getWidth());
 }

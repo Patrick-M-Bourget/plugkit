@@ -26,6 +26,7 @@ juce::String outputPanText (double pan, bool midSide);
 // What a plugin chooses for its output popover (OutputPopover).
 struct OutputPopoverOptions
 {
+    // With ids.autoGain empty (OutputParameterIds::withoutAutoGain()) the popover has no Auto Gain toggle.
     OutputParameterIds ids;
     // The Output Meter's toggle: whether the meter is shown, and showing or hiding it, which isn't a host parameter
     // or an undo step; the plugin keeps it with its session. Without both, the popover has no such toggle.
@@ -36,7 +37,8 @@ struct OutputPopoverOptions
 };
 
 // The output popover the footer's Output readout opens (eq1's HANDOFF.md §5.7): the Output Gain knob with the Pan Mode
-// chip at its bottom right, the Output Pan slider with its readout, then Phase Invert, Auto Gain and, for a plugin
+// chip at its bottom right, the Output Pan slider with its readout, then Phase Invert, Auto Gain (for a plugin with it)
+// and, for a plugin
 // whose Output Meter can be hidden, the Output Meter's toggle, sharing the row. Every control but the Output Meter's is
 // attached to its host parameter (addOutputParameters); Pan Mode and Output Pan are dimmed and disabled while the
 // processor's main output is mono, where they have no effect. While open it follows the processor on the editor's
@@ -55,6 +57,7 @@ public:
     std::function<void()> onMeterToggled;
 
     bool hasMeterToggle() const { return showMeter != nullptr; }
+    bool hasAutoGainToggle() const { return options.ids.hasAutoGain(); }
     // What the Output Pan slider reads now.
     juce::String panReadout() const;
 

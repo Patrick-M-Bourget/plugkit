@@ -101,12 +101,13 @@ public:
     // Its per-user settings in userSettingsFile (none kept without one), and its User Presets in presetFolder
     // (Documents/plugkit test/Presets without one). Without namesMix its Session isn't told which parameter is Mix,
     // as a plugin with no Mix has it, so it offers no Lock Mix. With withOutputSection, its layout ends with the Output
-    // section's parameters.
-    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true, bool withOutputSection = false)
+    // section's parameters, Auto Gain's among them unless without outputAutoGain.
+    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true, bool withOutputSection = false,
+                            bool outputAutoGain = true)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-          parameters (*this, nullptr, stateType, layout (withOutputSection)),
+          parameters (*this, nullptr, stateType, layout (withOutputSection, outputAutoGain)),
           session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix))
     {
     }
@@ -211,7 +212,7 @@ private:
                  [] (float, float, float value) { return value; } };
     }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout (bool withOutputSection)
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout (bool withOutputSection, bool outputAutoGain)
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { frequencyId, 1 }, "Frequency",
@@ -237,7 +238,7 @@ private:
                                                                  juce::NormalisableRange<float> { 0.0f, 100.0f }, 100.0f,
                                                                  withText (1, "%")));
         if (withOutputSection)
-            plugkit::ui::addOutputParameters (layout);
+            plugkit::ui::addOutputParameters (layout, outputAutoGain ? plugkit::ui::OutputParameterIds {} : plugkit::ui::OutputParameterIds::withoutAutoGain());
         return layout;
     }
 

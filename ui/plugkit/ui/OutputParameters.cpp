@@ -69,8 +69,9 @@ const juce::StringArray& panModeNames()
 void addOutputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const OutputParameterIds& ids, int versionHint)
 {
     // Output Gain has 0 dB at the centre and its bottom silent; Output Pan goes from left (or Mid) to right (or Side).
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ids.autoGain, versionHint }, "Auto Gain", false),
-                std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputGain, versionHint }, "Output Gain", outputGainRange(), 0.0f,
+    if (ids.hasAutoGain())
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ids.autoGain, versionHint }, "Auto Gain", false));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputGain, versionHint }, "Output Gain", outputGainRange(), 0.0f,
                                                              outputGainText()),
                 std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputPan, versionHint },
                                                              "Output Pan",
@@ -83,7 +84,7 @@ void addOutputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& l
 }
 
 OutputParameterReader::OutputParameterReader (juce::AudioProcessorValueTreeState& state, const OutputParameterIds& ids)
-    : autoGainValue (rawValue (state, ids.autoGain)), outputGain (rawValue (state, ids.outputGain)), outputPan (rawValue (state, ids.outputPan)),
+    : autoGainValue (ids.hasAutoGain() ? rawValue (state, ids.autoGain) : nullptr), outputGain (rawValue (state, ids.outputGain)), outputPan (rawValue (state, ids.outputPan)),
       panMode (rawValue (state, ids.panMode)), phaseInvert (rawValue (state, ids.phaseInvert))
 {
 }
@@ -97,6 +98,6 @@ OutputSettings OutputParameterReader::read() const
              .phaseInvert = isOn (phaseInvert) };
 }
 
-bool OutputParameterReader::autoGain() const { return isOn (autoGainValue); }
+bool OutputParameterReader::autoGain() const { return autoGainValue != nullptr && isOn (autoGainValue); }
 
 } // namespace plugkit::ui

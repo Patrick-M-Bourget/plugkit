@@ -100,10 +100,12 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     outputPan.describe (parameterOf (state, ids.outputPan));
     panModeAttachment = std::make_unique<ButtonAttachment> (state, ids.panMode, *panMode);
     phaseInvertAttachment = std::make_unique<ButtonAttachment> (state, ids.phaseInvert, phaseInvert);
-    autoGainAttachment = std::make_unique<ButtonAttachment> (state, ids.autoGain, autoGain);
+    if (ids.hasAutoGain())
+        autoGainAttachment = std::make_unique<ButtonAttachment> (state, ids.autoGain, autoGain);
     panMode->setTitle (parameterOf (state, ids.panMode).getName (100));
     phaseInvert.setTitle (parameterOf (state, ids.phaseInvert).getName (100));
-    autoGain.setTitle (parameterOf (state, ids.autoGain).getName (100));
+    if (ids.hasAutoGain())
+        autoGain.setTitle (parameterOf (state, ids.autoGain).getName (100));
 
     phaseInvert.setTooltip ("Phase Invert");
     autoGain.setTooltip (options.autoGainTooltip);
@@ -121,7 +123,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     panMode->onStateChange = [this] { outputPan.repaint(); };
 
     int order = 0;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &outputGain, panMode.get(), &outputPan, &phaseInvert, &autoGain, showMeter.get() })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &outputGain, panMode.get(), &outputPan, &phaseInvert,
+                                                                                hasAutoGainToggle() ? &autoGain : nullptr, showMeter.get() })
     {
         if (control == nullptr)
             continue;
@@ -171,8 +174,10 @@ void OutputPopover::resized()
     area.removeFromTop (gap);
     outputPan.setBounds (area.removeFromTop (PopoverSlider::height));
     area.removeFromTop (gap + 1 + gap);
-    // The toggles share the row: three, as eq1's, or two without the Output Meter's.
-    std::vector<juce::Component*> toggles { &phaseInvert, &autoGain };
+    // The toggles share the row: three, as eq1's, two without the Output Meter's or Auto Gain, or Phase Invert alone.
+    std::vector<juce::Component*> toggles { &phaseInvert };
+    if (hasAutoGainToggle())
+        toggles.push_back (&autoGain);
     if (showMeter != nullptr)
         toggles.push_back (showMeter.get());
     auto row = area.removeFromTop (toggleHeight);
