@@ -2,12 +2,18 @@
 
 The bottom bar shared by every plugin, holding the global settings.
 
-It is 36–40 px tall.
-- **Left:** **Global Bypass** (the power button), then the plugin's chips. eq1 has **Processing** (the Processing Mode label in `text-2` beside its value chip) and **Analyzer ▾**. comp1 has the **Style**, **Processing Mode** and **Oversampling** chips, each as wide as its longest choice; Oversampling is disabled outside the High Quality Processing Mode.
-- **Right:** the plugin's output controls. eq1 has the Gain Scale (100 %) and the **Output readout**, which opens the Output popover. comp1 has the **Output readout**, whose popover holds Output Gain, Auto Gain, the Limiter and its Ceiling, then the **UI Scale** menu.
-- **Far right:** the window-size or view switch: `Icon::expand` to grow the window or open the larger view, `Icon::collapse` to go back.
+It is `layout::footerHeight` (44 px) tall, in every plugin: eq1, comp1, gate1, delay1 and reverb1.
+- **Far left: Global Bypass.** Every footer starts with plugkit-ui's `FooterBypass`: the power button, 28 px square, attached to the Global Bypass parameter, with the tooltip "Global Bypass (Cmd/Ctrl+B)". While Global Bypass is on, the button shows its Off look (`state-off` on `state-off-bg`) and "Bypassed" fades in 8 px to its right in `state-off`, over 180 ms.
+- **Left: the selectors.** The plugin's selectors follow Global Bypass, 18 px after it, or after "Bypassed" while it shows, so they move over to make room for it.
+- **Right:** the plugin's readouts, among them the **Output readout**, which opens the Output popover, then the **UI Scale** menu. eq1 has the Gain Scale (100%) before its Output readout. comp1's Output popover holds Output Gain, Auto Gain, the Limiter and its Ceiling.
+- **Far right:** a plugin with a window-size or view switch (comp1's) puts it here: `Icon::expand` to grow the window or open the larger view, `Icon::collapse` to go back.
 
-The chips are text buttons on `fill-1`, 28 px tall. A chip that opens a popover shows ▾ and opens the popover above, `space-popover-above` away.
+## Selectors
+
+Every footer selector has eq1's look, as its Analyzer selector, "Analyzer [Pre + Post]", shows:
+- **Label:** the setting's name in `text-2`, fs-3, as plain text. It is no stop for a screen reader: the box carries the setting's name.
+- **Value:** 8 px after the label, the value in a filled box: `fill-1` with `r-2` corners, 28 px tall, its text in `text-1`, lit on hover. Numbers keep their width (tabular figures).
+- **Chevron:** after the value. A selector that opens a popover shows a chevron pointing up and opens the popover above it, `space-popover-above` away.
 
 ## Readouts
 

@@ -1,8 +1,8 @@
 # plugkit
 
-The shared library for the [eq1](https://github.com/Patrick-M-Bourget/eq1) and [comp1](https://github.com/Patrick-M-Bourget/comp1) audio plugins. It has two modules, mirroring eq1's own split, and two test-only targets:
+The shared library for the suite's five audio plugins: [eq1](https://github.com/Patrick-M-Bourget/eq1) (the EQ), [comp1](https://github.com/Patrick-M-Bourget/comp1) (the compressor), [gate1](https://github.com/Patrick-M-Bourget/gate1) (the gate), [delay1](https://github.com/Patrick-M-Bourget/delay1) (the delay) and [reverb1](https://github.com/Patrick-M-Bourget/reverb1) (the reverb). It has two modules, mirroring eq1's own split, and two test-only targets:
 
-- **`plugkit-dsp`:** plain C++ with no JUCE. It holds the Smoother and the 16-sample run grid, the matched filter designs, Placement, LatestValue (the lock-free hand-off of the newest settings from the UI thread to the audio thread), NoSubnormals (held by a plugin's audio callback for each `process()`, it flushes subnormal numbers to zero on x64 and arm64 and restores the thread's mode when it goes), OutputLevel, a channel's peak and RMS in dBFS for the Output Meter, with OutputLevelTap, which measures it on the audio thread for one reader thread, and TapRing, a tap's single-producer single-consumer ring from the audio thread to one reader, holding at least 150 ms of samples or of records (the Analyzer's taps, a level history). From comp1 it holds Oversampling (the 2x, 4x and 8x half-band filters, and OversampledSection, which runs a nonlinear stage's residual oversampled at a fixed delay whatever the factor), the saturation module (a soft-clip shape with first-order ADAA on its residual), the one Crossfade a plugin's switches share, the DelayLine (whole-sample reads, and linear, Lagrange, Hermite or allpass reads between samples at a fixed or moving delay, a delay of its own on each channel, and reads before writing, several a sample, for a feedback loop), the feedback-path kit (a Loop Stage on each channel, a 2x2 feedback matrix and Mid/Side), DryWet, the delay-matched Dry/Wet sum, and the start of the dynamics kit, in `plugkit::dynamics`: the Transfer Curve (Threshold, Ratio, Knee and Range), the branching detector with Attack, Release and Hold, Auto Release, the detection stage (Internal or External detection, with the Detection EQ and the Mid and Side for Stereo Placement), the sidechain delay, Lookahead, the Gate (a downward expander with Gate Ratio and Gate Knee, a hard gate by default, with Gate Hold, a level hold and hysteresis, the last two settable, Gate Lookahead, switched on and off with no latency while off, and a Duck Gate Mode), and the Limiter (the Ceiling held on the sample peak with no latency, or on an 8x true-peak estimate over a 1 ms reserve).
+- **`plugkit-dsp`:** plain C++ with no JUCE. From eq1 it holds the Smoother and the 16-sample run grid, the matched filter designs, Placement, LatestValue (the lock-free hand-off of the newest settings from the UI thread to the audio thread), NoSubnormals (held by a plugin's audio callback for each `process()`, it flushes subnormal numbers to zero on x64 and arm64 and restores the thread's mode when it goes), and OutputLevel, a channel's peak and RMS in dBFS for the Output Meter, with OutputLevelTap, which measures it on the audio thread for one reader thread. From comp1 it holds TapRing, a tap's single-producer single-consumer ring from the audio thread to one reader, holding at least 150 ms of samples or of records (the Analyzer's taps, a level history), Oversampling (the 2x, 4x and 8x half-band filters, and OversampledSection, which runs a nonlinear stage's residual oversampled at a fixed delay whatever the factor), the saturation module (a soft-clip shape with first-order ADAA on its residual), the one Crossfade a plugin's switches share, the DelayLine (whole-sample reads, and linear, Lagrange, Hermite or allpass reads between samples at a fixed or moving delay, a delay of its own on each channel, and reads before writing, several a sample, for a feedback loop), the feedback-path kit (a Loop Stage on each channel, a 2x2 feedback matrix and Mid/Side), DryWet, the delay-matched Dry/Wet sum, and the dynamics kit, in `plugkit::dynamics`: the Transfer Curve (Threshold, Ratio, Knee and Range), the branching detector with Attack, Release and Hold, Auto Release, the detection stage (Internal or External detection, with the Detection EQ and the Mid and Side for Stereo Placement), the sidechain delay, Lookahead, the Gate (a downward expander with Gate Ratio and Gate Knee, a hard gate by default, with Gate Hold, a level hold and hysteresis, the last two settable, Gate Lookahead, switched on and off with no latency while off, and a Duck Gate Mode), and the Limiter (the Ceiling held on the sample peak with no latency, or on an 8x true-peak estimate over a 1 ms reserve). For the time effects, delay1 and reverb1, it holds the host's tempo and Note Values (Transport, NoteValue), the LFO, the pitch shifter, the one-pole and state-variable filters, how a delay time changes (DelayTime), Freeze, the Diffuser, the Early Reflections and the Reverb tank, and in the dynamics kit Key Source and the Gate and Ducker on a wet signal.
 - **`plugkit::test_support`:** for a plugin's test executables only, so `plugkit-dsp` stays free of it. It holds AllocationGuard (`plugkit/test/AllocationGuard.h`), which counts the heap allocations its thread makes while it is alive, and the bytes they hold, for realtime-safety and footprint tests. Under RealtimeSanitizer (`scripts/check.sh rtsan`), a realtime guard, the default, also fails its thread on any allocation (`malloc` and the rest, not only `operator new`), lock, condition-variable wait or blocking system call until its counts are first read; a footprint guard (`AllocationGuard::Purpose::footprint`) only counts. Linking it, `target_link_libraries(<name>_engine_tests PRIVATE plugkit::test_support)`, replaces operator new and delete in that executable.
   - **Measurement helpers**, which every plugin's DSP tests share, in namespace `plugkit::test`, header-only and with no JUCE, in six headers:
     - **`plugkit/test/Signals.h`:** seeded white and pink noise, the same for a seed on every platform (`Noise`, `noise`, `pinkNoise`, and `unitDraw` and `uniformDraw` for other seeded draws; `Noise` can also play the standard library's own sequence, for a null check that always has), tones, impulses, steps, steady levels, delays and noise bursts.
@@ -19,7 +19,9 @@ The shared library for the [eq1](https://github.com/Patrick-M-Bourget/eq1) and [
   - **The session state:** `Session`, the Plugin Shell's undo history (EditHistory), A/B Compare, Preset Library and window size and UI Scale, with the rules for saving and restoring them, and the widgets that drive it (PresetBar and its PresetBrowser, CompareGroup's Undo, Redo, A/B Compare and Copy, and UiScaleMenu). See "Session state".
   - **The editor shell:** `EditorShell`, the base of a plugin's editor, and `HeaderBar`, the header it holds: the plugin's wordmark, PresetBar and CompareGroup. See "The editor shell".
   - **The footer's readouts:** `FooterBypass`, the footer's Global Bypass power button with "Bypassed" beside it while on, which every plugin's footer starts with; `FooterSelector`, a choice parameter as eq1's footer shows its Analyzer, the label in text-2 then the choice in a filled box; `FooterReadout`, a footer readout any setting can use, which shrinks to its label when the footer is narrow; `OutputReadout`, the footer's Output Gain value (plus Auto Gain's estimate while Auto Gain is on), one use of it, with `outputReadoutText` for its text; `FooterPopoverFrame`, the base of the popover a readout opens; `OutputToggle`, a popover's toggle; and `PopoverSlider`, a popover's horizontal slider with its readout line. See "The footer's readouts".
-  - **Staple's parameter controls**, in namespace `staple`: `ChoiceChip`, a choice parameter as a text chip that opens a menu of its choices; `DragHandle` and its look and readout card (`staple::handles`), a handle a display's value is dragged by; and `LevelRing`, a level shown in a knob's ring on a parameter's scale. Staple's design system describes them (its Buttons, Handles and Knob components).
+  - **The time-effect views**, for delay1 and reverb1: `TimeEffectView`, the frame a delay or reverb draws its echoes or tail in, with its View Switch, State Light, Freeze tint and Handles; `FieldFloor`, `InputHistory`, `DuckBand` and `KeyMeter`.
+  - **The host:** `HostTransport`, a `Transport` filled from JUCE's play head once a block, and `LatencyReporter`, which hands a latency the audio thread posts to the host's `setLatencySamples()`.
+  - **Staple's parameter controls**, in namespace `staple`: `ChoiceChip`, a choice parameter as a text chip that opens a menu of its choices; `DragHandle` and its look and readout card (`staple::handles`), a handle a display's value is dragged by; `LevelRing`, a level shown in a knob's ring on a parameter's scale; and the suite's control row, one version for every plugin: `LabelledKnob` (a small knob with its name over it and its value under it), `HeroControl` (a main row's large knob), `PillButton`, `SegmentedSwitch` and `ControlSlab`, with `paintKnobReadout` for a knob attached its own way. Staple's design system describes them (its Buttons, Handles and Knob components).
 
   See "Linking plugkit-ui".
 - **`plugkit::editor_harness`:** eq1's editor test harness (`plugkit/test/EditorHarness.h`, namespace `harness`), for a plugin's editor tests. See "Linking plugkit-ui".
@@ -67,16 +69,16 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 ## Rules
 
 - **Shared decisions:** `docs/adr/` holds the decisions every plugin on plugkit shares, such as how Global Bypass dims a display, that a tail rings out under it, and when a tip shows. A plugin respects them as they read at the `PLUGKIT_TAG` it pins, and keeps its own decisions in its own `docs/adr/`.
-- **Copied from eq1, which is migrating onto it.** Everything here started as a copy of eq1's code. A file carries one header form naming its eq1 source, and every eq1 change ported by hand says so in its header and commit: a **copy** says "Copied from eq1's <path> (eq1 at dbb1127)" (e.g. `dsp/include/plugkit/Smoother.h`: "// Copied from eq1's engine/src/Smoother.h (eq1 at dbb1127); listed in eq1#231."), and a file **created in plugkit** says "New in plugkit, lifted from eq1's <path> (eq1 at dbb1127): <what it lifts and what changed>" (e.g. `ui/plugkit/ui/OutputReadout.h`, which lifts eq1's OutputReadout as a FooterReadout) or, for a file with no eq1 piece to lift, "New in plugkit, for eq1 to take; listed in eq1#231." (e.g. `scripts/close-ticket.sh`). eq1 now moves onto plugkit before it ships, in slices tracked by [eq1#231](https://github.com/Patrick-M-Bourget/eq1/issues/231); meanwhile an eq1 change to a piece plugkit holds is made here first. See [ADR 0001](docs/adr/0001-two-modules-copied-from-eq1-until-eq1-ships.md).
+- **Copied from eq1, which is migrating onto it.** Most of plugkit started as a copy of eq1's code; the rest was lifted from another plugin or written here for one. A file carries one header form naming its source, and every eq1 change ported by hand says so in its header and commit: a **copy** says "Copied from eq1's <path> (eq1 at dbb1127)" (e.g. `dsp/include/plugkit/Smoother.h`: "// Copied from eq1's engine/src/Smoother.h (eq1 at dbb1127); listed in eq1#231."), and a file **created in plugkit** says "New in plugkit, lifted from eq1's <path> (eq1 at dbb1127): <what it lifts and what changed>" (e.g. `ui/plugkit/ui/OutputReadout.h`, which lifts eq1's OutputReadout as a FooterReadout) or, for a file with no eq1 piece to lift, "New in plugkit, for eq1 to take; listed in eq1#231." (e.g. `scripts/close-ticket.sh`). A file lifted from another plugin names it the same way, "New in plugkit, lifted from gate1's <path> (gate1 at <commit>)" (e.g. `ui/plugkit/ui/staple/controls/SegmentedSwitch.h`), and one written here for a plugin says which ("New in plugkit, for reverb1's tank", `dsp/include/plugkit/ReverbTank.h`). eq1 now moves onto plugkit before it ships, in slices tracked by [eq1#231](https://github.com/Patrick-M-Bourget/eq1/issues/231); meanwhile an eq1 change to a piece plugkit holds is made here first. See [ADR 0001](docs/adr/0001-two-modules-copied-from-eq1-until-eq1-ships.md).
 - **Pinned per plugin.** Each plugin pins an exact plugkit tag or commit through FetchContent, never a branch. Bumping the pin is that plugin's own PR, through its full checks. See [ADR 0002](docs/adr/0002-each-plugin-pins-plugkit.md).
-- **Grown in slices**, each just before comp1 needs it:
+- **Grown in slices**, each just before a plugin needs it. comp1's were:
   1. CI and the check harness ([comp1#2](https://github.com/Patrick-M-Bourget/comp1/issues/2)).
   2. `plugkit-dsp` ([comp1#5](https://github.com/Patrick-M-Bourget/comp1/issues/5)).
   3. `plugkit-ui`: its foundation ([comp1#22](https://github.com/Patrick-M-Bourget/comp1/issues/22)), the meters and display layers ([comp1#36](https://github.com/Patrick-M-Bourget/comp1/issues/36)), session state ([comp1#37](https://github.com/Patrick-M-Bourget/comp1/issues/37)), the editor shell and header ([comp1#75](https://github.com/Patrick-M-Bourget/comp1/issues/75)) the footer's Output readout ([comp1#103](https://github.com/Patrick-M-Bourget/comp1/issues/103)) and the popover slider ([comp1#113](https://github.com/Patrick-M-Bourget/comp1/issues/113)).
 
 ## Linking plugkit-ui
 
-- **JUCE is the plugin's.** Each plugin pins JUCE, and fetches it before plugkit: `plugkit-ui` links the `juce::` targets that already exist, and never fetches JUCE itself when they do. It links `juce_gui_basics`, `juce_audio_processors` and `juce_dsp` (the Analyzer's FFT), which a plugin that fetched JUCE has, and `plugkit::dsp`. Fetched by a project without them (an Engine-only build), plugkit defines no `plugkit::ui` and says so. plugkit's own build fetches JUCE 9.0.3, the version eq1 and comp1 pin, to build and test it.
+- **JUCE is the plugin's.** Each plugin pins JUCE, and fetches it before plugkit: `plugkit-ui` links the `juce::` targets that already exist, and never fetches JUCE itself when they do. It links `juce_gui_basics`, `juce_audio_processors` and `juce_dsp` (the Analyzer's FFT), which a plugin that fetched JUCE has, and `plugkit::dsp`. Fetched by a project without them (an Engine-only build), plugkit defines no `plugkit::ui` and says so. plugkit's own build fetches JUCE 9.0.3, the version every plugin in the suite pins, to build and test it.
 - **One target compiles it.** `plugkit::ui` is an interface library, as JUCE's modules are: its sources compile into the target that links it, with that target's JUCE settings. The plugin links it from its plugin target (`target_link_libraries(<name> PRIVATE plugkit::ui)`), and only there, or the executable that links that target gets plugkit-ui twice.
 - **The editor harness:** a test executable links `plugkit::editor_harness`, which brings the harness and plugkit-ui's headers, not its sources, and defines `PLUGKIT_HARNESS_VAR_PREFIX` as the plugin's `VAR_PREFIX`, so `check.sh screens` reaches `harness::writeSnapshot` through `<prefix>SCREENS`:
 
@@ -90,7 +92,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 ## Building a plugin
 
-plugkit's root `CMakeLists.txt` includes `cmake/PlugkitPlugin.cmake`, whose two functions a plugin's `plugin/CMakeLists.txt` calls in place of the CMake every plugin repeated:
+plugkit's root `CMakeLists.txt` includes `cmake/PlugkitPlugin.cmake`, whose three functions a plugin's CMake calls in place of the CMake every plugin repeated:
 
 - **`plugkit_fetch_clap_juce_extensions()`** fetches clap-juce-extensions at the commit plugkit pins, with plugkit's patches (`cmake/patches/`, applied by `cmake/ApplyPatch.cmake`), so a plugin can call `clap_juce_extensions_plugin()`. Call it after fetching JUCE.
 - **`plugkit_add_clap_text_test(<target>)`**, called from the plugin's `tests/CMakeLists.txt`, adds a test that loads the built CLAP as a host does and checks that every parameter reads back its own text (a value's text converts back to a value showing the same text), as clap-validator's param-conversions test does. Its host is `test-support/clap/ClapTextCheck.cpp`.
@@ -104,7 +106,7 @@ clap_juce_extensions_plugin(TARGET comp1 CLAP_ID "com.pbourget.comp1" CLAP_FEATU
 plugkit_finish_plugin(comp1 STRIP "${COMP1_STRIP}")
 ```
 
-The new-plugin template's `plugin/CMakeLists.txt` calls both, so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.14.0.
+The new-plugin template calls all three (`plugin/CMakeLists.txt` the first and last, `tests/CMakeLists.txt` the CLAP text test), so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.14.0.
 
 ## Session state
 
@@ -246,7 +248,7 @@ FetchContent_MakeAvailable(plugkit)
 
 | Key | What it is | Example (eq1) | Needed by |
 |---|---|---|---|
-| `PLUGKIT_TAG` | The plugkit tag (or full commit hash) the plugin pins, which its CMake fetches and its CI clones. Optional: plugkit itself leaves it out | `v0.11.0` | (optional: in a linked worktree, every stage that runs CMake checks the shared `.deps/plugkit-src` is at it) |
+| `PLUGKIT_TAG` | The plugkit tag (or full commit hash) the plugin pins, which its CMake fetches and its CI clones. Optional: plugkit itself leaves it out | `v0.15.0` | (optional: in a linked worktree, every stage that runs CMake checks the shared `.deps/plugkit-src` is at it) |
 | `PLUGIN_NAME` | CMake target prefix: `<name>_engine_tests`, `<name>_plugin_tests`, `<name>_cpu_budget`, `<name>_render`, `<name>_sidechain_routing_check`, the plugin target `<name>` (artefacts in `<PLUGIN_DIR>/<name>_artefacts`), the Engine target `<name>_engine`; also the C++ namespace `size` attributes code to | `eq1` | every stage |
 | `PRODUCT_NAME` | Bundle and binary name: `<product>.vst3`, `.component`, `.clap`, `.aaxplugin`, `.app`, `.exe` | `eq1` | `validate`, `size`, `install` |
 | `VAR_PREFIX` | Prefix of the CMake options the harness sets (`<prefix>LTO`, `<prefix>STRIP`, `<prefix>BUILD_PLUGIN`, `<prefix>BUILD_TESTS`) and the environment variables it reads (`<prefix>REQUIRE_ASAN`, `<prefix>FIXES_RED_CI`) or sets (`<prefix>SCREENS`); `docs` refuses a test reading a `<prefix>` variable outside the editor harness | `EQ1_` | `docs`, `build`, `focus`, `screens`, `cpu`, `null`, `size`, `tsan`, `asan`, `rtsan`, `install`, the pre-push hook |
@@ -254,21 +256,22 @@ FetchContent_MakeAvailable(plugkit)
 | `TESTS_DIR` | The tests' source directory, and their build folder under `BUILD_DIR`; one directory | `tests` | `docs`, `screens`, `cpu`, `null`, `paint`, `size`, `validate` |
 | `TEST_STEP` | The `test` stage's heading: the name of the CI step that runs it. Optional: it defaults to eq1's | `"Engine and Plugin Shell tests"` | (optional: heads `test`) |
 | `TEST_TARGETS` | The test executables' CMake targets, space-separated, that `focus`, `asan`, `screens`, `paint` and `size` build. Optional: it defaults to `<name>_engine_tests <name>_plugin_tests` | `"eq1_engine_tests eq1_plugin_tests"` | (optional: built by `focus`, `asan`, `screens`, `paint`, `size`) |
-| `PLUGIN_DIR` | The Plugin Shell's source directory and its build folder; `colours` reads it. A library with no Plugin Shell (plugkit itself) leaves it out, and `docs` skips `colours`, saying so | `plugin` | `validate`, `size`, `install` (and `docs`/`colours` when set) |
+| `PLUGIN_DIR` | The Plugin Shell's source directory and its build folder; the design checks read it. A library with no Plugin Shell (plugkit itself) leaves it out, and `docs` skips the design checks, saying so | `plugin` | `validate`, `size`, `install` (and `docs`, `design` and `colours` when set) |
 | `ENGINE_DIR` | The Engine's build folder, for `size`'s code by library | `engine` | `size` |
-| `EDITOR_HARNESS` | The one test file allowed to run timers, read `<prefix>` variables and open a Graphics on an image. Optional: leave it out when the harness comes from plugkit-ui | `tests/plugin/EditorHarness.h` | (optional: read by `docs`) |
-| `TOKENS_DIR` | The one place in `PLUGIN_DIR` allowed literal colours. Optional: leave it out when the tokens come from plugkit-ui | `plugin/staple/` | (optional: read by `colours`) |
+| `EDITOR_HARNESS` | The one test file allowed to run timers, read `<prefix>` variables and open a Graphics on an image. Optional: leave it out when the harness comes from plugkit-ui, as every plugin in the suite does | (eq1 leaves it out) | (optional: read by `docs`) |
+| `TOKENS_DIR` | The one place in `PLUGIN_DIR` allowed literal colours, fonts and corner radii. Optional: leave it out when the tokens come from plugkit-ui | `plugin/staple/` | (optional: read by `design` and `colours`) |
 | `LAB_RANGES` | Parameter ranges, space-separated, that must match between the lab and the Engine. Optional: leave it empty to skip the comparison | `"frequency gain q slope"` | (optional: read by `docs`) |
 | `LAB_SCRIPT` | The lab file holding `<NAME>_RANGE = (lo, hi)` lines | `tools/filter-lab/filterlab.py` | `docs`, when `LAB_RANGES` is set |
 | `LAB_SETTINGS` | The Engine header holding `inline constexpr ParameterRange <name> { lo, hi };` lines | `engine/include/eq1/Settings.h` | `docs`, when `LAB_RANGES` is set |
 | `SAMPLE_RATES` | Every sample rate the plugin supports, comma-separated, for pluginval | `44100,48000,88200,96000,176400,192000` | `validate` |
 | `AU_ID` | The AU's type, subtype and manufacturer codes, for auval | `"aufx Eq01 Pmbg"` | `validate`, `install` (macOS) |
-| `BUILD_INPUTS` | A bash array of what the build reads, so the hooks can check the tree they build is the one being committed or pushed | `(engine plugin tests cmake presets assets '*CMakeLists.txt')` | the git hooks |
+| `BUILD_INPUTS` | A bash array of what the build reads, so the hooks can check the tree they build is the one being committed or pushed | `(engine plugin tests cmake presets plugkit.conf '*CMakeLists.txt')` | the git hooks |
 | `CI_JOBS` | A bash array of the CI jobs, by name, that `merge-on-green.sh` waits for and requires to pass; a job left out may be skipped (a Windows job that runs on `main` only), but not fail. Optional: it defaults to both platforms' jobs | `("macOS Universal")` | (optional: read by `merge-on-green.sh`) |
 
-eq1's `plugkit.conf` would read:
+eq1's `plugkit.conf` reads (comments left out):
 
 ```sh
+PLUGKIT_TAG=v0.15.0
 PLUGIN_NAME=eq1
 PRODUCT_NAME=eq1
 VAR_PREFIX=EQ1_
@@ -276,14 +279,30 @@ SOURCE_DIRS="engine plugin tools tests"
 TESTS_DIR=tests
 PLUGIN_DIR=plugin
 ENGINE_DIR=engine
-EDITOR_HARNESS=tests/plugin/EditorHarness.h
 TOKENS_DIR=plugin/staple/
 LAB_RANGES="frequency gain q slope"
 LAB_SCRIPT=tools/filter-lab/filterlab.py
 LAB_SETTINGS=engine/include/eq1/Settings.h
 SAMPLE_RATES=44100,48000,88200,96000,176400,192000
 AU_ID="aufx Eq01 Pmbg"
-BUILD_INPUTS=(engine plugin tests cmake presets assets '*CMakeLists.txt')
+BUILD_INPUTS=(engine plugin tests cmake presets plugkit.conf '*CMakeLists.txt')
+CI_JOBS=("macOS Universal")
+```
+
+A plugin made from the template (`scripts/new-plugin.sh`) starts with fewer keys: it has no lab, takes its editor harness and tokens from plugkit-ui, and leaves `CI_JOBS` at its default. gate1's reads:
+
+```sh
+PLUGKIT_TAG=7175796c864c375133bf1066e03ccc5927b9d349
+PLUGIN_NAME=gate1
+PRODUCT_NAME="gate1"
+VAR_PREFIX=GATE1_
+SOURCE_DIRS="engine plugin tests"
+TESTS_DIR=tests
+PLUGIN_DIR=plugin
+ENGINE_DIR=engine
+SAMPLE_RATES=44100,48000,88200,96000,176400,192000
+AU_ID="aufx Gt01 Pmbg"
+BUILD_INPUTS=(engine plugin tests presets plugkit.conf '*CMakeLists.txt')
 ```
 
 ### What the plugin stages expect
@@ -292,7 +311,7 @@ The stages that build or run a plugin expect eq1's layout, named by the keys abo
 
 - **CMake options:** `<prefix>LTO`, `<prefix>STRIP`, `<prefix>BUILD_PLUGIN` and `<prefix>BUILD_TESTS`.
 - **Tests:** the tests' executables are built in `BUILD_DIR/<TESTS_DIR>`, with Catch2 tags `[.screens]`, `[paint]` and `[footprint]`, and ctest labels `response` and `sweep`.
-- **CPU budget:** `<name>_cpu_budget` takes `scenes` and `run <scene> <rate> <seconds>`.
+- **CPU budget:** `<name>_cpu_budget` takes `scenes` and `run <scene> <rate> <seconds>`. A plugin made from the template has no CPU budget: the template defines no `<name>_cpu_budget` target and its CI has no CPU budget step, so `cpu`, and the default run that includes it, stops at the missing target until the plugin adds one (eq1 has one, and so does comp1).
 - **Null check:** the render tool, `<name>_render`, is built from `<TESTS_DIR>/render/RenderTool.cpp` and takes `render <dir>` and `compare <a> <b>`.
 - **CPU A/B:** copies `<TESTS_DIR>/cpu/` and `<TESTS_DIR>/engine/Measure.h` into the ref's tree.
 - **Sidechain routing:** the check is a JUCE console app, `<name>_sidechain_routing_check`.
