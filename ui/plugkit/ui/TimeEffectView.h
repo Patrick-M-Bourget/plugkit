@@ -149,7 +149,8 @@ public:
     juce::Colour accent() const;
 
     // How much of the view's bottom a floating control slab covers: the view runs on behind the slab's bell (as eq1's
-    // display does) and draws its picture, its caption and its card in the open area above it. 0 by default.
+    // display does) and draws its picture, its caption and its card in the open area above it. 0 by default; under a
+    // floating ControlSlab, ControlSlab::coveredDisplay. A view's own labels and readouts go in openArea() too.
     void setCoveredBottom (int pixels);
     int coveredBottom() const { return covered; }
     // The view's bounds above what the slab covers.

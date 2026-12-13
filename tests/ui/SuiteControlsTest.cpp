@@ -223,6 +223,8 @@ TEST_CASE ("A floating control slab sits centred on the bottom, as wide as its c
     CHECK (ControlSlab::contentArea (slab) == juce::Rectangle<int> (slab.getX() + ControlSlab::paddingSide, slab.getY() + ControlSlab::bell + ControlSlab::paddingTop, 700, 120));
     // The display above ends underBell past the bell's foot.
     CHECK (ControlSlab::displayBottom (slab) == slab.getY() + ControlSlab::bell + ControlSlab::underBell);
+    // And the slab covers that much of its bottom, from the bell's top.
+    CHECK (ControlSlab::displayBottom (slab) - ControlSlab::coveredDisplay == slab.getY());
 }
 
 TEST_CASE ("A control slab lets every click through, and starts its controls under its bell only when it has one")
