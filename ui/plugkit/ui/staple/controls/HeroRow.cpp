@@ -33,7 +33,10 @@ void HeroRow::add (HeroControl& hero, SlideOutPanel* panel, const juce::String& 
     if (panel != nullptr)
     {
         addChildComponent (*panel);
-        entry.chevron = std::make_unique<IconButton> (openerName.isNotEmpty() ? openerName : hero.getTitle() + " Panel", Icon::dynamicsOpen);
+        const auto name = openerName.isNotEmpty() ? openerName : hero.getTitle() + " Panel";
+        entry.chevron = std::make_unique<IconButton> (name, Icon::dynamicsOpen);
+        // Titled, so a screen reader reads its name and not JUCE's fallback to the button's text.
+        entry.chevron->setTitle (name);
         entry.chevron->setIconSize (14.0f);
         entry.chevron->setRestColour (colour::text3);
         if (help.isNotEmpty())
@@ -51,6 +54,14 @@ void HeroRow::add (HeroControl& hero, SlideOutPanel* panel, const juce::String& 
                 onWidthChange();
         };
         entry.chevron->onClick = [this, heroPtr] { showPanel (*heroPtr, ! isPanelOpen (*heroPtr), true); };
+    }
+    // Tab walks the row as it reads: each hero, then its », then its panel's controls, in the order they were added. A
+    // panel sits above its hero's title, so JUCE's top-to-bottom order would visit the panel first.
+    hero.setExplicitFocusOrder (++focusOrder);
+    if (entry.chevron != nullptr)
+    {
+        entry.chevron->setExplicitFocusOrder (++focusOrder);
+        panel->setExplicitFocusOrder (++focusOrder);
     }
     resized();
 }

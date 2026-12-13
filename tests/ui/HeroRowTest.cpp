@@ -52,6 +52,7 @@ TEST_CASE ("The hero row lays its heroes side by side, centred, with an opener r
     CHECK (row.opener (host.first) == nullptr);
     auto& chevron = *row.opener (host.second);
     CHECK (chevron.getName() == "Second Panel");
+    CHECK (chevron.getTitle() == "Second Panel");
     CHECK (chevron.getX() > host.second.getBounds().getCentreX());
     CHECK (chevron.getBounds().getCentreY() == host.second.titleTop() + staple::HeroControl::titleHeight / 2);
     CHECK_FALSE (host.panel.isVisible());
@@ -93,4 +94,16 @@ TEST_CASE ("A hero's panel opens right of its knob, centred on its face, and the
     REQUIRE (host.settleUntil ([] { return staple::Tween::numberEasing() == 0; }));
     CHECK_FALSE (host.panel.isVisible());
     CHECK (row.idealWidth() == closedWidth);
+}
+
+TEST_CASE ("Tab walks the hero row as it reads: each hero, then its opener, then its panel's controls, then the next hero")
+{
+    Row host;
+    auto& row = host.row;
+    row.showPanel (host.second, true, false);
+    auto& chevron = *row.opener (host.second);
+    CHECK (host.first.getExplicitFocusOrder() < host.second.getExplicitFocusOrder());
+    CHECK (host.second.getExplicitFocusOrder() < chevron.getExplicitFocusOrder());
+    CHECK (chevron.getExplicitFocusOrder() < host.panel.getExplicitFocusOrder());
+    CHECK (host.panel.getExplicitFocusOrder() < host.third.getExplicitFocusOrder());
 }

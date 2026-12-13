@@ -78,6 +78,7 @@ private:
     const Entry* find (const HeroControl& hero) const;
 
     std::vector<Entry> entries;
+    int focusOrder = 0;
 };
 
 } // namespace staple
