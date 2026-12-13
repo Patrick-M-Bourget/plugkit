@@ -1,4 +1,4 @@
-// The loudness meter (Loudness.h) and the shared true-peak estimator (TruePeak.h), new in plugkit for limiter1 (#91).
+// The loudness meter (Loudness.h) and the shared true-peak estimator (TruePeak.h), new in plugkit for limiter1.
 // The loudness cases are EBU Tech 3341's (minimum requirements for an EBU mode meter, cases 1 to 5) and EBU Tech
 // 3342's (Loudness Range, cases 1 to 4), played as their stereo 1 kHz sines; the K-weighting at 48 kHz is BS.1770-4's
 // printed coefficients. The true peak is read against the 16x reference in test-support's Measure.h.

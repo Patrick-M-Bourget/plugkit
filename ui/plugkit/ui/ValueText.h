@@ -71,6 +71,12 @@ juce::String multiplier (double factor);
 // A plain number, its decimals by size: 2 below 1, 1 below 10, then whole ("0.25", "2.5", "40"), with a true minus.
 juce::String number (double value);
 
+// A loudness: "−14.2 LUFS", one decimal with a true minus, or "−inf LUFS" for silence (as loudness::lufsOf gives it).
+juce::String lufs (double value);
+
+// A loudness range or a distance in loudness: "6.3 LU", one decimal, unsigned unless below zero.
+juce::String lu (double value);
+
 // A Note Value as its choice reads: "1/8", "1/8 dotted", "1/4 triplet", "1 bar".
 juce::String noteValue (plugkit::NoteValue value);
 
