@@ -1,14 +1,23 @@
 #pragma once
 
-// Moved from comp1's plugin/HandlePainting.h (comp1 at fb13add), in namespace staple::handles.
+// The control handle, moved from comp1's plugin/HandlePainting.h (comp1 at fb13add), in namespace staple::handles. The
+// point and range handles copied from eq1's plugin/display/HandlesLayer.h (eq1 at 9f171ae), listed in eq1#231.
+
+#include "../Painting.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace staple
 {
 
-// How a display's drag handles draw (comp1's Threshold and Ratio handles on its Transfer Curve inset, and Attack and
-// Release on its Timing Response inset), each at its own radius, and the readout card a dragged handle shows.
+// How a display's drag handles draw, and the readout card a dragged handle shows. Three types, each for one role
+// (design-system/components/Handles):
+// - the control handle (Look, paint): one setting drawn on a graph, in curve-main at its display's radius, as comp1's
+//   Threshold and Ratio on its Transfer Curve inset and Attack and Release on its Timing Response inset;
+// - the point handle (PointState, pointStyle, paintPoint): one of several points on a display, each in its own colour
+//   from the suite's palette (tokens::band), as eq1's Band handles;
+// - the range handle (paintRangeHandle): the ▲▼ that drags a range up or down from a point, as eq1's Dynamic Range
+//   Handle.
 namespace handles
 {
 // The ring around a handle's disc, in px.
@@ -39,6 +48,40 @@ juce::Rectangle<float> readoutBeside (juce::Point<float> centre, float radius, j
 
 // The readout card, title and value, drawn at card.
 void paintReadoutAt (juce::Graphics& g, juce::Rectangle<float> card, const juce::String& title, const juce::String& value);
+
+// How a point handle is drawn now.
+struct PointState
+{
+    bool selected = false;
+    bool bypassed = false;     // what it marks is Bypassed, or has nothing to process
+    float hover = 0.0f;        // 0 to 1, through the hover fade
+    bool dragged = false;      // being dragged
+    float globalBypass = 0.0f; // 0 to 1, through Global Bypass's fade
+};
+struct PointStyle
+{
+    float diameter = 0.0f;
+    juce::Colour fill, ring;
+    float ringWidth = 0.0f;
+    float glowAlpha = 0.0f; // of the handle's colour, around a selected handle
+    juce::DropShadow shadow;
+};
+// A flat 16 px dot in handleColour with a 1 px dark ring, x1.15 on hover; selected 22 px with a 2 px white ring and a 40 %
+// glow; x1.15 while dragged. Bypassed, and every handle under Global Bypass, in bypassedColour at 85 % with no glow, a
+// selected one's ring at 60 % white.
+PointStyle pointStyle (const PointState& state, juce::Colour handleColour, juce::Colour bypassedColour);
+// A point handle drawn at centre in style: its shadow, from shadows where the display starts on a whole device pixel
+// (origin is its top left in the window, SoftShadowCache); a selected one's glow in handleColour; the dot, a centred white
+// sheen gone at 70 % of its radius, and its ring.
+void paintPoint (juce::Graphics& g, juce::Point<float> centre, const PointStyle& style, juce::Colour handleColour, SoftShadowCache& shadows,
+                 juce::Point<float> origin);
+// The Solo cue around a point handle of diameter at centre: a 2 px ring 5 px outside it, and a "Solo" pill above.
+void paintSoloCue (juce::Graphics& g, juce::Point<float> centre, float diameter);
+
+// A range handle at centre: two triangles, ▲ above ▼, in handleColour at alpha.
+void paintRangeHandle (juce::Graphics& g, juce::Point<float> centre, juce::Colour handleColour, float alpha);
+// A range handle's 18 x 26 px hit area around centre.
+juce::Rectangle<float> rangeHandleArea (juce::Point<float> centre);
 } // namespace handles
 
 } // namespace staple
