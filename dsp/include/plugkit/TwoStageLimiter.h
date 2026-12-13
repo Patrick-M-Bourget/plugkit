@@ -5,7 +5,7 @@
 //
 // The chain, per block:
 //
-//   Gain → [oversampled: Inflate → Clip → two-stage gain over the Lookahead] → catch → Unity, Delta
+//   Gain → [oversampled: Inflate → Clip → two-stage gain over the Lookahead] → Output section → catch → Unity, Delta
 //
 // - Gain lifts the input (0 to +24 dB), gliding.
 // - The audio goes up to the Oversampling's rate (Off plays at the host's), runs Inflate and Clip there, and is
@@ -20,12 +20,15 @@
 // - Only what the stages and Inflate and Clip change goes back down, as a residual added to the input delayed by the
 //   same amount, so with nothing over the Ceiling and Inflate and Clip off the output is the input, delayed, bit for
 //   bit, at every Oversampling.
+// - The plugin's Output section (OutputStage: Output Gain, Output Pan, Phase Invert), set with setOutput(), plays
+//   before the catch rather than after the limiter, so the Ceiling is the last word even with Output Gain over 0 dB.
+//   At its identity, where it starts, it does nothing.
 // - The catch is plugkit's Limiter at the host's rate: with True Peak on, its High Quality path aims the true peak at
 //   the Ceiling over its 1 ms reserve (the main stages hold the oversampled samples; the catch holds what passes
 //   between them and the filters' ringing); off, its Zero Latency path holds the sample peak with no delay.
 // - Unity lowers what is heard by the loudness the limiter adds: a K-weighted power average of the input and of the
 //   output over 3 s, their difference applied as a gain. Delta plays what the limiter takes away instead: the input,
-//   after Gain and delayed, less the output. Both crossfade on and off.
+//   after Gain, delayed and through the same Output section, less the output. Both crossfade on and off.
 //
 // Latency = Lookahead (whole host samples) + the Oversampler's pair delay + the catch's reserve with True Peak on.
 // With Lookahead 0, Oversampling Off and True Peak off it is 0. With Oversampling Off and True Peak on, the catch alone
@@ -46,6 +49,7 @@
 #include "plugkit/Loudness.h"
 #include "plugkit/Oversampler.h"
 #include "plugkit/Oversampling.h"
+#include "plugkit/OutputStage.h"
 #include "plugkit/RunGrid.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/Units.h"
@@ -198,6 +202,10 @@ public:
         outputWeighting.assign (channels, {});
         weighting = loudness::KWeighting (sampleRate);
         inputPower = outputPower = 0.0;
+        outputStage.prepare (sampleRate, numChannels);
+        deltaOutputStage.prepare (sampleRate, numChannels);
+        deltaOutput.assign (channels, std::vector<float> (static_cast<std::size_t> (maxBlock)));
+        deltaOutputChannels.assign (channels, nullptr);
         catchStage.prepare (sampleRate, numChannels);
         catchStage.setOn (true, true);
         reduction = {};
@@ -250,6 +258,18 @@ public:
         const auto r = reduction;
         reduction = {};
         return r;
+    }
+
+    // The suite's Output section (OutputStage.h), carried just before the catch, so the Ceiling is the last word:
+    // Output Gain, Output Pan and Phase Invert shape the limited audio, then the catch holds it under the Ceiling, so
+    // not even +36 dB of Output Gain passes it. A plugin built on this limiter runs its Output section here, not after
+    // process(). Delta goes through the same Output section, so Delta and the output still add up; Unity compares the
+    // output with the input, so it takes back an Output Gain boost too (never a cut). Glides as OutputStage does; at
+    // the identity, its start, it leaves the audio untouched, bit for bit.
+    void setOutput (const OutputSettings& output, double extraGainDb, bool snap)
+    {
+        outputStage.setSettings (output, extraGainDb, snap);
+        deltaOutputStage.setSettings (output, extraGainDb, snap);
     }
 
     // What Unity takes off now, in dB (0 or less), whether or not Unity is on.
@@ -529,6 +549,25 @@ private:
             }
         }
 
+        // The Output section, then the catch, so nothing passes the Ceiling. Delta's input takes the same Output
+        // section, its own copy gliding in step, while either is away from the identity.
+        if (! (outputStage.isAtIdentity() && deltaOutputStage.isAtIdentity()))
+        {
+            outputStage.process ({ audio, count, n });
+            for (int ch = 0; ch < count; ++ch)
+            {
+                const auto c = static_cast<std::size_t> (ch);
+                std::copy_n (deltaInput[c].begin(), n, deltaOutput[c].begin());
+                deltaOutputChannels[c] = deltaOutput[c].data();
+            }
+            deltaOutputStage.process ({ deltaOutputChannels.data(), count, n });
+            for (int ch = 0; ch < count; ++ch)
+            {
+                const auto c = static_cast<std::size_t> (ch);
+                std::copy_n (deltaOutput[c].begin(), n, deltaInput[c].begin());
+            }
+        }
+
         // The catch.
         double lowest = 1.0;
         catchStage.process ({ audio, count, n }, layout.truePeak ? Limiter::Path::highQuality : Limiter::Path::zeroLatency,
@@ -587,6 +626,9 @@ private:
     std::vector<double> gains, ceilingGains;
     std::vector<float*> hostChannels;
     AutoRelease autoRelease;
+    OutputStage outputStage, deltaOutputStage;
+    std::vector<std::vector<float>> deltaOutput;
+    std::vector<float*> deltaOutputChannels;
     Limiter catchStage;
     Reduction reduction;
 
