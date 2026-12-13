@@ -27,6 +27,7 @@ add_executable(plugkit_dsp_tests
     DetectionTest.cpp
     DetectorTest.cpp
     DiffuserTest.cpp
+    DitherTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
     DuckerTest.cpp
