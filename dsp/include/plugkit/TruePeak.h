@@ -87,15 +87,13 @@ private:
 };
 
 // The estimator the Limiter, the two-stage limiter's catch and the loudness meter share: 8 points a sample, 48 taps,
-// beta 6 (comp1's dyn-lab: TRUE_PEAK_FACTOR, TRUE_PEAK_TAPS and TRUE_PEAK_BETA). Designed once.
+// beta 6 (comp1's dyn-lab: TRUE_PEAK_FACTOR, TRUE_PEAK_TAPS and TRUE_PEAK_BETA). Designed once, as the program
+// starts: a namespace-scope variable, not a function's static, whose first use would take a lock on the audio thread.
 using Estimator = Interpolator<8, 48>;
 inline constexpr double estimatorBeta = 6.0;
+inline const Estimator sharedEstimator { estimatorBeta };
 
-inline const Estimator& estimator()
-{
-    static const Estimator shared (estimatorBeta);
-    return shared;
-}
+inline const Estimator& estimator() { return sharedEstimator; }
 
 // One channel's latest Taps samples, written twice so they always sit in a row: push a sample, then window() reads
 // them, oldest first. Allocates nothing.
