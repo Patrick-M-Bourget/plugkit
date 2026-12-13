@@ -114,37 +114,27 @@ TEST_CASE ("A knob its plugin attaches itself draws its words as a labelled knob
     host.set (TestProcessor::gainId, 6.0f);
     host.settle();
     const auto bounds = knob.getLocalBounds();
-    juce::Image drawn (juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true), painted = drawn.createCopy();
-    {
-        juce::Graphics g (drawn);
-        knob.paint (g);
-    }
-    {
-        juce::Graphics g (painted);
+    const auto drawn = harness::paintImage (bounds.getWidth(), bounds.getHeight(), [&] (juce::Graphics& g) { knob.paint (g); });
+    const auto painted = harness::paintImage (bounds.getWidth(), bounds.getHeight(), [&] (juce::Graphics& g) {
         auto area = bounds;
         const auto label = area.removeFromTop (staple::LabelledKnob::labelHeight);
         area.removeFromTop (staple::LabelledKnob::gap + knob.knob().getIdealSize() + staple::LabelledKnob::gap);
         const auto value = area.removeFromTop (staple::LabelledKnob::valueHeight);
         staple::paintKnobReadout (g, { "Gain", "6.0 dB", "How loud" }, label, value, area.removeFromTop (staple::LabelledKnob::hintHeight));
-    }
+    });
     CHECK (samePixels (drawn, painted));
 
     auto& hero = host.add (std::make_unique<staple::HeroControl> ("Comp", "How much it squeezes", 72.0f), { 110, 10, 156, 180 });
     hero.setValueText ("45%");
-    juce::Image heroDrawn (juce::Image::ARGB, hero.getWidth(), hero.getHeight(), true), heroPainted = heroDrawn.createCopy();
-    {
-        juce::Graphics g (heroDrawn);
-        hero.paint (g);
-    }
-    {
-        juce::Graphics g (heroPainted);
+    const auto heroDrawn = harness::paintImage (hero.getWidth(), hero.getHeight(), [&] (juce::Graphics& g) { hero.paint (g); });
+    const auto heroPainted = harness::paintImage (hero.getWidth(), hero.getHeight(), [&] (juce::Graphics& g) {
         auto area = hero.getLocalBounds();
         const auto title = area.removeFromTop (staple::HeroControl::titleHeight);
         area.removeFromTop (staple::HeroControl::gap + hero.knob().getIdealSize() + staple::HeroControl::gap);
         const auto value = area.removeFromTop (staple::HeroControl::valueHeight);
         staple::paintKnobReadout (g, { "Comp", "45%", "How much it squeezes", true, staple::KnobReadout::Size::hero }, title, value,
                                   area.removeFromTop (staple::HeroControl::hintHeight));
-    }
+    });
     CHECK (samePixels (heroDrawn, heroPainted));
 }
 
