@@ -411,6 +411,13 @@ A line across the Level and Gain Reduction Graph at a dynamics stage's Threshold
 **Depth Line**:
 A dashed floor on the same graph, Gate Range below the Threshold Line, that the user drags down to lower the signal further.
 
+**Peak History Graph**:
+A limiter's last 5 seconds of peaks, left channel in the top half and right in the bottom half, mirrored, 0 dBFS towards each outer edge: the output peak as an amber area, and what the limiter removed (from the output peak up to the peak before it) in red. In Delta it shows only the red.
+_Avoid_: waveform, Level Graph (that is the Level and Gain Reduction Graph)
+
+**Ceiling Line**:
+A line across both halves of the Peak History Graph at the limiter's Ceiling, that the user drags to set it, outwards for louder.
+
 ## The editor
 
 **Editor Shell**:

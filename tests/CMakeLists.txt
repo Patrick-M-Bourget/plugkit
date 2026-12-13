@@ -106,6 +106,7 @@ add_executable(plugkit_plugin_tests
     ui/LevelGraphTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputReadoutTest.cpp
+    ui/PeakHistoryGraphTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
     ui/TimeEffectViewTest.cpp
