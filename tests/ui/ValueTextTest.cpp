@@ -184,6 +184,7 @@ TEST_CASE ("Semitones are whole and signed with a true minus, with or without th
     CHECK (valueText::semitones (-12) == minus + "12 st");
     CHECK (valueText::semitones (-12, false) == minus + "12");
     CHECK (valueText::semitones (12, false) == "+12");
+}
 
 TEST_CASE ("A loudness reads in LUFS with a true minus, silence as minus infinity; a Loudness Range in LU")
 {
