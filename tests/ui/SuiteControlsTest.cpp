@@ -92,6 +92,62 @@ TEST_CASE ("A hero control shows its title, value and hint, its value's line und
     CHECK (hero.idealHeight() == hero.valueTop() + staple::HeroControl::valueHeight + staple::HeroControl::hintHeight);
 }
 
+namespace
+{
+// Whether two images hold the same pixels.
+bool samePixels (const juce::Image& a, const juce::Image& b)
+{
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (a.getPixelAt (x, y) != b.getPixelAt (x, y))
+                return false;
+    return true;
+}
+} // namespace
+
+TEST_CASE ("A knob its plugin attaches itself draws its words as a labelled knob and a hero control do, with paintKnobReadout")
+{
+    Editor host;
+    auto& knob = host.add (std::make_unique<staple::LabelledKnob> (host.parameter (TestProcessor::gainId), "Gain", 36.0f,
+                                                                   [] (double plain) { return juce::String (plain, 1) + " dB"; }, "How loud"),
+                           { 10, 10, 90, 120 });
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle();
+    const auto bounds = knob.getLocalBounds();
+    juce::Image drawn (juce::Image::ARGB, bounds.getWidth(), bounds.getHeight(), true), painted = drawn.createCopy();
+    {
+        juce::Graphics g (drawn);
+        knob.paint (g);
+    }
+    {
+        juce::Graphics g (painted);
+        auto area = bounds;
+        const auto label = area.removeFromTop (staple::LabelledKnob::labelHeight);
+        area.removeFromTop (staple::LabelledKnob::gap + knob.knob().getIdealSize() + staple::LabelledKnob::gap);
+        const auto value = area.removeFromTop (staple::LabelledKnob::valueHeight);
+        staple::paintKnobReadout (g, { "Gain", "6.0 dB", "How loud" }, label, value, area.removeFromTop (staple::LabelledKnob::hintHeight));
+    }
+    CHECK (samePixels (drawn, painted));
+
+    auto& hero = host.add (std::make_unique<staple::HeroControl> ("Comp", "How much it squeezes", 72.0f), { 110, 10, 156, 180 });
+    hero.setValueText ("45%");
+    juce::Image heroDrawn (juce::Image::ARGB, hero.getWidth(), hero.getHeight(), true), heroPainted = heroDrawn.createCopy();
+    {
+        juce::Graphics g (heroDrawn);
+        hero.paint (g);
+    }
+    {
+        juce::Graphics g (heroPainted);
+        auto area = hero.getLocalBounds();
+        const auto title = area.removeFromTop (staple::HeroControl::titleHeight);
+        area.removeFromTop (staple::HeroControl::gap + hero.knob().getIdealSize() + staple::HeroControl::gap);
+        const auto value = area.removeFromTop (staple::HeroControl::valueHeight);
+        staple::paintKnobReadout (g, { "Comp", "45%", "How much it squeezes", true, staple::KnobReadout::Size::hero }, title, value,
+                                  area.removeFromTop (staple::HeroControl::hintHeight));
+    }
+    CHECK (samePixels (heroDrawn, heroPainted));
+}
+
 TEST_CASE ("A pill button is titled with its name, takes focus, and is as wide as its text and its padding")
 {
     Editor host;

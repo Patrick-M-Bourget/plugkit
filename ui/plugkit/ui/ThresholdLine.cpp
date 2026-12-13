@@ -39,11 +39,20 @@ double dbPerPixel (double scale, int height, bool fine)
 
 // ---- ThresholdLine ---------------------------------------------------------------------------------------------
 
-ThresholdLine::ThresholdLine (juce::RangedAudioParameter& threshold, double scaleDb)
-    : KeyboardSlider ("Threshold Line"), scale (scaleDb), attachment (threshold, *this)
+ThresholdLine::ThresholdLine (juce::RangedAudioParameter& threshold, double scaleDb, Attach attach)
+    : KeyboardSlider ("Threshold Line"), scale (scaleDb)
 {
     jassert (scaleDb > 0.0);
     setUp (*this, threshold, "Threshold Line");
+    if (attach == Attach::itself)
+        attachment.emplace (threshold, *this);
+    else
+    {
+        // The range and the reading the attachment would give it; the owner's attachment moves it from here.
+        const auto& range = threshold.getNormalisableRange();
+        setNormalisableRange ({ range.start, range.end, range.interval, range.skew, range.symmetricSkew });
+        setValue (threshold.convertFrom0to1 (threshold.getValue()), juce::dontSendNotification);
+    }
     onValueChange = [this] { repaint(); };
 }
 
