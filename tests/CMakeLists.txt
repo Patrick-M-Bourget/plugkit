@@ -65,6 +65,7 @@ add_executable(plugkit_dsp_tests
     SweepableFilterTest.cpp
     TapRingTest.cpp
     TransferCurveTest.cpp
+    TwoStageLimiterTest.cpp
     UnitsTest.cpp
     WetGateTest.cpp
 )

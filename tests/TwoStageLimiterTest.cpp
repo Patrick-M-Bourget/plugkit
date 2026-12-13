@@ -1,0 +1,313 @@
+// New in plugkit, for limiter1 (#214): the two-stage limiter. What limiter1's spec promises of its engine: the Ceiling
+// is never passed (the sample peak with True Peak off, the true peak by a 16x reference with it on), the latency it
+// reports is the one the audio has (and 0 with Lookahead 0, Oversampling Off and True Peak off), audio under the
+// Ceiling with Inflate and Clip off comes out as it went in, Delta and the output add up to the input, Unity brings the
+// output back to the input's loudness, and it allocates nothing as it plays and its settings move.
+
+#include "plugkit/Loudness.h"
+#include "plugkit/TwoStageLimiter.h"
+#include "plugkit/test/AllocationGuard.h"
+#include "plugkit/test/Measure.h"
+#include "plugkit/test/Signals.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <vector>
+
+using namespace plugkit;
+using plugkit::dynamics::LimiterStyle;
+using plugkit::dynamics::TwoStageLimiter;
+using plugkit::dynamics::TwoStageSettings;
+
+namespace
+{
+
+// Loud material: pink noise with drum-like bursts on top, 6 s, stereo, the channels different.
+test::Channels loudMaterial (double sampleRate, double levelDb = -20.0)
+{
+    const int length = static_cast<int> (6.0 * sampleRate);
+    auto audio = test::pinkNoise (2, length, levelDb, 7);
+    const int every = static_cast<int> (0.25 * sampleRate);
+    for (int start = every / 3; start < length; start += every)
+        for (int i = 0; i < static_cast<int> (0.02 * sampleRate) && start + i < length; ++i)
+        {
+            const double decay = std::exp (-i / (0.004 * sampleRate));
+            const double hit = 0.7 * decay * std::sin (2.0 * 3.14159265358979 * 90.0 * i / sampleRate);
+            audio[0][static_cast<std::size_t> (start + i)] += static_cast<float> (hit);
+            audio[1][static_cast<std::size_t> (start + i)] += static_cast<float> (0.8 * hit);
+        }
+    return audio;
+}
+
+test::Channels limited (const test::Channels& input, double sampleRate, const TwoStageSettings& settings, const std::vector<int>& blocks = { 512 })
+{
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, static_cast<int> (input.size()), 512, settings);
+    auto audio = input;
+    test::processInBlocks ([&] (float* const* channels, int numChannels, int numSamples) { limiter.process ({ channels, numChannels, numSamples }); },
+                           audio, blocks);
+    return audio;
+}
+
+TwoStageSettings loudSettings()
+{
+    TwoStageSettings s;
+    s.gainDb = 12.0;
+    s.ceilingDb = -1.0;
+    return s;
+}
+
+double dbOf (double linear) { return 20.0 * std::log10 (linear); }
+
+} // namespace
+
+TEST_CASE ("The Ceiling is never passed: the sample peak with True Peak off, at every Oversampling and Lookahead")
+{
+    const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);
+    const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x2, Oversampling::x4, Oversampling::x8);
+    const double lookaheadMs = GENERATE (0.0, 1.0, 5.0);
+    const auto style = GENERATE (LimiterStyle::transparent, LimiterStyle::loud);
+    CAPTURE (sampleRate, oversampling, lookaheadMs, style);
+    auto settings = loudSettings();
+    settings.truePeak = false;
+    settings.oversampling = oversampling;
+    settings.lookaheadMs = lookaheadMs;
+    settings.style = style;
+    const auto out = limited (loudMaterial (sampleRate), sampleRate, settings);
+    CHECK (dbOf (test::samplePeak (out)) <= settings.ceilingDb + 1.0e-4);
+}
+
+TEST_CASE ("With True Peak on, the true peak stays at the Ceiling, by a 16x reference")
+{
+    const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);
+    const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x4);
+    const double lookaheadMs = GENERATE (0.0, 1.0);
+    CAPTURE (sampleRate, oversampling, lookaheadMs);
+    auto settings = loudSettings();
+    settings.oversampling = oversampling;
+    settings.lookaheadMs = lookaheadMs;
+    const auto out = limited (loudMaterial (sampleRate), sampleRate, settings);
+    CHECK (dbOf (test::truePeak (out)) <= settings.ceilingDb + 0.2);
+}
+
+TEST_CASE ("The latency reported is the audio's, and 0 with Lookahead 0, Oversampling Off and True Peak off")
+{
+    const double sampleRate = 48000.0;
+    const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x2, Oversampling::x8);
+    const double lookaheadMs = GENERATE (0.0, 2.5);
+    const bool truePeak = GENERATE (false, true);
+    CAPTURE (oversampling, lookaheadMs, truePeak);
+    TwoStageSettings settings;
+    settings.oversampling = oversampling;
+    settings.lookaheadMs = lookaheadMs;
+    settings.truePeak = truePeak;
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 1, 512, settings);
+    const int latency = limiter.latencySamples();
+    CHECK (latency == TwoStageLimiter::latencySamples (sampleRate, oversampling, lookaheadMs, truePeak));
+    if (oversampling == Oversampling::x1 && lookaheadMs == 0.0 && ! truePeak)
+        CHECK (latency == 0);
+    // A quiet impulse comes out latency samples later, at its height.
+    test::Channels audio { test::impulse (4096, 100) };
+    audio[0][100] = 0.25f;
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, audio, { 64 });
+    const auto& out = audio[0];
+    const auto loudest = std::max_element (out.begin(), out.end(), [] (float a, float b) { return std::abs (a) < std::abs (b); });
+    CHECK (std::distance (out.begin(), loudest) == 100 + latency);
+    CHECK (std::abs (*loudest - 0.25f) < 0.01f);
+}
+
+TEST_CASE ("Under the Ceiling, with Inflate and Clip off, the output is the input, delayed, bit for bit")
+{
+    const double sampleRate = GENERATE (44100.0, 96000.0);
+    const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x4);
+    const double lookaheadMs = GENERATE (0.0, 1.0);
+    const bool truePeak = GENERATE (false, true);
+    CAPTURE (sampleRate, oversampling, lookaheadMs, truePeak);
+    TwoStageSettings settings;
+    settings.oversampling = oversampling;
+    settings.lookaheadMs = lookaheadMs;
+    settings.truePeak = truePeak;
+    settings.ceilingDb = -1.0;
+    const auto input = test::pinkNoise (2, static_cast<int> (sampleRate), -30.0, 3);
+    const auto out = limited (input, sampleRate, settings, test::blockCuts()[4]);
+    const int latency = TwoStageLimiter::latencySamples (sampleRate, oversampling, lookaheadMs, truePeak);
+    const auto expected = test::delayed (input, latency);
+    bool same = true;
+    for (std::size_t ch = 0; ch < out.size(); ++ch)
+        for (std::size_t i = 0; i < out[ch].size(); ++i)
+            same = same && out[ch][i] == expected[ch][i];
+    CHECK (same);
+}
+
+TEST_CASE ("Block size makes no difference")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    const auto input = loudMaterial (sampleRate);
+    const auto whole = limited (input, sampleRate, settings, { 512 });
+    for (const auto& cuts : test::blockCuts())
+    {
+        const auto cut = limited (input, sampleRate, settings, cuts);
+        CHECK (test::worstRelativeError (cut, whole) < 1.0e-6);
+    }
+}
+
+TEST_CASE ("Delta and the output add up to the input after Gain, delayed")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    settings.truePeak = GENERATE (false, true);
+    const auto input = loudMaterial (sampleRate);
+    const auto out = limited (input, sampleRate, settings);
+    settings.delta = true;
+    const auto delta = limited (input, sampleRate, settings);
+    const int latency = TwoStageLimiter::latencySamples (sampleRate, settings.oversampling, settings.lookaheadMs, settings.truePeak);
+    const auto expected = test::delayed (input, latency);
+    double worst = 0.0;
+    const double gain = test::gainOf (settings.gainDb);
+    for (std::size_t ch = 0; ch < out.size(); ++ch)
+        for (std::size_t i = 0; i < out[ch].size(); ++i)
+            worst = std::max (worst, std::abs (static_cast<double> (out[ch][i]) + delta[ch][i] - gain * expected[ch][i]));
+    CHECK (worst < 1.0e-5);
+    // And Delta is what was taken away: something, and quieter than what went in.
+    const double deltaDb = test::rmsDb (delta[0].data(), static_cast<int> (delta[0].size()));
+    CHECK (deltaDb > -60.0);
+    CHECK (deltaDb < test::rmsDb (input[0].data(), static_cast<int> (input[0].size())) + settings.gainDb);
+}
+
+TEST_CASE ("Unity brings the output back to the input's loudness")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    settings.unity = true;
+    const int length = static_cast<int> (20.0 * sampleRate);
+    const auto input = test::pinkNoise (2, length, -20.0, 5);
+    const auto out = limited (input, sampleRate, settings);
+    const auto loudnessOf = [&] (const test::Channels& audio, int from) {
+        loudness::Meter meter;
+        meter.prepare (sampleRate, 2);
+        const float* channels[] { audio[0].data() + from, audio[1].data() + from };
+        meter.process (channels, 2, length - from);
+        return meter.reading().integrated;
+    };
+    const int settled = static_cast<int> (10.0 * sampleRate);
+    CHECK (std::abs (loudnessOf (out, settled) - loudnessOf (input, settled)) < 0.5);
+    // Without Unity it is louder by most of the Gain.
+    settings.unity = false;
+    CHECK (loudnessOf (limited (input, sampleRate, settings), settled) > loudnessOf (input, settled) + 6.0);
+}
+
+TEST_CASE ("Every Style holds the Ceiling, and the faster ones are louder")
+{
+    const double sampleRate = 48000.0;
+    const auto input = loudMaterial (sampleRate);
+    auto settings = loudSettings();
+    settings.truePeak = false;
+    double transparent = 0.0, loud = 0.0;
+    for (const auto style : { LimiterStyle::transparent, LimiterStyle::punchy, LimiterStyle::dynamic, LimiterStyle::loud, LimiterStyle::safe })
+    {
+        CAPTURE (style);
+        settings.style = style;
+        settings.attackMs = dynamics::settingsOf (style).attackMs;
+        settings.releaseMs = dynamics::settingsOf (style).releaseMs;
+        const auto out = limited (input, sampleRate, settings);
+        CHECK (dbOf (test::samplePeak (out)) <= settings.ceilingDb + 1.0e-4);
+        const double rms = test::rmsDb (out[0].data(), static_cast<int> (out[0].size()));
+        if (style == LimiterStyle::transparent)
+            transparent = rms;
+        if (style == LimiterStyle::loud)
+            loud = rms;
+    }
+    CHECK (loud > transparent + 0.5);
+}
+
+TEST_CASE ("The stages report their Gain Reduction")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    TwoStageLimiter::Reduction most;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            const auto r = limiter.takeReduction();
+            most.transientDb = std::max (most.transientDb, r.transientDb);
+            most.releaseDb = std::max (most.releaseDb, r.releaseDb);
+        },
+        audio);
+    CHECK (most.transientDb > 0.5);
+    CHECK (most.releaseDb > 1.0);
+    // Quiet, once released, exactly nothing.
+    settings.gainDb = 0.0;
+    settings.releaseMs = 10.0;
+    settings.autoRelease = false;
+    limiter.set (settings, true);
+    auto quiet = test::pinkNoise (2, 48000, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, quiet);
+    limiter.takeReduction();
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, quiet);
+    const auto after = limiter.takeReduction();
+    CHECK (after.transientDb == 0.0);
+    CHECK (after.releaseDb == 0.0);
+}
+
+TEST_CASE ("Moving Gain and Ceiling doesn't click")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    settings.gainDb = 0.0;
+    settings.ceilingDb = 0.0;
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = test::stereo (test::sine (100.0, -6.0, sampleRate, 48000));
+    int block = 0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            if (block == 30)
+            {
+                settings.gainDb = 9.0;
+                settings.ceilingDb = -3.0;
+                limiter.set (settings, false);
+            }
+            ++block;
+            limiter.process ({ c, n, s });
+        },
+        audio, { 256 });
+    CHECK (test::discontinuity (audio, 100.0, sampleRate, 4096) < test::clickLimit);
+}
+
+TEST_CASE ("The limiter allocates nothing as it plays and its settings, Oversampling and Lookahead included, change")
+{
+    const double sampleRate = 96000.0;
+    TwoStageLimiter limiter;
+    auto settings = loudSettings();
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    std::vector<float*> pointers (2);
+    test::AllocationGuard guard;
+    for (int block = 0; block < 400; ++block)
+    {
+        if (block % 50 == 0)
+        {
+            settings.oversampling = static_cast<Oversampling> ((block / 50) % 4);
+            settings.lookaheadMs = (block / 50) % 3 * 2.0;
+            settings.truePeak = (block / 100) % 2 == 0;
+            settings.unity = ! settings.unity;
+            settings.delta = block % 100 == 0;
+            settings.clipDb = (block / 50) % 2 * 3.0;
+            settings.inflateEffect = (block / 50) % 2 * 0.5;
+            limiter.set (settings, false);
+        }
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            pointers[ch] = audio[ch].data() + static_cast<std::size_t> (block) * 512;
+        limiter.process ({ pointers.data(), 2, 512 });
+    }
+    CHECK (guard.allocations() == 0);
+}
