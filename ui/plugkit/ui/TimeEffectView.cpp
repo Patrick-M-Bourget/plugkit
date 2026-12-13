@@ -141,9 +141,17 @@ TimeEffectView::TimeEffectView (const juce::String& name, const juce::StringArra
     setTitle (name);
     setOpaque (false);
     addAndMakeVisible (views);
+    hintFade.apply = [this] (float) { repaint(); };
 }
 
 TimeEffectView::~TimeEffectView() = default;
+
+void TimeEffectView::updateHints()
+{
+    const auto pointer = pointerOnScreen != nullptr ? pointerOnScreen() : juce::Desktop::getMousePosition();
+    const bool looked = isShowing() && (getScreenBounds().contains (pointer) || hasKeyboardFocus (true));
+    hintFade.towards (looked ? 1.0f : 0.0f);
+}
 
 std::unique_ptr<juce::AccessibilityHandler> TimeEffectView::createAccessibilityHandler()
 {

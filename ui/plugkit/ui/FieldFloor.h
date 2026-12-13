@@ -62,9 +62,13 @@ public:
     // The marks, nearest first, until one is too far to read (scale under faintestScale). A label is left out where it
     // would crowd the one before it, or lie across keepClearOfY (a handle's pill there).
     void paintDepthMarks (juce::Graphics& g, const std::vector<Mark>& marks, std::optional<float> keepClearOfY = {}) const;
-    void paintInput (juce::Graphics& g, double inputDb) const;
+    // The puck, and "your input" under it at hints (the view's TimeEffectView::hintAlpha; whole by default).
+    void paintInput (juce::Graphics& g, double inputDb, float hints = 1.0f) const;
     // The Width arrows, lit where their handles are, in accent; the readout ("Width 100%") over the left one; L and R.
-    void paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent) const;
+    // At rest the arrows, the readout and L and R show at hints (TimeEffectView::hintAlpha; whole by default); a lit
+    // arrow shows whole.
+    void paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent,
+                     float hints = 1.0f) const;
 
     // Where a Width arrow's drag of pixels to the right (fine while Shift is held, a quarter as far) takes Width from
     // from: outwards wider, by the whole range over throwPixels, within it.

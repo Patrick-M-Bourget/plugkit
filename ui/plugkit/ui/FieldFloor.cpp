@@ -97,35 +97,37 @@ void FieldFloor::paintDepthMarks (juce::Graphics& g, const std::vector<Mark>& ma
     }
 }
 
-void FieldFloor::paintInput (juce::Graphics& g, double inputDb) const
+void FieldFloor::paintInput (juce::Graphics& g, double inputDb, float hints) const
 {
     // Your input, at the front centre, as big as it is loud.
     const auto front = inputPoint();
     const float radius = inputRadius (inputDb);
     g.setColour (colour::text1.withAlpha (0.10f));
     g.fillEllipse (juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (front));
-    g.setColour (colour::text3);
+    g.setColour (colour::text3.withMultipliedAlpha (hints));
     g.setFont (staple::font (size::fs2));
     g.drawText ("your input", juce::Rectangle<float> (front.x - 50.0f, front.y + radius + 2.0f, 100.0f, 14.0f), juce::Justification::centred, false);
 }
 
-void FieldFloor::paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent) const
+void FieldFloor::paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent,
+                             float hints) const
 {
     // An arrow at each edge of the floor, pointing outwards.
     for (const bool right : { false, true })
     {
         const auto at = widthArrow (right);
         const bool lit = right ? rightLit : leftLit;
-        g.setColour (lit ? accent : accent.withAlpha (0.8f));
+        g.setColour (lit ? accent : accent.withAlpha (0.8f * hints));
         g.drawArrow (juce::Line<float> (at.x + (right ? -16.0f : 16.0f), at.y, at.x + (right ? 16.0f : -16.0f), at.y), lit ? 2.5f : 1.8f, 9.0f, 9.0f);
     }
-    g.setColour (colour::text2);
+    // The readout shows whole while either arrow is lit (hovered or dragged), as a value pill does.
+    g.setColour (colour::text2.withMultipliedAlpha (leftLit || rightLit ? 1.0f : hints));
     g.setFont (staple::font (size::fs3));
     const auto left = widthArrow (false);
     g.drawText (readout, juce::Rectangle<float> (left.x - 60.0f, left.y - 30.0f, 120.0f, 16.0f), juce::Justification::centred, false);
     // The L and R corners.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.setColour (colour::text3);
+    g.setColour (colour::text3.withMultipliedAlpha (hints));
     g.drawText ("L", juce::Rectangle<float> (bounds.getX() + 14.0f, bounds.getBottom() - 30.0f, 20.0f, 18.0f), juce::Justification::centred, false);
     g.drawText ("R", juce::Rectangle<float> (bounds.getRight() - 34.0f, bounds.getBottom() - 30.0f, 20.0f, 18.0f), juce::Justification::centred, false);
 }
