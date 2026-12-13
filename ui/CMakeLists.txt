@@ -113,6 +113,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/RangeBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/RangeRing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SegmentedSwitch.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/HeroRow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SlideOutPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/TextChip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Tween.cpp
