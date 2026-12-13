@@ -13,6 +13,9 @@ namespace size = tokens::size;
 namespace
 {
 juce::Font pillButtonFont() { return font (size::fs3, Weight::medium); }
+// The compact form's icon and the space around its text.
+constexpr float compactIconSize = 12.0f, compactIconGap = 5.0f;
+constexpr int compactPadding = 11;
 } // namespace
 
 PillButton::PillButton (const juce::String& name, juce::Colour lit) : juce::Button (name), litColour (lit)
@@ -21,7 +24,20 @@ PillButton::PillButton (const juce::String& name, juce::Colour lit) : juce::Butt
     setWantsKeyboardFocus (true);
 }
 
-int PillButton::idealWidth() const { return textWidth (pillButtonFont(), getButtonText()) + 2 * tokens::controls::pillPadding; }
+void PillButton::setCompact (std::optional<Icon> icon)
+{
+    compact = true;
+    compactIcon = icon;
+    repaint();
+}
+
+int PillButton::idealWidth() const
+{
+    if (compact)
+        return textWidth (labelFont(), getButtonText()) + 2 * compactPadding
+               + (compactIcon ? juce::roundToInt (compactIconSize + compactIconGap) : 0);
+    return textWidth (pillButtonFont(), getButtonText()) + 2 * tokens::controls::pillPadding;
+}
 
 void PillButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
@@ -31,8 +47,22 @@ void PillButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     g.fillRoundedRectangle (r, r.getHeight() / 2.0f);
     g.setColour (on ? litColour.withAlpha (0.65f) : (hasKeyboardFocus (false) ? colour::focus : colour::line3));
     g.drawRoundedRectangle (r, r.getHeight() / 2.0f, 1.0f);
+    const auto ink = on ? litColour : (compact ? (highlighted || down ? colour::text1 : colour::text2) : colour::text1);
+    if (compact)
+    {
+        auto area = getLocalBounds().toFloat().reduced (static_cast<float> (compactPadding), 0.0f);
+        if (compactIcon)
+        {
+            drawIcon (g, *compactIcon, area.removeFromLeft (compactIconSize).withSizeKeepingCentre (compactIconSize, compactIconSize), ink);
+            area.removeFromLeft (compactIconGap);
+        }
+        g.setFont (labelFont());
+        g.setColour (ink);
+        g.drawText (getButtonText(), area, juce::Justification::centredLeft, false);
+        return;
+    }
     g.setFont (pillButtonFont());
-    g.setColour (on ? litColour : colour::text1);
+    g.setColour (ink);
     g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
 }
 

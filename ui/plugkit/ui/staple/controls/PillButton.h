@@ -4,14 +4,20 @@
 // 7ada278), which had each copied it: one version for the suite, in gate1's look, lit in a colour of its own as
 // delay1's Freeze is.
 
+#include "../Icons.h"
 #include "../Tokens.h"
+
+#include <optional>
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace staple
 {
 
-// A rounded text button, lit in its colour while on (curveMain unless given): "Show advanced", "Sync", "Freeze".
+// A rounded text button, lit in its colour while on (curveMain unless given): "Sync", "Tap", "Freeze".
+//
+// Compact (setCompact), it is as tall as a Segmented Switch, its text in the label font in text2 with an optional icon
+// before it: a toggle on a display's top bar, beside its View Switch, as a time effect's Freeze is.
 class PillButton final : public juce::Button
 {
 public:
@@ -20,8 +26,15 @@ public:
     int idealWidth() const;
     static constexpr int height = tokens::controls::pillHeight;
 
+    // The compact form, with this icon before its text, or none.
+    void setCompact (std::optional<Icon> icon);
+    bool isCompact() const { return compact; }
+    static constexpr int compactHeight = tokens::controls::switchHeight;
+
 private:
     juce::Colour litColour;
+    bool compact = false;
+    std::optional<Icon> compactIcon;
 };
 
 } // namespace staple
