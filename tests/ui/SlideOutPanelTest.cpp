@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <memory>
 
@@ -82,7 +83,7 @@ TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step ab
 
     // The switch turned off elsewhere shows Threshold again.
     host.set (TestProcessor::bypassId, 0.0f);
-    CHECK (fader.getValue() == -20.0);
+    CHECK_THAT (fader.getValue(), Catch::Matchers::WithinAbs (-20.0, 1.0e-9));
 }
 
 TEST_CASE ("The Threshold fader without an automatic step tops out at the range's top, and fills its track to the level it reads")
