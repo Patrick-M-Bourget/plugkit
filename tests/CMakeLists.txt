@@ -135,6 +135,7 @@ add_executable(plugkit_plugin_tests
     ui/TypeInTest.cpp
     ui/UiScaleTest.cpp
     ui/ViewTest.cpp
+    ui/CompactRowTest.cpp
     ui/ValueTextTest.cpp
 )
 target_compile_definitions(plugkit_plugin_tests PRIVATE
