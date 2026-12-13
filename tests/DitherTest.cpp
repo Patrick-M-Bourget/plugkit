@@ -1,4 +1,4 @@
-// Dither (plugkit/Dither.h), new in plugkit for limiter1 (#217): Off passes the audio through bit for bit; at 16 and
+// Dither (plugkit/Dither.h), new in plugkit for limiter1: Off passes the audio through bit for bit; at 16 and
 // 24 bit the output sits on the word length's grid and its noise is TPDF's plus rounding's, a half step RMS, flat with
 // Flat; Light and Strong lower the noise from 2 to 5 kHz under Flat's; the noise follows 1 - H(z) as designed; a seed
 // repeats a render; nothing allocates.

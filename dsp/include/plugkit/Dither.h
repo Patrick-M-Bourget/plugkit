@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's Dither and Noise shaping (#217): the last stage before a plugin's output, which
+// New in plugkit, for limiter1's Dither and Noise shaping: the last stage before a plugin's output, which
 // rounds the audio to a word length with TPDF dither and, if asked, moves the noise away from where the ear hears it
 // most.
 //
