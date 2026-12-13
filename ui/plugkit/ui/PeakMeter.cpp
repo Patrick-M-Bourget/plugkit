@@ -1,0 +1,267 @@
+// New in plugkit: see PeakMeter.h.
+
+#include "PeakMeter.h"
+
+#include "Accessibility.h"
+#include "ValueText.h"
+#include "staple/Fonts.h"
+#include "staple/Tokens.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace plugkit::ui
+{
+
+namespace
+{
+namespace colour = staple::tokens::colour;
+namespace size = staple::tokens::size;
+
+constexpr float corner = 1.0f;
+} // namespace
+
+PeakMeter::PeakMeter (std::vector<std::unique_ptr<LevelReading>> r, const juce::String& name, Config config)
+    : EditorTick::Client (static_cast<juce::Component&> (*this)), readings (std::move (r)), settings (std::move (config))
+{
+    jassert (! readings.empty());
+    jassert (settings.highDb > settings.lowDb || settings.kind == Kind::reduction);
+    held = rest();
+    shown.assign (readings.size(), rest());
+    ticks.assign (readings.size(), rest());
+    tickHeldFor.assign (readings.size(), 0.0);
+    setName (name);
+    setTitle (name);
+    setTooltip (name + ". Click to reset its peak.");
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (false);
+}
+
+PeakMeter::~PeakMeter() = default;
+
+double PeakMeter::position (double db) const
+{
+    if (! std::isfinite (db))
+        return reduction() && db > 0.0 ? 1.0 : 0.0;
+    if (reduction())
+        return std::clamp (db / std::abs (settings.lowDb), 0.0, 1.0);
+    return std::clamp ((db - settings.lowDb) / (settings.highDb - settings.lowDb), 0.0, 1.0);
+}
+
+juce::String PeakMeter::numberText() const
+{
+    if (! reduction() && held <= settings.lowDb)
+        return meterNumberText (-std::numeric_limits<double>::infinity());
+    return meterNumberText (held);
+}
+
+void PeakMeter::reset()
+{
+    held = rest();
+    std::fill (ticks.begin(), ticks.end(), rest());
+    std::fill (tickHeldFor.begin(), tickHeldFor.end(), 0.0);
+    moving = true;
+    wake();
+    repaint();
+}
+
+void PeakMeter::tick (double seconds)
+{
+    bool changed = false;
+    for (size_t i = 0; i < readings.size(); ++i)
+    {
+        const double level = readings[i]->next (seconds);
+        if (std::abs (level - shown[i]) > 0.01)
+            changed = true;
+        shown[i] = level;
+        // The tick holds the highest peak a second, then falls as the bar does, never below it.
+        if (level >= ticks[i])
+        {
+            changed |= level > ticks[i];
+            ticks[i] = level;
+            tickHeldFor[i] = 0.0;
+        }
+        else if ((tickHeldFor[i] += seconds) > holdSeconds)
+        {
+            ticks[i] = std::max (level, ticks[i] - 20.0 * seconds);
+            changed = true;
+        }
+        if (level > held + 0.005)
+        {
+            held = level;
+            changed = true;
+        }
+    }
+    moving = changed;
+    if (changed)
+        repaint();
+}
+
+juce::Rectangle<float> PeakMeter::numberArea() const
+{
+    if (! settings.showsNumber)
+        return {};
+    auto area = getLocalBounds().toFloat();
+    if (lying())
+        return area.removeFromRight (lyingNumberWidth).withTrimmedTop (settings.scaleStepDb > 0.0 ? scaleHeight : 0.0f);
+    return area.removeFromTop (static_cast<float> (meterNumberHeight));
+}
+
+juce::Rectangle<float> PeakMeter::scaleArea() const
+{
+    if (settings.scaleStepDb <= 0.0)
+        return {};
+    auto area = getLocalBounds().toFloat();
+    if (lying())
+    {
+        if (settings.showsNumber)
+            area.removeFromRight (lyingNumberWidth + 4.0f);
+        return area.removeFromTop (scaleHeight);
+    }
+    if (settings.showsNumber)
+        area.removeFromTop (static_cast<float> (meterNumberHeight + meterNumberGap));
+    return area.removeFromLeft (scaleWidth);
+}
+
+juce::Rectangle<float> PeakMeter::barsArea() const
+{
+    auto area = getLocalBounds().toFloat();
+    const float across = static_cast<float> (bars()) * settings.barThickness + static_cast<float> (bars() - 1) * settings.barGap;
+    if (lying())
+    {
+        if (settings.showsNumber)
+            area.removeFromRight (lyingNumberWidth + 4.0f);
+        if (settings.scaleStepDb > 0.0)
+            area.removeFromTop (scaleHeight + 2.0f);
+        return area.withHeight (std::min (area.getHeight(), across));
+    }
+    if (settings.showsNumber)
+        area.removeFromTop (static_cast<float> (meterNumberHeight + meterNumberGap));
+    if (settings.scaleStepDb > 0.0)
+        area.removeFromLeft (scaleWidth);
+    const float width = std::min (area.getWidth(), across);
+    return area.withSizeKeepingCentre (width, area.getHeight()).withX (std::floor (area.getCentreX() - width / 2.0f));
+}
+
+juce::Rectangle<float> PeakMeter::barArea (int bar) const
+{
+    const auto area = barsArea();
+    const float offset = static_cast<float> (bar) * (settings.barThickness + settings.barGap);
+    if (lying())
+        return { area.getX(), area.getY() + offset, area.getWidth(), settings.barThickness };
+    return { area.getX() + offset, area.getY(), settings.barThickness, area.getHeight() };
+}
+
+void PeakMeter::paint (juce::Graphics& g)
+{
+    const auto area = barsArea();
+    if (area.isEmpty())
+        return;
+    // Along the bars, where a level reaches: from the bottom up (the left along) for a level, from the top down (the right
+    // back) for a reduction.
+    const auto along = [this, &area] (double db) {
+        const float p = static_cast<float> (position (db));
+        if (lying())
+            return reduction() ? area.getRight() - p * area.getWidth() : area.getX() + p * area.getWidth();
+        return reduction() ? area.getY() + p * area.getHeight() : area.getBottom() - p * area.getHeight();
+    };
+
+    // The meters' gradient, fixed to the scale: meter2 from −16 dB, meter3 from −6, meterClip from 0.
+    const auto stop = [this] (double db) { return std::clamp (position (db) / std::max (1.0e-6, position (0.0)), 0.0, 1.0); };
+    juce::ColourGradient gradient = lying() ? juce::ColourGradient (colour::meter1, along (settings.lowDb), 0.0f, colour::meterClip, along (0.0), 0.0f, false)
+                                            : juce::ColourGradient (colour::meter1, 0.0f, along (settings.lowDb), colour::meterClip, 0.0f, along (0.0), false);
+    gradient.addColour (stop (-16.0), colour::meter2);
+    gradient.addColour (stop (-6.0), colour::meter3);
+
+    for (int b = 0; b < bars(); ++b)
+    {
+        const auto bar = barArea (b);
+        g.setColour (colour::meterTrack);
+        g.fillRoundedRectangle (bar, corner);
+        const double level = shownDb (b);
+        const float edge = along (level);
+        juce::Rectangle<float> filled;
+        if (lying())
+            filled = reduction() ? bar.withLeft (edge) : bar.withRight (edge);
+        else
+            filled = reduction() ? bar.withBottom (edge) : bar.withTop (edge);
+        if (position (level) > 0.0)
+        {
+            if (reduction())
+                g.setGradientFill (lying() ? juce::ColourGradient (colour::dynRange, bar.getRight(), 0.0f, colour::dynRangeInner, bar.getX(), 0.0f, false)
+                                           : juce::ColourGradient (colour::dynRange, 0.0f, bar.getY(), colour::dynRangeInner, 0.0f, bar.getBottom(), false));
+            else
+                g.setGradientFill (gradient);
+            g.fillRect (filled);
+        }
+        // The held-peak tick, a pixel across the bar.
+        if (position (tickDb (b)) > 0.0)
+        {
+            const float at = std::floor (along (tickDb (b)));
+            g.setColour (colour::text1);
+            g.fillRect (lying() ? juce::Rectangle<float> (at, bar.getY(), 1.0f, bar.getHeight()) : juce::Rectangle<float> (bar.getX(), at, bar.getWidth(), 1.0f));
+        }
+    }
+
+    if (settings.scaleStepDb > 0.0)
+    {
+        const auto scale = scaleArea();
+        g.setFont (staple::font (size::fs1));
+        g.setColour (colour::text3);
+        const double from = reduction() ? 0.0 : settings.lowDb, to = reduction() ? std::abs (settings.lowDb) : settings.highDb;
+        for (double db = std::ceil (from / settings.scaleStepDb) * settings.scaleStepDb; db <= to + 1.0e-6; db += settings.scaleStepDb)
+        {
+            const float at = along (db);
+            const auto text = meterNumberText (db);
+            if (lying())
+                g.drawText (text, juce::Rectangle<float> (at - 16.0f, scale.getY(), 32.0f, scale.getHeight()).constrainedWithin (scale.withTrimmedRight (-8.0f)),
+                            juce::Justification::centred, false);
+            else
+                g.drawText (text, juce::Rectangle<float> (scale.getX(), at - 6.0f, scale.getWidth() - 3.0f, 12.0f), juce::Justification::centredRight, false);
+        }
+    }
+
+    if (settings.showsNumber)
+    {
+        const auto box = numberArea().toNearestInt();
+        if (lying())
+        {
+            g.setFont (staple::font (size::fs2, staple::Weight::semiBold));
+            g.setColour (! reduction() && held > 0.0 ? colour::meterClip : colour::text1);
+            g.drawText (numberText(), box.withHeight (static_cast<int> (std::ceil (area.getHeight()))), juce::Justification::centredRight, false);
+        }
+        else
+            paintMeterNumber (g, box, numberText());
+    }
+}
+
+void PeakMeter::mouseDown (const juce::MouseEvent&) { reset(); }
+
+bool PeakMeter::keyPressed (const juce::KeyPress& key)
+{
+    if (key != juce::KeyPress::spaceKey && key != juce::KeyPress::returnKey)
+        return false;
+    reset();
+    return true;
+}
+
+juce::String PeakMeter::describe() const
+{
+    juce::StringArray parts;
+    const auto spoken = [this] (double db) {
+        if (reduction())
+            return juce::String (std::max (0.0, db), 1) + " dB";
+        return db <= settings.lowDb ? juce::String ("-inf dB") : valueText::signedDb (db);
+    };
+    for (int b = 0; b < bars(); ++b)
+        parts.add ((b < settings.barNames.size() ? settings.barNames[b] + " " : juce::String()) + spoken (shownDb (b)));
+    parts.add ("Peak " + spoken (held));
+    return parts.joinIntoString (", ");
+}
+
+std::unique_ptr<juce::AccessibilityHandler> PeakMeter::createAccessibilityHandler()
+{
+    return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return describe(); }, [this] { reset(); });
+}
+
+} // namespace plugkit::ui

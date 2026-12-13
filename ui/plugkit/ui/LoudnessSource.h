@@ -22,6 +22,11 @@ public:
     virtual void restartLoudness() = 0;
     // The Target in LUFS, or minus infinity when there is none (Target Off).
     virtual double loudnessTargetLufs() const = 0;
+    // Pauses the measuring, every reading held as it stood, or goes on with it (the Loudness Panel's pause, as Pro-L 2's):
+    // the Tap's setPaused(). A source that can't pause keeps measuring and says it isn't paused.
+    virtual bool canPauseLoudness() const { return false; }
+    virtual void pauseLoudness (bool /*paused*/) {}
+    virtual bool loudnessPaused() const { return false; }
 };
 
 } // namespace plugkit::ui

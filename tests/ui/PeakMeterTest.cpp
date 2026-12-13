@@ -1,0 +1,196 @@
+// New in plugkit: the Peak Meter (PeakMeter.h) against a test source of level records: its scale either way up, what it
+// shows and holds, its number, its reset, and where it draws, standing and lying.
+
+#include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/staple/Tokens.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using plugkit::ui::LevelHistory;
+using plugkit::ui::LevelHistorySource;
+using plugkit::ui::PeakMeter;
+
+namespace
+{
+namespace colour = staple::tokens::colour;
+
+struct Record
+{
+    double leftDb = -100.0, rightDb = -100.0, reductionDb = 0.0;
+};
+
+class PeakProcessor final : public plugkit::test::TestProcessor, public LevelHistorySource<Record>
+{
+public:
+    void play (const Record& record, int runs = 1)
+    {
+        for (int run = 0; run < runs; ++run)
+            pending.push_back (record);
+    }
+    int readLevels (Record* destination, int maxRecords) override
+    {
+        const auto n = std::min (static_cast<int> (pending.size()), std::max (maxRecords, 0));
+        std::copy_n (pending.begin(), n, destination);
+        pending.erase (pending.begin(), pending.begin() + n);
+        return n;
+    }
+    void skipLevels() override { pending.clear(); }
+    int levelHistoryCapacity() const override { return 512; }
+    juce::AudioProcessorEditor* createEditor() override;
+
+private:
+    std::vector<Record> pending;
+};
+
+PeakMeter::Config standing()
+{
+    PeakMeter::Config config;
+    config.barNames = { "Left", "Right" };
+    return config;
+}
+PeakMeter::Config lying()
+{
+    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::level, .lowDb = -32.0, .highDb = 0.0, .showsNumber = true, .scaleStepDb = 4.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = { "Left", "Right" } };
+}
+PeakMeter::Config reduction()
+{
+    return { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0, .highDb = 0.0, .showsNumber = false, .scaleStepDb = 0.0, .barThickness = 6.0f, .barGap = 3.0f, .barNames = {} };
+}
+
+class PeakEditor final : public juce::AudioProcessorEditor, public plugkit::ui::EditorTick::Host
+{
+public:
+    explicit PeakEditor (PeakProcessor& p)
+        : AudioProcessorEditor (p),
+          tick (p),
+          history (*this, p),
+          levels (history, { &Record::leftDb, &Record::rightDb }, "Input", standing()),
+          strip (history, { &Record::leftDb, &Record::rightDb }, "Output", lying()),
+          removed (history, { &Record::reductionDb }, "Gain Reduction", reduction())
+    {
+        addAndMakeVisible (levels);
+        addAndMakeVisible (strip);
+        addAndMakeVisible (removed);
+        setSize (600, 400);
+    }
+    plugkit::ui::EditorTick& editorTick() override { return tick; }
+    void paint (juce::Graphics& g) override { g.fillAll (colour::bg0); }
+    void resized() override
+    {
+        levels.setBounds (10, 10, 40, 300);
+        strip.setBounds (100, 10, 400, 30);
+        removed.setBounds (100, 50, 400 - static_cast<int> (PeakMeter::lyingNumberWidth) - 4, 8);
+    }
+
+    plugkit::ui::EditorTick tick;
+    LevelHistory<Record> history;
+    PeakMeter levels, strip, removed;
+};
+
+juce::AudioProcessorEditor* PeakProcessor::createEditor() { return new PeakEditor (*this); }
+
+using Host = harness::OpenEditor<PeakProcessor>;
+
+PeakEditor& editorOf (Host& host) { return dynamic_cast<PeakEditor&> (*host.editor); }
+
+const juce::String minus = juce::String::charToString (0x2212);
+} // namespace
+
+TEST_CASE ("A Peak Meter's scale runs from lowDb to highDb for a level, and from 0 dB to lowDb's depth for a reduction")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    CHECK_THAT (editor.levels.position (-60.0), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (editor.levels.position (6.0), WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (editor.levels.position (-27.0), WithinAbs (0.5, 1.0e-9));
+    CHECK_THAT (editor.strip.position (-16.0), WithinAbs (0.5, 1.0e-9));
+    CHECK_THAT (editor.removed.position (0.0), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (editor.removed.position (8.0), WithinAbs (0.25, 1.0e-9));
+    CHECK_THAT (editor.removed.position (40.0), WithinAbs (1.0, 1.0e-9));
+}
+
+TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number until reset, and resets on a click or Space")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    CHECK (editor.levels.numberText() == minus + "inf");
+    host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0, .reductionDb = 4.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.levels.shownDb (0) > -3.5; }));
+    CHECK_THAT (editor.levels.shownDb (1), WithinAbs (-9.0, 0.5));
+    CHECK_THAT (editor.levels.heldDb(), WithinAbs (-3.0, 1.0e-6));
+    CHECK (editor.levels.numberText() == minus + "3.0");
+    REQUIRE (host.settleUntil ([&] { return editor.removed.shownDb (0) > 3.5; }));
+
+    // Quiet again, the bars fall and the number stays.
+    host.settle (2000);
+    CHECK (editor.levels.shownDb (0) < -30.0);
+    CHECK (editor.levels.numberText() == minus + "3.0");
+
+    editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::leftButtonModifier));
+    CHECK (editor.levels.numberText() == minus + "inf");
+    host.processor.play ({ .leftDb = -6.0, .rightDb = -6.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return editor.levels.heldDb() > -6.5; }));
+    CHECK (editor.levels.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (editor.levels.numberText() == minus + "inf");
+    CHECK_FALSE (editor.levels.keyPressed (juce::KeyPress ('a')));
+}
+
+TEST_CASE ("A Peak Meter reads to a screen reader as a button: its bars' levels and its peak, pressed to reset")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.levels.heldDb() > -3.5; }));
+    auto* handler = editor.levels.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    CHECK (handler->getRole() == juce::AccessibilityRole::button);
+    CHECK (handler->getTitle() == "Input");
+    REQUIRE (handler->getValueInterface() != nullptr);
+    CHECK (handler->getValueInterface()->getCurrentValueAsString().contains ("Peak " + minus + "3.0 dB"));
+    REQUIRE (handler->getActions().invoke (juce::AccessibilityActionType::press));
+    CHECK (editor.levels.numberText() == minus + "inf");
+}
+
+TEST_CASE ("A standing Peak Meter puts its number above its bars; a lying one at their right, its scale above and bars stacked")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    const auto standingBars = editor.levels.barsArea();
+    CHECK (editor.levels.numberArea().getBottom() <= standingBars.getY());
+    CHECK (editor.levels.barArea (1).getX() > editor.levels.barArea (0).getRight());
+
+    const auto lyingBars = editor.strip.barsArea();
+    CHECK (editor.strip.numberArea().getX() >= lyingBars.getRight());
+    CHECK (editor.strip.scaleArea().getBottom() <= lyingBars.getY());
+    CHECK (editor.strip.barArea (1).getY() > editor.strip.barArea (0).getBottom());
+    CHECK (editor.removed.numberArea().isEmpty());
+}
+
+TEST_CASE ("A lying reduction meter fills from its right end, in the gain-reduction red")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    host.processor.play ({ .reductionDb = 16.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.removed.shownDb (0) > 15.5; }));
+    const auto image = harness::paintImage (editor.removed.getWidth(), editor.removed.getHeight(),
+                                            [&] (juce::Graphics& g) { editor.removed.paintEntireComponent (g, false); });
+    const auto bar = editor.removed.barArea (0);
+    const int y = juce::roundToInt (bar.getCentreY());
+    const auto right = image.getPixelAt (juce::roundToInt (bar.getRight()) - 3, y), left = image.getPixelAt (juce::roundToInt (bar.getX()) + 3, y);
+    CHECK (right.getRed() > right.getGreen() + 60);
+    CHECK (left.getRed() < 40);
+}

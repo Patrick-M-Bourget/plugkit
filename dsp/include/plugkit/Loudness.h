@@ -354,6 +354,9 @@ public:
             meter.resetIntegrated();
             latest.publish (meter.reading());
         }
+        // Paused, it measures nothing: every reading, Integrated's too, holds where it stood until it goes on.
+        if (pausedAsked.load (std::memory_order_acquire))
+            return;
         if (meter.process (audio, numChannels, numSamples))
             latest.publish (meter.reading());
     }
@@ -364,6 +367,10 @@ public:
     // On any thread: Integrated loudness, Loudness Range and the true peak start again at the audio thread's next
     // block.
     void askReset() { resetAsked.store (true, std::memory_order_release); }
+    // On any thread: pauses the measuring from the audio thread's next block, or goes on with it (Pro-L 2's pause),
+    // every reading held as it stood meanwhile. A reset while paused still starts Integrated again.
+    void setPaused (bool paused) { pausedAsked.store (paused, std::memory_order_release); }
+    bool isPaused() const { return pausedAsked.load (std::memory_order_acquire); }
 
     // On the audio thread: the meter itself.
     const Meter& audioMeter() const { return meter; }
@@ -371,7 +378,7 @@ public:
 private:
     Meter meter;
     LatestValue<Reading> latest;
-    std::atomic<bool> resetAsked { false };
+    std::atomic<bool> resetAsked { false }, pausedAsked { false };
 };
 
 } // namespace plugkit::loudness

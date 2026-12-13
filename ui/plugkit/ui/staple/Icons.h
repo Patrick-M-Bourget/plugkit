@@ -1,6 +1,6 @@
 #pragma once
 
-// Copied from eq1's plugin/staple/Icons.h (eq1 at dbb1127), with plugkit's expand, collapse and lock added; listed
+// Copied from eq1's plugin/staple/Icons.h (eq1 at dbb1127), with plugkit's expand, collapse, lock, pause and restart added; listed
 // in eq1#231.
 
 #include <juce_graphics/juce_graphics.h>
@@ -26,10 +26,12 @@ enum class Icon
     // A view or window-size switch: plugkit's own, from the design system's Footer preview
     expand, collapse,
     // A padlock: plugkit's own, for a setting a Preset load leaves where it is (Lock Mix)
-    lock
+    lock,
+    // A meter's pause and restart: plugkit's own, for the Loudness Panel (limiter1, after FabFilter Pro-L 2)
+    pause, restart
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::lock) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::restart) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);
