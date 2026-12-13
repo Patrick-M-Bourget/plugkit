@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1 (#214): a mastering limiter in two stages, built on plugkit's Oversampler, Inflate,
+// New in plugkit, for limiter1: a mastering limiter in two stages, built on plugkit's Oversampler, Inflate,
 // Clipper, AutoRelease, the Limiter (as the true-peak catch) and the K-weighting of Loudness.h. In plugkit::dynamics.
 //
 // The chain, per block:

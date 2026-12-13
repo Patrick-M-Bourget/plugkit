@@ -1,4 +1,4 @@
-// New in plugkit, for limiter1 (#214): the two-stage limiter. What limiter1's spec promises of its engine: the Ceiling
+// New in plugkit, for limiter1: the two-stage limiter. What limiter1's spec promises of its engine: the Ceiling
 // is never passed (the sample peak with True Peak off, the true peak by a 16x reference with it on), the latency it
 // reports is the one the audio has (and 0 with Lookahead 0, Oversampling Off and True Peak off), audio under the
 // Ceiling with Inflate and Clip off comes out as it went in, Delta and the output add up to the input, Unity brings the
