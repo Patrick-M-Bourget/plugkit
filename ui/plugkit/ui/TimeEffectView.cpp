@@ -345,6 +345,8 @@ void TimeEffectView::paintMessage (juce::Graphics& g) const
 
 void TimeEffectView::paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf) const
 {
+    if (! lit)
+        return;
     const float w = static_cast<float> (staple::textWidth (pillFont(), text)) + pillPadding, h = pillHeight;
     auto pill = juce::Rectangle<float> (w, h).withCentre (anchor);
     pill.setX (rightOf ? anchor.x + pillGap : anchor.x - pillGap - w);
@@ -353,11 +355,9 @@ void TimeEffectView::paintPill (juce::Graphics& g, juce::Point<float> anchor, co
     pill.setX (juce::jlimit (bounds.getX(), std::max (bounds.getX(), bounds.getRight() - w), pill.getX()));
     pill.setY (juce::jlimit (bounds.getY(), std::max (bounds.getY(), bounds.getBottom() - h), pill.getY()));
     const auto tint = accent();
-    g.setColour (lit ? tint : colour::menu.withAlpha (0.92f));
+    g.setColour (tint);
     g.fillRoundedRectangle (pill, h / 2.0f);
-    g.setColour (tint.withAlpha (lit ? 1.0f : 0.75f));
-    g.drawRoundedRectangle (pill.reduced (0.5f), h / 2.0f, 1.0f);
-    g.setColour (lit ? colour::menu : tint);
+    g.setColour (colour::menu);
     g.setFont (pillFont());
     g.drawText (text, pill, juce::Justification::centred, false);
 }

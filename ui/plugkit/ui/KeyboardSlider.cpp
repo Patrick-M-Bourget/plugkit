@@ -78,8 +78,15 @@ bool KeyboardSlider::keyStateChanged (bool isKeyDown)
     return false;
 }
 
+void KeyboardSlider::focusGained (FocusChangeType cause)
+{
+    tabbedTo = cause == focusChangedByTabKey;
+    juce::Slider::focusGained (cause);
+}
+
 void KeyboardSlider::focusLost (FocusChangeType cause)
 {
+    tabbedTo = false;
     endHeldStep();
     juce::Slider::focusLost (cause);
 }

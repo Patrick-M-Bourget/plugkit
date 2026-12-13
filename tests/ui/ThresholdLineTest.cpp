@@ -6,6 +6,7 @@
 #include "plugkit/ui/LevelGraph.h"
 #include "plugkit/ui/ThresholdLine.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/HandlePainting.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -207,10 +208,8 @@ TEST_CASE ("A Threshold Line drag is one undo step on the graph's dB scale, Shif
     Host::drag (line, { 400.0f, line.lineY() }, 24.0f, true);
     CHECK_THAT (host.threshold(), WithinAbs (-31.0, 1.0e-3));
     CHECK (host.undoSteps() == 2);
-    // On the pill too, and past the top it stops at 0 dB.
-    const auto pill = line.pillBounds().getCentre();
-    CHECK (line.hitTest (juce::roundToInt (pill.x), juce::roundToInt (pill.y)));
-    Host::drag (line, pill, -1000.0f);
+    // Past the top it stops at 0 dB.
+    Host::drag (line, { 400.0f, line.lineY() }, -1000.0f);
     CHECK_THAT (host.threshold(), WithinAbs (0.0, 1.0e-3));
     CHECK (host.undoSteps() == 3);
     // The second press of a double-click returns -40 dB, in its own gesture; the first, moving nothing, adds no step.
@@ -309,9 +308,12 @@ TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follo
     Host::drag (depth, *depth.handleCentre(), 30.0f);
     CHECK_THAT (host.depthDb(), WithinAbs (15.0, 1.0e-3));
     CHECK (host.undoSteps() == 1);
-    // Its caption takes the mouse too; a press elsewhere on the graph passes through.
+    // The range handle's area takes the mouse (its caption, hidden at rest, doesn't); a press elsewhere on the graph
+    // passes through.
+    const auto area = staple::handles::rangeHandleArea (*depth.handleCentre());
+    CHECK (depth.hitTest (juce::roundToInt (area.getX() + 1.0f), juce::roundToInt (area.getY() + 1.0f)));
     const auto caption = depth.captionBounds().getCentre();
-    CHECK (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    CHECK_FALSE (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
     CHECK_FALSE (depth.hitTest (300, 20));
     // A double-click returns 40 dB.
     Host::doubleClick (depth, *depth.handleCentre());
@@ -325,6 +327,48 @@ TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follo
     host.settle();
     CHECK_FALSE (depth.handleCentre().has_value());
     CHECK_FALSE (depth.hitTest (656, 316));
+}
+
+TEST_CASE ("The Threshold Line's pill and the Depth Line's caption show only while the pointer is on them; at rest each line draws alone")
+{
+    // Pat, 2026-12-13: a graph's values show only on hover or drag.
+    Host host;
+    auto& line = host.line();
+    auto& depth = host.depth();
+    host.set (TestProcessor::depthId, 10.0f);
+    host.settle();
+    const auto paintOf = [] (juce::Component& c) { return harness::paintImage (c.getWidth(), c.getHeight(), [&] (juce::Graphics& g) { c.paint (g); }); };
+    const auto enter = [] (juce::Component& c, juce::Point<float> at) { c.mouseEnter (harness::mouseEvent (c, at, {}, at)); };
+    const auto exit = [] (juce::Component& c, juce::Point<float> at) { c.mouseExit (harness::mouseEvent (c, at, {}, at)); };
+
+    // At rest: no pill, the line runs from the left edge, and the pill's area is no target of its own.
+    CHECK_FALSE (line.valueShown());
+    const auto pill = line.pillBounds();
+    const auto rest = paintOf (line);
+    const auto pillRow = juce::roundToInt (pill.getY() + 3.0f); // over the line, inside the pill
+    CHECK_FALSE (rowHas (rest, pillRow, juce::roundToInt (pill.getX()) + 4, juce::roundToInt (pill.getRight()) - 4, staple::tokens::colour::curveMain));
+    CHECK (rowHas (rest, juce::roundToInt (line.lineY()), 2, juce::roundToInt (pill.getRight()), staple::tokens::colour::curveMain));
+    CHECK_FALSE (line.hitTest (juce::roundToInt (pill.getCentreX()), pillRow));
+    CHECK_FALSE (depth.captionShown());
+
+    // The pointer on the line: the pill shows, filled curve-main, and takes the mouse.
+    const juce::Point<float> onLine { 400.0f, line.lineY() };
+    enter (line, onLine);
+    CHECK (line.valueShown());
+    CHECK (line.hitTest (juce::roundToInt (pill.getCentreX()), pillRow));
+    CHECK (rowHas (paintOf (line), pillRow, juce::roundToInt (pill.getX()) + 4, juce::roundToInt (pill.getRight()) - 4, staple::tokens::colour::curveMain));
+    exit (line, onLine);
+    CHECK_FALSE (line.valueShown());
+
+    // The pointer on the Depth Line's range handle: its caption shows, and takes the mouse; off it, it hides again.
+    enter (depth, *depth.handleCentre());
+    CHECK (depth.captionShown());
+    const auto caption = depth.captionBounds().getCentre();
+    CHECK (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    CHECK_FALSE (line.valueShown());
+    exit (depth, *depth.handleCentre());
+    CHECK_FALSE (depth.captionShown());
+    CHECK_FALSE (line.valueShown());
 }
 
 TEST_CASE ("A Threshold Line its owner attaches takes its parameter's range and value but writes nothing; the owner's attachment writes")
