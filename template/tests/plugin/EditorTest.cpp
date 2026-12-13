@@ -52,6 +52,25 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     CHECK (output.isNotApplied());
 }
 
+TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")
+{
+    Editor host;
+    auto& editor = dynamic_cast<@NAME@::PluginEditor&> (*host.editor);
+    auto& bypass = editor.footer().globalBypass();
+    auto& output = editor.footer().outputReadout();
+    CHECK (bypass.isShowing());
+    CHECK (bypass.button().getTitle() == "Global Bypass");
+    CHECK (bypass.getX() <= @NAME@::Footer::inset);
+    CHECK (bypass.getRight() < output.getX());
+    CHECK_FALSE (bypass.isBypassedLabelShown());
+
+    host.set (@NAME@::parameters::globalBypassId, 1.0f);
+    host.settleUntil ([&] { return bypass.isBypassedLabelShown(); });
+    CHECK (bypass.button().getToggleState());
+    CHECK (bypass.getWidth() == bypass.getIdealWidth());
+    CHECK (bypass.getRight() < output.getX());
+}
+
 TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")
 {
     Editor host;

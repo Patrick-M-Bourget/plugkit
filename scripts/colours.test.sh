@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests the design checks (scripts/check.sh design: colours, fonts, radii and copies) against scratch files in a throwaway plugin repo whose
+# Tests the design checks (scripts/check.sh design: colours, fonts, radii, copies and numbers) against scratch files in a throwaway plugin repo whose
 # plugkit.conf sets PLUGIN_DIR=plugin and TOKENS_DIR=plugin/staple/, the check run from inside it: each hard-coded
-# colour, font, corner radius or copied kit class under plugin/ must fail with its file and line, and the same spelling
+# colour, font, corner radius, copied kit class or hand-written number under plugin/ must fail with its file and line, and the same spelling
 # in plugin/staple/, or a value that isn't a literal, must pass.
 # Run: scripts/check.sh hooks (by hand, or in a full check; never from a git hook).
 # Copied from eq1's scripts/colours.test.sh (eq1 at dbb1127), adapted to run plugkit's check.sh in the plugin repo;
@@ -70,6 +70,14 @@ fails 'g.fillRoundedRectangle (bounds, 10.0f);'
 fails 'g.drawRoundedRectangle (bounds.reduced (0.5f), 5.0f, 1.0f);'
 fails 'slab.addRoundedRectangle (bounds, 6);'
 fails 'class Knob final : public juce::Slider'
+fails 'return juce::String (ms / 1000.0, 2) + " s";'
+fails 'return "x" + juce::String (plain, 1);'
+fails 'value << "  Q " << juce::String (band.q, 2);'
+fails 'return juce::String (std::pow (base, double { v }), 2);'
+fails 'auto t = juce::String::formatted ("%.1f dB", db);'
+fails 'auto t = juce::String (db).toDecimalStringWithSignificantFigures (db, 3);'
+fails 'std::snprintf (buffer, sizeof (buffer), "%.2f", v);'
+fails 'auto t = std::to_string (v);'
 
 passes staple/Tokens.h 'inline const juce::Colour ink { 0xff102030 };'
 passes staple/Tokens.h 'inline const juce::Colour grey = juce::Colour::greyLevel (0.5f);'
@@ -83,7 +91,11 @@ passes editor/Scratch.cpp 'g.drawRoundedRectangle (r.reduced (0.5f), r.getHeight
 passes editor/Scratch.cpp 'g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (c), layout::lineRadius);'
 passes editor/Scratch.cpp 'class Body final : public juce::Component'
 passes editor/Scratch.cpp 'class Knob final : public staple::Knob'
+passes editor/Scratch.cpp 'return plugkit::ui::ValueText::time (ms);'
+passes editor/Scratch.cpp 'auto t = juce::String (count);'
+passes editor/Scratch.cpp 'auto t = juce::String ("Auto");'
+passes editor/Scratch.cpp '.withStringFromValueFunction ([] (float value, int) { return juce::String (value, 2); })'
 passes staple/Tokens.h 'constexpr float lineRadius = 1.0f; // g.fillRoundedRectangle (r, 1.0f);'
 
-[ "$failures" = 0 ] && echo "Design checks: every hard-coded colour, font, radius and kit copy caught, tokens and non-literals pass"
+[ "$failures" = 0 ] && echo "Design checks: every hard-coded colour, font, radius, kit copy and hand-written number caught, tokens and non-literals pass"
 exit $((failures > 0))

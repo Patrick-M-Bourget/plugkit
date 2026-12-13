@@ -7,6 +7,7 @@
 // read in most delays.
 
 #include <array>
+#include <cstddef>
 
 namespace plugkit
 {
@@ -49,6 +50,23 @@ inline constexpr std::array<NoteLength, 9> noteLengths { NoteLength::sixtyFourth
                                                          NoteLength::bar,         NoteLength::twoBars,
                                                          NoteLength::fourBars };
 inline constexpr std::array<NoteFeel, 3> noteFeels { NoteFeel::straight, NoteFeel::dotted, NoteFeel::triplet };
+
+// A Note Value choice parameter's list: shortest first, each length straight, dotted then triplet, so a value's index
+// is 3 × its length + its feel. A plugin lists count values from 1/64 (delay1 lists 1/64 to 2 bars, 24; reverb1 1/64
+// to 1/2, 18), and an index or value past its list is held to the list's ends.
+constexpr NoteValue noteValueAt (int index, int count)
+{
+    const int last = (count < 1 ? 1 : count > 27 ? 27 : count) - 1;
+    index = index < 0 ? 0 : index > last ? last : index;
+    return { noteLengths[static_cast<std::size_t> (index / 3)], noteFeels[static_cast<std::size_t> (index % 3)] };
+}
+
+constexpr int noteValueIndex (NoteValue value, int count)
+{
+    const int last = (count < 1 ? 1 : count > 27 ? 27 : count) - 1;
+    const int index = 3 * static_cast<int> (value.length) + static_cast<int> (value.feel);
+    return index > last ? last : index;
+}
 
 // A length in quarter notes, before its feel: 1/16 for a 1/64 note, 16 for 4 bars.
 constexpr double quarterNotes (NoteLength length)

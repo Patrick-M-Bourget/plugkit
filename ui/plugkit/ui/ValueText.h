@@ -2,9 +2,13 @@
 
 // Copied from eq1's plugin/ValueText.h (eq1 at dbb1127), in namespace plugkit::ui::valueText; listed in eq1#231.
 
+#include "plugkit/NoteValue.h"
+
 #include <juce_core/juce_core.h>
 
-// Values as the editor writes them: Frequency, signed dB, Slope and percent, in one place. Every display
+// Values as the editor writes them, in eq1's style, in one place for every plugin: Frequency, dB, Slope, percent,
+// time, Ratio, a multiplier, a plain number and a Note Value. A plugin writes no number formatter of its own
+// (scripts/check.sh design flags one). Every display
 // and readout uses these, and so does the accessibility text built from them. A parameter's own text,
 // which hosts show and save, is the parameter's (Parameters.cpp), not these; typed text is parsed by
 // staple::parseValue.
@@ -31,6 +35,7 @@ struct DbFormat
     int decimals = 1;
     bool unit = true;        // " dB" after it
     bool plusAtZero = false; // "+0.0 dB" rather than "0.0 dB"
+    bool plus = true;        // "+6.0 dB" above zero; false for an amount that is never below zero ("6.0 dB")
 };
 
 // Signed, with a true minus sign (U+2212) and a plus where above zero: "+3.0 dB", "0.0 dB", "−3.0 dB".
@@ -42,5 +47,31 @@ juce::String slope (double dbPerOctave);
 
 // Whole percent, with a true minus below zero: "100%", "−40%".
 juce::String percent (double value);
+
+// How many decimals a time shows: below 10 ms, from 10 ms to 1 s, from 1 s to 10 s and from 10 s. The default
+// follows Frequency's: 1 decimal under 10 ms, whole ms, then seconds to 2 decimals, 1 from 10 s.
+struct TimeDecimals
+{
+    int belowTenMs = 1, ms = 0, s = 2, fromTenS = 1;
+};
+
+// A time given in ms: "2.5 ms", "150 ms", "1.20 s", "12.5 s", with a true minus below zero. The unit and the
+// decimals follow the value as shown: 999.7 ms in whole ms rounds to 1000, so it reads "1.00 s".
+juce::String time (double ms, TimeDecimals decimals = {});
+
+// A time offset, signed as signed dB is: "+3.0 ms", "0.0 ms", "−3.0 ms" (delay1's Feel).
+juce::String signedTime (double ms, TimeDecimals decimals = { .belowTenMs = 1, .ms = 1 });
+
+// A Ratio: "4:1", "4.5:1", "4.29:1" (up to 2 decimals, never a trailing zero), "∞:1" at infinity.
+juce::String ratio (double ratio);
+
+// A multiplier to 1 decimal with a true times sign: "×0.5", "×1.5" (reverb1's Low Decay and High Decay).
+juce::String multiplier (double factor);
+
+// A plain number, its decimals by size: 2 below 1, 1 below 10, then whole ("0.25", "2.5", "40"), with a true minus.
+juce::String number (double value);
+
+// A Note Value as its choice reads: "1/8", "1/8 dotted", "1/4 triplet", "1 bar".
+juce::String noteValue (plugkit::NoteValue value);
 
 } // namespace plugkit::ui::valueText

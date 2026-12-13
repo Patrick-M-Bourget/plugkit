@@ -91,3 +91,79 @@ TEST_CASE ("A percent is whole, with a true minus below zero")
     CHECK (valueText::percent (-0.4) == "0%");
     CHECK (valueText::percent (-40.0) == juce::String::charToString (0x2212) + "40%");
 }
+
+TEST_CASE ("dB without a plus, for an amount that is never below zero")
+{
+    CHECK (valueText::signedDb (6.0, { .plus = false }) == "6.0 dB");
+    CHECK (valueText::signedDb (0.0, { .plusAtZero = true, .plus = false }) == "0.0 dB");
+    CHECK (valueText::signedDb (-6.0, { .plus = false }) == juce::String::charToString (0x2212) + "6.0 dB");
+}
+
+TEST_CASE ("A time reads to 1 decimal under 10 ms, whole ms to 1 s, then s to 2 decimals, 1 from 10 s")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    CHECK (valueText::time (0.0) == "0.0 ms");
+    CHECK (valueText::time (2.54) == "2.5 ms");
+    CHECK (valueText::time (9.94) == "9.9 ms");
+    // Rounding to 10.0 ms goes over to whole ms.
+    CHECK (valueText::time (9.96) == "10 ms");
+    CHECK (valueText::time (150.4) == "150 ms");
+    CHECK (valueText::time (999.4) == "999 ms");
+    // Rounding to 1000 ms goes over to seconds.
+    CHECK (valueText::time (999.7) == "1.00 s");
+    CHECK (valueText::time (1200.0) == "1.20 s");
+    CHECK (valueText::time (9996.0) == "10.0 s");
+    CHECK (valueText::time (12500.0) == "12.5 s");
+    CHECK (valueText::time (-150.0) == minus + "150 ms");
+    CHECK (valueText::time (-0.01) == "0.0 ms");
+    CHECK (valueText::time (2.0, { .belowTenMs = 2 }) == "2.00 ms");
+}
+
+TEST_CASE ("A time offset is signed as signed dB is, to 1 decimal in ms")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    CHECK (valueText::signedTime (3.0) == "+3.0 ms");
+    CHECK (valueText::signedTime (-3.0) == minus + "3.0 ms");
+    CHECK (valueText::signedTime (0.0) == "0.0 ms");
+    CHECK (valueText::signedTime (-0.04) == "0.0 ms");
+    CHECK (valueText::signedTime (25.0) == "+25.0 ms");
+}
+
+TEST_CASE ("A Ratio has up to 2 decimals and no trailing zero, and infinity is the infinity sign")
+{
+    CHECK (valueText::ratio (4.0) == "4:1");
+    CHECK (valueText::ratio (4.5) == "4.5:1");
+    CHECK (valueText::ratio (4.286) == "4.29:1");
+    CHECK (valueText::ratio (1.999) == "2:1");
+    CHECK (valueText::ratio (std::numeric_limits<double>::infinity()) == juce::String::charToString (0x221e) + ":1");
+}
+
+TEST_CASE ("A multiplier reads to 1 decimal after a true times sign")
+{
+    const auto times = juce::String::charToString (0x00d7);
+    CHECK (valueText::multiplier (0.5) == times + "0.5");
+    CHECK (valueText::multiplier (1.0) == times + "1.0");
+    CHECK (valueText::multiplier (1.54) == times + "1.5");
+}
+
+TEST_CASE ("A plain number has 2 decimals below 1, 1 below 10, then none")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    CHECK (valueText::number (0.25) == "0.25");
+    CHECK (valueText::number (0.999) == "1.0");
+    CHECK (valueText::number (2.54) == "2.5");
+    CHECK (valueText::number (9.96) == "10");
+    CHECK (valueText::number (40.4) == "40");
+    CHECK (valueText::number (-2.5) == minus + "2.5");
+    CHECK (valueText::number (-0.001) == "0.00");
+}
+
+TEST_CASE ("A Note Value reads as its choice: the length, then its feel")
+{
+    using plugkit::NoteFeel;
+    using plugkit::NoteLength;
+    CHECK (valueText::noteValue ({ NoteLength::eighth, NoteFeel::straight }) == "1/8");
+    CHECK (valueText::noteValue ({ NoteLength::eighth, NoteFeel::dotted }) == "1/8 dotted");
+    CHECK (valueText::noteValue ({ NoteLength::quarter, NoteFeel::triplet }) == "1/4 triplet");
+    CHECK (valueText::noteValue ({ NoteLength::bar, NoteFeel::straight }) == "1 bar");
+}
