@@ -118,6 +118,14 @@ juce::String ratio (double ratio)
 
 juce::String multiplier (double factor) { return juce::String::charToString (0x00d7) + fixed (factor, 1); }
 
+juce::String q (double value, int decimals) { return fixed (value, decimals); }
+
+juce::String semitones (int value, bool unit)
+{
+    const auto text = (value < 0 ? minus() : value > 0 ? juce::String ("+") : juce::String()) + juce::String (std::abs (value));
+    return unit ? text + " st" : text;
+}
+
 juce::String number (double value)
 {
     const double magnitude = std::abs (value);

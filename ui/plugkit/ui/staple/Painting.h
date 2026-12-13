@@ -75,6 +75,8 @@ void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce:
 // The State Light a picture's top row shows, as every plugin draws it (TimeEffectView's, comp1's display): a 7 px dot in
 // light at area's left, and word in capitals after it, text2 in capsLabelFont.
 void paintStateLight (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour light, const juce::String& word);
+// Where paintStateLight's word starts, after its dot, in px from the area's left.
+inline constexpr int stateLightWordInset = 15;
 
 // A pill thumb (the Detection Range bar's handles and the Threshold fader's thumb): on its thumb
 // shadow, a vertical gradient from top to bottom, with a 1 px highlight along its top inset by

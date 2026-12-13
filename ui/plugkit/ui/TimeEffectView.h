@@ -9,6 +9,7 @@
 
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+#include "plugkit/ui/staple/Painting.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -178,6 +179,14 @@ public:
     // The switch's inset from the top-left corner, the State Light's gap after it and its width, and the corner name's
     // inset from the right edge, in px. The switch, the light, the corner name and Freeze's caption share one row.
     static constexpr int switchLeft = 12, switchTop = 10, lightGap = 16, lightWidth = 120, cornerRight = 16;
+    // Where a pill on the top row after the State Light starts (Freeze, in delay1 and reverb1): a light gap after the
+    // longest of the light's words, given its width in px, or after the light's whole width if that word is wider.
+    // switchRight is the right edge of the switch the light follows.
+    static constexpr int afterStateLight (int switchRight, int longestWordWidth)
+    {
+        const int word = staple::stateLightWordInset + longestWordWidth;
+        return switchRight + lightGap + (word < lightWidth ? word : lightWidth) + lightGap;
+    }
     // A handle's disc and how near it a press takes it; a value pill's height, the text's padding and its gap from the
     // handle, in px.
     static constexpr float handleRadius = 7.0f, hitRadius = 13.0f, pillHeight = 24.0f, pillPadding = 28.0f, pillGap = 18.0f;

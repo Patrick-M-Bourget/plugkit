@@ -168,6 +168,24 @@ TEST_CASE ("A Note Value reads as its choice: the length, then its feel")
     CHECK (valueText::noteValue ({ NoteLength::bar, NoteFeel::straight }) == "1 bar");
 }
 
+TEST_CASE ("A Q has 2 decimals unless given more")
+{
+    CHECK (valueText::q (0.7071) == "0.71");
+    CHECK (valueText::q (1.0) == "1.00");
+    CHECK (valueText::q (12.0) == "12.00");
+    CHECK (valueText::q (0.7071, 3) == "0.707");
+}
+
+TEST_CASE ("Semitones are whole and signed with a true minus, with or without their unit")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    CHECK (valueText::semitones (7) == "+7 st");
+    CHECK (valueText::semitones (0) == "0 st");
+    CHECK (valueText::semitones (-12) == minus + "12 st");
+    CHECK (valueText::semitones (-12, false) == minus + "12");
+    CHECK (valueText::semitones (12, false) == "+12");
+}
+
 TEST_CASE ("A loudness reads in LUFS with a true minus, silence as minus infinity; a Loudness Range in LU")
 {
     const auto minus = juce::String::charToString (0x2212);

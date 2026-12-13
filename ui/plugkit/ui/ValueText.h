@@ -7,11 +7,10 @@
 #include <juce_core/juce_core.h>
 
 // Values as the editor writes them, in eq1's style, in one place for every plugin: Frequency, dB, Slope, percent,
-// time, Ratio, a multiplier, a plain number and a Note Value. A plugin writes no number formatter of its own
-// (scripts/check.sh design flags one). Every display
-// and readout uses these, and so does the accessibility text built from them. A parameter's own text,
-// which hosts show and save, is the parameter's (Parameters.cpp), not these; typed text is parsed by
-// staple::parseValue.
+// time, Ratio, a multiplier, a plain number, Q, semitones, loudness and a Note Value. A plugin writes no number
+// formatter of its own (scripts/check.sh design flags one). Every display and readout uses these, and so does the
+// accessibility text built from them. A parameter's own text, which hosts show and save, is the parameter's
+// (Parameters.cpp), not these; typed text is parsed by staple::parseValue.
 namespace plugkit::ui::valueText
 {
 
@@ -70,6 +69,14 @@ juce::String multiplier (double factor);
 
 // A plain number, its decimals by size: 2 below 1, 1 below 10, then whole ("0.25", "2.5", "40"), with a true minus.
 juce::String number (double value);
+
+// A Q, to 2 decimals unless given more: "0.71", "1.00", "12.00" (eq1's band readout); "0.707" to 3. The caller
+// writes "Q " before it.
+juce::String q (double value, int decimals = 2);
+
+// Whole semitones, signed with a true minus: "+7 st", "0 st", "−12 st"; with unit false, "+7", "0", "−12" (reverb1's
+// Shimmer Pitch segments).
+juce::String semitones (int value, bool unit = true);
 
 // A loudness: "−14.2 LUFS", one decimal with a true minus, or "−inf LUFS" for silence (as loudness::lufsOf gives it).
 juce::String lufs (double value);

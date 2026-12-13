@@ -15,8 +15,10 @@ namespace @NAME@
 {
 
 // The footer along the editor's bottom, laid out with staple::tokens::footer: Global Bypass at the far left, where a
-// choice the plugin shows in its footer follows as a plugkit::ui::FooterSelector, then the Output readout, draggable as
-// Output Gain, and the UI Scale menu at the right. It reads the processor on the editor's tick.
+// choice the plugin shows in its footer follows as a plugkit::ui::FooterSelector, then, at the right, the Output
+// readout, draggable as Output Gain, and the UI Scale menu. Once the body has an advanced row, a
+// plugkit::ui::FooterAdvanced that opens it goes first on the right, before the Output readout. It reads the processor
+// on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
