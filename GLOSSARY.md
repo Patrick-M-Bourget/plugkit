@@ -365,6 +365,12 @@ The loudness of everything since the meter last started, gated at -70 LUFS and 1
 How far the loudness moves, in LU: the short-term readings from the 10th to the 95th percentile, gated (EBU Tech 3342).
 _Avoid_: dynamic range, LRA in prose (LRA on a meter's label)
 
+**Dither**:
+Noise added before the audio is rounded to a word length (16 or 24 bit), so the rounding error is a steady hiss that never follows the music. The last stage before the output.
+
+**Noise Shaping**:
+How Dither's noise is spread: Flat, or Light and Strong, which lower it around 3.5 kHz, where the ear hears it most, and raise it toward Nyquist.
+
 **Tap**:
 A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
 
