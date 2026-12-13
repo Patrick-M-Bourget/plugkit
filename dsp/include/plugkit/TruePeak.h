@@ -2,7 +2,7 @@
 
 // New in plugkit, lifted from plugkit's Limiter.h (its High Quality estimator, from comp1's engine/src/Limiter.h at
 // 754016a): the true-peak estimator's design and its reading of a window of samples, shared by the Limiter, the
-// two-stage limiter's true-peak catch and the loudness meter's true peak (#91).
+// two-stage limiter's true-peak catch and the loudness meter's true peak.
 //
 // A true peak is the loudest the audio reaches between its samples once a converter rebuilds it (ITU-R BS.1770, annex
 // 2). The estimator reads it at Factor points per sample: the sample itself and Factor - 1 points between it and the

@@ -381,6 +381,9 @@ The loudness of everything since the meter last started, gated at -70 LUFS and 1
 How far the loudness moves, in LU: the short-term readings from the 10th to the 95th percentile, gated (EBU Tech 3342).
 _Avoid_: dynamic range, LRA in prose (LRA on a meter's label)
 
+**Loudness Meter**:
+The display of the Loudness: Short-term loudness as a bar from -36 to 0 LUFS with its number above, Momentary as a line over it, the Target as a tick. Its tooltip lists Momentary, Short-term, Integrated, Loudness Range and True Peak; a click restarts Integrated, Loudness Range and True Peak.
+
 **Dither**:
 Noise added before the audio is rounded to a word length (16 or 24 bit), so the rounding error is a steady hiss that never follows the music. The last stage before the output.
 

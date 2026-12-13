@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's loudness meter, targets and Match (#91): loudness after ITU-R BS.1770-4 and EBU R128,
+// New in plugkit, for limiter1's loudness meter, targets and Match: loudness after ITU-R BS.1770-4 and EBU R128,
 // measured on the audio thread.
 //
 // - K-weighting: BS.1770's two stages, a high shelf (+4 dB above about 1.7 kHz) and a high-pass (the RLB curve, about

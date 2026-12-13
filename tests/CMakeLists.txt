@@ -104,6 +104,7 @@ add_executable(plugkit_plugin_tests
     ui/KnobReadoutTest.cpp
     ui/LatencyReporterTest.cpp
     ui/LevelGraphTest.cpp
+    ui/LoudnessMeterTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputReadoutTest.cpp
     ui/PeakHistoryGraphTest.cpp
