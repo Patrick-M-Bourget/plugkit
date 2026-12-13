@@ -208,6 +208,23 @@ TEST_CASE ("A segmented switch on plain choices calls picked and shows what its 
     CHECK (sw.idealWidth() > 0);
 }
 
+TEST_CASE ("A floating control slab sits centred on the bottom, as wide as its controls, and the display runs behind its bell")
+{
+    using staple::ControlSlab;
+    const juce::Rectangle<int> body { 14, 66, 1172, 600 };
+    const auto slab = ControlSlab::floatingBounds (body, 700, 120);
+    CHECK (slab.getWidth() == 700 + 2 * ControlSlab::paddingSide);
+    CHECK (slab.getHeight() == ControlSlab::bell + ControlSlab::paddingTop + 120 + ControlSlab::paddingBottom);
+    CHECK (slab.getBottom() == body.getBottom());
+    CHECK (slab.getCentreX() == body.getCentreX());
+    // Never wider than the body.
+    CHECK (ControlSlab::floatingBounds (body, 2000, 120).getWidth() == body.getWidth());
+    // The controls take the slab's inside, under the bell.
+    CHECK (ControlSlab::contentArea (slab) == juce::Rectangle<int> (slab.getX() + ControlSlab::paddingSide, slab.getY() + ControlSlab::bell + ControlSlab::paddingTop, 700, 120));
+    // The display above ends underBell past the bell's foot.
+    CHECK (ControlSlab::displayBottom (slab) == slab.getY() + ControlSlab::bell + ControlSlab::underBell);
+}
+
 TEST_CASE ("A control slab lets every click through, and starts its controls under its bell only when it has one")
 {
     Editor host;

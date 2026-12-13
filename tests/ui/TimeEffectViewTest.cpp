@@ -67,6 +67,11 @@ public:
             g.setColour (accent().withAlpha (0.7f));
             g.strokePath (tail, juce::PathStrokeType (1.5f));
         }
+    }
+
+    // The handles and their pills, crisp over the faded edges.
+    void paintOverFades (juce::Graphics& g) override
+    {
         paintHandle (g, decay);
         paintPill (g, decay.centre(), "Decay " + juce::String (decay.getValue(), 1), decay.isLit());
         paintRing (g, time.centre(), time.isLit(), true);
@@ -255,10 +260,16 @@ TEST_CASE ("The State Light reads its running word in curve-main, and the frozen
     const auto frozen = render (view);
     CHECK (near (frozen.getPixelAt (dot.x, dot.y), colour::freeze));
     CHECK (litPixels (frozen, caption) > 10);
-    // The well under the tint is bluer, where the view draws nothing of its own.
-    const auto well = juce::Point<int> (view.getWidth() - 30, view.getHeight() / 2);
+    // An icy glow from the open area's middle, where the view draws nothing of its own, that has thinned to nothing
+    // by the edges: no tinted box.
+    const auto well = view.openArea().getCentre().toInt();
     const auto blueness = [] (juce::Colour c) { return c.getBlue() - c.getRed(); };
     CHECK (blueness (frozen.getPixelAt (well.x, well.y)) > blueness (running.getPixelAt (well.x, well.y)) + 5);
+    for (const auto edge : { juce::Point<int> (view.getWidth() - 3, view.getHeight() / 2), juce::Point<int> (view.getWidth() / 2, 2) })
+    {
+        CAPTURE (edge.x, edge.y);
+        CHECK (std::abs (blueness (frozen.getPixelAt (edge.x, edge.y)) - blueness (running.getPixelAt (edge.x, edge.y))) <= 1);
+    }
 
     view.setFrozen (false);
     CHECK (view.stateText() == "Ringing");
@@ -307,6 +318,15 @@ TEST_CASE ("Freeze's caption goes across the top by default, or at the bottom ri
     CHECK (corner.getRight() <= view.getWidth() - TimeEffectView::cornerRight + 1);
     CHECK (corner.getRight() >= view.getWidth() - TimeEffectView::cornerRight - 3);
     CHECK (std::abs (corner.getWidth() - across.getWidth()) <= 1);
+
+    // Under a floating slab the caption keeps clear of it: the same row, up from the open area's bottom instead.
+    view.setCoveredBottom (60);
+    CHECK (view.openArea() == view.getLocalBounds().withTrimmedBottom (60).toFloat());
+    CHECK (view.captionArea() == bottom.translated (0, -60).withTrimmedRight (TimeEffectView::cornerRight).toFloat());
+    const auto clear = drawnWhere (caption);
+    REQUIRE_FALSE (clear.isEmpty());
+    CHECK (clear.getBottom() <= view.getHeight() - 60);
+    view.setCoveredBottom (0);
 
     // Only while Freeze holds.
     view.setFrozen (false);
@@ -590,6 +610,44 @@ TEST_CASE ("The Input History keeps each reading with its age, newest last, for 
     CHECK_THAT (input[0], WithinAbs (-80.0, 1.0e-12));
     CHECK_THAT (key[0], WithinAbs (-20.0, 1.0e-12));
     CHECK_THAT (input[3], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+}
+
+// A view that fills its whole picture white and paints one red square over the fades at its left edge, in a window
+// as a plugin's editor shell has (the component the shell draws the window's background over).
+class FilledView final : public TimeEffectView
+{
+public:
+    FilledView() : TimeEffectView ("Filled", { "Tail", "Field" }) {}
+    void paintView (juce::Graphics& g) override { g.fillAll (juce::Colours::white); }
+    void paintOverFades (juce::Graphics& g) override
+    {
+        g.setColour (juce::Colours::red);
+        g.fillRect (juce::Rectangle<int> (0, getHeight() / 2, 6, 6));
+    }
+};
+
+TEST_CASE ("A Time-effect View has no well and no outline: its picture dissolves into the window at its edges, and what it paints over the fades stays crisp")
+{
+    harness::OpenEditor<TestProcessor> host;
+    juce::Component window;
+    host.editor->addAndMakeVisible (window);
+    window.setBounds (host.editor->getLocalBounds());
+    FilledView view;
+    window.addAndMakeVisible (view);
+    view.setBounds (40, 40, 600, 300);
+    const auto image = render (view);
+    const int middle = view.getHeight() / 2;
+    // White in the middle, and not at any edge: the picture dissolves there, with no hairline drawn round it.
+    CHECK (image.getPixelAt (view.getWidth() / 2, middle).getBrightness() > 0.95f);
+    for (const auto at : { juce::Point<int> (view.getWidth() - 1, middle), juce::Point<int> (view.getWidth() / 2, view.getHeight() - 1),
+                           juce::Point<int> (view.getWidth() / 2 + 40, 0) })
+        CHECK (image.getPixelAt (at.x, at.y).getBrightness() < 0.2f);
+    // Fading in over the fade's distance.
+    CHECK (image.getPixelAt (static_cast<int> (TimeEffectView::edgeFades.left) / 2, middle).getBrightness() < image.getPixelAt (view.getWidth() / 2, middle).getBrightness());
+    // The square over the fades, at the very edge, stays red.
+    CHECK (near (image.getPixelAt (1, middle + 2), juce::Colours::red, 8));
+    window.removeChildComponent (&view);
+    host.editor->removeChildComponent (&window);
 }
 
 TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on and off, and the Field floor with a reverb's scene", "[.screens]")

@@ -232,12 +232,23 @@ juce::Rectangle<float> TimeEffectView::topRow() const
     return { 0.0f, static_cast<float> (switchTop), static_cast<float> (getWidth()), static_cast<float> (staple::SegmentedSwitch::height) };
 }
 
+juce::Rectangle<float> TimeEffectView::openArea() const { return getLocalBounds().toFloat().withTrimmedBottom (static_cast<float> (covered)); }
+
+void TimeEffectView::setCoveredBottom (int pixels)
+{
+    if (covered == pixels)
+        return;
+    covered = pixels;
+    openAreaChanged();
+    repaint();
+}
+
 juce::Rectangle<float> TimeEffectView::captionArea() const
 {
     if (captionAt == CaptionPlace::top)
         return topRow();
     const auto row = static_cast<float> (staple::SegmentedSwitch::height);
-    return { 0.0f, static_cast<float> (getHeight() - switchTop) - row, static_cast<float> (getWidth() - cornerRight), row };
+    return { 0.0f, openArea().getBottom() - static_cast<float> (switchTop) - row, static_cast<float> (getWidth() - cornerRight), row };
 }
 
 juce::Rectangle<float> TimeEffectView::lightArea() const
@@ -289,18 +300,29 @@ void TimeEffectView::mouseDoubleClick (const juce::MouseEvent& e)
 void TimeEffectView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    // The view's ground: a dark well, icy while Freeze holds.
-    staple::paintWell (g, bounds);
+    // No well and no outline: the view lies on the window's ground, and its edges dissolve. While Freeze holds, an icy
+    // glow from the open area's middle that has thinned to nothing at its edges, so the tint never shows as a
+    // box.
     if (frozen)
     {
-        g.setGradientFill (juce::ColourGradient (colour::freeze.withAlpha (0.10f), bounds.getCentreX(), bounds.getY(), colour::freeze.withAlpha (0.02f),
-                                                 bounds.getCentreX(), bounds.getBottom(), false));
-        g.fillRoundedRectangle (bounds, size::r3);
+        const auto open = openArea();
+        juce::ColourGradient glow (colour::freeze.withAlpha (0.12f), 0.0f, 0.0f, colour::freeze.withAlpha (0.0f), 1.0f, 0.0f, true);
+        glow.addColour (0.6, colour::freeze.withAlpha (0.06f));
+        juce::FillType fill (glow);
+        fill.transform = juce::AffineTransform::scale (open.getWidth() * 0.5f, open.getHeight() * 0.5f).translated (open.getCentreX(), open.getCentreY());
+        g.setFillType (fill);
+        g.fillRect (bounds);
     }
     {
         const juce::Graphics::ScopedSaveState saved (g);
         g.reduceClipRegion (bounds.toNearestInt());
         paintView (g);
+    }
+    fades.paint (g, *this);
+    {
+        const juce::Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (bounds.toNearestInt());
+        paintOverFades (g);
     }
     if (frozen && caption.isNotEmpty())
     {
@@ -309,7 +331,6 @@ void TimeEffectView::paint (juce::Graphics& g)
         g.setColour (colour::freeze.withAlpha (0.85f));
         g.drawText (caption, captionArea(), captionAt == CaptionPlace::top ? juce::Justification::centred : juce::Justification::centredRight, false);
     }
-    staple::paintWellEdge (g, bounds);
     paintMessage (g);
 }
 
@@ -333,7 +354,7 @@ void TimeEffectView::paintMessage (juce::Graphics& g) const
         return;
     const auto font = staple::font (size::fs4, staple::Weight::medium);
     const float w = static_cast<float> (staple::textWidth (font, shownMessage)) + 40.0f;
-    const auto box = juce::Rectangle<float> (std::min (w, static_cast<float> (getWidth()) - 20.0f), 40.0f).withCentre (getLocalBounds().toFloat().getCentre());
+    const auto box = juce::Rectangle<float> (std::min (w, static_cast<float> (getWidth()) - 20.0f), 40.0f).withCentre (openArea().getCentre());
     g.setColour (colour::dialog);
     g.fillRoundedRectangle (box, size::r2);
     g.setColour (colour::anSc.withAlpha (0.6f));

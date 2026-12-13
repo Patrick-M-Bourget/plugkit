@@ -72,8 +72,10 @@ float readoutCardWidth (const juce::String& title, const juce::String& value);
 // The card in box; an empty value leaves its line blank (the knob tooltip while its value is typed).
 void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value);
 
-// A display's well, as every plugin's picture sits in (TimeEffectView's, limiter1's Peak History Graph): paintWell
+// A display's well, as a picture sat in before the suite's standard (limiter1's Peak History Graph still does): paintWell
 // fills its dark ground, rounded by r-3, before the picture; paintWellEdge draws its line-1 hairline edge over it after.
+// Not for new work: a display lies open on the window's ground with its edges dissolving (DisplayFades, and
+// TimeEffectView's own), with no rectangular outline (Pat, Dec 13).
 void paintWell (juce::Graphics& g, juce::Rectangle<float> bounds);
 void paintWellEdge (juce::Graphics& g, juce::Rectangle<float> bounds);
 

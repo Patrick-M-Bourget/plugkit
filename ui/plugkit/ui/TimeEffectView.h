@@ -8,6 +8,7 @@
 // name the view's sound at its top right (reverb1's Space), which delay1's did not.
 
 #include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 #include "plugkit/ui/staple/Painting.h"
 
@@ -26,7 +27,9 @@ namespace plugkit::ui
 // every plugin, so the suite's views never drift. A plugin derives from it and paints its own views in paintView, on the
 // frame's ground and inside its edge.
 //
-// The frame draws a dark well with rounded corners and a hairline edge; the View Switch in its top-left corner, one
+// The frame has no well and no outline: the view lies open on the window's ground, as eq1's display does, and its edges
+// dissolve into it (plugkit-ui's Display Fades, at edgeFades), so the picture and the slab floating over its lower part
+// read as one surface (Pat, Dec 13: no rectangular outlines on a visualizer). On it: the View Switch in its top-left corner, one
 // segment a view ("Trail", "Field"; "Tail", "Room", "Field"); the State Light right of it, a dot and a word ("ECHOING",
 // "RINGING"), curve-main while the sound runs and ice blue (colour::freeze) while Freeze holds it; and, if the plugin
 // gives one, a name at its top right ("ROOM", the Space). While Freeze holds, an ice tint lies over the well, the state
@@ -145,6 +148,13 @@ public:
     // The colour the view draws its handles, pills and paths in: curve-main, or ice blue while Freeze holds.
     juce::Colour accent() const;
 
+    // How much of the view's bottom a floating control slab covers: the view runs on behind the slab's bell (as eq1's
+    // display does) and draws its picture, its caption and its card in the open area above it. 0 by default.
+    void setCoveredBottom (int pixels);
+    int coveredBottom() const { return covered; }
+    // The view's bounds above what the slab covers.
+    juce::Rectangle<float> openArea() const;
+
     // The name at the top right (reverb1's Space, drawn in capitals), or none while empty.
     void setCornerName (const juce::String& name);
     juce::String cornerName() const { return cornerWord; }
@@ -200,11 +210,24 @@ public:
     static constexpr float handleRadius = 7.0f, hitRadius = 13.0f, pillHeight = 24.0f, pillPadding = 28.0f, pillGap = 18.0f;
 
 protected:
-    // The plugin's view, painted over the well and the tint, clipped to the frame.
+    // The plugin's view, painted over the tint, clipped to the frame; its edges then dissolve (edgeFades).
     virtual void paintView (juce::Graphics& g) = 0;
+    // What the plugin draws over the faded edges, crisp to the frame's edge: its handles, value pills and labels, as
+    // eq1's handles and Display Range chip sit over its display's fades. Nothing by default.
+    virtual void paintOverFades (juce::Graphics&) {}
+
+public:
+    // How far in from each edge the view dissolves into the window's ground, in px: lighter than eq1's display's
+    // (DisplayFades::designFades) at the sides and bottom, where a time effect's picture runs closer to its edges; the
+    // bottom one covers what a floating slab's bell and ControlSlab::underBell hide.
+    static constexpr display::EdgeFades edgeFades { .top = 18.0f, .bottom = 56.0f, .left = 24.0f, .right = 24.0f };
+
+protected:
 
     // The row the switch, the light and the caption share.
     juce::Rectangle<float> topRow() const;
+    // Called when the covered bottom changes, so a plugin can lay its picture out in the new open area.
+    virtual void openAreaChanged() {}
 
 private:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
@@ -217,6 +240,8 @@ private:
     juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
     CaptionPlace captionAt = CaptionPlace::top;
+    int covered = 0;
+    display::DisplayFades fades { edgeFades };
 };
 
 } // namespace plugkit::ui
