@@ -12,8 +12,8 @@
 #                               non-ASCII title, reads a <prefix> environment variable or opens a Graphics on an image
 #                               outside the editor harness, and the design checks pass (design, below)
 #   scripts/check.sh design     the editor keeps to the suite's one design system: in PLUGIN_DIR outside TOKENS_DIR, no
-#                               colour, font, font size or corner radius is hard-coded, and no class copies one of
-#                               plugkit's UI library's
+#                               colour, font, font size or corner radius is hard-coded, no class copies one of
+#                               plugkit's UI library's, and no value is written without ValueText
 #   scripts/check.sh colours    only the design checks' colours: no colour is hard-coded in PLUGIN_DIR outside TOKENS_DIR
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
@@ -337,7 +337,7 @@ hooks() {
 }
 
 # The suite's one design system (plugkit's design-system/README.md): every plugin's editor takes its colours, fonts,
-# font sizes, corner radii and shared controls from the UI kit, so no plugin drifts from the others. Four checks, each
+# font sizes, corner radii, shared controls and value text from the UI kit, so no plugin drifts from the others. Five checks, each
 # over the files git tracks in PLUGIN_DIR outside TOKENS_DIR (the plugin's own tokens header, the one place it may write
 # such a value). A library with no Plugin Shell (plugkit itself) leaves PLUGIN_DIR out, and the checks are skipped. The
 # spellings caught are in scripts/colours.test.sh.
@@ -438,13 +438,35 @@ copies() {
     echo "No class in $PLUGIN_DIR/ copies one of plugkit's UI library"
 }
 
-# The four design checks together; each runs, and the stage fails if any did.
+# numbers: every value the editor writes is written by plugkit::ui's ValueText (plugkit/ui/ValueText.h), in eq1's style,
+# so a readout reads the same in every plugin: no number turned into text with decimals of the plugin's choosing
+# (juce::String (value, 2), String::formatted, toDecimalStringWithSignificantFigures, snprintf, std::to_string,
+# std::format). The text a host shows for a parameter (a line with withStringFromValueFunction) is the plugin's own.
+numbers() {
+    step "Values written by ValueText"
+    if [ -z "${PLUGIN_DIR:-}" ]; then
+        echo "Skipped the numbers check: no PLUGIN_DIR, so no Plugin Shell to check"
+        return
+    fi
+    local found
+    found=$(design_files |
+        xargs -0 grep -HnE '(^|[^A-Za-z0-9_])String *\( *[^,()"]+(\([^()]*\))?[^,()"]*, *[0-9]+ *(, *(true|false) *)?\)|toDecimalStringWithSignificantFigures|String::formatted|snprintf|std::to_string|std::format *\(' |
+        grep -v 'withStringFromValueFunction' || true)
+    if [ -n "$found" ]; then
+        design_report "$found" "a number written by hand: use plugkit/ui/ValueText.h, or add the format there"
+        return 1
+    fi
+    echo "Every value in $PLUGIN_DIR/ ${TOKENS_DIR:+outside $TOKENS_DIR }is written by ValueText"
+}
+
+# The five design checks together; each runs, and the stage fails if any did.
 design() {
     local failed=0
     colours || failed=1
     fonts || failed=1
     radii || failed=1
     copies || failed=1
+    numbers || failed=1
     return $failed
 }
 

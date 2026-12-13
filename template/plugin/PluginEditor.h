@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/UiScaleMenu.h"
 
@@ -13,8 +14,8 @@
 namespace @NAME@
 {
 
-// The footer along the editor's bottom: the Output readout, draggable as Output Gain, and the UI Scale menu. It reads
-// the processor on the editor's tick.
+// The footer along the editor's bottom: Global Bypass at the far left, then the Output readout, draggable as Output
+// Gain, and the UI Scale menu at the right. It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -22,6 +23,7 @@ public:
 
     void resized() override;
 
+    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
 
@@ -31,6 +33,7 @@ private:
     void tick (double seconds) override;
 
     PluginProcessor& processor;
+    plugkit::ui::FooterBypass bypass;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     plugkit::ui::UiScaleMenu uiScale;

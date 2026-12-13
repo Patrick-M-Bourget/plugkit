@@ -87,6 +87,7 @@ add_executable(plugkit_plugin_tests
     ui/EditHistoryTest.cpp
     ui/EditorShellTest.cpp
     ui/EditorTickTest.cpp
+    ui/FooterBypassTest.cpp
     ui/GainReductionMeterTest.cpp
     ui/GlobalBypassFadeTest.cpp
     ui/HeaderTest.cpp

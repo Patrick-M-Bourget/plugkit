@@ -165,3 +165,20 @@ TEST_CASE ("Transport: empty until set, and a plain value to copy onto the audio
     STATIC_CHECK (std::is_trivially_copyable_v<Transport>);
     STATIC_CHECK (std::is_trivially_destructible_v<Transport>);
 }
+
+TEST_CASE ("A Note Value list's index is 3 × length + feel, held to the plugin's own list")
+{
+    using plugkit::NoteFeel;
+    using plugkit::NoteLength;
+    CHECK (plugkit::noteValueAt (0, 24) == plugkit::NoteValue { NoteLength::sixtyFourth, NoteFeel::straight });
+    CHECK (plugkit::noteValueAt (13, 24) == plugkit::NoteValue { NoteLength::quarter, NoteFeel::dotted });
+    CHECK (plugkit::noteValueAt (17, 18) == plugkit::NoteValue { NoteLength::half, NoteFeel::triplet });
+    // Past either end of the list: its first or last value.
+    CHECK (plugkit::noteValueAt (-1, 18) == plugkit::NoteValue { NoteLength::sixtyFourth, NoteFeel::straight });
+    CHECK (plugkit::noteValueAt (18, 18) == plugkit::NoteValue { NoteLength::half, NoteFeel::triplet });
+    CHECK (plugkit::noteValueAt (99, 99) == plugkit::NoteValue { NoteLength::fourBars, NoteFeel::triplet });
+
+    for (int index = 0; index < 27; ++index)
+        CHECK (plugkit::noteValueIndex (plugkit::noteValueAt (index, 27), 27) == index);
+    CHECK (plugkit::noteValueIndex ({ NoteLength::fourBars, NoteFeel::straight }, 18) == 17);
+}
