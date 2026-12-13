@@ -119,6 +119,7 @@ add_executable(plugkit_plugin_tests
     ui/StapleControlsTest.cpp
     ui/StapleParameterControlsTest.cpp
     ui/StapleTest.cpp
+    ui/SlideOutPanelTest.cpp
     ui/SuiteControlsTest.cpp
     ui/StateTest.cpp
     ui/TooltipHostedTest.cpp

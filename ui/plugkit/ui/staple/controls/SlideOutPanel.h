@@ -1,0 +1,139 @@
+#pragma once
+
+// Lifted from eq1's dynamics section (eq1's plugin/DynamicsSection.h, eq1 at 9f171ae): its Threshold fader and its
+// panel, made general so every plugin in the suite slides out the same panel, at eq1's size and with eq1's look. What
+// eq1 wires to a Band (which Band's parameters, Detection Audition, the Detection Range switch) stays with the caller:
+// it attaches the parameters, owns the buttons and puts them in the panel.
+
+#include "../../EditHistory.h"
+#include "../../EditorTick.h"
+#include "../../KeyboardSlider.h"
+#include "../../LevelBallistics.h"
+#include "Knob.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+
+namespace staple
+{
+
+// Threshold as a vertical fader over the level it is set against (eq1's Detection Level): its range up its travel,
+// and, when it has one (setAuto), one more step at the top for an automatic Threshold, its own host parameter
+// (eq1's Auto Threshold, comp1's Follows Comp). Dragged only, with no jump on a click; a double-click sets the
+// automatic step, or the top of the range without one. The level fills the track from the bottom up to the thumb
+// position of the Threshold it equals, so Threshold is set against what the detector hears; it rises at once and falls
+// at 20 dB/s (LevelBallistics), and never reaches the automatic step. It reads the level (readLevel) on the editor's
+// tick, which it keeps at 60 Hz while the level moves.
+class ThresholdFader final : public plugkit::ui::KeyboardSlider, private plugkit::ui::EditorTick::Client
+{
+public:
+    // How far above the range's top the automatic step sits, in the range's units.
+    static constexpr double autoStep = 3.0;
+
+    ThresholdFader (double lowDb, double topDb);
+
+    // Gives it the automatic step at the top, named name (its text, "Auto" in eq1) and shown on the thumb as letter.
+    void setAuto (const juce::String& name, const juce::String& letter);
+    bool hasAuto() const { return autoName.isNotEmpty(); }
+    // The position of the automatic step, and whether a position is it.
+    double autoPosition() const { return topDb + autoStep; }
+    bool isAuto (double position) const { return hasAuto() && position > topDb + 0.05; }
+    double top() const { return topDb; }
+
+    // The level it is set against, in dB, read on the editor's tick; without it the track shows no level.
+    std::function<double()> readLevel;
+    // Shows no level, as before the first read: when what it reads changes (eq1's metered Band).
+    void resetLevel();
+
+    // Where the thumb's centre sits for a position, in the fader's coordinates.
+    float thumbCentreY (double position);
+    // How high the level fills the track: the y of its top, or the track's bottom when it is below the fader's
+    // bottom. Above the range's top it stops there, short of the automatic step.
+    float levelTopY (double levelDb);
+    // The level as last painted, in dB.
+    double levelShown() const { return level; }
+
+    void paint (juce::Graphics& g) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+private:
+    void tick (double seconds) override;
+    bool isActive() const override { return moving; }
+    double valueDraggedBy (double from, float pixels, bool fine) override;
+    juce::Rectangle<float> track() const;
+    void showRange();
+
+    double lowDb, topDb;
+    juce::String autoName, autoLetter;
+    plugkit::ui::LevelBallistics ballistics;
+    double level;
+    bool moving = false; // the last tick moved the level
+};
+
+// A ThresholdFader attached to its parameters: Threshold, and, when the fader has an automatic step, the switch that
+// is it (eq1's Auto Threshold, comp1's Follows Comp). A drag is one gesture on both, and a key step or a typed value
+// one undo step (through history, when given). It shows what the parameters hold as they change.
+class ThresholdAttachment final
+{
+public:
+    ThresholdAttachment (ThresholdFader& fader, juce::RangedAudioParameter& threshold, juce::RangedAudioParameter* automatic,
+                         plugkit::ui::EditHistory* history);
+    ~ThresholdAttachment();
+
+    // Shows the parameters' values on the fader.
+    void show();
+
+private:
+    void store();
+
+    ThresholdFader& fader;
+    juce::RangedAudioParameter& thresholdParameter;
+    juce::RangedAudioParameter* automaticParameter;
+    plugkit::ui::EditHistory* history;
+    std::unique_ptr<juce::ParameterAttachment> thresholdAttachment, automaticAttachment;
+    bool dragging = false;
+};
+
+// The suite's slide-out panel, eq1's dynamics section (HANDOFF.md §5.3) made general: a surface1 card of
+// slideOut::width × height with the ThresholdFader at its left and a column to its right, top to bottom: up to two
+// icon buttons at its right (eq1's Detection Source and Detection Audition), one control under them (eq1's Detection
+// Range switch), and two small bipolar knobs labelled under their faces (eq1's "A" and "R"). The caller owns the
+// buttons and the control it puts in, and attaches every parameter. Tab's order: the fader, then the column top to
+// bottom, left to right. While a caller slides it open or closed, it is laid out at its full width and its own bounds
+// clip it.
+class SlideOutPanel final : public juce::Component
+{
+public:
+    SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName, const juce::String& firstLabel,
+                   const juce::String& secondKnobName, const juce::String& secondLabel);
+
+    ThresholdFader& threshold() { return fader; }
+    Knob& firstKnob() { return first; }
+    Knob& secondKnob() { return second; }
+
+    // The icon buttons at the column's top, left then right (either may be null); the caller owns them.
+    void setIcons (juce::Component* left, juce::Component* right);
+    // The control under the icons, slideOut::buttonHeight high across the column; the caller owns it.
+    void setMiddle (juce::Component* control);
+    // The knobs' arcs (eq1's Band colour).
+    void setAccentColour (juce::Colour colour);
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+private:
+    void putInOrder();
+
+    ThresholdFader fader;
+    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr;
+    Knob first, second;
+    juce::Label firstLabel, secondLabel;
+};
+
+} // namespace staple
