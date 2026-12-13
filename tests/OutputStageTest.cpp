@@ -175,6 +175,42 @@ TEST_CASE ("A stage prepared for stereo takes a piece of one channel as mono: th
     checkMix (mono, signal, 0, -std::pow (10.0, 6.0 / 20.0), 0.0);
 }
 
+TEST_CASE ("Output stage edges: Output Pan past its ends acts as its end, in either Pan Mode")
+{
+    const auto input = stereoNoise();
+    for (auto mode : { PanMode::LeftRight, PanMode::MidSide })
+    {
+        CAPTURE (static_cast<int> (mode));
+        const auto panned = [=] (double pan) {
+            return processed (output ([=] (OutputSettings& s) {
+                                  s.gainDb = -6.0;
+                                  s.panMode = mode;
+                                  s.pan = pan;
+                              }),
+                              input);
+        };
+        CHECK (panned (2.0) == panned (1.0));
+        CHECK (panned (-3.0) == panned (-1.0));
+    }
+    // Equal to the end of the range, not silent: L/R at pan 2.0 leaves the Left channel silent.
+    const auto out = processed (output ([] (OutputSettings& s) { s.gainDb = -6.0; s.pan = 2.0; }), input);
+    checkMix (input, out, 0, 0.0, 0.0);
+}
+
+TEST_CASE ("Output stage edges: a stage prepared for mono gives every channel of a two-channel piece the gain alone")
+{
+    const auto input = stereoNoise();
+    auto signal = input;
+    OutputStage stage;
+    stage.prepare (sampleRate, 1);
+    stage.setSettings ({ .gainDb = -6.0, .pan = 1.0, .panMode = PanMode::LeftRight, .phaseInvert = true }, 0.0, true);
+    float* channels[] = { signal[0].data(), signal[1].data() };
+    stage.process ({ channels, 2, length });
+    const double g = std::pow (10.0, -6.0 / 20.0);
+    checkMix (input, signal, 0, -g, 0.0);
+    checkMix (input, signal, 1, 0.0, -g);
+}
+
 TEST_CASE ("At its default settings the Output stage leaves the audio untouched, bit for bit, stereo or mono")
 {
     const auto input = stereoNoise();
