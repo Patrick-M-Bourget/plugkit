@@ -42,6 +42,7 @@ namespace colour
     inline const juce::Colour freeze { 0xFF9CD9FF };        // ice blue: a held (frozen) sound, delay1's Freeze
     inline const juce::Colour anSc { 0xFF7FCFC4 };
     inline const juce::Colour dynRange { 0xFFD6455A };
+    inline const juce::Colour loudnessLine { 0xFFFF8A3D }; // orange: a loudness drawn over levels (limiter1's peak graph, after Pro-L 2)
     inline const juce::Colour dynLive { 0xFFF5C451 };
     inline const juce::Colour stateOff { 0xFFE5506A };
     inline const juce::Colour stateOffBg { 0x29E5506A };

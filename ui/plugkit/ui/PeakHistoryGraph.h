@@ -4,11 +4,18 @@
 // them, and the Ceiling Line laid over it to set the limiter's ceiling. Modelled on LevelGraph: it reads any record type's
 // members from a plugin's level history, moves on audio time and repaints only when records arrive.
 //
-// The left channel draws in the top half and the right in the bottom half, mirrored, 0 dBFS towards the outer edge and
+// Mirrored (the layout it starts in): the left channel draws in the top half and the right in the bottom half, mirrored, 0 dBFS towards the outer edge and
 // quieter towards the middle. Each half shows the output peak as a soft amber fill with a clear edge, and the part the
 // limiter removed (from the output peak out to the peak before the limiter) in the suite's gain-reduction red. Delta mode
 // shows only the removed part. Grid lines at 0, -12 and -24 dB, dB labels at the right, L and R at the left, and seconds
 // along the bottom.
+//
+// Combined (Pat, 2026-12-13: FabFilter Pro-L 2's display, "one combined waveform"): one plot of the louder channel, rising
+// from the bottom, 0 dBFS near the top: the output peak in the same amber, the peak before the limiter as a faint fill
+// behind it, and what the limiter took off hanging from the top in the gain-reduction red, as deep on the scale as it
+// took off. Each 0.5 s's deepest reduction of 0.3 dB or more carries a tag under it ("−2.4"), riding with the audio as
+// Pro-L 2's do. A loudness line (setLoudnessLine), the plugin's Short-term loudness as the records arrived, draws across
+// it in orange on the same scale. dB labels every 6 dB at the right, no L or R.
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/GlobalBypassFade.h"
@@ -22,6 +29,8 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -68,9 +77,37 @@ public:
         right, // the bottom half
     };
 
+    enum class Layout
+    {
+        mirrored,
+        combined,
+    };
+    void setLayout (Layout layout);
+    Layout layout() const { return shownLayout; }
+
+    // The loudness line: called as records arrive, the loudness (LUFS) to draw for them, or not finite for none; empty
+    // to draw none. Combined only.
+    void setLoudnessLine (std::function<double()> loudnessNow);
+    bool hasLoudnessLine() const { return static_cast<bool> (loudnessNow); }
+
+    // A tag on the deepest reduction of a half-second: how far back it is, and how much the limiter took off.
+    struct ReductionTag
+    {
+        int runsAgo;
+        double db;
+    };
+    static constexpr double tagSeconds = 0.5, tagLeastDb = 0.3;
+    // The tags the combined plot draws, newest first.
+    std::vector<ReductionTag> reductionTags() const;
+    static juce::String tagText (double db);
+    // The loudness drawn runsAgo back, or not finite for none.
+    double loudnessAgo (int runsAgo) const;
+
     // The plot inside a graph of these bounds, and where a level draws in it: the same for the Ceiling Line laid over it.
     static juce::Rectangle<float> plotIn (juce::Rectangle<float> bounds);
     static float yOf (double db, juce::Rectangle<float> plot, Half half);
+    // Where a level draws in the combined plot: from bottomDb at its bottom to topDb at its top.
+    static float yOfCombined (double db, juce::Rectangle<float> plot);
     juce::Rectangle<float> plot() const { return plotIn (getLocalBounds().toFloat()); }
 
     // Delta: only what the limiter removed, without the output peaks.
@@ -102,6 +139,7 @@ private:
     struct Held
     {
         float leftOutputDb, rightOutputDb, leftInputDb, rightInputDb;
+        float loudness = std::numeric_limits<float>::quiet_NaN();
     };
 
     template <typename Record>
@@ -131,11 +169,13 @@ private:
         void levelsRead (std::span<const Record> records) override
         {
             graph.sizeFor (graph.sampleRate());
+            const float loudness = graph.loudnessNow ? static_cast<float> (graph.loudnessNow()) : std::numeric_limits<float>::quiet_NaN();
             for (const auto& record : records)
                 graph.take ({ static_cast<float> (record.*members.leftOutputDb),
                               static_cast<float> (record.*members.rightOutputDb),
                               static_cast<float> (record.*members.leftInputDb),
-                              static_cast<float> (record.*members.rightInputDb) });
+                              static_cast<float> (record.*members.rightInputDb),
+                              loudness });
             graph.taken += records.size();
             graph.repaint();
         }
@@ -157,12 +197,16 @@ private:
     Peaks column (int index, int columns) const;
     const Held& heldAgo (int runsAgo) const;
     void paintHalf (juce::Graphics& g, juce::Rectangle<float> plotArea, Half half, int columns, int width) const;
+    void paintCombined (juce::Graphics& g, juce::Rectangle<float> plotArea, int columns, int width) const;
+    float xOfRunsAgo (int runsAgo, juce::Rectangle<float> plotArea) const;
 
     const juce::AudioProcessor& processor;
     std::vector<Held> peaks; // a ring of the newest records, newest at newest
     int newest = -1, held = 0;
     std::uint64_t taken = 0;
     bool deltaOn = false, monoOn = false;
+    Layout shownLayout = Layout::mirrored;
+    std::function<double()> loudnessNow;
     GlobalBypassFade bypassFade;
     display::DisplayFades fades { edgeFades };
     display::CachedLabels labels;
@@ -181,6 +225,9 @@ public:
 
     // Where the graph starts, down from this line's top; the graph's bounds are this line's below it.
     void setGraphTop (float y);
+    // One line across a combined graph (PeakHistoryGraph::Layout::combined), up louder, rather than one in each half.
+    void setCombined (bool combined);
+    bool combined() const { return combinedOn; }
     juce::Rectangle<float> plot() const;
 
     // Where the line draws in each half, or nothing while the ceiling is under the graph's scale.
@@ -206,6 +253,7 @@ private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
     float graphTop = 0.0f;
+    bool combinedOn = false;
     bool draggingRight = false; // a drag on the bottom half's line: down is louder there
     juce::SliderParameterAttachment attachment;
 };

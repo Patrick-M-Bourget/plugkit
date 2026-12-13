@@ -240,6 +240,96 @@ TEST_CASE ("The Peak History Graph draws each channel's output peak in its half,
             CHECK_FALSE (columnHas (delta, x, y (3.0, half), y (-29.0, half), colour::curveMain));
 }
 
+TEST_CASE ("Combined, the Peak History Graph draws the louder channel rising from the bottom, and what was taken off hanging from the top")
+{
+    Host host;
+    auto& graph = host.graph();
+    graph.setLayout (PeakHistoryGraph::Layout::combined);
+    CHECK (graph.layout() == PeakHistoryGraph::Layout::combined);
+    // A steady -6 dBFS, then half a second where the left's peaks of 0 dBFS come out at -4, then -6 again.
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+    host.feed ({ .leftOutputDb = -4.0, .rightOutputDb = -6.0, .leftInputDb = 0.0, .rightInputDb = -6.0 }, Host::runsIn (0.5));
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+
+    const auto plot = graph.plot();
+    CHECK_THAT (PeakHistoryGraph::yOfCombined (PeakHistoryGraph::bottomDb, plot), WithinAbs (plot.getBottom(), 1.0e-3));
+    CHECK_THAT (PeakHistoryGraph::yOfCombined (PeakHistoryGraph::topDb, plot), WithinAbs (plot.getY(), 1.0e-3));
+
+    const auto image = paintGraph (graph);
+    const int during = xAgo (graph, 1.25), after = xAgo (graph, 0.5);
+    const auto y = [&plot] (double db) { return PeakHistoryGraph::yOfCombined (db, plot); };
+    // 4 dB taken off: red from the top down to 4 dB under topDb, during the burst only.
+    CHECK (columnHas (image, during, y (PeakHistoryGraph::topDb - 0.5), y (PeakHistoryGraph::topDb - 3.5), colour::dynRange));
+    CHECK_FALSE (columnHas (image, after, y (PeakHistoryGraph::topDb), y (-30.0), colour::dynRange));
+    // The output's edge at the louder channel's peak.
+    CHECK (columnHas (image, during, y (-4.0) - 1.0f, y (-4.0) + 1.0f, colour::curveMain));
+    CHECK (columnHas (image, after, y (-6.0) - 1.0f, y (-6.0) + 1.0f, colour::curveMain));
+    CHECK_FALSE (columnHas (image, after, y (-1.0), y (-4.5), colour::curveMain));
+    CHECK (graph.valueText().startsWith ("Peak"));
+}
+
+TEST_CASE ("Combined, the Peak History Graph tags each half-second's deepest reduction of 0.3 dB or more")
+{
+    Host host;
+    auto& graph = host.graph();
+    graph.setLayout (PeakHistoryGraph::Layout::combined);
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+    // A 2.4 dB hit, then a 0.2 dB one that gets no tag, each in its own second.
+    host.feed ({ .leftOutputDb = -3.0, .rightOutputDb = -3.0, .leftInputDb = -0.6, .rightInputDb = -3.0 }, 4);
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+    host.feed ({ .leftOutputDb = -3.0, .rightOutputDb = -3.0, .leftInputDb = -2.8, .rightInputDb = -3.0 }, 4);
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+    const auto tags = graph.reductionTags();
+    REQUIRE (tags.size() == 1);
+    CHECK_THAT (tags[0].db, WithinAbs (2.4, 1.0e-4));
+    CHECK (PeakHistoryGraph::tagText (tags[0].db) == juce::String::charToString (0x2212) + "2.4");
+    // Riding with the audio: further back as more arrives.
+    const int before = tags[0].runsAgo;
+    host.feed (steady (-6.0), 32);
+    REQUIRE (graph.reductionTags().size() == 1);
+    CHECK (graph.reductionTags()[0].runsAgo == before + 32);
+
+    // Two hits in the same half-second get one tag, the deeper.
+    host.feed ({ .leftOutputDb = -3.0, .rightOutputDb = -3.0, .leftInputDb = -2.0, .rightInputDb = -3.0 }, 2);
+    host.feed ({ .leftOutputDb = -3.0, .rightOutputDb = -3.0, .leftInputDb = 0.0, .rightInputDb = -3.0 }, 2);
+    const auto newest = graph.reductionTags();
+    REQUIRE (newest.size() >= 2);
+    CHECK_THAT (newest[0].db, WithinAbs (3.0, 1.0e-4));
+}
+
+TEST_CASE ("Combined, the Peak History Graph draws its loudness line in orange where the records carry a loudness")
+{
+    Host host;
+    auto& graph = host.graph();
+    graph.setLayout (PeakHistoryGraph::Layout::combined);
+    double lufs = -12.0;
+    graph.setLoudnessLine ([&lufs] { return lufs; });
+    CHECK (graph.hasLoudnessLine());
+    host.feed (steady (-6.0), Host::runsIn (1.0));
+    CHECK_THAT (graph.loudnessAgo (0), WithinAbs (-12.0, 1.0e-4));
+    const auto image = paintGraph (graph);
+    const auto plot = graph.plot();
+    const int x = xAgo (graph, 0.5);
+    const float at = PeakHistoryGraph::yOfCombined (-12.0, plot);
+    CHECK (columnHas (image, x, at - 1.5f, at + 1.5f, colour::loudnessLine));
+}
+
+TEST_CASE ("A combined Ceiling Line is one line, up louder")
+{
+    Host host;
+    auto& line = host.ceiling();
+    line.setCombined (true);
+    host.graph().setLayout (PeakHistoryGraph::Layout::combined);
+    line.setValue (-6.0, juce::sendNotificationSync);
+    const auto top = line.lineY (Half::left), bottom = line.lineY (Half::right);
+    REQUIRE (top.has_value());
+    CHECK_THAT (*top, WithinAbs (*bottom, 1.0e-4));
+    CHECK_THAT (*top, WithinAbs (PeakHistoryGraph::yOfCombined (host.ceilingDb(), line.plot()), 1.0e-3));
+    const float before = host.ceilingDb();
+    Host::drag (line, line.handleCentre(), -20.0f);
+    CHECK (host.ceilingDb() > before);
+}
+
 TEST_CASE ("A mono Peak History Graph shows its one channel in both halves")
 {
     Host host;
