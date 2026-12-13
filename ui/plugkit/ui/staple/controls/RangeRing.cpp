@@ -1,0 +1,229 @@
+// Copied from eq1's plugin/DynamicRangeRing.cpp (eq1 at 9f171ae), in namespace staple, without what ties it to eq1's
+// Bands; listed in eq1#231.
+
+#include "RangeRing.h"
+
+#include "../LookAndFeel.h"
+#include "../Tokens.h"
+
+#include <cmath>
+
+namespace staple
+{
+
+namespace
+{
+namespace colour = tokens::colour;
+
+// Where the knob shows a value, as an angle clockwise from 12 o'clock: clipped to its sweep.
+float angleOn (Knob& knob, double value)
+{
+    const double proportion = knob.valueToProportionOfLength (juce::jlimit (knob.getMinimum(), knob.getMaximum(), value));
+    return juce::degreesToRadians (tokens::knob::sweepDegrees * (static_cast<float> (proportion) - 0.5f));
+}
+
+juce::ColourGradient radial (juce::Point<float> centre, float inner, float outer, juce::Colour innerColour, juce::Colour outerColour)
+{
+    juce::ColourGradient gradient (innerColour, centre, outerColour, centre.translated (outer, 0.0f), true);
+    gradient.addColour (inner / outer, innerColour);
+    return gradient;
+}
+
+// The live arc repaints only past this much change.
+constexpr double repaintStep = 0.01;
+} // namespace
+
+RangeRing::RangeRing (Knob& k, const juce::String& name)
+    : KeyboardSlider (name), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), knob (k)
+{
+    setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    setInterceptsMouseClicks (false, false);
+    setArrowSteps (1.0, 0.5);
+    setDoubleClickReturnValue (true, 0.0);
+    knob.setRing (this);
+    knob.addKeyListener (this);
+}
+
+RangeRing::~RangeRing()
+{
+    endMouseDrag();
+    knob.removeKeyListener (this);
+    knob.setRing (nullptr);
+}
+
+void RangeRing::restart()
+{
+    endMouseDrag();
+    live.reset();
+    moving = false;
+}
+
+void RangeRing::setActive (bool on)
+{
+    active = on;
+    knob.ringChanged();
+}
+
+void RangeRing::setAvailable (bool available)
+{
+    if (available == isVisible())
+        return;
+    if (! available)
+        endMouseDrag();
+    setVisible (available);
+    knob.setRing (available ? this : nullptr);
+}
+
+float RangeRing::rangeAlpha() const
+{
+    return active && bypassed != nullptr && bypassed() ? tokens::knob::ringRangeBypassedAlpha : tokens::knob::ringRangeAlpha;
+}
+
+//==============================================================================
+void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre, float inner, float outer)
+{
+    const float radius = (inner + outer) / 2.0f, width = outer - inner;
+    const auto stroke = juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
+    const auto arc = [&] (float from, float to) {
+        juce::Path path;
+        path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, std::min (from, to), std::max (from, to), true);
+        return path;
+    };
+    const float sweep = juce::degreesToRadians (tokens::knob::sweepDegrees / 2.0f);
+
+    // The lane.
+    g.setColour (colour::knobRingLane);
+    g.strokePath (arc (-sweep, sweep), stroke);
+    if (! active)
+        return;
+
+    // The range, and the live value's movement over it.
+    const double value = k.getValue(), range = getValue();
+    const float valueAngle = angleOn (k, value), rangeAngle = angleOn (k, value + range);
+    if (! juce::exactlyEqual (range, 0.0) && ! juce::approximatelyEqual (valueAngle, rangeAngle))
+    {
+        auto gradient = radial (centre, inner, outer, colour::dynRangeInner, colour::dynRange);
+        gradient.multiplyOpacity (rangeAlpha());
+        g.setGradientFill (gradient);
+        g.strokePath (arc (valueAngle, rangeAngle), stroke);
+    }
+    if (live.has_value())
+    {
+        g.setGradientFill (radial (centre, inner, outer, colour::dynLiveInner, colour::dynLive));
+        g.strokePath (arc (valueAngle, angleOn (k, *live)), stroke);
+    }
+
+    // The ▲▼ hint at the range's end, pointing along the ring.
+    juce::Path hint;
+    hint.addTriangle (-2.4f, -1.2f, 2.4f, -1.2f, 0.0f, -4.4f);
+    hint.addTriangle (-2.4f, 1.2f, 2.4f, 1.2f, 0.0f, 4.4f);
+    const float end = ! juce::exactlyEqual (range, 0.0) ? rangeAngle : valueAngle;
+    g.setColour (colour::ringHint);
+    g.fillPath (hint, juce::AffineTransform::rotation (end + juce::MathConstants<float>::halfPi)
+                          .translated (centre.x + radius * std::sin (end), centre.y - radius * std::cos (end)));
+
+    // Its own focus ring, round the lane, while it has keyboard focus.
+    if (hasKeyboardFocus (false))
+        if (auto* staple = dynamic_cast<LookAndFeel*> (&getLookAndFeel()); staple != nullptr && staple->isFocusRingShown())
+        {
+            g.setColour (colour::focus);
+            g.drawEllipse (juce::Rectangle<float> (2.0f * outer, 2.0f * outer).withCentre (centre).expanded (tokens::size::focusWidth / 2.0f),
+                           tokens::size::focusWidth);
+        }
+}
+
+void RangeRing::ringMouseDown (Knob&, const juce::MouseEvent& e)
+{
+    if (active)
+        startMouseDrag (e);
+}
+
+void RangeRing::ringMouseDrag (Knob&, const juce::MouseEvent& e)
+{
+    continueMouseDrag (e);
+}
+
+void RangeRing::ringMouseUp (Knob&, const juce::MouseEvent&)
+{
+    endMouseDrag();
+}
+
+double RangeRing::valueDraggedBy (double from, float pixels, bool fine)
+{
+    const float travel = fine ? tokens::knob::fineDragPixels : tokens::knob::dragPixels;
+    const double value = from + pixels / travel * tokens::knob::ringDbPerDrag;
+    return juce::jlimit (getMinimum(), getMaximum(), std::round (value * 2.0) / 2.0);
+}
+
+juce::String RangeRing::ringTitle() { return getTitle(); }
+
+juce::String RangeRing::ringValue() { return spokenValue != nullptr ? spokenValue (getValue()) : getTextFromValue (getValue()); }
+
+juce::String RangeRing::ringTextToType() { return ringValue().upToFirstOccurrenceOf (" dB", false, false); }
+
+void RangeRing::ringCommitTypedText (const juce::String& text)
+{
+    // KeyboardSlider's parse, set as one gesture (its begin and end change), as every typed value is.
+    if (active && commitTypedText (text))
+        knob.ringChanged();
+}
+
+//==============================================================================
+bool RangeRing::keyPressed (const juce::KeyPress& key)
+{
+    return KeyboardSlider::keyPressed (key);
+}
+
+bool RangeRing::keyPressed (const juce::KeyPress& key, juce::Component*)
+{
+    const auto mods = key.getModifiers();
+    if (! mods.isAltDown() || ! isVisible() || ! active)
+        return false;
+    return KeyboardSlider::keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
+}
+
+bool RangeRing::keyStateChanged (bool isKeyDown, juce::Component*)
+{
+    if (! isKeyDown)
+        KeyboardSlider::keyStateChanged (false);
+    return false;
+}
+
+void RangeRing::focusGained (FocusChangeType cause)
+{
+    KeyboardSlider::focusGained (cause);
+    knob.repaint();
+}
+
+void RangeRing::focusLost (FocusChangeType cause)
+{
+    KeyboardSlider::focusLost (cause);
+    knob.repaint();
+}
+
+void RangeRing::valueChanged()
+{
+    knob.ringChanged();
+}
+
+void RangeRing::tick (double)
+{
+    // A held Alt+arrow on the knob ends when the knob loses focus.
+    if (! knob.hasKeyboardFocus (false) && ! hasKeyboardFocus (false))
+        KeyboardSlider::keyStateChanged (false);
+    if (! active)
+        return;
+
+    std::optional<double> now;
+    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr)
+        now = liveValue();
+    moving = now.has_value() != live.has_value() || (now.has_value() && std::abs (*now - *live) > repaintStep);
+    if (moving)
+    {
+        live = now;
+        knob.repaint();
+    }
+}
+
+} // namespace staple

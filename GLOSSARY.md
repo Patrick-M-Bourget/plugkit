@@ -443,6 +443,25 @@ _Avoid_: Hint, help bubble
 The card showing a knob's title and value while it is hovered or dragged, placed as a Tooltip is; a double-click on it types a value.
 _Avoid_: Knob tooltip, value popup
 
+**Point handle**:
+One of several points on a display, each in its own colour from the suite's palette, as eq1's Band handles. One of the three Handle types with the Range handle and the Control handle.
+_Avoid_: Node, dot
+
+**Range handle**:
+The ▲▼ that drags a range up or down from a Point handle, as eq1's Dynamic Range Handle.
+
+**Control handle**:
+One setting drawn on a graph, as comp1's Threshold and Ratio on its Transfer Curve inset.
+
+**Range bar**:
+A Frequency range set on a display: a line across it with the range between two pill handles, as eq1's Detection Range bar.
+
+**Range ring**:
+A range set from a knob's value, drawn in the knob's outer ring, as eq1's Dynamic Range ring around its Gain knob.
+
+**Display Range**:
+How far above and below 0 dB a display shows: ±6, 12 or 30 dB, picked from its chip. It zooms out by itself when a gain changes beyond it, never back in.
+
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
 

@@ -257,4 +257,51 @@ namespace slideOut
     constexpr float faderThumbLineRadius = 1.0f;
     constexpr float meterBehindAlpha = 0.16f, meterStop2 = 0.55f, meterStop3 = 0.78f;
 } // namespace slideOut
+
+// The suite's palette for anything that follows one of several things on a display: 24 colours, and their desaturated
+// variants for one that is Bypassed (design-system/tokens.json, band-01 to band-24). eq1's Bands take them by slot,
+// 1 to 24. Copied from eq1's plugin/staple/Tokens.h (eq1 at 9f171ae), listed in eq1#231.
+inline const juce::Colour band[24] = {
+    juce::Colour (0xFF58C0F8), juce::Colour (0xFFF19E63), juce::Colour (0xFF7FC982), juce::Colour (0xFFDC98E0), juce::Colour (0xFF28CBDA), juce::Colour (0xFFFA938C), juce::Colour (0xFFBAA4FB), juce::Colour (0xFFD9AD4C), juce::Colour (0xFF8DB2FF), juce::Colour (0xFFB2BE5A), juce::Colour (0xFFF291B8), juce::Colour (0xFF46CEB0),
+    juce::Colour (0xFF9BD0FF), juce::Colour (0xFFF3C085), juce::Colour (0xFF92DEB5), juce::Colour (0xFFF5B3DE), juce::Colour (0xFF7FD9F5), juce::Colour (0xFFFFB69C), juce::Colour (0xFFDEBAF9), juce::Colour (0xFFD9CC83), juce::Colour (0xFFBEC4FF), juce::Colour (0xFFB6D795), juce::Colour (0xFFFFB1BC), juce::Colour (0xFF7ADFD8)
+};
+inline const juce::Colour bandBypassed[24] = {
+    juce::Colour (0xFF8AAABD), juce::Colour (0xFFBC9E8A), juce::Colour (0xFF94AD94), juce::Colour (0xFFB49BB4), juce::Colour (0xFF84ADB2), juce::Colour (0xFFBF9A96), juce::Colour (0xFFA6A0BE), juce::Colour (0xFFB2A385), juce::Colour (0xFF97A5C2), juce::Colour (0xFFA3A888), juce::Colour (0xFFBD99A6), juce::Colour (0xFF88AEA3),
+    juce::Colour (0xFF90A7C0), juce::Colour (0xFFB7A087), juce::Colour (0xFF8DAE9B), juce::Colour (0xFFB99AAE), juce::Colour (0xFF86ACB8), juce::Colour (0xFFBE9C90), juce::Colour (0xFFAD9DBA), juce::Colour (0xFFABA686), juce::Colour (0xFF9EA2C1), juce::Colour (0xFF9BAB8D), juce::Colour (0xFFBF999E), juce::Colour (0xFF85AEAB)
+};
+
+// The point handle (staple::handles::pointStyle and paintPoint): a dot that marks a point on a display in its own colour,
+// as eq1's Band handles do (HANDOFF.md §4 "Band handles"), sizes in px, alphas 0 to 1; and the range handle
+// (handles::paintRangeHandle), the ▲▼ that drags a range from a point, as eq1's Dynamic Range Handle does. Copied from
+// eq1's plugin/staple/Tokens.h (eq1 at 9f171ae), listed in eq1#231.
+namespace handle
+{
+    constexpr float diameter = 16.0f, hoverScale = 1.15f, selectedDiameter = 22.0f;
+    constexpr float selectedRing = 2.0f, glow = 10.0f, glowAlpha = 0.4f, sheenAlpha = 0.16f;
+    constexpr float sheenReach = 0.7f;                            // of the radius, where the sheen reaches 0
+    constexpr float ring = 1.0f;                                  // handleRing, around an unselected handle
+    constexpr float bypassedAlpha = 0.85f, bypassedRingAlpha = 0.6f; // a Bypassed handle, and its selected ring
+    constexpr float hitRadius = 9.0f;                             // at least, from the centre
+    constexpr float soloRing = 2.0f, soloRingOffset = 5.0f;       // the Solo cue's ring, outside the handle
+} // namespace handle
+
+namespace dynamicRangeHandle
+{
+    constexpr float triangleWidth = 10.0f, triangleHeight = 7.0f, gap = 3.0f;
+    constexpr float width = 18.0f, height = 26.0f;
+    constexpr float belowHandle = 26.0f, edgeInset = 14.0f; // with no Dynamic Range; kept inside the top and bottom
+    constexpr float restingAlpha = 0.55f;                   // other Dynamic Bands' handles, until hovered
+} // namespace dynamicRangeHandle
+
+// The range bar (staple::RangeBar): a Frequency range as a segment between two pill handles on a display's Frequency
+// axis, their Frequencies above them and a faint column of its colour rising from it, as eq1's Detection Range bar
+// draws it (HANDOFF.md §5.5), in px; the column's alpha 0 to 1. Copied from eq1's layout and dynamics tokens (eq1 at
+// 9f171ae), listed in eq1#231.
+namespace rangeBar
+{
+    constexpr int pillWidth = 12, pillHeight = 20, segmentHitHeight = 12, segmentHeight = 3;
+    constexpr float segmentRadius = 2.0f; // the segment's corners
+    constexpr int labelAbove = 26, columnHeight = 190;
+    constexpr float columnAlpha = 0.16f;
+} // namespace rangeBar
 } // namespace staple::tokens
