@@ -178,7 +178,7 @@ private:
 };
 ```
 
-The display and the meters are the plugin's own. The footer's pieces are shared (below), and every footer puts them in one order: `FooterBypass`, then any `FooterSelector`, then on the right `FooterAdvanced` (when the plugin has an advanced row), the readouts and the UI Scale menu, spaced by `staple::tokens::footer`. The template's footer shows how.
+The display and the meters are the plugin's own. The footer's pieces are shared (below), and every footer puts them in one order: `FooterBypass`, then any `FooterSelector` (every mode or type choice a plugin has, such as limiter1's Style and Target, goes here as a dropdown, never on the control slab), then on the right `FooterAdvanced` (when the plugin has an advanced row), the readouts and the UI Scale menu, spaced by `staple::tokens::footer`. The template's footer shows how.
 
 ## The footer's readouts
 
