@@ -5,10 +5,12 @@ The marks you drag on a display or one of its insets to set the values it draws.
 | Type | Role | Example | Drawn by |
 | --- | --- | --- | --- |
 | **Point handle** | One of several points on a display, each with its own colour | eq1's Band handles | `pointStyle`, `paintPoint`, `paintSoloCue` |
-| **Range handle** | Drags a range up or down from a point | eq1's Dynamic Range Handle | `paintRangeHandle`, `rangeHandleArea` |
+| **Range handle** | Drags a range up or down from a point | eq1's Dynamic Range Handle, the Depth Line's handle (gate1's Depth) | `paintRangeHandle`, `rangeHandleArea` |
 | **Control handle** | One setting drawn on a graph | comp1's Threshold and Ratio on its Transfer Curve inset, Attack and Release on its Timing Response inset | `paint`, `paintReadout` |
 
 **When to use.** A value that is easiest to set where it is drawn, on a curve or a graph. Pair each handle with a knob or another control that sets the same value, because a handle is no stop for Tab or a screen reader: the control beside it is.
+
+**Values on a graph show only on hover or drag.** At rest a graph shows its lines and handles alone. A value pill, a caption or a readout card appears while the pointer is on its line or handle, while it is dragged, or while it has keyboard focus, and goes when the pointer leaves (Pat, 2026-12-13, one rule for the suite). The Threshold Line's pill and the Depth Line's caption follow it (`ThresholdLine.h`); a plugin's own inset (gate1's Timing inset) does the same.
 
 ## Point handle
 

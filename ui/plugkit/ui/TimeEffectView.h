@@ -161,7 +161,9 @@ public:
     Handle* handleAt (juce::Point<float> p) const;
 
     // The value pill beside a handle at anchor: text on a pill right of it (or left, where rightOf is false), kept inside
-    // the view; filled with the accent while lit, otherwise the menu colour with the accent's text and edge.
+    // the view, filled with the accent. Drawn only while lit (its handle hovered, dragged or focused): at rest a view
+    // shows its handles alone, as every graph in the suite (Pat, 2026-12-13: values on a graph show only on hover or
+    // drag; design-system/components/Handles).
     void paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf = true) const;
     // A handle's disc (staple::handles::paint): curve-main, ringed white while dragged or focused, lit while hovered.
     static void paintHandle (juce::Graphics& g, const Handle& handle);

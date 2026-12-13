@@ -18,9 +18,11 @@ namespace plugkit::ui
 // The Threshold Line: a level on a graph that runs 0 dB at its top to scaleDb down at its bottom (LevelGraph's scale by
 // default), drawn across it and dragged up and down to set a host parameter in dB (a dynamics stage's Threshold), so the
 // setting is made on the graph itself. Laid over the graph with the graph's bounds, it draws a curve-main line at the
-// level, from a value pill near its left edge ("−40.0 dB") to the right edge, with a handle handleInset from the right
-// edge; the line, the pill and the handle light while hovered or dragged. Only the line (within grabDistance), the pill
-// and the handle take the mouse, so a press anywhere else passes through to what lies under it.
+// level across it, with a control handle handleInset from the right edge. While hovered, dragged or focused the line
+// lights and a value pill near its left edge reads its level ("−40.0 dB"); at rest the pill is hidden, as every value
+// on a graph in the suite (Pat, 2026-12-13: values on a graph show only on hover or drag). Only the line (within
+// grabDistance), the pill while it shows and the handle take the mouse, so a press anywhere else passes through to what
+// lies under it.
 //
 // A press and its drag are one gesture, one undo step, moving the parameter by the graph's own dB per pixel (a quarter
 // of that with Shift), stopping at the parameter's ends; the second press of a double-click returns it to its default.
@@ -53,8 +55,10 @@ public:
     std::optional<float> position() const;
     // The y the line is drawn at, kept inside the component.
     float lineY() const;
-    // The pill that reads the value, in this component's coordinates.
+    // The pill that reads the value, in this component's coordinates, where it shows.
     juce::Rectangle<float> pillBounds() const;
+    // Whether the pill shows (and the line is lit): while hovered, dragged or focused.
+    bool valueShown() const;
     // The handle's centre, in this component's coordinates.
     juce::Point<float> handleCentre() const;
     // An area the pill moves right of when the line passes through it, in this component's coordinates; an empty one
@@ -94,8 +98,10 @@ private:
 // the Threshold Line on the same scale and dragged up and down to set its own host parameter in dB, down being deeper.
 // Laid over the graph with the graph's bounds, it draws a dashed dyn-range floor at Threshold less the depth, kept
 // inside the graph (and above keepFloorAbove from its bottom), a bracket and a faint drop from the Threshold Line down
-// to it, and a handle on it under the Threshold Line's, captioned at its left ("DEPTH 40.0 dB"); only the handle and its
-// caption take the mouse. A drag is one undo step, the second press of a double-click returns the default, the arrow
+// to it, and on it, under the Threshold Line's handle, the suite's range handle (▲▼ in dyn-range, as eq1's Dynamic
+// Range Handle: staple::handles::paintRangeHandle). Hovered or focused, its caption shows at its left ("DEPTH 40.0
+// dB"); dragged, the readout card. At rest neither shows, as every value on a graph in the suite. Only the handle's
+// area (rangeHandleArea) and its caption while it shows take the mouse. A drag is one undo step, the second press of a double-click returns the default, the arrow
 // keys step it while it has focus, and a screen reader finds it as a slider, as the Threshold Line. While Threshold is
 // under the scale it is not drawn and takes no mouse.
 class DepthLine : public KeyboardSlider
@@ -111,8 +117,10 @@ public:
     std::optional<juce::Point<float>> handleCentre() const;
     // The y where the floor is drawn, kept inside the graph and above keepFloorAbove from its bottom.
     float floorY() const;
-    // The handle's caption, in this component's coordinates.
+    // The handle's caption, in this component's coordinates, where it shows.
     juce::Rectangle<float> captionBounds() const;
+    // Whether the caption shows: while hovered or focused, and not dragged (the readout card shows then).
+    bool captionShown() const;
     // How far above the graph's bottom the floor stops at the lowest (gate1 keeps it clear of its control slab); 0 by
     // default.
     void keepFloorAbove (float fromBottom);
