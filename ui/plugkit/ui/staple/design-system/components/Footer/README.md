@@ -2,7 +2,7 @@
 
 The bottom bar shared by every plugin, holding the global settings.
 
-It is `layout::footerHeight` (44 px) tall, in every plugin: eq1, comp1, gate1, delay1 and reverb1.
+It is `layout::footerHeight` (44 px) tall, in every plugin: eq1, comp1, gate1, delay1, reverb1 and limiter1.
 - **Far left: Global Bypass.** Every footer starts with plugkit-ui's `FooterBypass`: the power button, 28 px square, attached to the Global Bypass parameter, with the tooltip "Global Bypass (Cmd/Ctrl+B)". While Global Bypass is on, the button shows its Off look (`state-off` on `state-off-bg`) and "Bypassed" fades in 8 px to its right in `state-off`, over 180 ms.
 - **Left: the selectors.** The plugin's selectors follow Global Bypass, 18 px after it, or after "Bypassed" while it shows, so they move over to make room for it.
 - **Right: Advanced, then the readouts.** A plugin with advanced controls starts its right-hand side with plugkit-ui's `FooterAdvanced`: "Advanced" as a plain text button in `text-2` (`text-1` on hover), padded as a selector is, with eq1's 10 px chevron 8 px after it, pointing up while closed and down while open, and its text in `text-1` on `fill-2` while open. It opens and closes the advanced row above the control row, as editor state, not a parameter; a screen reader reads it as the toggle "Advanced controls". `footer::gap` after it come the plugin's readouts, among them the **Output readout**, which opens the Output popover, then the **UI Scale** menu. eq1 has the Gain Scale (100%) before its Output readout. comp1's Output popover holds Output Gain, Auto Gain, the Limiter and its Ceiling.
