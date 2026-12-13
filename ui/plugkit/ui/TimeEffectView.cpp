@@ -290,8 +290,7 @@ void TimeEffectView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
     // The view's ground: a dark well, icy while Freeze holds.
-    g.setColour (colour::shadow.withAlpha (0.22f));
-    g.fillRoundedRectangle (bounds, size::r3);
+    staple::paintWell (g, bounds);
     if (frozen)
     {
         g.setGradientFill (juce::ColourGradient (colour::freeze.withAlpha (0.10f), bounds.getCentreX(), bounds.getY(), colour::freeze.withAlpha (0.02f),
@@ -310,8 +309,7 @@ void TimeEffectView::paint (juce::Graphics& g)
         g.setColour (colour::freeze.withAlpha (0.85f));
         g.drawText (caption, captionArea(), captionAt == CaptionPlace::top ? juce::Justification::centred : juce::Justification::centredRight, false);
     }
-    g.setColour (colour::line1);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), size::r3, 1.0f);
+    staple::paintWellEdge (g, bounds);
     paintMessage (g);
 }
 

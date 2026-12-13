@@ -323,3 +323,26 @@ TEST_CASE ("The undo history keeps the last 500 steps, the oldest going first")
     // The first edit, from 0 dB to +6 dB, is gone: the oldest kept began at +6 dB.
     CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
 }
+
+TEST_CASE ("setAsOneEdit sets several parameters as one undo step, every gesture begun before the first value changes")
+{
+    Host host;
+    GestureLog log;
+    host.processor.addListener (&log);
+    auto& gain = host.parameter (TestProcessor::gainId);
+    auto& shape = host.parameter (TestProcessor::shapeId);
+    host.history.setAsOneEdit ({ { &gain, gain.convertTo0to1 (6.0f) }, { &shape, shape.convertTo0to1 (3.0f) } });
+    host.processor.removeListener (&log);
+    CHECK (log.begins == 2);
+    CHECK (log.ends == 2);
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::shapeId) == 3.0f);
+    CHECK (host.history.undoSteps() == 1);
+
+    host.history.undo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (0.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::shapeId) == 0.0f);
+    host.history.redo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::shapeId) == 3.0f);
+}
