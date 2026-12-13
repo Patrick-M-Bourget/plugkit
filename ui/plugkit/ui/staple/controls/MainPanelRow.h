@@ -11,15 +11,20 @@
 // dropdown in the bottom bar, after Global Bypass, the same place in every plugin. A side holds a control that belongs
 // with the knobs themselves, as eq1's band type chip does.
 //
-// Layout only: the plugin owns its controls (a ChoiceChip at a side, its HeroControls) and places
-// them in the rectangles it gets back, and hands the hairlines to its ControlSlab (setDividers).
+// One row, two pieces: this file is its layout, and the knobs in its middle are always a HeroRow (HeroRow.h), which
+// places the HeroControls and opens their slide-out panels on this file's columns and gaps. No plugin lays its main knobs
+// out by hand. The plugin owns its controls (a ChoiceChip at a side, its HeroControls, added to its HeroRow), places
+// the side controls and the HeroRow in the rectangles it gets back, and hands the hairlines to its ControlSlab
+// (setDividers).
 //
-//   const int heroes = staple::mainPanel::heroesWidth (3, openRoom);
+//   const int heroes = heroRow.idealWidth();   // staple::mainPanel::heroesWidth, plus an open panel's room
 //   const int width = staple::mainPanel::slabWidth (typeChip.getIdealWidth(), heroes, 0);
 //   ... slab.setBounds (centred, width wide) ...
 //   const auto row = staple::mainPanel::layOut (content, typeChip.getIdealWidth(), heroes, 0,
 //                                               faceCentreY, staple::tokens::footer::itemHeight);
-//   typeChip.setBounds (row.left); // heroes from row.heroes.getX(), heroColumn apart
+//   typeChip.setBounds (row.left);
+//   heroRow.setBounds (row.heroes.withHeight (heroRow.idealHeight()));
+//   heroRow.onWidthChange = [this] { resized(); };  // the slab widens as a panel slides open
 //   slab.setDividers (row.dividers);   // in the slab's coordinates: subtract its position
 
 #include "plugkit/ui/staple/controls/ControlSlab.h"

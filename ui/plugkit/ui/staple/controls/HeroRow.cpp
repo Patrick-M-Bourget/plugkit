@@ -1,0 +1,162 @@
+// New in plugkit: limiter1's Body (limiter1 at 45261a8) and comp1's Compressor section (comp1 at 987322a) laid out
+// their large knobs and slide-out panels this way by hand.
+#include "HeroRow.h"
+
+#include "../Fonts.h"
+#include "../Help.h"
+#include "../Tokens.h"
+
+namespace staple
+{
+
+namespace colour = tokens::colour;
+
+HeroRow::HeroRow()
+{
+    setName ("Hero Row");
+    // The row only places its controls; a click between them reaches what is under it (the slab, the display).
+    setInterceptsMouseClicks (false, true);
+}
+
+HeroRow::~HeroRow()
+{
+    for (auto& entry : entries)
+        if (entry.slide != nullptr)
+            entry.slide->apply = nullptr;
+}
+
+void HeroRow::add (HeroControl& hero, SlideOutPanel* panel, const juce::String& openerName, const juce::String& help)
+{
+    entries.push_back ({ &hero, panel, nullptr, nullptr });
+    auto& entry = entries.back();
+    addAndMakeVisible (hero);
+    if (panel != nullptr)
+    {
+        addChildComponent (*panel);
+        const auto name = openerName.isNotEmpty() ? openerName : hero.getTitle() + " Panel";
+        entry.chevron = std::make_unique<IconButton> (name, Icon::dynamicsOpen);
+        // Titled, so a screen reader reads its name and not JUCE's fallback to the button's text.
+        entry.chevron->setTitle (name);
+        entry.chevron->setIconSize (14.0f);
+        entry.chevron->setRestColour (colour::text3);
+        if (help.isNotEmpty())
+            setHelp (*entry.chevron, help);
+        addAndMakeVisible (*entry.chevron);
+        entry.slide = std::make_unique<Tween> (tokens::motion::dur3Ms, 0.0f);
+
+        auto* heroPtr = &hero;
+        entry.slide->apply = [this, heroPtr] (float) {
+            auto* e = find (*heroPtr);
+            e->panel->setVisible (e->slide->value() > 0.0f || e->slide->target() > 0.0f);
+            e->chevron->setIconRotation (e->slide->value() * juce::MathConstants<float>::pi);
+            resized();
+            if (onWidthChange != nullptr)
+                onWidthChange();
+        };
+        entry.chevron->onClick = [this, heroPtr] { showPanel (*heroPtr, ! isPanelOpen (*heroPtr), true); };
+    }
+    // Tab walks the row as it reads: each hero, then its », then its panel's controls, in the order they were added. A
+    // panel sits above its hero's title, so JUCE's top-to-bottom order would visit the panel first.
+    hero.setExplicitFocusOrder (++focusOrder);
+    if (entry.chevron != nullptr)
+    {
+        entry.chevron->setExplicitFocusOrder (++focusOrder);
+        panel->setExplicitFocusOrder (++focusOrder);
+    }
+    resized();
+}
+
+HeroRow::Entry* HeroRow::find (const HeroControl& hero)
+{
+    for (auto& entry : entries)
+        if (entry.hero == &hero)
+            return &entry;
+    return nullptr;
+}
+
+const HeroRow::Entry* HeroRow::find (const HeroControl& hero) const
+{
+    for (const auto& entry : entries)
+        if (entry.hero == &hero)
+            return &entry;
+    return nullptr;
+}
+
+IconButton* HeroRow::opener (const HeroControl& hero)
+{
+    auto* entry = find (hero);
+    return entry != nullptr ? entry->chevron.get() : nullptr;
+}
+
+bool HeroRow::isPanelOpen (const HeroControl& hero) const
+{
+    const auto* entry = find (hero);
+    return entry != nullptr && entry->slide != nullptr && entry->slide->target() > 0.0f;
+}
+
+void HeroRow::showPanel (const HeroControl& hero, bool open, bool animate)
+{
+    auto* entry = find (hero);
+    if (entry == nullptr || entry->slide == nullptr)
+        return;
+    const bool changes = isPanelOpen (hero) != open;
+    entry->chevron->setRestColour (open ? colour::text1 : colour::text3);
+    entry->chevron->setToggleState (open, juce::dontSendNotification);
+    // A jump calls apply itself, as each frame of an easing does.
+    if (animate)
+        entry->slide->towards (open ? 1.0f : 0.0f);
+    else
+        entry->slide->jump (open ? 1.0f : 0.0f);
+    if (changes && onPanelShown != nullptr)
+        onPanelShown (*entry->hero, open);
+}
+
+int HeroRow::idealWidth() const
+{
+    float open = 0.0f;
+    for (const auto& entry : entries)
+        if (entry.slide != nullptr)
+            open += entry.slide->value();
+    return mainPanel::heroesWidth (static_cast<int> (entries.size()), juce::roundToInt (open * static_cast<float> (openPanelWidth())));
+}
+
+int HeroRow::idealHeight() const
+{
+    int height = 0;
+    for (const auto& entry : entries)
+        height = std::max (height, entry.hero->idealHeight());
+    return height;
+}
+
+int HeroRow::faceCentreY() const
+{
+    return entries.empty() ? idealHeight() / 2 : entries.front().hero->knob().getIdealSize() / 2;
+}
+
+void HeroRow::resized()
+{
+    int x = getWidth() / 2 - idealWidth() / 2;
+    for (auto& entry : entries)
+    {
+        auto& hero = *entry.hero;
+        hero.setBounds (x, 0, mainPanel::heroColumn, hero.idealHeight());
+        x += mainPanel::heroColumn;
+        if (entry.panel != nullptr)
+        {
+            // The panel opens right of its knob, centred on the knob's face, and takes its room as it slides.
+            const int room = juce::roundToInt (entry.slide->value() * static_cast<float> (openPanelWidth()));
+            const int panelHeight = tokens::slideOut::height;
+            const int faceY = hero.getY() + hero.knob().getBounds().getCentreY();
+            entry.panel->setBounds (x + panelGap, faceY - panelHeight / 2, std::max (0, room - 2 * panelGap), panelHeight);
+            x += room;
+            // The » just right of the hero's title, as eq1's sits right of its Gain's.
+            const int side = tokens::slideOut::icon;
+            const int titleWidth = textWidth (readoutValueFont(), hero.getTitle());
+            const int titleLine = hero.getY() + hero.titleTop() + HeroControl::titleHeight / 2;
+            entry.chevron->setBounds (hero.getBounds().getCentreX() + titleWidth / 2 + 4, titleLine - side / 2, side, side);
+        }
+        x += mainPanel::heroGap;
+    }
+}
+
+} // namespace staple
