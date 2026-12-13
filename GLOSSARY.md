@@ -175,7 +175,7 @@ _Avoid_: Harmonizer, pitch shift (for the piece)
 The level of the signal a dynamics stage listens to, in dB where a full-scale sine reads 0.
 
 **Detection Source**:
-What the detector hears: Internal (the main input) or External (the Sidechain).
+What the detector hears: Internal (the main input) or External (the Sidechain). A plugin's switch for it may read Key, as gate1's does.
 
 **Sidechain**:
 The plugin's separate audio input, used only for detection.
@@ -192,8 +192,8 @@ The Detection EQ's third band, a Bell, Low Shelf or High Shelf with its own Freq
 _Avoid_: Mid band, peak band
 
 **Detection Audition**:
-Listening to the signal the detector hears instead of the plugin's output. It switches through the shared Crossfade. The Gate hands out the detection signal it listened to, and how far it ran ahead of the audio, so a plugin plays it with no second detection stage.
-_Avoid_: Sidechain solo, listen, Solo (for detection)
+Listening to the signal the detector hears instead of the plugin's output. It switches through the shared Crossfade. The Gate hands out the detection signal it listened to, and how far it ran ahead of the audio, so a plugin plays it with no second detection stage. A plugin's button for it reads Key Listen.
+_Avoid_: Sidechain solo, Solo (for detection)
 
 **Stereo Placement**:
 Which part of a stereo signal a dynamics stage detects and processes: Stereo, Mid or Side.
