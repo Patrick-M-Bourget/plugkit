@@ -316,7 +316,8 @@ void TimeEffectView::paint (juce::Graphics& g)
 void TimeEffectView::paintOverChildren (juce::Graphics& g)
 {
     // The State Light: curve-main while the sound runs, ice while Freeze holds it.
-    staple::paintStateLight (g, lightArea(), accent(), stateText());
+    if (hasStateLight())
+        staple::paintStateLight (g, lightArea(), accent(), stateText());
 
     if (cornerWord.isNotEmpty())
     {

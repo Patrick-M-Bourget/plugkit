@@ -213,6 +213,23 @@ TEST_CASE ("A Time-effect View has a switch of two or three views, titled with t
     CHECK (three.viewSwitch().chosen() == 0);
 }
 
+TEST_CASE ("A view with no state words draws no State Light, its top row clear right of the switch")
+{
+    Editor host;
+    auto& view = host.add ({ "Tail", "Room", "Field" });
+    view.setStateWords ({}, {});
+    host.settle();
+    CHECK_FALSE (view.hasStateLight());
+    const auto dot = juce::Point<int> (view.viewSwitch().getRight() + TimeEffectView::lightGap + 3,
+                                       TimeEffectView::switchTop + staple::SegmentedSwitch::height / 2);
+    const juce::Rectangle<int> light { dot.x - 4, TimeEffectView::switchTop, 100, staple::SegmentedSwitch::height };
+    const auto running = render (view);
+    CHECK (litPixels (running, light) == 0);
+    view.setFrozen (true);
+    CHECK (litPixels (render (view), light) == 0);
+    CHECK (TimeEffectView::afterSwitch (view.viewSwitch().getRight()) == view.viewSwitch().getRight() + TimeEffectView::lightGap);
+}
+
 TEST_CASE ("The State Light reads its running word in curve-main, and the frozen one in ice blue under an icy tint and a caption while Freeze holds")
 {
     Editor host;
