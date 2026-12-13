@@ -129,7 +129,7 @@ TEST_CASE ("A time offset is signed as signed dB is, to 1 decimal in ms")
     CHECK (valueText::signedTime (25.0) == "+25.0 ms");
 }
 
-TEST_CASE ("A Ratio has up to 2 decimals and no trailing zero, and infinity is ∞:1")
+TEST_CASE ("A Ratio has up to 2 decimals and no trailing zero, and infinity is the infinity sign")
 {
     CHECK (valueText::ratio (4.0) == "4:1");
     CHECK (valueText::ratio (4.5) == "4.5:1");

@@ -166,7 +166,7 @@ TEST_CASE ("Transport: empty until set, and a plain value to copy onto the audio
     STATIC_CHECK (std::is_trivially_destructible_v<Transport>);
 }
 
-TEST_CASE ("A Note Value list's index is 3 × length + feel, held to the plugin's own list")
+TEST_CASE ("A Note Value list's index is 3 times length plus feel, held to the plugin's own list")
 {
     using plugkit::NoteFeel;
     using plugkit::NoteLength;
