@@ -15,9 +15,10 @@ UiScaleMenu::UiScaleMenu (Session& s)
     : staple::IconButton ("UI Scale", staple::Icon::uiScale), EditorTick::Client (static_cast<juce::Component&> (*this)), session (s)
 {
     setTitle ("UI Scale");
-    setTooltip ("UI Scale");
+    setTooltip (session.offersCompactView() ? "UI Scale and view" : "UI Scale");
     setIconSize (14.0f);
     shown = session.uiScalePercent();
+    shownCompact = session.view() == Session::View::compact;
     onClick = [this] {
         showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<UiScaleMenu> (this)] (int picked) {
             if (safe != nullptr && picked > 0)
@@ -32,22 +33,45 @@ juce::PopupMenu UiScaleMenu::menu() const
     items.addSectionHeader ("UI Scale");
     for (int percent : uiScale::percents)
         items.addItem (percent, valueText::percent (percent), true, percent == shown);
+    if (session.offersCompactView())
+    {
+        items.addSectionHeader ("View");
+        items.addItem (fullViewItem, "Full", true, ! shownCompact);
+        items.addItem (compactViewItem, "Compact", true, shownCompact);
+    }
     return items;
 }
 
-void UiScaleMenu::pick (int percent)
+void UiScaleMenu::pick (int item)
 {
-    session.pickUiScale (percent);
+    if (item == fullViewItem || item == compactViewItem)
+    {
+        pickView (item == compactViewItem ? Session::View::compact : Session::View::full);
+        return;
+    }
+    session.pickUiScale (item);
     shown = session.uiScalePercent();
     if (onPicked != nullptr)
-        onPicked (percent);
+        onPicked (shown);
 }
 
-void UiScaleMenu::tick (double) { shown = session.uiScalePercent(); }
+void UiScaleMenu::pickView (Session::View view)
+{
+    session.setView (view);
+    shownCompact = session.view() == Session::View::compact;
+    if (onPicked != nullptr)
+        onPicked (shown);
+}
+
+void UiScaleMenu::tick (double)
+{
+    shown = session.uiScalePercent();
+    shownCompact = session.view() == Session::View::compact;
+}
 
 std::unique_ptr<juce::AccessibilityHandler> UiScaleMenu::createAccessibilityHandler()
 {
-    return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return valueText::percent (shown); }, [this] { triggerClick(); });
+    return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return valueText::percent (shown) + (shownCompact ? ", Compact" : ""); }, [this] { triggerClick(); });
 }
 
 } // namespace plugkit::ui

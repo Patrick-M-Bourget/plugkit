@@ -284,6 +284,24 @@ TEST_CASE ("The display's edges fade into what lies behind it over 18 px at the 
     CHECK (pixel (599, cy).getFloatBlue() > 0.95f);
 }
 
+TEST_CASE ("The display's edge fades draw whole after a display paints in a faint colour (the Peak History Graph's fill)")
+{
+    const DisplayGeometry geometry { .width = 600, .height = 400 };
+    const auto overlay = plugkit::ui::display::edgeFadeOverlay (geometry, fades, 1.0f, [] (juce::Graphics& g) { g.fillAll (juce::Colours::black); });
+    const auto image = harness::paintImage (600, 400, [&] (juce::Graphics& g) {
+        g.fillAll (juce::Colours::white);
+        g.setColour (juce::Colours::black);
+        g.fillRect (500, 300, 10, 10);
+        g.setColour (juce::Colours::white.withAlpha (0.1f));
+        plugkit::ui::display::paintEdgeFades (g, overlay);
+        // The caller's colour holds after: faint white over the black square leaves it nearly black.
+        g.fillRect (500, 300, 10, 10);
+    });
+    CHECK (image.getPixelAt (0, 200).getFloatRed() < 0.04f);
+    CHECK (image.getPixelAt (300, 200).getFloatRed() > 0.99f);
+    CHECK (image.getPixelAt (505, 305).getFloatRed() < 0.15f);
+}
+
 TEST_CASE ("The display's edge fades are drawn back pixel for pixel at a UI Scale whose display isn't whole device pixels")
 {
     // 601 x 401 at 1.25: 751.25 x 501.25 device pixels.

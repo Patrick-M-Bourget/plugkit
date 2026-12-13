@@ -39,7 +39,7 @@ struct EdgeFadeOverlay
 EdgeFadeOverlay edgeFadeOverlay (const DisplayGeometry& geometry, const EdgeFades& fades, float scale, const std::function<void (juce::Graphics&)>& paintBehind);
 
 // Draws the overlay over the grid, the Analyzer and the curves; the handles, labels and the Display
-// Range chip go over it, unfaded.
+// Range chip go over it, unfaded. It draws whole, whatever colour g was last given.
 void paintEdgeFades (juce::Graphics& g, const EdgeFadeOverlay& overlay);
 
 } // namespace plugkit::ui::display

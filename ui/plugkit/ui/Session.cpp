@@ -12,7 +12,10 @@ namespace plugkit::ui
 namespace
 {
 const juce::Identifier versionProperty { "version" }, editorWidthProperty { "editorWidth" }, editorHeightProperty { "editorHeight" },
-    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" };
+    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" }, viewProperty { "view" },
+    compactWidthProperty { "compactWidth" }, compactHeightProperty { "compactHeight" };
+// What a session saved in the Compact view holds as its view.
+const juce::String compactViewText { "compact" };
 
 // The parameter named id, when it is a Preset setting: the Mix Lock Mix keeps.
 juce::RangedAudioParameter* presetSettingNamed (juce::AudioProcessorValueTreeState& parameters,
@@ -38,6 +41,8 @@ Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTree
       userSettings (config.productName, config.userSettingsFile),
       editorWidth (config.window.defaultSize.x),
       editorHeight (config.window.defaultSize.y),
+      compactWidth (config.compactWindow.defaultSize.x),
+      compactHeight (config.compactWindow.defaultSize.y),
       mix (presetSettingNamed (parameters, config.mixParameterId, config.isPresetSetting))
 {
 }
@@ -65,13 +70,28 @@ void Session::setMixLocked (bool locked)
         mixLocked = locked;
 }
 
-void Session::setEditorSize (juce::Point<int> logical)
+juce::Point<int> Session::editorSize (View which) const
 {
-    if (logical.x > 0 && logical.y > 0)
+    if (which == View::compact && offersCompactView())
+        return { compactWidth.load(), compactHeight.load() };
+    return { editorWidth.load(), editorHeight.load() };
+}
+
+void Session::setEditorSize (juce::Point<int> logical, View which)
+{
+    if (logical.x <= 0 || logical.y <= 0)
+        return;
+    if (which == View::compact)
     {
-        editorWidth = logical.x;
-        editorHeight = logical.y;
+        if (offersCompactView())
+        {
+            compactWidth = logical.x;
+            compactHeight = logical.y;
+        }
+        return;
     }
+    editorWidth = logical.x;
+    editorHeight = logical.y;
 }
 
 int Session::uiScalePercent()
@@ -94,6 +114,11 @@ void Session::setHelpStripOpen (bool open)
     userSettings.setHelpStripOpen (open);
 }
 
+void Session::setView (View view)
+{
+    currentView = view == View::compact && offersCompactView() ? View::compact : View::full;
+}
+
 void Session::pickUiScale (int percent)
 {
     if (! uiScale::isOffered (percent))
@@ -110,6 +135,13 @@ juce::ValueTree Session::saved() const
     state.setProperty (editorHeightProperty, editorHeight.load(), nullptr);
     if (const int percent = uiScale.load(); percent != 0)
         state.setProperty (uiScaleProperty, percent, nullptr);
+    if (offersCompactView())
+    {
+        state.setProperty (compactWidthProperty, compactWidth.load(), nullptr);
+        state.setProperty (compactHeightProperty, compactHeight.load(), nullptr);
+    }
+    if (view() == View::compact)
+        state.setProperty (viewProperty, compactViewText, nullptr);
     if (offersLockMix())
         state.setProperty (lockMixProperty, isMixLocked(), nullptr);
     return state;
@@ -129,11 +161,21 @@ bool Session::restore (juce::ValueTree state, const ViewReader& readView)
         setEditorSize ({ juce::roundToInt (restoredNumber (state.getProperty (editorWidthProperty, defaultSize.x), defaultSize.x, minimum.x, maximum.x)),
                          juce::roundToInt (restoredNumber (state.getProperty (editorHeightProperty, defaultSize.y), defaultSize.y, minimum.y, maximum.y)) });
     }
+    if (offersCompactView())
+    {
+        const auto& [defaultSize, minimum, maximum] = config.compactWindow;
+        setEditorSize ({ juce::roundToInt (restoredNumber (state.getProperty (compactWidthProperty, defaultSize.x), defaultSize.x, minimum.x, maximum.x)),
+                         juce::roundToInt (restoredNumber (state.getProperty (compactHeightProperty, defaultSize.y), defaultSize.y, minimum.y, maximum.y)) },
+                       View::compact);
+    }
     const int percent = state.getProperty (uiScaleProperty, 0);
     uiScale = uiScale::isOffered (percent) ? percent : 0;
     // Off unless the session saved it on: a session from before it, or from a plugin without a Mix.
     mixLocked = offersLockMix() && static_cast<bool> (state.getProperty (lockMixProperty, false));
-    for (const auto& property : { editorWidthProperty, editorHeightProperty, uiScaleProperty, lockMixProperty })
+    // Full unless the session saved Compact and the plugin offers it.
+    setView (state.getProperty (viewProperty).toString() == compactViewText ? View::compact : View::full);
+    for (const auto& property :
+         { editorWidthProperty, editorHeightProperty, uiScaleProperty, lockMixProperty, viewProperty, compactWidthProperty, compactHeightProperty })
         state.removeProperty (property, nullptr);
     if (readView)
         readView (state);

@@ -110,6 +110,7 @@ add_executable(plugkit_plugin_tests
     ui/LevelGraphTest.cpp
     ui/LoudnessMeterTest.cpp
     ui/MainPanelRowTest.cpp
+    ui/FaderColumnTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputPopoverTest.cpp
     ui/OutputReadoutTest.cpp
@@ -133,6 +134,7 @@ add_executable(plugkit_plugin_tests
     ui/TransferCurveGraphTest.cpp
     ui/TypeInTest.cpp
     ui/UiScaleTest.cpp
+    ui/ViewTest.cpp
     ui/ValueTextTest.cpp
 )
 target_compile_definitions(plugkit_plugin_tests PRIVATE

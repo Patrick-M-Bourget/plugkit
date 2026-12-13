@@ -62,15 +62,16 @@ void EditorShell::open (juce::Component& plugins)
     keyboard.adopt (*this);
     addMouseListener (this, true);
 
-    setResizable (true, true);
     applyUiScale();
 }
 
 void EditorShell::applyUiScale()
 {
     // In logical pixels.
-    const auto& [defaultSize, minimum, maximum] = session.window();
-    const auto stored = session.editorSize();
+    // The shown view's window: each view keeps its own size and limits (Session::View).
+    shownView = session.view();
+    const auto& [defaultSize, minimum, maximum] = session.windowFor (shownView);
+    const auto stored = session.editorSize (shownView);
     const juce::Point<int> size { juce::jlimit (minimum.x, maximum.x, stored.x), juce::jlimit (minimum.y, maximum.y, stored.y) };
     const int percent = session.uiScalePercent();
     shownScalePercent = percent;
@@ -79,6 +80,9 @@ void EditorShell::applyUiScale()
     const auto scaled = [this] (int logical) { return juce::roundToInt (static_cast<float> (logical) * scale); };
     // New limits can resize the window on the way to its size: keep that from the Session.
     applyingScale = true;
+    // A view held to one size has no corner to drag.
+    const bool resizable = minimum != maximum;
+    setResizable (resizable, resizable);
     setResizeLimits (scaled (minimum.x), scaled (minimum.y), scaled (maximum.x), scaled (maximum.y));
     setSize (scaled (size.x), scaled (size.y));
     applyingScale = false;
@@ -134,7 +138,7 @@ void EditorShell::toggleGlobalBypass()
 
 void EditorShell::tick (double)
 {
-    if (session.uiScalePercent() != shownScalePercent || session.editorSize() != shownSize)
+    if (session.uiScalePercent() != shownScalePercent || session.view() != shownView || session.editorSize (shownView) != shownSize)
         applyUiScale();
 }
 
@@ -150,8 +154,8 @@ void EditorShell::resized()
     const juce::Point<int> logical { juce::roundToInt (static_cast<float> (getWidth()) / scale), juce::roundToInt (static_cast<float> (getHeight()) / scale) };
     if (! applyingScale)
     {
-        session.setEditorSize (logical);
-        shownSize = session.editorSize();
+        session.setEditorSize (logical, shownView);
+        shownSize = session.editorSize (shownView);
     }
     contentComponent.setBounds (0, 0, logical.x, logical.y);
 

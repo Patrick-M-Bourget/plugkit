@@ -29,7 +29,7 @@ namespace plugkit::ui
 // editor window's logical size and UI Scale. The editor's widgets (PresetBar, CompareGroup, UiScaleMenu) take it.
 //
 // Saved with the session: every host parameter, A/B Compare's side, the other side's settings and each side's
-// Loaded Preset, the window's size, the UI Scale once the instance has one, Lock Mix when the plugin names a Mix, the
+// Loaded Preset, the window's size (each view's), the UI Scale once the instance has one, the view when it is Compact, Lock Mix when the plugin names a Mix, the
 // version, and what the plugin adds itself (its view). Not saved: the undo history, which empties on restore, the Loaded Preset's folder, and the
 // plugin's transient state, which the plugin clears itself before restoring.
 //
@@ -79,6 +79,21 @@ public:
         // The ID of the plugin's Mix parameter, the Dry/Wet balance Lock Mix keeps; empty for none, so the plugin
         // offers no Lock Mix. It must name a Preset setting, or Lock Mix isn't offered.
         juce::String mixParameterId;
+        // The Compact view's window, as window is the Full view's: its logical size in a new instance and its limits.
+        // Limits that are its size keep it to that one size, not resizable (limiter1's). None (a default size of 0, 0)
+        // for a plugin that offers only its Full view.
+        Window compactWindow {};
+    };
+
+    // The editor's two views, as FabFilter Pro-L 2 has them (Pat, 2026-12-13). Full, every plugin's and the one a new
+    // instance opens in, is the whole editor: its display, main row and panels, within Config::window. Compact, for a
+    // plugin that offers it (Config::compactWindow), is its main controls and meters alone, for when the plugin should
+    // take little of the screen, within its own window. The UI Scale menu switches them; the UI Scale applies to both.
+    // Each view keeps its own size. Saved with the session, not in Presets, not undoable.
+    enum class View
+    {
+        full,
+        compact
     };
 
     Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& parameters, Config config);
@@ -122,8 +137,15 @@ public:
     // The editor's window: its size in logical pixels (as at 100%), from any thread, and its UI Scale in percent
     // (one of uiScale::percents). Saved with the session, not in Presets, not undoable.
     const Window& window() const { return config.window; }
-    juce::Point<int> editorSize() const { return { editorWidth.load(), editorHeight.load() }; }
-    void setEditorSize (juce::Point<int> logical);
+    const Window& windowFor (View view) const { return view == View::compact && offersCompactView() ? config.compactWindow : config.window; }
+    // The window's size in a view, which each view keeps: editorSize() and setEditorSize() are the Full view's.
+    juce::Point<int> editorSize (View view = View::full) const;
+    void setEditorSize (juce::Point<int> logical, View view = View::full);
+    // The view, from any thread, and whether the plugin offers Compact. Setting Compact does nothing without it.
+    bool offersCompactView() const { return config.compactWindow.defaultSize.x > 0 && config.compactWindow.defaultSize.y > 0; }
+    View view() const { return currentView.load(); }
+    void setView (View view);
+    // The view's window, its size and limits: the Full view's (window()) or the Compact view's.
     // An instance that has never had a UI Scale, new or from a session saved before it, takes the one last picked
     // in any instance here (UserSettings), and keeps it from then on.
     int uiScalePercent();
@@ -135,8 +157,8 @@ public:
     void setHelpStripOpen (bool open);
 
     // The session to save, from any thread: A/B Compare's race-safe copy of the parameters' state
-    // (ABCompare::savedState), with the version, the window's size, the UI Scale once the instance has one and Lock
-    // Mix when the plugin offers it. The
+    // (ABCompare::savedState), with the version, the window's size, the UI Scale once the instance has one, the view
+    // when it is Compact and Lock Mix when the plugin offers it. The
     // plugin adds its view's properties and children to it, then writes it out.
     juce::ValueTree saved() const;
 
@@ -144,7 +166,8 @@ public:
     using ViewReader = std::function<void (juce::ValueTree& state)>;
     // Restores a saved session, from any thread, as hosts restore from theirs: one of another type (not the saved
     // state's) changes nothing and returns false. In order, it runs the plugin's migration, takes off the version,
-    // reads and takes off the window's size, UI Scale and Lock Mix, calls readView, takes off the A/B Compare child and
+    // reads and takes off the window's size, UI Scale, view and Lock Mix (Full unless the session saved Compact and
+    // the plugin offers it), calls readView, takes off the A/B Compare child and
     // restores it (none puts the settings on A, with B a copy), restores the parameters, and empties the undo
     // history. A parameter's saved value restores as restoredPlainValue() gives it, one the state lacks at its
     // default, and what the state holds that this version doesn't know is kept and saved again as it was
@@ -161,8 +184,9 @@ private:
     UserSettings userSettings;
     // Kept out of the parameter state, which a host may save from another thread, and written into a copy of it
     // when saving.
-    std::atomic<int> editorWidth, editorHeight;
+    std::atomic<int> editorWidth, editorHeight, compactWidth, compactHeight;
     std::atomic<int> uiScale { 0 }; // 0 until the instance has one
+    std::atomic<View> currentView { View::full };
     std::optional<bool> helpStripOpen; // read from UserSettings when first asked
     juce::RangedAudioParameter* const mix; // the Mix Lock Mix keeps, or nullptr when the plugin offers no Lock Mix
     std::atomic<bool> mixLocked { false };
