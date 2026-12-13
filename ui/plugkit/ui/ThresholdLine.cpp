@@ -99,7 +99,7 @@ void ThresholdLine::keepPillClearOf (juce::Rectangle<float> area)
     repaint();
 }
 
-bool ThresholdLine::valueShown() const { return (hovered || isMouseDragging()) || hasKeyboardFocus (false); }
+bool ThresholdLine::valueShown() const { return (hovered || isMouseDragging()) || focusedByKeyboard(); }
 
 void ThresholdLine::paint (juce::Graphics& g)
 {
@@ -124,7 +124,7 @@ void ThresholdLine::paint (juce::Graphics& g)
         g.setFont (pillFont());
         g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
     }
-    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), hovered, 1.0f });
+    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || focusedByKeyboard(), hovered, 1.0f });
 }
 
 bool ThresholdLine::hitTest (int x, int y)
@@ -214,7 +214,7 @@ void DepthLine::keepFloorAbove (float fromBottom)
     repaint();
 }
 
-bool DepthLine::captionShown() const { return (hovered || hasKeyboardFocus (false)) && ! isMouseDragging(); }
+bool DepthLine::captionShown() const { return (hovered || focusedByKeyboard()) && ! isMouseDragging(); }
 
 void DepthLine::paint (juce::Graphics& g)
 {
@@ -222,7 +222,7 @@ void DepthLine::paint (juce::Graphics& g)
     if (! centre)
         return;
     const bool dragging = isMouseDragging();
-    const bool lit = (hovered || isMouseDragging()) || hasKeyboardFocus (false);
+    const bool lit = (hovered || isMouseDragging()) || focusedByKeyboard();
     const float top = juce::jlimit (0.5f, std::max (0.5f, static_cast<float> (getHeight()) - 0.5f), yOf (threshold));
     const float bottom = centre->y;
     const float width = static_cast<float> (getWidth());
