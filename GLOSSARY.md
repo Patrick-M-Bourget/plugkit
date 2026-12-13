@@ -451,7 +451,7 @@ _Avoid_: Node, dot
 The ▲▼ that drags a range up or down from a Point handle, as eq1's Dynamic Range Handle.
 
 **Control handle**:
-One setting drawn on a graph, as comp1's Threshold and Ratio on its Transfer Curve inset.
+One setting drawn on a graph, as comp1's Threshold and Ratio on its Transfer Curve inset, drawn as a Point handle in curve-main.
 
 **Range bar**:
 A Frequency range set on a display: a line across it with the range between two pill handles, as eq1's Detection Range bar.
