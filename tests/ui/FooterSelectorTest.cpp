@@ -8,6 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 namespace
 {
 
@@ -67,4 +70,55 @@ TEST_CASE ("A footer selector's choice and look come from its config")
     host.settle();
     CHECK (selector.chip().getButtonText() == "Both");
     host.editor->removeChildComponent (&selector);
+}
+
+TEST_CASE ("A footer selector's box is filled whatever its config, padded around its text and an up chevron, and read as a value")
+{
+    Footer f;
+    auto& box = f.selector.chip();
+    CHECK (f.selector.getName() == "Placement");
+
+    const float text = juce::GlyphArrangement::getStringWidth (staple::font (tokens::size::fs3, staple::Weight::medium), "Stereo");
+    CHECK (box.getIdealWidth() == static_cast<int> (std::ceil (text + 12.0f + 10.0f + 10.0f + 10.0f)));
+
+    auto* handler = box.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    REQUIRE (handler->getValueInterface() != nullptr);
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "Stereo");
+
+    // The look comes from the selector, not the config: a plain-config selector paints a filled box.
+    harness::OpenEditor<TestProcessor> host;
+    staple::ChoiceChip::Config config;
+    config.look = staple::TextChip::Look::plain;
+    plugkit::ui::FooterSelector selector { host.parameter (TestProcessor::placementId), host.processor.editHistory(), "Placement", config };
+    host.editor->addAndMakeVisible (selector);
+    selector.setBounds (10, 8, selector.getIdealWidth(), tokens::footer::itemHeight);
+    host.settle();
+    auto& plainBox = selector.chip();
+    const auto w = plainBox.getWidth();
+    const auto h = plainBox.getHeight();
+    const auto image = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
+    CHECK (image.getPixelAt (3, h / 2) == tokens::colour::fill1);
+    host.editor->removeChildComponent (&selector);
+}
+
+TEST_CASE ("A footer selector's label dims with its box")
+{
+    Footer f;
+    const auto w = f.selector.getWidth();
+    const auto h = f.selector.getHeight();
+    const auto strongestInLabel = [&] (const juce::Image& image) {
+        int strongest = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < labelWidth(); ++x)
+                strongest = std::max (strongest, static_cast<int> (image.getPixelAt (x, y).getAlpha()));
+        return strongest;
+    };
+    const auto enabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.paint (g); });
+    CHECK (strongestInLabel (enabled) > 0x90);
+
+    f.selector.setEnabled (false);
+    CHECK (f.selector.chip().isEnabled() == false);
+    const auto disabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.paint (g); });
+    CHECK (strongestInLabel (disabled) < 0x50);
 }
