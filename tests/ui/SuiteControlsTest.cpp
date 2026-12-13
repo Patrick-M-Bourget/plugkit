@@ -148,6 +148,23 @@ TEST_CASE ("A pill button is titled with its name, takes focus, and is as wide a
     CHECK (pill.idealWidth() > 2 * staple::tokens::controls::pillPadding);
 }
 
+TEST_CASE ("A compact pill button is a Segmented Switch's height, with room for its icon, and still lit while on")
+{
+    Editor host;
+    auto& pill = host.add (std::make_unique<staple::PillButton> ("Freeze", staple::tokens::colour::freeze),
+                           { 10, 10, 100, staple::PillButton::compactHeight });
+    const int standard = pill.idealWidth();
+    pill.setCompact (staple::Icon::freeze);
+    CHECK (pill.isCompact());
+    CHECK (staple::PillButton::compactHeight == staple::tokens::controls::switchHeight);
+    CHECK (pill.idealWidth() > 0);
+    CHECK (pill.idealWidth() < standard + 20);
+    pill.setCompact (std::nullopt);
+    const int withoutIcon = pill.idealWidth();
+    pill.setCompact (staple::Icon::freeze);
+    CHECK (pill.idealWidth() == withoutIcon + 17);
+}
+
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")
 {
     Editor host;

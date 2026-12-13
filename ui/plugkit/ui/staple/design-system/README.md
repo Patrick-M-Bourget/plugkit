@@ -79,6 +79,10 @@ The header is `Tokens.h`'s `layout::headerHeight` (52 px) tall and the footer `l
 - **Display:** the full width, with the meters at the right edge.
 - **Panels:** controls float over the lower part of the display on `raised` slabs.
 - **Footer:** every plugin's footer starts at the far left with plugkit-ui's `FooterBypass`: the Global Bypass power button, with "Bypassed" in `state-off` fading in beside it while Global Bypass is on. The plugin's selectors follow it, 18 px after it. On the right are its readouts, among them the Output readout, which opens its popover.
+- **Panels show what's needed, and more on request.** A control row shows the controls a producer reaches for first. The rest wait in an advanced row above it, opened and closed by plugkit-ui's `FooterAdvanced`, "Advanced" with a chevron, the first piece of the footer's right-hand side, in every plugin that has one. It never sits on a group's caption line or in a column of its own, and it stays put while the row opens.
+- **A control row keeps its knobs close.** A group's knobs keep their column width, and the row's spare width goes equally into the spaces between groups and at its two ends (`staple::spreadEvenly`), so the row sits centred with its groups evenly apart, never with its knobs pulled wide.
+- **A control's helpers sit on its caption line,** as small pill buttons either side of its name: delay1's Tap at Time's left and Sync at its right, reverb1's Sync at Pre-delay's right.
+- **A display's toggles sit on its top bar.** Freeze is a compact pill (`PillButton::setCompact`, with the freeze icon) after the View Switch and the State Light, in delay1 and reverb1 alike.
 - **Footer selectors:** every footer selector takes eq1's look: its label in `text-2` (fs-3), then, 8 px after it, its value in a filled box (`fill-1`, `r-2`, 28 px tall) in `text-1`, with a chevron after the value, as eq1's "Analyzer [Pre + Post]". See the Footer component.
 
 ## Per-plugin vocabulary on the shared system
