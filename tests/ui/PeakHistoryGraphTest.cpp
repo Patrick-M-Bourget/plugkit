@@ -267,6 +267,50 @@ TEST_CASE ("With no records the Peak History Graph holds still and asks for no r
     host.graph().setCachedComponentImage (nullptr);
 }
 
+TEST_CASE ("The Peak History Graph keeps the last five seconds of records, and keeps them in order when the sample rate rises")
+{
+    SECTION ("a full ring")
+    {
+        Host host;
+        host.feed (steady (-20.0), 1);
+        host.feed (steady (-12.0), 15000);
+        host.feed (steady (-3.0), 1);
+        CHECK (host.graph().recordsHeld() == 15001);
+        CHECK_THAT (host.graph().peaksAgo (0).leftOutputDb, WithinAbs (-3.0, 1.0e-6));
+        CHECK_THAT (host.graph().peaksAgo (1).leftOutputDb, WithinAbs (-12.0, 1.0e-6));
+        // The -20 record is gone, so the oldest record left reads -12.
+        CHECK_THAT (host.graph().peaksAgo (15000).leftOutputDb, WithinAbs (-12.0, 1.0e-6));
+    }
+    SECTION ("a higher rate")
+    {
+        Host host;
+        host.feed (steady (-20.0), 1);
+        host.feed (steady (-10.0), 99);
+        host.processor.setRateAndBufferSizeDetails (96000.0, 512);
+        host.feed (steady (-4.0), 10);
+        CHECK (host.graph().recordsHeld() == 110);
+        CHECK_THAT (host.graph().peaksAgo (9).leftOutputDb, WithinAbs (-4.0, 1.0e-6));
+        CHECK_THAT (host.graph().peaksAgo (10).leftOutputDb, WithinAbs (-10.0, 1.0e-6));
+        // The oldest record before the rate change is still the oldest.
+        CHECK_THAT (host.graph().peaksAgo (109).leftOutputDb, WithinAbs (-20.0, 1.0e-6));
+    }
+}
+
+TEST_CASE ("The Peak History Graph never draws less before the limiter than after, and reads silence before any record")
+{
+    Host host;
+    CHECK (host.graph().valueText()
+           == juce::String::fromUTF8 ("Left \xe2\x88\x92" "inf dBFS, 0.0 dB removed, Right \xe2\x88\x92" "inf dBFS, 0.0 dB removed"));
+    host.feed ({ .leftOutputDb = -3.0, .rightOutputDb = -40.0, .leftInputDb = -6.0, .rightInputDb = -40.0 }, Host::runsIn (0.5));
+    const auto drawn = host.graph().drawnAt (0.2);
+    CHECK_THAT (drawn.leftOutputDb, WithinAbs (-3.0, 1.0e-6));
+    CHECK_THAT (drawn.leftInputDb, WithinAbs (-3.0, 1.0e-6));
+    CHECK_THAT (drawn.rightOutputDb, WithinAbs (PeakHistoryGraph::bottomDb, 1.0e-12));
+    CHECK_THAT (drawn.rightInputDb, WithinAbs (PeakHistoryGraph::bottomDb, 1.0e-12));
+    CHECK (host.graph().valueText()
+           == juce::String::fromUTF8 ("Left \xe2\x88\x92" "3.0 dBFS, 0.0 dB removed, Right \xe2\x88\x92" "40.0 dBFS, 0.0 dB removed"));
+}
+
 TEST_CASE ("The Ceiling Line sits at the ceiling in both halves, on the graph's own scale, and hides under it")
 {
     Host host;
