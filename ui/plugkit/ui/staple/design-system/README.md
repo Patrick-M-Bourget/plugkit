@@ -1,24 +1,24 @@
 # Staple
 
-Staple is the shared interface system for the plugin family: **eq1** (the EQ) and **comp1** (the compressor). It exists so a producer who knows one plugin already knows the other. Same ground, same knobs, same header and footer, same words for the same things.
+Staple is the shared interface system for the plugin family: **eq1** (the EQ), **comp1** (the compressor), **gate1** (the gate), **delay1** (the delay) and **reverb1** (the reverb). It exists so a producer who knows one plugin already knows the others. Same ground, same knobs, same header and footer, same words for the same things.
 
 This folder is the system's written form, beside `Tokens.h`, which is its shipping source. A browsable copy with live previews is the "Staple design system" artifact (https://claude.ai/artifact/AApLC9jminUtzVHNofpF3y); when they differ, this folder and `Tokens.h` win.
 
-Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.css`, `HANDOFF.md`, the prototype) and is built into the shared library as **plugkit-ui** (`ui/plugkit/ui/staple/Tokens.h`). Every value here is copied from those files. **The C++ in plugkit-ui is the shipping source of truth.** A change to Staple is made there first, and both plugins pick it up from their pinned plugkit tag.
+Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.css`, `HANDOFF.md`, the prototype) and is built into the shared library as **plugkit-ui** (`ui/plugkit/ui/staple/Tokens.h`). Every value here is copied from those files. **The C++ in plugkit-ui is the shipping source of truth.** A change to Staple is made there first, and each plugin picks it up from the plugkit version it pins.
 
 ## Principles
 
-1. **One family, one feel.** A control that exists in both plugins looks and behaves the same in both: Global Bypass, Processing Mode, Presets, A/B, undo, UI Scale, Output Gain, meters, knobs. A plugin may add controls; it does not restyle shared ones.
+1. **One family, one feel.** A control that exists in more than one plugin looks and behaves the same in each: Global Bypass, Processing Mode, Presets, A/B, undo, UI Scale, Output Gain, meters, knobs. A plugin may add controls; it does not restyle shared ones.
 2. **The signal is the picture.** The display is the largest thing in the window, edge to edge, its grid and fills dissolving into the ground. Controls float over it on `raised` slabs instead of sitting in a separate strip.
 3. **Quiet chrome, loud signal.** Chrome is neutral (`bg-0`, `fill-*`, `text-*`, `line-*`). Colour is spent on what the audio is doing: `curve-main` amber for the main trace and every value arc, `dyn-range` red for reduction, `an-sc` teal for the sidechain and detection.
-4. **Values on demand.** Knobs carry a label, not a read-out. The value appears in a tooltip on hover or drag, and a double-click on the tooltip types one in.
+4. **Values in view.** A knob in a plugin's control row carries its readout: its name over it and its value under it, with an optional line under that saying what it does (see Knobs). Hovering or dragging a knob also shows its Knob Readout card with its name and value, and a double-click on the card types a value in.
 5. **Numbers never jitter.** Every figure uses tabular figures.
 
 ## Content fundamentals
 
-- **Vocabulary comes from each plugin's GLOSSARY.md** and stays the same across the family: *Output Gain*, *Global Bypass*, *Processing Mode* (*Zero Latency*, *High Quality*), *Preset*, *A/B Compare*, *Stereo Placement* (*Stereo*, *Mid*, *Side*, *Left*, *Right*), *Gain Reduction*, *Sidechain*. Never "SC", "key", "makeup" or "listen".
+- **Vocabulary comes from each plugin's GLOSSARY.md** and stays the same across the family: *Output Gain*, *Global Bypass*, *Processing Mode* (*Zero Latency*, *High Quality*), *Preset*, *A/B Compare*, *Stereo Placement* (*Stereo*, *Mid*, *Side*, *Left*, *Right*), *Gain Reduction*, *Sidechain*. For the sidechain key, *Key Source* (what a stage listens to: the input or the Sidechain) and *Key Listen* (hearing that key). Never "SC" or "makeup".
 - **Labels are nouns in Title Case** ("Threshold", "Auto Release"); section titles are uppercase with letter-spacing ("COMPRESSOR"). Toggle prefixes such as AUTO light up in `curve-main` when on and sit in `text-4` when off.
-- **Units follow the value with a thin space:** `−18.0 dB`, `120 Hz`, `4:1`, `100 %`. Use the true minus sign (−), and ∞ for infinity ("∞:1").
+- **Readouts are written in eq1's style, by plugkit-ui's ValueText**, and a plugin writes no number formatter of its own (`scripts/check.sh design` flags one). A unit follows the value after a space, and a percent sign follows it directly: `2.5 ms`, `150 ms`, `1.20 s`, `−40.0 dB`, `120 Hz`, `1.00 kHz`, `4:1`, `∞:1`, `×1.5`, `100%`, `1/8 dotted`. Times show 1 decimal below 10 ms, whole ms up to 1 s, then seconds to 2 decimals, 1 from 10 s; Frequencies show whole Hz, then kHz to 2 decimals, 1 from 10 kHz. Use the true minus sign (−), `∞` for an infinite Ratio, and `−inf dB` for silence.
 - **Tooltips name the thing and its owner** on line one ("Band 4 Gain", "Gate Threshold"), and the value on line two.
 
 ## Visual foundations
@@ -37,7 +37,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 **Motion.** 120 ms (hover, press), 180 ms (popover pop-in: 3 px translate and 0.985 → 1 scale), 240 ms (sections sliding in), all on `cubic-bezier(.2,.7,.2,1)`. Animate translate and scale, never `transform`.
 
-**Type.** One family, **Manrope** (Google Fonts, 400–700), tabular figures everywhere. Sizes are fs-1…fs-5 (10, 11, 12, 13, 16 px), plus the 19 px wordmark.
+**Type.** One family, **Manrope** (Google Fonts, 400–700), tabular figures everywhere. Sizes are fs-1…fs-5 (10, 11, 12, 13, 16 px), plus the 19 px wordmark. The readouts have their own fonts (`staple::readoutLabelFont`, `readoutValueFont`, `readoutHeroValueFont`) and colours (`Tokens.h`'s `readout`): a control's name in fs-2 at 400, `text-3`; its value in fs-4 at 400, `text-1`; a hero control's name in fs-4, `text-2`, and its value a step up, fs-5. A control switched off or disabled draws both in `text-3` at 60 %. A group's caption over its readouts ("DELAY", "TONE") is fs-2 at 700, uppercase and letter-spaced 0.08 em, in `curve-main` (`staple::captionFont`).
 
 **The display.**
 - Grid: minor lines at `grid-minor`, major at `grid-major`, the 0 dB line at `grid-zero`.
@@ -51,11 +51,19 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 - **Ring:** an optional 12 px lane in `knob-ring-lane`, 10 px outside the knob.
   - eq1 fills it with Dynamic Range: a `dyn-range` gradient, with live reduction in `dyn-live`.
   - comp1 fills it with the Detection Level on Threshold, in `an-sc`, and with Gain Reduction on Ceiling, in `dyn-range`.
+- **Readout:** a knob in a plugin's control row has its name centred over it and its value centred under it, with an optional hint line under that in `text-3` saying what it does. A small knob is plugkit-ui's `LabelledKnob`; a main row's large knob is `HeroControl`, which can also name the knob's two ends (gate1's "Tight" and "Natural"). A knob attached its own way draws the same readout with `staple::paintKnobReadout`. While its setting is off, a small knob's value reads "Off", dimmed.
 - **Handling:** drag vertically, 200 px for the full range (800 px with Shift). Arrow keys step 1 %. Double-click resets to the default.
 
 **Meters.**
 - **Output Meter:** two bars on `meter-track`, graded from `meter-1` through `meter-2` to `meter-3`, with a Clip Light above them (`meter-clip` lit, `meter-clip-off` unlit).
 - **Gain Reduction meter:** one bar hanging from the top in a gradient from `dyn-range` to `dyn-range-inner`.
+
+**The control row.** One version for every plugin, in plugkit-ui's `staple` controls, sized by `Tokens.h`'s `controls`:
+- **Control slab** (`ControlSlab`): what a plugin's controls sit on, filled in `dialog`, with a `curve-main` wash from the top centre (9 %, 2.5 % halfway down) and a `curve-main` hairline along the top, brightest (45 %) at the centre and gone at the ends, and `fill-2` hairlines between its groups. It has a bell rising from the centre of its top edge into the display (gate1), or is a flat card with `r-3` corners and a `line-1` edge (delay1). It only paints: clicks go through to the controls on it and the display around it.
+- **Knobs** with their readouts (`LabelledKnob`, `HeroControl`): see Knobs.
+- **Pill button** and **segmented switch**: see the Buttons component.
+
+**The State Light.** A picture's top row (a time effect's view, comp1's display) shows what the plugin is doing as a 7 px dot in its colour, then a word in capitals in `text-2` (`staple::paintStateLight`).
 
 **State.** An off or bypassed control turns its power icon `state-off` on a `state-off-bg` fill. When on, the icon sits neutral in `text-3`.
 
@@ -63,12 +71,15 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 16 px grid, 1.5 px strokes, round caps and joins, `currentColor`, no fills. The set is shared across the family: power (bypass), headphones (solo or audition), chevrons (‹ › stepping, ⌄ menus), close ×, undo and redo arrows, the expand/collapse arrows for view and window size (expand points out to the corners, collapse in to the centre), and a padlock for Lock Mix. plugkit-ui's `staple::Icon` (`Icons.h`) draws each one, among them `Icon::expand`, `Icon::collapse` and `Icon::lock`. An icon-only button always carries an `aria-label`.
 
-## The window, in both plugins
+## The window, in every plugin
+
+The header is `Tokens.h`'s `layout::headerHeight` (52 px) tall and the footer `layout::footerHeight` (44 px). The window's padding is `space-window` (`layout::outerPadding`, 14 px), and its rows are `layout::gap` (12 px) apart.
 
 - **Header:** the wordmark on the left; the preset name centred, stepped with ‹ ›, with a Modified dot when it applies; undo, redo, **A/B** (the active letter lit) and **Copy** on the right.
 - **Display:** the full width, with the meters at the right edge.
 - **Panels:** controls float over the lower part of the display on `raised` slabs.
-- **Footer:** Global Bypass (the power icon) far left, then **Processing**, then plugin-specific chips; on the right, the Output Gain value (opens its popover) and the window-size or view switch.
+- **Footer:** every plugin's footer starts at the far left with plugkit-ui's `FooterBypass`: the Global Bypass power button, with "Bypassed" in `state-off` fading in beside it while Global Bypass is on. The plugin's selectors follow it, 18 px after it. On the right are its readouts, among them the Output readout, which opens its popover.
+- **Footer selectors:** every footer selector takes eq1's look: its label in `text-2` (fs-3), then, 8 px after it, its value in a filled box (`fill-1`, `r-2`, 28 px tall) in `text-1`, with a chevron after the value, as eq1's "Analyzer [Pre + Post]". See the Footer component.
 
 ## Per-plugin vocabulary on the shared system
 
@@ -81,6 +92,8 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 | Primary knob | Gain, `knob-large` | Threshold and Comp, `knob-large` |
 
 comp1 adds **no new colours**. Every comp1 element maps onto an existing Staple token.
+
+gate1 shows its Gain Reduction on plugkit-ui's Level and Gain Reduction Graph, with its shading and meter in `dyn-range`, and sets Threshold and Gate Range by dragging the Threshold Line and Depth Line on the graph. delay1 and reverb1 draw their echoes or tail in plugkit-ui's Time-effect View: in `curve-main`, sinking toward `Tokens.h`'s `curveMainDeep` where delay1's echoes fade, in its ice blue `freeze` while Freeze holds the sound, with the Duck band in `dyn-range` and the Key Meter beside the view. gate1, delay1 and reverb1 keep no colour tokens of their own: every colour they draw is the kit's.
 
 ## Accessibility
 
@@ -97,5 +110,6 @@ The window is resizable, with eq1's UI Scale choices. Everything is drawn from t
 
 - eq1's 24 `bandBypassed` colours: they're derived per Band in code (`oklch(0.72 0.045 h)`), so they're not listed as tokens.
 - Motion durations and easing: described above, not tokens; this format has no motion family.
+- `Tokens.h`'s newer tokens: the window's layout (`layout`: `headerHeight`, `footerHeight`, `meterWidth`, `outerPadding`, `gap`), the control row's sizes (`controls`), the readouts' colours (`readout`), and the colours `curveMainDeep` and `freeze`. They're described above, but `tokens.json` doesn't list them yet.
 - The knob tooltip, Band panel bell shape and edge selectors are described in eq1's `HANDOFF.md` §4. Only the tooltip has a card here.
 - The component cards are **static renditions, hand-written** from eq1's prototype (`docs/staple-handoff/prototype/Main.dc.html`) and `HANDOFF.md`. The shipping components are C++ in plugkit-ui, so there's no JavaScript bundle.

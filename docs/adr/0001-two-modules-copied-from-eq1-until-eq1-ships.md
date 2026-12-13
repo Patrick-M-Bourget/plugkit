@@ -6,6 +6,8 @@ eq1 does not change until it ships. Until then, everything in plugkit is either 
 
 **Amended 2026-12-03 (the user's decision): eq1 migrates before it ships.** The gate is lifted, so eq1 moves onto plugkit now, in slices tracked by eq1#231, and its null check must still stay `exact`. Before that, plugkit takes the eq1 changes made since it copied eq1 (eq1#242's draggable Output readout, eq1#243's minor Gain lines, eq1#239's harness helper), so eq1 loses nothing by moving. While the migration runs, an eq1 change to a file plugkit holds is made in plugkit first and reaches eq1 through its pin.
 
+**Update (2026-12-13): five plugins, and pieces from more than eq1.** plugkit now serves the suite's five plugins, eq1, comp1, gate1, delay1 and reverb1, and its modules hold far more than the pieces named above; README.md, "Every header", lists them. Not everything here started in eq1: pieces were lifted from comp1, gate1 and delay1, each naming its source as "New in plugkit, lifted from <plugin>'s <path> (<plugin> at <commit>)", and others were written here for a plugin ("New in plugkit, for reverb1's tank"). The copies from eq1, and the pieces new here for eq1 to take, still say in their headers that they are listed in eq1#231, which tracks eq1's migration onto plugkit as amended above and is still open.
+
 ## Consequences
 
 - **Fixes go both ways by hand.** Until eq1 has migrated a piece, a bug fixed in eq1 must also be fixed in plugkit, and a fix made here that eq1's copy also needs is listed for the migration. eq1#231's list is how that drift is tracked.
