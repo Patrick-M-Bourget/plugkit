@@ -120,3 +120,37 @@ TEST_CASE ("Inflate allocates nothing as it plays and its settings move")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Inflate lifts by exactly 0.2 of full scale at each bump's peak at full Effect, and by no more anywhere")
+{
+    const double lo = 1.0 / std::sqrt (5.0);
+    const double hi = std::sqrt (3.0 / 7.0);
+    CHECK (std::abs (Inflate::transfer (lo, 1.0, -1.0) - lo - 0.2) < 1e-12);
+    CHECK (std::abs (Inflate::transfer (hi, 1.0, 1.0) - hi - 0.2) < 1e-12);
+    CHECK (std::abs (Inflate::transfer (lo, 0.5, -1.0) - lo - 0.1) < 1e-12);
+    for (int i = 1; i < 10000; ++i)
+    {
+        const double s = i / 10000.0;
+        REQUIRE (Inflate::transfer (s, 1.0, -1.0) - s <= 0.2 + 1e-12);
+        REQUIRE (Inflate::transfer (s, 1.0, 1.0) - s <= 0.2 + 1e-12);
+    }
+}
+
+TEST_CASE ("Inflate holds Effect to 0 to 1 and Curve to -1 to 1")
+{
+    const auto played = [] (double effect, double curve) {
+        Inflate inflate;
+        inflate.set (effect, curve, true);
+        inflate.prepare (48000.0, 2);
+        auto audio = stageHarness::toDouble (test::noise (2, 1024, 7));
+        stageHarness::run (inflate, audio);
+        return audio;
+    };
+    CHECK (played (1.5, 0.3) == played (1.0, 0.3));
+    CHECK (played (0.7, 3.0) == played (0.7, 1.0));
+    CHECK (played (0.7, -3.0) == played (0.7, -1.0));
+    Inflate inflate;
+    inflate.set (-0.5, 0.3, true);
+    inflate.prepare (48000.0, 2);
+    CHECK (inflate.isPassingThrough());
+}
