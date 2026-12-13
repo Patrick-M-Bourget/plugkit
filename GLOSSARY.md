@@ -343,6 +343,12 @@ The display of the Output Level per channel, with a Clip Light. It rises at once
 **Clip Light**:
 A per-channel light that comes on when the output peaks above 0 dBFS and stays on until clicked or a session is restored.
 
+**Dither**:
+Noise added before the audio is rounded to a word length (16 or 24 bit), so the rounding error is a steady hiss that never follows the music. The last stage before the output.
+
+**Noise Shaping**:
+How Dither's noise is spread: Flat, or Light and Strong, which lower it around 3.5 kHz, where the ear hears it most, and raise it toward Nyquist.
+
 **Tap**:
 A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
 
