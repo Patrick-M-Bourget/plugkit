@@ -520,6 +520,10 @@ _Avoid_: Tooltip (that follows the pointer onto a control)
 A view of a time effect as a stereo floor in perspective: what comes later stands deeper, panned sound stands to its side, and the input sits at the front centre. A plugin places its own echoes or reflections on it by depth and pan.
 _Avoid_: Room (reverb1's name for its own view), stage
 
+**Hints**:
+The small words and marks on a Time-effect View that explain it to someone new, such as the Field's "your input", its Width arrows at rest and L and R. They show while the pointer is over the view or it has keyboard focus, and fade away after (`TimeEffectView::hintAlpha`), so a view at rest shows only the sound. A lit Width arrow and its readout stay whole, because they show a setting at work.
+_Avoid_: Labels (those stay), help text (that is the strip under the bottom bar)
+
 **Input History**:
 The input and key levels of the last few seconds, as a Time-effect View draws them: delay1's Trail shows its input travelling along with its echoes.
 _Avoid_: Trails (a Tail under Global Bypass), waveform

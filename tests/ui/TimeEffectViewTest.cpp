@@ -45,6 +45,8 @@ public:
         setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 HOLDING THE TAIL"));
         onViewPicked = [this] (int index) { setView (index); };
         floor.setTimeScale (0.05, 0.35);
+        // The pointer far away, whatever the machine's mouse does: a test moves it where it needs it.
+        pointerOnScreen = [] { return juce::Point<int> (-10000, -10000); };
     }
 
     void resized() override
@@ -96,7 +98,7 @@ public:
             g.setColour (accent().withAlpha (static_cast<float> (0.25 + 0.5 * random.nextDouble())));
             g.fillRect (juce::Rectangle<float> (cell, cell).withCentre (at));
         }
-        floor.paintInput (g, -12.0);
+        floor.paintInput (g, -12.0, hintAlpha());
         // The early reflections: clusters of cells, each at its time and pan, smaller as they recede.
         for (const auto& [t, pan] : std::array { std::pair { 0.012, -0.7 }, std::pair { 0.019, 0.5 }, std::pair { 0.027, -0.3 },
                                                 std::pair { 0.034, 0.9 }, std::pair { 0.045, -1.0 } })
@@ -112,7 +114,7 @@ public:
                         g.fillRect (juce::Rectangle<float> (cell, cell).withCentre (centre.translated (x * (cell + 1.0f), y * (cell + 1.0f))));
                     }
         }
-        floor.paintWidth (g, "Width 130%", false, false, accent());
+        floor.paintWidth (g, "Width 130%", false, false, accent(), hintAlpha());
     }
 
     const int fieldIndex;
@@ -650,6 +652,73 @@ TEST_CASE ("A Time-effect View has no well and no outline: its picture dissolves
     host.editor->removeChildComponent (&window);
 }
 
+TEST_CASE ("A Time-effect View's hints show while the pointer is over it or it has keyboard focus, and fade away after")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    juce::Point<int> pointer = view.getScreenBounds().getBottomRight() + juce::Point<int> (40, 40);
+    view.pointerOnScreen = [&pointer] { return pointer; };
+
+    // Away from it, nothing shows.
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+
+    // Over it, empty ground included (the frame lets presses through there), they fade in.
+    pointer = view.getScreenBounds().getCentre();
+    view.updateHints();
+    CHECK (staple::Tween::numberEasing() > 0);
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 1.0f);
+
+    // Away again, they fade out.
+    pointer = view.getScreenBounds().getTopLeft() - juce::Point<int> (10, 10);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+
+    // Keyboard focus on a handle shows them, for someone who doesn't use the mouse.
+    view.decay.grabKeyboardFocus();
+    if (view.decay.hasKeyboardFocus (false))
+    {
+        view.updateHints();
+        harness::settleAnimations();
+        CHECK (view.hintAlpha() == 1.0f);
+    }
+
+    // On the editor's tick it reads the pointer by itself.
+    view.decay.giveAwayKeyboardFocus();
+    pointer = view.getScreenBounds().getCentre();
+    CHECK (host.settleUntil ([&view] { return view.hintAlpha() == 1.0f; }));
+}
+
+TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the readout and L and R at the hints' fade; a lit arrow and its readout whole")
+{
+    FieldFloor floor;
+    floor.setArea ({ 0.0f, 0.0f, 900.0f, 420.0f });
+    floor.setTimeScale (0.05, 0.35);
+    const auto front = floor.inputPoint();
+    const auto under = juce::Rectangle<float> (front.x - 50.0f, front.y + FieldFloor::inputRadius (-60.0) + 2.0f, 100.0f, 14.0f).toNearestInt();
+    const auto corners = juce::Rectangle<int> (10, 380, 40, 30);
+    const auto readout = juce::Rectangle<float> (120.0f, 32.0f).withCentre (floor.widthArrow (false).translated (0.0f, -22.0f)).toNearestInt();
+    const auto drawn = [&floor] (float hints, bool lit) {
+        return harness::paintImage (900, 420, [&] (juce::Graphics& g) {
+            g.fillAll (colour::bg0);
+            floor.paintInput (g, -60.0, hints);
+            floor.paintWidth (g, "Width 100%", lit, false, colour::curveMain, hints);
+        });
+    };
+    const auto shown = drawn (1.0f, false), hidden = drawn (0.0f, false), held = drawn (0.0f, true);
+    CHECK (litPixels (shown, under) > 0);
+    CHECK (litPixels (hidden, under) == 0);
+    CHECK (litPixels (shown, corners) > 0);
+    CHECK (litPixels (hidden, corners) == 0);
+    CHECK (litPixels (hidden, readout) == 0);
+    // Held, the arrow and the readout show whatever the fade.
+    CHECK (litPixels (held, readout) > 0);
+}
+
 TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on and off, and the Field floor with a reverb's scene", "[.screens]")
 {
     Editor host;
@@ -668,6 +737,14 @@ TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on 
     harness::writeSnapshot (render (three), "time-effect-view-three-views");
     three.setView (2);
     harness::writeSnapshot (render (three), "field-floor-scene");
+    // With the pointer over it, the floor's hints show.
+    three.pointerOnScreen = [&three] { return three.getScreenBounds().getCentre(); };
+    three.updateHints();
+    harness::settleAnimations();
+    harness::writeSnapshot (render (three), "field-floor-scene-hovered");
+    three.pointerOnScreen = [&three] { return three.getScreenBounds().getBottomRight() + juce::Point<int> (50, 50); };
+    three.updateHints();
+    harness::settleAnimations();
     three.setFrozen (true);
     harness::writeSnapshot (render (three), "field-floor-scene-frozen");
     three.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 HOLDING THE TAIL"));

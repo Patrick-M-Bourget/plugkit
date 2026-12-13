@@ -7,9 +7,12 @@
 // are sliders on the kit's shared drag (KeyboardSlider), where delay1's moved its parameters itself; and the frame can
 // name the view's sound at its top right (reverb1's Space), which delay1's did not.
 
+#include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+#include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/Tween.h"
 #include "plugkit/ui/staple/Painting.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -181,7 +184,19 @@ public:
     // A hollow handle: a ring in the accent (thicker while lit), on the window's ground where filled.
     void paintRing (juce::Graphics& g, juce::Point<float> centre, bool lit, bool filled) const;
 
+    // The hints' fade, 0 to 1: what a view draws its hints at ("your input", the Width arrows at rest, L and R, a
+    // caption that only explains), so they show only while someone is looking at the view, as eq1 shows nothing beyond
+    // its handles until the pointer is over its display. It eases to 1 over motion::hoverFadeMs while the pointer is
+    // over the view (its switch and handles included) or the view or one of its handles has keyboard focus, and back to
+    // 0 once neither holds. The view reads the pointer on the editor's tick, as the frame lets presses through.
+    float hintAlpha() const { return hintFade.value(); }
+    // Where the pointer is on the screen; the mouse's unless set (a test sets it).
+    std::function<juce::Point<int>()> pointerOnScreen;
+    // Reads the pointer and focus now and eases the hints towards what they show (the tick calls it).
+    void updateHints();
+
     void paint (juce::Graphics& g) override;
+    void focusOfChildComponentChanged (FocusChangeType) override { updateHints(); }
     void paintOverChildren (juce::Graphics& g) override;
     void resized() override;
     bool hitTest (int x, int y) override;
@@ -243,6 +258,16 @@ private:
     CaptionPlace captionAt = CaptionPlace::top;
     int covered = 0;
     display::DisplayFades fades { edgeFades };
+
+    // Reads the pointer on the editor's tick (the frame takes no hover of its own where it lets presses through).
+    struct HintWatch final : EditorTick::Client
+    {
+        explicit HintWatch (TimeEffectView& v) : Client (v), view (v) {}
+        void tick (double) override { view.updateHints(); }
+        TimeEffectView& view;
+    };
+    staple::Tween hintFade { staple::tokens::motion::hoverFadeMs, 0.0f };
+    HintWatch hintWatch { *this };
 };
 
 } // namespace plugkit::ui
