@@ -8,7 +8,9 @@
 #include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 
 #include <catch2/catch_approx.hpp>
@@ -567,4 +569,68 @@ TEST_CASE ("Ceiling's ring shows the limiter's Gain Reduction the plugin gives, 
     CHECK (ring->shownDb() == Catch::Approx (8.0).margin (0.1));
     CHECK (ring->filledFrom() < 1.0);
     CHECK (ring->filledTo() == Catch::Approx (1.0));
+}
+
+TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and Wet keep the plain width with their own tooltips")
+{
+    int plainHeight = 0;
+    {
+        Footer plain;
+        plainHeight = plain.popover.getCardBounds().getHeight();
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.dry = plugkit::test::TestProcessor::gainId;
+        Footer host (true, std::move (extras));
+        CHECK (host.popover.drySlider() == nullptr);
+        CHECK (host.popover.wetSlider() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight);
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.dry = plugkit::test::TestProcessor::gainId;
+        extras.wet = plugkit::test::TestProcessor::depthId;
+        Footer host (true, std::move (extras));
+        REQUIRE (host.popover.drySlider() != nullptr);
+        REQUIRE (host.popover.wetSlider() != nullptr);
+        CHECK (host.popover.drySlider()->getTooltip() == "Dry: the unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off");
+        CHECK (host.popover.wetSlider()->getTooltip() == "Wet: the processed signal's level. Double-click for 0 dB");
+        CHECK (host.popover.ceilingKnob() == nullptr);
+        CHECK (host.popover.limiterToggle() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight + 2 * plugkit::ui::PopoverSlider::height + 20);
+    }
+}
+
+TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone with the plugin's tooltip")
+{
+    int plainHeight = 0;
+    {
+        Footer plain;
+        plainHeight = plain.popover.getCardBounds().getHeight();
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.ceiling = plugkit::test::TestProcessor::thresholdId;
+        Footer host (true, std::move (extras));
+        CHECK (host.popover.ceilingKnob() != nullptr);
+        CHECK (host.popover.ceilingRing() == nullptr);
+        CHECK (host.popover.drySlider() == nullptr);
+        CHECK (host.popover.wetSlider() == nullptr);
+        CHECK (host.popover.limiterToggle() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 232);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight + staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight);
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.limiter = plugkit::test::TestProcessor::bypassId;
+        extras.limiterTooltip = "Limiter: the plugin's own words";
+        Footer host (true, std::move (extras));
+        REQUIRE (host.popover.limiterToggle() != nullptr);
+        CHECK (host.popover.limiterToggle()->getTooltip() == "Limiter: the plugin's own words");
+        CHECK (host.popover.ceilingKnob() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight);
+    }
 }
