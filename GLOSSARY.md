@@ -343,6 +343,20 @@ The display of the Output Level per channel, with a Clip Light. It rises at once
 **Clip Light**:
 A per-channel light that comes on when the output peaks above 0 dBFS and stays on until clicked or a session is restored.
 
+**True Peak**:
+The loudest the audio reaches between its samples once a converter rebuilds it (ITU-R BS.1770), read at 8 points a sample; in dBTP.
+_Avoid_: intersample peak (in the UI)
+
+**Loudness**:
+How loud audio sounds after ITU-R BS.1770: K-weighted, summed over the channels, in LUFS. Momentary loudness reads the last 400 ms, Short-term loudness the last 3 s.
+
+**Integrated Loudness**:
+The loudness of everything since the meter last started, gated at -70 LUFS and 10 LU under its own mean, so pauses don't count. What a streaming service's target names.
+
+**Loudness Range**:
+How far the loudness moves, in LU: the short-term readings from the 10th to the 95th percentile, gated (EBU Tech 3342).
+_Avoid_: dynamic range, LRA in prose (LRA on a meter's label)
+
 **Tap**:
 A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
 

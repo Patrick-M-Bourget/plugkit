@@ -27,9 +27,9 @@
 // Limiter starts afresh; what the plugin plays across the switch (comp1 fades between its modes) is the plugin's.
 
 #include "plugkit/AudioBlock.h"
-#include "plugkit/Bessel.h"
 #include "plugkit/Glide.h"
 #include "plugkit/Smoother.h"
+#include "plugkit/TruePeak.h"
 #include "plugkit/Units.h"
 
 #include <algorithm>
@@ -37,7 +37,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <vector>
 
 namespace plugkit::dynamics
@@ -63,12 +62,12 @@ public:
     static constexpr double releaseMs = 200.0;
     static constexpr double truePeakHeadroomDb = 0.3;
     static constexpr double settledDb = 1.0e-7;
-    // The true-peak estimator, dyn-lab's TRUE_PEAK_FACTOR, TRUE_PEAK_TAPS and TRUE_PEAK_BETA: it delays by half its
-    // length at every sample rate.
-    static constexpr int estimatorFactor = 8;
-    static constexpr int estimatorTaps = 48;
-    static constexpr double estimatorBeta = 6.0;
-    static constexpr int estimatorDelay = estimatorTaps / 2;
+    // The true-peak estimator, dyn-lab's TRUE_PEAK_FACTOR, TRUE_PEAK_TAPS and TRUE_PEAK_BETA, shared through
+    // TruePeak.h: it delays by half its length at every sample rate.
+    static constexpr int estimatorFactor = truepeak::Estimator::factor;
+    static constexpr int estimatorTaps = truepeak::Estimator::taps;
+    static constexpr double estimatorBeta = truepeak::estimatorBeta;
+    static constexpr int estimatorDelay = truepeak::Estimator::delay;
     // The Ceiling glides this many times plugkit's glide time. Zero Latency's zero attack follows a falling Ceiling
     // at once, a step down at each peak, and at plugkit's glide time those steps are corners the click test hears.
     static constexpr double ceilingGlides = 4.0;
@@ -76,7 +75,6 @@ public:
     Limiter()
         : headroomGain (plugkit::decibelsToGain (-truePeakHeadroomDb))
     {
-        designEstimator();
     }
 
     // Allocates for numChannels channels at sampleRate, and starts both paths afresh, off, at a Ceiling of 0 dBFS.
@@ -234,25 +232,9 @@ private:
     }
 
     // The loudest of the sample at the middle of the estimatorTaps samples from window and the estimator's points
-    // between it and the next. Where no phase can reach aim, the most any could read instead, which asks for the same
+    // between it and the next. Where no point can reach aim, the most any could read instead, which asks for the same
     // Gain Reduction, none, for less work.
-    double segmentPeak (const double* window, double aim) const
-    {
-        double loudest = 0.0;
-        for (int j = 0; j < estimatorTaps; ++j)
-            loudest = std::max (loudest, std::abs (window[j]));
-        if (loudest * mostGain <= aim)
-            return loudest * mostGain;
-        double peak = std::abs (window[estimatorDelay - 1]);
-        for (const auto& phase : phases)
-        {
-            double sum = 0.0;
-            for (int j = 0; j < estimatorTaps; ++j)
-                sum += phase[static_cast<std::size_t> (j)] * window[j];
-            peak = std::max (peak, std::abs (sum));
-        }
-        return peak;
-    }
+    double segmentPeak (const double* window, double aim) const { return truepeak::estimator().peak (window, aim); }
 
     // The sliding maximum over the last span values asked for: a deque, largest at the front, of values with where
     // they came, in rings of span.
@@ -346,35 +328,7 @@ private:
         averagedPosition = 0;
     }
 
-    // Each phase between samples: a Kaiser-windowed sinc, its cutoff the host's Nyquist, normalised to unity at DC.
-    void designEstimator()
-    {
-        constexpr int half = estimatorTaps / 2;
-        for (int p = 1; p < estimatorFactor; ++p)
-        {
-            auto& phase = phases[static_cast<std::size_t> (p - 1)];
-            double total = 0.0;
-            for (int j = 0; j < estimatorTaps; ++j)
-            {
-                const double t = static_cast<double> (p) / estimatorFactor - (j + 1 - half);
-                const double u = t / half;
-                const double window = plugkit::besselI0 (estimatorBeta * std::sqrt (std::max (0.0, 1.0 - u * u))) / plugkit::besselI0 (estimatorBeta);
-                phase[static_cast<std::size_t> (j)] = std::sin (std::numbers::pi * t) / (std::numbers::pi * t) * window;
-                total += phase[static_cast<std::size_t> (j)];
-            }
-            double gain = 0.0;
-            for (double& c : phase)
-            {
-                c /= total;
-                gain += std::abs (c);
-            }
-            mostGain = std::max (mostGain, gain);
-        }
-    }
-
-    std::array<std::array<double, estimatorTaps>, estimatorFactor - 1> phases {};
     double headroomGain = 1.0; // the true peak High Quality aims for, against the Ceiling
-    double mostGain = 1.0;     // the most any phase reads of samples up to 1 in magnitude, its taps' magnitudes summed
     double releasePole = 0.0;
     int reserve = 1, span = 1;
     plugkit::Smoother onShare; // 0 off, 1 on

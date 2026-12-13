@@ -37,6 +37,7 @@ add_executable(plugkit_dsp_tests
     LfoTest.cpp
     LimiterTest.cpp
     LookaheadTest.cpp
+    LoudnessTest.cpp
     MatchedDesignTest.cpp
     MeasureTest.cpp
     ModulationTest.cpp
