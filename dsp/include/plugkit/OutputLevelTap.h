@@ -5,6 +5,7 @@
 
 #include "OutputLevel.h"
 #include "RunGrid.h"
+#include "TruePeak.h"
 #include "Units.h"
 
 #include <algorithm>
@@ -20,7 +21,9 @@ namespace plugkit
 // thread takes the result. Neither allocates or locks, and read() touches only the two atomics, so
 // prepare() may run while a reader reads.
 //
-// Peak is the largest absolute sample since the last read. RMS is over a rectangular window of the
+// Peak is the largest absolute sample since the last read, or with True Peak on (setTruePeak), the larger of that and
+// the 8x true-peak estimate between the samples (TruePeak.h, the estimator the Limiter and the loudness meter share),
+// so a meter of a limiter holding a true-peak Ceiling shows what a delivery check measures. RMS is over a rectangular window of the
 // last 300 ms, defined in samples, so it doesn't depend on how the audio is cut into blocks. The
 // window is kept as per-run sums of squares (a run of the Engine's grid each, in double), rounded up to whole runs,
 // and the reading moves on at each run's end.
@@ -38,8 +41,17 @@ public:
         windowSum = freshSum = runSum = 0.0;
         freshRuns = runCount = 0;
         silentSamples = windowSamples;
+        truePeakMeter.prepare (1);
         peak.store (0.0f, std::memory_order_relaxed);
         meanSquare.store (0.0, std::memory_order_relaxed);
+    }
+
+    // True Peak on or off, from the next sample. Audio thread; allocates nothing. Off by default.
+    void setTruePeak (bool on)
+    {
+        if (on != truePeak)
+            truePeakMeter.reset();
+        truePeak = on;
     }
 
     void process (const float* samples, int count)
@@ -50,6 +62,11 @@ public:
             // A non-finite sample is silence, so neither the peak nor the running sum ever holds it.
             const float sample = std::isfinite (samples[i]) ? samples[i] : 0.0f;
             blockPeak = std::max (blockPeak, std::abs (sample));
+            if (truePeak)
+            {
+                const float* channel = &sample;
+                truePeakMeter.process (&channel, 1, 1);
+            }
             const double square = static_cast<double> (sample) * sample;
             runSum += square;
             silentSamples = square == 0.0 ? silentSamples + 1 : 0;
@@ -57,6 +74,8 @@ public:
                 endRun();
         }
 
+        if (truePeak)
+            blockPeak = std::max (blockPeak, static_cast<float> (truePeakMeter.take()));
         // The peak may only grow until the reader takes it.
         float held = peak.load (std::memory_order_relaxed);
         while (blockPeak > held && ! peak.compare_exchange_weak (held, blockPeak, std::memory_order_relaxed))
@@ -112,6 +131,8 @@ private:
     double runSum = 0.0;      // of the run in progress
     int runCount = 0;         // samples in the run in progress
     size_t silentSamples = 0; // how many samples in a row have been exactly 0
+    bool truePeak = false;
+    truepeak::Meter truePeakMeter; // one channel's, while True Peak is on
 
     std::atomic<float> peak { 0.0f };
     std::atomic<double> meanSquare { 0.0 };
