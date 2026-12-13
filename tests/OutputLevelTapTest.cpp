@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 #include <numeric>
@@ -223,6 +224,44 @@ TEST_CASE ("A NaN peak reads the floor")
     CHECK (level.rmsDb == levelFloorDb);
 }
 
+TEST_CASE ("With True Peak on, the peak is the true peak between the samples; off, the sample peak")
+{
+    // A full-scale sine at a quarter of the sample rate, its samples at 45 degrees: each sample is 0.707 (-3.01 dBFS),
+    // and the wave between them reaches 1 (0 dBTP).
+    constexpr double sampleRate = 48000.0;
+    const bool on = GENERATE (false, true);
+    CAPTURE (on);
+    OutputLevelTap tap;
+    tap.prepare (sampleRate);
+    tap.setTruePeak (on);
+
+    std::vector<float> block (19200); // 0.4 s, longer than the RMS window
+    for (std::size_t n = 0; n < block.size(); ++n)
+        block[n] = static_cast<float> (std::sin (std::numbers::pi / 2.0 * static_cast<double> (n) + std::numbers::pi / 4.0));
+    for (int start = 0; start < 19200; start += 480)
+        tap.process (block.data() + start, 480);
+
+    const auto level = tap.read();
+    CHECK_THAT (level.peakDb, WithinAbs (on ? 0.0 : -3.01, 0.1));
+    CHECK_THAT (level.rmsDb, WithinAbs (-3.01, 0.1));
+}
+
+TEST_CASE ("True Peak never reads under the sample peak, and a read starts it again")
+{
+    constexpr double sampleRate = 48000.0;
+    OutputLevelTap tap;
+    tap.prepare (sampleRate);
+    tap.setTruePeak (true);
+
+    std::vector<float> block (512, 0.0f);
+    block[100] = 1.5f; // +3.52 dBFS, alone: the estimate around it rings no higher than the sample
+    tap.process (block.data(), 512);
+    CHECK (tap.read().peakDb >= 3.52 - 0.01);
+    Player player { tap, sampleRate };
+    player.sine (0.1, 0.25);
+    CHECK_THAT (tap.read().peakDb, WithinAbs (-12.04, 0.05));
+}
+
 TEST_CASE ("Processing and reading the Output Level never allocate")
 {
     OutputLevelTap tap;
@@ -232,6 +271,7 @@ TEST_CASE ("Processing and reading the Output Level never allocate")
     const test::AllocationGuard guard;
     for (int i = 0; i < 100; ++i)
     {
+        tap.setTruePeak (i % 2 == 1);
         tap.process (block.data(), 512);
         tap.read();
     }
