@@ -3,6 +3,8 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/HeroRow.h"
 
@@ -106,4 +108,71 @@ TEST_CASE ("Tab walks the hero row as it reads: each hero, then its opener, then
     CHECK (host.second.getExplicitFocusOrder() < chevron.getExplicitFocusOrder());
     CHECK (chevron.getExplicitFocusOrder() < host.panel.getExplicitFocusOrder());
     CHECK (host.panel.getExplicitFocusOrder() < host.third.getExplicitFocusOrder());
+}
+
+TEST_CASE ("Hero row edges: an opener's default name and help, its toggle state, two panels open, a hero with no panel")
+{
+    Row host;
+    auto& row = host.row;
+    // A fourth hero with a panel, added with neither an opener name nor help: its » takes the default name and no help.
+    staple::HeroControl fourth { "Fourth", "", staple::tokens::knob::gain };
+    staple::SlideOutPanel otherPanel { -60.0, 0.0, "Ratio", "R", "Knee", "K" };
+    row.add (fourth, &otherPanel);
+
+    int widthChanges = 0;
+    std::vector<staple::HeroControl*> shownHeroes;
+    std::vector<bool> shownOpens;
+    row.onWidthChange = [&] { ++widthChanges; };
+    row.onPanelShown = [&] (staple::HeroControl& hero, bool open) {
+        shownHeroes.push_back (&hero);
+        shownOpens.push_back (open);
+    };
+
+    // Names and help: the fourth's » is named from its title, and carries no help; the second's help is its line.
+    REQUIRE (row.opener (fourth) != nullptr);
+    CHECK (row.opener (fourth)->getName() == "Fourth Panel");
+    CHECK (row.opener (fourth)->getTitle() == "Fourth Panel");
+    CHECK (staple::helpTextOf (*row.opener (host.second)) == "Opens the second's panel");
+    CHECK (staple::helpTextOf (*row.opener (fourth)).isEmpty());
+
+    // The » sits just right of its hero's title, icon-sized.
+    const int icon = staple::tokens::slideOut::icon;
+    const int titleWidth = staple::textWidth (staple::readoutValueFont(), "Second");
+    const auto& chevron = *row.opener (host.second);
+    CHECK (chevron.getX() == host.second.getBounds().getCentreX() + titleWidth / 2 + 4);
+    CHECK (chevron.getWidth() == icon);
+    CHECK (chevron.getHeight() == icon);
+
+    // A hero with no panel, and a stranger never added, open nothing and tell no one.
+    staple::HeroControl stranger { "Stranger", "", staple::tokens::knob::gain };
+    CHECK (row.opener (stranger) == nullptr);
+    row.showPanel (host.first, true, false);
+    row.showPanel (stranger, true, false);
+    CHECK_FALSE (row.isPanelOpen (host.first));
+    CHECK_FALSE (row.isPanelOpen (stranger));
+    CHECK (widthChanges == 0);
+    CHECK (shownHeroes.empty());
+
+    // Two panels open at once: both take room and both »s report open.
+    row.showPanel (host.second, true, false);
+    row.showPanel (fourth, true, false);
+    CHECK (row.isPanelOpen (host.second));
+    CHECK (row.isPanelOpen (fourth));
+    CHECK (row.opener (host.second)->getToggleState());
+    CHECK (row.opener (fourth)->getToggleState());
+    CHECK (row.idealWidth() == staple::mainPanel::heroesWidth (4, 2 * HeroRow::openPanelWidth()));
+    CHECK (host.panel.isVisible());
+    CHECK (otherPanel.isVisible());
+    CHECK (shownHeroes == std::vector<staple::HeroControl*> { &host.second, &fourth });
+    CHECK (shownOpens == std::vector<bool> { true, true });
+
+    // Closing one leaves the other open and its room behind.
+    row.showPanel (host.second, false, false);
+    CHECK_FALSE (row.opener (host.second)->getToggleState());
+    CHECK_FALSE (host.panel.isVisible());
+    CHECK (row.isPanelOpen (fourth));
+    CHECK (otherPanel.isVisible());
+    CHECK (row.idealWidth() == staple::mainPanel::heroesWidth (4, HeroRow::openPanelWidth()));
+    CHECK (shownHeroes == std::vector<staple::HeroControl*> { &host.second, &fourth, &host.second });
+    CHECK (shownOpens == std::vector<bool> { true, true, false });
 }
