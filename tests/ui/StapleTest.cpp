@@ -72,6 +72,68 @@ TEST_CASE ("The label font is the design system's label style: 11 px Manrope at 
     CHECK_THAT (font.getExtraKerningFactor(), WithinAbs (0.0f, 1.0e-6));
 }
 
+// The caption over a readout group: the same bold Manrope as the section title, letter-spaced like the other
+// uppercase labels, but at fs2 (11 px), not fs3.
+TEST_CASE ("The caption font is 11 px Manrope at 700, letter-spaced 0.08 em")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const juce::SharedResourcePointer<staple::Typefaces> held; // the same bold typeface for both calls below
+    const auto font = staple::captionFont();
+    CHECK (font.getTypefacePtr() == staple::typeface (staple::Weight::bold));
+    CHECK_THAT (font.getHeightInPoints(), WithinAbs (11.0f, 1.0e-4));
+    CHECK_THAT (font.getExtraKerningFactor(), WithinAbs (staple::tokens::size::capsTracking, 1.0e-6));
+}
+
+// The State Light's dot is 7 px wide and tall, centred on the area's centre y, at the area's left edge; the word
+// starts 15 px in, in capitals.
+TEST_CASE ("paintStateLight draws a 7 px dot in its light at the area's left, and the word in capitals 15 px on")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    const juce::SharedResourcePointer<staple::Typefaces> held;
+    const auto area = juce::Rectangle<float> (10.0f, 0.0f, 190.0f, 20.0f); // centre y 10: the dot covers x 10..17, y 6.5..13.5
+    const auto light = juce::Colour (0xFF4FC3F7);
+    const auto drawn = harness::paintImage (200, 20, [&] (juce::Graphics& g) {
+        staple::paintStateLight (g, area, light, "freeze");
+    });
+
+    CHECK (drawn.getPixelAt (13, 9) == light); // inside the dot
+
+    const auto clearIn = [&] (int x0, int x1, int y0, int y1) {
+        int bad = 0;
+        for (int y = y0; y < y1; ++y)
+            for (int x = x0; x <= x1; ++x)
+                if (drawn.getPixelAt (x, y).getAlpha() != 0)
+                    ++bad;
+        return bad;
+    };
+    CHECK (clearIn (0, 9, 0, 20) == 0);
+    CHECK (clearIn (18, 24, 0, 20) == 0);
+    CHECK (clearIn (10, 17, 0, 5) == 0);
+    CHECK (clearIn (10, 17, 15, 20) == 0);
+
+    const auto word = harness::paintImage (200, 20, [&] (juce::Graphics& g) {
+        g.setColour (staple::tokens::colour::text2);
+        g.setFont (staple::capsLabelFont());
+        g.drawText ("FREEZE", juce::Rectangle<float> (25.0f, 0.0f, 175.0f, 20.0f), juce::Justification::centredLeft, false);
+    });
+    bool anyWordPixel = false;
+    for (int y = 0; y < 20 && ! anyWordPixel; ++y)
+        for (int x = 0; x < 200; ++x)
+            if (word.getPixelAt (x, y).getAlpha() > 0)
+            {
+                anyWordPixel = true;
+                break;
+            }
+    REQUIRE (anyWordPixel);
+
+    int differing = 0;
+    for (int y = 0; y < 20; ++y)
+        for (int x = 25; x < 200; ++x)
+            if (drawn.getPixelAt (x, y) != word.getPixelAt (x, y))
+                ++differing;
+    CHECK (differing == 0);
+}
+
 TEST_CASE ("A toggle as wide as its ideal width draws its label whole, as a wider one does, and a pixel narrower squeezes it")
 {
     juce::ScopedJuceInitialiser_GUI juce;
