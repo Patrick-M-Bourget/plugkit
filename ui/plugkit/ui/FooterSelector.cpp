@@ -1,0 +1,56 @@
+// New in plugkit, lifted from eq1's plugin/FooterBar.cpp and plugin/AnalyzerPopover.cpp (eq1 at 87399bc); listed in
+// eq1#231.
+
+#include "FooterSelector.h"
+
+#include "staple/Fonts.h"
+#include "staple/Tokens.h"
+
+#include <utility>
+
+namespace plugkit::ui
+{
+
+namespace
+{
+namespace tokens = staple::tokens;
+
+staple::ChoiceChip::Config filled (staple::ChoiceChip::Config config)
+{
+    config.look = staple::TextChip::Look::filled;
+    return config;
+}
+
+juce::Font labelFont() { return staple::font (tokens::size::fs3); }
+} // namespace
+
+FooterSelector::FooterSelector (juce::RangedAudioParameter& parameter, EditHistory& history, const juce::String& l,
+                                staple::ChoiceChip::Config config)
+    : label (l), box (parameter, history, filled (std::move (config)))
+{
+    setName (label);
+    box.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp, .size = 10.0f, .gap = 10.0f, .alpha = 0.6f });
+    box.setPadding (tokens::footer::selectorPaddingLeft, tokens::footer::selectorPaddingRight);
+    box.setTextIsValue (true);
+    addAndMakeVisible (box);
+}
+
+int FooterSelector::labelWidth() const { return staple::textWidth (labelFont(), label); }
+
+int FooterSelector::getIdealWidth() const { return labelWidth() + tokens::footer::labelGap + box.widestIdealWidth(); }
+
+void FooterSelector::paint (juce::Graphics& g)
+{
+    g.setColour (tokens::colour::text2.withMultipliedAlpha (box.isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+    g.setFont (labelFont());
+    g.drawText (label, getLocalBounds().withWidth (labelWidth()), juce::Justification::centredLeft, false);
+}
+
+void FooterSelector::resized()
+{
+    auto area = getLocalBounds();
+    area.removeFromLeft (labelWidth() + tokens::footer::labelGap);
+    box.setBounds (area);
+}
+
+} // namespace plugkit::ui

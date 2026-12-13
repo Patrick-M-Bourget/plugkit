@@ -14,8 +14,9 @@
 namespace @NAME@
 {
 
-// The footer along the editor's bottom: Global Bypass at the far left, then the Output readout, draggable as Output
-// Gain, and the UI Scale menu at the right. It reads the processor on the editor's tick.
+// The footer along the editor's bottom, laid out with staple::tokens::footer: Global Bypass at the far left, where a
+// choice the plugin shows in its footer follows as a plugkit::ui::FooterSelector, then the Output readout, draggable as
+// Output Gain, and the UI Scale menu at the right. It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -26,8 +27,6 @@ public:
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
-
-    static constexpr int buttonSize = 28, inset = 6, gap = 8, outputWidth = 70;
 
 private:
     void tick (double seconds) override;

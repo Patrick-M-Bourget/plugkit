@@ -60,7 +60,7 @@ TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")
     auto& output = editor.footer().outputReadout();
     CHECK (bypass.isShowing());
     CHECK (bypass.button().getTitle() == "Global Bypass");
-    CHECK (bypass.getX() <= @NAME@::Footer::inset);
+    CHECK (bypass.getX() <= staple::tokens::footer::inset);
     CHECK (bypass.getRight() < output.getX());
     CHECK_FALSE (bypass.isBypassedLabelShown());
 

@@ -44,6 +44,8 @@ public:
         std::function<void (int)> choose;
         // Whether up and down step it. Space and Return open its menu either way.
         bool steps = true;
+        // Its look: plain, or filled (a footer selector's box, plugkit::ui::FooterSelector).
+        TextChip::Look look = TextChip::Look::plain;
     };
 
     ChoiceChip (juce::RangedAudioParameter& parameter, plugkit::ui::EditHistory& history, Config config);
