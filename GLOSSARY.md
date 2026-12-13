@@ -295,6 +295,22 @@ _Avoid_: Repeat gate, Echo gate
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
+**Two-Stage Limiter**:
+limiter1's limiter: Gain, then Inflate and Clip, then two stages of Gain Reduction at the Oversampling's rate over the Lookahead, then the Limiter as a catch. The Release Stage follows the level over the Ceiling with Attack and Release; the Transient Stage takes what the Release Stage leaves, held over the Lookahead so the gain is down before a peak arrives. Audio under the Ceiling with Inflate and Clip off comes out as it went in, delayed by its latency.
+_Avoid_: Maximizer, Brickwall
+
+**Limiter Style**:
+How the Two-Stage Limiter moves: Transparent, Punchy, Dynamic, Loud or Safe. Each sets the Release Stage's Attack and Release, which the user may move after, and the Transient Stage's own release, which they can't.
+
+**Transient Link** / **Release Link**:
+How far each stage of the Two-Stage Limiter acts on all channels alike: at 1 (the default) every channel takes the loudest channel's Gain Reduction, so the stereo image holds; at 0 each channel takes its own.
+
+**Unity**:
+Lowers what is heard by the loudness the limiter adds, measured K-weighted over 3 s, so Gain and the limiting can be judged at the same loudness as the input. It never raises the level.
+
+**Delta**:
+Plays what the limiter takes away instead of the output: the input after Gain, delayed, less the output. Delta and the output add up to the input.
+
 ## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Freeze.h`, `Diffuser.h`)
 
 **Delay Line**:
