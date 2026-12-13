@@ -1,0 +1,16 @@
+diff --git a/src/wrapper/clap-juce-wrapper.cpp b/src/wrapper/clap-juce-wrapper.cpp
+index 8b7ad94..dc76029 100644
+--- a/src/wrapper/clap-juce-wrapper.cpp
++++ b/src/wrapper/clap-juce-wrapper.cpp
+@@ -1487,8 +1487,10 @@ class ClapJuceWrapper : public clap::helpers::Plugin<
+     bool paramsTextToValue(clap_id paramId, const char *display, double *value) noexcept override
+     {
+         auto pbi = paramPtrByClapID[paramId];
++        // The host's text is UTF-8 (CLAP's strings are), and a const char* reaches JUCE as ASCII, so "∞" or "µs"
++        // would come back as some other value.
+         *value = (double)getUnNormalisedParameterValue(
+-            pbi, pbi.processorParam->getValueForText(display));
++            pbi, pbi.processorParam->getValueForText(juce::String::fromUTF8(display)));
+         return true;
+     }
+ 

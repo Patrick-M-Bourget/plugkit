@@ -8,8 +8,9 @@ include_guard(GLOBAL)
 
 # plugkit_fetch_clap_juce_extensions(): fetches clap-juce-extensions, which defines clap_juce_extensions_plugin(). CLAP
 # comes from it until JUCE ships native CLAP, pinned to a main commit: no release supports JUCE 9 yet (0.26.0 does
-# not). The patch asks the host to rescan parameter values after a state load (upstream PR
-# free-audio/clap-juce-extensions#189); drop it once merged. Call it after fetching JUCE.
+# not). Two patches: one asks the host to rescan parameter values after a state load (upstream PR
+# free-audio/clap-juce-extensions#189), drop it once merged; the other reads a host's text for a value as UTF-8, so
+# "∞" (gate1's and comp1's Ratio) converts back to its value. Call it after fetching JUCE.
 function(plugkit_fetch_clap_juce_extensions)
     include(FetchContent)
     FetchContent_Declare(clap-juce-extensions
@@ -17,6 +18,9 @@ function(plugkit_fetch_clap_juce_extensions)
         GIT_TAG 7adee3a1bd4684d4caa5601100e364abccff4b4d
         PATCH_COMMAND ${CMAKE_COMMAND}
             -DPATCH=${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/clap-juce-extensions-rescan-after-state-load.patch
+            -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ApplyPatch.cmake
+        COMMAND ${CMAKE_COMMAND}
+            -DPATCH=${CMAKE_CURRENT_FUNCTION_LIST_DIR}/patches/clap-juce-extensions-text-to-value-utf8.patch
             -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ApplyPatch.cmake
         SYSTEM
         EXCLUDE_FROM_ALL)
@@ -102,4 +106,22 @@ function(plugkit_finish_plugin target)
             target_link_options(${binary} PRIVATE $<${strip}:/DEBUG>)
         endif()
     endforeach()
+endfunction()
+
+# plugkit_add_clap_text_test(<target>): a test, in the directory that calls it (a plugin's tests/CMakeLists.txt), that
+# loads <target>'s CLAP as a host does and checks every parameter reads back its own text (plugkit_clap_text_check,
+# test-support/clap/ClapTextCheck.cpp), as clap-validator's param-conversions test does. Call it where the plugin
+# builds its CLAP.
+function(plugkit_add_clap_text_test target)
+    if(NOT TARGET ${target}_CLAP)
+        message(FATAL_ERROR "plugkit_add_clap_text_test: no target ${target}_CLAP (call clap_juce_extensions_plugin() first)")
+    endif()
+    if(NOT TARGET plugkit_clap_text_check)
+        add_executable(plugkit_clap_text_check ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../test-support/clap/ClapTextCheck.cpp)
+        target_link_libraries(plugkit_clap_text_check PRIVATE clap ${CMAKE_DL_LIBS})
+    endif()
+    # Building the check builds the plugin it loads.
+    add_dependencies(plugkit_clap_text_check ${target}_CLAP)
+    add_test(NAME "The CLAP reads back every parameter's text"
+        COMMAND plugkit_clap_text_check "$<TARGET_FILE:${target}_CLAP>")
 endfunction()
