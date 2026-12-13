@@ -48,6 +48,10 @@ public:
     static juce::Rectangle<int> floatingBounds (juce::Rectangle<int> area, int contentWidth, int contentHeight);
     // Where the display above a floating slab at slabBounds ends: underBell past the bell's foot.
     static int displayBottom (juce::Rectangle<int> slabBounds) { return slabBounds.getY() + bell + underBell; }
+    // How much of that display's bottom a floating slab covers, from the bell's top down to displayBottom. Give it to the
+    // display (TimeEffectView::setCoveredBottom) so its labels, readouts and the front of a floor stay in the open area
+    // above the slab; only the picture runs on behind the bell.
+    static constexpr int coveredDisplay = bell + underBell;
     // The area inside a floating slab at slabBounds that its controls take (under the bell, inside the padding).
     static juce::Rectangle<int> contentArea (juce::Rectangle<int> slabBounds)
     {
