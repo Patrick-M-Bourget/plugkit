@@ -16,6 +16,25 @@ The plugin's own click-free switch that passes the input through unchanged, sepa
 **Output Gain**:
 The gain applied to the plugin's output, in dB, gliding to each new value.
 
+**Output section**:
+The last stage of a plugin and the popover its footer's Output readout opens: Output Gain, Output Pan with its Pan Mode, Phase Invert and Auto Gain, from eq1 (`OutputStage.h`, `MeasuredAutoGain.h`, `OutputParameters.h`, `OutputPopover.h`). At its identity (0 dB, centred, not inverted) it passes the audio bit for bit.
+
+**Output Pan**:
+The balance of the plugin's output between the two sides of its Pan Mode; the centre leaves both alone. Unavailable on mono.
+_Avoid_: Balance, Pan (unqualified) when a Band's Placement could be meant
+
+**Pan Mode**:
+What Output Pan balances: Left against Right (L/R), or Mid against Side (M/S).
+_Avoid_: Stereo mode, Channel mode
+
+**Phase Invert**:
+Flipping the polarity of the plugin's output.
+_Avoid_: Polarity flip, phase flip, invert
+
+**Auto Gain**:
+Automatic compensation of the output level, so that a change is heard without a loudness bias. eq1 estimates it from its EQ curve; a plugin that can't estimate its own uses the measured Auto Gain (`MeasuredAutoGain.h`), which compares the K-weighted loudness of its input and its output over the last 3 seconds and glides to the difference, holding while the input is silent, within ±24 dB. The OutputStage takes it as an extra gain on top of Output Gain.
+_Avoid_: Gain compensation, make-up gain
+
 **Latency**:
 How many samples the Engine's output lags its input, for its settings at the sample rate. The Plugin Shell tells the host at `prepareToPlay()`, and again from the message thread when a setting changes it (`LatencyReporter.h`), so the host delays the other tracks to match. Global Bypass doesn't change it.
 

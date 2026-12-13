@@ -42,12 +42,14 @@ add_executable(plugkit_dsp_tests
     LookaheadTest.cpp
     LoudnessTest.cpp
     MatchedDesignTest.cpp
+    MeasuredAutoGainTest.cpp
     MeasureTest.cpp
     ModulationTest.cpp
     NoSubnormalsTest.cpp
     NonFiniteTest.cpp
     NoteValueTest.cpp
     OutputLevelTapTest.cpp
+    OutputStageTest.cpp
     OversampledSectionTest.cpp
     OversamplerTest.cpp
     PitchShifterTest.cpp
@@ -107,6 +109,7 @@ add_executable(plugkit_plugin_tests
     ui/LevelGraphTest.cpp
     ui/LoudnessMeterTest.cpp
     ui/OutputMeterTest.cpp
+    ui/OutputPopoverTest.cpp
     ui/OutputReadoutTest.cpp
     ui/PeakHistoryGraphTest.cpp
     ui/PopoverSliderTest.cpp

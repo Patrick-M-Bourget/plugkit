@@ -1,0 +1,411 @@
+// Ported from eq1's tests/plugin/FooterTest.cpp (eq1 at 9f171ae): its output popover cases, against plugkit's test
+// processor made with the Output section (TestProcessor.h) and its editor, the Output readout and plugkit's
+// OutputPopover put in its footer by attachTo, as eq1's FooterBar wires them. The cases without the Output Meter's
+// toggle, and on the Output section's parameters (addOutputParameters, OutputParameterReader), are new in plugkit.
+
+#include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/OutputParameters.h"
+#include "plugkit/ui/OutputPopover.h"
+#include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/staple/controls/Knob.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <limits>
+
+using Catch::Matchers::WithinAbs;
+
+namespace
+{
+
+const juce::KeyPress escape (juce::KeyPress::escapeKey), left (juce::KeyPress::leftKey);
+
+// Switches the processor's main input and output to channels, as a host does (the test processor has no Sidechain,
+// which harness::useLayout gives a plugin).
+void useChannels (juce::AudioProcessor& processor, const juce::AudioChannelSet& channels)
+{
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (channels);
+    layout.outputBuses.add (channels);
+    REQUIRE (processor.setBusesLayout (layout));
+    processor.prepareToPlay (48000.0, 512);
+}
+
+// The test processor with the Output section's parameters at the end of its layout.
+struct OutputTestProcessor final : plugkit::test::TestProcessor
+{
+    OutputTestProcessor() : TestProcessor ({}, {}, true, true) {}
+};
+
+// The test editor with the Output readout and the output popover in its footer, left of its UI Scale menu: the readout
+// draggable as Output Gain, the popover attached to it (attachTo), with the Output Meter's toggle over meterShown,
+// standing in for eq1's isOutputMeterShown, unless made without it.
+struct Footer : harness::OpenEditor<OutputTestProcessor>
+{
+    juce::Component& footer = *harness::findChild<juce::Component> (*editor, [] (juce::Component& c) { return c.getTitle() == "Footer"; });
+    bool meterShown = true;
+    int meterToggles = 0;
+    plugkit::ui::OutputReadout output;
+    plugkit::ui::OutputPopover popover;
+    juce::SliderParameterAttachment outputGainAttachment { parameter ("output_gain"), output.outputGain() };
+
+    explicit Footer (bool withMeterToggle = true) : popover (processor, processor.parameterState(), options (withMeterToggle))
+    {
+        output.makeDraggable();
+        footer.addAndMakeVisible (output);
+        popover.attachTo (output, footer);
+        popover.onMeterToggled = [this] { ++meterToggles; };
+        output.setBounds (footer.getLocalBounds().withTrimmedRight (44 + 18).removeFromRight (70).withSizeKeepingCentre (70, 28));
+    }
+
+    ~Footer()
+    {
+        popover.onClose = nullptr;
+        popover.close();
+    }
+
+    plugkit::ui::OutputPopover::Options options (bool withMeterToggle)
+    {
+        plugkit::ui::OutputPopover::Options o;
+        if (withMeterToggle)
+        {
+            o.isMeterShown = [this] { return meterShown; };
+            o.setMeterShown = [this] (bool shown) { meterShown = shown; };
+        }
+        return o;
+    }
+
+    // The popover's control titled title; the test fails without one.
+    template <typename T>
+    T& titled (const juce::String& title)
+    {
+        for (auto* child : popover.getChildren())
+            if (auto* t = dynamic_cast<T*> (child); t != nullptr && t->getTitle() == title)
+                return *t;
+        FAIL ("Nothing in the popover is titled " << title);
+        throw std::logic_error ("unreachable");
+    }
+
+    bool has (const juce::String& title)
+    {
+        for (auto* child : popover.getChildren())
+            if (child->getTitle() == title)
+                return true;
+        return false;
+    }
+
+    void doubleClick (juce::Component& component, juce::Point<float> at = { 10.0f, 10.0f })
+    {
+        const juce::ModifierKeys leftButton (juce::ModifierKeys::leftButtonModifier);
+        component.mouseDown (harness::mouseEvent (component, at, leftButton, at, 2));
+        component.mouseUp (harness::mouseEvent (component, at, {}, at, 2));
+        component.mouseDoubleClick (harness::mouseEvent (component, at, {}, at, 2));
+    }
+
+    void openPopover()
+    {
+        output.onClick();
+        REQUIRE (popover.isOpen());
+    }
+
+    int undoSteps() { return processor.editHistory().undoSteps(); }
+};
+
+} // namespace
+
+TEST_CASE ("The output popover opens above the Output readout attached to it, right-aligned to it, and closes on a second click, Escape or a click outside")
+{
+    Footer host;
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK (host.popover.getParentComponent() == &host.footer);
+    CHECK_FALSE (host.popover.isVisible());
+    host.openPopover();
+    CHECK (host.output.isOpen());
+    REQUIRE (host.settleUntil ([&] { return ! host.popover.isTransformed(); })); // popped in
+    CHECK (host.popover.isVisible());
+    const auto card = host.editor->getLocalArea (&host.popover, host.popover.getCardBounds());
+    const auto readout = host.inEditor (host.output);
+    CHECK (card.getBottom() < readout.getY());
+    CHECK (card.getRight() == readout.getRight());
+
+    host.output.onClick();
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK_FALSE (host.output.isOpen());
+    // Back in the footer, hidden.
+    CHECK (host.popover.getParentComponent() == &host.footer);
+    CHECK_FALSE (host.popover.isVisible());
+
+    host.openPopover();
+    host.titled<juce::Slider> ("Output Gain").grabKeyboardFocus();
+    CHECK (host.press (escape));
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK_FALSE (host.output.isOpen());
+
+    host.openPopover();
+    host.popover.mouseDown (harness::mouseEvent (host.footer, { 20.0f, 20.0f }, juce::ModifierKeys::leftButtonModifier));
+    CHECK_FALSE (host.popover.isOpen());
+    // And it opens again.
+    host.openPopover();
+}
+
+TEST_CASE ("The shared output popover follows its Output Meter toggle's state only while it is open, and shows it again as it opens")
+{
+    Footer host;
+    host.openPopover();
+    auto& toggle = host.titled<juce::Button> ("Output Meter");
+    REQUIRE (toggle.getToggleState());
+    host.output.onClick();
+    REQUIRE_FALSE (host.popover.isOpen());
+    // A restored session hides the Output Meter while the popover is closed: nothing follows it until the popover
+    // opens.
+    host.meterShown = false;
+    host.settle (300);
+    CHECK (toggle.getToggleState());
+    host.openPopover();
+    CHECK_FALSE (toggle.getToggleState());
+}
+
+TEST_CASE ("The output popover's card is the prototype's 176 x 188.5 px, within 1 px, with or without the Output Meter's toggle")
+{
+    const bool withMeterToggle = GENERATE (true, false);
+    Footer host (withMeterToggle);
+    const auto card = host.popover.getCardBounds();
+    CHECK (card.getWidth() == 176);
+    CHECK (card.getHeight() >= 188);
+    CHECK (card.getHeight() <= 189);
+}
+
+TEST_CASE ("The output popover's controls set their parameters")
+{
+    Footer host;
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    host.settle();
+
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    CHECK (gain.getDiameter() == 64.0f);
+    gain.setValue (-4.5, juce::sendNotificationSync);
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-4.5, 1.0e-3));
+    host.doubleClick (gain, gain.getFaceCentre());
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (0.0, 1.0e-3));
+
+    auto& panMode = host.titled<juce::Button> ("Pan Mode");
+    CHECK (panMode.getButtonText() == "L/R");
+    const int steps = host.undoSteps();
+    panMode.setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.value ("pan_mode") == 1.0f);
+    CHECK (host.undoSteps() == steps + 1);
+    host.settle();
+    CHECK (panMode.getButtonText() == "M/S");
+    CHECK (panMode.getTooltip().contains ("Pan Mode"));
+
+    auto& pan = host.titled<juce::Slider> ("Output Pan");
+    CHECK (host.popover.panReadout() == "Centre");
+    // A click at 70% across sets 40 towards Side.
+    const juce::Point<float> at { pan.getWidth() * 0.7f, 7.0f };
+    pan.mouseDown (harness::mouseEvent (pan, at, juce::ModifierKeys::leftButtonModifier, at));
+    pan.mouseUp (harness::mouseEvent (pan, at, {}, at));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (40.0, 1.0e-3));
+    CHECK (host.popover.panReadout() == "40 S");
+    pan.grabKeyboardFocus();
+    CHECK (host.press (left));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (35.0, 1.0e-3));
+    host.doubleClick (pan, at);
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (0.0, 1.0e-3));
+    CHECK (host.popover.panReadout() == "Centre");
+    host.set ("output_pan", -40.0f);
+    host.set ("pan_mode", 0.0f);
+    CHECK (host.popover.panReadout() == "40 L");
+    CHECK (plugkit::ui::outputPanText (20.0, true) == "20 S");
+    CHECK (plugkit::ui::outputPanText (-20.0, true) == "20 M");
+    CHECK (plugkit::ui::outputPanText (0.4, false) == "Centre");
+    CHECK (plugkit::ui::outputPanText (100.0, false) == "100 R");
+
+    for (const auto& [title, id] : { std::pair { "Phase Invert", "phase_invert" }, std::pair { "Auto Gain", "auto_gain" } })
+    {
+        CAPTURE (title);
+        auto& toggle = host.titled<juce::Button> (title);
+        toggle.setToggleState (true, juce::sendNotificationSync);
+        CHECK (host.value (id) == 1.0f);
+        toggle.setToggleState (false, juce::sendNotificationSync);
+        CHECK (host.value (id) == 0.0f);
+    }
+}
+
+TEST_CASE ("The output popover's controls carry eq1's tooltips, the Auto Gain one the plugin's own if it gives one")
+{
+    Footer host;
+    CHECK (host.titled<juce::Slider> ("Output Pan").getTooltip() == "Output Pan: drag; double-click to centre");
+    CHECK (host.titled<juce::Button> ("Phase Invert").getTooltip() == "Phase Invert");
+    CHECK (host.titled<juce::Button> ("Output Meter").getTooltip() == "Show or hide the Output Meter");
+    CHECK (host.titled<juce::Button> ("Auto Gain").getTooltip() == plugkit::ui::OutputPopover::Options {}.autoGainTooltip);
+    CHECK (host.titled<juce::Button> ("Pan Mode").getTooltip()
+           == "Pan Mode L/R: Output Pan balances Left against Right. Click for M/S");
+
+    plugkit::ui::OutputPopover::Options eq1Text;
+    eq1Text.autoGainTooltip = "Auto Gain: compensates the output level so EQ changes are heard without a loudness bias";
+    plugkit::ui::OutputPopover own (host.processor, host.processor.parameterState(), eq1Text);
+    bool found = false;
+    for (auto* child : own.getChildren())
+        if (child->getTitle() == "Auto Gain")
+            found = dynamic_cast<juce::Button&> (*child).getTooltip() == eq1Text.autoGainTooltip;
+    CHECK (found);
+}
+
+TEST_CASE ("On mono, Pan Mode and Output Pan are disabled")
+{
+    Footer host;
+    const bool mono = GENERATE (true, false);
+    useChannels (host.processor, mono ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo());
+    host.openPopover();
+    host.settle (300);
+    CHECK (host.titled<juce::Button> ("Pan Mode").isEnabled() != mono);
+    CHECK (host.titled<juce::Slider> ("Output Pan").isEnabled() != mono);
+    CHECK (host.titled<juce::Slider> ("Output Gain").isEnabled());
+}
+
+TEST_CASE ("The popover's Output Meter toggle shows and hides the Output Meter through the plugin, and isn't undoable")
+{
+    Footer host;
+    host.openPopover();
+    auto& toggle = host.titled<juce::Button> ("Output Meter");
+    CHECK (host.popover.hasMeterToggle());
+    CHECK (toggle.getToggleState());
+    const int steps = host.undoSteps();
+    toggle.setToggleState (false, juce::sendNotificationSync);
+    CHECK_FALSE (host.meterShown);
+    CHECK (host.meterToggles == 1);
+    CHECK (host.undoSteps() == steps);
+    toggle.setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.meterShown);
+    CHECK (host.meterToggles == 2);
+}
+
+TEST_CASE ("Without the Output Meter's toggle, Phase Invert and Auto Gain share the row, in the focus order after Output Pan")
+{
+    Footer host (false);
+    CHECK_FALSE (host.popover.hasMeterToggle());
+    CHECK_FALSE (host.has ("Output Meter"));
+    host.openPopover();
+    auto& phaseInvert = host.titled<juce::Button> ("Phase Invert");
+    auto& autoGain = host.titled<juce::Button> ("Auto Gain");
+    auto& pan = host.titled<juce::Slider> ("Output Pan");
+    CHECK (phaseInvert.getY() == autoGain.getY());
+    CHECK (phaseInvert.getX() == pan.getX());
+    CHECK (autoGain.getRight() >= pan.getRight() - 1);
+    CHECK (autoGain.getX() - phaseInvert.getRight() == 4);
+    CHECK (phaseInvert.getWidth() == autoGain.getWidth());
+    CHECK (phaseInvert.getExplicitFocusOrder() > pan.getExplicitFocusOrder());
+    CHECK (autoGain.getExplicitFocusOrder() > phaseInvert.getExplicitFocusOrder());
+}
+
+TEST_CASE ("With the Output Meter's toggle, the three toggles share the row as eq1's do")
+{
+    Footer host;
+    host.openPopover();
+    auto& phaseInvert = host.titled<juce::Button> ("Phase Invert");
+    auto& autoGain = host.titled<juce::Button> ("Auto Gain");
+    auto& meter = host.titled<juce::Button> ("Output Meter");
+    const int width = (host.titled<juce::Slider> ("Output Pan").getWidth() - 2 * 4) / 3;
+    for (auto* toggle : { &phaseInvert, &autoGain, &meter })
+    {
+        CHECK (toggle->getWidth() == width);
+        CHECK (toggle->getHeight() == 30);
+    }
+    CHECK (autoGain.getX() == phaseInvert.getRight() + 4);
+    CHECK (meter.getX() == autoGain.getRight() + 4);
+}
+
+// The Output section's parameters.
+
+TEST_CASE ("addOutputParameters adds eq1's five output parameters: their IDs, names, ranges and defaults")
+{
+    harness::OpenEditor<OutputTestProcessor> host;
+    auto& gain = host.parameter ("output_gain");
+    CHECK (gain.getName (100) == "Output Gain");
+    CHECK (gain.getNormalisableRange().start == -80.0f);
+    CHECK (gain.getNormalisableRange().end == 36.0f);
+    CHECK (host.value ("output_gain") == 0.0f);
+    // 0 dB at the centre, exactly.
+    CHECK (gain.convertTo0to1 (0.0f) == 0.5f);
+    CHECK (gain.convertFrom0to1 (0.5f) == 0.0f);
+
+    auto& pan = host.parameter ("output_pan");
+    CHECK (pan.getName (100) == "Output Pan");
+    CHECK (pan.getNormalisableRange().start == -100.0f);
+    CHECK (pan.getNormalisableRange().end == 100.0f);
+    CHECK (host.value ("output_pan") == 0.0f);
+
+    auto& panMode = host.parameter ("pan_mode");
+    CHECK (panMode.getName (100) == "Pan Mode");
+    CHECK (dynamic_cast<juce::AudioParameterChoice&> (panMode).choices == plugkit::ui::panModeNames());
+    CHECK (plugkit::ui::panModeNames() == juce::StringArray { "L/R", "M/S" });
+    CHECK (host.value ("pan_mode") == 0.0f);
+
+    for (const auto& [id, name] : { std::pair { "phase_invert", "Phase Invert" }, std::pair { "auto_gain", "Auto Gain" } })
+    {
+        CAPTURE (id);
+        CHECK (host.parameter (id).getName (100) == name);
+        CHECK (dynamic_cast<juce::AudioParameterBool*> (&host.parameter (id)) != nullptr);
+        CHECK (host.value (id) == 0.0f);
+    }
+}
+
+TEST_CASE ("The output parameters' texts round-trip, Output Gain's bottom as -inf")
+{
+    harness::OpenEditor<OutputTestProcessor> host;
+    auto& gain = host.parameter ("output_gain");
+    CHECK (gain.getText (gain.convertTo0to1 (-80.0f), 100) == "-inf");
+    CHECK (gain.getValueForText ("-inf") == 0.0f);
+    CHECK (gain.getValueForText (" -INF ") == 0.0f);
+    CHECK (gain.getLabel() == "dB");
+    for (float db : { -79.5f, -12.25f, 0.0f, 6.5f, 36.0f })
+    {
+        CAPTURE (db);
+        const auto text = gain.getText (gain.convertTo0to1 (db), 100);
+        CHECK (text == juce::String (db, 2));
+        CHECK_THAT (gain.convertFrom0to1 (gain.getValueForText (text)), WithinAbs (db, 1.0e-3));
+    }
+    auto& pan = host.parameter ("output_pan");
+    CHECK (pan.getLabel() == "%");
+    for (float percent : { -100.0f, -40.5f, 0.0f, 25.0f, 100.0f })
+    {
+        CAPTURE (percent);
+        const auto text = pan.getText (pan.convertTo0to1 (percent), 100);
+        CHECK (text == juce::String (percent, 1));
+        CHECK_THAT (pan.convertFrom0to1 (pan.getValueForText (text)), WithinAbs (percent, 1.0e-3));
+    }
+    auto& panMode = host.parameter ("pan_mode");
+    CHECK (panMode.getText (0.0f, 100) == "L/R");
+    CHECK (panMode.getText (1.0f, 100) == "M/S");
+}
+
+TEST_CASE ("OutputParameterReader reads the output parameters as OutputSettings, and whether Auto Gain is on")
+{
+    harness::OpenEditor<OutputTestProcessor> host;
+    const plugkit::ui::OutputParameterReader reader (host.processor.parameterState());
+    CHECK (reader.read() == plugkit::OutputSettings {});
+    CHECK_FALSE (reader.autoGain());
+
+    host.set ("output_gain", -6.5f);
+    host.set ("output_pan", 40.0f);
+    host.set ("pan_mode", 1.0f);
+    host.set ("phase_invert", 1.0f);
+    host.set ("auto_gain", 1.0f);
+    const auto settings = reader.read();
+    CHECK_THAT (settings.gainDb, WithinAbs (-6.5, 1.0e-4));
+    CHECK_THAT (settings.pan, WithinAbs (0.4, 1.0e-6));
+    CHECK (settings.panMode == plugkit::PanMode::MidSide);
+    CHECK (settings.phaseInvert);
+    CHECK (reader.autoGain());
+
+    // The bottom is silence.
+    host.set ("output_gain", -80.0f);
+    CHECK (reader.read().gainDb == -std::numeric_limits<double>::infinity());
+    host.set ("output_pan", -100.0f);
+    CHECK (reader.read().pan == -1.0);
+}
