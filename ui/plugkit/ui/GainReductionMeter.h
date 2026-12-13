@@ -21,7 +21,8 @@ namespace plugkit::ui
 // Reduction" and "Limiter Gain Reduction". Each tick it shows the most Gain Reduction read since the last, rising at
 // once and falling at 20 dB/s (LevelBallistics), and repaints only while it moves: not on silence. A screen reader
 // finds it as a read-only element titled with its name, read with its value ("6.0 dB"), the true one over scaleDb() too;
-// it is no stop for Tab, and takes no mouse input. Named, titled and tooltipped alike, as a test finds it.
+// it is no stop for Tab, and takes no mouse input. A limiter shows the number above it instead of the scale
+// (showNumberAbove). Named, titled and tooltipped alike, as a test finds it.
 class GainReductionMeter final : public juce::Component, public juce::SettableTooltipClient, private EditorTick::Client
 {
 public:
@@ -51,9 +52,19 @@ public:
     // 48 dB every 12 and 90 dB every 18.
     static double labelStepFor (double scaleDb);
 
+    // Draws the Gain Reduction shown as a number above the bar ("2.4"; MeterNumber.h), with no scale, the bar centred
+    // in the meter as the Loudness Meter's is: a limiter's meters, which read as numbers over plain bars. Off unless the
+    // plugin turns it on, so a compressor's and a gate's meters keep their scale.
+    void showNumberAbove (bool shown);
+    bool showsNumberAbove() const { return numberAbove; }
+    // The number drawn above the bar while showsNumberAbove(), the Gain Reduction shown now.
+    juce::String numberText() const;
+
     void paint (juce::Graphics& g) override;
 
     static constexpr int labelHeight = 12, barInset = 6;
+    // The bar's width with the number above it: the Loudness Meter's.
+    static constexpr float numberBarWidth = 10.0f;
 
 private:
     void tick (double seconds) override;
@@ -65,6 +76,7 @@ private:
     std::unique_ptr<LevelReading> reading; // the stage's Gain Reduction
     double scale = defaultScaleDb, labelStep = labelStepFor (defaultScaleDb);
     double shown = 0.0;
+    bool numberAbove = false;
 };
 
 } // namespace plugkit::ui

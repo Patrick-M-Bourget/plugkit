@@ -3,6 +3,7 @@
 #include "GainReductionMeter.h"
 
 #include "Accessibility.h"
+#include "MeterNumber.h"
 #include "staple/Fonts.h"
 #include "staple/Tokens.h"
 
@@ -55,9 +56,24 @@ void GainReductionMeter::tick (double seconds)
         repaint (area.withY (area.getY() - 1.0f).withBottom (std::max (was, now) + 1.0f).getSmallestIntegerContainer());
 }
 
+void GainReductionMeter::showNumberAbove (bool shownAbove)
+{
+    if (numberAbove == shownAbove)
+        return;
+    numberAbove = shownAbove;
+    repaint();
+}
+
+juce::String GainReductionMeter::numberText() const { return meterNumberText (shown); }
+
 juce::Rectangle<float> GainReductionMeter::barArea() const
 {
     auto area = getLocalBounds().toFloat();
+    if (numberAbove)
+    {
+        area.removeFromTop (static_cast<float> (meterNumberHeight + meterNumberGap));
+        return area.withSizeKeepingCentre (std::min (area.getWidth(), numberBarWidth), area.getHeight());
+    }
     area.removeFromTop (static_cast<float> (labelHeight) / 2.0f);
     area.removeFromBottom (static_cast<float> (labelHeight) / 2.0f);
     return area.removeFromRight (area.getWidth() / 2.0f).reduced (static_cast<float> (barInset) / 2.0f, 0.0f);
@@ -74,6 +90,11 @@ void GainReductionMeter::paint (juce::Graphics& g)
         const auto filled = bar.withHeight (bar.getHeight() * static_cast<float> (position (shown)));
         g.setGradientFill (juce::ColourGradient::vertical (colour::dynRange, bar.getY(), colour::dynRangeInner, bar.getBottom()));
         g.fillRect (filled);
+    }
+    if (numberAbove)
+    {
+        paintMeterNumber (g, getLocalBounds().removeFromTop (meterNumberHeight), numberText());
+        return;
     }
     // The scale, every labelStepDb(), to the bar's left; a step that doesn't land on scaleDb() leaves its end bare.
     g.setFont (staple::font (size::fs1));

@@ -6,6 +6,7 @@
 
 #include "EditorTick.h"
 #include "LoudnessSource.h"
+#include "MeterNumber.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -41,7 +42,7 @@ public:
     void mouseDown (const juce::MouseEvent& e) override;
     bool keyPressed (const juce::KeyPress& key) override;
 
-    static constexpr int numberHeight = 14;
+    static constexpr int numberHeight = meterNumberHeight;
 
 private:
     void tick (double seconds) override;

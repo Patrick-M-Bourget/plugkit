@@ -4,8 +4,12 @@
 #include "OutputMeter.h"
 
 #include "Accessibility.h"
+#include "MeterNumber.h"
 #include "staple/Painting.h"
 #include "staple/Tokens.h"
+
+#include <algorithm>
+#include <limits>
 
 namespace plugkit::ui
 {
@@ -88,13 +92,13 @@ double OutputMeter::position (double db)
 
 juce::Rectangle<float> OutputMeter::clipLightArea() const
 {
-    const auto lights = juce::Rectangle<float> (columnOf (0).getStart(), paddingTop, columnOf (numChannels - 1).getEnd() - columnOf (0).getStart(), clipLightHeight);
+    const auto lights = juce::Rectangle<float> (columnOf (0).getStart(), numberRoom() + paddingTop, columnOf (numChannels - 1).getEnd() - columnOf (0).getStart(), clipLightHeight);
     return lights.withSizeKeepingCentre (lights.getWidth(), clipLightClickHeight);
 }
 
 juce::Rectangle<float> OutputMeter::barsArea() const
 {
-    const float top = paddingTop + clipLightHeight + gap;
+    const float top = numberRoom() + paddingTop + clipLightHeight + gap;
     return { 0.0f, top, static_cast<float> (getWidth()), juce::jmax (0.0f, static_cast<float> (getHeight()) - paddingBottom - top) };
 }
 
@@ -145,9 +149,11 @@ void OutputMeter::paint (juce::Graphics& g)
     const auto area = barsArea();
     const auto yOf = [&] (double db) { return area.getBottom() - static_cast<float> (position (db)) * area.getHeight(); };
 
-    // A tick every 6 dB, left of the bars, 0 dBFS marked.
+    // A tick every 6 dB, left of the bars, 0 dBFS marked; or, with the number above, the number and no ticks.
     const float tickX = columnOf (0).getStart() - tickLeftOfBars;
-    for (double db = bottomDb; db <= topDb; db += tickStepDb)
+    if (numberAbove)
+        paintMeterNumber (g, getLocalBounds().removeFromTop (meterNumberHeight), numberText());
+    for (double db = bottomDb; ! numberAbove && db <= topDb; db += tickStepDb)
     {
         g.setColour (juce::exactlyEqual (db, 0.0) ? colour::text3 : colour::line3);
         g.fillRect (juce::Rectangle<float> (tickX, std::floor (yOf (db)), tickWidth, 1.0f).constrainedWithin (area));
@@ -192,7 +198,7 @@ void OutputMeter::paint (juce::Graphics& g)
     {
         const auto column = columnOf (ch);
         g.setColour (source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
-        g.fillRoundedRectangle ({ column.getStart(), paddingTop, column.getLength(), clipLightHeight }, corner);
+        g.fillRoundedRectangle ({ column.getStart(), numberRoom() + paddingTop, column.getLength(), clipLightHeight }, corner);
     }
 }
 
@@ -203,6 +209,25 @@ juce::Range<float> OutputMeter::columnOf (int channel) const
     const float total = barWidth * static_cast<float> (shown) + barGap * static_cast<float> (shown - 1);
     const float x = std::floor ((static_cast<float> (getWidth()) - total) * 0.5f) + static_cast<float> (channel) * (barWidth + barGap);
     return { x, x + barWidth };
+}
+
+float OutputMeter::numberRoom() const { return numberAbove ? static_cast<float> (meterNumberHeight + meterNumberGap) : 0.0f; }
+
+void OutputMeter::showNumberAbove (bool shown)
+{
+    if (numberAbove == shown)
+        return;
+    numberAbove = shown;
+    placeClipLights();
+    repaint();
+}
+
+juce::String OutputMeter::numberText() const
+{
+    double held = levelFloorDb;
+    for (int ch = 0; ch < numChannels; ++ch)
+        held = std::max (held, channels[static_cast<size_t> (ch)].heldPeakDb());
+    return meterNumberText (held > levelFloorDb ? held : -std::numeric_limits<double>::infinity());
 }
 
 void OutputMeter::resized()

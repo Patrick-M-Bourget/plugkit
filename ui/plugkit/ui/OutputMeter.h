@@ -50,6 +50,14 @@ public:
     // Where a level sits on the scale, 0 at -60 dBFS and below to 1 at +6 dBFS and above, linear in dB.
     static double position (double db);
 
+    // Draws the held peak, the louder channel's, as a number above the Clip Lights ("−0.8"; MeterNumber.h), with no
+    // ticks: a limiter's meters, which read as numbers over plain bars. Off unless the plugin turns it on, so eq1's
+    // meter keeps its ticks.
+    void showNumberAbove (bool shown);
+    bool showsNumberAbove() const { return numberAbove; }
+    // The number drawn above the Clip Lights while showsNumberAbove(): the louder held peak, "−inf" on silence.
+    juce::String numberText() const;
+
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override;
     bool keyPressed (const juce::KeyPress& key) override;
@@ -82,6 +90,9 @@ private:
     };
     Drawn drawn;
     bool moving = false; // the last tick changed what is drawn
+    bool numberAbove = false;
+    // How far the Clip Lights and bars sit below the top: the number's row while it shows.
+    float numberRoom() const;
 };
 
 } // namespace plugkit::ui

@@ -11,6 +11,7 @@
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelBallistics.h"
+#include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -332,6 +333,48 @@ TEST_CASE ("The Output Meter's rail: a 6 x 4 Clip Light at the top and a 6 px ba
     CHECK (columnsIn (image, 15, staple::tokens::colour::meterClipOff).empty());
     // No background.
     CHECK (image.getPixelAt (2, 300).getAlpha() == 0);
+}
+
+TEST_CASE ("With the number above, the Output Meter reads its louder held peak over the Clip Lights, with no ticks")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    MeterProcessor processor;
+    OutputMeter meter (processor);
+    CHECK_FALSE (meter.showsNumberAbove());
+    // Without it, a tick every 6 dB left of the bars (at x 5 to 8); the Clip Lights at the top.
+    const auto ticked = paintMeter (meter, 500);
+    int ticks = 0;
+    for (int y = 0; y < 500; ++y)
+        ticks += ticked.getPixelAt (6, y).getAlpha() > 0 ? 1 : 0;
+    CHECK (ticks > 5);
+
+    meter.showNumberAbove (true);
+    CHECK (meter.showsNumberAbove());
+    const auto numbered = paintMeter (meter, 500);
+    for (int y = plugkit::ui::meterNumberHeight; y < 500; ++y)
+    {
+        CAPTURE (y);
+        CHECK (numbered.getPixelAt (6, y).getAlpha() == 0);
+    }
+    // The Clip Lights move down by the number's row; the bars follow.
+    const int room = plugkit::ui::meterNumberHeight + plugkit::ui::meterNumberGap;
+    const std::vector<int> bars { 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26 };
+    CHECK (columnsIn (numbered, 12 + room, staple::tokens::colour::meterClipOff) == bars);
+    CHECK (columnsIn (numbered, 300, staple::tokens::colour::meterTrack) == bars);
+}
+
+TEST_CASE ("The Output Meter's number is the louder channel's held peak, and reads -inf on silence")
+{
+    Host host;
+    auto& meter = host.showing<OutputMeter>();
+    meter.showNumberAbove (true);
+    const juce::String minus = juce::String::fromUTF8 ("\xe2\x88\x92");
+    host.settle (100);
+    CHECK (meter.numberText() == minus + "inf");
+    host.processor.play (0, -4.0, -8.0);
+    host.processor.play (1, -7.0, -10.0);
+    REQUIRE (host.settleUntil ([&] { return meter.numberText() != minus + "inf"; }));
+    CHECK (meter.numberText() == minus + "4.0");
 }
 
 TEST_CASE ("The Output Meter's colours are fixed to the scale: -10 dBFS RMS draws in the meter2-meter3 blend at any rail height")

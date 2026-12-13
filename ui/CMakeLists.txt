@@ -58,6 +58,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LevelGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LoudnessMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterLabel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterNumber.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputReadout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PeakHistoryGraph.cpp
