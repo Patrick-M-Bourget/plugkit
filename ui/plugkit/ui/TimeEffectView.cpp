@@ -289,18 +289,23 @@ void TimeEffectView::mouseDoubleClick (const juce::MouseEvent& e)
 void TimeEffectView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    // The view's ground: a dark well, icy while Freeze holds.
-    staple::paintWell (g, bounds);
+    // No well and no outline: the view lies on the window's ground, icy while Freeze holds, and its edges dissolve.
     if (frozen)
     {
         g.setGradientFill (juce::ColourGradient (colour::freeze.withAlpha (0.10f), bounds.getCentreX(), bounds.getY(), colour::freeze.withAlpha (0.02f),
                                                  bounds.getCentreX(), bounds.getBottom(), false));
-        g.fillRoundedRectangle (bounds, size::r3);
+        g.fillRect (bounds);
     }
     {
         const juce::Graphics::ScopedSaveState saved (g);
         g.reduceClipRegion (bounds.toNearestInt());
         paintView (g);
+    }
+    fades.paint (g, *this);
+    {
+        const juce::Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (bounds.toNearestInt());
+        paintOverFades (g);
     }
     if (frozen && caption.isNotEmpty())
     {
@@ -309,7 +314,6 @@ void TimeEffectView::paint (juce::Graphics& g)
         g.setColour (colour::freeze.withAlpha (0.85f));
         g.drawText (caption, captionArea(), captionAt == CaptionPlace::top ? juce::Justification::centred : juce::Justification::centredRight, false);
     }
-    staple::paintWellEdge (g, bounds);
     paintMessage (g);
 }
 

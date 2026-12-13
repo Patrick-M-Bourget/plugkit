@@ -14,7 +14,13 @@ namespace staple
 // The floating slab a plugin's controls sit on (eq1's Band panel, in curveMain): raised, with a wash from the top centre
 // and a hairline along the top, brightest at the centre, and hairlines between the groups. Shaped with a bell rising
 // from the centre of its top edge into the display above it (gate1), or flat: a rounded card with a faint edge
-// (delay1). It only paints, and lets every click through to the controls on it and the display around it.
+// (delay1's, from before the suite's standard). It only paints, and lets every click through to the controls on it and
+// the display around it.
+//
+// The suite's standard (Pat, Dec 13: eq1's floating shape, lighter than a strip across the window) is the bell slab
+// floating: centred along the bottom of the body, as wide as its controls and never the window's width, over the
+// display, which runs on behind the bell and dissolves at its edges (floatingBounds, displayBottom). Opening an
+// advanced row makes it taller, growing up over the display, and only as much wider as that row needs.
 class ControlSlab final : public juce::Component
 {
 public:
@@ -34,6 +40,19 @@ public:
     static constexpr int bell = 22, paddingTop = 16, paddingSide = 26, paddingBottom = 14;
     // How far the controls start from the component's top.
     int bellHeight() const { return shape == Shape::bell ? bell : 0; }
+
+    // How far the display above runs down behind a floating slab, past the bell's foot (gate1's graph under the bell).
+    static constexpr int underBell = 34;
+    // A floating bell slab's bounds in area: contentWidth and contentHeight are its controls' (inside the padding),
+    // centred across area and sitting on its bottom; no wider than area.
+    static juce::Rectangle<int> floatingBounds (juce::Rectangle<int> area, int contentWidth, int contentHeight);
+    // Where the display above a floating slab at slabBounds ends: underBell past the bell's foot.
+    static int displayBottom (juce::Rectangle<int> slabBounds) { return slabBounds.getY() + bell + underBell; }
+    // The area inside a floating slab at slabBounds that its controls take (under the bell, inside the padding).
+    static juce::Rectangle<int> contentArea (juce::Rectangle<int> slabBounds)
+    {
+        return slabBounds.withTrimmedTop (bell + paddingTop).withTrimmedBottom (paddingBottom).reduced (paddingSide, 0);
+    }
 
 private:
     Shape shape;
