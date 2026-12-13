@@ -84,7 +84,7 @@ TEST_CASE ("A plugin without a Compact view: its UI Scale menu has no View secti
     CHECK (viewItems (menu).empty());
     CHECK (menu.getTooltip() == "UI Scale");
     CHECK_FALSE (shell (*editor).showsCompactView());
-    CHECK_FALSE (harness::savedState (processor).hasProperty ("view"));
+    CHECK_FALSE (harness::savedState (processor).hasProperty ("editorView"));
     CHECK_FALSE (harness::savedState (processor).hasProperty ("compactWidth"));
 }
 
@@ -180,7 +180,7 @@ TEST_CASE ("The view is saved with the session, not in a Preset, and is neither 
     CHECK_FALSE (session.isLoadedPresetModified());
     CHECK (saved.editHistory().undoSteps() == steps);
     CHECK (session.presetState().createXml()->toString() == preset);
-    CHECK (harness::savedState (saved).getProperty ("view") == juce::var ("compact"));
+    CHECK (harness::savedState (saved).getProperty ("editorView") == juce::var ("compact"));
 
     CompactProcessor restored;
     reload (restored, saved);
@@ -190,7 +190,7 @@ TEST_CASE ("The view is saved with the session, not in a Preset, and is neither 
     CHECK (editor->getWidth() == 760);
     CHECK (editor->getHeight() == 470);
     // The parameters' state holds none of the window's properties.
-    CHECK_FALSE (restored.parameterState().state.hasProperty ("view"));
+    CHECK_FALSE (restored.parameterState().state.hasProperty ("editorView"));
     CHECK_FALSE (restored.parameterState().state.hasProperty ("compactWidth"));
 }
 
@@ -237,4 +237,32 @@ TEST_CASE ("A screen reader reads the UI Scale menu's value with the view when i
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "100%");
     menu.pickView (View::compact);
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "100%, Compact");
+}
+
+TEST_CASE ("A plugin's own view property is its own: the Session saves its view as editorView and leaves \"view\" to the plugin")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    // delay1 saves its Trail or Field view as "view": a Compact session keeps it, and the plugin's reader gets it back.
+    CompactProcessor processor;
+    processor.sessionState().setView (View::compact);
+    auto saved = processor.sessionState().saved();
+    saved.setProperty ("view", "field", nullptr);
+    juce::String read;
+    CompactProcessor restored;
+    REQUIRE (restored.sessionState().restore (saved, [&read] (juce::ValueTree& state) {
+        read = state.getProperty ("view").toString();
+        state.removeProperty ("view", nullptr);
+    }));
+    CHECK (read == "field");
+    CHECK (restored.sessionState().view() == View::compact);
+
+    // A session saved before editorView, with Compact as "view", still opens Compact, and its plugin reads nothing there.
+    auto former = processor.sessionState().saved();
+    former.removeProperty ("editorView", nullptr);
+    former.setProperty ("view", "compact", nullptr);
+    CompactProcessor older;
+    read = "unread";
+    REQUIRE (older.sessionState().restore (former, [&read] (juce::ValueTree& state) { read = state.getProperty ("view").toString(); }));
+    CHECK (older.sessionState().view() == View::compact);
+    CHECK (read.isEmpty());
 }

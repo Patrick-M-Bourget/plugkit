@@ -29,7 +29,7 @@ namespace plugkit::ui
 // editor window's logical size and UI Scale. The editor's widgets (PresetBar, CompareGroup, UiScaleMenu) take it.
 //
 // Saved with the session: every host parameter, A/B Compare's side, the other side's settings and each side's
-// Loaded Preset, the window's size (each view's), the UI Scale once the instance has one, the view when it is Compact, Lock Mix when the plugin names a Mix, the
+// Loaded Preset, the window's size (each view's), the UI Scale once the instance has one, the view when it is Compact (as editorView, leaving a plugin its own "view"), Lock Mix when the plugin names a Mix, the
 // version, and what the plugin adds itself (its view). Not saved: the undo history, which empties on restore, the Loaded Preset's folder, and the
 // plugin's transient state, which the plugin clears itself before restoring.
 //
