@@ -6,6 +6,7 @@
 // and this is always its knobs, so every plugin's main row opens its panels the same way (Pat, 2026-12-13: every UI
 // piece lives in plugkit, no drift).
 
+#include "../../EditorTick.h"
 #include "HeroControl.h"
 #include "IconButton.h"
 #include "MainPanelRow.h"
@@ -32,7 +33,12 @@ namespace staple
 // side of the knobs are mainPanel::layOut's, outside this row. The row owns each panel's », which the caller can reach
 // (opener) to put it in Tab's order. A panel starts closed, and opens or closes on a click on its », on showPanel, and
 // on nothing else; whether one is open is the caller's to keep (a session's, as limiter1's and comp1's are not).
-class HeroRow final : public juce::Component
+//
+// A panel can hold a whole section that works whether it is open or not (delay1's Duck & Gate on its Mix). Then its »
+// lights in the section's colour while the section is on (setSectionOn), closed as well as open, so a closed panel still
+// shows that it is at work; a screen reader reads "On" as the »'s description. The row reads whether it is on on the
+// editor's tick.
+class HeroRow final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
     HeroRow();
@@ -55,6 +61,12 @@ public:
     // Opens or closes hero's panel, easing over motion::dur3Ms when animate, else at once.
     void showPanel (const HeroControl& hero, bool open, bool animate);
 
+    // Lights hero's » in colour while isOn() is true, read on the editor's tick and at once; without isOn (the default)
+    // the » rests in text3 closed and text1 open, as before.
+    void setSectionOn (const HeroControl& hero, std::function<bool()> isOn, juce::Colour colour);
+    // Whether hero's » shows its section on, as last read.
+    bool isSectionLit (const HeroControl& hero) const;
+
     // Told on every frame of a slide, and at once on a jump: the ideal width has changed.
     std::function<void()> onWidthChange;
     // Told when a panel starts to open or close, by its » or showPanel (comp1 lets go of Detection Audition on closing).
@@ -74,7 +86,14 @@ private:
         SlideOutPanel* panel = nullptr;
         std::unique_ptr<IconButton> chevron;
         std::unique_ptr<Tween> slide;
+        std::function<bool()> isOn;
+        juce::Colour onColour;
+        bool lit = false;
     };
+
+    void tick (double seconds) override;
+    // Reads whether entry's section is on and colours its » for that and for whether its panel is open.
+    void showOpener (Entry& entry);
 
     Entry* find (const HeroControl& hero);
     const Entry* find (const HeroControl& hero) const;

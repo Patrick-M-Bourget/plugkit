@@ -5,6 +5,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 
@@ -104,4 +105,21 @@ TEST_CASE ("The Threshold fader without an automatic step tops out at the range'
     CHECK (fader.levelTopY (6.0) == fader.thumbCentreY (0.0));
     fader.resetLevel();
     CHECK (fader.levelShown() == plugkit::levelFloorDb);
+}
+
+TEST_CASE ("A choice in the slide-out panel's middle row is a ChoiceChip under the icons, across the column, in Tab's order after them")
+{
+    // delay1's Key (Input or Sidechain) under its Gate's on switch, as eq1's dynamics section keeps its own detection
+    // choices in the panel.
+    Panel host;
+    auto& parameter = *host.processor.parameterState().getParameter (TestProcessor::placementId);
+    staple::ChoiceChip chip { parameter, host.processor.editHistory(), {} };
+    host.panel.setMiddle (&chip);
+    CHECK (chip.getParentComponent() == &host.panel);
+    CHECK_FALSE (host.middle.isShowing());
+    CHECK (chip.getBounds() == juce::Rectangle<int> (46, 31, slideOut::columnWidth, slideOut::buttonHeight));
+    CHECK (chip.getY() >= host.right.getBottom());
+    CHECK (chip.getExplicitFocusOrder() == host.right.getExplicitFocusOrder() + 1);
+    CHECK (chip.getTitle() == parameter.getName (100));
+    host.panel.setMiddle (nullptr);
 }

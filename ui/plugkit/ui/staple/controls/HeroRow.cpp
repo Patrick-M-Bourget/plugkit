@@ -11,7 +11,7 @@ namespace staple
 
 namespace colour = tokens::colour;
 
-HeroRow::HeroRow()
+HeroRow::HeroRow() : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this))
 {
     setName ("Hero Row");
     // The row only places its controls; a click between them reaches what is under it (the slab, the display).
@@ -100,15 +100,50 @@ void HeroRow::showPanel (const HeroControl& hero, bool open, bool animate)
     if (entry == nullptr || entry->slide == nullptr)
         return;
     const bool changes = isPanelOpen (hero) != open;
-    entry->chevron->setRestColour (open ? colour::text1 : colour::text3);
     entry->chevron->setToggleState (open, juce::dontSendNotification);
     // A jump calls apply itself, as each frame of an easing does.
     if (animate)
         entry->slide->towards (open ? 1.0f : 0.0f);
     else
         entry->slide->jump (open ? 1.0f : 0.0f);
+    showOpener (*entry);
     if (changes && onPanelShown != nullptr)
         onPanelShown (*entry->hero, open);
+}
+
+void HeroRow::setSectionOn (const HeroControl& hero, std::function<bool()> isOn, juce::Colour colour)
+{
+    auto* entry = find (hero);
+    if (entry == nullptr || entry->chevron == nullptr)
+        return;
+    entry->isOn = std::move (isOn);
+    entry->onColour = colour;
+    showOpener (*entry);
+}
+
+bool HeroRow::isSectionLit (const HeroControl& hero) const
+{
+    const auto* entry = find (hero);
+    return entry != nullptr && entry->lit;
+}
+
+void HeroRow::tick (double)
+{
+    for (auto& entry : entries)
+        if (entry.chevron != nullptr && entry.isOn != nullptr && entry.isOn() != entry.lit)
+            showOpener (entry);
+}
+
+void HeroRow::showOpener (Entry& entry)
+{
+    auto& chevron = *entry.chevron;
+    const bool open = entry.slide->target() > 0.0f;
+    entry.lit = entry.isOn != nullptr && entry.isOn();
+    // Open, the » is lit (its toggle state); closed, it rests. A section that is on colours both.
+    chevron.setLitColour (entry.lit ? entry.onColour : colour::text1);
+    chevron.setRestColour (entry.lit ? entry.onColour : open ? colour::text1 : colour::text3);
+    chevron.setDescription (entry.lit ? "On" : "");
+    chevron.repaint();
 }
 
 int HeroRow::idealWidth() const
