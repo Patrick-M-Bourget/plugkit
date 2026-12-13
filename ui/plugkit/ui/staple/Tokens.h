@@ -96,6 +96,8 @@ namespace colour
     inline const juce::Colour handleSelectedRing { 0xFFFFFFFF }; // and a selected one's, white
     inline const juce::Colour sheen { 0xFFFFFFFF };      // white light: a handle's sheen, the ghost Bell's line
     inline const juce::Colour ghostGlow { 0xFFFFC482 };  // rgb (255, 196, 130), at the ghost Bell's peak
+    // A control handle while what it sets is off: curveMain's bypassed look, as eq1 greys its amber Band (band[7]).
+    inline const juce::Colour curveMainOff { 0xFFB2A385 };
 } // namespace colour
 
 namespace size

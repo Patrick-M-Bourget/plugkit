@@ -28,13 +28,22 @@ inline constexpr float readoutGap = 8.0f;
 struct Look
 {
     float radius = 0.0f;
-    bool selected = false; // focused or dragged: a white ring
-    bool hovered = false;  // the pointer over it: the disc lit as hover lights a control (staple::lit)
-    float alpha = 1.0f;    // the whole handle's, dimmed while what it sets is off
+    bool selected = false; // focused or dragged: a white ring and a glow
+    bool hovered = false;  // the pointer over it: grown x1.15
+    float alpha = 1.0f;    // 1 while what it sets is on; down to offAlpha (callers' dimmed look) it turns to the off look
 };
 
-// A curve-main disc of look.radius at centre, ringed in handleRing, or handleSelectedRing while selected.
+// The alpha at and below which a control handle is wholly in its off look.
+inline constexpr float offAlpha = 0.4f;
+
+// A control handle at centre in eq1's recipe (the point handle's, in curveMain): a disc of look.radius on a soft shadow,
+// with a centred white sheen and a 1 px dark ring; x1.15 hovered; selected, x1.375 with a 2 px white ring and a glow in
+// curveMain. Off (look.alpha), in curveMainOff with no glow.
 void paint (juce::Graphics& g, juce::Point<float> centre, const Look& look);
+
+// How far from its centre a control handle of radius can paint, its glow and shadow included: what a component
+// painting one must hold.
+float paintedReach (float radius);
 
 // The readout card a dragged handle shows: title and value, above the handle at centre (of radius), or below it where
 // above would leave the area's top, and kept across inside the area's width.

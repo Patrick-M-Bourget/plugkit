@@ -1,5 +1,5 @@
-// The control handle, moved from comp1's plugin/HandlePainting.cpp (comp1 at fb13add), in namespace staple::handles. The
-// point and range handles copied from eq1's plugin/display/HandlesLayer.cpp (eq1 at 9f171ae), listed in eq1#231.
+// The control handle, moved from comp1's plugin/HandlePainting.cpp (comp1 at fb13add), in namespace staple::handles, and
+// drawn in eq1's recipe since Pat's Dec 13 pick. The point and range handles copied from eq1's plugin/display/HandlesLayer.cpp (eq1 at 9f171ae), listed in eq1#231.
 
 #include "HandlePainting.h"
 
@@ -15,15 +15,50 @@ namespace staple::handles
 
 namespace colour = tokens::colour;
 
+namespace
+{
+// The point handle's look painted at centre, its shadow drawn by shadow (from a SoftShadowCache, or directly).
+template <typename DrawShadow>
+void paintPointLook (juce::Graphics& g, juce::Point<float> centre, const PointStyle& style, juce::Colour handleColour, DrawShadow&& shadow)
+{
+    namespace handle = tokens::handle;
+    const float r = style.diameter / 2.0f;
+    const auto circle = juce::Rectangle<float> (style.diameter, style.diameter).withCentre (centre);
+    // The shadow and the glow are stacked translucent circles, with no blur.
+    shadow (circle, r);
+    // The glow, on the selected handles only, is drawn directly: from an image, its faint layers of colour round off
+    // past what the screens allow.
+    if (style.glowAlpha > 0.0f)
+        drawSoftShadow (g, circle.expanded (1.0f), r + 1.0f, { handleColour.withAlpha (style.glowAlpha), static_cast<int> (handle::glow), {} });
+    g.setColour (style.fill);
+    g.fillEllipse (circle);
+    // A centred white sheen, gone at 70 % of the radius.
+    const auto sheen = colour::sheen.withAlpha (handle::sheenAlpha);
+    g.setGradientFill (juce::ColourGradient (sheen, centre, sheen.withAlpha (0.0f), centre.translated (r * handle::sheenReach, 0.0f), true));
+    g.fillEllipse (circle);
+    g.setColour (style.ring);
+    g.drawEllipse (circle.reduced (style.ringWidth / 2.0f), style.ringWidth);
+}
+} // namespace
+
 void paint (juce::Graphics& g, juce::Point<float> centre, const Look& look)
 {
-    const auto disc = juce::Rectangle<float> (2.0f * look.radius, 2.0f * look.radius).withCentre (centre);
-    // Lit only while hovered, so an unhovered disc is curve-main exactly.
-    const auto fill = look.hovered ? lit (colour::curveMain, true, false) : colour::curveMain;
-    g.setColour (fill.withMultipliedAlpha (look.alpha));
-    g.fillEllipse (disc);
-    g.setColour ((look.selected ? colour::handleSelectedRing : colour::handleRing).withMultipliedAlpha (look.alpha));
-    g.drawEllipse (disc, ringWidth);
+    namespace handle = tokens::handle;
+    // Off as far as alpha has fallen from 1 toward offAlpha.
+    const float off = juce::jlimit (0.0f, 1.0f, (1.0f - look.alpha) / (1.0f - offAlpha));
+    auto style = pointStyle ({ .selected = look.selected, .hover = look.hovered ? 1.0f : 0.0f, .globalBypass = off }, colour::curveMain,
+                             colour::curveMainOff);
+    // eq1's sizes, scaled from its 16 px handle to this one's radius.
+    style.diameter *= 2.0f * look.radius / handle::diameter;
+    paintPointLook (g, centre, style, colour::curveMain,
+                    [&g, &style] (juce::Rectangle<float> circle, float r) { drawSoftShadow (g, circle, r, style.shadow); });
+}
+
+float paintedReach (float radius)
+{
+    namespace handle = tokens::handle;
+    const float selected = radius * handle::selectedDiameter / handle::diameter * handle::hoverScale;
+    return selected + std::max (handle::glow, static_cast<float> (tokens::shadow::selectedHandle.radius)) + 1.0f;
 }
 
 void paintReadout (juce::Graphics& g, juce::Point<float> centre, float radius, float areaWidth, const juce::String& title,
@@ -83,23 +118,8 @@ PointStyle pointStyle (const PointState& state, juce::Colour handleColour, juce:
 void paintPoint (juce::Graphics& g, juce::Point<float> centre, const PointStyle& style, juce::Colour handleColour, SoftShadowCache& shadows,
                  juce::Point<float> origin)
 {
-    namespace handle = tokens::handle;
-    const float r = style.diameter / 2.0f;
-    const auto circle = juce::Rectangle<float> (style.diameter, style.diameter).withCentre (centre);
-    // The shadow and the glow are stacked translucent circles, with no blur.
-    shadows.draw (g, origin, circle, r, style.shadow);
-    // The glow, on the selected handles only, is drawn directly: from an image, its faint layers of colour round off
-    // past what the screens allow.
-    if (style.glowAlpha > 0.0f)
-        drawSoftShadow (g, circle.expanded (1.0f), r + 1.0f, { handleColour.withAlpha (style.glowAlpha), static_cast<int> (handle::glow), {} });
-    g.setColour (style.fill);
-    g.fillEllipse (circle);
-    // A centred white sheen, gone at 70 % of the radius.
-    const auto sheen = colour::sheen.withAlpha (handle::sheenAlpha);
-    g.setGradientFill (juce::ColourGradient (sheen, centre, sheen.withAlpha (0.0f), centre.translated (r * handle::sheenReach, 0.0f), true));
-    g.fillEllipse (circle);
-    g.setColour (style.ring);
-    g.drawEllipse (circle.reduced (style.ringWidth / 2.0f), style.ringWidth);
+    paintPointLook (g, centre, style, handleColour,
+                    [&] (juce::Rectangle<float> circle, float r) { shadows.draw (g, origin, circle, r, style.shadow); });
 }
 
 void paintSoloCue (juce::Graphics& g, juce::Point<float> centre, float diameter)
