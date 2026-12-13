@@ -53,6 +53,14 @@ Running a nonlinear stage's residual at 2x, 4x or 8x the host's sample rate, cap
 **Saturation**:
 A soft-clip distortion with first-order ADAA on its residual; an OversampledSection can run that residual oversampled.
 
+**Inflate**:
+A waveshaper ahead of a limiter that lifts everything under full scale without passing it, for density. Effect sets how much (0% passes the audio through as it is); Curve moves the lift between the quiet parts (-50) and the parts near full scale (+50).
+_Avoid_: Inflator, exciter
+
+**Clip**:
+Saturation's soft clip set a number of dB under a limiter's Ceiling, so the sharpest peaks are rounded off before the limiter. 0 dB is off.
+_Avoid_: clipper (in the UI), hard clip
+
 **Placement**:
 Which part of the stereo signal a stage processes: Stereo, Left, Right, Mid or Side. On a mono track it is all Mid.
 
@@ -287,6 +295,22 @@ _Avoid_: Repeat gate, Echo gate
 What a stage on a wet signal listens to: Input, the dry input before the wet path, or Sidechain, the plugin's sidechain bus, with nothing heard when none is connected. Never the wet signal or a feedback path, so the repeats can't key themselves.
 _Avoid_: Detection Source, which is a dynamics stage's choice between its own audio and the Sidechain
 
+**Two-Stage Limiter**:
+limiter1's limiter: Gain, then Inflate and Clip, then two stages of Gain Reduction at the Oversampling's rate over the Lookahead, then the Limiter as a catch. The Release Stage follows the level over the Ceiling with Attack and Release; the Transient Stage takes what the Release Stage leaves, held over the Lookahead so the gain is down before a peak arrives. Audio under the Ceiling with Inflate and Clip off comes out as it went in, delayed by its latency.
+_Avoid_: Maximizer, Brickwall
+
+**Limiter Style**:
+How the Two-Stage Limiter moves: Transparent, Punchy, Dynamic, Loud or Safe. Each sets the Release Stage's Attack and Release, which the user may move after, and the Transient Stage's own release, which they can't.
+
+**Transient Link** / **Release Link**:
+How far each stage of the Two-Stage Limiter acts on all channels alike: at 1 (the default) every channel takes the loudest channel's Gain Reduction, so the stereo image holds; at 0 each channel takes its own.
+
+**Unity**:
+Lowers what is heard by the loudness the limiter adds, measured K-weighted over 3 s, so Gain and the limiting can be judged at the same loudness as the input. It never raises the level.
+
+**Delta**:
+Plays what the limiter takes away instead of the output: the input after Gain, delayed, less the output. Delta and the output add up to the input.
+
 ## Delays (`DelayLine.h`, `DelayTime.h`, `FeedbackLoop.h`, `Freeze.h`, `Diffuser.h`)
 
 **Delay Line**:
@@ -343,6 +367,29 @@ The display of the Output Level per channel, with a Clip Light. It rises at once
 **Clip Light**:
 A per-channel light that comes on when the output peaks above 0 dBFS and stays on until clicked or a session is restored.
 
+**True Peak**:
+The loudest the audio reaches between its samples once a converter rebuilds it (ITU-R BS.1770), read at 8 points a sample; in dBTP.
+_Avoid_: intersample peak (in the UI)
+
+**Loudness**:
+How loud audio sounds after ITU-R BS.1770: K-weighted, summed over the channels, in LUFS. Momentary loudness reads the last 400 ms, Short-term loudness the last 3 s.
+
+**Integrated Loudness**:
+The loudness of everything since the meter last started, gated at -70 LUFS and 10 LU under its own mean, so pauses don't count. What a streaming service's target names.
+
+**Loudness Range**:
+How far the loudness moves, in LU: the short-term readings from the 10th to the 95th percentile, gated (EBU Tech 3342).
+_Avoid_: dynamic range, LRA in prose (LRA on a meter's label)
+
+**Loudness Meter**:
+The display of the Loudness: Short-term loudness as a bar from -36 to 0 LUFS with its number above, Momentary as a line over it, the Target as a tick. Its tooltip lists Momentary, Short-term, Integrated, Loudness Range and True Peak; a click restarts Integrated, Loudness Range and True Peak.
+
+**Dither**:
+Noise added before the audio is rounded to a word length (16 or 24 bit), so the rounding error is a steady hiss that never follows the music. The last stage before the output.
+
+**Noise Shaping**:
+How Dither's noise is spread: Flat, or Light and Strong, which lower it around 3.5 kHz, where the ear hears it most, and raise it toward Nyquist.
+
 **Tap**:
 A copy of a signal the Engine hands from the audio thread to one reader (the Analyzer, a meter) through a TapRing, never blocking.
 
@@ -366,6 +413,13 @@ A line across the Level and Gain Reduction Graph at a dynamics stage's Threshold
 
 **Depth Line**:
 A dashed floor on the same graph, Gate Range below the Threshold Line, that the user drags down to lower the signal further.
+
+**Peak History Graph**:
+A limiter's last 5 seconds of peaks, left channel in the top half and right in the bottom half, mirrored, 0 dBFS towards each outer edge: the output peak as an amber area, and what the limiter removed (from the output peak up to the peak before it) in red. In Delta it shows only the red.
+_Avoid_: waveform, Level Graph (that is the Level and Gain Reduction Graph)
+
+**Ceiling Line**:
+A line across both halves of the Peak History Graph at the limiter's Ceiling, that the user drags to set it, outwards for louder.
 
 ## The editor
 

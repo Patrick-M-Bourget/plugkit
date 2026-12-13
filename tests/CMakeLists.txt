@@ -18,6 +18,7 @@ add_executable(plugkit_dsp_tests
     BellStabilityTest.cpp
     BesselTest.cpp
     BiquadTest.cpp
+    ClipperTest.cpp
     CrossfadeTest.cpp
     DecayTest.cpp
     DelayLineTest.cpp
@@ -26,6 +27,7 @@ add_executable(plugkit_dsp_tests
     DetectionTest.cpp
     DetectorTest.cpp
     DiffuserTest.cpp
+    DitherTest.cpp
     Double2Test.cpp
     DryWetTest.cpp
     DuckerTest.cpp
@@ -33,10 +35,12 @@ add_executable(plugkit_dsp_tests
     FeedbackLoopTest.cpp
     FreezeTest.cpp
     GateTest.cpp
+    InflateTest.cpp
     LatestValueTest.cpp
     LfoTest.cpp
     LimiterTest.cpp
     LookaheadTest.cpp
+    LoudnessTest.cpp
     MatchedDesignTest.cpp
     MeasureTest.cpp
     ModulationTest.cpp
@@ -61,6 +65,7 @@ add_executable(plugkit_dsp_tests
     SweepableFilterTest.cpp
     TapRingTest.cpp
     TransferCurveTest.cpp
+    TwoStageLimiterTest.cpp
     UnitsTest.cpp
     WetGateTest.cpp
 )
@@ -99,8 +104,10 @@ add_executable(plugkit_plugin_tests
     ui/KnobReadoutTest.cpp
     ui/LatencyReporterTest.cpp
     ui/LevelGraphTest.cpp
+    ui/LoudnessMeterTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputReadoutTest.cpp
+    ui/PeakHistoryGraphTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
     ui/TimeEffectViewTest.cpp

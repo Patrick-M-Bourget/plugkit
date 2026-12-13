@@ -184,4 +184,15 @@ TEST_CASE ("Semitones are whole and signed with a true minus, with or without th
     CHECK (valueText::semitones (-12) == minus + "12 st");
     CHECK (valueText::semitones (-12, false) == minus + "12");
     CHECK (valueText::semitones (12, false) == "+12");
+
+TEST_CASE ("A loudness reads in LUFS with a true minus, silence as minus infinity; a Loudness Range in LU")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    CHECK (valueText::lufs (-14.24) == minus + "14.2 LUFS");
+    CHECK (valueText::lufs (-9.0) == minus + "9.0 LUFS");
+    CHECK (valueText::lufs (0.0) == "0.0 LUFS");
+    CHECK (valueText::lufs (1.5) == "1.5 LUFS");
+    CHECK (valueText::lufs (-std::numeric_limits<double>::infinity()) == minus + "inf LUFS");
+    CHECK (valueText::lu (6.26) == "6.3 LU");
+    CHECK (valueText::lu (0.0) == "0.0 LU");
 }

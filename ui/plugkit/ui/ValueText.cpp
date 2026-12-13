@@ -68,6 +68,20 @@ juce::String signedDb (double db, DbFormat format)
     return sign + magnitude + unit;
 }
 
+juce::String lufs (double value)
+{
+    if (! std::isfinite (value))
+        return minus() + "inf LUFS";
+    return signedDb (value, { .unit = false, .plus = false }) + " LUFS";
+}
+
+juce::String lu (double value)
+{
+    if (! std::isfinite (value))
+        return juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")); // an en dash: no reading yet
+    return signedDb (value, { .unit = false, .plus = false }) + " LU";
+}
+
 juce::String slope (double dbPerOctave)
 {
     const bool whole = std::abs (dbPerOctave - std::round (dbPerOctave)) < 0.05;

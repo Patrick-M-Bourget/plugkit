@@ -1,8 +1,3 @@
-// Values as the editor writes them, in eq1's style, in one place for every plugin: Frequency, dB, Slope, percent,
-// time, Ratio, a multiplier, a plain number, Q, semitones and a Note Value. A plugin writes no number formatter of
-// its own (scripts/check.sh design flags one). Every display and readout uses these, and so does the accessibility
-// text built from them. A parameter's own text, which hosts show and save, is the parameter's (Parameters.cpp), not
-// these; typed text is parsed by staple::parseValue.
 #pragma once
 
 // Copied from eq1's plugin/ValueText.h (eq1 at dbb1127), in namespace plugkit::ui::valueText; listed in eq1#231.
@@ -12,11 +7,10 @@
 #include <juce_core/juce_core.h>
 
 // Values as the editor writes them, in eq1's style, in one place for every plugin: Frequency, dB, Slope, percent,
-// time, Ratio, a multiplier, a plain number, Q, semitones and a Note Value. A plugin writes no number formatter of its own
-// (scripts/check.sh design flags one). Every display
-// and readout uses these, and so does the accessibility text built from them. A parameter's own text,
-// which hosts show and save, is the parameter's (Parameters.cpp), not these; typed text is parsed by
-// staple::parseValue.
+// time, Ratio, a multiplier, a plain number, Q, semitones, loudness and a Note Value. A plugin writes no number
+// formatter of its own (scripts/check.sh design flags one). Every display and readout uses these, and so does the
+// accessibility text built from them. A parameter's own text, which hosts show and save, is the parameter's
+// (Parameters.cpp), not these; typed text is parsed by staple::parseValue.
 namespace plugkit::ui::valueText
 {
 
@@ -83,6 +77,12 @@ juce::String q (double value, int decimals = 2);
 // Whole semitones, signed with a true minus: "+7 st", "0 st", "−12 st"; with unit false, "+7", "0", "−12" (reverb1's
 // Shimmer Pitch segments).
 juce::String semitones (int value, bool unit = true);
+
+// A loudness: "−14.2 LUFS", one decimal with a true minus, or "−inf LUFS" for silence (as loudness::lufsOf gives it).
+juce::String lufs (double value);
+
+// A loudness range or a distance in loudness: "6.3 LU", one decimal, unsigned unless below zero.
+juce::String lu (double value);
 
 // A Note Value as its choice reads: "1/8", "1/8 dotted", "1/4 triplet", "1 bar".
 juce::String noteValue (plugkit::NoteValue value);
