@@ -3,6 +3,7 @@
 #include "LoudnessMeter.h"
 
 #include "Accessibility.h"
+#include "MeterNumber.h"
 #include "ValueText.h"
 #include "staple/Fonts.h"
 #include "staple/Painting.h"
@@ -52,12 +53,7 @@ double LoudnessMeter::position (double lufs)
     return std::clamp ((lufs - bottomLufs) / (topLufs - bottomLufs), 0.0, 1.0);
 }
 
-juce::String LoudnessMeter::numberText (double lufs)
-{
-    if (! std::isfinite (lufs))
-        return juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) + "inf";
-    return valueText::signedDb (lufs, { .decimals = 1, .unit = false, .plus = false });
-}
+juce::String LoudnessMeter::numberText (double lufs) { return meterNumberText (lufs); }
 
 juce::String LoudnessMeter::describe (const loudness::Reading& r)
 {
@@ -83,7 +79,7 @@ void LoudnessMeter::tick (double)
 juce::Rectangle<float> LoudnessMeter::barArea() const
 {
     auto area = getLocalBounds().toFloat();
-    area.removeFromTop (static_cast<float> (numberHeight) + 2.0f);
+    area.removeFromTop (static_cast<float> (numberHeight + meterNumberGap));
     const float width = std::min (area.getWidth(), 10.0f);
     return area.withSizeKeepingCentre (width, area.getHeight());
 }
@@ -116,13 +112,8 @@ void LoudnessMeter::paint (juce::Graphics& g)
         g.setColour (colour::text1);
         g.fillRect (bar.getX() - 2.0f, y, bar.getWidth() + 4.0f, 1.0f);
     }
-    // Short-term's number above the bar.
-    g.setFont (staple::font (size::fs1));
-    g.setColour (colour::text2);
-    g.drawText (numberText (shown.shortTerm),
-                getLocalBounds().removeFromTop (numberHeight),
-                juce::Justification::centred,
-                false);
+    // Short-term's number above the bar, as every meter draws its number (MeterNumber.h).
+    paintMeterNumber (g, getLocalBounds().removeFromTop (numberHeight), numberText (shown.shortTerm));
 }
 
 void LoudnessMeter::restart()

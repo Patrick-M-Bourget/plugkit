@@ -10,6 +10,7 @@
 #include "plugkit/ui/GainReductionMeter.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/MeterLabel.h"
+#include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -436,6 +437,45 @@ TEST_CASE ("The Gain Reduction meter's rail is the design system's meter track, 
     CHECK (near (reading.getPixelAt (x, yOf (13.0)), staple::tokens::colour::meterTrack));
     // The left half holds the scale's labels, not the bar.
     CHECK_FALSE (near (reading.getPixelAt (10, yOf (1.0)), bar.getColourAtPosition (0.0)));
+}
+
+TEST_CASE ("With the number above, the Gain Reduction meter reads as a number over a centred bar, with no scale")
+{
+    Host host;
+    host.fixTickSeconds (0.0); // no fall, so the bar stays where it read
+    auto& meter = host.showing<GainReductionMeter> ("Gain Reduction");
+    CHECK_FALSE (meter.showsNumberAbove());
+    meter.showNumberAbove (true);
+    CHECK (meter.showsNumberAbove());
+    CHECK (meter.numberText() == "0.0");
+    const auto near = [] (juce::Colour a, juce::Colour b) {
+        return std::abs (a.getRed() - b.getRed()) <= 4 && std::abs (a.getGreen() - b.getGreen()) <= 4 && std::abs (a.getBlue() - b.getBlue()) <= 4;
+    };
+    const auto paint = [&] {
+        return harness::paintImage (meter.getWidth(), meter.getHeight(), [&] (juce::Graphics& g) { meter.paintEntireComponent (g, false); });
+    };
+
+    host.processor.play ({ .gainReductionDb = 12.0 }, 4);
+    REQUIRE (host.settleUntil ([&] { return meter.shownDb() == 12.0; }));
+    CHECK (meter.numberText() == "12.0");
+    const auto reading = paint();
+    // The bar: 10 px, centred in the 40 px meter, from under the number to the bottom.
+    const int top = plugkit::ui::meterNumberHeight + plugkit::ui::meterNumberGap, length = meter.getHeight() - top;
+    const auto yOf = [&] (double db) { return top + juce::roundToInt (length * meter.position (db)); };
+    CHECK (near (reading.getPixelAt (20, yOf (13.0)), staple::tokens::colour::meterTrack));
+    CHECK (near (reading.getPixelAt (16, yOf (13.0)), staple::tokens::colour::meterTrack));
+    CHECK (near (reading.getPixelAt (23, yOf (13.0)), staple::tokens::colour::meterTrack));
+    CHECK (reading.getPixelAt (30, yOf (13.0)).getAlpha() == 0);
+    CHECK_FALSE (near (reading.getPixelAt (20, yOf (6.0)), staple::tokens::colour::meterTrack));
+    // No scale: where the 6 dB label stood, only what's behind the meter.
+    for (int x = 0; x < 14; ++x)
+        CHECK (reading.getPixelAt (x, yOf (6.0)).getAlpha() == 0);
+    // The number's row holds text.
+    int lit = 0;
+    for (int y = 0; y < plugkit::ui::meterNumberHeight; ++y)
+        for (int x = 0; x < meter.getWidth(); ++x)
+            lit += reading.getPixelAt (x, y).getAlpha() > 0 ? 1 : 0;
+    CHECK (lit > 10);
 }
 
 TEST_CASE ("A meter label is named by its text in uppercase, and is hidden from a screen reader")
