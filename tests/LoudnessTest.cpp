@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -202,6 +203,58 @@ TEST_CASE ("The true-peak meter holds the loudest until taken")
     meter.process (&channel, 1, 200);
     CHECK (meter.peak() == Catch::Approx (0.5).margin (1.0e-6));
     CHECK (meter.take() == Catch::Approx (0.5).margin (1.0e-6));
+    CHECK (meter.peak() == 0.0);
+}
+
+TEST_CASE ("The true-peak estimator reads a constant as itself, under a floor the most it could, and its history oldest first")
+{
+    const auto& e = truepeak::estimator();
+    CHECK (e.mostReading() == Catch::Approx (2.7401888616).margin (1.0e-6));
+
+    std::array<double, truepeak::Estimator::taps> w {};
+    w.fill (0.25);
+    CHECK (e.peak (w.data(), 0.0) == Catch::Approx (0.25).margin (1.0e-12));
+
+    w.fill (0.1);
+    CHECK (e.peak (w.data(), 1.0) == 0.1 * e.mostReading());
+
+    truepeak::History<4> h;
+    h.push (1.0);
+    h.push (2.0);
+    h.push (3.0);
+    h.push (4.0);
+    h.push (5.0);
+    h.push (6.0);
+    const double* window = h.window();
+    CHECK (window[0] == 3.0);
+    CHECK (window[1] == 4.0);
+    CHECK (window[2] == 5.0);
+    CHECK (window[3] == 6.0);
+}
+
+TEST_CASE ("The true-peak meter reads the loudest prepared channel, and reset forgets its history")
+{
+    truepeak::Meter meter;
+    meter.prepare (2);
+    std::vector<std::vector<float>> channels (3, std::vector<float> (200, 0.0f));
+    channels[0][10] = 0.3f;
+    channels[1][50] = 0.6f;
+    channels[2][20] = 0.9f;
+    const float* channelPointers[3] = { channels[0].data(), channels[1].data(), channels[2].data() };
+    meter.process (channelPointers, 3, 200);
+    CHECK (meter.peak() == Catch::Approx (0.6).margin (1.0e-6));
+    meter.reset();
+    CHECK (meter.peak() == 0.0);
+
+    std::vector<std::vector<float>> impulse (2, std::vector<float> (30, 0.0f));
+    impulse[0][25] = 0.6f;
+    const float* impulsePointers[2] = { impulse[0].data(), impulse[1].data() };
+    meter.process (impulsePointers, 2, 30);
+    meter.reset();
+
+    std::vector<std::vector<float>> zeros (2, std::vector<float> (30, 0.0f));
+    const float* zeroPointers[2] = { zeros[0].data(), zeros[1].data() };
+    meter.process (zeroPointers, 2, 30);
     CHECK (meter.peak() == 0.0);
 }
 
