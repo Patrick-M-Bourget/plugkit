@@ -301,7 +301,7 @@ void TimeEffectView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
     // No well and no outline: the view lies on the window's ground, and its edges dissolve. While Freeze holds, an icy
-    // glow from the open area's middle that has thinned to nothing well before the edges, so the tint never shows as a
+    // glow from the open area's middle that has thinned to nothing at its edges, so the tint never shows as a
     // box.
     if (frozen)
     {
@@ -309,7 +309,7 @@ void TimeEffectView::paint (juce::Graphics& g)
         juce::ColourGradient glow (colour::freeze.withAlpha (0.12f), 0.0f, 0.0f, colour::freeze.withAlpha (0.0f), 1.0f, 0.0f, true);
         glow.addColour (0.6, colour::freeze.withAlpha (0.06f));
         juce::FillType fill (glow);
-        fill.transform = juce::AffineTransform::scale (open.getWidth() * 0.55f, open.getHeight() * 0.62f).translated (open.getCentreX(), open.getCentreY());
+        fill.transform = juce::AffineTransform::scale (open.getWidth() * 0.5f, open.getHeight() * 0.5f).translated (open.getCentreX(), open.getCentreY());
         g.setFillType (fill);
         g.fillRect (bounds);
     }

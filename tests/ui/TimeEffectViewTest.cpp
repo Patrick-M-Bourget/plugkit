@@ -260,10 +260,16 @@ TEST_CASE ("The State Light reads its running word in curve-main, and the frozen
     const auto frozen = render (view);
     CHECK (near (frozen.getPixelAt (dot.x, dot.y), colour::freeze));
     CHECK (litPixels (frozen, caption) > 10);
-    // The well under the tint is bluer, where the view draws nothing of its own.
-    const auto well = juce::Point<int> (view.getWidth() - 30, view.getHeight() / 2);
+    // An icy glow from the open area's middle, where the view draws nothing of its own, that has thinned to nothing
+    // by the edges: no tinted box.
+    const auto well = view.openArea().getCentre().toInt();
     const auto blueness = [] (juce::Colour c) { return c.getBlue() - c.getRed(); };
     CHECK (blueness (frozen.getPixelAt (well.x, well.y)) > blueness (running.getPixelAt (well.x, well.y)) + 5);
+    for (const auto edge : { juce::Point<int> (view.getWidth() - 3, view.getHeight() / 2), juce::Point<int> (view.getWidth() / 2, 2) })
+    {
+        CAPTURE (edge.x, edge.y);
+        CHECK (std::abs (blueness (frozen.getPixelAt (edge.x, edge.y)) - blueness (running.getPixelAt (edge.x, edge.y))) <= 1);
+    }
 
     view.setFrozen (false);
     CHECK (view.stateText() == "Ringing");
