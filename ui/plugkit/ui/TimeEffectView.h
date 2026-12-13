@@ -148,6 +148,13 @@ public:
     // The colour the view draws its handles, pills and paths in: curve-main, or ice blue while Freeze holds.
     juce::Colour accent() const;
 
+    // How much of the view's bottom a floating control slab covers: the view runs on behind the slab's bell (as eq1's
+    // display does) and draws its picture, its caption and its card in the open area above it. 0 by default.
+    void setCoveredBottom (int pixels);
+    int coveredBottom() const { return covered; }
+    // The view's bounds above what the slab covers.
+    juce::Rectangle<float> openArea() const;
+
     // The name at the top right (reverb1's Space, drawn in capitals), or none while empty.
     void setCornerName (const juce::String& name);
     juce::String cornerName() const { return cornerWord; }
@@ -217,6 +224,8 @@ protected:
 
     // The row the switch, the light and the caption share.
     juce::Rectangle<float> topRow() const;
+    // Called when the covered bottom changes, so a plugin can lay its picture out in the new open area.
+    virtual void openAreaChanged() {}
 
 private:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
@@ -229,6 +238,7 @@ private:
     juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
     CaptionPlace captionAt = CaptionPlace::top;
+    int covered = 0;
     display::DisplayFades fades { edgeFades };
 };
 

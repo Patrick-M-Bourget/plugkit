@@ -313,6 +313,15 @@ TEST_CASE ("Freeze's caption goes across the top by default, or at the bottom ri
     CHECK (corner.getRight() >= view.getWidth() - TimeEffectView::cornerRight - 3);
     CHECK (std::abs (corner.getWidth() - across.getWidth()) <= 1);
 
+    // Under a floating slab the caption keeps clear of it: the same row, up from the open area's bottom instead.
+    view.setCoveredBottom (60);
+    CHECK (view.openArea() == view.getLocalBounds().withTrimmedBottom (60).toFloat());
+    CHECK (view.captionArea() == bottom.translated (0, -60).withTrimmedRight (TimeEffectView::cornerRight).toFloat());
+    const auto clear = drawnWhere (caption);
+    REQUIRE_FALSE (clear.isEmpty());
+    CHECK (clear.getBottom() <= view.getHeight() - 60);
+    view.setCoveredBottom (0);
+
     // Only while Freeze holds.
     view.setFrozen (false);
     const auto running = render (view);
