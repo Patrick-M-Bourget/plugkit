@@ -136,10 +136,11 @@ void TooltipWindow::placeByControl()
     const auto pointer = getBounds().getCentre();
     const auto controlArea = control != nullptr && control->isShowing() ? parent->getLocalArea (control, control->getLocalBounds())
                                                                         : juce::Rectangle<int> (pointer, pointer);
+    const auto layer = placeWithin != nullptr ? placeWithin() : parent->getLocalBounds();
     if (controlArea.getHeight() >= sidewaysHeightRatio * height)
-        setBounds (juce::Rectangle<int> (controlArea.getX() - gap - width, pointer.y - height / 2, width, height).constrainedWithin (parent->getLocalBounds()));
+        setBounds (juce::Rectangle<int> (controlArea.getX() - gap - width, pointer.y - height / 2, width, height).constrainedWithin (layer));
     else
-        setBounds (placeCardBy (controlArea, { width, height }, parent->getLocalBounds()));
+        setBounds (placeCardBy (controlArea, { width, height }, layer));
 }
 
 } // namespace staple

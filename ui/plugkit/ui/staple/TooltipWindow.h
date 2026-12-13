@@ -48,6 +48,11 @@ public:
 
     explicit TooltipWindow (juce::Component* parent, TipSource tipFor = {});
 
+    // Where a tip may go, in its parent's coordinates: the whole parent unless given. A control's tip sits below it
+    // where this has room, else above it. EditorShell keeps tips off its help strip this way, so a footer control's tip
+    // sits above the footer as it did before the strip.
+    std::function<juce::Rectangle<int>()> placeWithin;
+
     juce::String getTipFor (juce::Component& c) override;
     void moved() override;
     void resized() override;

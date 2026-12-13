@@ -146,3 +146,20 @@ TEST_CASE ("Cmd/Ctrl+B toggles Global Bypass, each press one undo step, leaving 
     CHECK (history.undoSteps() == steps + 2);
     CHECK (host.value (TestProcessor::bypassId) == 1.0f);
 }
+
+TEST_CASE ("A footer control's Tooltip sits above the footer, off the help strip, which shows the same help")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& window = *harness::findChild<juce::TooltipWindow> (*host.editor);
+    auto& menu = *harness::findChild<plugkit::ui::UiScaleMenu> (*host.editor);
+    auto& content = *window.getParentComponent();
+    const auto in = [&content] (juce::Component& c) { return content.getLocalArea (c.getParentComponent(), c.getBounds()); };
+    // (JUCE's getTipFor answers nothing to a process in the background, as a test's is.)
+    window.getTipFor (menu);
+    window.displayTip (menu.localPointToGlobal (menu.getLocalBounds().getCentre()), menu.getTooltip());
+    REQUIRE (window.isVisible());
+    const auto tip = in (window);
+    CHECK (tip.getBottom() <= in (menu).getY());
+    CHECK_FALSE (tip.intersects (in (*harness::findChild<plugkit::ui::HelpStrip> (*host.editor))));
+    window.hideTip();
+}
