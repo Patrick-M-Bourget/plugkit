@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's Inflate (#215): a waveshaper that raises the level of everything under full scale
+// New in plugkit, for limiter1's Inflate: a waveshaper that raises the level of everything under full scale
 // without passing it, for density before the limiter, in the spirit of the Oxford Inflator. In plugkit::saturation.
 //
 // The curve adds a bump to the line under full scale and leaves it alone at and above full scale:

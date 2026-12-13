@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's Clip (#216): a soft clipper ahead of a limiter, on Saturation's shape with its ADAA. In
+// New in plugkit, for limiter1's Clip: a soft clipper ahead of a limiter, on Saturation's shape with its ADAA. In
 // plugkit::saturation.
 //
 // Clip, in dB, sets the clip point that far under the Ceiling: the signal passes as it is up to the clip point and is
