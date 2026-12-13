@@ -8,8 +8,10 @@
 #include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -59,7 +61,8 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
     plugkit::ui::OutputPopover popover;
     juce::SliderParameterAttachment outputGainAttachment { parameter ("output_gain"), output.outputGain() };
 
-    explicit Footer (bool withMeterToggle = true) : popover (processor, processor.parameterState(), options (withMeterToggle))
+    explicit Footer (bool withMeterToggle = true, plugkit::ui::OutputExtras extras = {})
+        : popover (processor, processor.parameterState(), options (withMeterToggle, std::move (extras)))
     {
         output.makeDraggable();
         footer.addAndMakeVisible (output);
@@ -74,9 +77,10 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
         popover.close();
     }
 
-    plugkit::ui::OutputPopover::Options options (bool withMeterToggle)
+    plugkit::ui::OutputPopover::Options options (bool withMeterToggle, plugkit::ui::OutputExtras extras)
     {
         plugkit::ui::OutputPopover::Options o;
+        o.extras = std::move (extras);
         if (withMeterToggle)
         {
             o.isMeterShown = [this] { return meterShown; };
@@ -190,7 +194,7 @@ TEST_CASE ("The output popover's controls set their parameters")
     Footer host;
     useChannels (host.processor, juce::AudioChannelSet::stereo());
     host.openPopover();
-    host.settle();
+    harness::settle();
 
     auto& gain = host.titled<staple::Knob> ("Output Gain");
     CHECK (gain.getDiameter() == 64.0f);
@@ -205,7 +209,7 @@ TEST_CASE ("The output popover's controls set their parameters")
     panMode.setToggleState (true, juce::sendNotificationSync);
     CHECK (host.value ("pan_mode") == 1.0f);
     CHECK (host.undoSteps() == steps + 1);
-    host.settle();
+    harness::settle();
     CHECK (panMode.getButtonText() == "M/S");
     CHECK (panMode.getTooltip().contains ("Pan Mode"));
 
@@ -449,4 +453,118 @@ TEST_CASE ("Without Auto Gain there is no Auto Gain parameter, the reader reads 
     REQUIRE (pan != nullptr);
     CHECK (phaseInvert->getX() == pan->getX());
     CHECK (phaseInvert->getWidth() == pan->getWidth());
+}
+
+// The optional pieces (OutputExtras) on the test processor's own parameters, standing in for comp1's: Threshold as
+// Ceiling, Gain and Depth as Dry and Wet, Bypass as the Limiter's switch.
+plugkit::ui::OutputExtras comp1Extras (double* shownReduction = nullptr)
+{
+    plugkit::ui::OutputExtras extras;
+    extras.ceiling = plugkit::test::TestProcessor::thresholdId;
+    if (shownReduction != nullptr)
+        extras.limiterGainReduction = [shownReduction] (double) { return *shownReduction; };
+    extras.dry = plugkit::test::TestProcessor::gainId;
+    extras.wet = plugkit::test::TestProcessor::depthId;
+    extras.limiter = plugkit::test::TestProcessor::bypassId;
+    return extras;
+}
+
+TEST_CASE ("Without the optional pieces the output popover is eq1's: no Ceiling, Dry, Wet or Limiter")
+{
+    Footer host;
+    CHECK (host.popover.ceilingKnob() == nullptr);
+    CHECK (host.popover.drySlider() == nullptr);
+    CHECK (host.popover.wetSlider() == nullptr);
+    CHECK (host.popover.limiterToggle() == nullptr);
+    CHECK (host.popover.ceilingRing() == nullptr);
+}
+
+TEST_CASE ("With the optional pieces, Ceiling sits beside Output Gain, Dry and Wet under Output Pan and L after Auto Gain, in reading order")
+{
+    double reduction = 0.0;
+    Footer host (true, comp1Extras (&reduction));
+    host.openPopover();
+    auto* ceiling = host.popover.ceilingKnob();
+    REQUIRE (ceiling != nullptr);
+    REQUIRE (host.popover.drySlider() != nullptr);
+    REQUIRE (host.popover.wetSlider() != nullptr);
+    REQUIRE (host.popover.limiterToggle() != nullptr);
+    auto& gain = host.titled<juce::Slider> ("Output Gain");
+    auto& pan = host.titled<juce::Slider> ("Output Pan");
+    auto& panMode = host.titled<juce::Button> ("Pan Mode");
+    auto& dry = *host.popover.drySlider();
+    auto& wet = *host.popover.wetSlider();
+    auto& limiter = *host.popover.limiterToggle();
+    auto& autoGain = host.titled<juce::Button> ("Auto Gain");
+    auto& meter = host.titled<juce::Button> ("Output Meter");
+    // Titled by their parameters.
+    CHECK (ceiling->getTitle() == "Threshold");
+    CHECK (dry.getTitle() == "Gain");
+    CHECK (wet.getTitle() == "Depth");
+    CHECK (limiter.getTitle() == "Bypass");
+    // The wider card; the knobs side by side, left of Pan Mode, their faces on one line, clear of each other.
+    CHECK (host.popover.getCardBounds().getWidth() == 232);
+    CHECK (ceiling->getBounds().getCentreY() == gain.getBounds().getCentreY());
+    CHECK (ceiling->getX() > gain.getX());
+    CHECK (panMode.getX() >= ceiling->getX() + juce::roundToInt (ceiling->getFaceCentre().x) + 32);
+    // Dry, then Wet, under Output Pan, as wide as it; the toggles under Wet.
+    CHECK (dry.getY() > pan.getBottom());
+    CHECK (wet.getY() == dry.getBottom() + 8);
+    CHECK (dry.getX() == pan.getX());
+    CHECK (wet.getWidth() == pan.getWidth());
+    CHECK (limiter.getY() > wet.getBottom());
+    // Four toggles share the row: Phase Invert, Auto Gain, L, the Output Meter's.
+    CHECK (limiter.getX() == autoGain.getRight() + 4);
+    CHECK (meter.getX() == limiter.getRight() + 4);
+    CHECK (meter.getRight() <= pan.getRight());
+    // Everything inside the card, the knobs' faces included.
+    for (auto* c : std::initializer_list<juce::Component*> { &panMode, &pan, &dry, &wet, &limiter, &meter })
+    {
+        CAPTURE (c->getTitle());
+        CHECK (host.popover.getCardBounds().contains (c->getBounds()));
+    }
+    for (auto* knob : { static_cast<staple::Knob*> (&host.titled<staple::Knob> ("Output Gain")), ceiling })
+    {
+        const auto face = juce::Rectangle<float> (64.0f, 64.0f).withCentre (knob->getPosition().toFloat() + knob->getFaceCentre());
+        CHECK (host.popover.getCardBounds().toFloat().contains (face));
+    }
+    // Tab's order is the reading order.
+    std::vector<juce::Component*> order { &gain, ceiling, &panMode, &pan, &dry, &wet, &host.titled<juce::Button> ("Phase Invert"), &autoGain, &limiter, &meter };
+    for (size_t i = 1; i < order.size(); ++i)
+        CHECK (order[i]->getExplicitFocusOrder() > order[i - 1]->getExplicitFocusOrder());
+}
+
+TEST_CASE ("The optional pieces set their own parameters: Ceiling, Dry and Wet as levels reading Off at a silent bottom, L as a switch")
+{
+    Footer host (true, comp1Extras());
+    host.openPopover();
+    auto& ceiling = *host.popover.ceilingKnob();
+    ceiling.setValue (-6.0, juce::sendNotificationSync);
+    CHECK_THAT (host.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-6.0, 1.0e-3));
+    auto& dry = *host.popover.drySlider();
+    dry.setValue (-12.0, juce::sendNotificationSync);
+    CHECK_THAT (host.value (plugkit::test::TestProcessor::gainId), WithinAbs (-12.0, 1.0e-3));
+    const auto readout = dry.readoutNow();
+    CHECK (readout.left == "Gain");
+    CHECK (readout.right == plugkit::ui::valueText::signedDb (-12.0));
+    CHECK (dry.readout (-std::numeric_limits<double>::infinity()).right == "Off");
+    auto& limiter = *host.popover.limiterToggle();
+    CHECK_FALSE (limiter.getToggleState());
+    limiter.setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.value (plugkit::test::TestProcessor::bypassId) == 1.0f);
+    CHECK (limiter.getTooltip() == "Limiter: keeps the output from passing the Ceiling");
+}
+
+TEST_CASE ("Ceiling's ring shows the limiter's Gain Reduction the plugin gives, from the top of its range")
+{
+    double reduction = 0.0;
+    Footer host (true, comp1Extras (&reduction));
+    host.openPopover();
+    auto* ring = host.popover.ceilingRing();
+    REQUIRE (ring != nullptr);
+    reduction = 8.0;
+    harness::settleUntil ([ring] { return ring->shownDb() > 7.9; });
+    CHECK (ring->shownDb() == Catch::Approx (8.0).margin (0.1));
+    CHECK (ring->filledFrom() < 1.0);
+    CHECK (ring->filledTo() == Catch::Approx (1.0));
 }

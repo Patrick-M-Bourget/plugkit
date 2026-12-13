@@ -9,6 +9,7 @@
 #include "OutputParameters.h"
 #include "PopoverSlider.h"
 #include "staple/controls/Knob.h"
+#include "staple/controls/LevelRing.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -23,6 +24,33 @@ namespace plugkit::ui
 // percent ("40 L", "20 S").
 juce::String outputPanText (double pan, bool midSide);
 
+// The output section's optional pieces, for a plugin whose output has them (comp1's first): a Ceiling knob, Dry and Wet
+// levels and an output limiter's switch. Each is attached to the plugin's own host parameter by ID: the parameters and
+// what they do are the plugin's (addOutputParameters adds none of them). An empty ID leaves its piece out, so with
+// none the popover is eq1's own. limiter1, whose Ceiling is a main control, leaves these out.
+struct OutputExtras
+{
+    // A Ceiling knob (dB) beside Output Gain, both then named under them ("Output Gain", "Ceiling") as a small knob
+    // is (staple::paintKnobName).
+    juce::String ceiling;
+    // With a Ceiling: the limiter's Gain Reduction to show in Ceiling's ring, filled down from the top of its range in
+    // dynRange as a Gain Reduction meter hangs (staple::LevelRing), the level to show seconds after the last tick. Left
+    // empty, Ceiling has no ring.
+    staple::LevelRing::Level limiterGainReduction;
+    // Dry and Wet, the levels the plugin's unprocessed and processed paths are summed at (dB, Off at the bottom):
+    // level sliders under Output Pan, each reading its name at the left and its level at the right ("Off", "-6.0 dB").
+    juce::String dry, wet;
+    juce::String dryTooltip = "Dry: the unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off";
+    juce::String wetTooltip = "Wet: the processed signal's level. Double-click for 0 dB";
+    // The output limiter's switch, "L", in the toggle row after Auto Gain.
+    juce::String limiter;
+    juce::String limiterTooltip = "Limiter: keeps the output from passing the Ceiling";
+
+    bool hasCeiling() const { return ceiling.isNotEmpty(); }
+    bool hasDryWet() const { return dry.isNotEmpty() && wet.isNotEmpty(); }
+    bool hasLimiter() const { return limiter.isNotEmpty(); }
+};
+
 // What a plugin chooses for its output popover (OutputPopover).
 struct OutputPopoverOptions
 {
@@ -34,12 +62,17 @@ struct OutputPopoverOptions
     std::function<void (bool shown)> setMeterShown;
     // What Auto Gain's toggle says it does: eq1's reads "so EQ changes are heard without a loudness bias".
     juce::String autoGainTooltip = "Auto Gain: compensates the output level so changes are heard without a loudness bias";
+    // The optional pieces the plugin's output has (OutputExtras); none by default.
+    OutputExtras extras;
 };
 
 // The output popover the footer's Output readout opens (eq1's HANDOFF.md §5.7): the Output Gain knob with the Pan Mode
 // chip at its bottom right, the Output Pan slider with its readout, then Phase Invert, Auto Gain (for a plugin with it)
 // and, for a plugin
-// whose Output Meter can be hidden, the Output Meter's toggle, sharing the row. Every control but the Output Meter's is
+// whose Output Meter can be hidden, the Output Meter's toggle, sharing the row. A plugin whose output has them adds the
+// optional pieces (OutputExtras): a Ceiling knob beside Output Gain, the two named under them, the card then wider;
+// Dry and Wet sliders under Output Pan; and the Limiter's "L" after Auto Gain in the toggle row. Tab's order is the
+// reading order: Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, then the toggles. Every control but the Output Meter's is
 // attached to its host parameter (addOutputParameters); Pan Mode and Output Pan are dimmed and disabled while the
 // processor's main output is mono, where they have no effect. While open it follows the processor on the editor's
 // tick; it shows the processor's state again as it opens (FooterPopoverFrame). The footer wires it to its Output
@@ -58,6 +91,13 @@ public:
 
     bool hasMeterToggle() const { return showMeter != nullptr; }
     bool hasAutoGainToggle() const { return options.ids.hasAutoGain(); }
+    // The optional pieces, where the plugin has them (OutputExtras).
+    staple::Knob* ceilingKnob() { return ceiling.get(); }
+    PopoverSlider* drySlider() { return dry.get(); }
+    PopoverSlider* wetSlider() { return wet.get(); }
+    OutputToggle* limiterToggle() { return limiter.get(); }
+    // Ceiling's ring, where the plugin gives its limiter's Gain Reduction.
+    staple::LevelRing* ceilingRing() { return ring.get(); }
     // What the Output Pan slider reads now.
     juce::String panReadout() const;
 
@@ -68,6 +108,9 @@ private:
     // Follows the processor: the track between mono and stereo, and whether the Output Meter is shown, which a
     // restored session changes too.
     void followProcessor() override;
+    // Where a knob's name goes, under its face, with a Ceiling beside Output Gain.
+    juce::Rectangle<int> nameArea (const staple::Knob& knob) const;
+    static constexpr int knobColumn = 88;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
@@ -81,9 +124,14 @@ private:
     PopoverSlider outputPan { PopoverSlider::Fill::fromCentre, "Output Pan" };
     OutputToggle phaseInvert, autoGain;
     std::unique_ptr<OutputToggle> showMeter;
+    // The optional pieces (OutputExtras).
+    std::unique_ptr<staple::Knob> ceiling;
+    std::unique_ptr<staple::LevelRing> ring;
+    std::unique_ptr<PopoverSlider> dry, wet;
+    std::unique_ptr<OutputToggle> limiter;
 
-    std::unique_ptr<SliderAttachment> outputGainAttachment, outputPanAttachment;
-    std::unique_ptr<ButtonAttachment> panModeAttachment, phaseInvertAttachment, autoGainAttachment;
+    std::unique_ptr<SliderAttachment> outputGainAttachment, outputPanAttachment, ceilingAttachment, dryAttachment, wetAttachment;
+    std::unique_ptr<ButtonAttachment> panModeAttachment, phaseInvertAttachment, autoGainAttachment, limiterAttachment;
 };
 
 } // namespace plugkit::ui

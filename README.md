@@ -207,7 +207,7 @@ eq1's output section, for any plugin: Output Gain, Output Pan with its Pan Mode 
 - **`OutputStage`** (plugkit-dsp): the last stage of the Engine (in a limiter, the last before its catch: see below). `setSettings (settings, extraGainDb, snap)` once a block, with Auto Gain's correction as the extra gain; it glides there with the Smoother and passes the audio bit for bit while at its identity.
 - **`MeasuredAutoGain`** (plugkit-dsp): Auto Gain for a plugin that can't estimate its own (eq1 keeps its estimate from the EQ curve). `measureInput` before the plugin processes a block and `measureOutput` after, before the OutputStage; `correctionDb()` is what brings the output back to the input's loudness, within ±24 dB.
 - **`addOutputParameters`** and **`OutputParameterReader`** (plugkit-ui): add the five parameters to a layout, and read them into `OutputSettings` and whether Auto Gain is on.
-- **`OutputPopover`** (plugkit-ui): eq1's output popover, attached to the five parameters by ID; the Output Meter toggle shows only if the plugin gives `isMeterShown` and `setMeterShown`.
+- **`OutputPopover`** (plugkit-ui): eq1's output popover, attached to the five parameters by ID; the Output Meter toggle shows only if the plugin gives `isMeterShown` and `setMeterShown`, and Ceiling, Dry and Wet and the Limiter's switch only for a plugin that has them (`OutputExtras`, below).
 
 A plugin adopts it in a few lines:
 
@@ -238,6 +238,14 @@ const auto ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
 plugkit::ui::addOutputParameters (layout, ids);
 plugkit::ui::OutputParameterReader outputParameters { apvts, ids };
 plugkit::ui::OutputPopover outputPopover { processor, apvts, { .ids = ids } };
+```
+
+**A plugin whose output has a Ceiling, Dry and Wet or an output limiter (comp1)** adds them to the same popover as optional pieces (`OutputExtras`), each attached to the plugin's own parameter by ID, so the suite has one output popover: a Ceiling knob beside Output Gain (the two then named under them, the card 232 px wide), with the limiter's Gain Reduction in its ring if the plugin gives it; Dry and Wet level sliders under Output Pan, reading "Off" at their silent bottom; and the Limiter's "L" after Auto Gain in the toggle row. The parameters and what they do stay the plugin's (`addOutputParameters` adds none of them). Leave a piece's ID empty and it is left out; with none, the popover is eq1's.
+
+```cpp
+plugkit::ui::OutputPopover outputPopover { processor, apvts, { .extras = { .ceiling = "ceiling",
+                                                                           .limiterGainReduction = [&] (double seconds) { return shownReduction.next (seconds); },
+                                                                           .dry = "dry", .wet = "wet", .limiter = "limiter" } } };
 ```
 
 ## The check harness
