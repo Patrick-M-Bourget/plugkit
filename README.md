@@ -92,7 +92,8 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 plugkit's root `CMakeLists.txt` includes `cmake/PlugkitPlugin.cmake`, whose two functions a plugin's `plugin/CMakeLists.txt` calls in place of the CMake every plugin repeated:
 
-- **`plugkit_fetch_clap_juce_extensions()`** fetches clap-juce-extensions at the commit plugkit pins, with plugkit's patch (`cmake/patches/`, applied by `cmake/ApplyPatch.cmake`), so a plugin can call `clap_juce_extensions_plugin()`. Call it after fetching JUCE.
+- **`plugkit_fetch_clap_juce_extensions()`** fetches clap-juce-extensions at the commit plugkit pins, with plugkit's patches (`cmake/patches/`, applied by `cmake/ApplyPatch.cmake`), so a plugin can call `clap_juce_extensions_plugin()`. Call it after fetching JUCE.
+- **`plugkit_add_clap_text_test(<target>)`**, called from the plugin's `tests/CMakeLists.txt`, adds a test that loads the built CLAP as a host does and checks that every parameter reads back its own text (a value's text converts back to a value showing the same text), as clap-validator's param-conversions test does. Its host is `test-support/clap/ClapTextCheck.cpp`.
 - **`plugkit_finish_plugin(<target> STRIP <value>)`** links, strips and signs each format's binary of the `juce_add_plugin` target: dead-stripping, debug information kept beside the bundle (a .dSYM or a PDB), local symbols stripped, the binary and then the whole bundle signed ad hoc. `STRIP` is the plugin's `<prefix>STRIP` option: empty (every configuration but Debug), `ON` or `OFF`. Call it after `clap_juce_extensions_plugin()`.
 
 ```cmake
