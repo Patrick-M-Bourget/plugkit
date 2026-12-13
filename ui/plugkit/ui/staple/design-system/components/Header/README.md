@@ -1,6 +1,6 @@
 # Header
 
-The top bar shared by every plugin in the family: eq1, comp1, gate1, delay1 and reverb1. It holds the plugin's name, the Preset, and edit history.
+The top bar shared by every plugin in the family: eq1, comp1, gate1, delay1, reverb1 and limiter1. It holds the plugin's name, the Preset, and edit history.
 
 It is `layout::headerHeight` (52 px) tall, with three zones:
 - **Left:** the wordmark (`wordmark` style), optionally followed by a short tag in `caption`/`text-3` ("COMP").

@@ -42,6 +42,14 @@ The marks you drag on a display or one of its insets to set the values it draws.
 
 **The consumer supplies** the handle's name, its hit radius, its cursor, where it sits, and how it draws now (radius, selected, hovered and dimmed).
 
+## Range bar
+
+A Frequency range set on a display (plugkit-ui's `RangeBar`, eq1's Detection Range bar), drawn with the handles though it is a control of its own.
+
+**Anatomy.** A `line-3` line across the display, the range as a 3 px segment in its colour between two 12 x 20 px pill handles (`rangeBar`, `pill-top` to `pill-bottom`), their Frequencies 26 px above them in fs-1 `text-3`, and a faint column of its colour (16 %) rising 190 px from it.
+
+**Behaviour.** Dragging a pill sets the low or high limit; dragging the segment moves both by the same Frequency ratio; left and right on a focused pill nudge it 1/6 octave. Each drag, press or held key is one undo step. Each pill is a slider for the keyboard and screen readers, and the segment reads as its two limits ("120 Hz – 4.50 kHz").
+
 ## Readout card
 
 While any handle is dragged, a card with the value's title and value sits 8 px from the handle: above it, or below where above would leave the display's top, kept across inside its width; or beside it, to its right, or to its left where the right would leave the display, kept inside its height. It never covers the handle.
