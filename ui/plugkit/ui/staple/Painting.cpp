@@ -166,7 +166,7 @@ void paintStateLight (juce::Graphics& g, juce::Rectangle<float> area, juce::Colo
     g.fillEllipse (juce::Rectangle<float> (area.getX(), area.getCentreY() - 3.5f, 7.0f, 7.0f));
     g.setColour (tokens::colour::text2);
     g.setFont (capsLabelFont());
-    g.drawText (word.toUpperCase(), area.withTrimmedLeft (15.0f), juce::Justification::centredLeft, false);
+    g.drawText (word.toUpperCase(), area.withTrimmedLeft (static_cast<float> (stateLightWordInset)), juce::Justification::centredLeft, false);
 }
 
 } // namespace staple
