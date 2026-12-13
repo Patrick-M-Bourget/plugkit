@@ -1,0 +1,339 @@
+#include "SlideOutPanel.h"
+
+#include "../../ValueText.h"
+#include "../Fonts.h"
+#include "../Painting.h"
+#include "../Tokens.h"
+#include "ParseValue.h"
+
+#include <cmath>
+#include <tuple>
+
+namespace staple
+{
+namespace
+{
+namespace colour = tokens::colour;
+namespace slideOut = tokens::slideOut;
+} // namespace
+
+//==============================================================================
+ThresholdFader::ThresholdFader (double low, double top)
+    : KeyboardSlider ("Threshold"), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), lowDb (low), topDb (top),
+      level (plugkit::levelFloorDb)
+{
+    setSliderStyle (juce::Slider::LinearVertical);
+    setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    setHasFocusOutline (true);
+    // Between the range's top and the automatic step there are no values: a step up from the top is the automatic
+    // step, a step down from it the top.
+    landStep = [this] (double from, double to) {
+        if (isAuto (from))
+            return to < from ? topDb : from;
+        return isAuto (to) ? autoPosition() : to;
+    };
+    showRange();
+}
+
+void ThresholdFader::setAuto (const juce::String& name, const juce::String& letter)
+{
+    autoName = name;
+    autoLetter = letter;
+    showRange();
+}
+
+void ThresholdFader::showRange()
+{
+    const double top = hasAuto() ? autoPosition() : topDb;
+    setRange (lowDb, top, 0.1);
+    setDoubleClickReturnValue (true, top);
+    textFromValueFunction = [this] (double value) {
+        return isAuto (value) ? autoName : plugkit::ui::valueText::signedDb (value);
+    };
+    valueFromTextFunction = [this] (const juce::String& text) {
+        if (hasAuto() && (text.trim().equalsIgnoreCase (autoName) || text.trim().equalsIgnoreCase ("Auto")))
+            return autoPosition();
+        return juce::jmin (topDb, parseValue (text, "dB").value_or (text.getDoubleValue()));
+    };
+}
+
+void ThresholdFader::resetLevel()
+{
+    ballistics.reset();
+    level = plugkit::levelFloorDb;
+    repaint();
+}
+
+juce::Rectangle<float> ThresholdFader::track() const
+{
+    return getLocalBounds().toFloat().withSizeKeepingCentre (static_cast<float> (slideOut::faderTrackWidth), static_cast<float> (getHeight()));
+}
+
+float ThresholdFader::thumbCentreY (double position)
+{
+    const float thumb = slideOut::faderThumbHeight;
+    const auto travel = static_cast<float> (getHeight()) - thumb;
+    return thumb / 2.0f
+         + (1.0f - static_cast<float> (valueToProportionOfLength (juce::jlimit (getMinimum(), getMaximum(), position)))) * travel;
+}
+
+float ThresholdFader::levelTopY (double levelDb)
+{
+    if (levelDb < getMinimum())
+        return static_cast<float> (getHeight());
+    return thumbCentreY (std::min (levelDb, topDb));
+}
+
+void ThresholdFader::tick (double seconds)
+{
+    if (! readLevel)
+    {
+        moving = false;
+        return;
+    }
+    const double read = ballistics.update (readLevel(), seconds);
+    moving = ! juce::exactlyEqual (read, level);
+    if (isShowing() && std::abs (levelTopY (read) - levelTopY (level)) > 0.1f)
+        repaint();
+    level = read;
+}
+
+void ThresholdFader::paint (juce::Graphics& g)
+{
+    // The track, with the meter's colours faint behind it and the level filling it.
+    const auto bar = track();
+    juce::Path shape;
+    shape.addRoundedRectangle (bar, tokens::size::r1);
+    g.setColour (colour::faderTrack);
+    g.fillPath (shape);
+    {
+        const juce::Graphics::ScopedSaveState saved (g);
+        g.reduceClipRegion (shape);
+        const auto gradient = meterGradient (bar.getBottom(), bar.getY(), slideOut::meterStop2, slideOut::meterStop3);
+        auto faint = gradient;
+        faint.multiplyOpacity (slideOut::meterBehindAlpha);
+        g.setGradientFill (faint);
+        g.fillRect (bar);
+        g.setGradientFill (gradient);
+        g.fillRect (bar.withTop (levelTopY (level)));
+    }
+
+    // The thumb: the automatic step's letter there, else a line.
+    const float thumbY = thumbCentreY (getValue());
+    const auto thumb = juce::Rectangle<float> (static_cast<float> (getWidth()), static_cast<float> (slideOut::faderThumbHeight))
+                           .withCentre ({ static_cast<float> (getWidth()) / 2.0f, thumbY });
+    drawPillThumb (g, thumb, tokens::size::r1, colour::thumbTop, colour::thumbBottom, tokens::size::r1);
+    if (isAuto (getValue()))
+    {
+        g.setColour (colour::text1);
+        g.setFont (font (tokens::size::fs1, Weight::semiBold));
+        g.drawText (autoLetter, thumb, juce::Justification::centred, false);
+    }
+    else
+    {
+        g.setColour (colour::thumbLine);
+        g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (thumb.getCentre()), slideOut::faderThumbLineRadius);
+    }
+}
+
+void ThresholdFader::mouseDown (const juce::MouseEvent& e)
+{
+    if (isEnabled() && e.mods.isLeftButtonDown())
+        startMouseDrag (e);
+}
+
+void ThresholdFader::mouseDrag (const juce::MouseEvent& e)
+{
+    continueMouseDrag (e);
+}
+
+void ThresholdFader::mouseUp (const juce::MouseEvent&)
+{
+    endMouseDrag();
+}
+
+double ThresholdFader::valueDraggedBy (double from, float pixels, bool)
+{
+    const auto travel = static_cast<float> (getHeight() - slideOut::faderThumbHeight);
+    const double value = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + pixels / travel));
+    // The top step is the automatic one, whole.
+    return isAuto (value) ? autoPosition() : value;
+}
+
+//==============================================================================
+ThresholdAttachment::ThresholdAttachment (ThresholdFader& f, juce::RangedAudioParameter& threshold, juce::RangedAudioParameter* automatic,
+                                          plugkit::ui::EditHistory* h)
+    : fader (f), thresholdParameter (threshold), automaticParameter (automatic), history (h)
+{
+    thresholdAttachment = std::make_unique<juce::ParameterAttachment> (thresholdParameter, [this] (float) { show(); });
+    if (automaticParameter != nullptr)
+        automaticAttachment = std::make_unique<juce::ParameterAttachment> (*automaticParameter, [this] (float) { show(); });
+    fader.onDragStart = [this] {
+        dragging = true;
+        thresholdAttachment->beginGesture();
+        if (automaticAttachment != nullptr)
+            automaticAttachment->beginGesture();
+    };
+    fader.onDragEnd = [this] {
+        thresholdAttachment->endGesture();
+        if (automaticAttachment != nullptr)
+            automaticAttachment->endGesture();
+        dragging = false;
+    };
+    fader.onValueChange = [this] { store(); };
+    show();
+}
+
+ThresholdAttachment::~ThresholdAttachment()
+{
+    fader.onDragStart = nullptr;
+    fader.onDragEnd = nullptr;
+    fader.onValueChange = nullptr;
+}
+
+void ThresholdAttachment::show()
+{
+    // From the parameters themselves: while their listeners are told of a change, the raw values may not have caught up.
+    const bool automatic = automaticParameter != nullptr && automaticParameter->getValue() >= 0.5f;
+    const double value = automatic && fader.hasAuto() ? fader.autoPosition()
+                                                      : thresholdParameter.convertFrom0to1 (thresholdParameter.getValue());
+    fader.setValue (value, juce::dontSendNotification);
+}
+
+void ThresholdAttachment::store()
+{
+    const double value = fader.getValue();
+    const bool automatic = fader.isAuto (value);
+    // A drag is one gesture on both parameters; a key step or a typed value is one undo step too.
+    if (dragging)
+    {
+        if (automaticAttachment != nullptr)
+            automaticAttachment->setValueAsPartOfGesture (automatic ? 1.0f : 0.0f);
+        if (! automatic)
+            thresholdAttachment->setValueAsPartOfGesture (static_cast<float> (value));
+    }
+    else
+    {
+        if (history != nullptr)
+            history->beginTransaction();
+        if (automaticAttachment != nullptr)
+            automaticAttachment->setValueAsCompleteGesture (automatic ? 1.0f : 0.0f);
+        if (! automatic)
+            thresholdAttachment->setValueAsCompleteGesture (static_cast<float> (value));
+        if (history != nullptr)
+            history->endTransaction();
+    }
+    // The attachments don't call back for their own changes: a key step shows what was stored, such as the automatic
+    // step at its top position. A mouse drag carries on from where it is.
+    if (! fader.isMouseButtonDown())
+        show();
+}
+
+//==============================================================================
+SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName,
+                              const juce::String& firstText, const juce::String& secondKnobName, const juce::String& secondText)
+    : fader (thresholdLowDb, thresholdTopDb), first (tokens::knob::small, firstKnobName), second (tokens::knob::small, secondKnobName)
+{
+    addAndMakeVisible (fader);
+    const std::tuple<Knob*, juce::Label*, juce::String> knobLabels[] = { { &first, &firstLabel, firstText },
+                                                                         { &second, &secondLabel, secondText } };
+    for (const auto& [knob, label, text] : knobLabels)
+    {
+        knob->setLabel (label); // its Knob Readout covers it
+        label->setText (text, juce::dontSendNotification);
+        label->setFont (font (tokens::size::fs1));
+        label->setColour (juce::Label::textColourId, colour::text3);
+        label->setJustificationType (juce::Justification::centredTop);
+        label->setBorderSize ({});
+        // The knob is titled with its parameter's name, so a screen reader doesn't stop at the label too.
+        label->setAccessible (false);
+        label->setInterceptsMouseClicks (false, false);
+        addAndMakeVisible (*label);
+        knob->setBipolar (true);
+        addAndMakeVisible (*knob);
+    }
+    putInOrder();
+    setSize (slideOut::width, slideOut::height);
+}
+
+void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
+{
+    for (auto* old : { leftIcon, rightIcon })
+        if (old != nullptr && old != left && old != right)
+            removeChildComponent (old);
+    leftIcon = left;
+    rightIcon = right;
+    for (auto* icon : { leftIcon, rightIcon })
+        if (icon != nullptr)
+            addAndMakeVisible (*icon);
+    putInOrder();
+    resized();
+}
+
+void SlideOutPanel::setMiddle (juce::Component* control)
+{
+    if (middle != nullptr && middle != control)
+        removeChildComponent (middle);
+    middle = control;
+    if (middle != nullptr)
+        addAndMakeVisible (*middle);
+    putInOrder();
+    resized();
+}
+
+void SlideOutPanel::setAccentColour (juce::Colour colour)
+{
+    first.setArcColour (colour);
+    second.setArcColour (colour);
+}
+
+void SlideOutPanel::putInOrder()
+{
+    int order = 0;
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, &second })
+        if (control != nullptr)
+            control->setExplicitFocusOrder (++order);
+}
+
+void SlideOutPanel::paint (juce::Graphics& g)
+{
+    g.setColour (colour::surface1);
+    g.fillRoundedRectangle (juce::Rectangle<int> (slideOut::width, slideOut::height).toFloat(), tokens::size::r3);
+}
+
+void SlideOutPanel::resized()
+{
+    // Laid out at the panel's full width; while it slides open or closed its own bounds clip it.
+    auto area = juce::Rectangle<int> (slideOut::width, slideOut::height).reduced (slideOut::paddingX, slideOut::paddingY);
+    fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
+    area.removeFromLeft (slideOut::gap);
+    auto column = area.removeFromLeft (slideOut::columnWidth);
+
+    // The column, top to bottom with the space between: the icons at its right, the control under them, and the two
+    // knobs with their labels.
+    const int icon = slideOut::icon, knob = static_cast<int> (tokens::knob::small);
+    const int knobRow = knob + slideOut::knobLabelGap + slideOut::knobLabelHeight;
+    const int spare = (column.getHeight() - icon - slideOut::buttonHeight - knobRow) / 2;
+    auto toggles = column.removeFromTop (icon);
+    if (rightIcon != nullptr)
+        rightIcon->setBounds (toggles.removeFromRight (icon));
+    toggles.removeFromRight (slideOut::iconGap);
+    if (leftIcon != nullptr)
+        leftIcon->setBounds (toggles.removeFromRight (icon));
+    column.removeFromTop (spare);
+    const auto middleRow = column.removeFromTop (slideOut::buttonHeight);
+    if (middle != nullptr)
+        middle->setBounds (middleRow);
+    auto knobs = column.removeFromBottom (knobRow).withSizeKeepingCentre (2 * knob + slideOut::knobGap, knobRow);
+    const std::pair<Knob*, juce::Label*> columns[] = { { &first, &firstLabel }, { &second, &secondLabel } };
+    for (auto [k, label] : columns)
+    {
+        auto place = knobs.removeFromLeft (knob);
+        knobs.removeFromLeft (slideOut::knobGap);
+        const int side = k->getIdealSize();
+        k->setBounds (juce::Rectangle<int> (side, side).withCentre ({ place.getCentreX(), place.getY() + knob / 2 }));
+        label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap).withWidth (knob));
+    }
+}
+
+} // namespace staple

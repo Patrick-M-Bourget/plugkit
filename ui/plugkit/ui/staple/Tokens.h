@@ -244,4 +244,17 @@ namespace footer
     constexpr int inset = 6, itemHeight = 28, gap = 18, labelGap = 8, outputWidth = 70;
     constexpr float selectorPaddingLeft = 12.0f, selectorPaddingRight = 10.0f;
 } // namespace footer
+// The slide-out panel (SlideOutPanel), lifted from eq1's dynamics section (eq1's DynamicsSection, between its Band
+// panel's Gain and Q), in px: its size, padding and the gap after its Threshold fader, its column, the icons at the
+// column's top and the button under them; and the Threshold fader's (ThresholdFader) size, track and thumb. The meter
+// gradient behind the fader's track: its stops at 55 % and 78 % up, and how faint it shows where the level hasn't
+// reached.
+namespace slideOut
+{
+    constexpr int width = 134, height = 108, paddingX = 10, paddingY = 6, gap = 10, columnWidth = 78;
+    constexpr int icon = 22, iconGap = 4, buttonHeight = 24, knobLabelGap = 1, knobLabelHeight = 12, knobGap = 10;
+    constexpr int faderWidth = 26, faderTrack = 80, faderTrackWidth = 7, faderThumbHeight = 16;
+    constexpr float faderThumbLineRadius = 1.0f;
+    constexpr float meterBehindAlpha = 0.16f, meterStop2 = 0.55f, meterStop3 = 0.78f;
+} // namespace slideOut
 } // namespace staple::tokens
