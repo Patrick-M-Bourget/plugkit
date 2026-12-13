@@ -1,7 +1,8 @@
 // Loads a built @NAME@ the way a host does, through its format wrapper (VST3 or AU), and checks it plays on a mono and
 // a stereo track: each layout must load and play its input with Output Gain applied. Run by plugkit's check harness
-// (validate), which looks for it as @NAME@_sidechain_routing_check: @NAME@ has no Sidechain, so it checks the main
-// layouts alone. Adapted from comp1's tests/host/SidechainRoutingCheck.cpp (comp1 at 1b33045).
+// (validate), which looks for it as @NAME@_sidechain_routing_check. Once @NAME@ has a Sidechain (a second input bus),
+// each main layout is checked with a stereo, a mono and no Sidechain ("Sidechain off"), the Sidechain silent; until
+// then, the main layouts alone. Adapted from comp1's tests/host/SidechainRoutingCheck.cpp (comp1 at 1b33045).
 //
 //   @NAME@_sidechain_routing_check <path to @PRODUCT@.vst3>
 //   @NAME@_sidechain_routing_check AU   (the AU must be installed and registered)
@@ -115,22 +116,47 @@ int main (int argc, char* argv[])
         std::cerr << "@PRODUCT@ not found: " << argv[1] << "\n";
         return 1;
     }
-    std::cout << "Main layouts through " << plugin->getPluginDescription().pluginFormatName << "\n";
-    int failures = 0;
+    const bool hasSidechain = plugin->getBusCount (true) > 1;
+    std::cout << (hasSidechain ? "Main and Sidechain layouts through " : "Main layouts through ")
+              << plugin->getPluginDescription().pluginFormatName << "\n";
+    // Each main layout, with each Sidechain layout when there is a Sidechain.
+    std::vector<juce::AudioProcessor::BusesLayout> layouts;
+    std::vector<juce::String> descriptions;
     for (const auto& channels : { juce::AudioChannelSet::mono(), juce::AudioChannelSet::stereo() })
     {
-        juce::AudioProcessor::BusesLayout layout;
-        layout.inputBuses.add (channels);
-        layout.outputBuses.add (channels);
-        const auto description = channels.getDescription();
+        if (! hasSidechain)
+        {
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (channels);
+            layout.outputBuses.add (channels);
+            layouts.push_back (layout);
+            descriptions.push_back (channels.getDescription());
+            continue;
+        }
+        for (const auto& sidechain : { juce::AudioChannelSet::stereo(), juce::AudioChannelSet::mono(), juce::AudioChannelSet::disabled() })
+        {
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (channels);
+            layout.inputBuses.add (sidechain);
+            layout.outputBuses.add (channels);
+            layouts.push_back (layout);
+            descriptions.push_back (channels.getDescription() + ", Sidechain "
+                                    + (sidechain.isDisabled() ? juce::String ("off") : sidechain.getDescription()));
+        }
+    }
+    int failures = 0;
+    for (size_t i = 0; i < layouts.size(); ++i)
+    {
+        const auto& layout = layouts[i];
+        const auto& description = descriptions[i];
         if (! plugin->setBusesLayout (layout))
         {
             // An AU has no disabled bus: its input elements are fixed in number and each always has a stream format of
             // one channel or more, so JUCE's AU wrapper enables every bus and refuses a 0-channel format on any of
             // them. A host leaves the element unconnected instead, and the wrapper hands the plugin silence on it. So
-            // once @NAME@ adds a Sidechain and checks it off too, that layout is not applicable through AU, and counts
-            // as neither a pass nor a failure. Any other format must take the layout. (comp1's
-            // SidechainRoutingCheck.cpp at f5b4b5b; gate1's, delay1's and reverb1's LayoutCheck.cpp.)
+            // Sidechain off is not applicable through AU, and counts as neither a pass nor a failure. Any other format
+            // must take the layout. (comp1's SidechainRoutingCheck.cpp at f5b4b5b; gate1's, delay1's and reverb1's
+            // LayoutCheck.cpp.)
             const bool notApplicable = plugin->getPluginDescription().pluginFormatName == "AudioUnit"
                                        && std::any_of (layout.inputBuses.begin(), layout.inputBuses.end(),
                                                        [] (const juce::AudioChannelSet& bus) { return bus.isDisabled(); });

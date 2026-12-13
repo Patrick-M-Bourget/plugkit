@@ -5,6 +5,7 @@
 
 #include "staple/controls/IconButton.h"
 #include "staple/controls/Tween.h"
+#include "staple/Tokens.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -26,9 +27,9 @@ public:
     ~FooterBypass() override;
 
     // The button's side, the footer's control height.
-    static constexpr int buttonSize = 28;
+    static constexpr int buttonSize = staple::tokens::footer::itemHeight;
     // The space a footer leaves after it, before its next piece.
-    static constexpr int gap = 18;
+    static constexpr int gap = staple::tokens::footer::gap;
 
     int getIdealWidth() const;
     bool isBypassedLabelShown() const { return labelShown; }

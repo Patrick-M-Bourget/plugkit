@@ -122,6 +122,10 @@ namespace layout
 {
     constexpr int outerPadding = 14, gap = 12;
     constexpr int headerHeight = 52, footerHeight = 44, meterWidth = 40;
+    // A plugin's body under the control row (gate1, delay1, reverb1): a meter's column (Output, Gain Reduction, Key,
+    // each meterWidth, with its MeterLabel under it), and the control row's columns, the gap between its groups, the
+    // advanced row's gap above it and the caption line over a control.
+    constexpr int controlColumn = 80, sideColumn = 168, groupGap = 30, advancedGap = 18, captionHeight = 18;
     constexpr int menuItemHeight = 30, menuPadding = 6, menuSeparatorMargin = 5;
 } // namespace layout
 
@@ -231,4 +235,13 @@ namespace header
     constexpr int chipPadding = 10;
     constexpr float modifiedDotGap = 14.0f;
 } // namespace header
+
+// The footer, in px, from eq1's (FooterBar): its row's left inset, the height of everything on it (the Global Bypass
+// button, a selector's box, a readout, UI Scale), the gap between its pieces, the gap between a selector's label and
+// its box, a selector box's padding either side of its text, and the Output readout's least width.
+namespace footer
+{
+    constexpr int inset = 6, itemHeight = 28, gap = 18, labelGap = 8, outputWidth = 70;
+    constexpr float selectorPaddingLeft = 12.0f, selectorPaddingRight = 10.0f;
+} // namespace footer
 } // namespace staple::tokens

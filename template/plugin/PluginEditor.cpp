@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
 
@@ -42,13 +43,14 @@ void Footer::tick (double)
 
 void Footer::resized()
 {
-    auto row = getLocalBounds().reduced (inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), buttonSize);
+    namespace footer = staple::tokens::footer;
+    auto row = getLocalBounds().reduced (footer::inset, 0);
+    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
     bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (plugkit::ui::FooterBypass::gap);
-    uiScale.setBounds (row.removeFromRight (buttonSize));
-    row.removeFromRight (gap);
-    output.setBounds (row.removeFromRight (std::max (outputWidth, output.getIdealWidth())));
+    row.removeFromLeft (footer::gap);
+    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
+    row.removeFromRight (footer::gap);
+    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)
