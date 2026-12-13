@@ -340,3 +340,35 @@ TEST_CASE ("The Preset browser's list takes Tab, moves with the arrow keys, load
     CHECK_FALSE (browser.isVisible());
     CHECK (presets.hasKeyboardFocus (false));
 }
+
+TEST_CASE ("A slider counts as tabbed to only when Tab brought the focus, and only while it keeps it")
+{
+    // Threshold and Depth Lines show their value when a slider is focused by Tab: a direct focus
+    // (a window opening, a click) must not light them.
+    EveryControl host;
+    auto* knob = dynamic_cast<plugkit::ui::KeyboardSlider*> (&gainKnob (host));
+    REQUIRE (knob != nullptr);
+
+    // (a) Direct focus does not light the lines.
+    knob->grabKeyboardFocus();
+    REQUIRE (knob->hasKeyboardFocus (false));
+    CHECK_FALSE (knob->focusedByKeyboard());
+
+    // (b) Tab moves focus off the knob, so it is no longer tabbed to.
+    host.press (tab);
+    REQUIRE (named<juce::Button> (host, "Phase Invert").hasKeyboardFocus (false));
+    CHECK_FALSE (knob->focusedByKeyboard());
+
+    // (c) Shift+Tab brings the focus back, and the tab even under Shift counts.
+    host.press (harness::withShift (tab));
+    REQUIRE (knob->hasKeyboardFocus (false));
+    CHECK (knob->focusedByKeyboard());
+
+    // (d) Grabbing focus directly afterwards clears the tabbed-to flag.
+    named<juce::Button> (host, "Phase Invert").grabKeyboardFocus();
+    CHECK_FALSE (knob->focusedByKeyboard());
+
+    // (e) A direct focus does not keep the old tab either.
+    knob->grabKeyboardFocus();
+    CHECK_FALSE (knob->focusedByKeyboard());
+}
