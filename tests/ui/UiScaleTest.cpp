@@ -337,3 +337,66 @@ TEST_CASE ("UserSettings: a UI Scale not offered is neither saved nor read")
     REQUIRE (file.getFile().replaceWithText (file.getFile().loadFileAsString().replace ("150", "110")));
     CHECK (plugkit::ui::UserSettings ("plugkit test", file.getFile()).uiScalePercent() == 100);
 }
+
+TEST_CASE ("Help strip setting: open until closed, kept apart from the UI Scale, and nothing kept with no file")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Log log;
+    plugkit::ui::UserSettings noFile ("plugkit test", juce::File());
+    CHECK (noFile.helpStripOpen());
+    CHECK_FALSE (noFile.setHelpStripOpen (false));
+    CHECK (noFile.helpStripOpen());
+
+    const juce::TemporaryFile file;
+    REQUIRE_FALSE (file.getFile().exists());
+    plugkit::ui::UserSettings fresh ("plugkit test", file.getFile());
+    CHECK (fresh.helpStripOpen());
+    REQUIRE (fresh.setUiScalePercent (150));
+    CHECK (fresh.setHelpStripOpen (false));
+
+    plugkit::ui::UserSettings reopened ("plugkit test", file.getFile());
+    CHECK (! reopened.helpStripOpen());
+    CHECK (reopened.uiScalePercent() == 150);
+
+    REQUIRE (reopened.setHelpStripOpen (true));
+    CHECK (plugkit::ui::UserSettings ("plugkit test", file.getFile()).helpStripOpen());
+    CHECK (log.lines.isEmpty());
+
+    // A file that can't be read leaves the strip open.
+    REQUIRE (file.getFile().replaceWithText ("not settings"));
+    CHECK (plugkit::ui::UserSettings ("plugkit test", file.getFile()).helpStripOpen());
+}
+
+TEST_CASE ("Help strip setting: a failed save is reported and still holds for the instance, and an instance keeps what it first read")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    // The settings file's folder is a file: nothing can be written there.
+    juce::TemporaryFile blocking;
+    REQUIRE (blocking.getFile().replaceWithText ("in the way"));
+    const auto file = blocking.getFile().getChildFile ("plugkit test.settings");
+    Log log;
+
+    plugkit::ui::UserSettings settings ("plugkit test", file);
+    CHECK_FALSE (settings.setHelpStripOpen (false));
+    REQUIRE (log.lines.size() == 1);
+    CHECK (log.lines[0].startsWith ("plugkit test: "));
+    CHECK (log.lines[0].contains (file.getFullPathName()));
+    CHECK (log.lines[0].contains ("help strip"));
+    CHECK (plugkit::ui::UserSettings ("plugkit test", file).helpStripOpen());
+
+    // The instance still holds the value it was given.
+    TestProcessor processor (file);
+    processor.sessionState().setHelpStripOpen (false);
+    CHECK_FALSE (processor.sessionState().isHelpStripOpen());
+    CHECK (log.lines.size() == 2);
+
+    REQUIRE (blocking.getFile().deleteFile());
+
+    // Writable now: a reader that already read the file keeps that, and a new one reads the new value.
+    TestProcessor reader (file), closer (file);
+    CHECK (reader.sessionState().isHelpStripOpen());
+    closer.sessionState().setHelpStripOpen (false);
+    CHECK (reader.sessionState().isHelpStripOpen());
+    CHECK_FALSE (TestProcessor (file).sessionState().isHelpStripOpen());
+    file.getParentDirectory().deleteRecursively();
+}
