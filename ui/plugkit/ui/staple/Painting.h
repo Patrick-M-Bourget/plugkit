@@ -72,6 +72,10 @@ float readoutCardWidth (const juce::String& title, const juce::String& value);
 // The card in box; an empty value leaves its line blank (the knob tooltip while its value is typed).
 void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value);
 
+// The State Light a picture's top row shows, as every plugin draws it (TimeEffectView's, comp1's display): a 7 px dot in
+// light at area's left, and word in capitals after it, text2 in capsLabelFont.
+void paintStateLight (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour light, const juce::String& word);
+
 // A pill thumb (the Detection Range bar's handles and the Threshold fader's thumb): on its thumb
 // shadow, a vertical gradient from top to bottom, with a 1 px highlight along its top inset by
 // highlightInset at each end.

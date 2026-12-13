@@ -52,6 +52,9 @@ juce::Font capsLabelFont();
 juce::Font readoutLabelFont();
 juce::Font readoutValueFont();
 juce::Font readoutHeroValueFont();
+// A group's caption over its readouts (delay1's and reverb1's "DELAY", "TONE"; comp1's "COMPRESSOR"): fs2 bold,
+// letter-spaced tokens::size::capsTracking, drawn upper-cased in curveMain. The caller upper-cases the text.
+juce::Font captionFont();
 
 // The bundled typeface itself.
 juce::Typeface::Ptr typeface (Weight weight);

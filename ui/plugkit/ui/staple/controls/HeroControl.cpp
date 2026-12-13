@@ -2,6 +2,8 @@
 // 7ada278).
 #include "HeroControl.h"
 
+#include "LabelledKnob.h"
+
 #include "../Fonts.h"
 #include "../Tokens.h"
 
@@ -56,16 +58,10 @@ void HeroControl::resized()
 void HeroControl::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
-    g.setFont (readoutValueFont());
-    g.setColour (colour::text2);
-    g.drawText (title, area.removeFromTop (titleHeight), juce::Justification::centred, false);
+    const auto titleArea = area.removeFromTop (titleHeight);
     area.removeFromTop (gap + dial.getIdealSize() + gap);
-    g.setFont (readoutHeroValueFont());
-    g.setColour (tokens::readout::value);
-    g.drawText (value, area.removeFromTop (valueHeight), juce::Justification::centred, false);
-    g.setFont (readoutLabelFont());
-    g.setColour (tokens::readout::hint);
-    g.drawText (hint, area.removeFromTop (hintHeight), juce::Justification::centred, true);
+    const auto valueArea = area.removeFromTop (valueHeight);
+    paintKnobReadout (g, { title, value, hint, true, KnobReadout::Size::hero }, titleArea, valueArea, area.removeFromTop (hintHeight));
     if (lowEnd.isNotEmpty())
     {
         // The ends' words under the knob's two ends, where its arc starts and stops.

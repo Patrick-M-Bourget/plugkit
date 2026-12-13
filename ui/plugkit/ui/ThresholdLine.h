@@ -30,11 +30,23 @@ namespace plugkit::ui
 // While the parameter is under the scale the line is not drawn and takes no mouse. A plugin that covers part of the
 // graph (gate1's Timing inset in its corner) keeps the pill clear of that area: the pill moves to its right when the
 // line passes through it.
+//
+// A plugin whose Threshold is written another way (comp1's, which a grab first takes out of Comp Follow) attaches the
+// line itself: built with Attach::byOwner, the line takes the parameter's range, name and reading but writes nothing,
+// and the owner attaches it as it does its knob (a juce::Slider::Listener sees each drag and arrow step as a gesture).
 class ThresholdLine : public KeyboardSlider
 {
 public:
-    // Attached to threshold, in dB, on a graph whose scale reaches scaleDb down; threshold must outlive the line.
-    explicit ThresholdLine (juce::RangedAudioParameter& threshold, double scaleDb = LevelGraph::scaleDb);
+    // Who attaches the line to its parameter: the line itself, or its owner.
+    enum class Attach
+    {
+        itself,
+        byOwner,
+    };
+
+    // On threshold, in dB, on a graph whose scale reaches scaleDb down, attached as attach says; threshold must outlive
+    // the line.
+    explicit ThresholdLine (juce::RangedAudioParameter& threshold, double scaleDb = LevelGraph::scaleDb, Attach attach = Attach::itself);
     ~ThresholdLine() override;
 
     // Where the line is, as a share of the height down from the top, or nothing while the value is under the scale.
@@ -74,7 +86,8 @@ private:
 
     const double scale;
     juce::Rectangle<float> clearOf;
-    juce::SliderParameterAttachment attachment;
+    // Unless the owner attaches the line (Attach::byOwner).
+    std::optional<juce::SliderParameterAttachment> attachment;
 };
 
 // The Depth Line: how far a dynamics stage lowers the signal under its Threshold (a Gate Range), shown hanging below

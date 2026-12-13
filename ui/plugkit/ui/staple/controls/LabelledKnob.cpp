@@ -72,19 +72,28 @@ void LabelledKnob::paint (juce::Graphics& g)
 {
     const bool live = isEnabled() && dial.isEnabled() && ! (off != nullptr && off());
     auto area = getLocalBounds();
-    const auto dimmed = colour::text3.withMultipliedAlpha (tokens::readout::offAlpha);
-    g.setFont (readoutLabelFont());
-    g.setColour (live ? tokens::readout::label : dimmed);
-    g.drawText (label, area.removeFromTop (labelHeight), juce::Justification::centred, false);
+    const auto labelArea = area.removeFromTop (labelHeight);
     area.removeFromTop (gap + dial.getIdealSize() + gap);
-    g.setFont (readoutValueFont());
-    g.setColour (live ? tokens::readout::value : dimmed);
-    g.drawText (valueText(), area.removeFromTop (valueHeight), juce::Justification::centred, false);
-    if (hasHint)
+    const auto valueArea = area.removeFromTop (valueHeight);
+    paintKnobReadout (g, { label, valueText(), hasHint ? hint : juce::String(), live }, labelArea, valueArea, area.removeFromTop (hintHeight));
+}
+
+void paintKnobReadout (juce::Graphics& g, const KnobReadout& readout, juce::Rectangle<int> labelArea, juce::Rectangle<int> valueArea,
+                       juce::Rectangle<int> hintArea)
+{
+    const bool hero = readout.size == KnobReadout::Size::hero;
+    const auto dimmed = colour::text3.withMultipliedAlpha (tokens::readout::offAlpha);
+    g.setFont (hero ? readoutValueFont() : readoutLabelFont());
+    g.setColour (! readout.live ? dimmed : hero ? colour::text2 : tokens::readout::label);
+    g.drawText (readout.label, labelArea, juce::Justification::centred, false);
+    g.setFont (hero ? readoutHeroValueFont() : readoutValueFont());
+    g.setColour (readout.live ? tokens::readout::value : dimmed);
+    g.drawText (readout.value, valueArea, juce::Justification::centred, false);
+    if (readout.hint.isNotEmpty())
     {
         g.setFont (readoutLabelFont());
         g.setColour (tokens::readout::hint);
-        g.drawText (hint, area.removeFromTop (hintHeight), juce::Justification::centred, true);
+        g.drawText (readout.hint, hintArea, juce::Justification::centred, true);
     }
 }
 

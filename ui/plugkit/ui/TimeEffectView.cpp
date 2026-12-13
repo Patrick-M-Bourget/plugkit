@@ -4,6 +4,7 @@
 #include "TimeEffectView.h"
 
 #include "staple/Fonts.h"
+#include "staple/Painting.h"
 #include "staple/Tokens.h"
 #include "staple/controls/HandlePainting.h"
 
@@ -317,16 +318,12 @@ void TimeEffectView::paint (juce::Graphics& g)
 void TimeEffectView::paintOverChildren (juce::Graphics& g)
 {
     // The State Light: curve-main while the sound runs, ice while Freeze holds it.
-    const auto area = lightArea();
-    g.setColour (accent());
-    g.fillEllipse (juce::Rectangle<float> (area.getX(), area.getCentreY() - 3.5f, 7.0f, 7.0f));
-    g.setColour (colour::text2);
-    g.setFont (staple::capsLabelFont());
-    g.drawText (stateText().toUpperCase(), area.withTrimmedLeft (15.0f), juce::Justification::centredLeft, false);
+    staple::paintStateLight (g, lightArea(), accent(), stateText());
 
     if (cornerWord.isNotEmpty())
     {
         g.setColour (colour::text3);
+        g.setFont (staple::capsLabelFont());
         g.drawText (cornerWord.toUpperCase(), topRow().withTrimmedRight (static_cast<float> (cornerRight)), juce::Justification::centredRight, false);
     }
 }

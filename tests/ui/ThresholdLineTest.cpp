@@ -327,6 +327,34 @@ TEST_CASE ("The Depth Line hangs its floor Depth below the Threshold Line, follo
     CHECK_FALSE (depth.hitTest (656, 316));
 }
 
+TEST_CASE ("A Threshold Line its owner attaches takes its parameter's range and value but writes nothing; the owner's attachment writes")
+{
+    Host host;
+    host.set (TestProcessor::thresholdId, -24.0f);
+    host.settle();
+    auto& threshold = host.processor.parameterOf (TestProcessor::thresholdId);
+    ThresholdLine line (threshold, LevelGraph::scaleDb, ThresholdLine::Attach::byOwner);
+    line.setBounds (0, 0, 720, 360);
+    CHECK (line.getMinimum() == threshold.getNormalisableRange().start);
+    CHECK (line.getMaximum() == threshold.getNormalisableRange().end);
+    CHECK_THAT (line.getValue(), WithinAbs (-24.0, 1.0e-4));
+    CHECK (line.getTitle() == "Threshold");
+
+    // A drag moves the line, and the parameter stays.
+    const auto at = line.handleCentre();
+    Host::drag (line, at, -30.0f);
+    CHECK (line.getValue() > -24.0);
+    CHECK_THAT (host.threshold(), WithinAbs (-24.0, 1.0e-3));
+    CHECK (host.undoSteps() == 0);
+
+    // Attached by its owner, a drag writes it, as one undo step.
+    juce::SliderParameterAttachment owners (threshold, line);
+    CHECK_THAT (line.getValue(), WithinAbs (-24.0, 1.0e-4));
+    Host::drag (line, line.handleCentre(), -30.0f);
+    CHECK (host.threshold() > -24.0f);
+    CHECK (host.undoSteps() == 1);
+}
+
 TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill moved clear of a covered area", "[.screens]")
 {
     Host host;

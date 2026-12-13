@@ -160,4 +160,13 @@ void fillSquashedRadial (juce::Graphics& g, juce::Rectangle<float> area, juce::P
     g.fillRect (area.transformedBy (squash.inverted()));
 }
 
+void paintStateLight (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour light, const juce::String& word)
+{
+    g.setColour (light);
+    g.fillEllipse (juce::Rectangle<float> (area.getX(), area.getCentreY() - 3.5f, 7.0f, 7.0f));
+    g.setColour (tokens::colour::text2);
+    g.setFont (capsLabelFont());
+    g.drawText (word.toUpperCase(), area.withTrimmedLeft (15.0f), juce::Justification::centredLeft, false);
+}
+
 } // namespace staple

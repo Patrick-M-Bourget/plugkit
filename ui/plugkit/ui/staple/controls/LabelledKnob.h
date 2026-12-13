@@ -13,6 +13,27 @@
 namespace staple
 {
 
+// The words around a knob in eq1's look, as the suite's knobs draw them: the knob's name over it and, under it, its
+// value and a line saying what it does. A small knob's name is tokens::readout::label in readoutLabelFont and its
+// value readoutValueFont; a hero's (a main row's large control) name is text2 in readoutValueFont and its value a step
+// up, readoutHeroValueFont. While not live (switched off, disabled) the name and value are dimmed. LabelledKnob and
+// HeroControl draw theirs with it, and so does a plugin's knob that is attached its own way (comp1's, under Comp
+// Follow), so the suite's readouts never drift.
+struct KnobReadout
+{
+    enum class Size
+    {
+        small,
+        hero
+    };
+    juce::String label, value, hint;
+    bool live = true;
+    Size size = Size::small;
+};
+// Draws readout's name centred in labelArea, its value in valueArea and its hint, if any, in hintArea.
+void paintKnobReadout (juce::Graphics& g, const KnobReadout& readout, juce::Rectangle<int> labelArea, juce::Rectangle<int> valueArea,
+                       juce::Rectangle<int> hintArea);
+
 // A small knob on one host parameter: its name above, the knob with its arc in its accent colour (curveMain unless
 // set), its value under it and, where given, a line saying what it does; "Off" in grey while off() says so (a filter
 // switched off), the knob dimmed. The knob is named, titled and tooltipped with the parameter's name, as a screen reader
