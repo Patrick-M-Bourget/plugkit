@@ -78,6 +78,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TimeEffectView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ViewSwitch.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UserSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ValueText.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/AnalyzerLayer.cpp
@@ -98,6 +99,8 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/WindowBackground.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ChoiceChip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlSlab.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlGroups.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DisplayTray.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DisplayRangeChip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DragHandle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/EdgeSelector.cpp

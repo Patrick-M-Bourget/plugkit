@@ -46,7 +46,24 @@ void FaderColumn::setTrayOpen (bool open)
         tray->setToggleState (open, juce::dontSendNotification);
 }
 
-juce::Rectangle<int> FaderColumn::valueArea() const { return getLocalBounds().removeFromTop (valueHeight); }
+juce::Rectangle<int> FaderColumn::valueArea() const { return riding ? juce::Rectangle<int>() : getLocalBounds().removeFromTop (valueHeight); }
+
+void FaderColumn::setValueRides (bool rides)
+{
+    riding = rides;
+    resized();
+    repaint();
+}
+
+juce::Rectangle<float> FaderColumn::tagArea()
+{
+    if (! riding)
+        return {};
+    const auto fader = slider.getBounds().toFloat();
+    const float y = fader.getY() + slider.thumbCentreY (slider.getValue());
+    const float wide = static_cast<float> (textWidth (font (tokens::size::fs2, Weight::semiBold), valueText())) + 12.0f;
+    return { fader.getRight() + tagGap, y - tagHeight / 2.0f, wide, tagHeight };
+}
 
 juce::Rectangle<int> FaderColumn::nameArea() const
 {
@@ -66,16 +83,41 @@ void FaderColumn::resized()
         area.removeFromBottom (trayGap);
     }
     area.removeFromBottom (nameHeight + gap);
+    if (riding)
+    {
+        area.removeFromTop (gap);
+        slider.setBounds (area.withWidth (faderWidth).withX (area.getX() + gap));
+        return;
+    }
     area.removeFromTop (valueHeight + gap);
     slider.setBounds (area.withSizeKeepingCentre (faderWidth, area.getHeight()));
 }
 
 void FaderColumn::paint (juce::Graphics& g)
 {
-    g.setFont (readoutValueFont());
-    g.setColour (isEnabled() ? tokens::colour::text1 : tokens::colour::text3);
-    g.drawText (valueText(), valueArea(), juce::Justification::centred, false);
-    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, nameArea());
+    if (riding)
+    {
+        // The tag beside the thumb: the value on a menu-coloured pill.
+        const auto tag = tagArea();
+        g.setColour (tokens::colour::menu.withAlpha (0.92f));
+        g.fillRoundedRectangle (tag, tagHeight / 2.0f);
+        g.setColour (tokens::colour::line2);
+        g.drawRoundedRectangle (tag.reduced (0.5f), tagHeight / 2.0f, 1.0f);
+        g.setFont (font (tokens::size::fs2, Weight::semiBold));
+        g.setColour (isEnabled() ? tokens::colour::text1 : tokens::colour::text3);
+        g.drawText (valueText(), tag, juce::Justification::centred, false);
+    }
+    else
+    {
+        g.setFont (readoutValueFont());
+        g.setColour (isEnabled() ? tokens::colour::text1 : tokens::colour::text3);
+        g.drawText (valueText(), valueArea(), juce::Justification::centred, false);
+    }
+    // Riding, the name sits under the fader, as the fader does at the column's left.
+    auto name = nameArea();
+    if (riding)
+        name = name.withWidth (faderWidth + 2 * gap + 12).withX (std::max (0, slider.getX() - gap - 6));
+    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, name);
 }
 
 } // namespace staple

@@ -42,6 +42,14 @@ public:
     bool isTrayOpen() const { return tray != nullptr && tray->getToggleState(); }
     std::function<void (bool open)> onTrayToggled;
 
+    // Rides the value on a tag beside the thumb, at the fader's right, in place of the line over it (Pro-L 2's Gain, Pat
+    // 2026-12-13): the fader moves to the column's left to give the tag room, and the tag follows the thumb as it moves.
+    void setValueRides (bool rides);
+    bool valueRides() const { return riding; }
+    // The riding tag's box, in the column's coordinates.
+    juce::Rectangle<float> tagArea();
+    static constexpr float tagHeight = 18.0f, tagGap = 4.0f;
+
     // The column's width, and its rows: the value's line, the gap round the fader, the name's line and the pill's.
     static constexpr int width = 84, valueHeight = 18, gap = 6, nameHeight = 18, trayHeight = PillButton::compactHeight, trayGap = 12;
     static constexpr int faderWidth = 30;
@@ -52,11 +60,12 @@ public:
     void paint (juce::Graphics& g) override;
 
 private:
-    void sliderValueChanged (juce::Slider*) override { repaint (valueArea()); }
+    void sliderValueChanged (juce::Slider*) override { repaint(); }
 
     ThresholdFader slider;
     std::unique_ptr<PillButton> tray;
     juce::String title;
+    bool riding = false;
 };
 
 } // namespace staple
