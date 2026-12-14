@@ -514,3 +514,46 @@ TEST_CASE ("The pause icon is two bars and the restart icon a circling arrow, un
             CHECK (largestAlphaDifference (drawnIcon (icon), drawnIcon (other), [] (juce::Point<float>) { return true; }) > 128);
         }
 }
+
+TEST_CASE ("The sync, tap and auto icons are a metronome, a tap's ripples and an A, unlike any other icon")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    CHECK (juce::String (staple::nameOf (staple::Icon::sync)) == "sync");
+    CHECK (juce::String (staple::nameOf (staple::Icon::tap)) == "tap");
+    CHECK (juce::String (staple::nameOf (staple::Icon::automatic)) == "auto");
+    const auto drawn = { staple::Icon::sync, staple::Icon::tap, staple::Icon::automatic };
+    for (const auto icon : drawn)
+    {
+        CHECK (staple::gridOf (icon) == juce::Rectangle<float> (16.0f, 16.0f));
+        CHECK (juce::Rectangle<float> (1.0f, 1.0f, 14.0f, 14.0f).contains (staple::pathOf (icon).getBounds()));
+    }
+
+    // The metronome's body, wide at its foot, and its arm swung right.
+    const auto sync = drawnIcon (staple::Icon::sync);
+    CHECK (alphaAt (sync, 8.0f, 14.0f) > 128);
+    CHECK (alphaAt (sync, 8.0f, 2.0f) > 128);
+    CHECK (alphaAt (sync, 10.0f, 7.5f) > 128);
+    CHECK (alphaAt (sync, 7.5f, 6.0f) < 32);
+
+    // The tap's point, and its ripples over it.
+    const auto tap = drawnIcon (staple::Icon::tap);
+    CHECK (alphaAt (tap, 8.0f, 6.5f) > 128);
+    CHECK (alphaAt (tap, 8.0f, 4.0f) > 128);
+    CHECK (alphaAt (tap, 8.0f, 8.0f) < 32);
+
+    // The A: its two legs meeting at the top, and its bar.
+    const auto a = drawnIcon (staple::Icon::automatic);
+    CHECK (alphaAt (a, 8.0f, 3.5f) > 128);
+    CHECK (alphaAt (a, 8.0f, 9.0f) > 128);
+    CHECK (alphaAt (a, 8.0f, 12.0f) < 32);
+
+    for (const auto icon : drawn)
+        for (int i = 0; i < staple::numIcons; ++i)
+        {
+            const auto other = static_cast<staple::Icon> (i);
+            if (other == icon)
+                continue;
+            CAPTURE (staple::nameOf (icon), staple::nameOf (other));
+            CHECK (largestAlphaDifference (drawnIcon (icon), drawnIcon (other), [] (juce::Point<float>) { return true; }) > 128);
+        }
+}

@@ -28,10 +28,13 @@ enum class Icon
     // A padlock: plugkit's own, for a setting a Preset load leaves where it is (Lock Mix)
     lock,
     // A meter's pause and restart: plugkit's own, for the Loudness Panel (limiter1, after FabFilter Pro-L 2)
-    pause, restart
+    pause, restart,
+    // Toggles above a main knob (Pat, 2026-12-14: buttons on the panel are icons, above the knobs): plugkit's own, for
+    // a time effect's Sync (a metronome) and Tap (a tap's ripple), and an Auto (an A) such as limiter1's Auto Release
+    sync, tap, automatic
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::restart) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::automatic) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);

@@ -52,7 +52,8 @@ public:
     // mainPanel::slabWidth and mainPanel::layOut.
     int idealWidth() const;
     int idealHeight() const;
-    // Where the knobs' faces are centred, from the row's top: what mainPanel::layOut centres the sides on.
+    // Where the knobs' faces are centred, from the row's top: what mainPanel::layOut centres the sides on. A hero with
+    // toggles above its knob (HeroControl::setTopIcons) moves every knob down by their room, so the faces stay in line.
     int faceCentreY() const;
 
     // The » that opens hero's panel, or null when it has none.
@@ -80,6 +81,8 @@ public:
     static int openPanelWidth() { return tokens::slideOut::width + 2 * panelGap; }
 
 private:
+    // The room above the knobs: the tallest toggles any hero has over its knob.
+    int knobsTop() const;
     struct Entry
     {
         HeroControl* hero = nullptr;

@@ -49,11 +49,55 @@ void HeroControl::setEnds (const juce::String& low, const juce::String& high)
     repaint();
 }
 
+void HeroControl::setTopIcons (std::vector<juce::Component*> icons)
+{
+    for (auto* icon : topIcons)
+        removeChildComponent (icon);
+    topIcons = std::move (icons);
+    for (auto* icon : topIcons)
+        addAndMakeVisible (icon);
+    setFocusOrders();
+    resized();
+}
+
+void HeroControl::addRing (juce::Component& r)
+{
+    ring = &r;
+    addAndMakeVisible (r);
+    setFocusOrders();
+    resized();
+}
+
+void HeroControl::setFocusOrders()
+{
+    // As they read: the toggles over the knob, the knob, then its ring.
+    int order = 0;
+    for (auto* icon : topIcons)
+        icon->setExplicitFocusOrder (++order);
+    dial.setExplicitFocusOrder (++order);
+    if (ring != nullptr)
+        ring->setExplicitFocusOrder (++order);
+}
+
 void HeroControl::resized()
 {
     auto area = getLocalBounds();
+    if (! topIcons.empty())
+    {
+        auto row = area.removeFromTop (topIcon);
+        area.removeFromTop (topIconsGap);
+        const int count = static_cast<int> (topIcons.size());
+        int x = row.getCentreX() - (count * topIcon + (count - 1) * topIconGap) / 2;
+        for (auto* icon : topIcons)
+        {
+            icon->setBounds (x, row.getY(), topIcon, topIcon);
+            x += topIcon + topIconGap;
+        }
+    }
     const int side = dial.getIdealSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
+    if (ring != nullptr)
+        ring->setBounds (dial.getBounds());
     area.removeFromTop (gap);
     titleSpot.setBounds (area.removeFromTop (titleHeight));
 }

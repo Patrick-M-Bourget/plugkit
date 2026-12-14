@@ -12,6 +12,7 @@
 #include "plugkit/ui/staple/controls/HandlePainting.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -432,4 +433,153 @@ TEST_CASE ("A level ring repaints its knob only while its level moves, and keeps
     REQUIRE (r.host.settleUntil ([&] { return r.ring->shownDb() == -30.0; }));
     CHECK (r.host.settleUntil ([&] { return tick.rateHz() == plugkit::ui::EditorTick::idleHz; }));
     r.knob.setCachedComponentImage (nullptr);
+}
+
+namespace
+{
+
+// A main row's knob on Gain with a parameter ring setting another parameter, both in the editor, the ring over the knob
+// as a HeroControl puts it.
+struct Paired
+{
+    Editor host;
+    std::unique_ptr<staple::Knob> made = std::make_unique<staple::Knob> (staple::tokens::knob::gain, "Gain");
+    staple::Knob& knob = *made;
+    juce::SliderParameterAttachment gain { host.parameter (TestProcessor::gainId), knob };
+    std::unique_ptr<staple::ParameterRing> ring;
+
+    Paired (const juce::String& id, staple::ParameterRing::Fill fill)
+    {
+        ring = std::make_unique<staple::ParameterRing> (knob, host.parameter (id), fill);
+        host.add (std::move (made), { 40, 40, 90, 90 });
+        knob.setSize (knob.getIdealSize(), knob.getIdealSize());
+        host.layer.addAndMakeVisible (*ring);
+        ring->setBounds (knob.getBounds());
+        host.keys.adopt (host.layer);
+        host.settle();
+    }
+
+    ~Paired()
+    {
+        host.layer.removeChildComponent (ring.get());
+        ring.reset();
+    }
+
+    // A point on the ring's lane at 12 o'clock, in the knob's coordinates.
+    juce::Point<float> onLane() const
+    {
+        const auto centre = knob.getFaceCentre();
+        return { centre.x, centre.y - knob.getFaceRadius() - staple::ParameterRing::offset };
+    }
+
+    // A press on the lane at 12 o'clock, dragged up by pixels, and let go; the clicks-th click.
+    void dragLane (float pixels, juce::ModifierKeys mods = {}, int clicks = 1)
+    {
+        mods = mods.withFlags (juce::ModifierKeys::leftButtonModifier);
+        const auto at = onLane();
+        knob.mouseDown (harness::mouseEvent (knob, at, mods, at, clicks));
+        knob.mouseDrag (harness::mouseEvent (knob, at.translated (0.0f, -pixels), mods, at, clicks));
+        knob.mouseUp (harness::mouseEvent (knob, at.translated (0.0f, -pixels), mods, at, clicks));
+    }
+};
+
+} // namespace
+
+TEST_CASE ("A parameter ring fills a percent from its sweep's start, and a bipolar value from 12 o'clock either way")
+{
+    SECTION ("Percent")
+    {
+        Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+        CHECK (p.ring->getFill() == staple::ParameterRing::Fill::fromStart);
+        p.host.set (TestProcessor::mixId, 25.0f);
+        REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 25.0); }));
+        CHECK_THAT (p.ring->filled().getStart(), WithinAbs (0.0, 1.0e-9));
+        CHECK_THAT (p.ring->filled().getEnd(), WithinAbs (0.25, 1.0e-9));
+        // The knob keeps its own value on its face.
+        CHECK (p.knob.getValue() == 0.0);
+    }
+    SECTION ("Bipolar")
+    {
+        Paired p (TestProcessor::gainId, staple::ParameterRing::Fill::fromCentre);
+        p.host.set (TestProcessor::gainId, -15.0f);
+        REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), -15.0); }));
+        CHECK_THAT (p.ring->filled().getStart(), WithinAbs (0.25, 1.0e-9));
+        CHECK_THAT (p.ring->filled().getEnd(), WithinAbs (0.5, 1.0e-9));
+        p.host.set (TestProcessor::gainId, 15.0f);
+        REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 15.0); }));
+        CHECK_THAT (p.ring->filled().getStart(), WithinAbs (0.5, 1.0e-9));
+        CHECK_THAT (p.ring->filled().getEnd(), WithinAbs (0.75, 1.0e-9));
+    }
+}
+
+TEST_CASE ("A parameter ring is titled and read as its parameter, and the knob's Readout shows it while the lane is dragged")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    CHECK (p.ring->getTitle() == "Mix");
+    CHECK (p.ring->ringTitle() == "Mix");
+    CHECK (p.ring->ringValue() == spoken (*p.ring));
+    CHECK (p.ring->ringValue().contains ("100"));
+    CHECK (p.knob.isOnRing (p.onLane()));
+    CHECK_FALSE (p.knob.isOnRing (p.knob.getFaceCentre()));
+
+    const auto at = p.onLane();
+    p.knob.mouseDown (harness::mouseEvent (p.knob, at, juce::ModifierKeys::leftButtonModifier));
+    CHECK (p.knob.isTooltipOnRing());
+    CHECK (p.knob.tooltipTitle() == "Mix");
+    p.knob.mouseUp (harness::mouseEvent (p.knob, at, juce::ModifierKeys::leftButtonModifier));
+}
+
+TEST_CASE ("Dragging a parameter ring's lane sets its parameter as one undo step, leaving the knob's; a double-click sets its default")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 20.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
+    const int steps = p.host.history.undoSteps();
+
+    // Its whole range per dragPixels: a quarter of them, a quarter of the range.
+    p.dragLane (staple::tokens::knob::dragPixels / 4.0f);
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (45.0, 0.5));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    CHECK (p.host.history.undoSteps() == steps + 1);
+
+    // With Shift, a quarter of a fine drag.
+    p.dragLane (staple::tokens::knob::fineDragPixels / 4.0f / 4.0f, juce::ModifierKeys::shiftModifier);
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (51.25, 0.5));
+
+    // A double-click on the lane: the default, 100 %, as one more step.
+    p.dragLane (0.0f, {}, 2);
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (100.0, 1.0e-3));
+    CHECK (p.host.history.undoSteps() == steps + 3);
+
+    p.host.history.undo();
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (51.25, 0.5));
+}
+
+TEST_CASE ("Alt with the arrows on a knob steps its parameter ring, and the arrows alone step the knob")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 50.0); }));
+    p.knob.grabKeyboardFocus();
+    REQUIRE (p.knob.hasKeyboardFocus (false));
+    const double knobBefore = p.knob.getValue();
+
+    p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+    CHECK (p.host.value (TestProcessor::mixId) > 50.0f);
+    CHECK (p.knob.getValue() == knobBefore);
+
+    const float ringNow = p.host.value (TestProcessor::mixId);
+    p.host.press (up);
+    CHECK (p.knob.getValue() > knobBefore);
+    CHECK (p.host.value (TestProcessor::mixId) == ringNow);
+}
+
+TEST_CASE ("A disabled parameter ring takes no drag")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 20.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
+    p.ring->setEnabled (false);
+    p.dragLane (staple::tokens::knob::dragPixels / 4.0f);
+    CHECK (p.host.value (TestProcessor::mixId) == 20.0f);
 }

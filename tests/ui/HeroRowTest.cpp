@@ -5,6 +5,8 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/HeroRow.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -144,4 +146,54 @@ TEST_CASE ("A hero's opener lights in its section's colour while the section is 
     // A hero with no panel has no opener to light.
     row.setSectionOn (host.first, [] { return true; }, accent);
     CHECK_FALSE (row.isSectionLit (host.first));
+}
+
+TEST_CASE ("Toggles above a hero's knob sit centred over its face, and every knob in the row moves down to keep the faces in line")
+{
+    Row host;
+    auto& row = host.row;
+    const int plainHeight = row.idealHeight(), plainFace = row.faceCentreY();
+    staple::IconButton sync ("Sync", staple::Icon::sync), tap ("Tap", staple::Icon::tap);
+    host.first.setTopIcons ({ &sync, &tap });
+    row.setBounds (0, 0, 800, row.idealHeight());
+
+    constexpr int room = staple::HeroControl::topIcon + staple::HeroControl::topIconsGap;
+    CHECK (host.first.knobTop() == room);
+    CHECK (row.idealHeight() == plainHeight + room);
+    CHECK (row.faceCentreY() == plainFace + room);
+    for (auto* hero : { &host.first, &host.second, &host.third })
+        CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == row.faceCentreY());
+
+    // Side by side over the face, centred on it, in Tab's order before the knob.
+    CHECK (sync.getParentComponent() == &host.first);
+    CHECK (sync.getBounds() == juce::Rectangle<int> (sync.getX(), 0, staple::HeroControl::topIcon, staple::HeroControl::topIcon));
+    CHECK (tap.getX() == sync.getRight() + staple::HeroControl::topIconGap);
+    CHECK (std::abs ((sync.getX() + tap.getRight()) / 2 - host.first.knob().getBounds().getCentreX()) <= 1);
+    CHECK (sync.getBottom() <= host.first.knob().getY());
+    CHECK (sync.getExplicitFocusOrder() < tap.getExplicitFocusOrder());
+    CHECK (tap.getExplicitFocusOrder() < host.first.knob().getExplicitFocusOrder());
+
+    // The opener still sits beside its hero's title.
+    CHECK (row.opener (host.second)->getBounds().getCentreY()
+           == host.second.getY() + host.second.titleTop() + staple::HeroControl::titleHeight / 2);
+
+    host.first.setTopIcons ({});
+    CHECK (sync.getParentComponent() == nullptr);
+    CHECK (row.idealHeight() == plainHeight);
+}
+
+TEST_CASE ("A main knob with a parameter ring fits its hero column, the ring over the knob and after it in Tab's order")
+{
+    Row host;
+    staple::ParameterRing ring (host.first.knob(), host.parameter (TestProcessor::mixId));
+    host.first.addRing (ring);
+    host.row.setBounds (0, 0, 800, host.row.idealHeight());
+    // The ring's outer edge, not the face's shadow, which may spill past the column as it always has.
+    const float ringReach = host.first.knob().getDiameter() + 2.0f * (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f);
+    CHECK (ringReach <= static_cast<float> (staple::mainPanel::heroColumn));
+    CHECK (host.first.knob().getWidth() == host.first.knob().getIdealSize());
+    CHECK (ring.getBounds() == host.first.knob().getBounds());
+    CHECK (host.first.knob().getExplicitFocusOrder() < ring.getExplicitFocusOrder());
+    host.first.knob().setRing (nullptr);
+    host.first.removeChildComponent (&ring);
 }
