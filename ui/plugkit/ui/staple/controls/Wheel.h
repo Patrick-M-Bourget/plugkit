@@ -103,6 +103,12 @@ public:
 
     void setAccent (juce::Colour colour);
 
+    // A small UPPERCASE caption in the face over the value (plugkit#393: limiter1's GAIN and CEILING on the refined
+    // look's large tier, knob::refined::large). Shown only while the wheel has no choice dots, whose chosen name takes
+    // that spot. An empty caption (the default) draws nothing, so the face is as before.
+    void setFaceCaption (const juce::String& caption);
+    juce::String faceCaption() const { return caption; }
+
     // The look of the knob, the satellite and the dots (Knob::Look). refined draws them all in the refined look: the
     // satellite at knob::refined::satellite, sunk less into the rim, with its value in its face in place of its short
     // name; the name UPPERCASE and lit while the knob is; the value in the face lighter. Give a refined Wheel
@@ -166,7 +172,7 @@ private:
     juce::RangedAudioParameter* parameter;
     Knob dial;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
-    juce::String label;
+    juce::String label, caption;
     Reading reading;
     juce::Colour accent;
 
