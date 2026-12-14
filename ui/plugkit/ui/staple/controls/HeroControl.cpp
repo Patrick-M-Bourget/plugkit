@@ -67,10 +67,19 @@ void HeroControl::paint (juce::Graphics& g)
         const auto face = dial.getBounds().toFloat();
         const float cx = face.getCentreX();
         const float y = face.getY() + (face.getHeight() + diameter) / 2.0f - 6.0f;
-        g.setFont (font (size::fs1, Weight::medium));
+        // Each word keeps endGap from the centre where it has the room, and comes in towards the centre (to
+        // minEndGap) only as far as it needs to fit its half of the column: in mainPanel::heroColumn, 92 px, gate1's
+        // "Natural" would otherwise lose its last letter.
+        const auto endFont = font (size::fs1, Weight::medium);
+        const auto gapFor = [&endFont] (const juce::String& word, float half) {
+            const float width = juce::GlyphArrangement::getStringWidth (endFont, word);
+            return juce::jlimit (minEndGap, endGap, half - width);
+        };
+        const float lowGap = gapFor (lowEnd, cx), highGap = gapFor (highEnd, static_cast<float> (getWidth()) - cx);
+        g.setFont (endFont);
         g.setColour (colour::text3);
-        g.drawText (lowEnd, juce::Rectangle<float> (0.0f, y, cx - 12.0f, 14.0f), juce::Justification::centredRight, false);
-        g.drawText (highEnd, juce::Rectangle<float> (cx + 12.0f, y, static_cast<float> (getWidth()) - cx - 12.0f, 14.0f),
+        g.drawText (lowEnd, juce::Rectangle<float> (0.0f, y, cx - lowGap, 14.0f), juce::Justification::centredRight, false);
+        g.drawText (highEnd, juce::Rectangle<float> (cx + highGap, y, static_cast<float> (getWidth()) - cx - highGap, 14.0f),
                     juce::Justification::centredLeft, false);
     }
 }

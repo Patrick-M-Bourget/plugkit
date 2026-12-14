@@ -31,6 +31,9 @@ public:
     void paint (juce::Graphics& g) override;
 
     static constexpr int titleHeight = 18, gap = 4;
+    // How far the ends' words keep from the knob's centre line: endGap where they have the room, down to minEndGap when
+    // a word needs more of its half of the column.
+    static constexpr float endGap = 12.0f, minEndGap = 4.0f;
     int idealHeight() const { return dial.getIdealSize() + gap + titleHeight; }
     // Where the title's line starts, from the top.
     int titleTop() const { return dial.getIdealSize() + gap; }
