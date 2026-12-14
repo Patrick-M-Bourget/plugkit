@@ -41,7 +41,7 @@ RangeRing::RangeRing (Knob& k, const juce::String& name)
     setInterceptsMouseClicks (false, false);
     setArrowSteps (1.0, 0.5);
     setDoubleClickReturnValue (true, 0.0);
-    knob.setRing (this, tokens::knob::ringLane, tokens::knob::ringOffset, tokens::knob::ringHitWidth);
+    knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
     knob.addKeyListener (this);
 }
 
@@ -57,6 +57,14 @@ void RangeRing::restart()
     endMouseDrag();
     live.reset();
     moving = false;
+}
+
+void RangeRing::setLane (float width, float offset)
+{
+    laneWidth = width;
+    laneOffset = offset;
+    if (isVisible())
+        knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
 }
 
 void RangeRing::setPlacement (Placement p)
@@ -107,7 +115,7 @@ void RangeRing::setAvailable (bool available)
         endMouseDrag();
     setVisible (available);
     if (available)
-        knob.setRing (this, tokens::knob::ringLane, tokens::knob::ringOffset, tokens::knob::ringHitWidth);
+        knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
     else
         knob.setRing (nullptr);
 }
