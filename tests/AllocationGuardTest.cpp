@@ -24,6 +24,9 @@ Reading read (const AllocationGuard& guard) { return { guard.allocations(), guar
 
 // Where an allocation escapes to, so the compiler can't leave it out.
 char* volatile escaped = nullptr;
+
+// A type whose alignment is above the default, so it takes the aligned path.
+struct alignas (64) Wide { char bytes[64]; };
 } // namespace
 
 TEST_CASE ("AllocationGuard counts its thread's allocations and the bytes they hold, freed ones given back")
@@ -69,6 +72,46 @@ TEST_CASE ("AllocationGuard counts nothing another thread allocates")
         go = false;
     }
     other.join();
+    CHECK (after.allocations == 0);
+    CHECK (after.bytesHeld == 0);
+}
+
+// An over-aligned type takes the aligned path, and its bytes go back when it is freed.
+TEST_CASE ("AllocationGuard counts an over-aligned allocation and gives its bytes back when it is freed")
+{
+    Reading held {}, freed {};
+    {
+        const AllocationGuard guard { AllocationGuard::Purpose::footprint };
+        auto wide = std::make_unique<Wide> ();
+        escaped = wide->bytes;
+        held = read (guard);
+        wide.reset ();
+        freed = read (guard);
+    }
+    CHECK (held.allocations == 1);
+    CHECK (held.bytesHeld >= 64);
+    CHECK (freed.allocations == 1);
+    CHECK (freed.bytesHeld == 0);
+}
+
+// A new guard starts from zero, and freeing a block it did not make leaves its bytes at zero.
+TEST_CASE ("A new AllocationGuard starts from zero, and freeing a block made before it leaves its bytes at zero")
+{
+    std::unique_ptr<char[]> early;
+    {
+        const AllocationGuard first { AllocationGuard::Purpose::footprint };
+        early = std::make_unique<char[]> (1000);
+        escaped = early.get ();
+    }
+    Reading start {}, after {};
+    {
+        const AllocationGuard second { AllocationGuard::Purpose::footprint };
+        start = read (second);
+        early.reset ();
+        after = read (second);
+    }
+    CHECK (start.allocations == 0);
+    CHECK (start.bytesHeld == 0);
     CHECK (after.allocations == 0);
     CHECK (after.bytesHeld == 0);
 }
