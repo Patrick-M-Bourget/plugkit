@@ -96,6 +96,68 @@ TEST_CASE ("A steady stereo sine reads its level on every window, at every sampl
     CHECK (reading.seconds == Catch::Approx (20.0).margin (0.1));
 }
 
+TEST_CASE ("A paused loudness tap holds every reading, still starts Integrated again on a reset, and goes on")
+{
+    const double sampleRate = 48000.0;
+    loudness::Tap tap;
+    tap.prepare (sampleRate, 2);
+    // Plays a Channels through the tap in blocks of exactly 4800 samples (one 100 ms step each, so no step is left
+    // half done); returns how many blocks gave a non-null reading.
+    const auto play = [&tap] (const Channels& audio)
+    {
+        const auto length = static_cast<int> (audio.front().size());
+        std::vector<const float*> channels (audio.size());
+        int readings = 0;
+        for (int start = 0; start < length; start += 4800)
+        {
+            for (std::size_t ch = 0; ch < audio.size(); ++ch)
+                channels[ch] = audio[ch].data() + start;
+            tap.process (channels.data(), static_cast<int> (audio.size()), 4800);
+            if (tap.takeLatest() != nullptr)
+                ++readings;
+        }
+        return readings;
+    };
+    CHECK (play (tones ({ { -23.0, 1.0 } }, sampleRate)) == 10);
+    const auto held = tap.audioMeter().reading();
+    CHECK (held.seconds == Catch::Approx (1.0).margin (1e-9));
+    CHECK (held.momentary == Catch::Approx (-23.0).margin (0.1));
+    tap.setPaused (true);
+    CHECK (tap.isPaused());
+    const auto louder = tones ({ { -10.0, 1.0 } }, sampleRate);
+    CHECK (play (louder) == 0);
+    const auto paused = tap.audioMeter().reading();
+    CHECK (paused.seconds == held.seconds);
+    CHECK (paused.momentary == held.momentary);
+    CHECK (paused.integrated == held.integrated);
+    CHECK (paused.truePeak == held.truePeak);
+    // A reset while paused still starts Integrated again.
+    tap.askReset();
+    const float* first[] = { louder[0].data(), louder[1].data() };
+    tap.process (first, 2, 4800);
+    const auto* resetReading = tap.takeLatest();
+    CHECK (resetReading != nullptr);
+    if (resetReading != nullptr)
+    {
+        CHECK (resetReading->integrated == loudness::silence);
+        CHECK (resetReading->seconds == 0.0);
+        CHECK (resetReading->truePeak == 0.0);
+        CHECK (resetReading->momentary == held.momentary);
+    }
+    const float* second[] = { louder[0].data() + 4800, louder[1].data() + 4800 };
+    tap.process (second, 2, 4800);
+    CHECK (tap.takeLatest() == nullptr);
+    CHECK (tap.audioMeter().reading().seconds == 0.0);
+    // Unpausing measures again, from where the reset left Integrated.
+    tap.setPaused (false);
+    CHECK (!tap.isPaused());
+    tap.process (first, 2, 4800);
+    const auto* goingOn = tap.takeLatest();
+    CHECK (goingOn != nullptr);
+    if (goingOn != nullptr)
+        CHECK (goingOn->seconds == Catch::Approx (0.1).margin (1e-9));
+}
+
 TEST_CASE ("Integrated loudness gates out the quiet parts (EBU 3341 cases 3 to 5)")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0);
