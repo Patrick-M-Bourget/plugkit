@@ -4,7 +4,8 @@
 // the same however the audio is cut, and nothing allocates once prepared. Then the reads for feedback and stereo:
 // Hermite and allpass reads within their own error bounds, a delay of its own on each channel, reads before writing
 // (several a sample) matching separate lines, a loop of N samples echoing exactly N samples apart, and a length in
-// seconds.
+// seconds. Then the clear: the line and its allpass reads go silent again, the length is kept, and nothing
+// allocates.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/DelayLine.h"
@@ -233,6 +234,67 @@ TEST_CASE ("Delay Line starts silent again after re-prepare")
         CAPTURE (n);
         CHECK (third[static_cast<std::size_t> (n)] == expected);
     }
+}
+
+// clear() empties the line and every allpass state, keeps the length, and allocates nothing. The allpass check
+// pins the state reset; the ramp after a second clear pins the whole-sample silence and that the line still holds 400.
+TEST_CASE ("Delay Line: clear() silences the line and its allpass reads, keeps its length and allocates nothing")
+{
+    DelayLine line;
+    line.prepare (2, 400);
+
+    auto audio = test::noise (2, 1000);
+    float* audioPointers[] { audio[0].data(), audio[1].data() };
+    const AudioBlock audioBlock { audioPointers, 2, 1000 };
+    const ConstAudioBlock audioIn { audioBlock.channels, 2, 1000 };
+    line.process (audioIn, audioBlock, 99.3, Interpolation::allpass);
+    REQUIRE (audio[0][999] != 0.0f);
+    REQUIRE (audio[1][999] != 0.0f);
+
+    {
+        test::AllocationGuard guard;
+        line.clear();
+        CHECK (guard.allocations() == 0);
+    }
+    CHECK (line.getLength() == 400);
+
+    std::vector<std::vector<float>> silent (2, std::vector<float> (600, 0.0f));
+    float* silentPointers[] { silent[0].data(), silent[1].data() };
+    const AudioBlock silenced { silentPointers, 2, 600 };
+    const ConstAudioBlock silencedIn { silenced.channels, 2, 600 };
+
+    line.process (silencedIn, silenced, 99.3, Interpolation::allpass);
+    for (int ch = 0; ch < 2; ++ch)
+        for (int n = 0; n < 600; ++n)
+        {
+            CAPTURE (ch, n);
+            CHECK (silent[static_cast<std::size_t> (ch)][static_cast<std::size_t> (n)] == 0.0f);
+        }
+
+    // Fill the line again with whole-sample audio, then clear it once more: the ramp after that clear reads silence
+    // for n < 400 and the ramp from 400 on, pinning the whole-sample silence and that the line still holds 400.
+    auto filled = test::noise (2, 1000);
+    float* filledPointers[] { filled[0].data(), filled[1].data() };
+    const AudioBlock filledBlock { filledPointers, 2, 1000 };
+    const ConstAudioBlock filledIn { filledBlock.channels, 2, 1000 };
+    line.process (filledIn, filledBlock, 400);
+    REQUIRE (filled[0][999] != 0.0f);
+    REQUIRE (filled[1][999] != 0.0f);
+
+    line.clear();
+
+    std::vector<std::vector<float>> ramp (2, rampBlock (0, 500));
+    float* rampPointers[] { ramp[0].data(), ramp[1].data() };
+    const AudioBlock rampAudio { rampPointers, 2, 500 };
+    const ConstAudioBlock rampIn { rampAudio.channels, 2, 500 };
+    line.process (rampIn, rampAudio, 400);
+    for (int ch = 0; ch < 2; ++ch)
+        for (int n = 0; n < 500; ++n)
+        {
+            const float expected = n < 400 ? 0.0f : static_cast<float> (n - 400 + 1);
+            CAPTURE (ch, n);
+            CHECK (ramp[static_cast<std::size_t> (ch)][static_cast<std::size_t> (n)] == expected);
+        }
 }
 
 TEST_CASE ("Delay Line passes through with a negative length")
