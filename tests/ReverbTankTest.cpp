@@ -87,6 +87,38 @@ TEST_CASE ("A reverb tank's lines are different primes, so no two share a period
         }
 }
 
+// At the ends of Size, not the middle: 0.001 floors at the 0.01 Size floor, and 10 runs into the longest line's
+// cap, so the lines stay different primes all the same.
+TEST_CASE ("A reverb tank keeps its lines different primes at the ends of Size", "[reverb]")
+{
+    ReverbTank tank;
+    tank.prepare (48000.0, 2);
+
+    CHECK (! isPrime (-3L));
+    CHECK (! isPrime (0L));
+    CHECK (! isPrime (1L));
+    CHECK (! isPrime (9L));
+    CHECK (! isPrime (25L));
+    CHECK (isPrime (2L));
+    CHECK (isPrime (3L));
+    CHECK (isPrime (29L));
+    CHECK (primeAtOrAbove (-5L) == 2L);
+    CHECK (primeAtOrAbove (24L) == 29L);
+    CHECK (primeAtOrAbove (29L) == 29L);
+
+    tank.setSize (0.001);
+    CHECK (tank.getSize() == 0.01);
+    const std::array<double, reverbTankLines> small { 17, 19, 23, 29, 31, 37, 41, 43 };
+    for (int i = 0; i < reverbTankLines; ++i)
+        CHECK (tank.lineSamples (i) == small[i]);
+
+    tank.setSize (10.0);
+    CHECK (tank.getSize() == 10.0);
+    const std::array<double, reverbTankLines> large { 13921, 16183, 18181, 18191, 18199, 18211, 18217, 18223 };
+    for (int i = 0; i < reverbTankLines; ++i)
+        CHECK (tank.lineSamples (i) == large[i]);
+}
+
 TEST_CASE ("A reverb tank's RT60 is the Decay set, within 10%, at every sample rate", "[reverb]")
 {
     for (const double sampleRate : sampleRates)
@@ -205,6 +237,42 @@ TEST_CASE ("A reverb tank's High Decay x0.5 halves the high band's RT60, and Low
     CHECK (std::abs (shaped[2] / shaped[1] / 0.5 - 1.0) < 0.1);
     CHECK (shaped[0] / shaped[1] > 1.7);
     CHECK (shaped[0] / shaped[1] < 2.1);
+}
+
+// The multipliers clamp to their ranges, the Decay floors at 1 ms, and the tail is written out exactly: 1.2 times
+// the longest band's RT60 plus the longest line.
+TEST_CASE ("A reverb tank keeps its Decay settings in range and reports its tail", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    ReverbTank tank;
+    tank.prepare (sampleRate, 2);
+
+    tank.setDecay (1.0e-6);
+    CHECK (tank.getDecay() == 1.0e-3);
+
+    tank.setDecay (3.0);
+    tank.setDecayMultipliers (10.0, 0.01);
+    CHECK (std::abs (tank.lowDecaySeconds() - 3.0 * maxTankLowMultiplier) < 1.0e-9);
+    CHECK (std::abs (tank.highDecaySeconds() - 3.0 * minTankHighMultiplier) < 1.0e-9);
+    tank.setDecayMultipliers (0.01, 2.0);
+    CHECK (std::abs (tank.lowDecaySeconds() - 3.0 * minTankLowMultiplier) < 1.0e-9);
+    CHECK (std::abs (tank.highDecaySeconds() - 3.0 * maxTankHighMultiplier) < 1.0e-9);
+
+    ReverbTank tail;
+    tail.prepare (sampleRate, 2);
+    CHECK (std::abs (tail.tailSeconds() - 2.4831041666666667) < 1.0e-9);
+    tail.setDecay (3.0);
+    tail.setDecayMultipliers (4.0, 1.0);
+    CHECK (std::abs (tail.tailSeconds() - 14.483104166666665) < 1.0e-9);
+    tail.setDecayMultipliers (0.5, 1.0);
+    CHECK (std::abs (tail.tailSeconds() - 3.6831041666666664) < 1.0e-9);
+
+    tail.setLossless (true);
+    CHECK (tail.isLossless());
+    CHECK (std::isinf (tail.tailSeconds()));
+    tail.setLossless (false);
+    CHECK (! tail.isLossless());
+    CHECK (std::abs (tail.tailSeconds() - 3.6831041666666664) < 1.0e-9);
 }
 
 TEST_CASE ("A lossless reverb tank holds a tail's level within 0.5 dB over 30 s", "[reverb]")
