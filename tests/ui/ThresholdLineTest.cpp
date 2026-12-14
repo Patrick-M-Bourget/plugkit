@@ -492,6 +492,80 @@ TEST_CASE ("The Close Line's caption shows only while the pointer is on it, and 
     CHECK (handler->getValueInterface()->getCurrentValueAsString().endsWith ("6.0 dB"));
 }
 
+TEST_CASE ("The Close Line keeps inside the graph, shows with Threshold at the scale's end, and takes presses only near it")
+{
+    CloseHost host;
+    auto& close = host.close;
+    // Defaults, no set: Threshold -40, offset 40, the line at -80 dB, under the graph, drawn at its bottom.
+    CHECK_THAT (close.lineY(), WithinAbs (359.5, 1.0e-4));
+    REQUIRE (close.handleCentre().has_value());
+    CHECK_THAT (close.handleCentre()->x, WithinAbs (628.0f, 1.0e-4));
+    CHECK_THAT (close.handleCentre()->y, WithinAbs (359.5f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getX(), WithinAbs (453.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getY(), WithinAbs (344.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getWidth(), WithinAbs (160.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getHeight(), WithinAbs (16.0f, 1.0e-4));
+    // Threshold 0, offset 0, settled: the line at the graph's top, its caption just under it.
+    host.set (TestProcessor::thresholdId, 0.0f);
+    host.set (TestProcessor::depthId, 0.0f);
+    host.settle();
+    CHECK_THAT (close.lineY(), WithinAbs (0.5, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getY(), WithinAbs (4.5f, 1.0e-4));
+    // Threshold -60, offset 0: still shown, at the graph's bottom; -60.5: under the scale, gone.
+    host.set (TestProcessor::thresholdId, -60.0f);
+    host.settle();
+    REQUIRE (close.handleCentre().has_value());
+    CHECK_THAT (close.lineY(), WithinAbs (359.5, 1.0e-4));
+    host.set (TestProcessor::thresholdId, -60.5f);
+    host.settle();
+    CHECK_FALSE (close.handleCentre().has_value());
+    CHECK_FALSE (close.hitTest (628, 359));
+    // Threshold -40, offset 6: the line at 276, its caption at 280; presses only near it.
+    host.set (TestProcessor::thresholdId, -40.0f);
+    host.set (TestProcessor::depthId, 6.0f);
+    host.settle();
+    CHECK_THAT (close.captionBounds().getX(), WithinAbs (453.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getY(), WithinAbs (280.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getWidth(), WithinAbs (160.0f, 1.0e-4));
+    CHECK_THAT (close.captionBounds().getHeight(), WithinAbs (16.0f, 1.0e-4));
+    CHECK (close.hitTest (300, 281));
+    CHECK_FALSE (close.hitTest (300, 282));
+    CHECK (close.hitTest (628, 287));
+    CHECK_FALSE (close.hitTest (628, 288));
+}
+
+TEST_CASE ("A Close Line drag with Shift goes a quarter as far; a disabled line and a right press move nothing; the caption hides while dragged")
+{
+    CloseHost host;
+    auto& close = host.close;
+    host.set (TestProcessor::depthId, 6.0f);
+    host.settle();
+    // A Shift drag goes a quarter as far: 24 px is a dB at a quarter rate, offset 6 -> 7.
+    Host::drag (close, *close.handleCentre(), 24.0f, true);
+    CHECK_THAT (host.depthDb(), WithinAbs (7.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // A disabled line takes no drag.
+    close.setEnabled (false);
+    Host::drag (close, *close.handleCentre(), 30.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (7.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    close.setEnabled (true);
+    // A right-button press takes no drag either.
+    const auto at = *close.handleCentre();
+    close.mouseDown (harness::mouseEvent (close, at, juce::ModifierKeys::rightButtonModifier, at));
+    close.mouseDrag (harness::mouseEvent (close, at.translated (0.0f, 30.0f), juce::ModifierKeys::rightButtonModifier, at));
+    close.mouseUp (harness::mouseEvent (close, at.translated (0.0f, 30.0f), {}, at));
+    CHECK_THAT (host.depthDb(), WithinAbs (7.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // The caption shows on hover and hides during the drag.
+    close.mouseEnter (harness::mouseEvent (close, at, {}, at));
+    CHECK (close.captionShown());
+    close.mouseDown (harness::mouseEvent (close, at, juce::ModifierKeys::leftButtonModifier, at));
+    CHECK_FALSE (close.captionShown());
+    close.mouseUp (harness::mouseEvent (close, at, {}, at));
+    CHECK (close.captionShown());
+}
+
 TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill moved clear of a covered area", "[.screens]")
 {
     Host host;
