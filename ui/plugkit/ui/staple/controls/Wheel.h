@@ -17,17 +17,32 @@ namespace staple
 // A choice parameter as a dot per choice in an arc round a Wheel's rim: the chosen one lit and larger, a click on a dot
 // picks it (one gesture, one undo step), and with focus the arrow keys step the choice. A screen reader reads it as
 // its parameter's name and the chosen choice's name, as a ranged value it can step. It follows the host.
+//
+// With stops (reverb1's stepless Space), the parameter is a float from 0 to the number of stops less one,
+// each whole value a named stop with its dot: a click on a dot jumps to it, a drag from a dot along the arc moves
+// through the values between (one gesture, one undo step), and the arrow keys step to the next stop. Between two stops
+// both their dots light, each by how near the value is. The Wheel's face names the nearest stop; a screen reader reads
+// the parameter's own text.
 class WheelDots final : public juce::Component
 {
 public:
     WheelDots (juce::RangedAudioParameter& parameter, const juce::String& hint = {});
+    WheelDots (juce::RangedAudioParameter& parameter, juce::StringArray stops, const juce::String& hint = {});
     ~WheelDots() override;
 
+    // The chosen choice, or the nearest stop.
     int chosen() const { return choice; }
     int count() const { return choices.size(); }
     juce::String chosenName() const { return choices[choice]; }
-    // Picks a choice, as a click on its dot does.
+    // What a screen reader reads: the chosen choice's name, or with stops the parameter's text.
+    juce::String currentName() const;
+    // With stops, where the value is, 0 to count() - 1; else the chosen choice.
+    float position() const { return stepless ? at : static_cast<float> (choice); }
+    bool hasStops() const { return stepless; }
+    // Picks a choice, or jumps to a stop, as a click on its dot does.
     void pick (int index);
+    // With stops: the value a point on the arc stands for, from the nearest point on the line through the dots.
+    float positionAt (juce::Point<float> point) const;
     // Where the dots sit, in the WheelDots' coordinates: a dot per choice at these centres.
     void setCentres (std::vector<juce::Point<float>> centres);
     juce::Point<float> centreOf (int index) const { return centres[static_cast<std::size_t> (index)]; }
@@ -38,6 +53,8 @@ public:
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
     void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
     bool keyPressed (const juce::KeyPress& key) override;
     void focusGained (FocusChangeType) override { repaint(); }
     void focusLost (FocusChangeType) override { repaint(); }
@@ -47,6 +64,7 @@ private:
     // The dot under position, else -1.
     int dotAt (juce::Point<float> position) const;
     void setChosen (int index);
+    void setAt (float value);
 
     juce::RangedAudioParameter& parameter;
     juce::StringArray choices;
@@ -55,6 +73,9 @@ private:
     juce::Colour accent;
     int choice = 0;
     bool refined = false;
+    bool stepless = false;
+    float at = 0.0f;
+    bool dragging = false;
 };
 
 // The centre control of a Pro-R 2-style strip (Pat, 2026-12-14): one large knob that shows its value in its face at
@@ -99,6 +120,9 @@ public:
 
     // A dot per choice of a choice parameter round the upper left.
     void setChoiceDots (juce::RangedAudioParameter& parameter, const juce::String& hint = {});
+    // A dot per named stop of a float parameter (0 to stops.size() - 1) round the upper left, dragged between
+    // (WheelDots with stops).
+    void setStopDots (juce::RangedAudioParameter& parameter, juce::StringArray stops, const juce::String& hint = {});
     WheelDots* choiceDots() { return dots.get(); }
 
     void setAccent (juce::Colour colour);

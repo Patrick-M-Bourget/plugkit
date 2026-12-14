@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace staple
 {
@@ -32,7 +33,50 @@ WheelDots::WheelDots (juce::RangedAudioParameter& p, const juce::String& hint)
     attachment.sendInitialUpdate();
 }
 
+WheelDots::WheelDots (juce::RangedAudioParameter& p, juce::StringArray stops, const juce::String& hint)
+    : parameter (p), choices (std::move (stops)), attachment (p, [this] (float value) { setAt (value); }), accent (colour::curveMain),
+      stepless (true)
+{
+    jassert (choices.size() > 1);
+    setName (p.getName (64));
+    setTitle (p.getName (64));
+    setWantsKeyboardFocus (true);
+    setRepaintsOnMouseActivity (true);
+    setHelp (*this, hint, p.getName (64));
+    attachment.sendInitialUpdate();
+}
+
 WheelDots::~WheelDots() = default;
+
+juce::String WheelDots::currentName() const { return stepless ? parameter.getCurrentValueAsText() : chosenName(); }
+
+void WheelDots::setAt (float value)
+{
+    const float clamped = juce::jlimit (0.0f, static_cast<float> (choices.size() - 1), value);
+    if (clamped == at)
+        return;
+    at = clamped;
+    choice = -1; // setChosen repaints and notifies, whatever the nearest stop
+    setChosen (juce::roundToInt (at));
+}
+
+float WheelDots::positionAt (juce::Point<float> point) const
+{
+    float best = 0.0f, nearest = std::numeric_limits<float>::max();
+    for (std::size_t i = 0; i + 1 < centres.size(); ++i)
+    {
+        const juce::Line<float> segment (centres[i], centres[i + 1]);
+        juce::Point<float> onLine;
+        const float distance = segment.getDistanceFromPoint (point, onLine);
+        if (distance < nearest)
+        {
+            nearest = distance;
+            const float length = segment.getLength();
+            best = static_cast<float> (i) + (length > 0.0f ? onLine.getDistanceFrom (centres[i]) / length : 0.0f);
+        }
+    }
+    return best;
+}
 
 void WheelDots::setChosen (int index)
 {
@@ -51,7 +95,10 @@ void WheelDots::pick (int index)
 {
     const int clamped = juce::jlimit (0, choices.size() - 1, index);
     attachment.setValueAsCompleteGesture (static_cast<float> (clamped));
-    setChosen (clamped);
+    if (stepless)
+        setAt (static_cast<float> (clamped));
+    else
+        setChosen (clamped);
 }
 
 void WheelDots::setCentres (std::vector<juce::Point<float>> newCentres)
@@ -90,17 +137,40 @@ void WheelDots::mouseDown (const juce::MouseEvent& e)
         pick (dot);
 }
 
+void WheelDots::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! stepless || e.mouseWasClicked())
+        return;
+    // The click picked the dot as one gesture; the drag on from it is another.
+    if (! dragging)
+    {
+        dragging = true;
+        attachment.beginGesture();
+    }
+    const float value = positionAt (e.position);
+    attachment.setValueAsPartOfGesture (value);
+    setAt (value);
+}
+
+void WheelDots::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging)
+        attachment.endGesture();
+    dragging = false;
+}
+
 bool WheelDots::keyPressed (const juce::KeyPress& key)
 {
     const int code = key.getKeyCode();
+    // With stops, the next stop up or down from where the value is.
     if (code == juce::KeyPress::rightKey || code == juce::KeyPress::upKey)
     {
-        pick (choice + 1);
+        pick (stepless ? static_cast<int> (std::floor (at)) + 1 : choice + 1);
         return true;
     }
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::downKey)
     {
-        pick (choice - 1);
+        pick (stepless ? static_cast<int> (std::ceil (at)) - 1 : choice - 1);
         return true;
     }
     return false;
@@ -111,10 +181,12 @@ void WheelDots::paint (juce::Graphics& g)
     const auto mouse = isMouseOver() ? dotAt (getMouseXYRelative().toFloat()) : -1;
     for (std::size_t i = 0; i < centres.size(); ++i)
     {
-        const bool on = static_cast<int> (i) == choice;
-        const float d = on ? knobTokens::wheelDotChosen : knobTokens::wheelDot;
         const auto rest = refined ? colour::structureLine : tokens::readout::hint;
-        g.setColour (on ? accent : (static_cast<int> (i) == mouse ? colour::text2 : rest));
+        const auto off = static_cast<int> (i) == mouse ? colour::text2 : rest;
+        // How lit: 1 at the value, falling to 0 a stop away; a choice's is all or nothing.
+        const float lit = stepless ? std::max (0.0f, 1.0f - std::abs (at - static_cast<float> (i))) : (static_cast<int> (i) == choice ? 1.0f : 0.0f);
+        const float d = knobTokens::wheelDot + lit * (knobTokens::wheelDotChosen - knobTokens::wheelDot);
+        g.setColour (lit >= 1.0f ? accent : off.interpolatedWith (accent, lit));
         g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (centres[i]));
     }
     if (hasKeyboardFocus (false) && ! centres.empty())
@@ -132,9 +204,19 @@ std::unique_ptr<juce::AccessibilityHandler> WheelDots::createAccessibilityHandle
     {
         explicit Value (WheelDots& d) : dots (d) {}
         bool isReadOnly() const override { return false; }
-        double getCurrentValue() const override { return dots.chosen(); }
-        juce::String getCurrentValueAsString() const override { return dots.chosenName(); }
-        void setValue (double value) override { dots.pick (juce::roundToInt (value)); }
+        double getCurrentValue() const override { return dots.position(); }
+        juce::String getCurrentValueAsString() const override { return dots.currentName(); }
+        void setValue (double value) override
+        {
+            if (! dots.stepless)
+            {
+                dots.pick (juce::roundToInt (value));
+                return;
+            }
+            const auto v = juce::jlimit (0.0f, static_cast<float> (dots.count() - 1), static_cast<float> (value));
+            dots.attachment.setValueAsCompleteGesture (v);
+            dots.setAt (v);
+        }
         void setValueAsString (const juce::String& text) override
         {
             const int index = dots.choices.indexOf (text, true);
@@ -306,6 +388,16 @@ void Wheel::setNameComponent (juce::Component* component, int height)
 }
 
 int Wheel::nameHeight() const { return nameLine != nullptr ? nameLineHeight : static_cast<int> (labelHeight); }
+
+void Wheel::setStopDots (juce::RangedAudioParameter& p, juce::StringArray stops, const juce::String& hint)
+{
+    dots = std::make_unique<WheelDots> (p, std::move (stops), hint);
+    dots->setAccent (accent);
+    dots->setRefined (look == Knob::Look::refined);
+    addAndMakeVisible (*dots);
+    orderFocus();
+    resized();
+}
 
 void Wheel::setChoiceDots (juce::RangedAudioParameter& p, const juce::String& hint)
 {
