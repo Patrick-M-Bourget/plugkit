@@ -31,10 +31,24 @@ public:
     bool isCompact() const { return compact; }
     static constexpr int compactHeight = tokens::controls::switchHeight;
 
+    // Momentary hold, as Pro-R 2's Freeze (off by default; the button must toggle its state on a click): pressed while
+    // off, it turns on at once and calls onClick; let go within tokens::controls::momentaryHoldMs it stays on, as a
+    // click latches it, and held longer it turns off on release, calling onClick again. Pressed while on, it clicks
+    // off as any toggle. Keys and assistive technology click it as before.
+    void setMomentaryHold (bool shouldHold) { momentaryHold = shouldHold; }
+    bool hasMomentaryHold() const { return momentaryHold; }
+    // Whether the press now under way turned the button on and lets go on a long release.
+    bool isHeldOn() const { return heldOn; }
+
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+
 private:
     juce::Colour litColour;
     bool compact = false;
     std::optional<Icon> compactIcon;
+    bool momentaryHold = false, heldOn = false;
 };
 
 } // namespace staple

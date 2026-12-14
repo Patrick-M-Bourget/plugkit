@@ -170,6 +170,62 @@ TEST_CASE ("A compact pill button is a Segmented Switch's height, with room for 
     CHECK (pill.idealWidth() == withoutIcon + 17);
 }
 
+TEST_CASE ("A pill button with momentary hold latches on a quick click and lets go after a long press")
+{
+    Editor host;
+    auto& pill = host.add (std::make_unique<staple::PillButton> ("Freeze", staple::tokens::colour::freeze),
+                           { 10, 10, 100, staple::PillButton::compactHeight });
+    pill.setClickingTogglesState (true);
+    int clicks = 0;
+    pill.onClick = [&clicks] { ++clicks; };
+    // A left-button press and its release, ms after it.
+    const juce::Point<float> centre { 50.0f, 13.0f };
+    const auto press = [&] { pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier)); };
+    const auto release = [&] (int ms)
+    {
+        const auto downAt = juce::Time::getCurrentTime();
+        const auto upAt = downAt + juce::RelativeTime::milliseconds (ms);
+        pill.mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), centre, {}, juce::MouseInputSource::defaultPressure,
+                        juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                        juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &pill, &pill, upAt, centre,
+                        downAt, 1, false });
+    };
+    const int hold = staple::tokens::controls::momentaryHoldMs;
+
+    // Off by default: a press does nothing until the release, as any button.
+    CHECK_FALSE (pill.hasMomentaryHold());
+    press();
+    CHECK_FALSE (pill.getToggleState());
+    CHECK (clicks == 0);
+    pill.mouseUp (harness::mouseEvent (pill, centre));
+    pill.setToggleState (false, juce::dontSendNotification);
+    clicks = 0;
+
+    pill.setMomentaryHold (true);
+    // A quick click: on at the press, and it stays on.
+    press();
+    CHECK (pill.getToggleState());
+    CHECK (pill.isHeldOn());
+    CHECK (clicks == 1);
+    release (hold / 2);
+    CHECK (pill.getToggleState());
+    CHECK_FALSE (pill.isHeldOn());
+    CHECK (clicks == 1);
+
+    // Pressed while on, a click turns it off as any toggle.
+    pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier));
+    CHECK_FALSE (pill.isHeldOn());
+    pill.setToggleState (false, juce::sendNotification);
+    clicks = 0;
+
+    // Held past the hold time: on while held, off on release.
+    press();
+    CHECK (pill.getToggleState());
+    release (hold + 50);
+    CHECK_FALSE (pill.getToggleState());
+    CHECK (clicks == 2);
+}
+
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")
 {
     Editor host;
