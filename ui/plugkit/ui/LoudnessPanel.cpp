@@ -25,7 +25,9 @@ using Shown = LoudnessPanel::Shown;
 using Scale = LoudnessPanel::Scale;
 
 constexpr float corner = 1.0f;
-constexpr int chipHeight = 20, buttonSide = 22, rowGap = 4, letterHeight = 12, scaleWidth = 22, lyingNameWidth = 14;
+constexpr int chipHeight = 20, buttonSide = 22, rowGap = 4, letterHeight = 12, scaleWidth = 22, lyingNameWidth = 14, lyingEndRoom = 10, chipGap = 4;
+// Lying: the number's width, the side's least width, and a Target chip's width when it is no TextChip.
+constexpr int lyingNumberWidth = 84, lyingSideWidth = 150, lyingTargetWidth = 76;
 constexpr float wideBar = 14.0f, narrowBar = 6.0f, barGap = 4.0f;
 constexpr int menuRowHeight = 26;
 
@@ -79,6 +81,8 @@ public:
         {
             area.removeFromTop (static_cast<float> (letterHeight) + 2.0f);
             area.removeFromLeft (static_cast<float> (lyingNameWidth));
+            // Room for the top label, centred on the rail's right end ("-5" was cut in half there).
+            area.removeFromRight (static_cast<float> (lyingEndRoom));
             return area;
         }
         area.removeFromBottom (static_cast<float> (letterHeight) + 2.0f);
@@ -442,22 +446,39 @@ void LoudnessPanel::resized()
         bars->setBounds (area);
         return;
     }
-    // Lying: the number and its controls at the right, the bars across the rest.
-    auto side = area.removeFromRight (150);
+    // Lying: the number and its controls at the right, the bars across the rest. The side is as wide as its widest row
+    // (the number and the reading chip; pause, restart, the Target chip and the scale chip), so no chip is cut short, and
+    // never more than half the panel.
+    const auto idealOf = [] (juce::Component* chip, int otherwise)
+    {
+        auto* text = dynamic_cast<staple::TextChip*> (chip);
+        return text != nullptr ? text->getIdealWidth() : otherwise;
+    };
+    const int buttons = (pause.isVisible() ? 2 : 1) * buttonSide + chipGap;
+    const int targetWidth = targetChip != nullptr ? idealOf (targetChip, lyingTargetWidth) : 0;
+    const int topRow = lyingNumberWidth + readingButton->getIdealWidth();
+    const int controlsRow = buttons + (targetChip != nullptr ? targetWidth + chipGap : 0) + scaleButton->getIdealWidth();
+    auto side = area.removeFromRight (std::min (area.getWidth() / 2, std::max ({ lyingSideWidth, topRow, controlsRow })));
     area.removeFromRight (12);
     bars->setBounds (area);
     auto top = side.removeFromTop (numberHeight);
-    numberBox = top.removeFromLeft (84);
+    numberBox = top.removeFromLeft (lyingNumberWidth);
     readingButton->setBounds (top.withSizeKeepingCentre (chipWidth (*readingButton, top.getWidth()), chipHeight));
     side.removeFromTop (rowGap);
     auto controls = side.removeFromTop (buttonSide);
     if (pause.isVisible())
         pause.setBounds (controls.removeFromLeft (buttonSide));
     restart.setBounds (controls.removeFromLeft (buttonSide));
-    controls.removeFromLeft (4);
+    controls.removeFromLeft (chipGap);
+    // Measured before the row gives the Target chip its room (as standing): after, the scale chip could get none.
+    const int scaleWidth = chipWidth (*scaleButton, controls.getWidth());
     if (targetChip != nullptr)
-        targetChip->setBounds (controls.removeFromLeft (std::min (controls.getWidth() - 40, 76)).withSizeKeepingCentre (std::min (controls.getWidth() - 40, 76), chipHeight));
-    scaleButton->setBounds (controls.withSizeKeepingCentre (chipWidth (*scaleButton, controls.getWidth()), chipHeight));
+    {
+        const int width = std::max (0, std::min (targetWidth, controls.getWidth() - scaleWidth - chipGap));
+        targetChip->setBounds (controls.removeFromLeft (width).withSizeKeepingCentre (width, chipHeight));
+        controls.removeFromLeft (chipGap);
+    }
+    scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
     if (accessory != nullptr)
     {
         side.removeFromTop (rowGap);
