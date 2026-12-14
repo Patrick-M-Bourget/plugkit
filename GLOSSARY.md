@@ -433,6 +433,10 @@ A line across the Level and Gain Reduction Graph at a dynamics stage's Threshold
 **Depth Line**:
 A dashed floor on the same graph, Gate Range below the Threshold Line, that the user drags down to lower the signal further.
 
+**Envelope Inset**:
+A small card in a display's corner showing an envelope's timing as one shape: each timed part (a rise, a hold, a fall, such as a gate's Attack, Hold and Release) side by side, with a handle the user drags left and right to set that part's time.
+_Avoid_: Timing inset (gate1's name before plugkit had it)
+
 **Peak History Graph**:
 A limiter's last 5 seconds of peaks, left channel in the top half and right in the bottom half, mirrored, 0 dBFS towards each outer edge: the output peak as an amber area, and what the limiter removed (from the output peak up to the peak before it) in red. In Delta it shows only the red.
 _Avoid_: waveform, Level Graph (that is the Level and Gain Reduction Graph)
