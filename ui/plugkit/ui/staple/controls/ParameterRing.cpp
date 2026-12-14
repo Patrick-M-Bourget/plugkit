@@ -34,7 +34,13 @@ ParameterRing::ParameterRing (Knob& k, juce::RangedAudioParameter& parameter, Fi
     setInterceptsMouseClicks (false, false);
     describe (parameter);
     setDoubleClickReturnValue (true, parameter.convertFrom0to1 (parameter.getDefaultValue()));
-    knob.setRing (this, lane, offset);
+    if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (&parameter))
+    {
+        choices = choice->choices.size();
+        // The arrows step one choice.
+        setArrowSteps (1.0, 1.0);
+    }
+    knob.setRing (this, lane, offset, tokens::knob::ringHitWidth);
     knob.addKeyListener (this);
 }
 
@@ -51,8 +57,37 @@ void ParameterRing::setColour (juce::Colour c)
     knob.repaint();
 }
 
+void ParameterRing::setBandScale (juce::NormalisableRange<double> scale, bool ringIsLowEnd)
+{
+    bandScale = scale;
+    ringLow = ringIsLowEnd;
+    knob.repaint();
+}
+
+double ParameterRing::onBandScale (double value)
+{
+    if (bandScale.has_value())
+        return bandScale->convertTo0to1 (juce::jlimit (bandScale->start, bandScale->end, value));
+    return knob.valueToProportionOfLength (juce::jlimit (knob.getMinimum(), knob.getMaximum(), value));
+}
+
+double ParameterRing::detentAt (int choice) const
+{
+    return choices > 1 ? static_cast<double> (choice) / (choices - 1) : 0.5;
+}
+
 juce::Range<double> ParameterRing::filled()
 {
+    if (isStepped())
+        return {};
+    if (fill == Fill::band)
+    {
+        // Between the two values on their shared scale; crossed, nothing lit.
+        const double ring = onBandScale (getValue()), dial = onBandScale (knob.getValue());
+        if (ringLow ? ring > dial : ring < dial)
+            return {};
+        return { std::min (ring, dial), std::max (ring, dial) };
+    }
     const double at = valueToProportionOfLength (getValue());
     const double origin = fill == Fill::fromCentre ? 0.5 : 0.0;
     return { std::min (origin, at), std::max (origin, at) };
@@ -72,18 +107,39 @@ void ParameterRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> cent
     // The lane, then the value over it. The knob dims both while it or the ring is disabled.
     g.setColour (colour::knobRingLane);
     g.strokePath (arc (angleOf (0.0), angleOf (1.0)), stroke);
-    const auto span = filled();
-    if (! juce::approximatelyEqual (span.getStart(), span.getEnd()))
+    const auto lit = arcColour.withMultipliedAlpha (isEnabled() ? tokens::knob::ringRangeAlpha : tokens::motion::disabledAlpha);
+    const float stub = juce::degreesToRadians (tokens::knob::ringStubDegrees) / 2.0f;
+    // Where the ring's own value sits on the sweep.
+    const double at = isStepped() ? detentAt (juce::roundToInt (getValue()))
+                      : fill == Fill::band ? onBandScale (getValue())
+                                           : valueToProportionOfLength (getValue());
+    if (isStepped())
     {
-        g.setColour (arcColour.withMultipliedAlpha (isEnabled() ? tokens::knob::ringRangeAlpha : tokens::motion::disabledAlpha));
-        g.strokePath (arc (angleOf (span.getStart()), angleOf (span.getEnd())), stroke);
+        // A detent per choice, the chosen one lit and longer.
+        for (int i = 0; i < choices; ++i)
+        {
+            const float angle = angleOf (detentAt (i));
+            const bool chosen = i == juce::roundToInt (getValue());
+            g.setColour (chosen ? lit : colour::ringHint.withMultipliedAlpha (0.35f));
+            const float half = chosen ? stub * 1.5f : stub / 2.0f;
+            g.strokePath (arc (angle - half, angle + half), stroke);
+        }
+    }
+    else
+    {
+        const auto span = filled();
+        g.setColour (lit);
+        if (! juce::approximatelyEqual (span.getStart(), span.getEnd()))
+            g.strokePath (arc (angleOf (span.getStart()), angleOf (span.getEnd())), stroke);
+        else
+            g.strokePath (arc (angleOf (at) - stub, angleOf (at) + stub), stroke);
     }
 
     // The ▲▼ hint at the value, pointing along the ring.
     juce::Path hint;
     hint.addTriangle (-2.4f, -1.2f, 2.4f, -1.2f, 0.0f, -4.4f);
     hint.addTriangle (-2.4f, 1.2f, 2.4f, 1.2f, 0.0f, 4.4f);
-    const float end = angleOf (valueToProportionOfLength (getValue()));
+    const float end = angleOf (at);
     g.setColour (colour::ringHint);
     g.fillPath (hint, juce::AffineTransform::rotation (end + juce::MathConstants<float>::halfPi)
                           .translated (centre.x + radius * std::sin (end), centre.y - radius * std::cos (end)));
@@ -100,8 +156,23 @@ void ParameterRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> cent
 
 void ParameterRing::ringMouseDown (Knob&, const juce::MouseEvent& e)
 {
-    if (isEnabled())
+    if (! isEnabled())
+        return;
+    // A press on a stepped ring's lane picks the choice nearest it, and a drag goes on from there; with Alt on the face
+    // it drags from the choice it holds.
+    if (isStepped() && knob.isOnRing (e.position))
+        startMouseDrag (e, DragAxis::vertical, choiceNearest (e.position));
+    else
         startMouseDrag (e);
+}
+
+double ParameterRing::choiceNearest (juce::Point<float> position)
+{
+    const auto centre = knob.getFaceCentre();
+    // Clockwise from 12 o'clock, as the sweep runs.
+    const float angle = std::atan2 (position.x - centre.x, centre.y - position.y);
+    const double proportion = juce::jlimit (0.0, 1.0, static_cast<double> (angle) / juce::degreesToRadians (tokens::knob::sweepDegrees) + 0.5);
+    return static_cast<double> (juce::roundToInt (proportion * (choices - 1)));
 }
 
 void ParameterRing::ringMouseDrag (Knob&, const juce::MouseEvent& e)
@@ -118,7 +189,9 @@ double ParameterRing::valueDraggedBy (double from, float pixels, bool fine)
 {
     const float travel = fine ? tokens::knob::fineDragPixels : tokens::knob::dragPixels;
     const double proportion = juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + pixels / travel);
-    return proportionOfLengthToValue (proportion);
+    const double value = proportionOfLengthToValue (proportion);
+    // A stepped ring snaps to the choices.
+    return isStepped() ? static_cast<double> (juce::roundToInt (value)) : value;
 }
 
 juce::String ParameterRing::ringTitle() { return getTitle(); }

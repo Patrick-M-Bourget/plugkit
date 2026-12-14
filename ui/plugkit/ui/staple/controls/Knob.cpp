@@ -106,7 +106,7 @@ int Knob::getIdealSize() const
     const auto& shadow = shadowFor (diameter);
     float margin = static_cast<float> (shadow.radius + shadow.offset.y);
     if (ring != nullptr)
-        margin = std::max (margin, ringOffset + ringWidth / 2.0f);
+        margin = std::max (margin, ringReach());
     return static_cast<int> (std::ceil (diameter + 2.0f * margin));
 }
 
@@ -128,8 +128,9 @@ void Knob::setArcOrigin (double value)
     repaint();
 }
 
-void Knob::setRing (RingHandler* handler, float width, float offset)
+void Knob::setRing (RingHandler* handler, float width, float offset, float hitWidth)
 {
+    ringHitWidth = hitWidth;
     ring = handler;
     ringHovered = ringDragging = readoutOnRing = false;
     ringWidth = width;
@@ -156,7 +157,7 @@ bool Knob::isOnRing (juce::Point<float> position) const
 
 bool Knob::isOnRingAsHit (const juce::MouseEvent& e) const { return isOnRing (e.position.roundToInt().toFloat()); }
 
-float Knob::hitRadius() const { return getFaceRadius() + (ring != nullptr ? ringOffset + ringWidth / 2.0f : 0.0f); }
+float Knob::hitRadius() const { return getFaceRadius() + (ring != nullptr ? ringReach() : 0.0f); }
 
 float Knob::arcRadius() const
 {
@@ -257,7 +258,8 @@ void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown())
         return;
-    if (isOnRingAsHit (e))
+    // On the ring, or Alt held on the face of a knob whose ring takes it.
+    if (isOnRingAsHit (e) || (ring != nullptr && e.mods.isAltDown() && ring->ringTakesAltDrag()))
     {
         ringDragging = true;
         ring->ringMouseDown (*this, e);

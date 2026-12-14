@@ -31,6 +31,26 @@ public:
     RangeRing (Knob& knob, const juce::String& name);
     ~RangeRing() override;
 
+    // Where the range sits against the knob's value: from it (eq1's Dynamic Range, the default), hanging below it (gate1's
+    // Hysteresis, how far under Threshold the gate closes), or centred on it (a Knee's span around Threshold). Below and
+    // centred take a range of 0 or more; dragging up widens every placement.
+    enum class Placement
+    {
+        fromValue,
+        belowValue,
+        centredOnValue
+    };
+    void setPlacement (Placement placement);
+    // The lane: width wide, centred offset outside the knob's face; eq1's 12 px at 10 px unless set. On a main row's knob
+    // use ParameterRing's narrower lane, so the ring fits mainPanel::heroColumn.
+    void setLane (float width, float offset);
+    Placement getPlacement() const { return placement; }
+    // The range's ends in the knob's units for the knob's value and range, as placed (not yet clipped to the sweep), low
+    // end first.
+    juce::Range<double> rangeEnds (double value, double range) const;
+    // Where the ▲▼ hint sits, in the knob's units: the end the range grows towards.
+    double hintAt (double value, double range) const;
+
     // What the live value is now, in the knob's units, while the ring shows a range other than 0 and is visible; none
     // while it isn't moving away from the knob's value (or isn't heard).
     std::function<std::optional<double>()> liveValue;
@@ -65,6 +85,7 @@ public:
     // Typed into through the knob's Readout while it shows the ring's content: the value without " dB", set as one
     // gesture on Enter.
     bool ringAcceptsTypedText() const override { return true; }
+    bool ringTakesAltDrag() const override { return active && isVisible(); }
     juce::String ringTextToType() override;
     void ringCommitTypedText (const juce::String& text) override;
 
@@ -83,6 +104,8 @@ private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
     bool active = false;
+    Placement placement = Placement::fromValue;
+    float laneWidth = tokens::knob::ringLane, laneOffset = tokens::knob::ringOffset;
     std::optional<double> live;
     bool moving = false; // the last tick moved the live arc
 };

@@ -41,7 +41,7 @@ RangeRing::RangeRing (Knob& k, const juce::String& name)
     setInterceptsMouseClicks (false, false);
     setArrowSteps (1.0, 0.5);
     setDoubleClickReturnValue (true, 0.0);
-    knob.setRing (this);
+    knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
     knob.addKeyListener (this);
 }
 
@@ -59,6 +59,48 @@ void RangeRing::restart()
     moving = false;
 }
 
+void RangeRing::setLane (float width, float offset)
+{
+    laneWidth = width;
+    laneOffset = offset;
+    if (isVisible())
+        knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
+}
+
+void RangeRing::setPlacement (Placement p)
+{
+    placement = p;
+    knob.ringChanged();
+}
+
+juce::Range<double> RangeRing::rangeEnds (double value, double range) const
+{
+    switch (placement)
+    {
+        case Placement::belowValue:
+            return { value - std::abs (range), value };
+        case Placement::centredOnValue:
+            return { value - std::abs (range) / 2.0, value + std::abs (range) / 2.0 };
+        case Placement::fromValue:
+            break;
+    }
+    return { std::min (value, value + range), std::max (value, value + range) };
+}
+
+double RangeRing::hintAt (double value, double range) const
+{
+    switch (placement)
+    {
+        case Placement::belowValue:
+            return value - std::abs (range);
+        case Placement::centredOnValue:
+            return value + std::abs (range) / 2.0;
+        case Placement::fromValue:
+            break;
+    }
+    return value + range;
+}
+
 void RangeRing::setActive (bool on)
 {
     active = on;
@@ -72,7 +114,10 @@ void RangeRing::setAvailable (bool available)
     if (! available)
         endMouseDrag();
     setVisible (available);
-    knob.setRing (available ? this : nullptr);
+    if (available)
+        knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
+    else
+        knob.setRing (nullptr);
 }
 
 float RangeRing::rangeAlpha() const
@@ -98,15 +143,21 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     if (! active)
         return;
 
-    // The range, and the live value's movement over it.
+    // The range, as placed against the knob's value, and the live value's movement over it. An empty range still shows
+    // a stub at the value, so the knob reads as having a ring.
     const double value = k.getValue(), range = getValue();
-    const float valueAngle = angleOn (k, value), rangeAngle = angleOn (k, value + range);
-    if (! juce::exactlyEqual (range, 0.0) && ! juce::approximatelyEqual (valueAngle, rangeAngle))
+    const float valueAngle = angleOn (k, value);
+    const auto ends = rangeEnds (value, range);
+    const float lowAngle = angleOn (k, ends.getStart()), highAngle = angleOn (k, ends.getEnd());
+    auto gradient = radial (centre, inner, outer, colour::dynRangeInner, colour::dynRange);
+    gradient.multiplyOpacity (rangeAlpha());
+    g.setGradientFill (gradient);
+    if (! juce::exactlyEqual (range, 0.0) && ! juce::approximatelyEqual (lowAngle, highAngle))
+        g.strokePath (arc (lowAngle, highAngle), stroke);
+    else
     {
-        auto gradient = radial (centre, inner, outer, colour::dynRangeInner, colour::dynRange);
-        gradient.multiplyOpacity (rangeAlpha());
-        g.setGradientFill (gradient);
-        g.strokePath (arc (valueAngle, rangeAngle), stroke);
+        const float stub = juce::degreesToRadians (tokens::knob::ringStubDegrees) / 2.0f;
+        g.strokePath (arc (valueAngle - stub, valueAngle + stub), stroke);
     }
     if (live.has_value())
     {
@@ -118,7 +169,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     juce::Path hint;
     hint.addTriangle (-2.4f, -1.2f, 2.4f, -1.2f, 0.0f, -4.4f);
     hint.addTriangle (-2.4f, 1.2f, 2.4f, 1.2f, 0.0f, 4.4f);
-    const float end = ! juce::exactlyEqual (range, 0.0) ? rangeAngle : valueAngle;
+    const float end = angleOn (k, hintAt (value, range));
     g.setColour (colour::ringHint);
     g.fillPath (hint, juce::AffineTransform::rotation (end + juce::MathConstants<float>::halfPi)
                           .translated (centre.x + radius * std::sin (end), centre.y - radius * std::cos (end)));

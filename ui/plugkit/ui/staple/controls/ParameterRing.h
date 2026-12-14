@@ -12,17 +12,24 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <optional>
+
 namespace staple
 {
 
 // A second host parameter set on a knob's outer lane: the lane in knobRingLane, the parameter's value as an arc over it
 // in the ring's colour, and a ▲▼ hint at the arc's end. A unipolar parameter (a percent, 0 to 100) fills from the
-// sweep's start; a bipolar one (-50 to +50) fills from 12 o'clock, its centre, either way (Fill). The knob's own value
-// stays on its face.
+// sweep's start; a bipolar one (-50 to +50) fills from 12 o'clock, its centre, either way (Fill). Where the ring's
+// parameter shares a scale with the knob's (delay1's Low Cut with its Tone, both in Hz), the arc is the band between
+// the two values on that scale (Fill::band, setBandScale): a cut at the scale's end leaves that end open, and values
+// that cross light nothing. A choice parameter (reverb1's Shimmer Pitch) makes a stepped ring: a detent tick per choice
+// evenly over the sweep, the chosen one lit, a drag snapping between them and a click on a tick picking it. The knob's
+// own value stays on its face. Where the arc is empty, a short stub at the value still shows the ring is there.
 //
 // Dragging the lane sets it, its whole range per tokens::knob::dragPixels (fineDragPixels with Shift), and a
-// double-click on the lane sets the parameter's default, each one undo step. Alt with the arrows on the knob steps it as
-// the arrows do on the ring itself. While the lane is hovered or dragged the knob's Readout shows the ring's name and
+// double-click on the lane sets the parameter's default, each one undo step. The lane takes presses on a band
+// tokens::knob::ringHitWidth wide, wider than it is drawn. Alt with the arrows on the knob steps it as the arrows do on
+// the ring itself, and a drag with Alt on the knob's face drags the ring. While the lane is hovered or dragged the knob's Readout shows the ring's name and
 // value, and a double-click there types a value into it.
 //
 // The ring is its own element for the keyboard and screen readers, a slider titled and read as its parameter, over the
@@ -38,7 +45,8 @@ public:
     enum class Fill
     {
         fromStart, // a unipolar value, such as a percent: from the sweep's start
-        fromCentre // a bipolar value, such as -50 to +50: from 12 o'clock
+        fromCentre, // a bipolar value, such as -50 to +50: from 12 o'clock
+        band        // between the ring's value and the knob's, on a scale they share (setBandScale)
     };
 
     ParameterRing (Knob& knob, juce::RangedAudioParameter& parameter, Fill fill = Fill::fromStart);
@@ -48,6 +56,15 @@ public:
     void setColour (juce::Colour colour);
     juce::Colour getColour() const { return arcColour; }
     Fill getFill() const { return fill; }
+    // For Fill::band: the scale both values sit on, which the sweep spans (20 Hz to 20 kHz for two filter corners), and
+    // whether the ring's value is the band's low end (Low Cut under Tone) or its high end. Without a scale, the knob's
+    // own range.
+    void setBandScale (juce::NormalisableRange<double> scale, bool ringIsLowEnd = true);
+    // Whether it is stepped: its parameter is a choice, one detent per choice.
+    bool isStepped() const { return choices > 0; }
+    int numChoices() const { return choices; }
+    // Where a choice's detent sits, as a proportion of the sweep.
+    double detentAt (int choice) const;
 
     // The arc as last laid out, as proportions of the knob's sweep: from and to, from <= to.
     juce::Range<double> filled();
@@ -71,6 +88,7 @@ public:
     juce::String ringTitle() override;
     juce::String ringValue() override;
     bool ringAcceptsTypedText() const override { return true; }
+    bool ringTakesAltDrag() const override { return isEnabled() && isVisible(); }
     juce::String ringTextToType() override;
     void ringCommitTypedText (const juce::String& text) override;
 
@@ -86,6 +104,13 @@ private:
     juce::SliderParameterAttachment attachment;
     const Fill fill;
     juce::Colour arcColour;
+    std::optional<juce::NormalisableRange<double>> bandScale;
+    bool ringLow = true;
+    int choices = 0;
+    // Where a value sits on the band's scale, as a proportion of the sweep.
+    double onBandScale (double value);
+    // The choice nearest a press at position, in the knob's coordinates.
+    double choiceNearest (juce::Point<float> position);
 };
 
 } // namespace staple
