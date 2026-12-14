@@ -79,9 +79,12 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
 
 TEST_CASE ("A view selector shows its current choice, picks from its choices, and reads as a combo box")
 {
+    harness::OpenEditor<TestProcessor> host;
     staple::ViewSelector selector;
+    host.editor->addAndMakeVisible (selector); // a screen reader reaches only what shows
     selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
-    selector.setSize (static_cast<int> (staple::tokens::tab::selectorWidth), static_cast<int> (staple::tokens::tab::selectorHeight));
+    selector.setBounds (20, 20, static_cast<int> (staple::tokens::tab::selectorWidth), static_cast<int> (staple::tokens::tab::selectorHeight));
+    host.settle();
     CHECK (selector.currentName() == "Tail");
     int changed = -1;
     selector.onChange = [&changed] (int index) { changed = index; };
@@ -101,6 +104,7 @@ TEST_CASE ("A view selector shows its current choice, picks from its choices, an
     CHECK (handler->getRole() == juce::AccessibilityRole::comboBox);
     REQUIRE (handler->getValueInterface() != nullptr);
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "Frequency");
+    host.editor->removeChildComponent (&selector);
 }
 
 TEST_CASE ("The view selector is clear at rest and fills while hovered")
