@@ -156,6 +156,89 @@ TEST_CASE ("Under the Ceiling, with Inflate and Clip off, the output is the inpu
     CHECK (same);
 }
 
+TEST_CASE ("The limiter's settings past their ends act as the ends, the Ceiling's included")
+{
+    const double sampleRate = 48000.0;
+    const auto input = loudMaterial (sampleRate);
+
+    auto sameOutput = [&] (const TwoStageSettings& first, const TwoStageSettings& second) {
+        const auto out = limited (input, sampleRate, first);
+        const auto expected = limited (input, sampleRate, second);
+        bool same = true;
+        for (std::size_t ch = 0; ch < out.size(); ++ch)
+            for (std::size_t i = 0; i < out[ch].size(); ++i)
+                same = same && out[ch][i] == expected[ch][i];
+        CHECK (same);
+    };
+
+    SECTION ("Gain 30 vs 24")
+    {
+        auto past = loudSettings();
+        past.gainDb = 30.0;
+        auto at = loudSettings();
+        at.gainDb = 24.0;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Ceiling -20 vs -12, Clip off")
+    {
+        auto past = loudSettings();
+        past.ceilingDb = -20.0;
+        auto at = loudSettings();
+        at.ceilingDb = -12.0;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Ceiling -20 vs -12 with Clip on")
+    {
+        auto past = loudSettings();
+        past.ceilingDb = -20.0;
+        past.clipDb = 3.0;
+        past.truePeak = false;
+        auto at = loudSettings();
+        at.ceilingDb = -12.0;
+        at.clipDb = 3.0;
+        at.truePeak = false;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Attack and Release past their ends")
+    {
+        auto pastAttack = loudSettings();
+        pastAttack.attackMs = 20.0;
+        auto atAttack = loudSettings();
+        atAttack.attackMs = 10.0;
+        sameOutput (pastAttack, atAttack);
+
+        auto pastLow = loudSettings();
+        pastLow.releaseMs = 0.5;
+        auto atLow = loudSettings();
+        atLow.releaseMs = 1.0;
+        sameOutput (pastLow, atLow);
+
+        auto pastHigh = loudSettings();
+        pastHigh.releaseMs = 2000.0;
+        auto atHigh = loudSettings();
+        atHigh.releaseMs = 1000.0;
+        sameOutput (pastHigh, atHigh);
+    }
+
+    SECTION ("Lookahead past its ends")
+    {
+        auto past = loudSettings();
+        past.lookaheadMs = 8.0;
+        auto at = loudSettings();
+        at.lookaheadMs = 5.0;
+        sameOutput (past, at);
+
+        auto pastLow = loudSettings();
+        pastLow.lookaheadMs = -1.0;
+        auto atLow = loudSettings();
+        atLow.lookaheadMs = 0.0;
+        sameOutput (pastLow, atLow);
+    }
+}
+
 TEST_CASE ("Block size makes no difference")
 {
     const double sampleRate = 48000.0;
