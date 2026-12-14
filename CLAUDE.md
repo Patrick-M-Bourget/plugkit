@@ -1,0 +1,51 @@
+# plugkit
+
+The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, limiter1). Read this page first; it points to the deeper docs instead of repeating them.
+
+**Keep this page and `docs/COMPONENTS.md` current.** A PR that changes what they describe (a component, an opt-in setter, a build step, a convention) updates them in the same PR. A weekly check opens a small PR for any drift it finds.
+
+## Map
+
+- `dsp/include/plugkit/` (`plugkit-dsp`, plain C++, no JUCE): filters, glides, delay lines, oversampling, saturation, the dynamics kit (`plugkit::dynamics`), reverb tank, output stage, meters' taps.
+- `ui/plugkit/ui/` (`plugkit-ui`, JUCE): the editor shell, footer, session state, meters, displays, time-effect views. `ui/plugkit/ui/staple/` is Staple, the UI kit (tokens, icons, LookAndFeel, `controls/`), with its design system in `staple/design-system/README.md`.
+- `test-support/include/plugkit/test/`: measurement helpers and `EditorHarness.h` for plugins' tests.
+- `tests/`: `plugkit_dsp_tests` and `plugkit_plugin_tests` (UI). `template/`: what `scripts/new-plugin.sh` copies for a new plugin. `scripts/check.sh`: the check harness every repo runs (its header lists the stages).
+- `docs/HANDOFF.md`: how a session picks up an issue, branch and PR conventions, build commands, the suite's rules. `docs/adr/`: decisions every plugin shares.
+
+## Finding a piece
+
+1. UI control or layout: `docs/COMPONENTS.md` (purpose, header, opt-in flags, a snippet).
+2. Anything else: README.md's "Every header", one line per header. `scripts/header-index.test.sh` fails when a header is missing there, so a new header needs its line.
+3. Terms: `GLOSSARY.md`. Use them in code, comments and PRs.
+
+A new UI piece lands here with a header comment, a line in "Every header", a row in `docs/COMPONENTS.md`, a test and a design-system entry. Make it opt-in: extend an existing component with a setter rather than change how it draws for plugins already using it.
+
+## Building and testing on Linux
+
+`check.sh` refuses Linux ("macOS and Windows only"); CI runs it on macOS and Windows and is the gate. In the container you can still build and run the tests:
+
+```
+sudo apt-get install -y libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxcomposite-dev libasound2-dev \
+  libfontconfig1-dev libgl1-mesa-dev libcurl4-openssl-dev libgtk-3-dev libwebkit2gtk-4.1-dev ninja-build
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DFETCHCONTENT_SOURCE_DIR_JUCE=<a plugin>/build/_deps/juce-src -DFETCHCONTENT_SOURCE_DIR_CATCH2=<a plugin>/build/_deps/catch2-src
+cmake --build build --target plugkit_plugin_tests plugkit_dsp_tests
+env -u DISPLAY PLUGKIT_SCREENS=/tmp/shots ./build/tests/plugkit_plugin_tests "[.screens]"   # snapshots
+```
+
+- Run headless with `env -u DISPLAY` (xvfb crashes). About 10 focus and accessibility cases always fail headless; only macOS CI decides those.
+- Meter tests that wait on a falling level should fix the tick (`host.fixTickSeconds`), or they flake on slow runners.
+
+## Conventions
+
+- Plugins pin plugkit by tag or full 40-char commit on `main` in their `plugkit.conf` (`PLUGKIT_TAG=`), never a branch (ADR 0002). A plugkit change reaches a plugin only through that plugin's own pin-bump PR.
+- PR bodies follow `docs/HANDOFF.md`: Before, After, How, `Closes #N`. Attach screenshots for anything visible (project files under `plugkit/screenshots/<branch>/`).
+- `check.sh docs` fails on code (not Markdown) citing a closed ticket or one the PR closes, and on a non-ASCII `TEST_CASE` title. Drop the `#N` when the ticket closes.
+- pluginval picks a new random seed each run; replay with `--random-seed 0x...` (not `--seed`, which is ignored).
+- GitHub rejects review requests to Pat (PRs are authored under Pat's account); set Pat as assignee instead.
+- Stacked PRs: after the bottom one squash-merges, retarget the next to `main` and merge `main` into it; rebase rather than force-push over others' work.
+- Many small draft `cover-...` test PRs exist; they are agents' coverage sweeps, not abandoned work.
+
+## Where work is tracked
+
+Tracking issue: plugkit#96 (order of work). Other repos' current tracking issues are listed in `docs/HANDOFF.md`; if one is closed, search the repo's open issues for "tracking".
