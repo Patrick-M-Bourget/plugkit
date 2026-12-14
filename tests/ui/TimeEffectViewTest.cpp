@@ -237,6 +237,45 @@ TEST_CASE ("A view with no state words draws no State Light, its top row clear r
     CHECK (TimeEffectView::afterSwitch (view.viewSwitch().getRight()) == view.viewSwitch().getRight() + TimeEffectView::lightGap);
 }
 
+TEST_CASE ("State Light words: the running word alone decides, and words cleared or set again after a render")
+{
+    Editor host;
+    auto& view = host.add ({ "Tail", "Room", "Field" });
+    const auto dot = juce::Point<int> (view.viewSwitch().getRight() + TimeEffectView::lightGap + 3,
+                                       TimeEffectView::switchTop + staple::SegmentedSwitch::height / 2);
+    const juce::Rectangle<int> light { dot.x - 4, TimeEffectView::switchTop, 100, staple::SegmentedSwitch::height };
+    const juce::Rectangle<int> word { dot.x + 12, TimeEffectView::switchTop, 80, staple::SegmentedSwitch::height };
+
+    // (a) Default words: cleared to nothing, then set back again after a render.
+    host.settle();
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
+    view.setStateWords ({}, {});
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setStateWords ("Ringing", "Frozen");
+    CHECK (view.hasStateLight());
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
+
+    // (b) A running word left out takes the light away even while Frozen is the word shown.
+    view.setStateWords ({}, "Frozen");
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setFrozen (true);
+    CHECK (view.stateText() == "Frozen");
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setFrozen (false);
+
+    // (c) A running word with no frozen word still lights the dot and shows its word.
+    view.setStateWords ("Ringing", {});
+    CHECK (view.hasStateLight());
+    CHECK (near (render (view).getPixelAt (dot.x, dot.y), colour::curveMain));
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
+}
+
 TEST_CASE ("The State Light reads its running word in curve-main, and the frozen one in ice blue under an icy tint and a caption while Freeze holds")
 {
     Editor host;
