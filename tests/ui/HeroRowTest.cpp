@@ -98,6 +98,20 @@ TEST_CASE ("A hero's panel opens right of its knob, centred on its face, and the
     CHECK (row.idealWidth() == closedWidth);
 }
 
+TEST_CASE ("A panel with one knob and its ring opens wider, and the row takes its width")
+{
+    Row host;
+    auto& row = host.row;
+    host.panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    const int closedWidth = row.idealWidth();
+    row.showPanel (host.second, true, false);
+    CHECK (HeroRow::openPanelWidth (host.panel) == HeroRow::openPanelWidth() + slideOut::gap + staple::SlideOutPanel::ringColumn);
+    CHECK (row.idealWidth() == closedWidth + HeroRow::openPanelWidth (host.panel));
+    row.setBounds (0, 0, 1000, row.idealHeight());
+    CHECK (host.panel.getWidth() == host.panel.idealWidth());
+    CHECK (host.third.getX() == host.second.getRight() + HeroRow::openPanelWidth (host.panel) + staple::mainPanel::heroGap);
+}
+
 TEST_CASE ("Tab walks the hero row as it reads: each hero, then its opener, then its panel's controls, then the next hero")
 {
     Row host;

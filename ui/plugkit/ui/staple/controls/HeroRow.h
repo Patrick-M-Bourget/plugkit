@@ -79,6 +79,8 @@ public:
     static constexpr int panelGap = 10;
     // The room an open panel takes in the row, its gaps included.
     static int openPanelWidth() { return tokens::slideOut::width + 2 * panelGap; }
+    // The room panel takes when open: its idealWidth (wider with one knob and its ring) and the gaps.
+    static int openPanelWidth (const SlideOutPanel& panel) { return panel.idealWidth() + 2 * panelGap; }
 
 private:
     // The room above the knobs: the tallest toggles any hero has over its knob.

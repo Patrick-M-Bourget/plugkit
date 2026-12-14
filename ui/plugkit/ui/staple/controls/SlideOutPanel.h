@@ -107,9 +107,23 @@ private:
 // buttons and the control it puts in, and attaches every parameter. Tab's order: the fader, then the column top to
 // bottom, left to right. While a caller slides it open or closed, it is laid out at its full width and its own bounds
 // clip it.
+//
+// With Knobs::oneWithRing (comp1's Ratio with Knee on its ring: Pat, 2026-12-14) the second knob and its label are
+// hidden, and the first knob sits in a column of its own right of the icons' column, wide and tall enough for a
+// ParameterRing's lane around it, so the panel is ringColumn + slideOut::gap wider (idealWidth) and as tall. The caller
+// owns the ring and gives it to addRing, which keeps it on the first knob's bounds, after the knob in Tab's order, as
+// HeroControl::addRing does. Knobs::two, the default, is eq1's layout, unchanged.
 class SlideOutPanel final : public juce::Component
 {
 public:
+    enum class Knobs
+    {
+        two,        // two small knobs under the column's middle control (eq1's)
+        oneWithRing // the first knob alone, in a column of its own with room for a ring round it
+    };
+    // The one-knob column: a small knob with a ParameterRing (lane and offset 8 px each side) and its label under it.
+    static constexpr int ringColumn = 64;
+
     SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName, const juce::String& firstLabel,
                    const juce::String& secondKnobName, const juce::String& secondLabel);
 
@@ -123,6 +137,14 @@ public:
     void setMiddle (juce::Component* control);
     // The knobs' arcs (eq1's Band colour).
     void setAccentColour (juce::Colour colour);
+    // Which knobs show; Knobs::two unless set. Sets the panel's size to its idealWidth.
+    void setKnobs (Knobs knobs);
+    Knobs knobs() const { return shown; }
+    // The panel's width when open: slideOut::width, wider by ringColumn and a gap with one knob and its ring.
+    int idealWidth() const;
+    // A control over the first knob that sets its ring (ParameterRing), kept on the knob's bounds and next after it in
+    // Tab's order; the caller owns it.
+    void addRing (juce::Component& ring);
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -131,9 +153,10 @@ private:
     void putInOrder();
 
     ThresholdFader fader;
-    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr;
+    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr;
     Knob first, second;
     juce::Label firstLabel, secondLabel;
+    Knobs shown = Knobs::two;
 };
 
 } // namespace staple

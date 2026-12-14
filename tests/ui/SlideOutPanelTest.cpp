@@ -7,6 +7,7 @@
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -58,6 +59,48 @@ TEST_CASE ("The slide-out panel is laid out as eq1's dynamics section: the fader
     CHECK (host.middle.getExplicitFocusOrder() == 4);
     CHECK (panel.firstKnob().getExplicitFocusOrder() == 5);
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 6);
+}
+
+TEST_CASE ("With one knob and its ring, the slide-out panel hides the second knob and puts the first in a column of its own, wide and tall enough for the ring; two knobs again is eq1's layout")
+{
+    Panel host;
+    auto& panel = host.panel;
+    TestProcessor& processor = host.processor;
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    staple::ParameterRing ring (panel.firstKnob(), *processor.parameterState().getParameter (TestProcessor::mixId));
+    panel.addRing (ring);
+
+    CHECK (panel.idealWidth() == slideOut::width + slideOut::gap + staple::SlideOutPanel::ringColumn);
+    CHECK (panel.getWidth() == panel.idealWidth());
+    CHECK (panel.getHeight() == slideOut::height);
+    CHECK_FALSE (panel.secondKnob().isVisible());
+    // The fader where it was; the icons and the control centred down their column.
+    CHECK (panel.threshold().getBounds() == juce::Rectangle<int> (10, 14, slideOut::faderWidth, slideOut::faderTrack));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 29, slideOut::icon, slideOut::icon));
+    CHECK (host.left.getBounds() == juce::Rectangle<int> (76, 29, slideOut::icon, slideOut::icon));
+    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 55, slideOut::columnWidth, slideOut::buttonHeight));
+    // The knob in the column right of them, its ring's lane inside the panel and clear of the control's column.
+    const auto centre = panel.firstKnob().getBounds().getCentre();
+    CHECK (centre == juce::Point<int> (166, 48));
+    const float reach = staple::tokens::knob::small / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane;
+    const auto ringBox = juce::Rectangle<float> (2.0f * reach, 2.0f * reach).withCentre (centre.toFloat());
+    CHECK (juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (panel.getWidth()), static_cast<float> (panel.getHeight())).contains (ringBox));
+    CHECK (ringBox.getX() >= static_cast<float> (host.middle.getRight()));
+
+    // Tab's order: the fader, the icons, the control, the knob; the hidden knob has none.
+    CHECK (panel.threshold().getExplicitFocusOrder() == 1);
+    CHECK (host.middle.getExplicitFocusOrder() == 4);
+    CHECK (panel.firstKnob().getExplicitFocusOrder() == 5);
+    CHECK (ring.getExplicitFocusOrder() == 6);
+    // The ring stays on the knob, whose bounds take in the ring's lane.
+    CHECK (ring.getBounds() == panel.firstKnob().getBounds());
+    CHECK (static_cast<float> (panel.firstKnob().getWidth()) >= 2.0f * reach);
+
+    panel.setKnobs (staple::SlideOutPanel::Knobs::two);
+    CHECK (panel.getWidth() == slideOut::width);
+    CHECK (panel.secondKnob().isVisible());
+    CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
+    CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
 }
 
 TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step above the range's top, and reads it by name")

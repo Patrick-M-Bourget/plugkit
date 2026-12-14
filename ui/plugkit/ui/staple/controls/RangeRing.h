@@ -41,9 +41,6 @@ public:
         centredOnValue
     };
     void setPlacement (Placement placement);
-    // The lane: width wide, centred offset outside the knob's face; eq1's 12 px at 10 px unless set. On a main row's knob
-    // use ParameterRing's narrower lane, so the ring fits mainPanel::heroColumn.
-    void setLane (float width, float offset);
     Placement getPlacement() const { return placement; }
     // The range's ends in the knob's units for the knob's value and range, as placed (not yet clipped to the sweep), low
     // end first.
@@ -105,7 +102,6 @@ private:
 
     bool active = false;
     Placement placement = Placement::fromValue;
-    float laneWidth = tokens::knob::ringLane, laneOffset = tokens::knob::ringOffset;
     std::optional<double> live;
     bool moving = false; // the last tick moved the live arc
 };

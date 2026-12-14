@@ -13,7 +13,6 @@
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
-#include "plugkit/ui/staple/controls/MainPanelRow.h"
 #include "plugkit/ui/staple/controls/RangeRing.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -710,10 +709,5 @@ TEST_CASE ("A range ring hangs below its knob's value or centres on it, as place
     knob.mouseUp (harness::mouseEvent (knob, lane.translated (0.0f, -20.0f), mods, lane));
     CHECK (ring->getValue() > 6.0);
     CHECK (knob.getValue() == -40.0);
-
-    // On a main row's knob, the narrower lane: the ring reaches no further than the hero column.
-    ring->setLane (staple::ParameterRing::lane, staple::ParameterRing::offset);
-    CHECK (knob.getDiameter() + 2.0f * (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f) <= static_cast<float> (staple::mainPanel::heroColumn));
-    CHECK (knob.isOnRing ({ centre.x, centre.y - knob.getFaceRadius() - staple::ParameterRing::offset }));
     knob.setRing (nullptr);
 }
