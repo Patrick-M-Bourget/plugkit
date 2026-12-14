@@ -346,3 +346,61 @@ TEST_CASE ("setAsOneEdit sets several parameters as one undo step, every gesture
     CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
     CHECK (host.value (TestProcessor::shapeId) == 3.0f);
 }
+
+TEST_CASE ("Edit transactions nest into one undo step, and an extra end changes nothing")
+{
+    Host host;
+    host.history.beginTransaction();
+    host.history.beginTransaction();
+    host.edit (TestProcessor::gainId, 6.0f);
+    auto& shape = host.parameter (TestProcessor::shapeId);
+    auto& frequency = host.parameter (TestProcessor::frequencyId);
+    host.history.setAsOneEdit ({ { &shape, shape.convertTo0to1 (3.0f) }, { &frequency, frequency.convertTo0to1 (500.0f) } });
+    host.history.endTransaction();
+    CHECK (host.history.isEditing());
+    CHECK (host.history.undoSteps() == 0);
+    host.history.undo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
+
+    host.history.endTransaction();
+    CHECK (!host.history.isEditing());
+    CHECK (host.history.undoSteps() == 1);
+
+    host.history.undo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (0.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::shapeId) == 0.0f);
+    CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (1000.0f, 1.0e-4f));
+    host.history.redo();
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
+    CHECK (host.value (TestProcessor::shapeId) == 3.0f);
+    CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (500.0f, 1.0e-4f));
+
+    host.history.endTransaction();
+    host.beginDrag ({ TestProcessor::frequencyId });
+    host.dragTo (TestProcessor::frequencyId, 2000.0f);
+    CHECK (host.history.isEditing());
+    host.endDrag ({ TestProcessor::frequencyId });
+    CHECK (host.history.undoSteps() == 2);
+}
+
+TEST_CASE ("An edit that changes nothing adds no undo step, and a gesture end with no begin is ignored")
+{
+    Host host;
+    host.parameter (TestProcessor::gainId).endChangeGesture();
+    host.beginDrag ({ TestProcessor::frequencyId });
+    CHECK (host.history.isEditing());
+    host.dragTo (TestProcessor::frequencyId, 2000.0f);
+    host.endDrag ({ TestProcessor::frequencyId });
+    CHECK (host.history.undoSteps() == 1);
+
+    host.history.undo();
+    CHECK (host.history.canRedo());
+
+    auto& gain = host.parameter (TestProcessor::gainId);
+    gain.beginChangeGesture();
+    gain.endChangeGesture();
+    host.history.beginTransaction();
+    host.history.endTransaction();
+    CHECK (host.history.undoSteps() == 0);
+    CHECK (host.history.canRedo());
+}
