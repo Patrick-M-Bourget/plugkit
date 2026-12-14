@@ -7,6 +7,7 @@
 #include "../Help.h"
 #include "../Tokens.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace staple
@@ -246,10 +247,65 @@ void Wheel::orderFocus()
 {
     int order = 0;
     for (auto* c : { static_cast<juce::Component*> (&dial), ring, static_cast<juce::Component*> (satelliteDial.get()),
-                     static_cast<juce::Component*> (dots.get()) })
+                     static_cast<juce::Component*> (dots.get()), static_cast<juce::Component*> (corners[0]),
+                     static_cast<juce::Component*> (corners[1]), static_cast<juce::Component*> (corners[2]),
+                     static_cast<juce::Component*> (corners[3]), nameLine.getComponent() })
         if (c != nullptr)
             c->setExplicitFocusOrder (++order);
 }
+
+bool Wheel::setCornerIcon (Corner corner, IconButton* button)
+{
+    if (button != nullptr && ((corner == Corner::upperRight && satelliteDial != nullptr) || (corner == Corner::upperLeft && dots != nullptr)))
+        return false;
+    auto& slot = corners[static_cast<std::size_t> (corner)];
+    if (slot != nullptr && slot != button)
+        removeChildComponent (slot);
+    slot = button;
+    if (button != nullptr)
+        addAndMakeVisible (*button);
+    orderFocus();
+    resized();
+    return true;
+}
+
+bool Wheel::hasCornerIcons() const
+{
+    return std::any_of (corners.begin(), corners.end(), [] (auto* c) { return c != nullptr; });
+}
+
+float Wheel::cornerDistance() const
+{
+    // Its square's corner just clears the rim on the diagonal.
+    return rim() + cornerGap + static_cast<float> (cornerSide) / 2.0f;
+}
+
+float Wheel::cornerReach() const
+{
+    return cornerDistance() * juce::MathConstants<float>::sqrt2 / 2.0f + static_cast<float> (cornerSide) / 2.0f;
+}
+
+juce::Point<float> Wheel::cornerCentre (Corner corner) const
+{
+    constexpr float quarter = juce::MathConstants<float>::halfPi;
+    const float angle = -quarter / 2.0f + quarter * static_cast<float> (corner); // upper left -45 deg, then clockwise
+    return faceCentre().getPointOnCircumference (cornerDistance(), angle);
+}
+
+void Wheel::setNameComponent (juce::Component* component, int height)
+{
+    if (nameLine != nullptr && nameLine.getComponent() != component)
+        removeChildComponent (nameLine.getComponent());
+    nameLine = component;
+    nameLineHeight = std::max (height, static_cast<int> (labelHeight));
+    if (component != nullptr)
+        addAndMakeVisible (*component);
+    orderFocus();
+    resized();
+    repaint();
+}
+
+int Wheel::nameHeight() const { return nameLine != nullptr ? nameLineHeight : static_cast<int> (labelHeight); }
 
 void Wheel::setChoiceDots (juce::RangedAudioParameter& p, const juce::String& hint)
 {
@@ -312,6 +368,8 @@ float Wheel::reachRight() const
     if (satelliteDial != nullptr)
         reach = std::max (reach, satelliteDistance() * std::sin (knobTokens::wheelSatelliteAngle)
                                      + static_cast<float> (satelliteDial->getIdealSize()) / 2.0f);
+    if (hasCornerIcons())
+        reach = std::max (reach, cornerReach());
     return reach;
 }
 
@@ -323,6 +381,8 @@ float Wheel::reachUp() const
                                      + static_cast<float> (satelliteDial->getIdealSize()) / 2.0f);
     if (dots != nullptr)
         reach = std::max (reach, dotDistance() + knobTokens::wheelDotHit / 2.0f);
+    if (corners[0] != nullptr || corners[1] != nullptr)
+        reach = std::max (reach, cornerReach());
     return reach;
 }
 
@@ -331,6 +391,8 @@ float Wheel::reachLeft() const
     float reach = static_cast<float> (dial.getIdealSize()) / 2.0f;
     if (dots != nullptr)
         reach = std::max (reach, dotDistance() * std::abs (std::sin (knobTokens::wheelDotsFrom)) + knobTokens::wheelDotHit / 2.0f);
+    if (hasCornerIcons())
+        reach = std::max (reach, cornerReach());
     return reach;
 }
 
@@ -345,7 +407,11 @@ int Wheel::labelTop() const
     return static_cast<int> (std::ceil (reachUp())) + dial.getIdealSize() / 2 + gap;
 }
 
-int Wheel::idealHeight() const { return labelTop() + labelHeight; }
+int Wheel::idealHeight() const
+{
+    // The lower corners reach below the knob's square only on a knob without a ring; the name line sits under both.
+    return labelTop() + nameHeight();
+}
 
 juce::Point<float> Wheel::faceCentre() const
 {
@@ -361,6 +427,12 @@ void Wheel::resized()
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());
     nameSpot.setBounds (0, labelTop(), getWidth(), labelHeight);
+    if (nameLine != nullptr)
+        nameLine->setBounds (0, labelTop(), getWidth(), nameHeight());
+    for (std::size_t i = 0; i < corners.size(); ++i)
+        if (corners[i] != nullptr)
+            corners[i]->setBounds (juce::Rectangle<int> (cornerSide, cornerSide)
+                                       .withCentre (cornerCentre (static_cast<Corner> (i)).roundToInt()));
     const auto centre = faceCentre();
     if (satelliteDial != nullptr)
     {
@@ -385,6 +457,8 @@ void Wheel::resized()
 
 void Wheel::paint (juce::Graphics& g)
 {
+    if (nameLine != nullptr)
+        return;
     const bool live = isEnabled() && dial.isEnabled();
     KnobName name { label, live };
     name.refined = look == Knob::Look::refined;

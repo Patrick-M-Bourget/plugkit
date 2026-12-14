@@ -164,3 +164,46 @@ TEST_CASE ("A display's tray: a tab at the bottom-left opens the card over the d
     CHECK (tray.openTab().isVisible());
     CHECK_FALSE (content.isVisible());
 }
+
+TEST_CASE ("Control groups lay out exactly: cells, an empty cell kept, the hairline, centred in a taller row")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    std::array<juce::Component, 4> c;
+    staple::ControlGroups groups;
+    groups.setCellSize (40, 50, 4);
+    groups.setGroups ({ { "A", { &c[0], &c[1] } }, { "B", { &c[2], nullptr, &c[3] }, 30 } });
+    CHECK (groups.idealWidth() == 215);
+    CHECK (groups.idealHeight() == 74);
+
+    groups.setBounds (0, 0, 215, 74);
+    CHECK (c[0].getBounds() == juce::Rectangle<int> (0, 24, 40, 50));
+    CHECK (c[1].getBounds() == juce::Rectangle<int> (44, 24, 40, 50));
+    CHECK (c[2].getBounds() == juce::Rectangle<int> (117, 24, 30, 50));
+    CHECK (c[3].getBounds() == juce::Rectangle<int> (185, 24, 30, 50));
+    CHECK (groups.groupArea (1) == juce::Rectangle<int> (117, 0, 98, 74));
+    const auto lines = groups.dividers();
+    REQUIRE (lines.size() == 1);
+    CHECK (lines[0] == juce::Rectangle<int> (100, 9, 1, 65));
+
+    groups.setSize (266, 95);
+    CHECK (c[0].getBounds() == juce::Rectangle<int> (0, 34, 40, 50));
+    CHECK (c[3].getBounds() == juce::Rectangle<int> (236, 34, 30, 50));
+    CHECK (groups.groupArea (1).getRight() == 266);
+}
+
+TEST_CASE ("Control groups: one group centred, and new groups replace the old at once")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component c0, c1;
+    staple::ControlGroups groups;
+    groups.setCellSize (40, 50, 4);
+    groups.setGroups ({ { "A", { &c0 } } });
+    groups.setBounds (0, 0, 100, 74);
+    CHECK (c0.getBounds() == juce::Rectangle<int> (30, 24, 40, 50));
+    CHECK (groups.dividers().empty());
+
+    groups.setGroups ({ { "B", { &c1 } } });
+    CHECK (c0.getParentComponent() == nullptr);
+    CHECK (c1.getParentComponent() == &groups);
+    CHECK (c1.getBounds() == juce::Rectangle<int> (30, 24, 40, 50));
+}

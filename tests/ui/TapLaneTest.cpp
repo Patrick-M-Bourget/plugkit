@@ -446,3 +446,54 @@ TEST_CASE ("A Tap Lane's edits that change nothing add no gesture, a new tap is 
 
     f.taps.removeListener (&log);
 }
+
+TEST_CASE ("The floating + rides the lane's top over empty spots, and a click on it adds a tap there at full level")
+{
+    Fixture f;
+    f.three();
+    auto& lane = f.lane();
+    const auto move = [&lane] (juce::Point<float> p) { lane.mouseMove (harness::mouseEvent (lane, p)); };
+
+    // Off by default.
+    move ({ 400.0f, 6.0f });
+    CHECK_FALSE (lane.addButtonCentre().has_value());
+
+    lane.setAddButton (true);
+    move ({ 400.0f, 6.0f });
+    REQUIRE (lane.addButtonCentre().has_value());
+    CHECK_THAT (lane.addButtonCentre()->x, WithinAbs (400.0, 1.0e-4));
+    CHECK_THAT (lane.addButtonCentre()->y, WithinAbs (TapLane::addBand / 2.0, 1.0e-4));
+    // Below its band, or over a tap, it goes.
+    move ({ 400.0f, TapLane::addBand + 20.0f });
+    CHECK_FALSE (lane.addButtonCentre().has_value());
+    f.taps.set (*f.taps.taps[1].level, 1.0f); // its top in the band
+    move ({ lane.topOf (1).x - static_cast<float> (lane.getX()), 6.0f });
+    CHECK_FALSE (lane.addButtonCentre().has_value());
+
+    // A click on it: a tap at that fraction, full level, one edit.
+    Gestures log;
+    f.taps.addListener (&log);
+    const juce::Point<float> plus { 0.4f * static_cast<float> (lane.getWidth()), 6.0f };
+    move (plus);
+    REQUIRE (lane.addButtonCentre().has_value());
+    press (lane, plus, {});
+    REQUIRE (lane.count() == 4);
+    CHECK_THAT (f.taps.plain (*f.taps.taps[3].fraction), WithinAbs (0.4, 1.0e-3));
+    CHECK_THAT (f.taps.plain (*f.taps.taps[3].level), WithinAbs (1.0, 1.0e-6));
+    CHECK (log.open == 0);
+    f.taps.removeListener (&log);
+
+    // It paints in the second colour where it rides (off the new tap, which now stands under the old spot).
+    move ({ 0.62f * static_cast<float> (lane.getWidth()), 6.0f });
+    REQUIRE (lane.addButtonCentre().has_value());
+    const auto image = render (*f.view);
+    const auto at = (*lane.addButtonCentre() + lane.getPosition().toFloat()).roundToInt();
+    CHECK (teal (image.getPixelAt (at.x, at.y)));
+
+    // Never while maxTaps play, and gone when turned off.
+    f.taps.set (*f.taps.count, static_cast<float> (maxTaps));
+    CHECK_FALSE (lane.addButtonCentre().has_value());
+    f.taps.set (*f.taps.count, 3.0f);
+    lane.setAddButton (false);
+    CHECK_FALSE (lane.addButtonCentre().has_value());
+}

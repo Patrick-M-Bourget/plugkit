@@ -103,9 +103,30 @@ inline double expansion (double levelDb, const GateCurve& curve)
 
 // The Gate's settings. levelHoldMs and hysteresisDb default to dyn-lab's GATE_LEVEL_HOLD_MS and GATE_HYSTERESIS_DB,
 // which comp1 plays; the rest to comp1's Gate defaults.
+// Auto Gate (Pro-R 2's): with GateSettings::automatic on, Gate Threshold follows the key by itself, so one setting
+// gates a loud and a quiet part alike. Gate Threshold sits autoGateDistanceDb under the loudest the key's held level
+// has been over the last autoGateWindowMs, never under autoGateFloorDb. So the Gate opens at the start of a hit (from
+// quiet, the window holds nothing loud and the hit clears the floor at once), stays open on a sustained note (it never
+// falls 18 dB under its own recent peak), and closes, after Gate Hold, once a hit's ring has fallen that far (and the
+// Gate's hysteresis more) under its peak: a drum's ring falling 120 dB a second does in 200 ms, while a pad fading
+// slower than 80 dB a second stays open, as it should. Gate Attack is
+// autoGateAttackMs, fast enough to keep a hit's front; Gate Release is a third of Gate Hold, within
+// autoGateReleaseMinMs to autoGateReleaseMaxMs, so a short hold closes crisply and a long one fades.
+inline constexpr double autoGateDistanceDb = 18.0;
+inline constexpr double autoGateFloorDb = -60.0;
+inline constexpr double autoGateWindowMs = 300.0;
+inline constexpr double autoGateAttackMs = 1.0;
+inline constexpr double autoGateReleaseMinMs = 10.0, autoGateReleaseMaxMs = 300.0;
+
+// Auto Gate's Gate Release for a Gate Hold, both in ms.
+inline double autoGateReleaseMs (double holdMs) { return std::clamp (holdMs / 3.0, autoGateReleaseMinMs, autoGateReleaseMaxMs); }
+
 struct GateSettings
 {
     bool on = false;
+    // Auto Gate: Gate Threshold follows the key, and Gate Attack and Gate Release follow Gate Hold (autoGate...), the
+    // settings' own threshold, attack and release unused. Off, the default, the Gate is as it always was.
+    bool automatic = false;
     GateMode mode = GateMode::Gate;
     double thresholdDb = -40.0;
     double rangeDb = 20.0;
@@ -209,6 +230,11 @@ public:
         sampleRate = newSampleRate;
         detection.prepare (sampleRate, numChannels, plugkit::runSamples);
         levelHold.prepare (samplesOf (maxLevelHoldMs));
+        // A millisecond's loudest at a time, so the window's storage is the same small size at any sample rate.
+        autoPeak.prepare (autoGateWindowSteps);
+        autoPeak.setHoldSamples (autoGateWindowSteps - 1);
+        autoPeak.reset();
+        stepSamples = std::max (1, samplesOf (1.0));
         budget = samplesOf (lookaheadBudgetMs);
         if (budget > 0)
         {
@@ -226,6 +252,8 @@ public:
         open = true;
         reached = false;
         held = 0;
+        followedDb = windowDb = stepDb = autoGateFloorDb;
+        stepCount = 0;
     }
 
     // With snap, the settings take effect at once instead of gliding. The Gate listens with source and the Detection EQ.
@@ -244,13 +272,14 @@ public:
             delayed = gate.lookaheadOn;
             glideTo (delayShare, delayed ? 1.0 : 0.0, snap);
         }
+        automatic = gate.automatic;
         glideTo (glides[threshold], gate.thresholdDb, snap);
         glideTo (glides[range], gate.rangeDb, snap);
         glideTo (glides[inverseRatio], std::clamp (gate.inverseRatio, 0.0, 1.0), snap);
         glideTo (glides[knee], std::max (gate.kneeDb, 0.0), snap);
         glideTo (glides[hold], gate.holdMs, snap);
-        glideTo (glides[logAttack], std::log (gate.attackMs), snap);
-        glideTo (glides[logRelease], std::log (gate.releaseMs), snap);
+        glideTo (glides[logAttack], std::log (automatic ? autoGateAttackMs : gate.attackMs), snap);
+        glideTo (glides[logRelease], std::log (automatic ? autoGateReleaseMs (gate.holdMs) : gate.releaseMs), snap);
         glideTo (share, gateOn ? 1.0 : 0.0, snap);
         if (snap)
             update();
@@ -262,6 +291,10 @@ public:
 
     // Off and faded out exactly: it applies no gain at all.
     bool isOff() const { return ! gateOn && share.isSettled() && share.value() == 0.0; }
+
+    // With Auto Gate on, the Gate Threshold it follows now, in dB (for a display's threshold line); else Gate Threshold.
+    double thresholdNowDb() const { return automatic ? std::max (followedDb - autoGateDistanceDb, autoGateFloorDb) : curve.thresholdDb; }
+    bool isAutomatic() const { return automatic; }
 
     // The delay the Gate puts on the audio, in samples: its Lookahead budget while Gate Lookahead is on, else 0.
     int latencySamples() const { return delayed ? budget : 0; }
@@ -380,13 +413,27 @@ private:
         else
         {
             const double heldDb = levelHold.next (levelDb);
-            if (heldDb >= curve.thresholdDb)
+            // Auto Gate: the threshold under the followed peak, which rises at once and falls at a fixed rate.
+            GateCurve now = curve;
+            if (automatic)
+            {
+                stepDb = std::max (stepDb, heldDb);
+                if (++stepCount >= stepSamples)
+                {
+                    windowDb = autoPeak.next (stepDb);
+                    stepDb = autoGateFloorDb;
+                    stepCount = 0;
+                }
+                followedDb = std::max (windowDb, stepDb);
+                now.thresholdDb = std::max (followedDb - autoGateDistanceDb, autoGateFloorDb);
+            }
+            if (heldDb >= now.thresholdDb)
             {
                 open = true;
                 reached = true;
                 held = 0;
             }
-            else if (heldDb >= curve.thresholdDb - hysteresisDb)
+            else if (heldDb >= now.thresholdDb - hysteresisDb)
                 held = 0;
             else if (open)
             {
@@ -396,11 +443,11 @@ private:
                     open = reached = false;
             }
             if (mode == GateMode::Duck)
-                wanted = open && reached ? curve.rangeDb : 0.0;
+                wanted = open && reached ? now.rangeDb : 0.0;
             else if (! open)
-                wanted = expansion (heldDb, curve);
+                wanted = expansion (heldDb, now);
             else if (held == 0)
-                wanted = expansion (heldDb, { curve.thresholdDb - hysteresisDb, curve.inverseRatio, curve.kneeDb, curve.rangeDb });
+                wanted = expansion (heldDb, { now.thresholdDb - hysteresisDb, now.inverseRatio, now.kneeDb, now.rangeDb });
         }
         // Gate Attack's pole as the Gate opens (its Gain Reduction falls), or as Duck starts ducking (it rises).
         const bool attacking = mode == GateMode::Duck ? wanted > gainReductionDb : wanted < gainReductionDb;
@@ -444,6 +491,13 @@ private:
     bool open = true;     // the held level reached Gate Threshold, or Gate Hold still counts since it fell away
     bool reached = false; // ... and it did reach Gate Threshold, since prepare() or the Gate last closed: Duck ducks
     int held = 0;
+    bool automatic = false;             // Auto Gate
+    // Auto Gate's window over the held level, a millisecond's loudest a step; the loudest of the window and of the
+    // step under way is the peak it follows, in dB.
+    static constexpr int autoGateWindowSteps = static_cast<int> (autoGateWindowMs);
+    LevelHold autoPeak;
+    int stepSamples = 1, stepCount = 0;
+    double stepDb = autoGateFloorDb, windowDb = autoGateFloorDb, followedDb = autoGateFloorDb;
 };
 
 } // namespace plugkit::dynamics
