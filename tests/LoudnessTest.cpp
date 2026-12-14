@@ -127,6 +127,15 @@ TEST_CASE ("Loudness Range reads EBU 3342's cases 1 to 4")
            == Catch::Approx (15.0).margin (1.0));
 }
 
+TEST_CASE ("Integrated loudness reads a stereo sine louder than +30 LUFS at its level")
+{
+    // Blocks over +30 LUFS share the histogram's top bin, so the relative gate cannot tell them apart.
+    const double sampleRate = 48000.0;
+    const auto reading = measure (tones ({ { 40.0, 10.0 } }, sampleRate), sampleRate);
+    CHECK (reading.momentary == Catch::Approx (40.0).margin (0.1));
+    CHECK (reading.integrated == Catch::Approx (40.0).margin (0.1));
+}
+
 TEST_CASE ("Momentary and short-term loudness follow their windows")
 {
     const double sampleRate = 48000.0;
