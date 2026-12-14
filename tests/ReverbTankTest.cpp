@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
 #include <vector>
 
@@ -479,4 +480,66 @@ TEST_CASE ("A reverb tank allocates nothing once prepared", "[reverb][realtime]"
     tank.reset();
     tank.process ({ channels, 1, 100 }, { channels, 1, 100 });
     CHECK (guard.allocations() == 0);
+}
+
+// Every setting beyond its range takes the nearest end: the share and the modulation depth clamp to their ends, the
+// modulation rate floors at 0, and the shortest line at 1 ms. Each pair of tanks runs on the same block of noise.
+TEST_CASE ("A reverb tank takes settings beyond their ranges as the nearest end", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto input = test::noise (2, 24000, 12);
+    // A tank at the check's defaults: Decay 3 s, prepared at 48 kHz, the setting under test applied and snapped, run
+    // on a copy of the noise. The stage only when the check passes one; otherwise process() gets no stage at all.
+    const auto runTank = [&] (const auto& configure,
+        const std::function<void (float&, float&)>& stage = std::function<void (float&, float&)> {})
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.prepare (sampleRate, 2);
+        configure (tank);
+        tank.snap();
+        auto data = input;
+        float* channels[] = { data[0].data(), data[1].data() };
+        if (stage)
+            tank.process ({ channels, 2, 24000 }, { channels, 2, 24000 },
+                [&stage] (float& left, float& right) { stage (left, right); });
+        else
+            tank.process ({ channels, 2, 24000 }, { channels, 2, 24000 });
+        return data;
+    };
+    const auto stage = [] (float& left, float& right) { std::swap (left, right); };
+
+    // The share, clamped to 0: the stage never reaches the line, so this is bit for bit the tank with no stage.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (-0.5); }, stage)
+        == runTank ([] (ReverbTank&) {}));
+    // The share, clamped to 1: the tank with a share of 1.5 is bit for bit the tank with a share of 1.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (1.5); }, stage)
+        == runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (1.0); }, stage));
+
+    // The depth, clamped to 4 ms.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (10.0); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (4.0); }));
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (-1.0); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (0.0); }));
+
+    // The rate, floored at 0; the depth is above 0, so a negative rate could turn the reads backwards.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (1.0, -0.6); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (1.0, 0.0); }));
+
+    // The shortest line, floored at 1 ms; nothing runs, only the lengths are read.
+    const auto lengths = [&] (double shortestSeconds)
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.prepare (sampleRate, 2);
+        tank.setLengths (shortestSeconds, 0.04);
+        tank.snap();
+        std::vector<double> out;
+        for (int i = 0; i < reverbTankLines; ++i)
+            out.push_back (tank.lineSamples (i));
+        return out;
+    };
+    const auto floored = lengths (0.001), below = lengths (0.0005);
+    CHECK (floored == below);
+    CHECK (below.front() == 53.0);
 }
