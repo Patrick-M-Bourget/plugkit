@@ -4,6 +4,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -128,6 +129,54 @@ TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step ab
     // The switch turned off elsewhere shows Threshold again.
     host.set (TestProcessor::bypassId, 0.0f);
     CHECK_THAT (fader.getValue(), Catch::Matchers::WithinAbs (-20.0, 1.0e-9));
+}
+
+TEST_CASE ("Slide-out Threshold text reads the automatic step by name or Auto, caps dB at the range's top, and a double-click returns the top step")
+{
+    Panel host;
+    auto& fader = host.panel.threshold();
+    CHECK (fader.getDoubleClickReturnValue() == 0.0);
+    fader.setAuto ("Follows Comp", "F");
+    CHECK (fader.getDoubleClickReturnValue() == fader.autoPosition());
+
+    CHECK (fader.getValueFromText ("follows comp") == fader.autoPosition());
+    CHECK (fader.getValueFromText (" AUTO ") == fader.autoPosition());
+    CHECK (fader.getValueFromText ("-12.5 dB") == -12.5);
+    CHECK (fader.getValueFromText ("+6 dB") == 0.0); // capped at the range's top, not the automatic step
+
+    CHECK (fader.getTextFromValue (-12.5) == plugkit::ui::valueText::signedDb (-12.5));
+    CHECK_FALSE (fader.isAuto (0.05));
+    CHECK (fader.isAuto (0.1));
+}
+
+TEST_CASE ("Slide-out Threshold set outside a drag is one undo step on both its parameters, and keeps Threshold while automatic")
+{
+    Panel host;
+    auto& fader = host.panel.threshold();
+    fader.setAuto ("Follows Comp", "F");
+    staple::ThresholdAttachment attachment (fader, host.parameter (TestProcessor::thresholdId), &host.parameter (TestProcessor::bypassId),
+                                            &host.processor.editHistory());
+    auto& history = host.processor.editHistory();
+    const int before = history.undoSteps();
+
+    fader.setValue (fader.autoPosition(), juce::sendNotificationSync);
+    CHECK (host.value (TestProcessor::bypassId) == 1.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -40.0f); // kept for when the fader comes back down
+    CHECK (history.undoSteps() == before + 1);
+
+    fader.setValue (-30.0, juce::sendNotificationSync);
+    CHECK (host.value (TestProcessor::bypassId) == 0.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -30.0f);
+    CHECK (history.undoSteps() == before + 2);
+
+    history.undo();
+    CHECK (host.value (TestProcessor::bypassId) == 1.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -40.0f);
+    CHECK (fader.getValue() == fader.autoPosition());
+
+    history.undo();
+    CHECK (host.value (TestProcessor::bypassId) == 0.0f);
+    CHECK_THAT (fader.getValue(), Catch::Matchers::WithinAbs (-40.0, 1.0e-9));
 }
 
 TEST_CASE ("The Threshold fader without an automatic step tops out at the range's top, and fills its track to the level it reads")
