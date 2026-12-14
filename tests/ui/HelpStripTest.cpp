@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <vector>
 
 using plugkit::test::TestProcessor;
 
@@ -109,4 +110,76 @@ TEST_CASE ("Closing the help strip leaves a lip that opens it; the body takes th
     TestProcessor third (settings.getFile());
     std::unique_ptr<juce::AudioProcessorEditor> thirdEditor (third.createEditor());
     CHECK (stripOf (*thirdEditor).isOpen());
+}
+
+TEST_CASE ("Help strip edges: setOpen is quiet, a click tells onToggle the new state, and the chevron fills the right end")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component outer, watched, leaf;
+    outer.addChildComponent (watched);
+    watched.addChildComponent (leaf);
+    plugkit::ui::HelpStrip strip (watched);
+    strip.setBounds (0, 0, 300, plugkit::ui::HelpStrip::openHeight);
+    std::vector<bool> told;
+    strip.onToggle = [&told] (bool open) { told.push_back (open); };
+
+    // Open, the chevron fills the right end, 4 px more than the height.
+    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (274, 0, 26, 22));
+    CHECK (strip.toggleButton().getTitle() == "Hide help");
+
+    strip.setOpen (false);
+    CHECK (told.empty());
+    CHECK_FALSE (strip.isOpen());
+    CHECK (strip.toggleButton().getTitle() == "Show help");
+    CHECK (strip.idealHeight() == 14);
+    strip.setOpen (false);
+    CHECK (told.empty());
+    strip.setOpen (true);
+    CHECK (told.empty());
+    CHECK (strip.toggleButton().getTitle() == "Hide help");
+    CHECK (strip.idealHeight() == 22);
+
+    click (strip.toggleButton());
+    CHECK_FALSE (strip.isOpen());
+    CHECK (told == std::vector<bool> { false });
+
+    strip.setSize (300, strip.idealHeight());
+    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (282, 0, 18, 14));
+
+    click (strip.toggleButton());
+    CHECK (strip.isOpen());
+    CHECK (told == std::vector<bool> { false, true });
+}
+
+TEST_CASE ("Help strip edges: help only from the watched component and inside it, and kept while closed")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component outer, watched, leaf;
+    outer.addChildComponent (watched);
+    watched.addChildComponent (leaf);
+    plugkit::ui::HelpStrip strip (watched);
+    strip.setBounds (0, 0, 300, plugkit::ui::HelpStrip::openHeight);
+
+    // Help set above the watched tree goes no further up than watched.
+    staple::setHelp (outer, "Above it", "Outer");
+    strip.showHelpOf (&leaf);
+    CHECK (strip.shown().isEmpty());
+
+    staple::setHelp (watched, "The whole panel", "Panel");
+    strip.showHelpOf (&watched);
+    CHECK (strip.shown() == staple::Help { "Panel", "The whole panel" });
+    strip.showHelpOf (&leaf);
+    CHECK (strip.shown() == staple::Help { "Panel", "The whole panel" });
+    strip.showHelpOf (&outer);
+    CHECK (strip.shown().isEmpty());
+    strip.showHelpOf (&leaf);
+    CHECK (strip.shown() == staple::Help { "Panel", "The whole panel" });
+    strip.showHelpOf (nullptr);
+    CHECK (strip.shown().isEmpty());
+
+    // Closed, the help is kept: only the repaint is skipped.
+    staple::setHelp (leaf, "Just this one", "Leaf");
+    strip.setOpen (false);
+    strip.showHelpOf (&leaf);
+    CHECK (strip.shown() == staple::Help { "Leaf", "Just this one" });
 }
