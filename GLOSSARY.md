@@ -83,7 +83,11 @@ _Avoid_: clipper (in the UI), hard clip
 **Placement**:
 Which part of the stereo signal a stage processes: Stereo, Left, Right, Mid or Side. On a mono track it is all Mid.
 
-## Filters (`Biquad.h`, `ShapeDesign.h`, `BandShape.h`, `OnePole.h`, `Svf.h`)
+## Filters (`Biquad.h`, `ShapeDesign.h`, `BandShape.h`, `OnePole.h`, `Svf.h`, `Crossover.h`)
+
+**Crossover**:
+Where a multiband processor splits its input into bands, each split a Linkwitz-Riley pair at 24 dB/oct: the band below and the band above meet 6 dB down, in phase, and sum back to the input through an allpass, so the bands together are flat (`Crossover.h`). A crossover frequency glides when moved.
+_Avoid_: Split point, band edge (an eq1 Band has no edges)
 
 **Band**:
 One independently controlled filter, defined by its Shape, Frequency, Gain, Q and Slope (`BandShape`). eq1's Bands and the Detection EQ's bands are designed the same way.
