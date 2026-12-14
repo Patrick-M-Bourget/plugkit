@@ -130,6 +130,42 @@ TEST_CASE ("The louder the key, the further the Ducker ducks, up to Depth")
     CHECK (previous == Catch::Approx (18.0).margin (1.0e-3));
 }
 
+TEST_CASE ("A Depth under 0 acts as 0, and Duck Full at or under Duck Floor steps at Floor")
+{
+    // The Ducker takes a Depth under 0 as 0, and a Duck Full at or under Duck Floor as a step at Floor.
+    SECTION ("a Depth under 0")
+    {
+        const int length = samplesOf (600.0);
+        const auto wet = test::noise (1, length);
+        const auto key = test::steadyLevel (1, length, -10.0);
+        const int at = samplesOf (200.0) / runSamples;
+        const auto toZero = ducked (depth (24.0), wet, &key, at, depth (0.0));
+        const auto toUnder = ducked (depth (24.0), wet, &key, at, depth (-12.0));
+        CHECK (toUnder == toZero);
+        CHECK (toZero != wet);
+        CHECK (ducked (depth (-12.0), wet, &key) == wet);
+    }
+
+    SECTION ("Duck Full at or under Duck Floor")
+    {
+        for (const double fullDb : { -30.0, -40.0 })
+        {
+            CAPTURE (fullDb);
+            DuckerSettings settings = depth (24.0);
+            settings.floorDb = -30.0;
+            settings.fullDb = fullDb;
+            for (const double levelDb : { -20.0, -29.9 })
+            {
+                const auto key = keyThenSilence (levelDb, 0.5);
+                CHECK (reductionDb (settings, &key, static_cast<int> (key.front().size())).back() == Catch::Approx (24.0).margin (1.0e-3));
+            }
+            const auto key = keyThenSilence (-30.5, 0.5);
+            for (const double reduction : reductionDb (settings, &key, static_cast<int> (key.front().size())))
+                CHECK (reduction == 0.0);
+        }
+    }
+}
+
 TEST_CASE ("The loudest key channel keys it, and one gain goes on every wet channel")
 {
     auto key = keyThenSilence (-80.0, 0.5, 0.0, 2);
