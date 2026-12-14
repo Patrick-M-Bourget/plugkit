@@ -435,7 +435,10 @@ void LoudnessPanel::resized()
         if (pause.isVisible())
             pause.setBounds (controls.removeFromLeft (buttonSide));
         restart.setBounds (controls.removeFromLeft (buttonSide));
-        scaleButton->setBounds (controls.removeFromRight (chipWidth (*scaleButton, controls.getWidth())).withSizeKeepingCentre (chipWidth (*scaleButton, controls.getWidth()), chipHeight));
+        // Its width measured once, before the row gives it up: measured after, a text wider than the row's rest
+        // ("Bcast +9" beside pause and restart) left it no width at all.
+        const int scaleWidth = chipWidth (*scaleButton, controls.getWidth());
+        scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
         bars->setBounds (area);
         return;
     }
