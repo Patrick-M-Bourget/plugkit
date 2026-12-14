@@ -66,6 +66,7 @@ add_executable(plugkit_dsp_tests
     StereoPlacementTest.cpp
     SweepableFilterTest.cpp
     TapRingTest.cpp
+    TapSetTest.cpp
     TransferCurveTest.cpp
     TwoStageLimiterTest.cpp
     UnitsTest.cpp
