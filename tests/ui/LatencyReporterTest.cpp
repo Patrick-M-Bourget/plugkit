@@ -1,7 +1,9 @@
-// LatencyReporter: prepareToPlay()'s latency reaches the host at once, a latency the audio thread posts reaches it on
-// the message thread's next report, and an unchanged latency doesn't trouble the host again.
+// LatencyReporter: prepareToPlay()'s latency reaches the host at once, a latency the audio thread posts reaches it
+// on the message thread's next report, the reporter's own timer doing the reporting, and an unchanged latency
+// doesn't trouble the host again.
 
 #include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/LatencyReporter.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -94,4 +96,26 @@ TEST_CASE ("LatencyReporter: an unchanged latency doesn't tell the host again")
     }
     CHECK (processor.getLatencySamples() == 128);
     CHECK (log.changes == 1);
+}
+
+// The reporter's own timer, not the test, hands a posted latency to the host: the test posts and waits, and never
+// calls report() itself.
+TEST_CASE ("LatencyReporter: its own timer hands a posted latency to the host, again and again")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    TestProcessor processor;
+    LatencyLog log;
+    const ListenerGuard guard (processor, log);
+    LatencyReporter reporter (processor);
+    reporter.reportNow (64);
+
+    // The audio thread posts, and the timer does the rest: not the test.
+    reporter.post (512);
+    CHECK (harness::settleUntil ([&] { return processor.getLatencySamples() == 512; }));
+    CHECK (log.changes == 2);
+
+    // The timer keeps firing, not only once.
+    reporter.post (1024);
+    CHECK (harness::settleUntil ([&] { return processor.getLatencySamples() == 1024; }));
+    CHECK (log.changes == 3);
 }

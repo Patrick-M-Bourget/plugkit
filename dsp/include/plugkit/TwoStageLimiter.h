@@ -233,12 +233,13 @@ public:
         glideTo (gain, decibelsToGain (std::clamp (settings.gainDb, 0.0, mostGainDb)), snap);
         glideTo (unityShare, settings.unity ? 1.0 : 0.0, snap);
         glideTo (deltaShare, settings.delta ? 1.0 : 0.0, snap);
-        glideTo (ceilingDb, std::clamp (settings.ceilingDb, mostCeilingCutDb, 0.0), snap);
-        catchStage.setCeiling (std::min (settings.ceilingDb, 0.0) + (settings.truePeak ? Limiter::truePeakHeadroomDb : 0.0), snap);
+        const double ceiling = std::clamp (settings.ceilingDb, mostCeilingCutDb, 0.0);
+        glideTo (ceilingDb, ceiling, snap);
+        catchStage.setCeiling (ceiling + (settings.truePeak ? Limiter::truePeakHeadroomDb : 0.0), snap);
         for (auto& inflate : inflates)
             inflate.set (settings.inflateEffect, settings.inflateCurve, snap);
         for (auto& clipper : clippers)
-            clipper.set (settings.clipDb, std::min (settings.ceilingDb, 0.0), snap);
+            clipper.set (settings.clipDb, ceiling, snap);
         configureRelease();
     }
 

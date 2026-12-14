@@ -156,6 +156,89 @@ TEST_CASE ("Under the Ceiling, with Inflate and Clip off, the output is the inpu
     CHECK (same);
 }
 
+TEST_CASE ("The limiter's settings past their ends act as the ends, the Ceiling's included")
+{
+    const double sampleRate = 48000.0;
+    const auto input = loudMaterial (sampleRate);
+
+    auto sameOutput = [&] (const TwoStageSettings& first, const TwoStageSettings& second) {
+        const auto out = limited (input, sampleRate, first);
+        const auto expected = limited (input, sampleRate, second);
+        bool same = true;
+        for (std::size_t ch = 0; ch < out.size(); ++ch)
+            for (std::size_t i = 0; i < out[ch].size(); ++i)
+                same = same && out[ch][i] == expected[ch][i];
+        CHECK (same);
+    };
+
+    SECTION ("Gain 30 vs 24")
+    {
+        auto past = loudSettings();
+        past.gainDb = 30.0;
+        auto at = loudSettings();
+        at.gainDb = 24.0;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Ceiling -20 vs -12, Clip off")
+    {
+        auto past = loudSettings();
+        past.ceilingDb = -20.0;
+        auto at = loudSettings();
+        at.ceilingDb = -12.0;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Ceiling -20 vs -12 with Clip on")
+    {
+        auto past = loudSettings();
+        past.ceilingDb = -20.0;
+        past.clipDb = 3.0;
+        past.truePeak = false;
+        auto at = loudSettings();
+        at.ceilingDb = -12.0;
+        at.clipDb = 3.0;
+        at.truePeak = false;
+        sameOutput (past, at);
+    }
+
+    SECTION ("Attack and Release past their ends")
+    {
+        auto pastAttack = loudSettings();
+        pastAttack.attackMs = 20.0;
+        auto atAttack = loudSettings();
+        atAttack.attackMs = 10.0;
+        sameOutput (pastAttack, atAttack);
+
+        auto pastLow = loudSettings();
+        pastLow.releaseMs = 0.5;
+        auto atLow = loudSettings();
+        atLow.releaseMs = 1.0;
+        sameOutput (pastLow, atLow);
+
+        auto pastHigh = loudSettings();
+        pastHigh.releaseMs = 2000.0;
+        auto atHigh = loudSettings();
+        atHigh.releaseMs = 1000.0;
+        sameOutput (pastHigh, atHigh);
+    }
+
+    SECTION ("Lookahead past its ends")
+    {
+        auto past = loudSettings();
+        past.lookaheadMs = 8.0;
+        auto at = loudSettings();
+        at.lookaheadMs = 5.0;
+        sameOutput (past, at);
+
+        auto pastLow = loudSettings();
+        pastLow.lookaheadMs = -1.0;
+        auto atLow = loudSettings();
+        atLow.lookaheadMs = 0.0;
+        sameOutput (pastLow, atLow);
+    }
+}
+
 TEST_CASE ("Block size makes no difference")
 {
     const double sampleRate = 48000.0;
@@ -336,6 +419,69 @@ TEST_CASE ("The stages report their Gain Reduction")
     const auto after = limiter.takeReduction();
     CHECK (after.transientDb == 0.0);
     CHECK (after.releaseDb == 0.0);
+}
+
+TEST_CASE ("The catch reports its Gain Reduction, and a take starts from nothing")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    settings.oversampling = Oversampling::x1;
+    settings.lookaheadMs = 0.0;
+    settings.truePeak = true;
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    double mostCatchDb = 0.0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            const auto r = limiter.takeReduction();
+            mostCatchDb = std::max (mostCatchDb, r.catchDb);
+        },
+        audio);
+    INFO ("most catchDb = " << mostCatchDb);
+    CHECK (mostCatchDb > 0.0);
+    limiter.takeReduction();
+    const auto second = limiter.takeReduction();
+    CHECK (second.transientDb == 0.0);
+    CHECK (second.releaseDb == 0.0);
+    CHECK (second.catchDb == 0.0);
+}
+
+TEST_CASE ("Unity's offset is never above 0, and moves with Unity off")
+{
+    const double sampleRate = 48000.0;
+    // Unity off: the offset moves anyway, and stays at or under 0.
+    auto settings = loudSettings();
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    double largest = 0.0;
+    double offset = 0.0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            offset = limiter.unityOffsetDb();
+            largest = std::max (largest, offset);
+        },
+        audio);
+    INFO ("unity offset after the last block = " << offset);
+    CHECK (largest <= 0.0);
+    CHECK (offset < -3.0);
+    // Gain 0, Ceiling -12: the limiter only takes level away, so the input is louder than the output and the offset stays 0.
+    settings.gainDb = 0.0;
+    settings.ceilingDb = -12.0;
+    TwoStageLimiter limiter2;
+    limiter2.prepare (sampleRate, 2, 512, settings);
+    auto quiet = loudMaterial (sampleRate, -6.0);
+    bool allZero = true;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter2.process ({ c, n, s });
+            allZero = allZero && limiter2.unityOffsetDb() == 0.0;
+        },
+        quiet);
+    CHECK (allZero);
 }
 
 TEST_CASE ("Moving Gain and Ceiling doesn't click")

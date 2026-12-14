@@ -141,6 +141,66 @@ TEST_CASE ("None returns silence")
     CHECK (test::samplePeak (audio) == 0.0);
 }
 
+// An impulse on one side alone reads as the Mid of the input, half of the sum,
+// so both reflections come back at half the table's gain.
+TEST_CASE ("Early reflections take the Mid of the input, and reset empties the line")
+{
+    const auto table = reflectionsOf (ReflectionPattern::Room);
+    const auto first = static_cast<std::size_t> (std::lround (table.front().ms / 1000.0 * 48000.0));
+    const auto second = static_cast<std::size_t> (std::lround (table[1].ms / 1000.0 * 48000.0));
+    const auto leftGain = static_cast<float> (table.front().gain * 0.5);
+    const auto rightGain = static_cast<float> (table[1].gain * 0.5);
+
+    // An impulse on the left only: both reflections read the Mid, which is half the unit impulse.
+    {
+        auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);
+        test::Channels audio { test::impulse (4800), std::vector<float> (4800) };
+        play (reflections, audio);
+        CHECK (audio[0][first] == leftGain);
+        CHECK (audio[1][second] == rightGain);
+    }
+    // The same with the impulse on the right only, in a fresh line.
+    {
+        auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);
+        test::Channels audio { std::vector<float> (4800), test::impulse (4800) };
+        play (reflections, audio);
+        CHECK (audio[0][first] == leftGain);
+        CHECK (audio[1][second] == rightGain);
+    }
+    // An impulse on both channels, then reset: the line is empty, so silence follows.
+    {
+        auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);
+        test::Channels played { test::impulse (100), test::impulse (100) };
+        play (reflections, played);
+        CHECK (test::samplePeak (played) == 0.0);
+        reflections.reset();
+        test::Channels silence { std::vector<float> (4800), std::vector<float> (4800) };
+        play (reflections, silence);
+        CHECK (test::samplePeak (silence) == 0.0);
+    }
+}
+
+// Size out of range is held to 0.5..2, and a negative Level to 0, so the reflections fall silent.
+TEST_CASE ("Early reflections hold Size and Level to their ranges")
+{
+    {
+        auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);
+        reflections.setSize (5.0);
+        CHECK (reflections.getSize() == 2.0);
+        reflections.setSize (0.1);
+        CHECK (reflections.getSize() == 0.5);
+    }
+    {
+        auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);
+        reflections.setLevel (-0.5);
+        CHECK (reflections.getLevel() == 0.0);
+        reflections.snap();
+        test::Channels audio { test::impulse (4800), test::impulse (4800) };
+        play (reflections, audio);
+        CHECK (test::samplePeak (audio) == 0.0);
+    }
+}
+
 TEST_CASE ("Level scales the reflections, gliding to a new value")
 {
     auto reflections = preparedFor (ReflectionPattern::Room, 1.0, 48000.0);

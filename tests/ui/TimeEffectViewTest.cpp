@@ -117,6 +117,10 @@ public:
         floor.paintWidth (g, "Width 130%", false, false, accent(), hintAlpha());
     }
 
+    // The view's open-area changes, counted by the test.
+    int openAreaChanges = 0;
+    void openAreaChanged() override { ++openAreaChanges; }
+
     const int fieldIndex;
     FieldFloor floor;
     Handle& decay;
@@ -235,6 +239,45 @@ TEST_CASE ("A view with no state words draws no State Light, its top row clear r
     view.setFrozen (true);
     CHECK (litPixels (render (view), light) == 0);
     CHECK (TimeEffectView::afterSwitch (view.viewSwitch().getRight()) == view.viewSwitch().getRight() + TimeEffectView::lightGap);
+}
+
+TEST_CASE ("State Light words: the running word alone decides, and words cleared or set again after a render")
+{
+    Editor host;
+    auto& view = host.add ({ "Tail", "Room", "Field" });
+    const auto dot = juce::Point<int> (view.viewSwitch().getRight() + TimeEffectView::lightGap + 3,
+                                       TimeEffectView::switchTop + staple::SegmentedSwitch::height / 2);
+    const juce::Rectangle<int> light { dot.x - 4, TimeEffectView::switchTop, 100, staple::SegmentedSwitch::height };
+    const juce::Rectangle<int> word { dot.x + 12, TimeEffectView::switchTop, 80, staple::SegmentedSwitch::height };
+
+    // (a) Default words: cleared to nothing, then set back again after a render.
+    host.settle();
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
+    view.setStateWords ({}, {});
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setStateWords ("Ringing", "Frozen");
+    CHECK (view.hasStateLight());
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
+
+    // (b) A running word left out takes the light away even while Frozen is the word shown.
+    view.setStateWords ({}, "Frozen");
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setFrozen (true);
+    CHECK (view.stateText() == "Frozen");
+    CHECK_FALSE (view.hasStateLight());
+    CHECK (litPixels (render (view), light) == 0);
+    view.setFrozen (false);
+
+    // (c) A running word with no frozen word still lights the dot and shows its word.
+    view.setStateWords ("Ringing", {});
+    CHECK (view.hasStateLight());
+    CHECK (near (render (view).getPixelAt (dot.x, dot.y), colour::curveMain));
+    CHECK (litPixels (render (view), light) > 10);
+    CHECK (litPixels (render (view), word) > 10);
 }
 
 TEST_CASE ("The State Light reads its running word in curve-main, and the frozen one in ice blue under an icy tint and a caption while Freeze holds")
@@ -362,6 +405,53 @@ TEST_CASE ("A Time-effect View names its sound at the top right only when given 
     CHECK (edge);
     view.setMessage ({});
     CHECK (view.message().isEmpty());
+}
+
+TEST_CASE ("A Time-effect View's covered bottom tells the view once per change, and the message card sits at the open area's centre")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    // (a) a fresh view has nothing covered and has not been told.
+    CHECK (view.coveredBottom() == 0);
+    CHECK (view.openArea() == view.getLocalBounds().toFloat());
+    CHECK (view.openAreaChanges == 0);
+    // (b) a new bottom stores it, tells the view once and repaints.
+    auto& repaints = harness::countRepaintsOf (view);
+    view.setCoveredBottom (100);
+    CHECK (view.openAreaChanges == 1);
+    CHECK (view.coveredBottom() == 100);
+    CHECK (repaints.count > 0);
+    // (c) the same bottom again: no telling, no repaint.
+    const int before = repaints.count;
+    view.setCoveredBottom (100);
+    CHECK (view.openAreaChanges == 1);
+    CHECK (repaints.count == before);
+    view.setCachedComponentImage (nullptr);
+    // The card in the open area: where the message is drawn, empty versus set.
+    const auto cardWhere = [&]() {
+        view.setMessage ({});
+        const auto without = render (view);
+        view.setMessage (TimeEffectView::missingSidechainText);
+        const auto with = render (view);
+        juce::Rectangle<int> drawn;
+        for (int y = 0; y < with.getHeight(); ++y)
+            for (int x = 0; x < with.getWidth(); ++x)
+                if (with.getPixelAt (x, y) != without.getPixelAt (x, y))
+                    drawn = drawn.isEmpty() ? juce::Rectangle<int> (x, y, 1, 1) : drawn.getUnion ({ x, y, 1, 1 });
+        return drawn;
+    };
+    // (d) with 100 px covered, the card sits at the open area's centre: (420 - 100) / 2 = 160 down.
+    const auto card = cardWhere();
+    REQUIRE_FALSE (card.isEmpty());
+    CHECK (std::abs (card.getCentreY() - 160) <= 1);
+    CHECK (std::abs (card.getCentreX() - 450) <= 1);
+    CHECK (std::abs (card.getHeight() - 40) <= 2);
+    // (e) uncovering tells the view again, and the card goes back to the whole view's centre.
+    view.setCoveredBottom (0);
+    CHECK (view.openAreaChanges == 2);
+    const auto centred = cardWhere();
+    CHECK (std::abs (centred.getCentreY() - 210) <= 1);
 }
 
 TEST_CASE ("A handle's drag is one undo step through the kit's shared drag: Shift a quarter as far, a double-click its default")
@@ -754,6 +844,74 @@ TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the 
     CHECK (litPixels (hidden, readout) == 0);
     // Held, the arrow and the readout show whatever the fade.
     CHECK (litPixels (held, readout) > 0);
+}
+
+TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a lit one stays, R fades, the right arrow alone holds the readout, whole by default")
+{
+    FieldFloor floor;
+    floor.setArea ({ 0.0f, 0.0f, 900.0f, 420.0f });
+    floor.setTimeScale (0.05, 0.35);
+    const auto leftArrow = juce::Rectangle<int> (100, 384, 40, 12);
+    const auto rightArrow = juce::Rectangle<int> (760, 384, 40, 12);
+    const auto rCorner = juce::Rectangle<int> (850, 380, 40, 30);
+    const auto readout = juce::Rectangle<float> (120.0f, 32.0f).withCentre (floor.widthArrow (false).translated (0.0f, -22.0f)).toNearestInt();
+    const auto drawn = [&floor] (float hints, bool leftLit, bool rightLit) {
+        return harness::paintImage (900, 420, [&] (juce::Graphics& g) {
+            g.fillAll (colour::bg0);
+            floor.paintInput (g, -60.0, hints);
+            floor.paintWidth (g, "Width 100%", leftLit, rightLit, colour::curveMain, hints);
+        });
+    };
+    // At full hints, nothing lit: both arrows and R show.
+    const auto shown = drawn (1.0f, false, false);
+    CHECK (litPixels (shown, leftArrow) > 0);
+    CHECK (litPixels (shown, rightArrow) > 0);
+    CHECK (litPixels (shown, rCorner) > 0);
+    // Faded to nothing, neither arrow stays and neither corner shows.
+    const auto hidden = drawn (0.0f, false, false);
+    CHECK (litPixels (hidden, leftArrow) == 0);
+    CHECK (litPixels (hidden, rightArrow) == 0);
+    CHECK (litPixels (hidden, rCorner) == 0);
+    // The right arrow lit alone: it stays whole, the left one stays dark and the readout holds up.
+    const auto held = drawn (0.0f, false, true);
+    CHECK (litPixels (held, rightArrow) > 0);
+    CHECK (litPixels (held, leftArrow) == 0);
+    CHECK (litPixels (held, readout) > 0);
+    // Whole by default, no hints argument: the floor draws its hints at 1.
+    const auto whole = harness::paintImage (900, 420, [&] (juce::Graphics& g) {
+        g.fillAll (colour::bg0);
+        floor.paintInput (g, -60.0);
+        floor.paintWidth (g, "Width 100%", false, false, colour::curveMain);
+    });
+    CHECK (litPixels (whole, leftArrow) > 0);
+    CHECK (litPixels (whole, rCorner) > 0);
+}
+
+TEST_CASE ("A Time-effect View shows no hints while hidden, and counts the pointer on its edge pixel as over it")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    juce::Point<int> pointer = view.getScreenBounds().getCentre();
+    view.pointerOnScreen = [&pointer] { return pointer; };
+    // Hidden, the hints show nothing even with the pointer over the view's centre; shown again, they fade in.
+    view.setVisible (false);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+    view.setVisible (true);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 1.0f);
+    // One pixel left of the view's top-left corner is not over it; the corner pixel itself is.
+    pointer = view.getScreenBounds().getTopLeft() - juce::Point<int> (1, 0);
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 0.0f);
+    pointer = view.getScreenBounds().getTopLeft();
+    view.updateHints();
+    harness::settleAnimations();
+    CHECK (view.hintAlpha() == 1.0f);
 }
 
 TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on and off, and the Field floor with a reverb's scene", "[.screens]")

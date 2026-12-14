@@ -130,6 +130,42 @@ TEST_CASE ("The louder the key, the further the Ducker ducks, up to Depth")
     CHECK (previous == Catch::Approx (18.0).margin (1.0e-3));
 }
 
+TEST_CASE ("A Depth under 0 acts as 0, and Duck Full at or under Duck Floor steps at Floor")
+{
+    // The Ducker takes a Depth under 0 as 0, and a Duck Full at or under Duck Floor as a step at Floor.
+    SECTION ("a Depth under 0")
+    {
+        const int length = samplesOf (600.0);
+        const auto wet = test::noise (1, length);
+        const auto key = test::steadyLevel (1, length, -10.0);
+        const int at = samplesOf (200.0) / runSamples;
+        const auto toZero = ducked (depth (24.0), wet, &key, at, depth (0.0));
+        const auto toUnder = ducked (depth (24.0), wet, &key, at, depth (-12.0));
+        CHECK (toUnder == toZero);
+        CHECK (toZero != wet);
+        CHECK (ducked (depth (-12.0), wet, &key) == wet);
+    }
+
+    SECTION ("Duck Full at or under Duck Floor")
+    {
+        for (const double fullDb : { -30.0, -40.0 })
+        {
+            CAPTURE (fullDb);
+            DuckerSettings settings = depth (24.0);
+            settings.floorDb = -30.0;
+            settings.fullDb = fullDb;
+            for (const double levelDb : { -20.0, -29.9 })
+            {
+                const auto key = keyThenSilence (levelDb, 0.5);
+                CHECK (reductionDb (settings, &key, static_cast<int> (key.front().size())).back() == Catch::Approx (24.0).margin (1.0e-3));
+            }
+            const auto key = keyThenSilence (-30.5, 0.5);
+            for (const double reduction : reductionDb (settings, &key, static_cast<int> (key.front().size())))
+                CHECK (reduction == 0.0);
+        }
+    }
+}
+
 TEST_CASE ("The loudest key channel keys it, and one gain goes on every wet channel")
 {
     auto key = keyThenSilence (-80.0, 0.5, 0.0, 2);
@@ -304,4 +340,72 @@ TEST_CASE ("The Ducker never allocates once prepared, whatever it hears and howe
         noted += ducker.lastGainReductionDb();
     }
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("The Ducker hands noteGain the gain at each sample it lowers, and only there")
+{
+    // One-sample pieces, so each call to noteGain belongs to one sample and its Gain Reduction.
+    DuckerSettings settings = depth (12.0);
+    settings.attackMs = 1.0;
+    settings.releaseMs = 5.0;
+    Ducker ducker;
+    ducker.prepare (sampleRate);
+    ducker.setSettings (settings, true);
+
+    const auto loud = keyThenSilence (-10.0, 0.05, 0.25);
+    Channels key { std::vector<float> (static_cast<std::size_t> (samplesOf (20.0)), 0.0f) };
+    key[0].insert (key[0].end(), loud[0].begin(), loud[0].end());
+    const int length = static_cast<int> (key[0].size());
+    auto wet = test::constantLevel (2, length, 0.0);
+
+    int twice = 0, wrongCall = 0, wrongGain = 0, wrongLeft = 0, hidden = 0;
+    int firstCall = -1;
+    bool lastCalled = false;
+    for (int start = 0; start < length; start += runSamples)
+    {
+        ducker.startRun();
+        for (int i = 0; i < runSamples; ++i)
+        {
+            const int index = start + i;
+            float* channels[] = { wet[0].data() + index, wet[1].data() + index };
+            const float* keyChannels[] = { key[0].data() + index };
+            const ConstAudioBlock piece { keyChannels, 1, 1 };
+            int calls = 0;
+            double noted = 0.0;
+            ducker.process ({ channels, 2, 1 }, &piece, [&] (double gain)
+            {
+                ++calls;
+                noted = gain;
+            });
+            const double reduction = ducker.lastGainReductionDb();
+            const float left = wet[0][static_cast<std::size_t> (index)];
+            const float right = wet[1][static_cast<std::size_t> (index)];
+            if (calls > 0)
+            {
+                if (firstCall < 0)
+                    firstCall = index;
+                if (calls > 1)
+                    ++twice;
+                if (noted != plugkit::decibelsToGain (-reduction) ||
+                    left != static_cast<float> (noted) ||
+                    right != static_cast<float> (noted))
+                    ++wrongGain;
+                if (left == 1.0f && right == 1.0f)
+                    ++hidden;
+            }
+            else if (left != 1.0f || right != 1.0f)
+                ++wrongLeft;
+            if ((calls > 0) != (reduction > 0.0))
+                ++wrongCall;
+            lastCalled = calls > 0;
+        }
+    }
+
+    CHECK (twice == 0);
+    CHECK (wrongCall == 0);
+    CHECK (wrongGain == 0);
+    CHECK (wrongLeft == 0);
+    CHECK (firstCall == samplesOf (20.0));
+    REQUIRE (!lastCalled);
+    CHECK (hidden > 0);
 }

@@ -225,6 +225,76 @@ TEST_CASE ("Turning Resonance on or off under a playing echo carries the filter'
     CHECK (largestStep < 0.02);
 }
 
+TEST_CASE ("A Resonance set before prepare or with its corner moved is the SVF at the corner it has now, and a high cut at 0 passes", "[feedback]")
+{
+    // The clamp on the setter, before anything is prepared.
+    LoopStage clamped;
+    clamped.setHighCutResonance (1.5);
+    CHECK (clamped.getHighCutResonance() == 1.0);
+    clamped.setHighCutResonance (-0.5);
+    CHECK (clamped.getHighCutResonance() == 0.0);
+
+    // Resonance and corner set before prepare: prepare redesigns the SVF at the corner that is set.
+    LoopStage stage;
+    stage.setHighCutResonance (1.0);
+    stage.setHighCut (2000.0);
+    stage.prepare (sampleRate);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    const double measured = sineGain (stage, 2000.0);
+    const double predicted = LoopStage::highCutMagnitude (2000.0, 2000.0, 1.0, sampleRate);
+    CHECK (std::abs (20.0 * std::log10 (measured / predicted)) < 0.1);
+
+    // The corner moved while resonant: the SVF is redesigned at the new corner.
+    stage.setHighCut (4000.0);
+    const double atNewCorner = sineGain (stage, 4000.0);
+    CHECK (std::abs (20.0 * std::log10 (atNewCorner / LoopStage::highCutMagnitude (4000.0, 4000.0, 1.0, sampleRate))) < 0.1);
+    const double atOldCorner = sineGain (stage, 2000.0);
+    CHECK (std::abs (20.0 * std::log10 (atOldCorner / LoopStage::highCutMagnitude (2000.0, 4000.0, 1.0, sampleRate))) < 0.1);
+
+    // A high cut at 0 passes bit for bit, Resonance still set; moving back to a corner is the SVF again.
+    stage.setHighCut (0.0);
+    stage.reset();
+    std::mt19937 random (7);
+    std::uniform_real_distribution<float> any (-1.0f, 1.0f);
+    for (int n = 0; n < 20000; ++n)
+    {
+        const float x = any (random);
+        REQUIRE (stage.process (x) == x);
+    }
+    stage.setHighCut (2000.0);
+    const double backAfter0 = sineGain (stage, 2000.0);
+    CHECK (std::abs (20.0 * std::log10 (backAfter0 / predicted)) < 0.1);
+}
+
+TEST_CASE ("Moving Resonance between two amounts above 0 redesigns its Q and keeps the filter playing", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (sampleRate);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    stage.setHighCut (3000.0);
+    stage.setHighCutResonance (0.3);
+    // A 100 Hz sine, well under the corner: between samples it moves by under 0.007, and the Q change itself moves
+    // the output by far less. No carry across happens between two amounts above 0.
+    float last = 0.0f;
+    double largestStep = 0.0;
+    for (int n = 0; n < 48000; ++n)
+    {
+        if (n == 24000)
+            stage.setHighCutResonance (0.9);
+        const float y = stage.process (static_cast<float> (0.5 * std::sin (2.0 * 3.141592653589793 * 100.0 * n / sampleRate)));
+        if (n > 0)
+            largestStep = std::max (largestStep, std::abs (static_cast<double> (y - last)));
+        last = y;
+    }
+    CHECK (largestStep < 0.02);
+    const double measured = sineGain (stage, 3000.0);
+    const double predicted = LoopStage::highCutMagnitude (3000.0, 3000.0, 0.9, sampleRate);
+    CHECK (std::abs (20.0 * std::log10 (measured / predicted)) < 0.1);
+    CHECK (stage.getHighCutResonance() == 0.9);
+}
+
 TEST_CASE ("Saturation passes a quiet echo unchanged and rounds off a loud one", "[feedback]")
 {
     LoopStage stage;
@@ -510,4 +580,39 @@ TEST_CASE ("The feedback loop allocates nothing once prepared", "[feedback]")
     loop.processSample (in.data(), out.data(), delays.data(), Interpolation::linear);
     loop.reset();
     CHECK (guard.allocations() == 0);
+}
+
+// The other tests use outputBound only as a ceiling on real output, so any larger value would pass them. Pin its value:
+// the input plus |feedback| times the larger stage bound, doubled only for a stereo Mid/Side loop.
+TEST_CASE ("The loop's output bound is the input plus the feedback times the larger stage bound, doubled only for stereo Mid/Side", "[feedback]")
+{
+    SECTION ("Stereo")
+    {
+        FeedbackLoop loop;
+        loop.prepare (2, 0.1, sampleRate);
+        loop.stage (0).setCeiling (0.5);
+        loop.stage (1).setCeiling (0.75); // larger bound: 1.5
+
+        loop.setFeedback (1.5);
+        CHECK (loop.outputBound (0.25) == 2.5); // 0.25 + 1.5 x 1.5
+
+        loop.setFeedback (-1.5);
+        CHECK (loop.outputBound (0.25) == 2.5); // the sign of the feedback does not matter
+
+        loop.setChannels (LoopChannels::midSide);
+        CHECK (loop.outputBound (0.25) == 5.0); // stereo Mid/Side doubles it
+    }
+
+    SECTION ("Mono")
+    {
+        FeedbackLoop loop;
+        loop.prepare (1, 0.1, sampleRate);
+        loop.stage (0).setCeiling (0.5);
+        loop.setFeedback (1.5);
+
+        CHECK (loop.outputBound (0.25) == 1.75); // 0.25 + 1.5 x 1.0
+
+        loop.setChannels (LoopChannels::midSide);
+        CHECK (loop.outputBound (0.25) == 1.75); // mono is never doubled
+    }
 }

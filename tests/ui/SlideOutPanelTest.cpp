@@ -4,6 +4,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -130,6 +131,54 @@ TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step ab
     CHECK_THAT (fader.getValue(), Catch::Matchers::WithinAbs (-20.0, 1.0e-9));
 }
 
+TEST_CASE ("Slide-out Threshold text reads the automatic step by name or Auto, caps dB at the range's top, and a double-click returns the top step")
+{
+    Panel host;
+    auto& fader = host.panel.threshold();
+    CHECK (fader.getDoubleClickReturnValue() == 0.0);
+    fader.setAuto ("Follows Comp", "F");
+    CHECK (fader.getDoubleClickReturnValue() == fader.autoPosition());
+
+    CHECK (fader.getValueFromText ("follows comp") == fader.autoPosition());
+    CHECK (fader.getValueFromText (" AUTO ") == fader.autoPosition());
+    CHECK (fader.getValueFromText ("-12.5 dB") == -12.5);
+    CHECK (fader.getValueFromText ("+6 dB") == 0.0); // capped at the range's top, not the automatic step
+
+    CHECK (fader.getTextFromValue (-12.5) == plugkit::ui::valueText::signedDb (-12.5));
+    CHECK_FALSE (fader.isAuto (0.05));
+    CHECK (fader.isAuto (0.1));
+}
+
+TEST_CASE ("Slide-out Threshold set outside a drag is one undo step on both its parameters, and keeps Threshold while automatic")
+{
+    Panel host;
+    auto& fader = host.panel.threshold();
+    fader.setAuto ("Follows Comp", "F");
+    staple::ThresholdAttachment attachment (fader, host.parameter (TestProcessor::thresholdId), &host.parameter (TestProcessor::bypassId),
+                                            &host.processor.editHistory());
+    auto& history = host.processor.editHistory();
+    const int before = history.undoSteps();
+
+    fader.setValue (fader.autoPosition(), juce::sendNotificationSync);
+    CHECK (host.value (TestProcessor::bypassId) == 1.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -40.0f); // kept for when the fader comes back down
+    CHECK (history.undoSteps() == before + 1);
+
+    fader.setValue (-30.0, juce::sendNotificationSync);
+    CHECK (host.value (TestProcessor::bypassId) == 0.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -30.0f);
+    CHECK (history.undoSteps() == before + 2);
+
+    history.undo();
+    CHECK (host.value (TestProcessor::bypassId) == 1.0f);
+    CHECK (host.value (TestProcessor::thresholdId) == -40.0f);
+    CHECK (fader.getValue() == fader.autoPosition());
+
+    history.undo();
+    CHECK (host.value (TestProcessor::bypassId) == 0.0f);
+    CHECK_THAT (fader.getValue(), Catch::Matchers::WithinAbs (-40.0, 1.0e-9));
+}
+
 TEST_CASE ("The Threshold fader without an automatic step tops out at the range's top, and fills its track to the level it reads")
 {
     Panel host;
@@ -165,4 +214,95 @@ TEST_CASE ("A choice in the slide-out panel's middle row is a ChoiceChip under t
     CHECK (chip.getExplicitFocusOrder() == host.right.getExplicitFocusOrder() + 1);
     CHECK (chip.getTitle() == parameter.getName (100));
     host.panel.setMiddle (nullptr);
+}
+
+TEST_CASE ("As a card the slide-out panel floats its gap over a control, moves when shown again, stays inside its area, is as wide as its knobs make it, and comes to the front")
+{
+    Panel host;
+    auto& panel = host.panel;
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+    juce::Component cover;
+    host.editor->addAndMakeVisible (cover);
+    cover.setBounds (0, 0, 0, 0);
+
+    panel.showAsCard (above, within);
+    CHECK (panel.isCard());
+    CHECK (panel.isVisible());
+    CHECK (panel.getBounds() == juce::Rectangle<int> (253, 182, 134, 108));
+    CHECK (host.editor->getIndexOfChildComponent (&panel) > host.editor->getIndexOfChildComponent (&cover));
+
+    int closed = 0;
+    panel.onCardClosed = [&closed] { ++closed; };
+    juce::Component other;
+    host.editor->addAndMakeVisible (other);
+    other.setBounds (100, 200, 40, 40);
+    panel.showAsCard (other, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (53, 82, 134, 108));
+    CHECK (panel.isCard());
+    CHECK (closed == 0);
+
+    juce::Component corner;
+    host.editor->addAndMakeVisible (corner);
+    corner.setBounds (500, 40, 40, 40);
+    panel.showAsCard (corner, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (386, 20, 134, 108));
+
+    panel.hideCard();
+    CHECK (closed == 1);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    panel.showAsCard (above, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (216, 182, 208, 108));
+    CHECK (panel.getWidth() == panel.idealWidth());
+
+    host.editor->removeChildComponent (&above);
+    host.editor->removeChildComponent (&other);
+    host.editor->removeChildComponent (&corner);
+    host.editor->removeChildComponent (&cover);
+}
+
+TEST_CASE ("A card closes once and says so: hideCard on a panel that isn't a card does nothing, only Escape of the keys closes it, and a card taken out of its window closes")
+{
+    Panel host;
+    auto& panel = host.panel;
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+
+    int closed = 0;
+    panel.onCardClosed = [&closed] { ++closed; };
+    panel.hideCard();
+    CHECK (closed == 0);
+    CHECK (panel.isVisible());
+    CHECK_FALSE (panel.isCard());
+
+    panel.showAsCard (above, within);
+    CHECK (panel.isCard());
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress ('a')));
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (panel.isCard());
+    CHECK (closed == 0);
+
+    CHECK (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (closed == 1);
+    CHECK_FALSE (panel.isCard());
+    CHECK_FALSE (panel.isVisible());
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    panel.hideCard();
+    CHECK (closed == 1);
+
+    panel.showAsCard (above, within);
+    panel.hideCard();
+    CHECK (closed == 2);
+    CHECK_FALSE (panel.isVisible());
+
+    panel.showAsCard (above, within);
+    host.editor->removeChildComponent (&panel);
+    CHECK_FALSE (panel.isCard());
+    CHECK (closed == 3);
+
+    host.editor->removeChildComponent (&above);
 }

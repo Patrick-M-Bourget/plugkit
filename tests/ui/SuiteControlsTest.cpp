@@ -143,6 +143,27 @@ TEST_CASE ("A knob its plugin attaches itself draws its name as a labelled knob 
     CHECK (samePixels (heroDrawn, heroPainted));
 }
 
+// The hero control's edges: its name and its knob's name and title are its title, its knob's arc is curveMain,
+// a later hint replaces the first, and its knob sits square and centred above its title.
+TEST_CASE ("A hero control is named and titled for its title, draws its arc in curveMain, takes a later hint, and sits its knob above its title")
+{
+    Editor host;
+    auto& hero = host.add (std::make_unique<staple::HeroControl> ("Threshold", "Where it opens", 72.0f), { 10, 10, 156, 160 });
+    CHECK (hero.getName() == "Threshold");
+    CHECK (hero.knob().getName() == "Threshold");
+    CHECK (hero.knob().getTitle() == "Threshold");
+    CHECK (hero.knob().getArcColour() == staple::tokens::colour::curveMain);
+    hero.setHint ("Opens later");
+    CHECK (hero.hintText() == "Opens later");
+    const auto k = hero.knob().getBounds();
+    const int side = hero.knob().getIdealSize();
+    CHECK (k.getY() == hero.knobTop());
+    CHECK (k.getWidth() == side);
+    CHECK (k.getHeight() == side);
+    CHECK (std::abs (2 * k.getX() + side - hero.getWidth()) <= 1);
+    CHECK (k.getBottom() + staple::HeroControl::gap == hero.titleTop());
+}
+
 TEST_CASE ("A pill button is titled with its name, takes focus, and is as wide as its text and its padding")
 {
     Editor host;
@@ -168,6 +189,62 @@ TEST_CASE ("A compact pill button is a Segmented Switch's height, with room for 
     const int withoutIcon = pill.idealWidth();
     pill.setCompact (staple::Icon::freeze);
     CHECK (pill.idealWidth() == withoutIcon + 17);
+}
+
+TEST_CASE ("A pill button with momentary hold latches on a quick click and lets go after a long press")
+{
+    Editor host;
+    auto& pill = host.add (std::make_unique<staple::PillButton> ("Freeze", staple::tokens::colour::freeze),
+                           { 10, 10, 100, staple::PillButton::compactHeight });
+    pill.setClickingTogglesState (true);
+    int clicks = 0;
+    pill.onClick = [&clicks] { ++clicks; };
+    // A left-button press and its release, ms after it.
+    const juce::Point<float> centre { 50.0f, 13.0f };
+    const auto press = [&] { pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier)); };
+    const auto release = [&] (int ms)
+    {
+        const auto downAt = juce::Time::getCurrentTime();
+        const auto upAt = downAt + juce::RelativeTime::milliseconds (ms);
+        pill.mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), centre, {}, juce::MouseInputSource::defaultPressure,
+                        juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                        juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &pill, &pill, upAt, centre,
+                        downAt, 1, false });
+    };
+    const int hold = staple::tokens::controls::momentaryHoldMs;
+
+    // Off by default: a press does nothing until the release, as any button.
+    CHECK_FALSE (pill.hasMomentaryHold());
+    press();
+    CHECK_FALSE (pill.getToggleState());
+    CHECK (clicks == 0);
+    pill.mouseUp (harness::mouseEvent (pill, centre));
+    pill.setToggleState (false, juce::dontSendNotification);
+    clicks = 0;
+
+    pill.setMomentaryHold (true);
+    // A quick click: on at the press, and it stays on.
+    press();
+    CHECK (pill.getToggleState());
+    CHECK (pill.isHeldOn());
+    CHECK (clicks == 1);
+    release (hold / 2);
+    CHECK (pill.getToggleState());
+    CHECK_FALSE (pill.isHeldOn());
+    CHECK (clicks == 1);
+
+    // Pressed while on, a click turns it off as any toggle.
+    pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier));
+    CHECK_FALSE (pill.isHeldOn());
+    pill.setToggleState (false, juce::sendNotification);
+    clicks = 0;
+
+    // Held past the hold time: on while held, off on release.
+    press();
+    CHECK (pill.getToggleState());
+    release (hold + 50);
+    CHECK_FALSE (pill.getToggleState());
+    CHECK (clicks == 2);
 }
 
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")
@@ -245,4 +322,33 @@ TEST_CASE ("A control slab lets every click through, and starts its controls und
                                                 [slab] (juce::Graphics& g) { slab->paintEntireComponent (g, false); });
         CHECK (image.getPixelAt (slab->getWidth() / 2, slab->getHeight() / 2).getAlpha() > 0);
     }
+}
+
+// The bell's rise pinned at a sample point, not its exact curve, a flat slab's straight top, and dividers that
+// paint where set and go when cleared.
+TEST_CASE ("A control slab's bell rises only at its centre, a flat slab's top is straight, and its dividers paint where set and go when cleared")
+{
+    Editor host;
+    auto& bell = host.add (std::make_unique<staple::ControlSlab>(), { 0, 0, 400, 200 });
+    auto& flat = host.add (std::make_unique<staple::ControlSlab> (staple::ControlSlab::Shape::flat), { 0, 200, 400, 150 });
+    auto paint = [&] (staple::ControlSlab& slab)
+    {
+        return harness::paintImage (slab.getWidth(), slab.getHeight(),
+                                    [&slab] (juce::Graphics& g) { slab.paintEntireComponent (g, false); });
+    };
+    const auto bellImage = paint (bell);
+    CHECK (bellImage.getPixelAt (200, 2).getAlpha() > 0);
+    CHECK (bellImage.getPixelAt (40, 2).getAlpha() == 0);
+    CHECK (bellImage.getPixelAt (360, 2).getAlpha() == 0);
+    CHECK (bellImage.getPixelAt (40, 30).getAlpha() > 0);
+    const auto flatImage = paint (flat);
+    CHECK (flatImage.getPixelAt (40, 2).getAlpha() > 0);
+    const auto before = paint (bell);
+    bell.setDividers ({ { 100, 40, 1, 80 } });
+    const auto with = paint (bell);
+    CHECK (with.getPixelAt (100, 60) != before.getPixelAt (100, 60));
+    CHECK (with.getPixelAt (110, 60) == before.getPixelAt (110, 60));
+    bell.setDividers ({});
+    const auto cleared = paint (bell);
+    CHECK (cleared.getPixelAt (100, 60) == before.getPixelAt (100, 60));
 }

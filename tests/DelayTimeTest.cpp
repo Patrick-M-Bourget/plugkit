@@ -1,6 +1,7 @@
 // Delay-time changes: Glide follows the Smoother's glide exactly and bends the pitch by as much and for as long as it
 // says, with no click; Crossfade keeps each read at its own time, makes no pitch change and no click, and after the
 // crossfade is a line set to the new time, exactly; a change during a crossfade waits for it; switching mode mid-change;
+// jumpTo lands at once, mid-glide or mid-crossfade, and stays;
 // a synced time through a tempo change at every block size; and no allocation.
 
 #include "plugkit/DelayTime.h"
@@ -274,6 +275,66 @@ TEST_CASE ("Delay time: switching mode partway through a change", "[delaytime]")
         CHECK (rig.delays[fadeEnds + 1] > 5000.0);
         CHECK (rig.delays[fadeEnds + 1] < 5001.0);
         CHECK (rig.delays.back() == 6000.0);
+    }
+}
+
+// A jump in the middle of a glide or a crossfade lands at once and stays there.
+TEST_CASE ("Delay time: jumpTo lands at once, mid-glide or mid-crossfade", "[delaytime]")
+{
+    const double sampleRate = 48000.0;
+    SECTION ("Mid-glide")
+    {
+        Rig rig (sampleRate, 1000.0, DelayTimeMode::glide);
+        rig.play (8000, [&] (std::size_t i) {
+            if (i == 10)
+                rig.time.setTarget (5000.0);
+            if (i == 200)
+                rig.time.jumpTo (3000.0);
+        });
+        REQUIRE (rig.delays[199] > 1000.0);
+        REQUIRE (rig.delays[199] < 5000.0);
+        for (std::size_t i = 200; i < rig.delays.size(); ++i)
+            REQUIRE (rig.delays[i] == 3000.0);
+        CHECK (rig.time.isSettled());
+        CHECK (rig.time.getTarget() == 3000.0);
+
+        // A line set to the jump's time from the start, exactly.
+        Rig fixed (sampleRate, 3000.0, DelayTimeMode::glide);
+        fixed.play (8000);
+        REQUIRE (fixed.out.back() != 0.0f);
+        for (std::size_t i = 200; i < rig.out.size(); ++i)
+            REQUIRE (rig.out[i] == fixed.out[i]);
+    }
+    SECTION ("Mid-crossfade")
+    {
+        Rig rig (sampleRate, 1000.0, DelayTimeMode::crossfade);
+        rig.play (8000, [&] (std::size_t i) {
+            if (i == 10)
+                rig.time.setTarget (5000.0);
+            if (i == 100)
+            {
+                REQUIRE (rig.time.isCrossfading());
+                rig.time.jumpTo (3000.0);
+                CHECK (! rig.time.isCrossfading());
+                CHECK (rig.time.isSettled());
+                CHECK (rig.time.delay() == 3000.0);
+                CHECK (rig.time.newShare() == 1.0);
+            }
+        });
+        for (std::size_t i = 100; i < rig.delays.size(); ++i)
+        {
+            REQUIRE (rig.delays[i] == 3000.0);
+            REQUIRE (rig.fromDelays[i] == 3000.0);
+            REQUIRE (rig.shares[i] == 1.0);
+        }
+        CHECK (rig.time.isSettled());
+
+        // A line set to the jump's time from the start, exactly.
+        Rig fixed (sampleRate, 3000.0, DelayTimeMode::crossfade);
+        fixed.play (8000);
+        REQUIRE (fixed.out.back() != 0.0f);
+        for (std::size_t i = 100; i < rig.out.size(); ++i)
+            REQUIRE (rig.out[i] == fixed.out[i]);
     }
 }
 

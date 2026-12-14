@@ -254,6 +254,114 @@ TEST_CASE ("A shown level unsubscribes as it goes, and a subscriber may unsubscr
     CHECK (after.records.size() == 6);
 }
 
+namespace
+{
+
+// A level history source whose capacity a test sets, one record per push.
+struct SizedSource final : LevelHistorySource<Record>
+{
+    int capacity = 512;
+    std::vector<Record> pending;
+    std::vector<int> asked; // every maxRecords the source was asked for
+
+    int readLevels (Record* destination, int maxRecords) override
+    {
+        asked.push_back (maxRecords);
+        const auto n = std::min (static_cast<int> (pending.size()), std::max (maxRecords, 0));
+        std::copy_n (pending.begin(), n, destination);
+        pending.erase (pending.begin(), pending.begin() + n);
+        return n;
+    }
+    void skipLevels() override { pending.clear(); }
+    int levelHistoryCapacity() const override { return capacity; }
+};
+
+} // namespace
+
+TEST_CASE ("The level history reads at most its capacity each tick, at least one record, and hands out nothing when nothing was read")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SizedSource source;
+    juce::Component editor;
+    LevelHistory<Record> history (editor, source);
+
+    std::vector<std::size_t> sizes;
+    std::vector<double> inputDb;
+    struct Sizing final : LevelHistory<Record>::Subscriber
+    {
+        std::vector<std::size_t>* sizes = nullptr;
+        std::vector<double>* inputDb = nullptr;
+        void levelsRead (std::span<const Record> records) override
+        {
+            sizes->push_back (records.size());
+            for (const auto& record : records)
+                inputDb->push_back (record.inputDb);
+        }
+    } sizing;
+    sizing.sizes = &sizes;
+    sizing.inputDb = &inputDb;
+    history.subscribe (sizing);
+
+    CHECK (history.isActive() == false);
+
+    source.capacity = 2;
+    for (int k = 0; k < 5; ++k)
+        source.pending.push_back ({ .inputDb = -static_cast<double> (k) });
+    history.tick (0.0);
+    CHECK (source.asked.back() == 2);
+    CHECK (sizes == std::vector<std::size_t> { 2 });
+    CHECK (history.isActive());
+    history.tick (0.0);
+    history.tick (0.0);
+    CHECK (sizes == std::vector<std::size_t> { 2, 2, 1 });
+    CHECK (inputDb == std::vector<double> { 0.0, -1.0, -2.0, -3.0, -4.0 });
+    history.tick (0.0);
+    CHECK (sizes == std::vector<std::size_t> { 2, 2, 1 });
+    CHECK (history.isActive() == false);
+
+    source.capacity = 0;
+    source.pending.push_back ({ .inputDb = 0.0 });
+    source.pending.push_back ({ .inputDb = -1.0 });
+    history.tick (0.0);
+    CHECK (source.asked.back() == 1);
+    CHECK (sizes.back() == 1);
+    CHECK (history.isActive());
+    source.capacity = -3;
+    history.tick (0.0);
+    CHECK (source.asked.back() == 1);
+    CHECK (sizes.back() == 1);
+
+    source.capacity = 3;
+    for (int k = 0; k < 4; ++k)
+        source.pending.push_back ({ .inputDb = -static_cast<double> (k) });
+    history.tick (0.0);
+    CHECK (source.asked.back() == 3);
+    CHECK (sizes.back() == 3);
+    history.tick (0.0);
+    CHECK (sizes.back() == 1);
+}
+
+TEST_CASE ("A shown level with no ceiling shows any level above its floor")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    SizedSource source;
+    juce::Component editor;
+    LevelHistory<Record> history (editor, source);
+    ShownLevel<Record> shown (history, &Record::gainReductionDb, -60.0);
+
+    CHECK (shown.next (0.3) == -60.0);
+
+    source.pending.push_back ({ .gainReductionDb = 40.0 });
+    source.pending.push_back ({ .gainReductionDb = 100.0 });
+    history.tick (0.0);
+    CHECK (shown.next (0.0) == 100.0);
+    CHECK (shown.next (0.5) == 90.0);
+
+    source.pending.push_back ({ .gainReductionDb = -80.0 });
+    history.tick (0.0);
+    CHECK (shown.next (10.0) == -60.0);
+}
+
 TEST_CASE ("The Gain Reduction meter reads 0 with no Gain Reduction, and repaints only while it moves")
 {
     Host host;

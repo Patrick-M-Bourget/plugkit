@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numeric>
 #include <vector>
 
@@ -85,6 +86,38 @@ TEST_CASE ("A reverb tank's lines are different primes, so no two share a period
             CHECK (tank.lineSamples (reverbTankLines - 1) <= defaultMaxTankLineSeconds * sampleRate);
             CHECK (std::abs (tank.lineSamples (0) / (defaultTankShortestSeconds * size * sampleRate) - 1.0) < 0.01);
         }
+}
+
+// At the ends of Size, not the middle: 0.001 floors at the 0.01 Size floor, and 10 runs into the longest line's
+// cap, so the lines stay different primes all the same.
+TEST_CASE ("A reverb tank keeps its lines different primes at the ends of Size", "[reverb]")
+{
+    ReverbTank tank;
+    tank.prepare (48000.0, 2);
+
+    CHECK (! isPrime (-3L));
+    CHECK (! isPrime (0L));
+    CHECK (! isPrime (1L));
+    CHECK (! isPrime (9L));
+    CHECK (! isPrime (25L));
+    CHECK (isPrime (2L));
+    CHECK (isPrime (3L));
+    CHECK (isPrime (29L));
+    CHECK (primeAtOrAbove (-5L) == 2L);
+    CHECK (primeAtOrAbove (24L) == 29L);
+    CHECK (primeAtOrAbove (29L) == 29L);
+
+    tank.setSize (0.001);
+    CHECK (tank.getSize() == 0.01);
+    const std::array<double, reverbTankLines> small { 17, 19, 23, 29, 31, 37, 41, 43 };
+    for (int i = 0; i < reverbTankLines; ++i)
+        CHECK (tank.lineSamples (i) == small[i]);
+
+    tank.setSize (10.0);
+    CHECK (tank.getSize() == 10.0);
+    const std::array<double, reverbTankLines> large { 13921, 16183, 18181, 18191, 18199, 18211, 18217, 18223 };
+    for (int i = 0; i < reverbTankLines; ++i)
+        CHECK (tank.lineSamples (i) == large[i]);
 }
 
 TEST_CASE ("A reverb tank's RT60 is the Decay set, within 10%, at every sample rate", "[reverb]")
@@ -207,6 +240,42 @@ TEST_CASE ("A reverb tank's High Decay x0.5 halves the high band's RT60, and Low
     CHECK (shaped[0] / shaped[1] < 2.1);
 }
 
+// The multipliers clamp to their ranges, the Decay floors at 1 ms, and the tail is written out exactly: 1.2 times
+// the longest band's RT60 plus the longest line.
+TEST_CASE ("A reverb tank keeps its Decay settings in range and reports its tail", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    ReverbTank tank;
+    tank.prepare (sampleRate, 2);
+
+    tank.setDecay (1.0e-6);
+    CHECK (tank.getDecay() == 1.0e-3);
+
+    tank.setDecay (3.0);
+    tank.setDecayMultipliers (10.0, 0.01);
+    CHECK (std::abs (tank.lowDecaySeconds() - 3.0 * maxTankLowMultiplier) < 1.0e-9);
+    CHECK (std::abs (tank.highDecaySeconds() - 3.0 * minTankHighMultiplier) < 1.0e-9);
+    tank.setDecayMultipliers (0.01, 2.0);
+    CHECK (std::abs (tank.lowDecaySeconds() - 3.0 * minTankLowMultiplier) < 1.0e-9);
+    CHECK (std::abs (tank.highDecaySeconds() - 3.0 * maxTankHighMultiplier) < 1.0e-9);
+
+    ReverbTank tail;
+    tail.prepare (sampleRate, 2);
+    CHECK (std::abs (tail.tailSeconds() - 2.4831041666666667) < 1.0e-9);
+    tail.setDecay (3.0);
+    tail.setDecayMultipliers (4.0, 1.0);
+    CHECK (std::abs (tail.tailSeconds() - 14.483104166666665) < 1.0e-9);
+    tail.setDecayMultipliers (0.5, 1.0);
+    CHECK (std::abs (tail.tailSeconds() - 3.6831041666666664) < 1.0e-9);
+
+    tail.setLossless (true);
+    CHECK (tail.isLossless());
+    CHECK (std::isinf (tail.tailSeconds()));
+    tail.setLossless (false);
+    CHECK (! tail.isLossless());
+    CHECK (std::abs (tail.tailSeconds() - 3.6831041666666664) < 1.0e-9);
+}
+
 TEST_CASE ("A lossless reverb tank holds a tail's level within 0.5 dB over 30 s", "[reverb]")
 {
     constexpr double sampleRate = 48000.0;
@@ -311,6 +380,84 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
     CHECK (a != c);
 }
 
+// reset() silences the lines and the filters and restarts the modulation, keeping the settings, so a tank that has
+// run and been reset sounds exactly like a fresh one. The copy, taken right after the reset, runs the second
+// noise against a fresh tank; the reset tank itself runs zeros and comes out clean. The first noise is not a
+// multiple of the 16 samples per run, so the reset lands partway through a run and restarts it.
+TEST_CASE ("A reverb tank, once reset, plays as a freshly prepared one", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto make = []
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.setDecayMultipliers (2.0, 0.5);
+        tank.setHighCut (6000.0);
+        tank.setModulation (1.0);
+        tank.prepare (sampleRate, 2);
+        return tank;
+    };
+    auto resetTank = make();
+    auto first = test::noise (2, 24007, 20);
+    std::vector<float*> pa { first[0].data(), first[1].data() };
+    resetTank.process ({ pa.data(), 2, 24007 }, { pa.data(), 2, 24007 });
+    resetTank.reset();
+    auto resetCopy = resetTank;
+    // The reset tank, run on its own, comes out all zeros: nothing is left of the first noise.
+    auto zeros = test::Channels (2, std::vector<float> (4096, 0.0f));
+    std::vector<float*> pz { zeros[0].data(), zeros[1].data() };
+    resetTank.process ({ pz.data(), 2, 4096 }, { pz.data(), 2, 4096 });
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        CHECK (zeros[ch] == std::vector<float> (4096, 0.0f));
+    // The copy plays exactly as a fresh tank with the same settings does.
+    auto second = test::noise (2, 24000, 21);
+    auto fresh = make();
+    auto copied = second, fromFresh = second;
+    std::vector<float*> pc { copied[0].data(), copied[1].data() }, pf { fromFresh[0].data(), fromFresh[1].data() };
+    resetCopy.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 });
+    fresh.process ({ pf.data(), 2, 24000 }, { pf.data(), 2, 24000 });
+    CHECK (copied == fromFresh);
+}
+
+// A mono tank and a stereo tank, fed the same one channel, play it as the stereo left: an in of one channel feeds
+// every line from its left, and a mono out writes only the left.
+TEST_CASE ("A reverb tank, prepared mono, plays its stereo left with the same input", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    ReverbTank mono;
+    mono.setDecay (3.0);
+    mono.setModulation (1.0);
+    mono.prepare (sampleRate, 1);
+    ReverbTank stereo;
+    stereo.setDecay (3.0);
+    stereo.setModulation (1.0);
+    stereo.prepare (sampleRate, 2);
+    CHECK (mono.getNumChannels() == 1);
+    auto channel = test::noise (1, 24000, 30);
+    auto monoOut = test::Channels (1, std::vector<float> (24000, 0.0f));
+    std::vector<float*> outPtrs { monoOut[0].data() };
+    std::vector<float*> inPtrs { channel[0].data() };
+    mono.process ({ inPtrs.data(), 1, 24000 }, { outPtrs.data(), 1, 24000 });
+    auto stereoIn = test::Channels { channel[0], channel[0] };
+    auto stereoOut = test::Channels (2, std::vector<float> (24000, 0.0f));
+    std::vector<float*> stereoInPtrs { stereoIn[0].data(), stereoIn[1].data() };
+    std::vector<float*> stereoOutPtrs { stereoOut[0].data(), stereoOut[1].data() };
+    stereo.process ({ stereoInPtrs.data(), 2, 24000 }, { stereoOutPtrs.data(), 2, 24000 });
+    CHECK (monoOut[0] == stereoOut[0]);
+    // The left and the right are different sums: a tank that wrote the right sum to the left would still
+    // match a mono in on the same channel, but the stereo tank's two channels would not differ.
+    CHECK (stereoOut[0] != stereoOut[1]);
+    // A stereo tank, fed a one-channel in and a one-channel out, writes the left too.
+    ReverbTank stereoMonoIn;
+    stereoMonoIn.setDecay (3.0);
+    stereoMonoIn.setModulation (1.0);
+    stereoMonoIn.prepare (sampleRate, 2);
+    auto stereoMonoOut = test::Channels (1, std::vector<float> (24000, 0.0f));
+    std::vector<float*> monoInPtrs { stereoIn[0].data() }, monoOutPtrs { stereoMonoOut[0].data() };
+    stereoMonoIn.process ({ monoInPtrs.data(), 1, 24000 }, { monoOutPtrs.data(), 1, 24000 });
+    CHECK (stereoMonoOut[0] == stereoOut[0]);
+}
+
 TEST_CASE ("A reverb tank allocates nothing once prepared", "[reverb][realtime]")
 {
     ReverbTank tank;
@@ -333,4 +480,66 @@ TEST_CASE ("A reverb tank allocates nothing once prepared", "[reverb][realtime]"
     tank.reset();
     tank.process ({ channels, 1, 100 }, { channels, 1, 100 });
     CHECK (guard.allocations() == 0);
+}
+
+// Every setting beyond its range takes the nearest end: the share and the modulation depth clamp to their ends, the
+// modulation rate floors at 0, and the shortest line at 1 ms. Each pair of tanks runs on the same block of noise.
+TEST_CASE ("A reverb tank takes settings beyond their ranges as the nearest end", "[reverb]")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto input = test::noise (2, 24000, 12);
+    // A tank at the check's defaults: Decay 3 s, prepared at 48 kHz, the setting under test applied and snapped, run
+    // on a copy of the noise. The stage only when the check passes one; otherwise process() gets no stage at all.
+    const auto runTank = [&] (const auto& configure,
+        const std::function<void (float&, float&)>& stage = std::function<void (float&, float&)> {})
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.prepare (sampleRate, 2);
+        configure (tank);
+        tank.snap();
+        auto data = input;
+        float* channels[] = { data[0].data(), data[1].data() };
+        if (stage)
+            tank.process ({ channels, 2, 24000 }, { channels, 2, 24000 },
+                [&stage] (float& left, float& right) { stage (left, right); });
+        else
+            tank.process ({ channels, 2, 24000 }, { channels, 2, 24000 });
+        return data;
+    };
+    const auto stage = [] (float& left, float& right) { std::swap (left, right); };
+
+    // The share, clamped to 0: the stage never reaches the line, so this is bit for bit the tank with no stage.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (-0.5); }, stage)
+        == runTank ([] (ReverbTank&) {}));
+    // The share, clamped to 1: the tank with a share of 1.5 is bit for bit the tank with a share of 1.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (1.5); }, stage)
+        == runTank ([] (ReverbTank& tank) { tank.setFeedbackShare (1.0); }, stage));
+
+    // The depth, clamped to 4 ms.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (10.0); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (4.0); }));
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (-1.0); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (0.0); }));
+
+    // The rate, floored at 0; the depth is above 0, so a negative rate could turn the reads backwards.
+    CHECK (runTank ([] (ReverbTank& tank) { tank.setModulation (1.0, -0.6); })
+        == runTank ([] (ReverbTank& tank) { tank.setModulation (1.0, 0.0); }));
+
+    // The shortest line, floored at 1 ms; nothing runs, only the lengths are read.
+    const auto lengths = [&] (double shortestSeconds)
+    {
+        ReverbTank tank;
+        tank.setDecay (3.0);
+        tank.prepare (sampleRate, 2);
+        tank.setLengths (shortestSeconds, 0.04);
+        tank.snap();
+        std::vector<double> out;
+        for (int i = 0; i < reverbTankLines; ++i)
+            out.push_back (tank.lineSamples (i));
+        return out;
+    };
+    const auto floored = lengths (0.001), below = lengths (0.0005);
+    CHECK (floored == below);
+    CHECK (below.front() == 53.0);
 }

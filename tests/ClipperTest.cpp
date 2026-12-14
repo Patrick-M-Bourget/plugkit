@@ -162,3 +162,30 @@ TEST_CASE ("The Clipper allocates nothing as it plays and its settings move")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("The Clipper holds Clip to 0 to 6 dB under the Ceiling")
+{
+    Clipper clipper;
+    clipper.prepare (48000.0, 1);
+    clipper.set (9.0, -1.0, true);
+    CHECK (clipper.clipPoint() == decibelsToGain (-7.0));
+    CHECK_FALSE (clipper.isPassingThrough());
+    clipper.set (-2.0, -1.0, true);
+    CHECK (clipper.clipPoint() == decibelsToGain (-1.0));
+    CHECK (clipper.isPassingThrough());
+}
+
+TEST_CASE ("Turning the Clipper off keeps its clip point as it fades out; snapped off, the point moves to the Ceiling")
+{
+    Clipper clipper;
+    clipper.prepare (48000.0, 1);
+    clipper.set (3.0, -1.0, true);
+    CHECK (clipper.clipPoint() == decibelsToGain (-4.0));
+    clipper.set (0.0, -10.0, false);
+    stageHarness::Doubles audio { std::vector<double> (48000, 0.0) };
+    stageHarness::run (clipper, audio);
+    CHECK (clipper.isPassingThrough());
+    CHECK (clipper.clipPoint() == decibelsToGain (-4.0));
+    clipper.set (0.0, -10.0, true);
+    CHECK (clipper.clipPoint() == decibelsToGain (-10.0));
+}

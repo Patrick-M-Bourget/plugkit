@@ -369,7 +369,7 @@ _Avoid_: Tempo delay
 What each echo goes through on its way back into a Feedback loop, in order: a low cut and a high cut (one-pole), saturation at 1x (the soft clip with ADAA), a DC blocker and a soft limit. Each part can be off; with all off an echo passes bit for bit. The high cut can take a **Resonance**, 0 to 1: above 0 it becomes a 2-pole low-pass (the SVF) whose Q rises from 0.707 to 4, so each pass rings a little at the corner; at 0 it is the one-pole, bit for bit.
 
 **Feedback**:
-How loud each echo is against the last, as a gain: 1 is 100%, where echoes hold. Above 100% they grow until the Loop Stage's soft limit holds them, bounded at twice its ceiling.
+How loud each echo is against the last, as a gain: 1 is 100%, where echoes hold. Above 100% they grow until the Loop Stage's soft limit holds what feeds back at twice its ceiling, so an echo stays under the Feedback times twice the ceiling, plus the input.
 _Avoid_: Regeneration, repeats
 
 **Feedback Routing**:

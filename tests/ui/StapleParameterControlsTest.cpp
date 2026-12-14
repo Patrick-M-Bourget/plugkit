@@ -414,6 +414,32 @@ TEST_CASE ("A level ring placed around a Threshold passes its knob's pointer exa
     CHECK_THAT (place (10.0), WithinAbs (pointer, 1.0e-9));
 }
 
+// A Threshold below or above the scale, or exactly at an end, sits at that end for the placement.
+TEST_CASE ("A level ring placed around a Threshold at or outside its scale's ends places the level as if the Threshold sat at that end")
+{
+    double threshold = -40.0;
+    Ringed r ({ false, staple::tokens::colour::anSc }, {});
+    const auto place = staple::LevelRing::aroundThreshold (r.knob, r.gain, [&] { return threshold; });
+    r.knob.setValue (r.knob.proportionOfLengthToValue (0.25));
+    const double pointer = r.knob.valueToProportionOfLength (r.knob.getValue());
+
+    // A Threshold below the bottom sits at the bottom.
+    CHECK_THAT (place (-30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (0.0), WithinAbs (pointer + (1.0 - pointer) * 0.5, 1.0e-9));
+    CHECK_THAT (place (30.0), WithinAbs (1.0, 1.0e-9));
+
+    // A Threshold at the bottom places a level at the bottom on the pointer, not NaN.
+    threshold = -30.0;
+    CHECK_THAT (place (-30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (0.0), WithinAbs (pointer + (1.0 - pointer) * 0.5, 1.0e-9));
+
+    // A Threshold above the top sits at the top.
+    threshold = 50.0;
+    CHECK_THAT (place (0.0), WithinAbs (pointer * 0.5, 1.0e-9));
+    CHECK_THAT (place (30.0), WithinAbs (pointer, 1.0e-9));
+    CHECK_THAT (place (90.0), WithinAbs (pointer, 1.0e-9));
+}
+
 TEST_CASE ("A level ring repaints its knob only while its level moves, and keeps the tick active only while it shows a level")
 {
     Ringed r ({ false, staple::tokens::colour::anSc });
@@ -653,6 +679,69 @@ TEST_CASE ("A band ring lights the band between its value and its knob's on thei
     knob.setRing (nullptr);
 }
 
+TEST_CASE ("A parameter ring on a band or a choice at its edges: the ring as the high end, the knob's own range, no arc when stepped, the choice nearest a click")
+{
+    SECTION ("Band")
+    {
+        Editor host;
+        auto made = std::make_unique<staple::Knob> (staple::tokens::knob::gain, "Tone");
+        auto& knob = *made;
+        knob.setNormalisableRange ({ 20.0, 20000.0, 0.0, 0.2 });
+        knob.setValue (5000.0);
+        auto ring = std::make_unique<staple::ParameterRing> (knob, host.parameter (TestProcessor::frequencyId), staple::ParameterRing::Fill::band);
+        host.add (std::move (made), { 40, 40, 110, 110 });
+
+        // No scale yet: the knob's own range.
+        host.set (TestProcessor::frequencyId, 200.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 200.0) < 0.5; }));
+        CHECK_THAT (ring->filled().getStart(), WithinAbs (knob.valueToProportionOfLength (200.0), 1.0e-3));
+        CHECK_THAT (ring->filled().getEnd(), WithinAbs (knob.valueToProportionOfLength (5000.0), 1.0e-3));
+
+        const juce::NormalisableRange<double> scale { 20.0, 20000.0, [] (double s, double e, double p) { return s * std::pow (e / s, p); },
+                                                      [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } };
+        ring->setBandScale (scale, false);
+
+        // The ring is the band's high end.
+        host.set (TestProcessor::frequencyId, 5000.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 5000.0) < 0.5; }));
+        knob.setValue (200.0);
+        CHECK_THAT (ring->filled().getStart(), WithinAbs (scale.convertTo0to1 (200.0), 1.0e-3));
+        CHECK_THAT (ring->filled().getEnd(), WithinAbs (scale.convertTo0to1 (5000.0), 1.0e-3));
+
+        // The ring under the knob it should top: crossed, nothing lit.
+        knob.setValue (5000.0);
+        host.set (TestProcessor::frequencyId, 200.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 200.0) < 0.5; }));
+        CHECK (ring->filled().isEmpty());
+        knob.setRing (nullptr);
+    }
+
+    SECTION ("Stepped")
+    {
+        Paired p (TestProcessor::placementId, staple::ParameterRing::Fill::fromStart);
+        p.host.set (TestProcessor::placementId, 2.0f);
+        REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 2.0); }));
+        CHECK (p.ring->filled().isEmpty());
+
+        // A click on the lane off 12 o'clock picks the choice nearest it.
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto centre = p.knob.getFaceCentre();
+        const auto radius = p.knob.getFaceRadius() + staple::ParameterRing::offset;
+
+        // 9 o'clock: the angle is -90 of a 270-degree sweep, proportion 1/6, choice 1.
+        const auto west = juce::Point<float> (centre.x - radius, centre.y);
+        p.knob.mouseDown (harness::mouseEvent (p.knob, west, mods));
+        p.knob.mouseUp (harness::mouseEvent (p.knob, west, mods));
+        CHECK (p.host.value (TestProcessor::placementId) == 1.0f);
+
+        // 3 o'clock: proportion 5/6, choice 3.
+        const auto east = juce::Point<float> (centre.x + radius, centre.y);
+        p.knob.mouseDown (harness::mouseEvent (p.knob, east, mods));
+        p.knob.mouseUp (harness::mouseEvent (p.knob, east, mods));
+        CHECK (p.host.value (TestProcessor::placementId) == 3.0f);
+    }
+}
+
 TEST_CASE ("A stepped ring on a choice puts a detent per choice over the sweep, snaps a drag to them and picks one on a click")
 {
     Paired p (TestProcessor::placementId, staple::ParameterRing::Fill::fromStart);
@@ -716,4 +805,65 @@ TEST_CASE ("A range ring hangs below its knob's value or centres on it, as place
     CHECK (knob.getDiameter() + 2.0f * (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f) <= static_cast<float> (staple::mainPanel::heroColumn));
     CHECK (knob.isOnRing ({ centre.x, centre.y - knob.getFaceRadius() - staple::ParameterRing::offset }));
     knob.setRing (nullptr);
+}
+
+TEST_CASE ("A parameter ring takes typed text as one undo step, and a disabled ring or a blank text sets nothing")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 20.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
+    const int steps = p.host.history.undoSteps();
+
+    p.ring->ringCommitTypedText ("40");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (40.0, 1.0e-3));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    CHECK (p.host.history.undoSteps() == steps + 1);
+
+    // Blank text sets nothing, and is no step.
+    p.ring->ringCommitTypedText ("   ");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (40.0, 1.0e-3));
+    CHECK (p.host.history.undoSteps() == steps + 1);
+
+    // Round trip: what the ring shows as typed is what it takes back.
+    p.host.set (TestProcessor::mixId, 62.5f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 62.5); }));
+    CHECK (p.ring->ringTextToType() == "62.5");
+    p.ring->ringCommitTypedText (p.ring->ringTextToType());
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (62.5, 1.0e-3));
+
+    // A disabled ring takes nothing.
+    p.ring->setEnabled (false);
+    const int disabledSteps = p.host.history.undoSteps();
+    p.ring->ringCommitTypedText ("10");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (62.5, 1.0e-3));
+    CHECK (p.host.history.undoSteps() == disabledSteps);
+}
+
+TEST_CASE ("A hidden parameter ring takes no Alt arrows or Alt drag from its knob")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 50.0); }));
+    p.ring->setVisible (false);
+    CHECK_FALSE (p.ring->ringTakesAltDrag());
+
+    p.knob.grabKeyboardFocus();
+    REQUIRE (p.knob.hasKeyboardFocus (false));
+    p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+    CHECK (p.host.value (TestProcessor::mixId) == 50.0f);
+
+    // Alt on the face, a quarter of a drag: the ring stays put (the knob may move).
+    const auto centre = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    const auto face = centre.translated (0.0f, -10.0f);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, face, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    CHECK (p.host.value (TestProcessor::mixId) == 50.0f);
+
+    // Visible again, it takes Alt: both the drag and the arrow.
+    p.ring->setVisible (true);
+    CHECK (p.ring->ringTakesAltDrag());
+    p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+    CHECK (p.host.value (TestProcessor::mixId) > 50.0f);
 }

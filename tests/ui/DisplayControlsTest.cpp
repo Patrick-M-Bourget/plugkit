@@ -251,6 +251,51 @@ TEST_CASE ("Left and right on a range bar handle nudge it 1/6 octave within the 
     CHECK_FALSE (high.keyPressed (juce::KeyPress (juce::KeyPress::downKey)));
 }
 
+TEST_CASE ("Range bar edges: a move stopped at 20 kHz keeps the ratio, a range wider than the limits, another axis, and the low handle's nudges")
+{
+    using staple::RangeBar;
+
+    // A move stopped at the top: the high limit is kept at 20 kHz and the low one keeps the ratio.
+    const auto top = RangeBar::moved (120.0, 4500.0, 10.0);
+    CHECK_THAT (top.first, WithinAbs (20000.0 * 120.0 / 4500.0, 1.0e-9));
+    CHECK_THAT (top.second, WithinAbs (20000.0, 1.0e-9));
+
+    // A range wider than the limits: both limits are held at the floor and the ceiling.
+    const auto wide = RangeBar::moved (10.0, 40000.0, 1.0);
+    CHECK_THAT (wide.first, WithinAbs (20.0, 1.0e-9));
+    CHECK_THAT (wide.second, WithinAbs (20000.0, 1.0e-9));
+
+    // A move stopped at its owner's floor: the low limit is kept at 50 Hz and the high one keeps the ratio.
+    const RangeBar::Limits limits { .lowest = 50.0, .highest = 5000.0, .minimumRatio = 2.0 };
+    const auto stopped = RangeBar::moved (100.0, 1000.0, 0.25, limits);
+    CHECK_THAT (stopped.first, WithinAbs (50.0, 1.0e-9));
+    CHECK_THAT (stopped.second, WithinAbs (500.0, 1.0e-9));
+
+    // The clamps with no room left between the limits: the other limit is at the floor and at the ceiling.
+    CHECK_THAT (RangeBar::clampLow (100.0, 20.0), WithinAbs (20.0, 1.0e-9));
+    CHECK_THAT (RangeBar::clampHigh (100.0, 19000.0), WithinAbs (20000.0, 1.0e-9));
+
+    // Another axis: the bar re-places its handles on it.
+    Bar b;
+    b.bar.setAxis (100.0, 10000.0);
+    CHECK_THAT (b.bar.xOf (100.0), WithinAbs (0.0, 0.01));
+    CHECK_THAT (b.bar.xOf (10000.0), WithinAbs (1134.0, 0.01));
+    CHECK_THAT (b.bar.xOf (1000.0), WithinAbs (567.0, 0.01));
+    CHECK_THAT (b.bar.frequencyAt (567.0f), WithinRel (1000.0, 1.0e-4));
+    CHECK_THAT (b.bar.lowHandle().getBounds().toFloat().getCentreX(), WithinAbs (b.bar.xOf (120.0), 1.0));
+
+    // The low handle nudges 1/6 octave a press within the bar's limits, whatever the axis.
+    auto& low = b.bar.lowHandle();
+    low.grabKeyboardFocus();
+    REQUIRE (low.hasKeyboardFocus (false));
+    for (int press = 0; press < 60; ++press)
+        low.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+    CHECK_THAT (b.low(), WithinAbs (3600.0, 1.0e-6));
+    for (int press = 0; press < 60; ++press)
+        low.keyPressed (juce::KeyPress (juce::KeyPress::leftKey));
+    CHECK_THAT (b.low(), WithinAbs (20.0, 1.0e-6));
+}
+
 namespace
 {
 // A Gain knob with a range ring around it, as eq1's Band panel has its Gain knob and Dynamic Range ring, in the test
@@ -394,4 +439,56 @@ TEST_CASE ("The Display Range zooms out only when a gain changes beyond it, to t
     CHECK (fittedDisplayRangeDb (6, Gains { 0.0, std::nullopt, 20.0 }, Gains { 8.0, std::nullopt, 20.0 }) == 30);
     // Coming back within a smaller range leaves it.
     CHECK (fittedDisplayRangeDb (30, Gains { 20.0 }, Gains { 2.0 }) == 30);
+}
+
+TEST_CASE ("Range ring edges: Shift drags 60 dB per 800 px, the ring rounds to 0.5 itself, and typed text is one gesture")
+{
+    Ring r;
+    Gestures gestures;
+    r.ring->addListener (&gestures);
+    r.ring->setRange (-30.0, 30.0, 0.0);
+    // Shift: 44 px is 3.3 dB, rounded to 0.5.
+    dragOn (r.gain, r.onRing(), { 0.0f, -44.0f }, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+    CHECK_THAT (r.ring->getValue(), WithinAbs (3.5, 1.0e-9));
+    CHECK_THAT (r.gain.getValue(), WithinAbs (0.0, 1.0e-4));
+    // No Shift: 7 px is 2.1 dB, so 3.5 rounds to 5.5.
+    dragOn (r.gain, r.onRing(), { 0.0f, -7.0f });
+    CHECK_THAT (r.ring->getValue(), WithinAbs (5.5, 1.0e-9));
+
+    r.ring->spokenValue = [] (double v) { return juce::String (v, 1) + " dB"; };
+    r.ring->setValue (-12.0);
+    CHECK (r.ring->ringTextToType() == "-12.0");
+    CHECK (r.ring->ringValue() == "-12.0 dB");
+
+    gestures.started = 0;
+    gestures.ended = 0;
+    r.ring->ringCommitTypedText ("-7.5");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-7.5, 1.0e-9));
+    CHECK (gestures.started == 1);
+    CHECK (gestures.ended == 1);
+    r.ring->ringCommitTypedText ("45");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (30.0, 1.0e-9));
+
+    r.ring->removeListener (&gestures);
+}
+
+TEST_CASE ("Range ring edges: a ring not setting a range is never faint, and ignores drags and typed text")
+{
+    Ring r;
+    Gestures gestures;
+    r.ring->addListener (&gestures);
+    r.ring->setValue (-6.0);
+    r.ring->setActive (false);
+    r.isBypassed = true;
+    CHECK_THAT (r.ring->rangeAlpha(), WithinAbs (0.85, 1.0e-6));
+
+    dragOn (r.gain, r.onRing(), { 0.0f, -50.0f });
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-6.0, 1.0e-9));
+    CHECK_THAT (r.gain.getValue(), WithinAbs (0.0, 1.0e-9));
+    CHECK (gestures.started == 0);
+
+    r.ring->ringCommitTypedText ("5");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-6.0, 1.0e-9));
+
+    r.ring->removeListener (&gestures);
 }

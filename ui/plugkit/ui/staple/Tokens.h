@@ -110,6 +110,7 @@ namespace colour
     inline const juce::Colour refinedRing { 0xFFF3C085 };    // a hairline ring's value: band-14, a paler curveMain
     inline const juce::Colour readoutLight { 0xFFD4D6DC };   // the light Knob Readout's chip
     inline const juce::Colour readoutLightValue { 0xFF2A2C33 };
+    inline const juce::Colour tabFill { 0xFF121318 };        // a section tab's pill
 } // namespace colour
 
 namespace size
@@ -203,6 +204,20 @@ namespace knob
     } // namespace refined
 } // namespace knob
 
+// A section tab (staple::SectionTab) and the view selector (staple::ViewSelector), the refined look's (after FabFilter
+// Pro-R 2's Modern / Auto Gate tabs and its Vintage selector), in px: a section tab is a pill height tall with radius
+// corners on colour::tabFill, an icon-only tab iconOnly wide, a tab's side icons sideIcon wide; under each, a curved
+// underline glowWidth wide in colour::structureLit, glowCorner in from each end, dipping glowDip below the pill, at
+// restGlow alpha (lit, hovered or open: 1). The view selector is selectorWidth by selectorHeight with selectorRadius
+// corners, clear at rest (fill2 while hovered or open), its menu menuWidth wide, its underline at selectorRestGlow.
+namespace tab
+{
+    constexpr float height = 22.0f, radius = 6.0f, iconOnly = 40.0f, sideIcon = 26.0f, iconSize = 14.0f;
+    constexpr float glowWidth = 1.5f, glowCorner = 19.0f, glowDip = 2.0f, restGlow = 0.45f;
+    constexpr float selectorWidth = 132.0f, selectorHeight = 30.0f, selectorRadius = 8.0f, selectorRestGlow = 0.3f;
+    constexpr int menuWidth = 168;
+} // namespace tab
+
 // Popovers (HANDOFF.md §4 "Menus / popovers / cards"), in px: the gap to their opener, by the side they
 // open on (the footer's popovers end 38 px above the bottom of a 28 px button), and their edge, inside
 // the card as a border-box border is.
@@ -236,6 +251,8 @@ namespace controls
     constexpr int switchHeight = 26, segmentPadding = 14;
     constexpr float segmentFocusRadius = 5.0f;
     constexpr int pillHeight = 30, pillPadding = 20;
+    // A Pill Button with momentary hold (PillButton::setMomentaryHold): pressed this long, in ms, it lets go on release.
+    constexpr int momentaryHoldMs = 300;
     constexpr float slabWashTop = 0.09f, slabWashMid = 0.025f, slabHairline = 0.45f;
 } // namespace controls
 

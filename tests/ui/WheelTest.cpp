@@ -202,6 +202,79 @@ TEST_CASE ("Tab reaches a wheel's knob, then its satellite, then its dots; the a
     CHECK (wheel.satellite()->getTitle() == host.parameter (TestProcessor::mixId).getName (64));
 }
 
+TEST_CASE ("Wheel dots take a press up to half their hit size from a centre, and a screen reader's text picks a choice by name")
+{
+    Editor host (false);
+    staple::WheelDots dots (host.parameter (TestProcessor::placementId));
+    dots.setCentres ({ { 10, 10 }, { 40, 10 }, { 70, 10 }, { 100, 10 }, { 130, 10 } });
+    host.set (TestProcessor::placementId, 2.0f);
+    host.settle();
+    CHECK (dots.chosen() == 2);
+    // A press exactly half a hit-size from a dot's centre takes it; one beyond takes nothing.
+    dots.mouseDown (harness::mouseEvent (dots, { 17.0f, 10.0f }));
+    CHECK (dots.chosen() == 0);
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 0);
+    dots.mouseDown (harness::mouseEvent (dots, { 47.5f, 10.0f }));
+    CHECK (dots.chosen() == 0);
+    dots.mouseDown (harness::mouseEvent (dots, { 40.0f, 3.0f }));
+    CHECK (dots.chosen() == 1);
+    // The arrows and the screen reader carry a pick past either end to the end itself.
+    dots.pick (-3);
+    CHECK (dots.chosen() == 0);
+    dots.pick (99);
+    CHECK (dots.chosen() == 4);
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 4);
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (dots.chosen() == 4);
+    // A screen reader's text picks a choice by its name, ignoring case, and an unknown name changes nothing.
+    const auto handler = dots.createAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    REQUIRE (handler->getValueInterface() != nullptr);
+    handler->getValueInterface()->setValueAsString ("mid");
+    CHECK (dots.chosen() == 3);
+    handler->getValueInterface()->setValueAsString ("Nowhere");
+    CHECK (dots.chosen() == 3);
+    handler->getValueInterface()->setValueAsString ("SIDE");
+    CHECK (dots.chosen() == 4);
+    CHECK (handler->getValueInterface()->getCurrentValue() == 4.0);
+    const auto range = handler->getValueInterface()->getRange();
+    CHECK (range.getMinimumValue() == 0.0);
+    CHECK (range.getMaximumValue() == 4.0);
+    CHECK (range.getInterval() == 1.0);
+}
+
+TEST_CASE ("A wheel put on another parameter with no reading reads its text, keeps its satellite and dots, and its accent reaches a satellite made later")
+{
+    {
+        Editor host;
+        auto& wheel = *host.wheel;
+        auto* satellite = wheel.satellite();
+        const auto satelliteBounds = satellite->getBounds();
+        const int dotsChosen = wheel.choiceDots()->chosen();
+        wheel.setParameter (host.parameter (TestProcessor::depthId));
+        host.settle();
+        auto& depth = host.parameter (TestProcessor::depthId);
+        CHECK (wheel.valueText() == depth.getText (depth.getValue(), 64));
+        CHECK (wheel.knob().tooltipValue() == depth.getText (depth.getValue(), 64));
+        CHECK (wheel.satellite() == satellite);
+        CHECK (wheel.satellite()->getTitle() == host.parameter (TestProcessor::mixId).getName (64));
+        CHECK (wheel.satellite()->getBounds() == satelliteBounds);
+        CHECK (wheel.choiceDots()->count() == 5);
+        CHECK (wheel.choiceDots()->chosen() == dotsChosen);
+    }
+    {
+        Editor host (false);
+        auto& wheel = *host.wheel;
+        wheel.setAccent (juce::Colours::red);
+        wheel.setSatellite (host.parameter (TestProcessor::mixId), "Mix");
+        CHECK (wheel.satellite()->getArcColour() == juce::Colours::red);
+        CHECK (wheel.knob().getArcColour() == juce::Colours::red);
+        wheel.setAccent (juce::Colours::green);
+        CHECK (wheel.satellite()->getArcColour() == juce::Colours::green);
+        CHECK (wheel.knob().getArcColour() == juce::Colours::green);
+    }
+}
+
 TEST_CASE ("A ring on a wheel's knob comes after the knob in Tab's order, the satellite and dots sitting outside its lane")
 {
     Editor host;
@@ -227,6 +300,56 @@ TEST_CASE ("A ring on a wheel's knob comes after the knob in Tab's order, the sa
     CHECK (at (&wheel.knob()) < at (&ring));
     CHECK (at (&ring) < at (wheel.satellite()));
     CHECK (at (wheel.satellite()) < at (wheel.choiceDots()));
+    wheel.removeChildComponent (&ring);
+}
+
+TEST_CASE ("A wheel's satellite and dots sit at their exact places, and alone the knob's shadow decides its size")
+{
+    Editor host;
+    auto& wheel = *host.wheel;
+    // Alone: every reach is under the knob's own 63, so its ideal size decides the wheel's.
+    CHECK (wheel.idealWidth() == 126); // 86 + 2 x (14 + 6)
+    CHECK (wheel.labelTop() == 130);   // 63 + 63 + 4
+    CHECK (wheel.idealHeight() == 146); // 130 + 16
+    CHECK (wheel.knob().getBounds() == juce::Rectangle<int> (0, 0, 126, 126));
+    CHECK_THAT (wheel.faceCentre().x, WithinAbs (63.0, 0.01));
+    CHECK_THAT (wheel.faceCentre().y, WithinAbs (63.0, 0.01));
+    // The satellite at 46 px (43 + 30 x 0.1), its centre rounded to an int.
+    CHECK (wheel.satellite()->getBounds() == juce::Rectangle<int> (70, 5, 52, 52));
+    // Dots at 52 px (43 + 9).
+    auto& dots = *wheel.choiceDots();
+    CHECK_THAT (dots.centreOf (0).x, WithinAbs (11.379, 0.01));
+    CHECK_THAT (dots.centreOf (0).y, WithinAbs (56.734, 0.01));
+    CHECK_THAT (dots.centreOf (2).x, WithinAbs (23.933, 0.01));
+    CHECK_THAT (dots.centreOf (2).y, WithinAbs (28.681, 0.01));
+    CHECK_THAT (dots.centreOf (4).x, WithinAbs (50.135, 0.01));
+    CHECK_THAT (dots.centreOf (4).y, WithinAbs (12.617, 0.01));
+}
+
+TEST_CASE ("With a ring, a wheel's satellite decides its width and height, its right edge on the wheel's")
+{
+    Editor host;
+    auto& wheel = *host.wheel;
+    staple::ParameterRing ring (wheel.knob(), host.parameter (TestProcessor::depthId));
+    wheel.addRing (ring);
+    wheel.setSize (wheel.idealWidth(), wheel.idealHeight());
+    host.settle();
+    // A ring's reach is 16, under the face's 43; the satellite's at 78 px (63 + 30 x 0.5) decides.
+    CHECK (wheel.idealWidth() == 164); // ceil(2 x (78 x sin(0.8) + 26)) = ceil(163.908)
+    CHECK (wheel.labelTop() == 148);   // 81 + 63 + 4
+    CHECK (wheel.idealHeight() == 164); // 148 + 16
+    CHECK (wheel.knob().getBounds() == juce::Rectangle<int> (19, 18, 126, 126));
+    CHECK_THAT (wheel.faceCentre().x, WithinAbs (82.0, 0.01));
+    CHECK_THAT (wheel.faceCentre().y, WithinAbs (81.0, 0.01));
+    // The satellite at 78 px (63 + 30 x 0.5); its right edge lands on the wheel's.
+    CHECK (wheel.satellite()->getBounds() == juce::Rectangle<int> (112, 1, 52, 52));
+    CHECK (wheel.satellite()->getRight() == wheel.getWidth());
+    // Dots at 72 px (63 + 9).
+    auto& dots = *wheel.choiceDots();
+    CHECK_THAT (dots.centreOf (0).x, WithinAbs (10.525, 0.01));
+    CHECK_THAT (dots.centreOf (0).y, WithinAbs (72.324, 0.01));
+    CHECK_THAT (dots.centreOf (4).x, WithinAbs (64.187, 0.01));
+    CHECK_THAT (dots.centreOf (4).y, WithinAbs (11.238, 0.01));
     wheel.removeChildComponent (&ring);
 }
 

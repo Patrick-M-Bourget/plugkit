@@ -34,10 +34,15 @@ enum class Icon
     sync, tap, automatic,
     // A toggle above a knob for a setting that turns one side the other way (delay1's Pitch Mirror): plugkit's own, two
     // arrows side by side, the left one up and the right one down
-    mirror
+    mirror,
+    // Glyphs for a refined knob's face (Knob::setGlyph), on a 16 px grid, after the refined reverb1 artboard: bars
+    // stepping in (Pre-delay), a wave (Character), a sparkle (Shimmer), arrows out and back (Distance), a roll-off
+    // (Tone), two overlapping circles (Width), a cross (Mix), a line with an arrow down from it (Duck), a fall
+    // (Release); and a music note (a tempo Sync, Pat's choice over the metronome for reverb1)
+    predelay, character, shimmer, distance, tone, width, mix, duck, release, note
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::mirror) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::note) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);

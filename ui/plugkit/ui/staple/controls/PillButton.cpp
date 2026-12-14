@@ -24,6 +24,40 @@ PillButton::PillButton (const juce::String& name, juce::Colour lit) : juce::Butt
     setWantsKeyboardFocus (true);
 }
 
+void PillButton::mouseDown (const juce::MouseEvent& e)
+{
+    if (! (momentaryHold && getClickingTogglesState() && ! getToggleState() && isEnabled() && e.mods.isLeftButtonDown()))
+    {
+        juce::Button::mouseDown (e);
+        return;
+    }
+    // On at once, so a hold sounds from the press; the Button's own click never runs for this press.
+    heldOn = true;
+    setState (buttonDown);
+    // With a notification, as a click sends: onClick and the listeners hear it.
+    setToggleState (true, juce::sendNotification);
+}
+
+void PillButton::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! heldOn)
+        juce::Button::mouseDrag (e);
+}
+
+void PillButton::mouseUp (const juce::MouseEvent& e)
+{
+    if (! heldOn)
+    {
+        juce::Button::mouseUp (e);
+        return;
+    }
+    heldOn = false;
+    setState (isMouseOver() ? buttonOver : buttonNormal);
+    if (e.getLengthOfMousePress() < tokens::controls::momentaryHoldMs)
+        return;
+    setToggleState (false, juce::sendNotification);
+}
+
 void PillButton::setCompact (std::optional<Icon> icon)
 {
     compact = true;
