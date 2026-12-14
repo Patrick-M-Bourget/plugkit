@@ -144,8 +144,8 @@ TEST_CASE ("A knob its plugin attaches itself draws its name as a labelled knob 
 }
 
 // The hero control's edges: its name and its knob's name and title are its title, its knob's arc is curveMain,
-// a later hint replaces the first, and its knob sits square and centred above its title.
-TEST_CASE ("A hero control is named and titled for its title, draws its arc in curveMain, takes a later hint, and sits its knob above its title")
+// a later hint replaces the first, and its knob sits square and centred over its title.
+TEST_CASE ("A hero control is named and titled for its title, draws its arc in curveMain, takes a later hint, and sits its knob over its title")
 {
     Editor host;
     auto& hero = host.add (std::make_unique<staple::HeroControl> ("Threshold", "Where it opens", 72.0f), { 10, 10, 156, 160 });
