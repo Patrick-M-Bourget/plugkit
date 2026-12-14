@@ -10,6 +10,7 @@
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/Knob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -61,8 +62,8 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
     plugkit::ui::OutputPopover popover;
     juce::SliderParameterAttachment outputGainAttachment { parameter ("output_gain"), output.outputGain() };
 
-    explicit Footer (bool withMeterToggle = true, plugkit::ui::OutputExtras extras = {})
-        : popover (processor, processor.parameterState(), options (withMeterToggle, std::move (extras)))
+    explicit Footer (bool withMeterToggle = true, plugkit::ui::OutputExtras extras = {}, bool panRing = false)
+        : popover (processor, processor.parameterState(), options (withMeterToggle, std::move (extras), panRing))
     {
         output.makeDraggable();
         footer.addAndMakeVisible (output);
@@ -77,10 +78,11 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
         popover.close();
     }
 
-    plugkit::ui::OutputPopover::Options options (bool withMeterToggle, plugkit::ui::OutputExtras extras)
+    plugkit::ui::OutputPopover::Options options (bool withMeterToggle, plugkit::ui::OutputExtras extras, bool panRing)
     {
         plugkit::ui::OutputPopover::Options o;
         o.extras = std::move (extras);
+        o.panRing = panRing;
         if (withMeterToggle)
         {
             o.isMeterShown = [this] { return meterShown; };
@@ -567,4 +569,96 @@ TEST_CASE ("Ceiling's ring shows the limiter's Gain Reduction the plugin gives, 
     CHECK (ring->shownDb() == Catch::Approx (8.0).margin (0.1));
     CHECK (ring->filledFrom() < 1.0);
     CHECK (ring->filledTo() == Catch::Approx (1.0));
+}
+
+TEST_CASE ("Without panRing, Output Pan is the slider under Output Gain and there is no ring")
+{
+    Footer host;
+    CHECK (host.popover.outputPanRing() == nullptr);
+    CHECK (host.has ("Output Pan"));
+    CHECK (host.titled<juce::Slider> ("Output Pan").getY() > host.titled<juce::Button> ("Pan Mode").getBottom());
+}
+
+TEST_CASE ("With panRing, Output Pan is a ring on Output Gain, filled from 12 o'clock: no slider, the card a slider's row shorter, after Output Gain in Tab's order")
+{
+    const bool withMeterToggle = GENERATE (true, false);
+    Footer slider (withMeterToggle);
+    Footer host (withMeterToggle, {}, true);
+    host.openPopover();
+    auto* ring = host.popover.outputPanRing();
+    REQUIRE (ring != nullptr);
+    CHECK (ring->getFill() == staple::ParameterRing::Fill::fromCentre);
+    CHECK (ring->getTitle() == "Output Pan");
+    // The only control titled Output Pan is the ring.
+    int pans = 0;
+    for (auto* child : host.popover.getChildren())
+        if (child->getTitle() == "Output Pan")
+        {
+            ++pans;
+            CHECK (child == ring);
+        }
+    CHECK (pans == 1);
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    CHECK (ring->getBounds() == gain.getBounds());
+    CHECK (host.popover.getCardBounds().getWidth() == slider.popover.getCardBounds().getWidth());
+    // The Pan slider's row and its gap go; the knob's row grows by the ring's reach above and below its face.
+    const int reach = static_cast<int> (staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f);
+    CHECK (host.popover.getCardBounds().getHeight()
+           == slider.popover.getCardBounds().getHeight() - (12 + plugkit::ui::PopoverSlider::height) + 2 * reach);
+    // The ring clear of the card's edge and of the toggles under it.
+    auto& phase = host.titled<juce::Button> ("Phase Invert");
+    const auto face = gain.getPosition().toFloat() + gain.getFaceCentre();
+    const float outer = gain.getDiameter() / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f;
+    CHECK (face.y - outer >= host.popover.getCardBounds().getY() + 8);
+    CHECK (face.y + outer < phase.getY());
+    CHECK (host.popover.getCardBounds().contains (phase.getBounds()));
+    // Tab: Output Gain, its ring, Pan Mode, then the toggles.
+    std::vector<juce::Component*> order { &gain, ring, &host.titled<juce::Button> ("Pan Mode"), &phase, &host.titled<juce::Button> ("Auto Gain") };
+    for (size_t i = 1; i < order.size(); ++i)
+        CHECK (order[i]->getExplicitFocusOrder() > order[i - 1]->getExplicitFocusOrder());
+}
+
+TEST_CASE ("The pan ring sets Output Pan, steps 5 a key, reads Pan Mode's sides, and is disabled on mono")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    harness::settle();
+    auto& ring = *host.popover.outputPanRing();
+    CHECK (ring.isEnabled());
+    CHECK (host.popover.panReadout() == "Centre");
+    host.set ("output_pan", 40.0f);
+    CHECK_THAT (ring.getValue(), WithinAbs (40.0, 1.0e-3));
+    CHECK (ring.ringValue() == "40 R");
+    CHECK (host.popover.panReadout() == "40 R");
+    CHECK (ring.filled().getStart() == Catch::Approx (0.5));
+    CHECK (ring.filled().getEnd() > 0.5);
+    host.set ("pan_mode", 1.0f);
+    harness::settle();
+    CHECK (ring.ringValue() == "40 S");
+    ring.grabKeyboardFocus();
+    CHECK (host.press (left));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (35.0, 1.0e-3));
+    host.set ("output_pan", -20.0f);
+    CHECK (ring.ringValue() == "20 M");
+    CHECK (ring.filled().getEnd() == Catch::Approx (0.5));
+
+    useChannels (host.processor, juce::AudioChannelSet::mono());
+    host.settle (300);
+    CHECK_FALSE (ring.isEnabled());
+    CHECK_FALSE (host.titled<juce::Button> ("Pan Mode").isEnabled());
+}
+
+TEST_CASE ("Output popover snapshots: with Output Pan's slider, and with its ring", "[.screens]")
+{
+    for (const bool panRing : { false, true })
+    {
+        Footer host (true, {}, panRing);
+        useChannels (host.processor, juce::AudioChannelSet::stereo());
+        host.set ("output_gain", -3.0f);
+        host.set ("output_pan", 30.0f);
+        host.openPopover();
+        harness::settle (300);
+        harness::writeSnapshot (host.popover, panRing ? "output-popover-pan-ring" : "output-popover-pan-slider");
+    }
 }
