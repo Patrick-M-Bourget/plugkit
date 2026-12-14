@@ -325,8 +325,108 @@ void SlideOutPanel::putInOrder()
 
 void SlideOutPanel::paint (juce::Graphics& g)
 {
+    const auto shape = juce::Rectangle<int> (idealWidth(), slideOut::height).toFloat();
+    if (card)
+    {
+        // Opaque over the display, with a hairline round it.
+        g.setColour (colour::menu);
+        g.fillRoundedRectangle (shape, tokens::size::r3);
+        g.setColour (colour::line2);
+        g.drawRoundedRectangle (shape.reduced (0.5f), tokens::size::r3, 1.0f);
+    }
     g.setColour (colour::surface1);
-    g.fillRoundedRectangle (juce::Rectangle<int> (idealWidth(), slideOut::height).toFloat(), tokens::size::r3);
+    g.fillRoundedRectangle (shape, tokens::size::r3);
+}
+
+void SlideOutPanel::showAsCard (juce::Component& above, juce::Rectangle<int> within, juce::Component* toggle)
+{
+    auto* parent = getParentComponent();
+    jassert (parent != nullptr);
+    if (parent == nullptr)
+        return;
+    const auto anchor = parent->getLocalArea (&above, above.getLocalBounds());
+    const auto bounds = juce::Rectangle<int> (idealWidth(), slideOut::height)
+                            .withCentre ({ anchor.getCentreX(), anchor.getY() - slideOut::cardGap - slideOut::height / 2 })
+                            .constrainedWithin (within);
+    opener = toggle;
+    const bool wasCard = card;
+    card = true;
+    setBounds (bounds);
+    setVisible (true);
+    toFront (false);
+    repaint();
+    if (! wasCard)
+        listen (true);
+}
+
+SlideOutPanel::~SlideOutPanel()
+{
+    if (card)
+        listen (false);
+}
+
+void SlideOutPanel::hideCard()
+{
+    if (! card)
+        return;
+    card = false;
+    listen (false);
+    setVisible (false);
+    if (onCardClosed != nullptr)
+        onCardClosed();
+}
+
+void SlideOutPanel::listen (bool on)
+{
+    if (on)
+    {
+        juce::Desktop::getInstance().addGlobalMouseListener (&watch);
+        keysFrom = getTopLevelComponent();
+        if (keysFrom != nullptr)
+            keysFrom->addKeyListener (&watch);
+    }
+    else
+    {
+        juce::Desktop::getInstance().removeGlobalMouseListener (&watch);
+        if (keysFrom != nullptr)
+            keysFrom->removeKeyListener (&watch);
+        keysFrom = nullptr;
+    }
+}
+
+void SlideOutPanel::parentHierarchyChanged()
+{
+    // A card taken out of its window closes, leaving nothing listening.
+    if (card && getTopLevelComponent() != keysFrom.getComponent())
+        hideCard();
+}
+
+void SlideOutPanel::pressWhileCard (const juce::MouseEvent& e)
+{
+    // The global listener's events: inside the card, or on anything over it (its menus), it stays.
+    if (! card || e.eventComponent == nullptr)
+        return;
+    if (e.eventComponent == this || isParentOf (e.eventComponent))
+        return;
+    // The opener toggles it itself.
+    if (opener != nullptr && (e.eventComponent == opener.getComponent() || opener->isParentOf (e.eventComponent)))
+        return;
+    if (getScreenBounds().contains (e.getScreenPosition()))
+        return;
+    // A press on a floating window (a menu the card opened) leaves it open.
+    if (e.eventComponent->getTopLevelComponent() != getTopLevelComponent())
+        return;
+    hideCard();
+}
+
+bool SlideOutPanel::keyWhileCard (const juce::KeyPress& key)
+{
+    if (card && key == juce::KeyPress::escapeKey)
+    {
+        hideCard();
+        return true;
+    }
+    return false;
 }
 
 void SlideOutPanel::resized()
