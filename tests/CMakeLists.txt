@@ -152,6 +152,7 @@ add_executable(plugkit_plugin_tests
     ui/KnobExtrasTest.cpp
     ui/RefinedLookTest.cpp
     ui/SectionTabTest.cpp
+    ui/LinkedDragTest.cpp
     ui/ControlStripTest.cpp
 )
 target_compile_definitions(plugkit_plugin_tests PRIVATE
