@@ -338,6 +338,69 @@ TEST_CASE ("The stages report their Gain Reduction")
     CHECK (after.releaseDb == 0.0);
 }
 
+TEST_CASE ("The catch reports its Gain Reduction, and a take starts from nothing")
+{
+    const double sampleRate = 48000.0;
+    auto settings = loudSettings();
+    settings.oversampling = Oversampling::x1;
+    settings.lookaheadMs = 0.0;
+    settings.truePeak = true;
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    double mostCatchDb = 0.0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            const auto r = limiter.takeReduction();
+            mostCatchDb = std::max (mostCatchDb, r.catchDb);
+        },
+        audio);
+    INFO ("most catchDb = " << mostCatchDb);
+    CHECK (mostCatchDb > 0.0);
+    limiter.takeReduction();
+    const auto second = limiter.takeReduction();
+    CHECK (second.transientDb == 0.0);
+    CHECK (second.releaseDb == 0.0);
+    CHECK (second.catchDb == 0.0);
+}
+
+TEST_CASE ("Unity's offset is never above 0, and moves with Unity off")
+{
+    const double sampleRate = 48000.0;
+    // Unity off: the offset moves anyway, and stays at or under 0.
+    auto settings = loudSettings();
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    double largest = 0.0;
+    double offset = 0.0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            offset = limiter.unityOffsetDb();
+            largest = std::max (largest, offset);
+        },
+        audio);
+    INFO ("unity offset after the last block = " << offset);
+    CHECK (largest <= 0.0);
+    CHECK (offset < -3.0);
+    // Gain 0, Ceiling -12: the limiter only takes level away, so the input is louder than the output and the offset stays 0.
+    settings.gainDb = 0.0;
+    settings.ceilingDb = -12.0;
+    TwoStageLimiter limiter2;
+    limiter2.prepare (sampleRate, 2, 512, settings);
+    auto quiet = loudMaterial (sampleRate, -6.0);
+    bool allZero = true;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter2.process ({ c, n, s });
+            allZero = allZero && limiter2.unityOffsetDb() == 0.0;
+        },
+        quiet);
+    CHECK (allZero);
+}
+
 TEST_CASE ("Moving Gain and Ceiling doesn't click")
 {
     const double sampleRate = 48000.0;
