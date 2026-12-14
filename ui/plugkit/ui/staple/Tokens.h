@@ -199,6 +199,8 @@ namespace controls
     constexpr int switchHeight = 26, segmentPadding = 14;
     constexpr float segmentFocusRadius = 5.0f;
     constexpr int pillHeight = 30, pillPadding = 20;
+    // A Pill Button with momentary hold (PillButton::setMomentaryHold): pressed this long, in ms, it lets go on release.
+    constexpr int momentaryHoldMs = 300;
     constexpr float slabWashTop = 0.09f, slabWashMid = 0.025f, slabHairline = 0.45f;
 } // namespace controls
 
