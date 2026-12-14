@@ -169,3 +169,82 @@ TEST_CASE ("The Envelope Inset follows its parameters on the editor's tick, and 
     CHECK (EnvelopeInset::millisecondsText (1200.0) == "1.20 s");
     harness::writeSnapshot (inset, "envelope-inset");
 }
+
+TEST_CASE ("The Envelope Inset's plot and handles sit exactly, a little in at a part's start, taking presses within 10 px")
+{
+    Host host;
+    auto& inset = host.inset();
+    // The fixture: 312 x 118, reduced by the 12 px padding, trimmed 4 px at the top and 30 px at the bottom.
+    CHECK (inset.plotArea() == juce::Rectangle<float> (12.0f, 16.0f, 288.0f, 60.0f));
+    // Defaults: Depth 40 (rise, 0.5), Mix 100 (hold, 1.0), Threshold -40 (fall, time 60, 0.5).
+    CHECK_THAT (inset.handleCentre (0).x, WithinAbs (60.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (0).y, WithinAbs (16.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (1).x, WithinAbs (204.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (1).y, WithinAbs (16.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (2).x, WithinAbs (252.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (2).y, WithinAbs (76.0f, 1.0e-3));
+    // A press within 10 px of a handle takes it; 11 px away it is plain.
+    CHECK (inset.hitTest (204, 26));
+    CHECK_FALSE (inset.hitTest (204, 27));
+    CHECK (inset.hitTest (70, 16));
+    CHECK_FALSE (inset.hitTest (71, 16));
+    // At a part's start a handle stays a little in: 0.04 of a part for a rise or fall, 0.02 for a hold.
+    host.set (TestProcessor::depthId, 0.0f);
+    host.set (TestProcessor::mixId, 0.0f);
+    host.set (TestProcessor::thresholdId, -80.0f);
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (inset.shownTime (0), 0.0) && juce::exactlyEqual (inset.shownTime (1), 0.0) && juce::exactlyEqual (inset.shownTime (2), 20.0); }));
+    CHECK_THAT (inset.handleCentre (0).x, WithinAbs (15.84f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (1).x, WithinAbs (109.92f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (2).x, WithinAbs (207.84f, 1.0e-3));
+}
+
+TEST_CASE ("The Envelope Inset takes the nearest handle, holds its times while one is dragged, and shows a trim's default at once")
+{
+    Host host;
+    auto& inset = host.inset();
+    host.set (TestProcessor::depthId, 80.0f);
+    host.set (TestProcessor::mixId, 0.0f);
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (inset.shownTime (0), 80.0) && juce::exactlyEqual (inset.shownTime (1), 0.0); }));
+    // Depth 80 (rise at 1.0) and Mix 0 (hold at 0.0, least 0.02): the handles sit close together.
+    CHECK_THAT (inset.handleCentre (0).x, WithinAbs (108.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (0).y, WithinAbs (16.0f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (1).x, WithinAbs (109.92f, 1.0e-3));
+    CHECK_THAT (inset.handleCentre (1).y, WithinAbs (16.0f, 1.0e-3));
+    // The nearest handle wins, either side of the middle.
+    inset.mouseMove (harness::mouseEvent (inset, { 107.0f, 16.0f }, {}, juce::Point<float> (107.0f, 16.0f)));
+    CHECK (inset.hoveredPart() == size_t { 0 });
+    inset.mouseMove (harness::mouseEvent (inset, { 110.0f, 16.0f }, {}, juce::Point<float> (110.0f, 16.0f)));
+    CHECK (inset.hoveredPart() == size_t { 1 });
+
+    Host fresh;
+    auto& freshInset = fresh.inset();
+    const auto at = freshInset.handleCentre (0);
+    freshInset.mouseDown (harness::mouseEvent (freshInset, at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), at));
+    fresh.set (TestProcessor::mixId, 50.0f);
+    fresh.settle (200);
+    // While a handle is dragged, no tick re-reads the times: Mix stays as it is drawn.
+    CHECK (juce::exactlyEqual (freshInset.shownTime (1), 100.0));
+    freshInset.mouseUp (harness::mouseEvent (freshInset, at, {}, at));
+    // The mouseUp catches up at once, without a settle.
+    CHECK_THAT (freshInset.shownTime (1), WithinAbs (50.0, 1.0e-4));
+
+    // A trim's default at a double-click, at once.
+    fresh.set (TestProcessor::thresholdId, -70.0f);
+    REQUIRE (fresh.settleUntil ([&] { return std::abs (freshInset.shownTime (2) - 30.0) < 0.01; }));
+    CHECK_THAT (freshInset.handleCentre (2).x, WithinAbs (216.0f, 1.0e-3));
+    const auto steps = fresh.undoSteps();
+    const auto away = freshInset.plotArea().getCentre().translated (0.0f, 20.0f);
+    freshInset.mouseDoubleClick (harness::mouseEvent (freshInset, away, {}, away, 2));
+    CHECK_THAT (fresh.value (TestProcessor::thresholdId), WithinAbs (-70.0, 1.0e-3));
+    CHECK (fresh.undoSteps() == steps);
+    const auto handle = freshInset.handleCentre (2);
+    freshInset.mouseDoubleClick (harness::mouseEvent (freshInset, handle, {}, handle, 2));
+    CHECK_THAT (fresh.value (TestProcessor::thresholdId), WithinAbs (-40.0, 1.0e-3));
+    CHECK_THAT (freshInset.shownTime (2), WithinAbs (60.0, 1.0e-4));
+    CHECK (fresh.undoSteps() == steps + 1);
+
+    CHECK (EnvelopeInset::millisecondsText (9.94) == "9.9 ms");
+    CHECK (EnvelopeInset::millisecondsText (10.0) == "10 ms");
+    CHECK (EnvelopeInset::millisecondsText (999.0) == "999 ms");
+    CHECK (EnvelopeInset::millisecondsText (1000.0) == "1.00 s");
+}
