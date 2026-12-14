@@ -49,6 +49,7 @@ add_executable(plugkit_dsp_tests
     NonFiniteTest.cpp
     NoteValueTest.cpp
     OutputLevelTapTest.cpp
+    InputStageTest.cpp
     OutputStageTest.cpp
     OversampledSectionTest.cpp
     OversamplerTest.cpp

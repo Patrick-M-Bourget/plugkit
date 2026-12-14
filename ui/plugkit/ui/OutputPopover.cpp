@@ -31,8 +31,11 @@ constexpr int cardWidth = 176, paddingTop = 14, paddingSide = 12, paddingBottom 
 constexpr int knobDiameter = 64, toggleHeight = 30, toggleGap = 4;
 constexpr int chipHeight = 20, chipPadding = 6;
 constexpr int cardHeight = edge + paddingTop + knobDiameter + gap + PopoverSlider::height + gap + 1 + gap + toggleHeight + paddingBottom + edge;
-// With a Ceiling the card is wider, for two knobs side by side and Pan Mode's chip, and the knobs are named under them.
-constexpr int cardWidthWithCeiling = 232;
+// With a Ceiling or an Input the card is wider, a knob column more for each, for the knobs side by side and Pan Mode's
+// chip, and the knobs are named under them.
+constexpr int cardWidthWithCeiling = 232, extraKnobWidth = cardWidthWithCeiling - cardWidth;
+// With a ring on a knob beside another, the columns a little wider again, so the rings keep clear of each other.
+constexpr int ringedKnobWidth = extraKnobWidth + 16;
 constexpr int nameGap = staple::LabelledKnob::gap, nameHeight = staple::LabelledKnob::labelHeight;
 // Dry and Wet's gap between them.
 constexpr int levelGap = 8;
@@ -131,6 +134,22 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
 
     phaseInvert.setTooltip ("Phase Invert");
     autoGain.setTooltip (options.autoGainTooltip);
+    if (options.input.has())
+    {
+        // Input Gain, with Input Pan around it from 12 o'clock either way, read as Output Pan's slider reads L/R.
+        auto& gain = parameterOf (state, options.input.gain);
+        inputGain = std::make_unique<staple::Knob> (static_cast<float> (knobDiameter), "Input Gain");
+        inputGain->setArcColour (colour::curveMain);
+        inputGain->setBipolar (true);
+        inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
+        inputGain->describe (gain);
+        inputGain->setTitle (gain.getName (100));
+        inputGain->setTooltip (options.input.gainTooltip);
+        inputPan = std::make_unique<staple::ParameterRing> (*inputGain, parameterOf (state, options.input.pan), staple::ParameterRing::Fill::fromCentre);
+        inputPan->setColour (colour::curveMain);
+        inputPan->setArrowSteps (5.0, 1.0);
+        inputPan->spokenValue = [] (double pan) { return outputPanText (pan, false); };
+    }
     const auto& extras = options.extras;
     if (extras.hasCeiling())
     {
@@ -190,7 +209,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     int order = 0;
     juce::Component* pan = panRing != nullptr ? static_cast<juce::Component*> (panRing.get()) : &outputPan;
     // With the ring, Output Pan follows Output Gain, as a knob's ring follows its knob.
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &outputGain, panRing.get(), ceiling.get(), panMode.get(),
+    for (juce::Component* control : std::initializer_list<juce::Component*> { inputGain.get(), inputPan.get(), &outputGain, panRing.get(),
+                                                                                ceiling.get(), panMode.get(),
                                                                                 panRing != nullptr ? nullptr : pan, dry.get(), wet.get(),
                                                                                 &phaseInvert, hasAutoGainToggle() ? &autoGain : nullptr, limiter.get(),
                                                                                 showMeter.get() })
@@ -201,9 +221,11 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         addAndMakeVisible (*control);
     }
 
-    setCardSize (ceiling != nullptr ? cardWidthWithCeiling : cardWidth,
-                 cardHeight + (ceiling != nullptr ? nameGap + nameHeight : 0) + (dry != nullptr ? 2 * (gap + PopoverSlider::height) - gap + levelGap : 0)
-                     - (panRing != nullptr ? gap + PopoverSlider::height - 2 * ringReach : 0));
+    // A ring on either knob makes the row the ring's height.
+    const bool ringRow = panRing != nullptr || inputPan != nullptr;
+    setCardSize (cardWidth + (knobCount() - 1) * (ringRow ? ringedKnobWidth : extraKnobWidth),
+                 cardHeight + (knobCount() > 1 ? nameGap + nameHeight : 0) + (dry != nullptr ? 2 * (gap + PopoverSlider::height) - gap + levelGap : 0)
+                     + (ringRow ? 2 * ringReach : 0) - (panRing != nullptr ? gap + PopoverSlider::height : 0));
     followProcessor();
 }
 
@@ -213,6 +235,7 @@ OutputPopover::~OutputPopover()
     if (ceiling != nullptr)
         ceiling->setRing (nullptr);
     panRing.reset();
+    inputPan.reset();
 }
 
 juce::String OutputPopover::panReadout() const
@@ -241,10 +264,11 @@ void OutputPopover::paint (juce::Graphics& g)
     // The line between Output Pan (or, with its ring, the knobs) and the toggles.
     g.setColour (colour::line2);
     g.fillRect (divider);
-    // With a Ceiling, the two knobs named under them.
-    if (ceiling != nullptr)
-        for (auto* knob : { static_cast<staple::Knob*> (&outputGain), ceiling.get() })
-            staple::paintKnobName (g, { knob->getTitle() }, nameArea (*knob));
+    // With an Input or a Ceiling, the knobs named under them.
+    if (knobCount() > 1)
+        for (auto* knob : { inputGain.get(), static_cast<staple::Knob*> (&outputGain), ceiling.get() })
+            if (knob != nullptr)
+                staple::paintKnobName (g, { knob->getTitle() }, nameArea (*knob));
 }
 
 juce::Rectangle<int> OutputPopover::nameArea (const staple::Knob& knob) const
@@ -257,7 +281,7 @@ void OutputPopover::resized()
 {
     auto area = getCardBounds().reduced (edge).withTrimmedTop (paddingTop).withTrimmedBottom (paddingBottom).reduced (paddingSide, 0);
     // With Output Pan's ring, the row is the ring's height, the knob's face in its middle.
-    auto knobRow = area.removeFromTop (knobDiameter + (panRing != nullptr ? 2 * ringReach : 0));
+    auto knobRow = area.removeFromTop (knobDiameter + (panRing != nullptr || inputPan != nullptr ? 2 * ringReach : 0));
     const int knobSize = outputGain.getIdealSize();
     // Pan Mode's chip at the row's bottom right.
     panMode->setBounds (knobRow.withTop (knobRow.getBottom() - chipHeight).withLeft (knobRow.getRight() - panMode->idealWidth()));
@@ -267,15 +291,20 @@ void OutputPopover::resized()
         knob.setSize (knobSize, knobSize);
         knob.setTopLeftPosition (centre - knob.getFaceCentre().roundToInt());
     };
-    if (ceiling == nullptr)
+    if (knobCount() == 1)
         place (outputGain, knobRow.getCentre());
     else
     {
+        // Input, Output Gain and Ceiling, those there are, in even columns.
         auto columns = knobRow.withTrimmedRight (panMode->getWidth());
-        place (outputGain, columns.removeFromLeft (columns.getWidth() / 2).getCentre());
-        place (*ceiling, columns.getCentre());
+        const int column = columns.getWidth() / knobCount();
+        for (auto* knob : { inputGain.get(), static_cast<staple::Knob*> (&outputGain), ceiling.get() })
+            if (knob != nullptr)
+                place (*knob, columns.removeFromLeft (column).getCentre());
         area.removeFromTop (nameGap + nameHeight);
     }
+    if (inputPan != nullptr)
+        inputPan->setBounds (inputGain->getBounds());
     if (panRing != nullptr)
         panRing->setBounds (outputGain.getBounds());
     else
