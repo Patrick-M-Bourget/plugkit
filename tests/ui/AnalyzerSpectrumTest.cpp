@@ -252,3 +252,61 @@ TEST_CASE ("Forgetting what was shown starts the spectrum and Peak Hold from sil
     const double oneFrame = 10.0 * std::log10 (1.0 - std::exp (-(1.0 / 60.0) / 0.1)); // Fast's 100 ms
     CHECK_THAT (spectrum.levelDb (peak, 0.0) - spectrum.heldLevelDb (peak, 0.0), WithinAbs (oneFrame, 0.01));
 }
+
+namespace
+{
+std::vector<float> fullScaleSine (int count)
+{
+    std::vector<float> samples (static_cast<size_t> (count));
+    for (int n = 0; n < count; ++n)
+        samples[n] = static_cast<float> (std::sin (2.0 * std::numbers::pi * 1000.0 * static_cast<double> (n) / sampleRate));
+    return samples;
+}
+} // namespace
+
+TEST_CASE ("The Analyzer FFT size steps up just past 50 kHz and 100 kHz, and a level between two bins is read in power")
+{
+    CHECK (AnalyzerSpectrum::fftSize (50000.0, AnalyzerResolution::low) == 1024);
+    CHECK (AnalyzerSpectrum::fftSize (50001.0, AnalyzerResolution::low) == 2048);
+    CHECK (AnalyzerSpectrum::fftSize (100000.0, AnalyzerResolution::maximum) == 16384);
+    CHECK (AnalyzerSpectrum::fftSize (100001.0, AnalyzerResolution::maximum) == 32768);
+
+    AnalyzerSpectrum spectrum;
+    spectrum.prepare (sampleRate, AnalyzerResolution::medium);
+    const auto sine = fullScaleSine (4096);
+    spectrum.push (sine.data(), 4096);
+    spectrum.update (0.25, AnalyzerSpeed::veryFast);
+
+    const double l40 = spectrum.levelDb (937.5, 0.0);
+    const double l41 = spectrum.levelDb (960.9375, 0.0);
+    const double between = spectrum.levelDb (943.359375, 0.0);
+    REQUIRE (l41 - l40 > 6.0);
+    CHECK_THAT (between, WithinAbs (10.0 * std::log10 (0.75 * std::pow (10.0, l40 / 10.0) + 0.25 * std::pow (10.0, l41 / 10.0)), 1.0e-9));
+}
+
+TEST_CASE ("The Analyzer holds the last audio for exactly a quarter second, and an empty block is not audio")
+{
+    AnalyzerSpectrum spectrum;
+    spectrum.prepare (sampleRate, AnalyzerResolution::medium);
+    const auto sine = fullScaleSine (4096);
+    spectrum.push (sine.data(), 4096);
+    spectrum.update (0.25, AnalyzerSpeed::veryFast);
+    CHECK (spectrum.levelDb (1000.0, 0.0) > -3.0);
+    spectrum.update (0.25, AnalyzerSpeed::veryFast);
+    CHECK (spectrum.levelDb (1000.0, 0.0) > -3.0);
+    spectrum.update (0.25, AnalyzerSpeed::veryFast);
+    CHECK (spectrum.levelDb (1000.0, 0.0) < -30.0);
+
+    AnalyzerSpectrum spectrum2;
+    spectrum2.prepare (sampleRate, AnalyzerResolution::medium);
+    const auto sine2 = fullScaleSine (4096);
+    spectrum2.push (sine2.data(), 4096);
+    spectrum2.update (0.25, AnalyzerSpeed::veryFast);
+    spectrum2.update (0.25, AnalyzerSpeed::veryFast);
+    spectrum2.push (sine2.data(), 0);
+    spectrum2.update (0.25, AnalyzerSpeed::veryFast);
+    CHECK (spectrum2.levelDb (1000.0, 0.0) < -30.0);
+    spectrum2.push (sine2.data(), 1);
+    spectrum2.update (0.25, AnalyzerSpeed::veryFast);
+    CHECK (spectrum2.levelDb (1000.0, 0.0) > -3.0);
+}
