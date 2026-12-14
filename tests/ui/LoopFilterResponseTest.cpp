@@ -12,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 
@@ -200,4 +201,67 @@ TEST_CASE ("The Loop view draws its picture: the wet spectrum, the grid and the 
     }
     CHECK (accentNear);
     harness::writeSnapshot (view, "loop-filter-response");
+}
+
+TEST_CASE ("The Loop-filter Response reads odd magnitudes and passes safely, each pass fainter down to a floor")
+{
+    LoopFilterResponse loop;
+    loop.setSize (800, 420);
+    // An empty response is a flat one, and passes are held to 1 to 8.
+    loop.setResponse ({}, 0);
+    CHECK (loop.passes() == 1);
+    CHECK (juce::exactlyEqual (loop.passDb (1000.0, 1), 0.0));
+    loop.setResponse ([] (double) { return 1.0; }, -3);
+    CHECK (loop.passes() == 1);
+    // NaN and infinity are silence.
+    loop.setResponse ([] (double) { return std::numeric_limits<double>::quiet_NaN(); }, 2);
+    CHECK (juce::exactlyEqual (loop.passDb (1000.0, 1), -200.0));
+    loop.setResponse ([] (double) { return std::numeric_limits<double>::infinity(); }, 2);
+    CHECK (juce::exactlyEqual (loop.passDb (1000.0, 1), -200.0));
+    // A negative magnitude reads its absolute value, and a tiny one rounds to the floor.
+    loop.setResponse ([] (double) { return -0.5; }, 2);
+    CHECK_THAT (loop.passDb (1000.0, 1), WithinAbs (-6.0206, 1.0e-3));
+    loop.setResponse ([] (double) { return 1.0e-6; }, 4);
+    CHECK_THAT (loop.passDb (1000.0, 1), WithinAbs (-120.0, 1.0e-9));
+    CHECK (juce::exactlyEqual (loop.passDb (1000.0, 2), -200.0));
+    // A pass of 0 or less reads as the first pass, as the one-pass curve does.
+    loop.setResponse ([] (double hz) { return lowPass (hz, 1000.0); }, 4);
+    CHECK_THAT (loop.passDb (1000.0, 0), WithinAbs (loop.passDb (1000.0, 1), 1.0e-12));
+    CHECK_THAT (loop.passDb (1000.0, -2), WithinAbs (loop.passDb (1000.0, 1), 1.0e-12));
+    // Alpha: 1 for the first pass, 0.6 at 2 and 0.2 at 4, never under 0.12.
+    CHECK_THAT (LoopFilterResponse::passAlpha (0), WithinAbs (1.0f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (1), WithinAbs (1.0f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (2), WithinAbs (0.6f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (3), WithinAbs (0.3f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (4), WithinAbs (0.2f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (6), WithinAbs (0.12f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (7), WithinAbs (0.12f, 1.0e-6));
+    CHECK_THAT (LoopFilterResponse::passAlpha (8), WithinAbs (0.12f, 1.0e-6));
+    // A negative size reads as no size, and no height reads the top.
+    loop.setSize (-5, -5);
+    CHECK (loop.getWidth() == 0);
+    CHECK (loop.getHeight() == 0);
+    CHECK_THAT (loop.dbAt (10.0f), WithinAbs (6.0, 1.0e-12));
+}
+
+TEST_CASE ("The Loop-filter Response keeps its handle in the picture and a drag from outside the range starts at its edge")
+{
+    LoopFilterResponse loop;
+    loop.setSize (800, 420);
+    // A flat response, a frequency outside the range: the handle sits at the edge, on the 0 dB line.
+    loop.setResponse ([] (double) { return 1.0; }, 1);
+    const auto low = loop.pointOn (10.0);
+    CHECK_THAT (low.x, WithinAbs (0.0f, 1.0e-3));
+    CHECK_THAT (low.y, WithinAbs (60.0f, 1.0e-3)); // 60 = 6/42 of 420
+    CHECK_THAT (loop.pointOn (40000.0).x, WithinAbs (800.0f, 1.0e-3));
+    // A loud pass reads the top, a silent one the bottom.
+    loop.setResponse ([] (double) { return 4.0; }, 1);
+    CHECK_THAT (loop.pointOn (1000.0).y, WithinAbs (0.0f, 1.0e-3));
+    loop.setResponse ([] (double) { return 0.0; }, 1);
+    CHECK_THAT (loop.pointOn (1000.0).y, WithinAbs (420.0f, 1.0e-3));
+    // A drag from outside the range starts at the range's edge.
+    loop.setResponse ([] (double) { return 1.0; }, 1);
+    CHECK_THAT (loop.draggedHz (5.0, 100.0f, false), WithinAbs (20.0 * std::pow (1000.0, 100.0 / 800.0), 0.05));
+    CHECK_THAT (loop.draggedHz (100000.0, -100.0f, false), WithinAbs (20000.0 / std::pow (1000.0, 100.0 / 800.0), 1.0));
+    CHECK_THAT (loop.draggedHz (1000.0, -5000.0f, true), WithinAbs (20.0, 1.0e-6));
 }
