@@ -7,6 +7,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/TextChip.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -54,6 +55,9 @@ public:
           lying (p, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = {} })
     {
         standing.setTargetChip (&target);
+        lyingTarget.setChevron (true);
+        lying.setTargetChip (&lyingTarget);
+        lying.setAccessory (&lyingMatch);
         addAndMakeVisible (standing);
         addAndMakeVisible (lying);
         setSize (700, 500);
@@ -68,6 +72,8 @@ public:
 
     plugkit::ui::EditorTick tick;
     juce::TextButton target { "-14 (Strm)" };
+    staple::TextChip lyingTarget { juce::String::fromUTF8 ("\xe2\x88\x92" "23 (Bcast)"), staple::TextChip::Look::filled };
+    juce::TextButton lyingMatch { "Match" };
     LoudnessPanel standing, lying;
 };
 
@@ -188,6 +194,27 @@ TEST_CASE ("The Loudness Panel stands with its number over its bars and the Targ
     const auto ls = lying.barArea (LoudnessPanel::Shown::shortTerm), lm = lying.barArea (LoudnessPanel::Shown::momentary);
     CHECK (lm.getY() > ls.getBottom());
     CHECK (ls.getWidth() > 100.0f);
+}
+
+TEST_CASE ("The Loudness Panel lying gives its reading, Target and scale chips their whole width, and its scale's end label its room")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    auto& lying = editor.lying;
+    host.settle();
+    // None cut short ("Short ..." and "S..." in limiter1's Compact view, at 150 px for the lot).
+    CHECK (lying.readingChip().getWidth() >= lying.readingChip().getIdealWidth());
+    CHECK (editor.lyingTarget.getWidth() >= editor.lyingTarget.getIdealWidth());
+    CHECK (lying.scaleChip().getWidth() >= lying.scaleChip().getIdealWidth());
+    // Left to right, apart, and inside the panel.
+    CHECK (lying.restartButton().getRight() <= editor.lyingTarget.getX());
+    CHECK (editor.lyingTarget.getRight() <= lying.scaleChip().getX());
+    CHECK (lying.scaleChip().getRight() <= lying.getWidth());
+    CHECK (lying.readingChip().getRight() <= lying.getWidth());
+    CHECK (lying.numberArea().getX() >= lying.barsArea().getRight());
+    // The bars stop short of the bars' right edge, so the top label centred on their end is drawn whole.
+    CHECK (lying.barArea (LoudnessPanel::Shown::shortTerm).getRight() + 10.0f <= static_cast<float> (lying.barsArea().getRight()));
 }
 
 TEST_CASE ("The Loudness Panel's bars read to a screen reader as the whole reading")
