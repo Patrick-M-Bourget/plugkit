@@ -3,10 +3,13 @@
 // plugkit's test processor in place of eq1's editor; listed in eq1#231.
 
 #include "TestProcessor.h"
+#include "plugkit/ui/Accessibility.h"
 #include "plugkit/ui/staple/Accessibility.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
 
 TEST_CASE ("A Staple Knob described by its parameter reads, and shows in its tooltip, the name and the value with its unit")
 {
@@ -29,6 +32,21 @@ TEST_CASE ("A Staple Knob described by its parameter reads, and shows in its too
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "+3.50 dB");
     CHECK (knob.tooltipTitle() == "Gain");
     CHECK (knob.tooltipValue() == "+3.50 dB");
+}
+
+TEST_CASE ("A parameter whose text starts with a true minus sign is read as a number, its unit after it")
+{
+    // comp1's Ceiling: its text written with ValueText's minus sign, its unit dBFS.
+    const juce::String minus { juce::CharPointer_UTF8 ("\xe2\x88\x92") };
+    juce::AudioParameterFloat ceiling (juce::ParameterID { "ceiling", 1 }, "Ceiling", juce::NormalisableRange<float> (-30.0f, 0.0f), 0.0f,
+                                       juce::AudioParameterFloatAttributes()
+                                           .withLabel ("dBFS")
+                                           .withStringFromValueFunction ([minus] (float value, int) {
+                                               const auto text = juce::String (std::abs (value), 2);
+                                               return value < 0.0f ? minus + text : text;
+                                           }));
+    CHECK (plugkit::ui::accessibility::spokenValue (ceiling, ceiling.convertTo0to1 (-3.0f)) == minus + "3.00 dBFS");
+    CHECK (plugkit::ui::accessibility::spokenValue (ceiling, ceiling.convertTo0to1 (0.0f)) == "0.00 dBFS");
 }
 
 TEST_CASE ("staple::accessibility::handler: role and title")

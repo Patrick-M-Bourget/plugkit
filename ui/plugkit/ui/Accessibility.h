@@ -15,8 +15,8 @@ namespace plugkit::ui::accessibility
 
 // A parameter's value as a screen reader says it, as the editor writes it (ValueText.h): "1.00 kHz",
 // "+3.50 dB" and "−inf dB" (dB to the parameter's own decimals), "12 dB/oct", "100%", or the parameter's
-// text when it has no such unit ("0.707"). Words such as "Auto" stay words. The parameter's own text,
-// which hosts show, is unchanged.
+// text with any other unit after it ("0.707", "−3.00 dBFS"; a text may start with a hyphen or a true minus sign).
+// Words such as "Auto" stay words. The parameter's own text, which hosts show, is unchanged.
 juce::String spokenValue (const juce::RangedAudioParameter& parameter, float normalisedValue);
 
 // The kit's handler (staple/Accessibility.h), for a plugin's own components.
