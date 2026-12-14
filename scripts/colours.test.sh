@@ -78,6 +78,8 @@ fails 'auto t = juce::String::formatted ("%.1f dB", db);'
 fails 'auto t = juce::String (db).toDecimalStringWithSignificantFigures (db, 3);'
 fails 'std::snprintf (buffer, sizeof (buffer), "%.2f", v);'
 fails 'auto t = std::to_string (v);'
+fails 'auto t = std::format ("{:.1f} dB", db);'
+fails 'return juce::String (gain, 2, true);'
 
 passes staple/Tokens.h 'inline const juce::Colour ink { 0xff102030 };'
 passes staple/Tokens.h 'inline const juce::Colour grey = juce::Colour::greyLevel (0.5f);'
@@ -97,6 +99,8 @@ passes editor/Scratch.cpp 'return plugkit::ui::ValueText::time (ms);'
 passes editor/Scratch.cpp 'auto t = juce::String (count);'
 passes editor/Scratch.cpp 'auto t = juce::String ("Auto");'
 passes editor/Scratch.cpp '.withStringFromValueFunction ([] (float value, int) { return juce::String (value, 2); })'
+passes editor/Scratch.cpp 'auto t = labelString (v, 2);'
+passes editor/Scratch.cpp 'std::formatter<int> formatter;'
 passes staple/Tokens.h 'constexpr float lineRadius = 1.0f; // g.fillRoundedRectangle (r, 1.0f);'
 
 [ "$failures" = 0 ] && echo "Design checks: every hard-coded colour, font, radius, kit copy and hand-written number caught, tokens and non-literals pass"
