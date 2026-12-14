@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 using namespace plugkit;
@@ -190,6 +191,67 @@ TEST_CASE ("A change of interval glides, and settles on the new ratio")
     shifter.snap();
     CHECK (shifter.currentRatio() == 0.25);
 }
+
+TEST_CASE ("The pitch shifter at 0 semitones delays by 1 sample and half its window, held to its range")
+{
+    // At 0 semitones the ratio is 1, so the heads never sweep and the first head's gain is 0: the second head reads
+    // 1 sample and half the window behind the input, so an impulse comes out at 1 + w / 2, w the clamped window in
+    // samples. Out of range it is clamped to the range's ends.
+    const std::pair<double, int> cases[] { { 0.001, 481 }, { 0.06, 1441 }, { 0.5, 2401 } };
+    for (const auto& [asked, index] : cases)
+    {
+        CAPTURE (asked);
+        const auto out = shifted (test::impulse (4000), 0.0, 48000.0, asked);
+        CHECK (out[static_cast<std::size_t> (index)] == 1.0f);
+        int nonZero = 0;
+        for (const auto sample : out)
+            if (sample != 0.0f)
+                ++nonZero;
+        CHECK (nonZero == 1);
+    }
+
+    // Snapped to a new window, the shifter jumps there instead of gliding: the impulse comes out at 481.
+    PitchShifter shifter;
+    shifter.prepare (48000.0, 1);
+    shifter.setWindowSeconds (0.02);
+    shifter.snap();
+    auto impulse = test::impulse (4000);
+    float* channels[] = { impulse.data() };
+    shifter.process ({ channels, 1, static_cast<int> (impulse.size()) });
+    CHECK (impulse[481] == 1.0f);
+    int nonZero = 0;
+    for (const auto sample : impulse)
+        if (sample != 0.0f)
+            ++nonZero;
+    CHECK (nonZero == 1);
+}
+
+TEST_CASE ("The pitch shifter is reset as if freshly prepared")
+{
+    // Reset empties the line and puts the heads at the start of their sweeps, keeping the interval, so a shifter
+    // reset after a second of audio is the same as one freshly prepared.
+    PitchShifter afterReset;
+    afterReset.setSemitones (7.0);
+    afterReset.prepare (48000.0, 1);
+    auto audio = test::sine (440.0, -6.0, 48000.0, 48000);
+    float* channels[] = { audio.data() };
+    afterReset.process ({ channels, 1, static_cast<int> (audio.size()) });
+    afterReset.reset();
+
+    PitchShifter fresh;
+    fresh.setSemitones (7.0);
+    fresh.prepare (48000.0, 1);
+
+    const auto noise = test::noise (1, 12000, 11)[0];
+    auto resetOut = noise, freshOut = noise;
+    float* resetChannels[] = { resetOut.data() };
+    afterReset.process ({ resetChannels, 1, static_cast<int> (resetOut.size()) });
+    float* freshChannels[] = { freshOut.data() };
+    fresh.process ({ freshChannels, 1, static_cast<int> (freshOut.size()) });
+    CHECK (resetOut == freshOut);
+    CHECK (afterReset.currentRatio() == std::exp2 (7.0 / 12.0));
+}
+
 
 TEST_CASE ("The pitch shifter keeps its channels apart, frame by frame as in a block")
 {
