@@ -16,6 +16,12 @@
 // to the new through plugkit's Crossfade, so a switch makes no click; one set while a crossfade runs waits for it to
 // finish, then crossfades on from there.
 //
+// A blend (setBlend) plays a second pattern beside the first, for a space between two kinds (reverb1's stepless
+// Space): weight 0 is the first alone, exactly as with no blend, 1 the second alone, and between them both at
+// equal-power gains (the first's scaled by the square root of 1 - weight, the second's by the square root of weight),
+// so the reflections' energy holds across a sweep. A new weight crossfades like a new pattern, so a sweep makes no
+// click.
+//
 // placedReflections (pattern, size) gives where a pattern's reflections land, in seconds, and their gains, for a
 // display to draw, on any thread. It allocates only in prepare().
 
@@ -117,6 +123,8 @@ constexpr std::span<const Reflection> reflectionsOf (ReflectionPattern pattern)
 inline constexpr double smallestReflectionSize = 0.5, largestReflectionSize = 2.0;
 // The most reflections a pattern has.
 inline constexpr std::size_t maxReflections = 12;
+// The most reflections a blend of two patterns has.
+inline constexpr std::size_t maxBlendedReflections = 2 * maxReflections;
 // The latest any reflection lands, in seconds: the latest of any pattern at the largest size.
 inline constexpr double latestReflectionSeconds = 0.1 * largestReflectionSize;
 
@@ -132,10 +140,10 @@ struct PlacedReflection
     ReflectionSide side = ReflectionSide::Left;
 };
 
-// A pattern's reflections placed at a size, in time order.
+// A pattern's reflections placed at a size, in time order; a blend's, the first pattern's then the second's.
 struct PlacedReflections
 {
-    std::array<PlacedReflection, maxReflections> items {};
+    std::array<PlacedReflection, maxBlendedReflections> items {};
     std::size_t count = 0;
 
     std::span<const PlacedReflection> span() const { return { items.data(), count }; }
@@ -151,6 +159,24 @@ inline PlacedReflections placedReflections (ReflectionPattern pattern, double si
     PlacedReflections placed;
     for (const auto& reflection : reflectionsOf (pattern))
         placed.items[placed.count++] = { reflection.ms * size / 1000.0, reflection.gain, reflection.side };
+    return placed;
+}
+
+// Where a blend's reflections land at size, and their gains before Level: pattern's then toward's, at their
+// equal-power gains for weight (0 is pattern alone, 1 toward alone), leaving out a side whose gain is 0. Any thread.
+inline PlacedReflections placedReflections (ReflectionPattern pattern, double size, ReflectionPattern toward, double weight)
+{
+    weight = std::clamp (weight, 0.0, 1.0);
+    size = std::clamp (size, smallestReflectionSize, largestReflectionSize);
+    PlacedReflections placed;
+    const auto add = [&placed, size] (ReflectionPattern which, double scale) {
+        if (scale <= 0.0)
+            return;
+        for (const auto& reflection : reflectionsOf (which))
+            placed.items[placed.count++] = { reflection.ms * size / 1000.0, reflection.gain * scale, reflection.side };
+    };
+    add (pattern, weight == 0.0 ? 1.0 : std::sqrt (1.0 - weight));
+    add (toward, weight == 1.0 ? 1.0 : std::sqrt (weight));
     return placed;
 }
 
@@ -177,6 +203,16 @@ public:
     void setSize (double size) { wanted.size = std::clamp (size, smallestReflectionSize, largestReflectionSize); }
     double getSize() const { return wanted.size; }
 
+    // A second pattern blended in at weight, 0 (the pattern set alone, the default) to 1 (toward alone), crossfading
+    // to it.
+    void setBlend (ReflectionPattern toward, double weight)
+    {
+        wanted.toward = toward;
+        wanted.weight = std::clamp (weight, 0.0, 1.0);
+    }
+    ReflectionPattern getBlendPattern() const { return wanted.toward; }
+    double getBlendWeight() const { return wanted.weight; }
+
     // Level, as a gain on the whole output (1 is the pattern's own gains), gliding to it.
     void setLevel (double gain)
     {
@@ -197,8 +233,8 @@ public:
     // Empties the line. Safe on the audio thread.
     void reset() { line.clear(); }
 
-    // Where the reflections of the pattern and size set land, in seconds, and their gains before Level.
-    PlacedReflections reflections() const { return placedReflections (wanted.pattern, wanted.size); }
+    // Where the reflections of the pattern, blend and size set land, in seconds, and their gains before Level.
+    PlacedReflections reflections() const { return placedReflections (wanted.pattern, wanted.size, wanted.toward, wanted.weight); }
 
     // Replaces block's stereo input with its early reflections, in place. Block holds 2 channels.
     void process (AudioBlock block)
@@ -219,6 +255,8 @@ private:
     {
         ReflectionPattern pattern = ReflectionPattern::None;
         double size = 1.0;
+        ReflectionPattern toward = ReflectionPattern::None;
+        double weight = 0.0;
 
         bool operator== (const Setting&) const = default;
     };
@@ -227,9 +265,9 @@ private:
     struct Layout
     {
         Setting setting;
-        std::array<int, maxReflections> delay {};
-        std::array<double, maxReflections> gain {};
-        std::array<int, maxReflections> channel {};
+        std::array<int, maxBlendedReflections> delay {};
+        std::array<double, maxBlendedReflections> gain {};
+        std::array<int, maxBlendedReflections> channel {};
         std::size_t count = 0;
     };
 
@@ -237,7 +275,7 @@ private:
     {
         Layout layout;
         layout.setting = setting;
-        for (const auto& reflection : placedReflections (setting.pattern, setting.size))
+        for (const auto& reflection : placedReflections (setting.pattern, setting.size, setting.toward, setting.weight))
         {
             // Read before writing, 1 is the sample written last: no reflection lands sooner.
             layout.delay[layout.count] = std::max (1, static_cast<int> (std::lround (reflection.seconds * sampleRate)));
