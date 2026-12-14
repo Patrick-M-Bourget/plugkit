@@ -76,6 +76,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ThresholdLine.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TapLane.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LoopFilterResponse.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TimeEffectView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp

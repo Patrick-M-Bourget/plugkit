@@ -122,6 +122,7 @@ add_executable(plugkit_plugin_tests
     ui/PopoverSliderTest.cpp
     ui/EnvelopeInsetTest.cpp
     ui/ThresholdLineTest.cpp
+    ui/LoopFilterResponseTest.cpp
     ui/TimeEffectViewTest.cpp
     ui/TapLaneTest.cpp
     ui/PresetBrowserTest.cpp
