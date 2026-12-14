@@ -45,6 +45,67 @@ TEST_CASE ("Control groups: captions over their cells, a hairline between groups
     harness::paintImage (groups.getWidth(), groups.getHeight(), [&] (juce::Graphics& g) { groups.paintEntireComponent (g, false); });
 }
 
+TEST_CASE ("A display's tray laid out exactly, and in trays too small for its card")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    staple::DisplayTray tray ("Advanced");
+    juce::Component content;
+    tray.setContent (&content, { 400, 100 });
+    tray.setBounds (0, 0, 800, 400);
+    tray.setOpen (true, false);
+    CHECK (tray.cardSize ({ 400, 100 }) == juce::Point<int> (452, 126));
+    CHECK (tray.cardArea() == juce::Rectangle<int> (10, 264, 452, 126));
+    CHECK (tray.shownCardArea() == juce::Rectangle<int> (10, 264, 452, 126));
+    CHECK (tray.tabArea() == juce::Rectangle<int> (10, 366, 28, 24));
+    CHECK (content.getBounds() == juce::Rectangle<int> (28, 278, 400, 100));
+    CHECK (tray.closeTab().getBounds() == juce::Rectangle<int> (436, 268, 22, 22));
+    CHECK (content.getAlpha() == 1.0f);
+
+    tray.setOpen (false, false);
+    CHECK (tray.shownCardArea().getWidth() == 0);
+
+    tray.setSize (300, 100);
+    CHECK (tray.cardArea() == juce::Rectangle<int> (10, 10, 280, 80));
+    tray.setSize (15, 15);
+    CHECK (tray.cardArea().getWidth() == 0);
+    CHECK (tray.cardArea().getHeight() == 0);
+
+    tray.setSize (30, 200);
+    CHECK (tray.hitTest (30, 170));
+    tray.setOpen (true, false);
+    CHECK (tray.cardArea() == juce::Rectangle<int> (10, 64, 10, 126));
+    CHECK (tray.hitTest (15, 170));
+    CHECK_FALSE (tray.hitTest (30, 170));
+}
+
+TEST_CASE ("A display's tray opened off screen lands at once, and new content replaces the old")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    staple::DisplayTray tray ("Advanced");
+    juce::Component a, b;
+    tray.setContent (&a, { 400, 100 });
+    tray.setBounds (0, 0, 800, 400);
+    // The tray is on no window, so the slide jumps instead of easing.
+    tray.setOpen (true, true);
+    CHECK (tray.openness() == 1.0f);
+    CHECK (a.getAlpha() == 1.0f);
+    CHECK (staple::Tween::numberEasing() == 0);
+
+    tray.setContent (&b, { 200, 50 });
+    CHECK (a.getParentComponent() == nullptr);
+    CHECK (b.getParentComponent() == &tray);
+    CHECK (b.isVisible());
+    CHECK (b.getBounds() == juce::Rectangle<int> (28, 328, 200, 50));
+    CHECK (tray.closeTab().getBounds() == juce::Rectangle<int> (236, 318, 22, 22));
+
+    tray.setContent (nullptr, { 0, 0 });
+    CHECK (tray.content() == nullptr);
+    CHECK (b.getParentComponent() == nullptr);
+    CHECK (tray.cardArea() == juce::Rectangle<int> (10, 364, 52, 26));
+
+    CHECK (tray.closeTab().getTitle() == "Close Advanced");
+}
+
 TEST_CASE ("A display's tray: a tab at the bottom-left opens the card over the display's foot; the close tab shuts it")
 {
     juce::ScopedJuceInitialiser_GUI juce;
