@@ -1,0 +1,139 @@
+#pragma once
+
+// New in plugkit for reverb1's move toward FabFilter Pro-R 2's layout (plugkit#345): the strip's centre control.
+
+#include "Knob.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <functional>
+#include <memory>
+
+namespace staple
+{
+
+// A choice parameter as a dot per choice in an arc round a Wheel's rim: the chosen one lit and larger, a click on a dot
+// picks it (one gesture, one undo step), and with focus the arrow keys step the choice. A screen reader reads it as
+// its parameter's name and the chosen choice's name, as a ranged value it can step. It follows the host.
+class WheelDots final : public juce::Component
+{
+public:
+    WheelDots (juce::RangedAudioParameter& parameter, const juce::String& hint = {});
+    ~WheelDots() override;
+
+    int chosen() const { return choice; }
+    int count() const { return choices.size(); }
+    juce::String chosenName() const { return choices[choice]; }
+    // Picks a choice, as a click on its dot does.
+    void pick (int index);
+    // Where the dots sit, in the WheelDots' coordinates: a dot per choice at these centres.
+    void setCentres (std::vector<juce::Point<float>> centres);
+    juce::Point<float> centreOf (int index) const { return centres[static_cast<std::size_t> (index)]; }
+    void setAccent (juce::Colour colour);
+
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    bool keyPressed (const juce::KeyPress& key) override;
+    void focusGained (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType) override { repaint(); }
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
+private:
+    // The dot under position, else -1.
+    int dotAt (juce::Point<float> position) const;
+    void setChosen (int index);
+
+    juce::RangedAudioParameter& parameter;
+    juce::StringArray choices;
+    juce::ParameterAttachment attachment;
+    std::vector<juce::Point<float>> centres;
+    juce::Colour accent;
+    int choice = 0;
+};
+
+// The centre control of a Pro-R 2-style strip (Pat, 2026-12-14): one large knob that shows its value in its face at
+// all times, with its name under it on the row's name line as a LabelledKnob's; a small satellite knob joined to its
+// rim at the upper right, its short name in its face (reverb1's Size on its Decay wheel); and WheelDots round its
+// upper left for a choice parameter, whose chosen name shows small in the face over the value (reverb1's Space). Each
+// is optional but the knob. Each has its help for the help strip (staple::setHelp) and its own Knob Readout. A second
+// parameter on the knob's ring (a ParameterRing made on knob(), delay1's Spread on its Time wheel) goes in with addRing;
+// the satellite and dots then sit outside the ring's lane.
+//
+// Tab reaches the wheel's knob, then its ring, then the satellite, then the dots. The Wheel's ideal size holds them all; a plugin
+// lets it rise above its row (into the display through the slab's bell) by placing it so, its name kept on the row's
+// name line (labelTop).
+class Wheel final : public juce::Component
+{
+public:
+    using Reading = std::function<juce::String (double plain)>;
+
+    Wheel (juce::RangedAudioParameter& parameter, const juce::String& name, float diameter = tokens::knob::wheel,
+           Reading reading = {}, const juce::String& hint = {});
+    ~Wheel() override;
+
+    Knob& knob() { return dial; }
+    // The value its face and Knob Readout show: reading() of the parameter's plain value where set, else the
+    // parameter's own text.
+    juce::String valueText() const;
+    juce::String labelText() const { return label; }
+
+    // A small knob on the rim at the upper right, shortName in its face.
+    void setSatellite (juce::RangedAudioParameter& parameter, const juce::String& shortName, Reading reading = {},
+                       const juce::String& hint = {});
+    Knob* satellite() { return satelliteDial.get(); }
+    juce::String satelliteValueText() const;
+
+    // A control over the knob that sets its ring (ParameterRing), kept on the knob's bounds.
+    void addRing (juce::Component& ring);
+
+    // A dot per choice of a choice parameter round the upper left.
+    void setChoiceDots (juce::RangedAudioParameter& parameter, const juce::String& hint = {});
+    WheelDots* choiceDots() { return dots.get(); }
+
+    void setAccent (juce::Colour colour);
+
+    // The square it needs side by side: the knob with the satellite and dots round it, and the name's line under it.
+    int idealWidth() const;
+    int idealHeight() const;
+    // Where the name's line starts, from the top.
+    int labelTop() const;
+    // The face's centre, in the Wheel's coordinates, once laid out.
+    juce::Point<float> faceCentre() const;
+
+    void resized() override;
+    void paint (juce::Graphics& g) override;
+    void paintOverChildren (juce::Graphics& g) override;
+
+    static constexpr int labelHeight = 16, gap = 4;
+
+private:
+    // How far each side of the face's centre the satellite and dots reach: right, up and left.
+    float reachRight() const;
+    float reachUp() const;
+    float reachLeft() const;
+    float satelliteDistance() const;
+    // The radius the satellite and dots sit out from: the face's, or the ring lane's outer edge.
+    float rim() const;
+    void orderFocus();
+    float dotDistance() const;
+
+    juce::RangedAudioParameter& parameter;
+    Knob dial;
+    juce::SliderParameterAttachment attachment;
+    juce::String label;
+    Reading reading;
+    juce::Colour accent;
+
+    std::unique_ptr<Knob> satelliteDial;
+    std::unique_ptr<juce::SliderParameterAttachment> satelliteAttachment;
+    juce::RangedAudioParameter* satelliteParameter = nullptr;
+    juce::String satelliteName;
+    Reading satelliteReading;
+
+    std::unique_ptr<WheelDots> dots;
+    juce::Component* ring = nullptr;
+    juce::Component nameSpot;
+};
+
+} // namespace staple

@@ -139,6 +139,14 @@ namespace knob
     // The family's one-knob size: a view's one-knob control, centred, with smaller controls beside it (comp1's
     // Compact View Comp). Beyond Staple's Frequency, Gain, Q and small sizes, approved for that view alone.
     constexpr float hero = 120.0f;
+    // A strip's centre wheel (staple::Wheel, reverb1's Decay, as Pro-R 2's Space wheel): its value always in its face,
+    // a satellite knob (the small size) on its rim at wheelSatelliteAngle radians clockwise from 12 o'clock, sunk
+    // wheelSatelliteSink of its diameter into the rim, and a dot per choice wheelDotGap outside the rim, from
+    // wheelDotsFrom to wheelDotsTo radians (its upper left), wheelDot across and wheelDotChosen for the chosen one.
+    constexpr float wheel = 86.0f;
+    constexpr float wheelSatelliteAngle = 0.8f, wheelSatelliteSink = 0.4f;
+    constexpr float wheelDotGap = 9.0f, wheelDotsFrom = -1.45f, wheelDotsTo = -0.25f;
+    constexpr float wheelDot = 4.0f, wheelDotChosen = 7.0f, wheelDotHit = 14.0f;
     constexpr float rim = 2.0f, rimSmall = 1.5f;           // rimSmall at 30 px and below
     constexpr float arc = 3.0f, arcSmall = 2.0f;           // arcSmall below arcSmallBelow
     constexpr float arcSmallBelow = 40.0f;

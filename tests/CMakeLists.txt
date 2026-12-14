@@ -145,6 +145,7 @@ add_executable(plugkit_plugin_tests
     ui/UiScaleTest.cpp
     ui/ViewTest.cpp
     ui/ValueTextTest.cpp
+    ui/WheelTest.cpp
 )
 target_compile_definitions(plugkit_plugin_tests PRIVATE
     JUCE_STANDALONE_APPLICATION=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 PLUGKIT_HARNESS_VAR_PREFIX="PLUGKIT_")
