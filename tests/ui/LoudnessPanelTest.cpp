@@ -203,3 +203,55 @@ TEST_CASE ("The Loudness Panel's bars read to a screen reader as the whole readi
     REQUIRE (handler->getValueInterface() != nullptr);
     CHECK (handler->getValueInterface()->getCurrentValueAsString().contains ("Short-term " + minus + "12.0 LUFS"));
 }
+
+TEST_CASE ("The Loudness Panel colours at the 1 LU lines: on a line is within, just past it is not; silence is text3")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& panel = editorOf (host).standing;
+    // No Target yet.
+    CHECK (panel.colourOf (-std::numeric_limits<double>::infinity()) == colour::text3);
+    CHECK (panel.colourOf (-20.0) == colour::text1);
+
+    host.processor.targetLufs = -14.0;
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (panel.target(), -14.0); }));
+    // Exactly on either line is within.
+    CHECK (panel.colourOf (-13.0) == colour::meter3);
+    CHECK (panel.colourOf (-15.0) == colour::meter3);
+    // Just past the upper line is past, just past the lower line is out.
+    CHECK (panel.colourOf (-12.999) == colour::meterClip);
+    CHECK (panel.colourOf (-15.001) == colour::meter1);
+    CHECK (panel.colourOf (-std::numeric_limits<double>::infinity()) == colour::text3);
+}
+
+TEST_CASE ("The Loudness Panel scale with no Target and past its ends: fixed for any choice, clamped, silence and NaN at 0")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    auto& panel = editor.standing;
+    // No Target: fixed whatever the choice.
+    panel.setScale (LoudnessPanel::Scale::plus18);
+    CHECK_THAT (panel.bottomLufs(), WithinAbs (-36.0, 1.0e-9));
+    CHECK_THAT (panel.topLufs(), WithinAbs (0.0, 1.0e-9));
+    CHECK (panel.scaleText() == "Strm +18");
+    editor.lying.setScale (LoudnessPanel::Scale::plus18);
+    CHECK (editor.lying.scaleText() == "+18");
+    // Past the ends: clamped; outside the range: at the end; silence and NaN: 0.
+    CHECK_THAT (panel.position (-18.0), WithinAbs (0.5, 1.0e-9));
+    CHECK_THAT (panel.position (-36.0), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (panel.position (-40.0), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (panel.position (0.0), WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (panel.position (5.0), WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (panel.position (-std::numeric_limits<double>::infinity()), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (panel.position (std::numeric_limits<double>::quiet_NaN()), WithinAbs (0.0, 1.0e-9));
+
+    host.processor.targetLufs = -14.0;
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (panel.target(), -14.0); }));
+    panel.setScale (LoudnessPanel::Scale::plus9);
+    // -32..-5 round the Target.
+    CHECK_THAT (panel.position (-5.0), WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (panel.position (-4.0), WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (panel.position (-32.0), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (panel.position (-33.0), WithinAbs (0.0, 1.0e-9));
+}
