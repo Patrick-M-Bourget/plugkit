@@ -116,8 +116,25 @@ float readoutCardWidth (const juce::String& title, const juce::String& value)
     return static_cast<float> (text + 2 * readoutCard::paddingSide);
 }
 
-void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value)
+void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value, bool light)
 {
+    if (light)
+    {
+        drawSoftShadow (g, box, size::r1, tokens::shadow::shadow1);
+        g.setColour (colour::readoutLight);
+        g.fillRoundedRectangle (box, size::r1);
+        auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0.0f);
+        g.setFont (readoutLabelFont().boldened());
+        g.setColour (colour::onLight);
+        g.drawText (title, text.removeFromTop (readoutCard::titleLine), juce::Justification::centred, false);
+        if (value.isNotEmpty())
+        {
+            g.setFont (readoutValueFont());
+            g.setColour (colour::readoutLightValue);
+            g.drawText (value, text.removeFromTop (readoutCard::valueLine), juce::Justification::centred, false);
+        }
+        return;
+    }
     drawSoftShadow (g, box, size::r2, tokens::shadow::shadow1);
     g.setColour (colour::menu);
     g.fillRoundedRectangle (box, size::r2);

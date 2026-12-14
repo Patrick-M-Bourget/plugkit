@@ -71,11 +71,30 @@ void LabelledKnob::resized()
 void LabelledKnob::paint (juce::Graphics& g)
 {
     const bool live = isEnabled() && dial.isEnabled() && ! (off != nullptr && off());
-    paintKnobName (g, { label, live }, nameSpot.getBounds());
+    const bool refined = dial.getLook() == Knob::Look::refined;
+    paintKnobName (g, { label, live, KnobName::Size::small, refined, refined && dial.isLit() }, nameSpot.getBounds());
+}
+
+void LabelledKnob::setLook (Knob::Look look, std::optional<Icon> glyph)
+{
+    dial.setLook (look);
+    dial.setGlyph (glyph);
+    dial.onLitChange = [this] { repaint (nameSpot.getBounds()); };
+    repaint();
 }
 
 void paintKnobName (juce::Graphics& g, const KnobName& name, juce::Rectangle<int> area)
 {
+    if (name.refined)
+    {
+        namespace refined = tokens::knob::refined;
+        g.setFont (font (refined::labelSize, Weight::bold).withExtraKerningFactor (refined::labelTracking));
+        g.setColour (! name.live ? colour::refinedLabel.withMultipliedAlpha (tokens::readout::offAlpha)
+                     : name.lit  ? colour::text1
+                                 : colour::refinedLabel);
+        g.drawText (name.name.toUpperCase(), area, juce::Justification::centredTop, false);
+        return;
+    }
     const bool hero = name.size == KnobName::Size::hero;
     const auto dimmed = colour::text3.withMultipliedAlpha (tokens::readout::offAlpha);
     g.setFont (hero ? readoutValueFont() : readoutLabelFont());

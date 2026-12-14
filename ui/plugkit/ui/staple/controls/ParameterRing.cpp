@@ -51,8 +51,21 @@ ParameterRing::~ParameterRing()
     knob.setRing (nullptr);
 }
 
+void ParameterRing::setStyle (Style s)
+{
+    style = s;
+    if (style == Style::hairline)
+        knob.setRing (this, tokens::knob::refined::ringLane, tokens::knob::refined::ringOffset, tokens::knob::ringHitWidth);
+    else
+        knob.setRing (this, lane, offset, tokens::knob::ringHitWidth);
+    if (! colourSet)
+        arcColour = style == Style::hairline ? colour::refinedRing : colour::text2;
+    knob.repaint();
+}
+
 void ParameterRing::setColour (juce::Colour c)
 {
+    colourSet = true;
     arcColour = c;
     knob.repaint();
 }
@@ -94,9 +107,63 @@ juce::Range<double> ParameterRing::filled()
 }
 
 //==============================================================================
+void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre, float radius)
+{
+    namespace refined = tokens::knob::refined;
+    const auto arc = [&] (float from, float to) {
+        juce::Path path;
+        path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
+        return path;
+    };
+    const bool lit = knob.isLit() || hasKeyboardFocus (false);
+    g.setColour (colour::structureLine.withAlpha (lit ? refined::ringTrackHoverAlpha : refined::ringTrackAlpha));
+    g.strokePath (arc (angleOf (0.0), angleOf (1.0)), juce::PathStrokeType (refined::ringTrack));
+    const auto lane = juce::PathStrokeType (refined::ringLane, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const auto onColour = arcColour.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha);
+    const double at = isStepped() ? detentAt (juce::roundToInt (getValue()))
+                      : fill == Fill::band ? onBandScale (getValue())
+                                           : valueToProportionOfLength (getValue());
+    if (isStepped())
+    {
+        // A small tick per choice on the track.
+        for (int i = 0; i < choices; ++i)
+        {
+            const float angle = angleOf (detentAt (i));
+            const auto p = centre.translated (radius * std::sin (angle), -radius * std::cos (angle));
+            g.setColour (colour::structureLine);
+            g.fillEllipse (juce::Rectangle<float> (2.0f, 2.0f).withCentre (p));
+        }
+    }
+    else
+    {
+        const auto span = filled();
+        g.setColour (onColour);
+        if (! juce::approximatelyEqual (span.getStart(), span.getEnd()))
+            g.strokePath (arc (angleOf (span.getStart()), angleOf (span.getEnd())), lane);
+    }
+    // A dot at the value.
+    const float end = angleOf (at);
+    g.setColour (onColour);
+    g.fillEllipse (juce::Rectangle<float> (refined::ringDot, refined::ringDot)
+                       .withCentre (centre.translated (radius * std::sin (end), -radius * std::cos (end))));
+}
+
 void ParameterRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> centre, float inner, float outer)
 {
     const float radius = (inner + outer) / 2.0f, width = outer - inner;
+    if (style == Style::hairline)
+    {
+        paintHairline (g, centre, radius);
+        // Its own focus ring, round the lane, while it has keyboard focus.
+        if (hasKeyboardFocus (false))
+            if (auto* staple = dynamic_cast<LookAndFeel*> (&getLookAndFeel()); staple != nullptr && staple->isFocusRingShown())
+            {
+                g.setColour (colour::focus);
+                g.drawEllipse (juce::Rectangle<float> (2.0f * outer, 2.0f * outer).withCentre (centre).expanded (tokens::size::focusWidth),
+                               tokens::size::focusWidth);
+            }
+        return;
+    }
     const auto stroke = juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     const auto arc = [&] (float from, float to) {
         juce::Path path;

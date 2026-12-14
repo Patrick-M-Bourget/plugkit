@@ -60,6 +60,12 @@ void WheelDots::setCentres (std::vector<juce::Point<float>> newCentres)
     repaint();
 }
 
+void WheelDots::setRefined (bool on)
+{
+    refined = on;
+    repaint();
+}
+
 void WheelDots::setAccent (juce::Colour colour)
 {
     accent = colour;
@@ -106,7 +112,8 @@ void WheelDots::paint (juce::Graphics& g)
     {
         const bool on = static_cast<int> (i) == choice;
         const float d = on ? knobTokens::wheelDotChosen : knobTokens::wheelDot;
-        g.setColour (on ? accent : (static_cast<int> (i) == mouse ? colour::text2 : tokens::readout::hint));
+        const auto rest = refined ? colour::structureLine : tokens::readout::hint;
+        g.setColour (on ? accent : (static_cast<int> (i) == mouse ? colour::text2 : rest));
         g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (centres[i]));
     }
     if (hasKeyboardFocus (false) && ! centres.empty())
@@ -201,8 +208,16 @@ void Wheel::setSatellite (juce::RangedAudioParameter& p, const juce::String& sho
     satelliteAttachment.reset();
     satelliteParameter = &p;
     satelliteName = shortName;
+    satelliteHint = hint;
     satelliteReading = std::move (r);
-    satelliteDial = std::make_unique<Knob> (knobTokens::small, p.getName (64));
+    const bool isRefined = look == Knob::Look::refined;
+    satelliteDial = std::make_unique<Knob> (isRefined ? knobTokens::refined::satellite : knobTokens::small, p.getName (64));
+    if (isRefined)
+    {
+        satelliteDial->setLook (Knob::Look::refined);
+        satelliteDial->setGlyph (satelliteGlyph);
+        satelliteDial->onLitChange = [this] { repaint(); };
+    }
     satelliteDial->setTitle (p.getName (64));
     satelliteDial->setArcColour (accent);
     satelliteDial->spokenValue = [this] (double) { return satelliteValueText(); };
@@ -240,9 +255,28 @@ void Wheel::setChoiceDots (juce::RangedAudioParameter& p, const juce::String& hi
 {
     dots = std::make_unique<WheelDots> (p, hint);
     dots->setAccent (accent);
+    dots->setRefined (look == Knob::Look::refined);
     addAndMakeVisible (*dots);
     orderFocus();
     resized();
+}
+
+void Wheel::setLook (Knob::Look l, std::optional<Icon> glyphForSatellite)
+{
+    look = l;
+    satelliteGlyph = glyphForSatellite;
+    dial.setLook (l);
+    dial.onLitChange = [this] { repaint(); };
+    if (dots != nullptr)
+        dots->setRefined (l == Knob::Look::refined);
+    // The satellite is remade at its size for the look, on the same parameter.
+    if (satelliteParameter != nullptr)
+    {
+        auto keptReading = satelliteReading;
+        setSatellite (*satelliteParameter, satelliteName, std::move (keptReading), satelliteHint);
+    }
+    resized();
+    repaint();
 }
 
 void Wheel::setAccent (juce::Colour colour)
@@ -264,7 +298,10 @@ float Wheel::rim() const
 float Wheel::satelliteDistance() const
 {
     // Sunk into the face's rim; with a ring, just outside the ring's lane.
-    return rim() + knobTokens::small * (ring != nullptr ? 0.5f : 0.5f - knobTokens::wheelSatelliteSink);
+    const bool isRefined = look == Knob::Look::refined;
+    const float side = isRefined ? knobTokens::refined::satellite : knobTokens::small;
+    const float sink = isRefined ? knobTokens::refined::satelliteSink : knobTokens::wheelSatelliteSink;
+    return rim() + side * (ring != nullptr ? 0.5f : 0.5f - sink);
 }
 
 float Wheel::dotDistance() const { return rim() + knobTokens::wheelDotGap; }
@@ -349,19 +386,25 @@ void Wheel::resized()
 void Wheel::paint (juce::Graphics& g)
 {
     const bool live = isEnabled() && dial.isEnabled();
-    paintKnobName (g, { label, live }, nameSpot.getBounds());
+    KnobName name { label, live };
+    name.refined = look == Knob::Look::refined;
+    name.lit = name.refined && dial.isLit();
+    paintKnobName (g, name, nameSpot.getBounds());
 }
 
 void Wheel::paintOverChildren (juce::Graphics& g)
 {
     // The value always in the face, and the chosen dot's name small over it.
     const auto centre = faceCentre();
+    const bool isRefined = look == Knob::Look::refined;
     const float width = dial.getDiameter() * 0.8f;
-    const auto valueFont = readoutHeroValueFont();
+    const auto valueFont = isRefined ? font (dial.getDiameter() * knobTokens::refined::wheelValue, Weight::semiBold)
+                                     : readoutHeroValueFont();
     const float valueHeight = valueFont.getHeight() + 4.0f;
     g.setFont (valueFont);
     g.setColour (accent);
-    const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, dots != nullptr ? 5.0f : 0.0f));
+    const float drop = dots != nullptr ? (isRefined ? 8.0f : 5.0f) : 0.0f;
+    const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
     g.drawText (valueText(), valueArea, juce::Justification::centred, false);
     if (dots != nullptr)
     {
@@ -373,6 +416,17 @@ void Wheel::paintOverChildren (juce::Graphics& g)
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();
+        if (isRefined)
+        {
+            // Its value in its face, under the glyph where there is one.
+            const float valueSize = knobTokens::refined::satelliteValue;
+            const auto at = satelliteGlyph.has_value() ? face.translated (0.0f, valueSize * 0.75f) : face;
+            g.setFont (font (valueSize, Weight::bold));
+            g.setColour (satelliteDial->isEnabled() ? accent : accent.withMultipliedAlpha (tokens::readout::offAlpha));
+            g.drawText (satelliteValueText(), juce::Rectangle<float> (satelliteDial->getDiameter(), valueSize + 2.0f).withCentre (at),
+                        juce::Justification::centred, false);
+            return;
+        }
         // Untracked, so a short name fits the small face.
         g.setFont (font (size::fs1, Weight::medium));
         g.setColour (satelliteDial->isEnabled() ? tokens::readout::label : tokens::readout::label.withMultipliedAlpha (tokens::readout::offAlpha));

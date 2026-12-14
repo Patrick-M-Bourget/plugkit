@@ -105,9 +105,39 @@ int Knob::getIdealSize() const
 {
     const auto& shadow = shadowFor (diameter);
     float margin = static_cast<float> (shadow.radius + shadow.offset.y);
+    if (look == Look::refined)
+        margin = std::max (endDotRadius() - getFaceRadius() + knobs::refined::endDot / 2.0f, knobs::refined::hoverGlow);
     if (ring != nullptr)
         margin = std::max (margin, ringReach());
     return static_cast<int> (std::ceil (diameter + 2.0f * margin));
+}
+
+void Knob::setLook (Look l)
+{
+    look = l;
+    repaint();
+}
+
+void Knob::setGlyph (std::optional<Icon> g)
+{
+    glyph = g;
+    repaint();
+}
+
+void Knob::setHovered (bool over)
+{
+    if (over == hovered)
+        return;
+    const bool wasLit = isLit();
+    hovered = over;
+    if (wasLit != isLit())
+        litChanged();
+}
+
+float Knob::endDotRadius() const
+{
+    const float outside = ring != nullptr ? ringOffset + ringWidth / 2.0f : 0.0f;
+    return getFaceRadius() + outside + knobs::refined::endDotGap;
 }
 
 void Knob::setArcColour (juce::Colour colour)
@@ -174,6 +204,11 @@ float Knob::arcStartProportion()
 //==============================================================================
 void Knob::paint (juce::Graphics& g)
 {
+    if (look == Look::refined)
+    {
+        paintRefined (g);
+        return;
+    }
     if (! isEnabled())
         g.beginTransparencyLayer (tokens::motion::disabledAlpha);
 
@@ -210,6 +245,78 @@ void Knob::paint (juce::Graphics& g)
         g.endTransparencyLayer();
 }
 
+void Knob::paintRefined (juce::Graphics& g)
+{
+    namespace refined = knobs::refined;
+    if (! isEnabled())
+        g.beginTransparencyLayer (tokens::motion::disabledAlpha);
+
+    const auto centre = getFaceCentre();
+    const float r = getFaceRadius();
+    const bool lit = isEnabled() && isLit();
+
+    // The end dots, each side of the sweep.
+    g.setColour (tokens::colour::structure);
+    for (const float side : { -1.0f, 1.0f })
+    {
+        const float angle = juce::degreesToRadians (side * refined::endDotDegrees);
+        const float distance = endDotRadius();
+        g.fillEllipse (juce::Rectangle<float> (refined::endDot, refined::endDot)
+                           .withCentre (centre.translated (distance * std::sin (angle), -distance * std::cos (angle))));
+    }
+
+    if (ring != nullptr)
+        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+
+    // The face: flat navy, lit from its top, its rim inside its edge; lit, a soft glow round it.
+    const auto face = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
+    if (lit)
+        for (int i = 3; i >= 1; --i)
+        {
+            const float spread = refined::hoverGlow * static_cast<float> (i) / 3.0f;
+            g.setColour (tokens::colour::structureLit.withAlpha (refined::hoverGlowAlpha / 4.0f));
+            g.fillEllipse (face.expanded (spread));
+        }
+    juce::ColourGradient gradient (tokens::colour::refinedFaceTop, face.getCentreX(), face.getY() + 0.15f * face.getHeight(),
+                                   tokens::colour::refinedFaceEdge, face.getCentreX(), face.getY() + 1.1f * face.getHeight(), true);
+    gradient.addColour (0.6, tokens::colour::refinedFaceMid);
+    g.setGradientFill (gradient);
+    g.fillEllipse (face);
+    g.setColour (lit ? tokens::colour::structureLit : tokens::colour::structure);
+    g.drawEllipse (face.reduced (refined::rim / 2.0f), refined::rim);
+
+    // The value arc, thin and inset, with no glow and no track.
+    const float arcWidth = diameter >= refined::wheel ? refined::arcWheel : diameter >= refined::medium ? refined::arcMedium : refined::arc;
+    if (isEnabled())
+    {
+        float from = angleOf (arcStartProportion());
+        float to = angleOf (valueToProportionOfLength (getValue()));
+        if (to < from)
+            std::swap (from, to);
+        to = std::max (to, from + juce::degreesToRadians (knobs::originStubDegrees));
+        const float radius = r - refined::arcInset - arcWidth / 2.0f;
+        juce::Path arc;
+        arc.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
+        g.setColour (arcColour);
+        g.strokePath (arc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    // The glyph, in the arc's colour.
+    if (glyph.has_value())
+    {
+        const float side = diameter * refined::glyph;
+        const auto& path = pathOf (*glyph);
+        const auto grid = gridOf (*glyph);
+        const auto area = juce::Rectangle<float> (side, side).withCentre (centre);
+        const auto fit = juce::RectanglePlacement (juce::RectanglePlacement::centred).getTransformToFit (grid, area);
+        g.setColour (arcColour.withMultipliedAlpha (refined::glyphAlpha));
+        g.strokePath (path, juce::PathStrokeType (refined::glyphStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fit);
+    }
+
+    if (! isEnabled())
+        g.endTransparencyLayer();
+}
+
 bool Knob::hitTest (int x, int y)
 {
     const auto p = juce::Point<int> (x, y).toFloat();
@@ -219,6 +326,7 @@ bool Knob::hitTest (int x, int y)
 //==============================================================================
 void Knob::mouseEnter (const juce::MouseEvent& e)
 {
+    setHovered (true);
     mouseMove (e); // first, so the Readout shows what is under the pointer
     if (isEnabled())
         showTooltip();
@@ -244,6 +352,7 @@ void Knob::mouseMove (const juce::MouseEvent& e)
 
 void Knob::mouseExit (const juce::MouseEvent& e)
 {
+    setHovered (false);
     if (ringHovered)
     {
         ringHovered = false;
@@ -264,10 +373,12 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         ringDragging = true;
         ring->ringMouseDown (*this, e);
         showTooltip();
+        litChanged();
         return;
     }
     startMouseDrag (e);
     showTooltip();
+    litChanged();
 }
 
 void Knob::mouseDrag (const juce::MouseEvent& e)
@@ -300,6 +411,16 @@ void Knob::mouseUp (const juce::MouseEvent& e)
     endMouseDrag();
     if (! isMouseOver (true))
         hideTooltipUnlessHovered (e.getScreenPosition());
+    litChanged();
+}
+
+void Knob::litChanged()
+{
+    if (look != Look::refined)
+        return;
+    repaint();
+    if (onLitChange != nullptr)
+        onLitChange();
 }
 
 void Knob::valueChanged()
