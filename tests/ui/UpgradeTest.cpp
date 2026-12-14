@@ -112,6 +112,15 @@ TEST_CASE ("Showing the prompt again keeps one card", "[upgrade]")
     CHECK (prompt.timesShown() == 1);
 }
 
+TEST_CASE ("A Trial started elsewhere closes the prompt", "[upgrade]")
+{
+    Machine machine;
+    UpgradePrompt prompt (*machine.entitlement, machine.config());
+    prompt.show();
+    REQUIRE (machine.entitlement->startTrial());
+    CHECK_FALSE (prompt.isVisible());
+}
+
 TEST_CASE ("Enter License Key hands over to the plugin's dialog", "[upgrade]")
 {
     Machine machine;

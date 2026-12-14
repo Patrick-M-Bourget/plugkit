@@ -28,7 +28,8 @@ struct UpgradeConfig
 
 // A card the plugin shows when it blocks an action at its cap (eq1's 7th Band): its capLine, then "Start 14-day
 // Trial" while the machine's Trial is unused, otherwise "Buy", with "Enter License Key" and "Not now". It is inline,
-// never a modal: show() while it is open keeps the one card. Starting the Trial closes it.
+// never a modal: show() while it is open keeps the one card. It closes once the machine has the Pro Tier or a Trial,
+// started here or anywhere else.
 class UpgradePrompt final : public juce::Component, private Entitlement::Listener
 {
 public:

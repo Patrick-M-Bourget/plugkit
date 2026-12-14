@@ -102,6 +102,9 @@ void UpgradePrompt::visibilityChanged()
 
 void UpgradePrompt::entitlementChanged()
 {
+    // A Trial or a key from anywhere (the badge, another instance) lifts the cap: nothing left to offer.
+    if (entitlement.isPro())
+        hide();
     const bool offerTrial = entitlement.canStartTrial();
     trial.setVisible (offerTrial);
     buy.setVisible (! offerTrial);
