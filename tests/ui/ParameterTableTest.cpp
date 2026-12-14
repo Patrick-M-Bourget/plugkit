@@ -155,3 +155,69 @@ TEST_CASE ("The text round-trip check passes a table written with fixed text and
     REQUIRE (failures.size() == 1);
     CHECK (failures[0].startsWith ("Drive at "));
 }
+
+TEST_CASE ("Parameter Table: square root from above 0, fixed text read back from its number, and each row's version and flags")
+{
+    // Square root from above 0: the short end gets most of the travel.
+    const auto root = table::squareRoot (1.0, 100.0);
+    CHECK (juce::exactlyEqual (root.convertFrom0to1 (0.5f), 30.25f));
+    CHECK (juce::exactlyEqual (root.convertTo0to1 (30.25f), 0.5f));
+    CHECK (juce::exactlyEqual (root.convertFrom0to1 (0.0f), 1.0f));
+    CHECK (juce::exactlyEqual (root.convertFrom0to1 (1.0f), 100.0f));
+
+    TableProcessor processor ({
+        table::Float { "f", "F", table::linear (20.0, 200.0), 100.0, table::fixedText (0, "Hz") },
+        table::Float { "g", "G", table::linear (-24.0, 24.0), 0.0, table::fixedText (2, "dB") },
+        table::Bool { "b", "B", false, false },
+        table::Choice { "c", "C", { "x", "y", "z" }, 2 },
+    });
+    const auto& parameters = processor.getParameters();
+    REQUIRE (parameters.size() == 4);
+
+    auto* f = dynamic_cast<juce::AudioParameterFloat*> (parameters[0]);
+    REQUIRE (f != nullptr);
+    CHECK (f->getCurrentValueAsText() == "100");
+    CHECK (f->getVersionHint() == 1);
+
+    auto* g = dynamic_cast<juce::AudioParameterFloat*> (parameters[1]);
+    REQUIRE (g != nullptr);
+    CHECK_THAT (static_cast<juce::AudioProcessorParameter*> (g)->getValueForText ("-12.50 dB"), WithinAbs (g->convertTo0to1 (-12.5f), 1.0e-6));
+    CHECK_THAT (static_cast<juce::AudioProcessorParameter*> (g)->getValueForText ("2.5 dB"), WithinAbs (g->convertTo0to1 (2.5f), 1.0e-6));
+    CHECK (g->getVersionHint() == 1);
+
+    auto* b = dynamic_cast<juce::AudioParameterBool*> (parameters[2]);
+    REQUIRE (b != nullptr);
+    CHECK_FALSE (b->get());
+    CHECK_FALSE (b->isAutomatable());
+    CHECK (b->getVersionHint() == 1);
+
+    auto* c = dynamic_cast<juce::AudioParameterChoice*> (parameters[3]);
+    REQUIRE (c != nullptr);
+    CHECK (c->getIndex() == 2);
+    CHECK (c->getLabel().isEmpty());
+    CHECK (c->getVersionHint() == 1);
+    CHECK (c->isAutomatable());
+
+    // A table with no rows makes no parameters.
+    TableProcessor empty ({});
+    CHECK (empty.getParameters().isEmpty());
+}
+
+TEST_CASE ("Parameter Table: the round-trip check tries only its steps, and names each failing parameter once, in table order")
+{
+    // Reads back ten times too large.
+    auto broken = juce::AudioParameterFloatAttributes ()
+                      .withStringFromValueFunction ([] (float value, int) { return juce::String (value, 1); })
+                      .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue() * 10.0f; });
+    TableProcessor processor ({
+        table::Float { "drive", "Drive", table::linear (0.0, 24.0), 0.0, broken },
+        table::Float { "gain", "Gain", table::linear (-30.0, 30.0), 0.0, table::fixedText (2, "dB") },
+        table::Float { "trim", "Trim", table::linear (0.0, 24.0), 0.0, broken },
+    });
+    CHECK (table::textRoundTripFailures (processor.getParameters(), 4) == juce::StringArray {
+        "Drive at 0.2500: \"6.0\" read back as \"24.0\"",
+        "Trim at 0.2500: \"6.0\" read back as \"24.0\"",
+    });
+    // At the two ends the broken text reads back to the same text.
+    CHECK (table::textRoundTripFailures (processor.getParameters(), 1).isEmpty());
+}

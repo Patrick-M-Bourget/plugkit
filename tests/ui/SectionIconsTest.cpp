@@ -193,6 +193,78 @@ TEST_CASE ("The card stays inside its area: a knob near the window's edge gets t
     CHECK (host.panel.getBottom() == host.icons.getY() - slideOut::cardGap);
 }
 
+TEST_CASE ("Without isOn or a card, section icons always show, report only a change of open, and X leaves them open")
+{
+    Section host; // the editor and the message loop
+    staple::SectionIcons bare { "Shimmer" };
+    host.layer.addAndMakeVisible (bare);
+
+    bare.setBounds (0, 0, 100, 30);
+    const auto icon = staple::tokens::sectionIcons::icon;
+    CHECK (bare.clearButton().getBounds() == juce::Rectangle<int> (11, 4, icon, icon));
+    CHECK (bare.powerButton().getX() == 39);
+    CHECK (bare.openButton().getX() == 67);
+    CHECK (bare.openButton().getRight() == 89);
+    CHECK (bare.clearButton().getY() == 4);
+    CHECK (bare.powerButton().getY() == 4);
+    CHECK (bare.openButton().getY() == 4);
+
+    bare.setVisible (false);
+    bare.refresh();
+    CHECK (bare.isVisible());
+
+    int changed = 0;
+    bool lastOpen = false;
+    bare.onOpenChange = [&changed, &lastOpen] (bool open) { ++changed; lastOpen = open; };
+    bare.setOpen (true);
+    CHECK (changed == 1);
+    CHECK (lastOpen);
+    CHECK (bare.isOpen());
+    CHECK (bare.openButton().getTitle() == "Hide Shimmer");
+    bare.setOpen (true);
+    CHECK (changed == 1);
+    Section::click (bare.openButton());
+    CHECK (changed == 2);
+    CHECK (! lastOpen);
+    CHECK (bare.openButton().getTitle() == "Show Shimmer");
+    bare.setOpen (false);
+    CHECK (changed == 2);
+    bare.setOpen (true);
+    CHECK (changed == 3);
+    CHECK (lastOpen);
+    Section::click (bare.clearButton());
+    CHECK (changed == 3);
+    CHECK (bare.isOpen());
+    CHECK (bare.isVisible());
+}
+
+TEST_CASE ("Opened while its section does nothing, the row stays up until closed, and a clear that leaves the section on keeps the card open")
+{
+    Section host;
+    host.settle (300);
+    CHECK_FALSE (host.icons.isVisible());
+    host.icons.setOpen (true);
+    host.settle (300);
+    CHECK (host.icons.isVisible());
+    CHECK (host.panel.isCard());
+    host.icons.setOpen (false);
+    host.settle (300);
+    CHECK_FALSE (host.icons.isVisible());
+    CHECK_FALSE (host.panel.isCard());
+
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle (300);
+    host.icons.onClear = [] {};
+    Section::click (host.icons.openButton());
+    host.settle (300);
+    REQUIRE (host.panel.isCard());
+    Section::click (host.icons.clearButton());
+    host.settle (300);
+    CHECK (host.icons.isOpen());
+    CHECK (host.panel.isCard());
+    CHECK (host.icons.isVisible());
+}
+
 // Renders the row over its knob with the card open, for checking by hand (harness::writeSnapshot): section-card, at 2x.
 TEST_CASE ("Section icons snapshot: the row and its card open", "[.screens]")
 {

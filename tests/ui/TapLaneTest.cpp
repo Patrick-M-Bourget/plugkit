@@ -146,7 +146,11 @@ struct Fixture
         host.editor->addAndMakeVisible (*view);
         view->setBounds (0, 0, 1000, 380);
     }
-    ~Fixture() { host.editor->removeChildComponent (view.get()); }
+    ~Fixture()
+    {
+        if (view != nullptr)
+            host.editor->removeChildComponent (view.get());
+    }
 
     TapLane& lane() { return view->lane; }
     // A point in the lane at fraction and level of its span.
@@ -347,4 +351,98 @@ TEST_CASE ("The Tap Lane's snapshots: three taps at rest, one hovered with its p
     f.taps.set (*f.taps.count, 7.0f);
     lane.applyPattern (TapPattern::random, 3u);
     harness::writeSnapshot (render (*f.view), "tap-lane-random");
+}
+
+TEST_CASE ("A Tap Lane's tap takes presses exactly 6 px aside, 10 px over its dot and 5 px under its foot, the nearest tap first, and the span's ends are left to the echoes")
+{
+    Fixture f;
+    f.three();
+    auto& lane = f.lane();
+    // Tap 0: fraction 0.25 (x 100), level 0.5 (dot at y 110, foot at 220, in the lane).
+    CHECK (lane.tapAt ({ 100.0f, 100.0f }) == 0);
+    CHECK_FALSE (lane.tapAt ({ 100.0f, 99.5f }).has_value()); // just over its dot
+    CHECK (lane.tapAt ({ 100.0f, 225.0f }) == 0);
+    CHECK_FALSE (lane.tapAt ({ 100.0f, 225.5f }).has_value()); // just under its foot
+    CHECK (lane.tapAt ({ 106.0f, 160.0f }) == 0);
+    CHECK_FALSE (lane.tapAt ({ 106.5f, 160.0f }).has_value());
+
+    // The span's ends are left to the main echoes; the inside is the lane's.
+    CHECK (lane.hitTest (13, 150));
+    CHECK_FALSE (lane.hitTest (12, 150));
+    CHECK (lane.hitTest (387, 150));
+    CHECK_FALSE (lane.hitTest (388, 150));
+
+    // Tap 2 pulled into tap 1's neighbourhood: the nearest one wins.
+    f.taps.set (*f.taps.taps[2].fraction, 0.51f); // x 204
+    CHECK (lane.tapAt ({ 201.0f, 150.0f }) == 1);
+    CHECK (lane.tapAt ({ 203.0f, 150.0f }) == 2);
+
+    // A tap at an end still takes presses: tap 0 pushed to the very edge.
+    f.taps.set (*f.taps.taps[0].fraction, 0.0f);
+    CHECK (lane.hitTest (2, 150));
+    CHECK_FALSE (lane.hitTest (2, 50)); // its dot is at y 110, so 50 is too high
+}
+
+TEST_CASE ("A Tap Lane's edits that change nothing add no gesture, a new tap is centred, Random without a seed moves on, and a lane gone mid-drag ends its gestures")
+{
+    Fixture f;
+    f.three();
+    auto& lane = f.lane();
+    Gestures log;
+    f.taps.addListener (&log);
+
+    // Out-of-range removeTaps: neither gestures nor changes anything.
+    lane.removeTap (-1);
+    lane.removeTap (3);
+    CHECK (lane.count() == 3);
+    CHECK (log.begun == 0);
+    CHECK_THAT (f.taps.plain (*f.taps.taps[0].fraction), WithinAbs (0.25, 1.0e-4));
+
+    // A new tap is centred: tap 3's pan is overwritten with the centred value, whatever it held.
+    f.taps.set (*f.taps.taps[3].pan, 0.7f);
+    CHECK (lane.addTap (0.4, 0.6));
+    CHECK (lane.count() == 4);
+    CHECK_THAT (f.taps.plain (*f.taps.taps[3].pan), WithinAbs (0.0, 1.0e-6));
+
+    // A double-click that is a popup-menu gesture adds and removes nothing.
+    auto rightDoubleClick = [&] (juce::Point<float> at) {
+        lane.mouseDoubleClick (harness::mouseEvent (lane, at, juce::ModifierKeys::rightButtonModifier, at, 2));
+    };
+    rightDoubleClick (f.at (0.6, 0.5)); // empty
+    CHECK (lane.count() == 4);
+    rightDoubleClick (f.at (0.5, 0.5)); // tap 1
+    CHECK (lane.count() == 4);
+
+    // Random with no seed takes the lane's seeds 1 then 2.
+    lane.applyPattern (TapPattern::random);
+    const auto seed1 = plugkit::tapPattern (TapPattern::random, 4, 1u);
+    for (int i = 0; i < 4; ++i)
+    {
+        CHECK_THAT (lane.taps()[i].fraction, WithinAbs (seed1[i].fraction, 1.0e-6));
+        CHECK_THAT (lane.taps()[i].level, WithinAbs (seed1[i].level, 1.0e-6));
+        CHECK_THAT (lane.taps()[i].pan, WithinAbs (seed1[i].pan, 1.0e-6));
+    }
+    lane.applyPattern (TapPattern::random);
+    const auto seed2 = plugkit::tapPattern (TapPattern::random, 4, 2u);
+    for (int i = 0; i < 4; ++i)
+    {
+        CHECK_THAT (lane.taps()[i].fraction, WithinAbs (seed2[i].fraction, 1.0e-6));
+        CHECK_THAT (lane.taps()[i].level, WithinAbs (seed2[i].level, 1.0e-6));
+        CHECK_THAT (lane.taps()[i].pan, WithinAbs (seed2[i].pan, 1.0e-6));
+    }
+    // The two seeds really differ, so the two checks above cannot both pass by accident.
+    CHECK (seed1[0].fraction != seed2[0].fraction);
+
+    // A tap dragged, then the lane gone before the release: its gestures end with it.
+    const auto held = juce::ModifierKeys::leftButtonModifier;
+    const auto foot = lane.footOf (1) - lane.getPosition().toFloat(); // footOf is in the view
+    lane.mouseDown (harness::mouseEvent (lane, foot, held, foot, 1));
+    CHECK (lane.draggedTap() == 1);
+    CHECK (log.open == 2);
+
+    f.host.editor->removeChildComponent (f.view.get());
+    f.view.reset();
+    CHECK (log.open == 0);
+
+    f.taps.removeListener (&log);
 }

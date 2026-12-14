@@ -144,8 +144,8 @@ TEST_CASE ("A knob its plugin attaches itself draws its name as a labelled knob 
 }
 
 // The hero control's edges: its name and its knob's name and title are its title, its knob's arc is curveMain,
-// a later hint replaces the first, and its knob sits square and centred under its title.
-TEST_CASE ("A hero control is named and titled for its title, draws its arc in curveMain, takes a later hint, and sits its knob under its title")
+// a later hint replaces the first, and its knob sits square and centred over its title.
+TEST_CASE ("A hero control is named and titled for its title, draws its arc in curveMain, takes a later hint, and sits its knob over its title")
 {
     Editor host;
     auto& hero = host.add (std::make_unique<staple::HeroControl> ("Threshold", "Where it opens", 72.0f), { 10, 10, 156, 160 });
@@ -157,11 +157,11 @@ TEST_CASE ("A hero control is named and titled for its title, draws its arc in c
     CHECK (hero.hintText() == "Opens later");
     const auto k = hero.knob().getBounds();
     const int side = hero.knob().getIdealSize();
-    CHECK (k.getY() == staple::HeroControl::titleHeight + staple::HeroControl::gap);
+    CHECK (k.getY() == hero.knobTop());
     CHECK (k.getWidth() == side);
     CHECK (k.getHeight() == side);
     CHECK (std::abs (2 * k.getX() + side - hero.getWidth()) <= 1);
-    CHECK (k.getBottom() + staple::HeroControl::gap == hero.valueTop());
+    CHECK (k.getBottom() + staple::HeroControl::gap == hero.titleTop());
 }
 
 TEST_CASE ("A pill button is titled with its name, takes focus, and is as wide as its text and its padding")
