@@ -4,6 +4,7 @@
 #include "../Fonts.h"
 #include "../Painting.h"
 #include "../Tokens.h"
+#include "ParameterRing.h"
 #include "ParseValue.h"
 
 #include <cmath>
@@ -287,10 +288,27 @@ void SlideOutPanel::setAccentColour (juce::Colour colour)
     second.setArcColour (colour);
 }
 
+void SlideOutPanel::setKnobs (Knobs knobs)
+{
+    shown = knobs;
+    const bool two = shown == Knobs::two;
+    second.setVisible (two);
+    secondLabel.setVisible (two);
+    putInOrder();
+    setSize (idealWidth(), slideOut::height);
+    resized();
+}
+
+int SlideOutPanel::idealWidth() const
+{
+    return shown == Knobs::two ? slideOut::width : slideOut::width + slideOut::gap + ringColumn;
+}
+
 void SlideOutPanel::putInOrder()
 {
     int order = 0;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, &second })
+    juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, secondShown })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
@@ -298,20 +316,45 @@ void SlideOutPanel::putInOrder()
 void SlideOutPanel::paint (juce::Graphics& g)
 {
     g.setColour (colour::surface1);
-    g.fillRoundedRectangle (juce::Rectangle<int> (slideOut::width, slideOut::height).toFloat(), tokens::size::r3);
+    g.fillRoundedRectangle (juce::Rectangle<int> (idealWidth(), slideOut::height).toFloat(), tokens::size::r3);
 }
 
 void SlideOutPanel::resized()
 {
     // Laid out at the panel's full width; while it slides open or closed its own bounds clip it.
-    auto area = juce::Rectangle<int> (slideOut::width, slideOut::height).reduced (slideOut::paddingX, slideOut::paddingY);
+    auto area = juce::Rectangle<int> (idealWidth(), slideOut::height).reduced (slideOut::paddingX, slideOut::paddingY);
     fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
     area.removeFromLeft (slideOut::gap);
     auto column = area.removeFromLeft (slideOut::columnWidth);
+    const int knob = static_cast<int> (tokens::knob::small);
+
+    if (shown == Knobs::oneWithRing)
+    {
+        // The icons and the control under them centred down the column; the knob in its own column at the right, its
+        // face at the panel's middle and its label under its ring's lane.
+        const int stack = slideOut::icon + slideOut::iconGap + slideOut::buttonHeight;
+        column = column.withSizeKeepingCentre (column.getWidth(), stack);
+        auto toggles = column.removeFromTop (slideOut::icon);
+        if (rightIcon != nullptr)
+            rightIcon->setBounds (toggles.removeFromRight (slideOut::icon));
+        toggles.removeFromRight (slideOut::iconGap);
+        if (leftIcon != nullptr)
+            leftIcon->setBounds (toggles.removeFromRight (slideOut::icon));
+        if (middle != nullptr)
+            middle->setBounds (column.removeFromBottom (slideOut::buttonHeight));
+        area.removeFromLeft (slideOut::gap);
+        const auto ringArea = area.removeFromLeft (ringColumn);
+        const int reach = knob / 2 + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
+        const juce::Point<int> centre { ringArea.getCentreX(), ringArea.getCentreY() - (slideOut::knobLabelGap + slideOut::knobLabelHeight) / 2 };
+        const int side = first.getIdealSize();
+        first.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
+        firstLabel.setBounds (ringArea.getX(), centre.y + reach + slideOut::knobLabelGap, ringArea.getWidth(), slideOut::knobLabelHeight);
+        return;
+    }
 
     // The column, top to bottom with the space between: the icons at its right, the control under them, and the two
     // knobs with their labels.
-    const int icon = slideOut::icon, knob = static_cast<int> (tokens::knob::small);
+    const int icon = slideOut::icon;
     const int knobRow = knob + slideOut::knobLabelGap + slideOut::knobLabelHeight;
     const int spare = (column.getHeight() - icon - slideOut::buttonHeight - knobRow) / 2;
     auto toggles = column.removeFromTop (icon);

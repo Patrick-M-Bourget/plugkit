@@ -150,9 +150,9 @@ int HeroRow::idealWidth() const
 {
     float open = 0.0f;
     for (const auto& entry : entries)
-        if (entry.slide != nullptr)
-            open += entry.slide->value();
-    return mainPanel::heroesWidth (static_cast<int> (entries.size()), juce::roundToInt (open * static_cast<float> (openPanelWidth())));
+        if (entry.slide != nullptr && entry.panel != nullptr)
+            open += entry.slide->value() * static_cast<float> (openPanelWidth (*entry.panel));
+    return mainPanel::heroesWidth (static_cast<int> (entries.size()), juce::roundToInt (open));
 }
 
 int HeroRow::idealHeight() const
@@ -190,7 +190,7 @@ void HeroRow::resized()
         if (entry.panel != nullptr)
         {
             // The panel opens right of its knob, centred on the knob's face, and takes its room as it slides.
-            const int room = juce::roundToInt (entry.slide->value() * static_cast<float> (openPanelWidth()));
+            const int room = juce::roundToInt (entry.slide->value() * static_cast<float> (openPanelWidth (*entry.panel)));
             const int panelHeight = tokens::slideOut::height;
             const int faceY = hero.getY() + hero.knob().getBounds().getCentreY();
             entry.panel->setBounds (x + panelGap, faceY - panelHeight / 2, std::max (0, room - 2 * panelGap), panelHeight);
