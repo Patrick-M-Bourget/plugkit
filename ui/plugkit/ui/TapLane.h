@@ -87,9 +87,20 @@ public:
     // Draws them again in span (in the view), alpha as faint and each scale as tall: the plugin's taps between its later
     // echoes, as their sound fades with the feedback.
     void paintTapsIn (juce::Graphics& g, juce::Rectangle<float> span, float scale, float alpha) const;
-    // The lit tap's value pill (from paintOverFades), and its text.
+    // The lit tap's value pill and the + (from paintOverFades), and the pill's text.
     void paintPill (juce::Graphics& g) const;
     juce::String pillText (int index) const;
+
+    // A + that follows the pointer along the lane's top while it is over an empty spot (plugkit#375, after Timeless 3's
+    // floating +): a click on it adds a tap there at full level, one undo step. Off by default; never while maxTaps play.
+    void setAddButton (bool shown);
+    bool hasAddButton() const { return addButton; }
+    // Where the + is now, in the lane's coordinates, if it shows.
+    std::optional<juce::Point<float>> addButtonCentre() const;
+    // Draws the + (paintPill draws it too, over the view's fades).
+    void paintAddButton (juce::Graphics& g) const;
+    // The band along the top the + rides in, and the + across, in px.
+    static constexpr float addBand = 18.0f, addSize = 12.0f;
 
     bool hitTest (int x, int y) override;
     void paint (juce::Graphics&) override {}
@@ -117,6 +128,10 @@ private:
     juce::RangedAudioParameter& countParameter;
     std::optional<int> hovered, dragged;
     bool draggingPan = false;
+    bool addButton = false;
+    // The pointer's x while it is in the + band over an empty spot.
+    std::optional<float> addAt;
+    void setAddAt (std::optional<float> x);
     Tap atPress;
     std::uint32_t nextSeed = 1;
 };

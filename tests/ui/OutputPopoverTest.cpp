@@ -8,7 +8,9 @@
 #include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 
@@ -62,8 +64,9 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
     plugkit::ui::OutputPopover popover;
     juce::SliderParameterAttachment outputGainAttachment { parameter ("output_gain"), output.outputGain() };
 
-    explicit Footer (bool withMeterToggle = true, plugkit::ui::OutputExtras extras = {}, bool panRing = false)
-        : popover (processor, processor.parameterState(), options (withMeterToggle, std::move (extras), panRing))
+    explicit Footer (bool withMeterToggle = true, plugkit::ui::OutputExtras extras = {}, bool panRing = false,
+                     plugkit::ui::OutputPopoverInput input = {})
+        : popover (processor, processor.parameterState(), options (withMeterToggle, std::move (extras), panRing, std::move (input)))
     {
         output.makeDraggable();
         footer.addAndMakeVisible (output);
@@ -78,11 +81,13 @@ struct Footer : harness::OpenEditor<OutputTestProcessor>
         popover.close();
     }
 
-    plugkit::ui::OutputPopover::Options options (bool withMeterToggle, plugkit::ui::OutputExtras extras, bool panRing)
+    plugkit::ui::OutputPopover::Options options (bool withMeterToggle, plugkit::ui::OutputExtras extras, bool panRing,
+                                                 plugkit::ui::OutputPopoverInput input)
     {
         plugkit::ui::OutputPopover::Options o;
         o.extras = std::move (extras);
         o.panRing = panRing;
+        o.input = std::move (input);
         if (withMeterToggle)
         {
             o.isMeterShown = [this] { return meterShown; };
@@ -649,7 +654,74 @@ TEST_CASE ("The pan ring sets Output Pan, steps 5 a key, reads Pan Mode's sides,
     CHECK_FALSE (host.titled<juce::Button> ("Pan Mode").isEnabled());
 }
 
-TEST_CASE ("Output popover snapshots: with Output Pan's slider, and with its ring", "[.screens]")
+// Input Gain and Input Pan on the test processor's own parameters, standing in for reverb1's: Gain as Input Gain, Mix
+// as Input Pan.
+plugkit::ui::OutputPopoverInput reverb1Input()
+{
+    return { plugkit::test::TestProcessor::gainId, plugkit::test::TestProcessor::mixId };
+}
+
+TEST_CASE ("Without an Input the popover has no Input Gain knob or Input Pan ring, and its size is unchanged")
+{
+    Footer host;
+    CHECK (host.popover.inputGainKnob() == nullptr);
+    CHECK (host.popover.inputPanRing() == nullptr);
+    host.openPopover();
+    CHECK (host.popover.getCardBounds().getWidth() == 176);
+}
+
+TEST_CASE ("With an Input, Input Gain sits left of Output Gain with Input Pan on its ring, first in Tab's order, the card a column wider")
+{
+    const bool panRing = GENERATE (false, true);
+    Footer plain (true, {}, panRing);
+    Footer host (true, {}, panRing, reverb1Input());
+    host.openPopover();
+    plain.openPopover();
+    auto* input = host.popover.inputGainKnob();
+    auto* ring = host.popover.inputPanRing();
+    REQUIRE (input != nullptr);
+    REQUIRE (ring != nullptr);
+    CHECK (input->getTitle() == "Gain");
+    CHECK (ring->getTitle() == "Mix");
+    CHECK (ring->getFill() == staple::ParameterRing::Fill::fromCentre);
+    CHECK (ring->getBounds() == input->getBounds());
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    auto& panMode = host.titled<juce::Button> ("Pan Mode");
+    // A column more, a little wider for the rings to keep clear of each other.
+    CHECK (host.popover.getCardBounds().getWidth() == plain.popover.getCardBounds().getWidth() + 72);
+    const float reach = gain.getDiameter() / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f;
+    CHECK ((gain.getPosition().toFloat() + gain.getFaceCentre()).x - (input->getPosition().toFloat() + input->getFaceCentre()).x > 2.0f * reach);
+    CHECK (input->getBounds().getCentreY() == gain.getBounds().getCentreY());
+    CHECK (input->getX() < gain.getX());
+    CHECK (panMode.getX() >= gain.getX() + juce::roundToInt (gain.getFaceCentre().x) + 32);
+    // The ring clear of the card, the knobs named under them.
+    const auto face = input->getPosition().toFloat() + input->getFaceCentre();
+    const float outer = input->getDiameter() / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f;
+    CHECK (face.y - outer >= host.popover.getCardBounds().getY() + 8);
+    CHECK (face.x - outer >= host.popover.getCardBounds().getX() + 8);
+    CHECK (host.popover.getCardBounds().getHeight() > plain.popover.getCardBounds().getHeight());
+    // Tab: Input Gain, its ring, then Output Gain.
+    CHECK (input->getExplicitFocusOrder() < ring->getExplicitFocusOrder());
+    CHECK (ring->getExplicitFocusOrder() < gain.getExplicitFocusOrder());
+}
+
+TEST_CASE ("Input Gain and its ring set their own parameters, the ring reading L and R")
+{
+    Footer host (true, {}, false, reverb1Input());
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    harness::settle();
+    host.set ("gain", 6.0f);
+    CHECK_THAT (host.popover.inputGainKnob()->getValue(), WithinAbs (6.0, 1.0e-3));
+    auto& ring = *host.popover.inputPanRing();
+    host.set ("mix", 40.0f);
+    CHECK_THAT (ring.getValue(), WithinAbs (40.0, 1.0e-3));
+    CHECK (ring.ringValue() == "40 R");
+    CHECK (ring.keyPressed (left));
+    CHECK_THAT (host.value ("mix"), WithinAbs (35.0, 1.0e-3));
+}
+
+TEST_CASE ("Output popover snapshots: with Output Pan's slider, with its ring, and with an Input", "[.screens]")
 {
     for (const bool panRing : { false, true })
     {
@@ -660,5 +732,79 @@ TEST_CASE ("Output popover snapshots: with Output Pan's slider, and with its rin
         host.openPopover();
         harness::settle (300);
         harness::writeSnapshot (host.popover, panRing ? "output-popover-pan-ring" : "output-popover-pan-slider");
+    }
+    // With an Input before Output Gain, and Output Pan's ring.
+    Footer host (true, {}, true, reverb1Input());
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.set ("gain", 4.0f);
+    host.set ("mix", 60.0f);
+    host.set ("output_gain", -3.0f);
+    host.set ("output_pan", -20.0f);
+    host.openPopover();
+    harness::settle (300);
+    harness::writeSnapshot (host.popover, "output-popover-input");
+}
+
+TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and Wet keep the plain width with their own tooltips")
+{
+    int plainHeight = 0;
+    {
+        Footer plain;
+        plainHeight = plain.popover.getCardBounds().getHeight();
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.dry = plugkit::test::TestProcessor::gainId;
+        Footer host (true, std::move (extras));
+        CHECK (host.popover.drySlider() == nullptr);
+        CHECK (host.popover.wetSlider() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight);
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.dry = plugkit::test::TestProcessor::gainId;
+        extras.wet = plugkit::test::TestProcessor::depthId;
+        Footer host (true, std::move (extras));
+        REQUIRE (host.popover.drySlider() != nullptr);
+        REQUIRE (host.popover.wetSlider() != nullptr);
+        CHECK (host.popover.drySlider()->getTooltip() == "Dry: the unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off");
+        CHECK (host.popover.wetSlider()->getTooltip() == "Wet: the processed signal's level. Double-click for 0 dB");
+        CHECK (host.popover.ceilingKnob() == nullptr);
+        CHECK (host.popover.limiterToggle() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight + 2 * plugkit::ui::PopoverSlider::height + 20);
+    }
+}
+
+TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone with the plugin's tooltip")
+{
+    int plainHeight = 0;
+    {
+        Footer plain;
+        plainHeight = plain.popover.getCardBounds().getHeight();
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.ceiling = plugkit::test::TestProcessor::thresholdId;
+        Footer host (true, std::move (extras));
+        CHECK (host.popover.ceilingKnob() != nullptr);
+        CHECK (host.popover.ceilingRing() == nullptr);
+        CHECK (host.popover.drySlider() == nullptr);
+        CHECK (host.popover.wetSlider() == nullptr);
+        CHECK (host.popover.limiterToggle() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 232);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight + staple::LabelledKnob::gap + staple::LabelledKnob::labelHeight);
+    }
+    {
+        plugkit::ui::OutputExtras extras;
+        extras.limiter = plugkit::test::TestProcessor::bypassId;
+        extras.limiterTooltip = "Limiter: the plugin's own words";
+        Footer host (true, std::move (extras));
+        REQUIRE (host.popover.limiterToggle() != nullptr);
+        CHECK (host.popover.limiterToggle()->getTooltip() == "Limiter: the plugin's own words");
+        CHECK (host.popover.ceilingKnob() == nullptr);
+        CHECK (host.popover.getCardBounds().getWidth() == 176);
+        CHECK (host.popover.getCardBounds().getHeight() == plainHeight);
     }
 }

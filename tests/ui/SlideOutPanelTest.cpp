@@ -306,3 +306,60 @@ TEST_CASE ("A card closes once and says so: hideCard on a panel that isn't a car
 
     host.editor->removeChildComponent (&above);
 }
+
+TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or swap them, keep Tab's order without gaps, and label the knobs")
+{
+    Panel host;
+    auto& panel = host.panel;
+
+    auto* firstLabel = dynamic_cast<juce::Label*> (panel.firstKnob().getLabel());
+    REQUIRE (firstLabel != nullptr);
+    auto* secondLabel = dynamic_cast<juce::Label*> (panel.secondKnob().getLabel());
+    REQUIRE (secondLabel != nullptr);
+    CHECK (firstLabel->getText() == "A");
+    CHECK (secondLabel->getText() == "R");
+    CHECK (firstLabel->getBounds() == juce::Rectangle<int> (50, 90, 30, 12));
+    CHECK (secondLabel->getBounds() == juce::Rectangle<int> (90, 90, 30, 12));
+    CHECK_FALSE (firstLabel->isAccessible());
+    CHECK_FALSE (secondLabel->isAccessible());
+    bool clicks = true, childClicks = true;
+    firstLabel->getInterceptsMouseClicks (clicks, childClicks);
+    CHECK_FALSE (clicks);
+    CHECK_FALSE (childClicks);
+    bool secondClicks = true, secondChildClicks = true;
+    secondLabel->getInterceptsMouseClicks (secondClicks, secondChildClicks);
+    CHECK_FALSE (secondClicks);
+    CHECK_FALSE (secondChildClicks);
+
+    panel.setAccentColour (juce::Colours::orange);
+    CHECK (panel.firstKnob().getArcColour() == juce::Colours::orange);
+    CHECK (panel.secondKnob().getArcColour() == juce::Colours::orange);
+
+    panel.setIcons (nullptr, &host.right);
+    CHECK (host.left.getParentComponent() == nullptr);
+    CHECK (host.right.getParentComponent() == &panel);
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 6, 22, 22));
+    CHECK (panel.threshold().getExplicitFocusOrder() == 1);
+    CHECK (host.right.getExplicitFocusOrder() == 2);
+    CHECK (host.middle.getExplicitFocusOrder() == 3);
+    CHECK (panel.firstKnob().getExplicitFocusOrder() == 4);
+    CHECK (panel.secondKnob().getExplicitFocusOrder() == 5);
+
+    panel.setIcons (&host.right, &host.left);
+    CHECK (host.right.getParentComponent() == &panel);
+    CHECK (host.left.getParentComponent() == &panel);
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (76, 6, 22, 22));
+    CHECK (host.left.getBounds() == juce::Rectangle<int> (102, 6, 22, 22));
+    CHECK (panel.threshold().getExplicitFocusOrder() == 1);
+    CHECK (host.right.getExplicitFocusOrder() == 2);
+    CHECK (host.left.getExplicitFocusOrder() == 3);
+    CHECK (host.middle.getExplicitFocusOrder() == 4);
+    CHECK (panel.firstKnob().getExplicitFocusOrder() == 5);
+    CHECK (panel.secondKnob().getExplicitFocusOrder() == 6);
+
+    panel.setMiddle (nullptr);
+    CHECK (host.middle.getParentComponent() == nullptr);
+    CHECK (panel.firstKnob().getExplicitFocusOrder() == 4);
+    CHECK (panel.secondKnob().getExplicitFocusOrder() == 5);
+    CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
+}

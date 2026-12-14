@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace plugkit;
@@ -260,6 +261,65 @@ TEST_CASE ("A Lookahead change glides: the detection signal's delay moves a few 
     // The audio's delay never moves.
     for (int n = budget; n < length; ++n)
         REQUIRE (out.audio[0][static_cast<std::size_t> (n)] == delayedSample (main[0], n, budget));
+}
+
+// detectionDelaySamples() reports the delay the piece ending just before each start was read at, glide included.
+TEST_CASE ("detectionDelaySamples() is the delay the detection signal was read at, while Lookahead glides too")
+{
+    const int length = 9600; // 200 ms
+    const auto main = ramps (1, length);
+    const int fromSamples = 4, toSamples = 44, changeAt = 960;
+    std::vector<std::pair<int, int>> readings;
+    const auto out = played (main, sampleRate, budget, 0, [&] (LookaheadStage& stage, int start) {
+        if (start == 0)
+            stage.setLookahead (msOf (fromSamples), true);
+        if (start == changeAt)
+            stage.setLookahead (msOf (toSamples), false);
+        if (start > budget)
+            readings.push_back ({ start, stage.detectionDelaySamples() });
+    });
+    REQUIRE (! readings.empty());
+    for (const auto& reading : readings)
+    {
+        const int s = reading.first, said = reading.second;
+        CAPTURE (s);
+        const int measured = s - static_cast<int> (out.followed[0][static_cast<std::size_t> (s - 1)]);
+        REQUIRE (said == measured);
+    }
+    CHECK (readings.front().second == budget - fromSamples);
+    CHECK (readings.back().second == budget - toSamples);
+}
+
+// A snap setLookahead at 17.75 samples rounds to 18, and the delay stays 0 until a piece is delayed.
+TEST_CASE ("detectionDelaySamples() rounds Lookahead to the nearest sample, and reads 0 until a process() is delayed")
+{
+    const auto main = ramps (1, 400);
+    const int delayedFrom = 160; // a piece start: the piece sizes sum to 80
+    std::vector<std::pair<int, int>> readings;
+    played (main, sampleRate, budget, delayedFrom, [&] (LookaheadStage& stage, int start) {
+        if (start == 0)
+            stage.setLookahead (17.75 * 1000.0 / sampleRate, true); // 17.75 samples, rounded to 18
+        if (start > 0)
+            readings.push_back ({ start, stage.detectionDelaySamples() });
+    });
+    int beforeDelayed = 0, atDelayed = 0;
+    for (const auto& reading : readings)
+    {
+        const int s = reading.first, said = reading.second;
+        CAPTURE (s);
+        if (s <= delayedFrom)
+        {
+            REQUIRE (said == 0);
+            ++beforeDelayed;
+        }
+        else
+        {
+            REQUIRE (said == budget - 18);
+            ++atDelayed;
+        }
+    }
+    REQUIRE (beforeDelayed > 0);
+    REQUIRE (atDelayed > 0);
 }
 
 namespace
