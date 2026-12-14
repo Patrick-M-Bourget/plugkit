@@ -32,6 +32,8 @@ public:
     void setCentres (std::vector<juce::Point<float>> centres);
     juce::Point<float> centreOf (int index) const { return centres[static_cast<std::size_t> (index)]; }
     void setAccent (juce::Colour colour);
+    // Unchosen dots in colour::structureLine, as a refined Wheel's (Knob::Look::refined).
+    void setRefined (bool on);
 
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
@@ -52,6 +54,7 @@ private:
     std::vector<juce::Point<float>> centres;
     juce::Colour accent;
     int choice = 0;
+    bool refined = false;
 };
 
 // The centre control of a Pro-R 2-style strip (Pat, 2026-12-14): one large knob that shows its value in its face at
@@ -99,6 +102,13 @@ public:
     WheelDots* choiceDots() { return dots.get(); }
 
     void setAccent (juce::Colour colour);
+
+    // The look of the knob, the satellite and the dots (Knob::Look). refined draws them all in the refined look: the
+    // satellite at knob::refined::satellite, sunk less into the rim, with its value in its face in place of its short
+    // name; the name UPPERCASE and lit while the knob is; the value in the face lighter. Give a refined Wheel
+    // knob::refined::wheel as its diameter. A glyph goes in the satellite's face where given.
+    void setLook (Knob::Look look, std::optional<Icon> satelliteGlyph = std::nullopt);
+    Knob::Look getLook() const { return look; }
 
     // Small icon toggles at the knob's corners (plugkit#371, after the four round Timeless 3's Delay knob: Freeze,
     // Ping-Pong, Sync and its read mode), each an IconButton the plugin owns and attaches, on the diagonal just outside
@@ -163,8 +173,10 @@ private:
     std::unique_ptr<Knob> satelliteDial;
     std::unique_ptr<juce::SliderParameterAttachment> satelliteAttachment;
     juce::RangedAudioParameter* satelliteParameter = nullptr;
-    juce::String satelliteName;
+    juce::String satelliteName, satelliteHint;
     Reading satelliteReading;
+    Knob::Look look = Knob::Look::standard;
+    std::optional<Icon> satelliteGlyph;
 
     std::unique_ptr<WheelDots> dots;
     juce::Component* ring = nullptr;

@@ -69,8 +69,11 @@ namespace readoutCard
 } // namespace readoutCard
 // The narrowest card that fits title and value.
 float readoutCardWidth (const juce::String& title, const juce::String& value);
-// The card in box; an empty value leaves its line blank (the knob tooltip while its value is typed).
-void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value);
+// The card in box; an empty value leaves its line blank (the knob tooltip while its value is typed). light draws the
+// refined look's light chip (a refined Knob's Readout, as FabFilter Pro-R 2's value tip): colour::readoutLight with dark
+// text, the title bold, and no hairline.
+void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value,
+                      bool light = false);
 
 // A display's well, as a picture sat in before the suite's standard (limiter1's Peak History Graph still does): paintWell
 // fills its dark ground, rounded by r-3, before the picture; paintWellEdge draws its line-1 hairline edge over it after.

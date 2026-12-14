@@ -71,7 +71,7 @@ void KnobTooltip::disappear()
 
 void KnobTooltip::paint (juce::Graphics& g)
 {
-    drawReadoutCard (g, getLocalBounds().toFloat(), title, isEditing() ? juce::String() : value);
+    drawReadoutCard (g, getLocalBounds().toFloat(), title, isEditing() ? juce::String() : value, knob.getLook() == Knob::Look::refined);
 }
 
 void KnobTooltip::resized()
@@ -106,6 +106,15 @@ void KnobTooltip::startEditing()
     // The value as typed: without its unit.
     const auto text = typingIntoRing ? ring->ringTextToType() : knob.textToType (value);
     editor = makeTypeInField (title + " value", text, [this] { stopEditing (true); }, [this] { stopEditing (false); });
+    if (knob.getLook() == Knob::Look::refined)
+    {
+        // Dark text on the light chip.
+        editor->setColour (juce::TextEditor::backgroundColourId, tokens::colour::onLight.withAlpha (0.08f));
+        editor->setColour (juce::TextEditor::outlineColourId, tokens::colour::onLight.withAlpha (0.25f));
+        editor->setColour (juce::TextEditor::focusedOutlineColourId, tokens::colour::structureLit);
+        editor->setColour (juce::TextEditor::textColourId, tokens::colour::onLight);
+        editor->applyColourToAllText (tokens::colour::onLight);
+    }
     addAndMakeVisible (*editor);
     resized();
     repaint();

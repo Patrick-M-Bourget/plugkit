@@ -99,6 +99,17 @@ namespace colour
     inline const juce::Colour ghostGlow { 0xFFFFC482 };  // rgb (255, 196, 130), at the ghost Bell's peak
     // A control handle while what it sets is off: curveMain's bypassed look, as eq1 greys its amber Band (band[7]).
     inline const juce::Colour curveMainOff { 0xFFB2A385 };
+
+    // The refined look (after FabFilter Pro-R 2's proportions, Pat 2026-12-14): navy draws the
+    // structure (rims, end dots, tabs' underlines, the strip's edge) and curveMain marks values only.
+    inline const juce::Colour structure { 0xFF2C4664 };      // a knob's rim and end dots
+    inline const juce::Colour structureLit { 0xFF4F86C6 };   // the rim and glow while hovered or dragged, a tab's underline
+    inline const juce::Colour structureLine { 0xFF3F6D99 };  // a hairline ring's track, the strip's edge
+    inline const juce::Colour refinedFaceTop { 0xFF2A2D3D }, refinedFaceMid { 0xFF1D1F2B }, refinedFaceEdge { 0xFF16171F };
+    inline const juce::Colour refinedLabel { 0xFF9A9CA6 };   // a knob's UPPERCASE name
+    inline const juce::Colour refinedRing { 0xFFF3C085 };    // a hairline ring's value: band-14, a paler curveMain
+    inline const juce::Colour readoutLight { 0xFFD4D6DC };   // the light Knob Readout's chip
+    inline const juce::Colour readoutLightValue { 0xFF2A2C33 };
 } // namespace colour
 
 namespace size
@@ -164,6 +175,32 @@ namespace knob
     constexpr float ringRangeAlpha = 0.85f, ringRangeBypassedAlpha = 0.3f; // the range arc, and under Dynamics Bypass
     constexpr float liveGainMinimum = 0.05f; // dB: the Live Gain arc hides below this movement
     constexpr float ringDbPerDrag = 60.0f;   // dB per dragPixels (fineDragPixels with Shift)
+
+    // The refined look (Knob::Look::refined), measured from FabFilter Pro-R 2 and scaled to a 1200 px
+    // window: three tiers of knob (small, medium, wheel, about 1 : 1.6 : 3) and a wheel's satellite; a flat navy face
+    // with a rim rim wide in colour::structure; the value arc arcInset in from the rim's outer edge, arc wide on a small
+    // knob, arcMedium from medium and arcWheel from wheel, with no glow and no track; a glyph (Knob::setGlyph) glyph of
+    // the diameter across at glyphAlpha; an end dot endDot across endDotGap outside the rim (or the ring) at
+    // +/- endDotDegrees; and while hovered or dragged the rim in structureLit with a glow hoverGlow wide.
+    namespace refined
+    {
+        constexpr float small = 56.0f, medium = 92.0f, wheel = 168.0f, satellite = 50.0f;
+        constexpr float rim = 1.2f, arcInset = 3.5f;
+        constexpr float arc = 2.0f, arcMedium = 2.5f, arcWheel = 4.0f;
+        constexpr float glyph = 0.34f, glyphAlpha = 0.92f, glyphStroke = 1.6f;
+        constexpr float endDot = 3.6f, endDotGap = 6.0f, endDotDegrees = 140.0f;
+        constexpr float hoverGlow = 7.0f, hoverGlowAlpha = 0.55f;
+        // A hairline ring (ParameterRing::Style::hairline): its lane ringLane wide at ringOffset outside
+        // the face, a 1 px track in structureLine at ringTrackAlpha (ringTrackHoverAlpha while hovered or dragged), the
+        // value as an arc ringLane wide in refinedRing, and a dot ringDot across at the value.
+        constexpr float ringLane = 2.0f, ringOffset = 7.0f, ringTrack = 1.0f, ringDot = 4.4f;
+        constexpr float ringTrackAlpha = 0.45f, ringTrackHoverAlpha = 0.9f;
+        // A knob's name: UPPERCASE, labelSize, bold, tracked labelTracking.
+        constexpr float labelSize = 11.0f, labelTracking = 0.07f;
+        // A refined Wheel: its satellite sunk satelliteSink of its diameter into the wheel's rim, the value in its face
+        // wheelValue of the wheel's diameter tall, and the satellite's value in its face.
+        constexpr float satelliteSink = 0.2f, wheelValue = 0.15f, satelliteValue = 11.0f;
+    } // namespace refined
 } // namespace knob
 
 // Popovers (HANDOFF.md §4 "Menus / popovers / cards"), in px: the gap to their opener, by the side they
