@@ -1,0 +1,160 @@
+#pragma once
+
+// plugkit's component gallery: every UI piece a plugin composes, live, on pages by category (Pages.cpp), with a state
+// to show them in (rest, hovered, disabled). The app (Main.cpp) shows it in a window; `plugkit_gallery --render <dir>`
+// writes each page as a PNG instead, which docs/COMPONENTS.md embeds (scripts/gallery.sh). A new component gets a
+// specimen on its page in the PR that adds it (CLAUDE.md).
+
+#include "GalleryProcessor.h"
+
+#include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <any>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace gallery
+{
+
+// What every specimen on a page is shown as: at rest, with the pointer over its main control, or disabled.
+enum class State
+{
+    rest,
+    hover,
+    disabled
+};
+const char* nameOf (State state);
+
+// One piece on a page: a card with the piece's name, its header and a line on what it is for, over a stage where the
+// piece lives. The page's builder makes the piece with make (the specimen owns it), puts it on the stage with place, and
+// keeps whatever else it needs alive (an attachment, a lambda's state) with keep.
+class Specimen final : public juce::Component
+{
+public:
+    Specimen (const juce::String& name, const juce::String& header, const juce::String& note, int stageWidth, int stageHeight);
+    ~Specimen() override;
+
+    template <typename T, typename... Args>
+    T& make (Args&&... args)
+    {
+        auto owned = std::make_unique<T> (std::forward<Args> (args)...);
+        auto& made = *owned;
+        components.push_back (std::move (owned));
+        return made;
+    }
+    template <typename T>
+    T& keep (std::shared_ptr<T> thing)
+    {
+        kept.push_back (thing);
+        return *thing;
+    }
+    juce::Component& place (juce::Component& piece, juce::Rectangle<int> bounds);
+    juce::Component& stage() { return stageArea; }
+    juce::Rectangle<int> stageBounds() const { return stageArea.getLocalBounds(); }
+
+    // What the hovered state hovers; the first piece placed unless set.
+    void setHoverTarget (juce::Component& target) { hoverTarget = &target; }
+    juce::Component* getHoverTarget() const { return hoverTarget; }
+    // A state the specimen can't show (a meter has no hover): it shows at rest then, saying so.
+    void setFixed (bool fixed) { isFixed = fixed; }
+    // What to do once the page is on screen, before its state is shown: open a popover, say.
+    void setOnShown (std::function<void()> callback) { onShown = std::move (callback); }
+    void shown()
+    {
+        if (onShown)
+            onShown();
+    }
+    // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
+    void fitStage();
+    bool fixed() const { return isFixed; }
+
+    static constexpr int pad = 14, titleHeight = 40, noteGap = 6;
+    // Wide enough for the stage and, up to 560 px, the header's line.
+    int idealWidth() const;
+    int idealHeight() const;
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+private:
+    juce::String name, header, note;
+    juce::Component stageArea;
+    std::vector<std::unique_ptr<juce::Component>> components;
+    std::vector<std::shared_ptr<void>> kept;
+    juce::Component* hoverTarget = nullptr;
+    bool isFixed = false;
+    std::function<void()> onShown;
+    int noteHeight() const;
+};
+
+// What a page's builder gets: the processor its pieces attach to, and the page to add specimens to.
+struct PageContext
+{
+    GalleryProcessor& processor;
+    std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
+    juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
+};
+
+struct PageInfo
+{
+    juce::String name, slug, description;
+    std::function<void (PageContext&)> build;
+};
+// Every page, in the order the gallery lists them (Pages.cpp).
+const std::vector<PageInfo>& pages();
+
+// A page's specimens, laid out in rows at width, on the window's ground. It is the overlay layer (staple::Overlay.h), so
+// a Knob Readout or a popover opens inside it, and an EditorTick::Host, so the meters and rings follow their ticks.
+class Page final : public juce::Component, public plugkit::ui::EditorTick::Host
+{
+public:
+    Page (const PageInfo& info, GalleryProcessor& processor, State state, int width);
+    ~Page() override;
+
+    plugkit::ui::EditorTick& editorTick() override { return tick; }
+    // Shows the state: hovers or disables each specimen's piece. Call once it is on screen (or on the desktop).
+    void applyState();
+    void paint (juce::Graphics& g) override;
+
+    static constexpr int margin = 24, gap = 16, headerHeight = 64;
+
+private:
+    const PageInfo& info;
+    State state;
+    plugkit::ui::EditorTick tick;
+    std::vector<std::unique_ptr<Specimen>> specimens;
+    void layOut (int width);
+};
+
+// The window's content: the pages listed down the left, the state switch along the top, the page in a viewport.
+class GalleryView final : public juce::Component
+{
+public:
+    explicit GalleryView (GalleryProcessor& processor);
+    ~GalleryView() override;
+    void show (int pageIndex, State state);
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+    static constexpr int sidebarWidth = 200, topBarHeight = 52;
+
+private:
+    GalleryProcessor& processor;
+    staple::LookAndFeel lookAndFeel;
+    std::vector<std::unique_ptr<juce::Button>> pageButtons;
+    std::unique_ptr<juce::Component> stateSwitch;
+    juce::Viewport viewport;
+    std::unique_ptr<Page> page;
+    int current = 0;
+    State state = State::rest;
+};
+
+// Writes every page in every state as <dir>/<slug>.png (rest) and <slug>-<state>.png, at scale (only at rest with
+// restOnly, as docs/gallery/ keeps them); returns how many.
+int renderAll (GalleryProcessor& processor, const juce::File& folder, float scale, const juce::String& onlySlug = {}, bool restOnly = false);
+
+} // namespace gallery
