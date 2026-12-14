@@ -143,8 +143,8 @@ std::unique_ptr<juce::AccessibilityHandler> WheelDots::createAccessibilityHandle
 // --- Wheel -------------------------------------------------------------------------------------------------------------
 
 Wheel::Wheel (juce::RangedAudioParameter& p, const juce::String& name, float diameter, Reading r, const juce::String& hint)
-    : parameter (p), dial (diameter, p.getName (64)), attachment (p, dial), label (name), reading (std::move (r)),
-      accent (colour::curveMain)
+    : parameter (&p), dial (diameter, p.getName (64)), attachment (std::make_unique<juce::SliderParameterAttachment> (p, dial)),
+      label (name), reading (std::move (r)), accent (colour::curveMain)
 {
     setName (p.getName (64));
     setTitle (p.getName (64));
@@ -164,11 +164,27 @@ Wheel::Wheel (juce::RangedAudioParameter& p, const juce::String& name, float dia
 
 Wheel::~Wheel() = default;
 
+void Wheel::setParameter (juce::RangedAudioParameter& p, Reading r, const juce::String& hint)
+{
+    attachment.reset();
+    parameter = &p;
+    reading = std::move (r);
+    setName (p.getName (64));
+    setTitle (p.getName (64));
+    dial.setName (p.getName (64));
+    dial.setTitle (p.getName (64));
+    // The old parameter's typed-text reading would write the new one wrong: the caller sets its own after this.
+    dial.valueFromTextFunction = nullptr;
+    attachment = std::make_unique<juce::SliderParameterAttachment> (p, dial);
+    setHelp (dial, hint, p.getName (64));
+    repaint();
+}
+
 juce::String Wheel::valueText() const
 {
     if (reading != nullptr)
-        return reading (parameter.convertFrom0to1 (parameter.getValue()));
-    return parameter.getText (parameter.getValue(), 64);
+        return reading (parameter->convertFrom0to1 (parameter->getValue()));
+    return parameter->getText (parameter->getValue(), 64);
 }
 
 juce::String Wheel::satelliteValueText() const

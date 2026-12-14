@@ -72,6 +72,29 @@ TEST_CASE ("A wheel shows its value, its name under it, and its help; alone it i
     CHECK_THAT (host.parameter (TestProcessor::gainId).getValue(), WithinAbs (0.0, 1.0e-6));
 }
 
+TEST_CASE ("A wheel put on another parameter reads it, sets it and is named for it, and leaves the first alone")
+{
+    Editor host (false);
+    auto& wheel = *host.wheel;
+    host.set (TestProcessor::gainId, 6.0f);
+    host.set (TestProcessor::mixId, 40.0f);
+    host.settle();
+    wheel.setParameter (host.parameter (TestProcessor::mixId), [] (double plain) { return juce::String (juce::roundToInt (plain)) + "%"; },
+                        "Dry to wet");
+    host.settle();
+    CHECK (&wheel.currentParameter() == &host.parameter (TestProcessor::mixId));
+    CHECK (wheel.valueText() == "40%");
+    CHECK (wheel.knob().getTitle() == host.parameter (TestProcessor::mixId).getName (64));
+    CHECK (staple::helpAt (&wheel.knob()) == staple::Help { host.parameter (TestProcessor::mixId).getName (64), "Dry to wet" });
+    // The knob follows its new parameter and sets it; the old one keeps its value.
+    CHECK_THAT (wheel.knob().getValue(), WithinAbs (40.0, 1.0e-3));
+    wheel.knob().setValue (wheel.knob().getMinimum(), juce::sendNotificationSync);
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (host.parameter (TestProcessor::gainId).convertFrom0to1 (host.parameter (TestProcessor::gainId).getValue()), WithinAbs (6.0, 1.0e-3));
+    // The name under it stays the wheel's own.
+    CHECK (wheel.labelText() == "Gain");
+}
+
 TEST_CASE ("A wheel's satellite sits on its rim at the upper right and sets its own parameter")
 {
     Editor host;

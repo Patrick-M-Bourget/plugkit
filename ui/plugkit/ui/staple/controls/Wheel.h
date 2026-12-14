@@ -73,6 +73,11 @@ public:
     ~Wheel() override;
 
     Knob& knob() { return dial; }
+    // Puts the knob on another parameter (delay1's Time wheel, on Time or its Note Value as Sync says, Left's or
+    // Right's in Dual), its face reading it as reading says, its titles and help name it. Nothing else moves: the
+    // satellite, the ring and the dots stay.
+    void setParameter (juce::RangedAudioParameter& parameter, Reading reading = {}, const juce::String& hint = {});
+    juce::RangedAudioParameter& currentParameter() const { return *parameter; }
     // The value its face and Knob Readout show: reading() of the parameter's plain value where set, else the
     // parameter's own text.
     juce::String valueText() const;
@@ -118,9 +123,9 @@ private:
     void orderFocus();
     float dotDistance() const;
 
-    juce::RangedAudioParameter& parameter;
+    juce::RangedAudioParameter* parameter;
     Knob dial;
-    juce::SliderParameterAttachment attachment;
+    std::unique_ptr<juce::SliderParameterAttachment> attachment;
     juce::String label;
     Reading reading;
     juce::Colour accent;
