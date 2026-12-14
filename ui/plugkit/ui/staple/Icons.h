@@ -31,10 +31,13 @@ enum class Icon
     pause, restart,
     // Toggles above a main knob (Pat, 2026-12-14: buttons on the panel are icons, above the knobs): plugkit's own, for
     // a time effect's Sync (a metronome) and Tap (a tap's ripple), and an Auto (an A) such as limiter1's Auto Release
-    sync, tap, automatic
+    sync, tap, automatic,
+    // A toggle above a knob for a setting that turns one side the other way (delay1's Pitch Mirror): plugkit's own, two
+    // arrows side by side, the left one up and the right one down
+    mirror
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::automatic) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::mirror) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);
