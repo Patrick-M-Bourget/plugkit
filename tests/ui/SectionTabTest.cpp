@@ -37,7 +37,7 @@ TEST_CASE ("A toggle tab turns its bool parameter on and off and lights while on
     host.editor->removeChildComponent (&sync);
 }
 
-TEST_CASE ("A section tab's face and » open and close it, its power is the section's bypass, and isOn lights it")
+TEST_CASE ("A section tab's face and open button open and close it, its power is the section's bypass, and isOn lights it")
 {
     harness::OpenEditor<TestProcessor> host;
     staple::SectionTab section ("Duck & Gate");
