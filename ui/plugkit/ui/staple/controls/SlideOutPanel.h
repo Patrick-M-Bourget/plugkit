@@ -113,6 +113,10 @@ private:
 // ParameterRing's lane around it, so the panel is ringColumn + slideOut::gap wider (idealWidth) and as tall. The caller
 // owns the ring and gives it to addRing, which keeps it on the first knob's bounds, after the knob in Tab's order, as
 // HeroControl::addRing does. Knobs::two, the default, is eq1's layout, unchanged.
+//
+// It can open as a card instead (showAsCard: reverb1's Duck & Gate over Mix, Pat 2026-12-14, so the strip never widens):
+// floating just above a control, kept inside an area, on an opaque card with a hairline round it. Escape, a click
+// outside it, or the caller's hideCard closes it, and onCardClosed says so. The slide-out use is unchanged.
 class SlideOutPanel final : public juce::Component
 {
 public:
@@ -126,6 +130,7 @@ public:
 
     SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName, const juce::String& firstLabel,
                    const juce::String& secondKnobName, const juce::String& secondLabel);
+    ~SlideOutPanel() override;
 
     ThresholdFader& threshold() { return fader; }
     Knob& firstKnob() { return first; }
@@ -146,11 +151,39 @@ public:
     // Tab's order; the caller owns it.
     void addRing (juce::Component& ring);
 
+    // Opens it as a card centred over above (any component under the same top-level window), its bottom
+    // tokens::slideOut::cardGap over above's top, clamped inside within (in its parent's coordinates), and in front.
+    // The caller has already added it to the parent it floats in (one over the display). A press on toggle (the » that
+    // opens and closes it) is left to toggle, not taken as a press outside.
+    void showAsCard (juce::Component& above, juce::Rectangle<int> within, juce::Component* toggle = nullptr);
+    // Closes the card, calling onCardClosed; nothing while it isn't one.
+    void hideCard();
+    bool isCard() const { return card; }
+    std::function<void()> onCardClosed;
+    // What the card's listeners hand it, from anywhere in its window: a press (outside it, it closes) and a key
+    // (Escape closes it, and is used).
+    void pressWhileCard (const juce::MouseEvent& e);
+    bool keyWhileCard (const juce::KeyPress& key);
+
     void paint (juce::Graphics& g) override;
     void resized() override;
+    void parentHierarchyChanged() override;
 
 private:
     void putInOrder();
+    void listen (bool on);
+    // Listens, while a card, to every press (Desktop's global mouse listener) and to its window's keys.
+    struct CardWatch final : juce::MouseListener, juce::KeyListener
+    {
+        explicit CardWatch (SlideOutPanel& p) : panel (p) {}
+        void mouseDown (const juce::MouseEvent& e) override { panel.pressWhileCard (e); }
+        bool keyPressed (const juce::KeyPress& key, juce::Component*) override { return panel.keyWhileCard (key); }
+        SlideOutPanel& panel;
+    };
+    CardWatch watch { *this };
+
+    bool card = false;
+    juce::Component::SafePointer<juce::Component> keysFrom, opener;
 
     ThresholdFader fader;
     juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr;
