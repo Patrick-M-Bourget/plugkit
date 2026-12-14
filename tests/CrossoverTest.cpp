@@ -1,0 +1,195 @@
+// New in plugkit, with the Crossover (plugkit#87): Linkwitz-Riley 24 dB/oct splits whose bands sum back flat at every
+// sample rate the suite supports, -6 dB each at a split, a crossover moved while playing without a click, and nothing
+// allocated as they run.
+
+#include "plugkit/Crossover.h"
+#include "plugkit/test/AllocationGuard.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <numbers>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using plugkit::Crossover;
+
+namespace
+{
+
+constexpr double sampleRates[] = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
+
+// The impulse response of each band, and of their sum, over length samples.
+struct Responses
+{
+    std::vector<std::vector<double>> bands;
+    std::vector<double> sum;
+};
+
+Responses impulseResponses (Crossover& crossover, int length)
+{
+    Responses r;
+    r.bands.assign (static_cast<std::size_t> (crossover.bands()), std::vector<double> (static_cast<std::size_t> (length)));
+    r.sum.assign (static_cast<std::size_t> (length), 0.0);
+    for (int n = 0; n < length; ++n)
+    {
+        crossover.step();
+        const auto bands = crossover.process (0, n == 0 ? 1.0 : 0.0);
+        for (int b = 0; b < crossover.bands(); ++b)
+        {
+            r.bands[static_cast<std::size_t> (b)][static_cast<std::size_t> (n)] = bands[static_cast<std::size_t> (b)];
+            r.sum[static_cast<std::size_t> (n)] += bands[static_cast<std::size_t> (b)];
+        }
+    }
+    return r;
+}
+
+// The magnitude, in dB, of an impulse response at hz.
+double magnitudeDb (const std::vector<double>& response, double hz, double sampleRate)
+{
+    std::complex<double> sum {};
+    const double w = 2.0 * std::numbers::pi * hz / sampleRate;
+    for (std::size_t n = 0; n < response.size(); ++n)
+        sum += response[n] * std::polar (1.0, -w * static_cast<double> (n));
+    return 20.0 * std::log10 (std::abs (sum));
+}
+
+// 20 Hz to 20 kHz, in third octaves.
+std::vector<double> thirdOctaves()
+{
+    std::vector<double> f;
+    for (double hz = 20.0; hz <= 20000.0 * 1.0001; hz *= std::pow (2.0, 1.0 / 3.0))
+        f.push_back (std::min (hz, 20000.0));
+    return f;
+}
+
+} // namespace
+
+TEST_CASE ("A Crossover's bands sum back flat, within 0.01 dB from 20 Hz to 20 kHz, with two, three and four bands at every sample rate")
+{
+    struct Layout
+    {
+        int bands;
+        std::vector<double> at;
+    };
+    const Layout layouts[] = { { 2, { 1000.0 } }, { 3, { 200.0, 3000.0 } }, { 4, { 120.0, 1000.0, 8000.0 } }, { 3, { 5000.0, 300.0 } } };
+    for (const double rate : sampleRates)
+        for (const auto& layout : layouts)
+        {
+            Crossover crossover;
+            crossover.prepare (rate, layout.bands);
+            for (std::size_t i = 0; i < layout.at.size(); ++i)
+                crossover.setFrequencyNow (static_cast<int> (i), layout.at[i]);
+            const auto r = impulseResponses (crossover, 1 << 15);
+            double worst = 0.0;
+            for (const double hz : thirdOctaves())
+                worst = std::max (worst, std::abs (magnitudeDb (r.sum, hz, rate)));
+            INFO (layout.bands << " bands at " << rate << " Hz");
+            CHECK (worst < 0.01);
+        }
+}
+
+TEST_CASE ("At a split each side is 6 dB down, and two octaves past it the other side's band has fallen by 24 dB an octave")
+{
+    for (const double rate : sampleRates)
+    {
+        Crossover crossover;
+        crossover.prepare (rate, 2);
+        crossover.setFrequencyNow (0, 1000.0);
+        const auto r = impulseResponses (crossover, 1 << 14);
+        INFO (rate);
+        CHECK_THAT (magnitudeDb (r.bands[0], 1000.0, rate), WithinAbs (-6.02, 0.02));
+        CHECK_THAT (magnitudeDb (r.bands[1], 1000.0, rate), WithinAbs (-6.02, 0.02));
+        // Two octaves away: about 48 dB down (a little more above, where the bilinear form warps towards Nyquist).
+        CHECK (magnitudeDb (r.bands[0], 4000.0, rate) < -45.0);
+        CHECK (magnitudeDb (r.bands[1], 250.0, rate) < -45.0);
+        // And in the band's own range, flat.
+        CHECK_THAT (magnitudeDb (r.bands[0], 100.0, rate), WithinAbs (0.0, 0.01));
+        CHECK_THAT (magnitudeDb (r.bands[1], 10000.0, rate), WithinAbs (0.0, 0.05));
+    }
+}
+
+TEST_CASE ("A crossover moved while playing glides there without a click, and the bands still sum to the input's level")
+{
+    const double rate = 48000.0;
+    Crossover crossover;
+    crossover.prepare (rate, 3);
+    crossover.setFrequencyNow (0, 200.0);
+    crossover.setFrequencyNow (1, 3000.0);
+    // A 700 Hz sine, in the middle band, until the low crossover jumps past it to 2 kHz.
+    const double hz = 700.0, amplitude = 0.5;
+    const int length = static_cast<int> (rate * 0.4), moveAt = static_cast<int> (rate * 0.2);
+    std::vector<double> low, sum;
+    for (int n = 0; n < length; ++n)
+    {
+        if (n == moveAt)
+            crossover.setFrequency (0, 2000.0);
+        crossover.step();
+        const auto bands = crossover.process (0, amplitude * std::sin (2.0 * std::numbers::pi * hz * n / rate));
+        low.push_back (bands[0]);
+        sum.push_back (bands[0] + bands[1] + bands[2]);
+    }
+    // The glide arrives within about 50 ms.
+    CHECK_THAT (crossover.frequency (0), WithinAbs (2000.0, 0.01));
+
+    // No click: the low band's second difference while it moves stays within a few times a full-scale 700 Hz sine's.
+    const double sineCurve = amplitude * std::pow (2.0 * std::numbers::pi * hz / rate, 2.0);
+    double worstCurve = 0.0;
+    for (int n = moveAt - 10; n < length - 1; ++n)
+        worstCurve = std::max (worstCurve, std::abs (low[static_cast<std::size_t> (n + 1)] - 2.0 * low[static_cast<std::size_t> (n)]
+                                                     + low[static_cast<std::size_t> (n - 1)]));
+    CHECK (worstCurve < 2.0 * sineCurve);
+    // The low band took the sine over: at the end it carries nearly all of it.
+    double lowPeak = 0.0, sumPeak = 0.0;
+    for (int n = length - 4800; n < length; ++n)
+    {
+        lowPeak = std::max (lowPeak, std::abs (low[static_cast<std::size_t> (n)]));
+        sumPeak = std::max (sumPeak, std::abs (sum[static_cast<std::size_t> (n)]));
+    }
+    CHECK (lowPeak > 0.8 * amplitude);
+    // The sum keeps the sine's level throughout, the move included (an allpass, near enough while it glides).
+    for (int n = 4800; n < length; ++n)
+        CHECK (std::abs (sum[static_cast<std::size_t> (n)]) < amplitude * 1.02);
+    CHECK_THAT (sumPeak, WithinAbs (amplitude, 0.005));
+}
+
+TEST_CASE ("A Crossover's two channels split independently, and it allocates nothing as it runs")
+{
+    Crossover crossover;
+    crossover.prepare (48000.0, 4);
+    plugkit::test::AllocationGuard guard;
+    double energy = 0.0;
+    for (int n = 0; n < 4800; ++n)
+    {
+        if (n == 1000)
+            crossover.setFrequency (1, 2500.0);
+        crossover.step();
+        const auto left = crossover.process (0, n == 0 ? 1.0 : 0.0);
+        const auto right = crossover.process (1, 0.0);
+        for (int b = 0; b < 4; ++b)
+        {
+            energy += left[static_cast<std::size_t> (b)] * left[static_cast<std::size_t> (b)];
+            CHECK (right[static_cast<std::size_t> (b)] == 0.0);
+        }
+    }
+    CHECK (guard.allocations() == 0);
+    CHECK (energy > 0.0);
+}
+
+TEST_CASE ("A Crossover keeps its crossovers inside the range it can split at")
+{
+    Crossover crossover;
+    crossover.prepare (44100.0, 2);
+    crossover.setFrequencyNow (0, 1.0);
+    CHECK_THAT (crossover.frequency (0), WithinAbs (Crossover::lowestFrequency, 1.0e-9));
+    crossover.setFrequencyNow (0, 40000.0);
+    CHECK_THAT (crossover.frequency (0), WithinAbs (Crossover::highestShare * 44100.0, 1.0e-9));
+    // Bands past the count are silent.
+    crossover.step();
+    const auto bands = crossover.process (0, 1.0);
+    CHECK (bands[2] == 0.0);
+    CHECK (bands[3] == 0.0);
+}
