@@ -575,3 +575,97 @@ TEST_CASE ("High Cut and Band Pass at Q 40 and low Frequency match their analog 
         }
     }
 }
+
+TEST_CASE ("structureOf turns a Slope into a whole order: each Shape's least, at most 96 dB/oct, a half order up, Brickwall for the Cuts only")
+{
+    const auto [shape, slope, brickwall, expectedOrder] = GENERATE (table<Shape, double, bool, int> ({
+        { Shape::Bell,     48.0, false, 0  },
+        { Shape::Bell,     48.0, true,  0  },
+        { Shape::FlatTilt, 48.0, false, 0  },
+        { Shape::LowCut,   0.0,  false, 0  },
+        { Shape::LowCut,   2.9,  false, 0  },
+        { Shape::LowCut,   3.0,  false, 1  },
+        { Shape::LowCut,   -12.0, false, 0  },
+        { Shape::HighCut,  9.0,  false, 2  },
+        { Shape::LowCut,   96.0, false, 16 },
+        { Shape::HighCut,  200.0, false, 16 },
+        { Shape::LowCut,   12.0, true, 32 },
+        { Shape::HighCut,  0.0,  true, 32 },
+        { Shape::Notch,    24.0, true, 2  },
+        { Shape::Notch,    0.0,  false, 1  },
+        { Shape::Notch,    17.9, false, 1  },
+        { Shape::Notch,    18.0, false, 2  },
+        { Shape::Notch,    96.0, false, 8  },
+        { Shape::BandPass, 0.0,  false, 0  },
+        { Shape::LowShelf, 0.0,  false, 1  },
+        { Shape::TiltShelf, 200.0, false, 16 },
+        { Shape::AllPass,  6.0,  false, 1  },
+    }));
+    const auto structure = structureOf ({ .shape = shape, .slope = slope, .brickwall = brickwall });
+    CAPTURE (static_cast<int> (shape), slope, brickwall, expectedOrder, static_cast<int> (structure.shape), structure.order);
+    CHECK (static_cast<int> (structure.shape) == static_cast<int> (shape));
+    CHECK (structure.order == expectedOrder);
+}
+
+TEST_CASE ("designBand holds Gain to +/-30 dB, a Cascade glide takes its target's section count, and an empty cascade passes")
+{
+    constexpr double sampleRate = 48000.0;
+    const auto bell = [sampleRate] (double gain) {
+        return designBand ({ .shape = Shape::Bell, .gain = gain, .frequency = 1000.0, .q = 1.0 }, sampleRate);
+    };
+
+    // Bell and LowShelf at Gains past the limit design exactly as at the limit, section for section.
+    const auto bellAt40 = bell (40.0), bellAt30 = bell (30.0), bellAt45Neg = bell (-45.0), bellAt30Neg = bell (-30.0);
+    CHECK (bellAt40.count == bellAt30.count);
+    CHECK (bellAt45Neg.count == bellAt30Neg.count);
+    const auto sameSections = [&] (const Cascade& a, const Cascade& b) {
+        for (int i = 0; i < b.count; ++i)
+        {
+            CHECK (a.sections[static_cast<size_t> (i)].b0 == b.sections[static_cast<size_t> (i)].b0);
+            CHECK (a.sections[static_cast<size_t> (i)].b1 == b.sections[static_cast<size_t> (i)].b1);
+            CHECK (a.sections[static_cast<size_t> (i)].b2 == b.sections[static_cast<size_t> (i)].b2);
+            CHECK (a.sections[static_cast<size_t> (i)].a1 == b.sections[static_cast<size_t> (i)].a1);
+            CHECK (a.sections[static_cast<size_t> (i)].a2 == b.sections[static_cast<size_t> (i)].a2);
+        }
+    };
+    sameSections (bellAt40, bellAt30);
+    sameSections (bellAt45Neg, bellAt30Neg);
+    const auto shelfAt40 = designBand ({ .shape = Shape::LowShelf, .slope = 12.0, .gain = 40.0, .frequency = 1000.0, .q = 1.0 }, sampleRate);
+    const auto shelfAt30 = designBand ({ .shape = Shape::LowShelf, .slope = 12.0, .gain = 30.0, .frequency = 1000.0, .q = 1.0 }, sampleRate);
+    CHECK (shelfAt40.count == shelfAt30.count);
+    sameSections (shelfAt40, shelfAt30);
+
+    // Gain just inside the limit designs differently: the hold is at +/-30 dB, not tighter.
+    const auto bellAt29 = bell (29.9);
+    bool bellDiffers = false;
+    for (int i = 0; i < bellAt30.count && !bellDiffers; ++i)
+    {
+        const auto& a = bellAt29.sections[static_cast<size_t> (i)];
+        const auto& b = bellAt30.sections[static_cast<size_t> (i)];
+        bellDiffers = a.b0 != b.b0 || a.b1 != b.b1 || a.b2 != b.b2 || a.a1 != b.a1 || a.a2 != b.a2;
+    }
+    CHECK (bellDiffers);
+
+    // A glide takes its target's section count: each section is the interpolation of its own two.
+    const auto from = designBand ({ .shape = Shape::LowCut, .slope = 48.0, .frequency = 1000.0, .q = 1.0 }, sampleRate);
+    const auto to = designBand ({ .shape = Shape::LowCut, .slope = 12.0, .frequency = 1000.0, .q = 1.0 }, sampleRate);
+    REQUIRE (from.count > to.count);
+    const auto middle = interpolate (from, to, 0.5);
+    CHECK (middle.count == to.count);
+    for (int i = 0; i < to.count; ++i)
+    {
+        const auto expected = interpolate (from.sections[static_cast<size_t> (i)], to.sections[static_cast<size_t> (i)], 0.5);
+        const auto& actual = middle.sections[static_cast<size_t> (i)];
+        CHECK (actual.b0 == expected.b0);
+        CHECK (actual.b1 == expected.b1);
+        CHECK (actual.b2 == expected.b2);
+        CHECK (actual.a1 == expected.a1);
+        CHECK (actual.a2 == expected.a2);
+    }
+    CHECK (interpolate (to, from, 0.5).count == from.count);
+
+    // An empty cascade passes exactly 1.0 + 0i.
+    const auto silent = responseAt (Cascade {}, 1000.0, 48000.0);
+    CHECK (silent.real() == 1.0);
+    CHECK (silent.imag() == 0.0);
+}
