@@ -679,6 +679,69 @@ TEST_CASE ("A band ring lights the band between its value and its knob's on thei
     knob.setRing (nullptr);
 }
 
+TEST_CASE ("A parameter ring on a band or a choice at its edges: the ring as the high end, the knob's own range, no arc when stepped, the choice nearest a click")
+{
+    SECTION ("Band")
+    {
+        Editor host;
+        auto made = std::make_unique<staple::Knob> (staple::tokens::knob::gain, "Tone");
+        auto& knob = *made;
+        knob.setNormalisableRange ({ 20.0, 20000.0, 0.0, 0.2 });
+        knob.setValue (5000.0);
+        auto ring = std::make_unique<staple::ParameterRing> (knob, host.parameter (TestProcessor::frequencyId), staple::ParameterRing::Fill::band);
+        host.add (std::move (made), { 40, 40, 110, 110 });
+
+        // No scale yet: the knob's own range.
+        host.set (TestProcessor::frequencyId, 200.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 200.0) < 0.5; }));
+        CHECK_THAT (ring->filled().getStart(), WithinAbs (knob.valueToProportionOfLength (200.0), 1.0e-3));
+        CHECK_THAT (ring->filled().getEnd(), WithinAbs (knob.valueToProportionOfLength (5000.0), 1.0e-3));
+
+        const juce::NormalisableRange<double> scale { 20.0, 20000.0, [] (double s, double e, double p) { return s * std::pow (e / s, p); },
+                                                      [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } };
+        ring->setBandScale (scale, false);
+
+        // The ring is the band's high end.
+        host.set (TestProcessor::frequencyId, 5000.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 5000.0) < 0.5; }));
+        knob.setValue (200.0);
+        CHECK_THAT (ring->filled().getStart(), WithinAbs (scale.convertTo0to1 (200.0), 1.0e-3));
+        CHECK_THAT (ring->filled().getEnd(), WithinAbs (scale.convertTo0to1 (5000.0), 1.0e-3));
+
+        // The ring under the knob it should top: crossed, nothing lit.
+        knob.setValue (5000.0);
+        host.set (TestProcessor::frequencyId, 200.0f);
+        REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 200.0) < 0.5; }));
+        CHECK (ring->filled().isEmpty());
+        knob.setRing (nullptr);
+    }
+
+    SECTION ("Stepped")
+    {
+        Paired p (TestProcessor::placementId, staple::ParameterRing::Fill::fromStart);
+        p.host.set (TestProcessor::placementId, 2.0f);
+        REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 2.0); }));
+        CHECK (p.ring->filled().isEmpty());
+
+        // A click on the lane off 12 o'clock picks the choice nearest it.
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto centre = p.knob.getFaceCentre();
+        const auto radius = p.knob.getFaceRadius() + staple::ParameterRing::offset;
+
+        // 9 o'clock: the angle is -90 of a 270-degree sweep, proportion 1/6, choice 1.
+        const auto west = juce::Point<float> (centre.x - radius, centre.y);
+        p.knob.mouseDown (harness::mouseEvent (p.knob, west, mods));
+        p.knob.mouseUp (harness::mouseEvent (p.knob, west, mods));
+        CHECK (p.host.value (TestProcessor::placementId) == 1.0f);
+
+        // 3 o'clock: proportion 5/6, choice 3.
+        const auto east = juce::Point<float> (centre.x + radius, centre.y);
+        p.knob.mouseDown (harness::mouseEvent (p.knob, east, mods));
+        p.knob.mouseUp (harness::mouseEvent (p.knob, east, mods));
+        CHECK (p.host.value (TestProcessor::placementId) == 3.0f);
+    }
+}
+
 TEST_CASE ("A stepped ring on a choice puts a detent per choice over the sweep, snaps a drag to them and picks one on a click")
 {
     Paired p (TestProcessor::placementId, staple::ParameterRing::Fill::fromStart);
