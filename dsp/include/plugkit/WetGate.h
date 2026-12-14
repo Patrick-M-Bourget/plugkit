@@ -27,10 +27,14 @@ inline constexpr double wetGateDefaultHoldMs = 10.0;
 // The Gate's settings for a wet signal: Gate Threshold, Gate Release and Gate Hold the plugin's own, a hard gate that
 // closes to silence, opening in 1 ms. Gate Hold is how long it stays open after the key falls under Gate Threshold
 // before Gate Release begins: delay1 keeps the default, and reverb1's gated sounds hold a tail open for longer.
-inline GateSettings wetGateSettings (bool on, double thresholdDb, double releaseMs, double holdMs = wetGateDefaultHoldMs)
+// With automatic, Auto Gate (autoGateDistanceDb): Gate Threshold follows the key, and Gate Attack and Gate Release
+// follow Gate Hold, thresholdDb and releaseMs then unused.
+inline GateSettings wetGateSettings (bool on, double thresholdDb, double releaseMs, double holdMs = wetGateDefaultHoldMs,
+                                     bool automatic = false)
 {
     GateSettings gate;
     gate.on = on;
+    gate.automatic = automatic;
     gate.thresholdDb = thresholdDb;
     gate.releaseMs = releaseMs;
     gate.rangeDb = wetGateRangeDb;
