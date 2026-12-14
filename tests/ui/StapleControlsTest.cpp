@@ -1200,3 +1200,40 @@ TEST_CASE ("A wheel turn hides a Tooltip at once, and ends one fading out")
     t.turnWheelOn (t.bare);
     CHECK_FALSE (t.tips.fadingOut().isVisible());
 }
+
+TEST_CASE ("A Tooltip stays inside the area it is given: above a control with no room below, clamped at the side, sideways too")
+{
+    TooltipKit t;
+    t.mix.setBounds (100, 100, 60, 24);
+    t.show (t.mix);
+    CHECK (t.tips.getBounds().getY() == 130);
+    const auto noAreaX = t.tips.getBounds().getX();
+    t.tips.hideTip();
+
+    t.tips.placeWithin = [] { return juce::Rectangle<int> (0, 0, 300, 140); };
+    t.show (t.mix);
+    CHECK (t.tips.getBounds().getBottom() == 94);
+    CHECK (juce::Rectangle<int> (0, 0, 300, 140).contains (t.tips.getBounds()));
+    t.tips.hideTip();
+
+    t.tips.placeWithin = [] { return juce::Rectangle<int> (120, 0, 180, 200); };
+    CHECK (noAreaX < 120);
+    t.show (t.mix);
+    CHECK (t.tips.getBounds().getX() == 120);
+    CHECK (t.tips.getBounds().getY() == 130);
+    t.tips.hideTip();
+
+    t.mix.setBounds (200, 10, 60, 180);
+    const auto tipHeight = t.tips.getBounds().getHeight();
+    REQUIRE (180 >= 4 * tipHeight);
+    t.tips.placeWithin = nullptr;
+    t.show (t.mix);
+    CHECK (t.tips.getBounds().getRight() == 194);
+    CHECK_THAT (t.tips.getBounds().getCentre().getY(), WithinAbs (100.0f, 1.0f));
+    t.tips.hideTip();
+
+    t.tips.placeWithin = [] { return juce::Rectangle<int> (0, 0, 150, 200); };
+    t.show (t.mix);
+    CHECK (t.tips.getBounds().getRight() == 150);
+    CHECK_THAT (t.tips.getBounds().getCentre().getY(), WithinAbs (100.0f, 1.0f));
+}
