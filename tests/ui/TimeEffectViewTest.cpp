@@ -405,6 +405,43 @@ TEST_CASE ("A handle's drag is one undo step through the kit's shared drag: Shif
     CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (5.0, 0.01));
 }
 
+TEST_CASE ("A handle that also drags another moves both from one press: its own axis for it, the other's for the other")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    auto& time = view.time;
+    auto& decay = view.decay;
+    time.alsoDrags (&decay);
+    CHECK (time.alsoDragged() == &decay);
+    CHECK (time.getMouseCursor() == juce::MouseCursor::UpDownLeftRightResizeCursor);
+    int grabs = 0, letGoes = 0;
+    decay.onGrab = [&] { ++grabs; };
+    decay.onLetGo = [&] { ++letGoes; };
+
+    // Right 50 px and up 20: 5 dB of Gain (Time's, sideways) and 10 dB of Threshold (Decay's, up), one step.
+    const int steps = host.undoSteps();
+    drag (time, time.centre() - time.getPosition().toFloat(), { 50.0f, -20.0f });
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (5.0, 0.01));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-30.0, 0.01));
+    CHECK (host.undoSteps() == steps + 1);
+    CHECK (grabs == 1);
+    CHECK (letGoes == 1);
+    CHECK_FALSE (decay.isDragged());
+
+    // The other stays a handle of its own: a drag on it moves only it.
+    drag (decay, decay.centre() - decay.getPosition().toFloat(), { 30.0f, -10.0f });
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (5.0, 0.01));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-25.0, 0.01));
+
+    // Undone, it drags only its own, along one axis.
+    time.alsoDrags (nullptr);
+    CHECK (time.getMouseCursor() == juce::MouseCursor::LeftRightResizeCursor);
+    drag (time, time.centre() - time.getPosition().toFloat(), { 10.0f, -20.0f });
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 0.01));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-25.0, 0.01));
+}
+
 TEST_CASE ("A handle that moves under the pointer as its value changes keeps to the pointer, and a press on the view reaches the handle under it")
 {
     Editor host;

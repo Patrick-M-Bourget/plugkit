@@ -82,6 +82,12 @@ public:
         bool isDragged() const { return isMouseDragging(); }
         bool isHovered() const { return hovered; }
 
+        // Dragged on two axes: a press on this handle drags other too, along other's own axis (delay1's first echo on
+        // Trail: sideways for Time, this handle's, and up and down for Feedback, other's). other stays a handle of its
+        // own, for Tab, the keys and a screen reader; nullptr undoes it. The pointer shows both axes meanwhile.
+        void alsoDrags (Handle* other);
+        Handle* alsoDragged() const { return partner; }
+
         // Called as a press takes it, and as the release lets it go (delay1 holds its span meanwhile).
         std::function<void()> onGrab, onLetGo;
 
@@ -112,6 +118,7 @@ public:
         juce::Point<float> at;
         juce::Rectangle<float> grabArea;
         bool hovered = false;
+        Handle* partner = nullptr;
     };
 
     // Named name (for its owner and tests), with one view a name in views.

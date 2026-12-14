@@ -38,7 +38,17 @@ void TimeEffectView::Handle::setAxis (Axis now)
     axis = now;
     if (const auto style = axis == Axis::vertical ? juce::Slider::LinearVertical : juce::Slider::LinearHorizontal; getSliderStyle() != style)
         setSliderStyle (style);
-    setMouseCursor (axis == Axis::vertical ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+    if (partner != nullptr)
+        setMouseCursor (juce::MouseCursor::UpDownLeftRightResizeCursor);
+    else
+        setMouseCursor (axis == Axis::vertical ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::LeftRightResizeCursor);
+}
+
+void TimeEffectView::Handle::alsoDrags (Handle* other)
+{
+    jassert (other != this);
+    partner = other;
+    setAxis (axis);
 }
 
 TimeEffectView::Handle::~Handle()
@@ -84,12 +94,18 @@ void TimeEffectView::Handle::mouseDown (const juce::MouseEvent& e)
     if (onGrab != nullptr)
         onGrab();
     startMouseDrag (inView (e), axis == Axis::vertical ? DragAxis::vertical : DragAxis::horizontal);
+    if (partner != nullptr && partner->isEnabled() && partner->onGrab != nullptr)
+        partner->onGrab();
+    if (partner != nullptr && partner->isEnabled())
+        partner->startMouseDrag (inView (e), partner->axis == Axis::vertical ? DragAxis::vertical : DragAxis::horizontal);
     view.repaint();
 }
 
 void TimeEffectView::Handle::mouseDrag (const juce::MouseEvent& e)
 {
     continueMouseDrag (inView (e));
+    if (partner != nullptr && partner->isMouseDragging())
+        partner->continueMouseDrag (inView (e));
 }
 
 void TimeEffectView::Handle::mouseUp (const juce::MouseEvent&)
@@ -97,6 +113,12 @@ void TimeEffectView::Handle::mouseUp (const juce::MouseEvent&)
     if (! isMouseDragging())
         return;
     endMouseDrag();
+    if (partner != nullptr && partner->isMouseDragging())
+    {
+        partner->endMouseDrag();
+        if (partner->onLetGo != nullptr)
+            partner->onLetGo();
+    }
     if (onLetGo != nullptr)
         onLetGo();
     view.repaint();
