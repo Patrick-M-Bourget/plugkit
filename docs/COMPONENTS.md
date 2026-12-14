@@ -1,0 +1,104 @@
+# Component index
+
+Where to find a UI piece before building one, with the switch that turns on any opt-in look and the few lines that attach it. Every header is also listed, one line each, in README.md's "Every header" (kept true by `scripts/header-index.test.sh`); this page covers the controls a plugin composes and how to wire them, which that list doesn't. DSP pieces are only in README.md.
+
+**Keep it current:** a PR that adds a component, renames one, or adds or removes an opt-in setter updates this page in the same PR. The weekly drift check fixes what slips through.
+
+Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
+
+## Knobs
+
+| Piece | Header | Purpose | Opt-in |
+|---|---|---|---|
+| `Knob` | `staple/controls/Knob.h` | The one rotary every control is built on (a `KeyboardSlider`). | `setLook (Knob::Look::refined)`, `setGlyph (Icon)`, `setBipolar`, `setArcOrigin`, `setArcColour` |
+| `LabelledKnob` | `staple/controls/LabelledKnob.h` | Small knob with its name under it; value in the Knob Readout, hint in the help strip. | `setLook (Look::refined, glyph)` |
+| `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for icon toggles above it (Sync, Tap, Auto), `addRing`, `setEnds` |
+| `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
+| `ParameterRing` | `staple/controls/ParameterRing.h` | The multi-function knob: a second parameter in a knob's outer ring. | `Fill::fromStart / fromCentre / band` (`setBandScale`), `setStyle (Style::hairline)`, `setColour` |
+| `RangeRing` | `staple/controls/RangeRing.h` | A range set from a knob's value in its ring (eq1's Dynamic Range). | `setPlacement`, `setLane`, `setActive` |
+| `LevelRing` | `staple/controls/LevelRing.h` | A live level drawn in a knob's ring. | |
+
+```cpp
+// A hero knob with a second parameter on its ring and an icon toggle above it (gate1, reverb1).
+staple::HeroControl hero { "Threshold", "When it opens", staple::tokens::knob::hero };
+juce::SliderParameterAttachment attach { parameter (ids::thresholdId), hero.knob() };
+auto ring = std::make_unique<staple::ParameterRing> (hero.knob(), parameter (ids::hysteresisId),
+                                                     staple::ParameterRing::Fill::fromStart);
+hero.addRing (*ring);
+hero.setTopIcons ({ &syncIcon });
+staple::setHelp (*ring, "Hysteresis, on Threshold's ring: ...", "Hysteresis");
+
+// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined.
+knob.setLook (staple::Knob::Look::refined, staple::Icon::tone);
+ring->setStyle (staple::ParameterRing::Style::hairline);
+```
+
+Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it fits; toggles such as Sync or Auto are icons above the knob, never text pills on the panel.
+
+## Sections, panels and switches
+
+| Piece | Header | Purpose | Opt-in |
+|---|---|---|---|
+| `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `showAsCard (above, within, toggle)` |
+| `SectionIcons` | `staple/controls/SectionIcons.h` | X, power and » over the knob heading a section, fading in while it does something; » opens a `SlideOutPanel` card. | `attachBypass`, `setCard` |
+| `SectionTab` | `staple/controls/SectionTab.h` | Refined look's tab over a group of knobs: a toggle, or a section with power and ». | `setToggle (param)`, `setIcon`, `setOpener`, `setPower (bypass)`, `setCard` |
+| `ViewSelector` | `staple/controls/ViewSelector.h` | Refined look's dropdown of the editor's own display views, clear until hovered. | `setChoices`, `setCurrent` |
+| `PillButton` | `staple/controls/PillButton.h` | Text pill toggle. | `setCompact (Icon)` for an icon-only pill on a display's top bar |
+| `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | A few choices in view at once. | |
+| `ChoiceChip`, `TextChip`, `IconButton`, `EdgeSelector`, `Popover` | `staple/controls/*.h` | Small controls and floating cards. | |
+| `TypeIn`, `parseValue`, `parseNoteValue` | `staple/controls/TypeIn.h`, `ParseValue.h` | Typing a value ("1.2k", "3/16", "1/8t", "2 bars"). | |
+
+```cpp
+// A section tab with power and », opening a slide-out panel as a card over the display (reverb1's Duck & Gate).
+staple::SectionTab tab { "Duck & Gate" };
+tab.setPower (parameter (ids::duckGateBypassId));
+tab.setCard (panel, tab, [this] { return cardArea(); });
+```
+
+## Rows and layout
+
+| Piece | Header | Purpose |
+|---|---|---|
+| `ControlSlab` | `staple/controls/ControlSlab.h` | The slab the controls sit on. |
+| `HeroRow` | `staple/controls/HeroRow.h` | Main knobs, each with its slide-out panel beside it (`add (hero, &panel, openerName, help)`). |
+| `mainPanel::layOut` | `staple/controls/MainPanelRow.h` | Main panel row geometry; hero column 92 px (`heroColumn`). Long end words can clip there. |
+| `compactRow::layOut` | `staple/controls/CompactRow.h` | Compact view's hero row and meters; column 160 px. Hero-size knobs need this, not `heroColumn`. |
+| `ControlGroups` | `staple/controls/ControlGroups.h` | Captioned groups with hairlines, for a tray or Compact strip; keep cells about 64 px. |
+| `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at a display's bottom-left sliding out a card of controls (limiter1). |
+| `FaderColumn` | `staple/controls/FaderColumn.h` | Edge fader at a display's left; `setValueRides` puts the value on a tag beside the thumb. |
+| `EnvelopeInset` | `staple/controls/EnvelopeInset.h` | An envelope's rise/hold/fall in a display corner with a handle per part (gate1's Timing inset). |
+| `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
+
+## Display handles and lines
+
+| Piece | Header | Purpose |
+|---|---|---|
+| `DragHandle`, `handles::` | `staple/controls/DragHandle.h`, `HandlePainting.h` | Point, range and control handles on a display. |
+| `RangeBar` | `staple/controls/RangeBar.h` | A Frequency range between two pill handles (eq1's Detection Range). |
+| `ThresholdLine`, `DepthLine`, `CloseLine` | `ThresholdLine.h` | Lines dragged on the Level Graph: Threshold, Gate Range, Hysteresis. |
+| `CeilingLine` | `PeakHistoryGraph.h` | limiter1's Ceiling on the Peak History Graph. |
+| `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
+
+## Time-effect views (delay1, reverb1)
+
+| Piece | Header | Purpose |
+|---|---|---|
+| `TimeEffectView` | `TimeEffectView.h` | The frame with View Switch, State Light, Freeze tint, Handles and Value Pills; `addControl` lets a child take presses; `hintAlpha()` for hover hints. |
+| `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
+| `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
+| `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |
+
+## Meters, graphs, footer and shell
+
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter`, `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph`), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`.
+
+## Not on main yet
+
+Open PRs as of 2026-12-14; move each row into a table above when it merges.
+
+| PR | Pieces |
+|---|---|
+| #377 | `staple::ControlStrip`: the refined strip with a bulge round the wheel (`bounds (area, height, wheelDiameter)`). |
+| #379 | `ArcSlider`; `Knob::setPowerToggle` / `attachPowerToggle` (power in the face); `TapLabel`; `Wheel::setCornerIcon`, `Wheel::setNameComponent`; `KnobSideButtons`; `Knob::setEndLabels`; `SplitReadout`; `TapLane::setAddButton`. |
+| #384 | DSP `plugkit/InputStage.h` (Input Gain and Pan) and the output popover's Input knob. |
+| #385 | DSP `GateSettings::automatic` (Auto Gate). |

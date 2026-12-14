@@ -10,11 +10,11 @@ Each repository has one tracking issue that lists its open work in order. Read i
 |---|---|
 | plugkit | [#96](https://github.com/Patrick-M-Bourget/plugkit/issues/96) |
 | eq1 | [eq1#287](https://github.com/Patrick-M-Bourget/eq1/issues/287) |
-| comp1 | [comp1#302](https://github.com/Patrick-M-Bourget/comp1/issues/302) |
-| gate1 | [gate1#27](https://github.com/Patrick-M-Bourget/gate1/issues/27) |
-| delay1 | [delay1#25](https://github.com/Patrick-M-Bourget/delay1/issues/25) |
-| reverb1 | [reverb1#15](https://github.com/Patrick-M-Bourget/reverb1/issues/15) |
-| limiter1 | [limiter1#11](https://github.com/Patrick-M-Bourget/limiter1/issues/11) |
+| comp1 | none open (comp1#302 done) |
+| gate1 | none open (gate1#27 done) |
+| delay1 | [delay1#51](https://github.com/Patrick-M-Bourget/delay1/issues/51) |
+| reverb1 | [reverb1#34](https://github.com/Patrick-M-Bourget/reverb1/issues/34) |
+| limiter1 | none open (limiter1#11 done) |
 
 Each item on a tracking issue is its own issue, written to be done alone: what to build, why, acceptance criteria, what it needs first, the files and plugkit pieces, the steps, the build and test command and what not to touch.
 
@@ -23,7 +23,7 @@ Each item on a tracking issue is its own issue, written to be done alone: what t
 1. Open the tracking issue and take the **first unticked item** whose "Needs" have all merged. plugkit and reverb1 also label them: `ready` can start now, `blocked` waits on another issue.
 2. Check its comments. If another session has said it started in the last day and no PR is open, pick the next item instead.
 3. Comment on the issue that you are starting, so two sessions don't take the same one.
-4. Read the repository's `CLAUDE.md`, `CODING_STANDARDS.md` and `GLOSSARY.md`, then the issue again.
+4. Read the repository's `CLAUDE.md` (its map: layout, parameters, plugkit pieces, Linux build), `CODING_STANDARDS.md` and `GLOSSARY.md`, then the issue again. For a UI piece, plugkit's `docs/COMPONENTS.md`.
 
 If an issue turns out unclear, too big or wrong about the code, write what you found on it and stop. Don't guess, and don't widen it. Claude or Pat will split or fix it.
 
