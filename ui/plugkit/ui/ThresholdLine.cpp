@@ -297,4 +297,120 @@ double DepthLine::valueDraggedBy (double from, float pixels, bool fine)
     return juce::jlimit (getMinimum(), getMaximum(), from - static_cast<double> (pixels) * dbPerPixel (scale, getHeight(), fine));
 }
 
+// ---- CloseLine -------------------------------------------------------------------------------------------------
+
+CloseLine::CloseLine (juce::RangedAudioParameter& offset, juce::RangedAudioParameter& thresholdParameter, const juce::String& captionText,
+                      double scaleDb)
+    : KeyboardSlider ("Close Line"),
+      scale (scaleDb),
+      caption (captionText),
+      attachment (offset, *this),
+      thresholdAttachment (thresholdParameter, [this] (float db) {
+          threshold = db;
+          repaint();
+      })
+{
+    jassert (scaleDb > 0.0);
+    setUp (*this, offset, "Close Line");
+    onValueChange = [this] { repaint(); };
+    thresholdAttachment.sendInitialUpdate();
+}
+
+CloseLine::~CloseLine() = default;
+
+float CloseLine::yOf (double db) const
+{
+    return static_cast<float> (-db / scale) * static_cast<float> (getHeight());
+}
+
+float CloseLine::lineY() const
+{
+    const float h = static_cast<float> (getHeight());
+    return juce::jlimit (0.5f, std::max (0.5f, h - 0.5f), yOf (threshold - getValue()));
+}
+
+std::optional<juce::Point<float>> CloseLine::handleCentre() const
+{
+    if (threshold < -scale)
+        return std::nullopt;
+    return juce::Point<float> { static_cast<float> (getWidth()) - closeInset, lineY() };
+}
+
+juce::Rectangle<float> CloseLine::captionBounds() const
+{
+    const auto centre = handleCentre().value_or (juce::Point<float> {});
+    const float width = 110.0f, height = 16.0f;
+    const float y = juce::jlimit (0.0f, std::max (0.0f, static_cast<float> (getHeight()) - height), centre.y + 4.0f);
+    return { centre.x - ThresholdLine::handleRadius - 8.0f - width, y, width, height };
+}
+
+bool CloseLine::captionShown() const { return (hovered || focusedByKeyboard()) && ! isMouseDragging(); }
+
+void CloseLine::paint (juce::Graphics& g)
+{
+    const auto centre = handleCentre();
+    if (! centre)
+        return;
+    const bool dragging = isMouseDragging();
+    const bool lit = (hovered || dragging) || focusedByKeyboard();
+    const float y = centre->y;
+    const float width = static_cast<float> (getWidth());
+
+    // The line, dashed, in the Threshold Line's colour at a lower strength.
+    const float dashes[] = { 4.0f, 4.0f };
+    juce::Path line, dashed;
+    line.startNewSubPath (0.0f, y);
+    line.lineTo (width, y);
+    juce::PathStrokeType (lit ? 1.5f : 1.0f).createDashedStroke (dashed, line, dashes, 2);
+    g.setColour (colour::curveMain.withMultipliedAlpha (lit ? 0.75f : 0.4f));
+    g.fillPath (dashed);
+
+    // Its caption under the line, left of the handle, only while hovered or focused; a drag shows the readout card.
+    const auto value = juce::String (getValue(), 2) + " dB";
+    if (captionShown())
+    {
+        g.setFont (staple::labelFont().withExtraKerningFactor (size::capsTracking));
+        g.setColour (colour::text1);
+        g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
+    }
+
+    staple::handles::paint (g, *centre, { ThresholdLine::handleRadius - 1.5f, dragging || focusedByKeyboard(), hovered, lit ? 0.9f : 0.6f });
+    if (dragging)
+        staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value);
+}
+
+bool CloseLine::hitTest (int x, int y)
+{
+    const auto centre = handleCentre();
+    if (! centre)
+        return false;
+    const juce::Point<float> p { static_cast<float> (x), static_cast<float> (y) };
+    return std::abs (p.y - centre->y) <= ThresholdLine::grabDistance || p.getDistanceFrom (*centre) <= ThresholdLine::hitRadius
+        || (captionShown() && captionBounds().contains (p));
+}
+
+void CloseLine::mouseDown (const juce::MouseEvent& e)
+{
+    if (isEnabled() && e.mods.isLeftButtonDown())
+        startMouseDrag (e);
+    repaint();
+}
+
+void CloseLine::mouseDrag (const juce::MouseEvent& e)
+{
+    continueMouseDrag (e);
+}
+
+void CloseLine::mouseUp (const juce::MouseEvent&)
+{
+    endMouseDrag();
+    repaint();
+}
+
+double CloseLine::valueDraggedBy (double from, float pixels, bool fine)
+{
+    // Down is more, on the graph's own dB scale.
+    return juce::jlimit (getMinimum(), getMaximum(), from - static_cast<double> (pixels) * dbPerPixel (scale, getHeight(), fine));
+}
+
 } // namespace plugkit::ui

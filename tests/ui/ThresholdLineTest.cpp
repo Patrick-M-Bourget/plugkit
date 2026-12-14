@@ -11,11 +11,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
 using plugkit::test::TestProcessor;
+using plugkit::ui::CloseLine;
 using plugkit::ui::DepthLine;
 using plugkit::ui::LevelGraph;
 using plugkit::ui::LevelHistory;
@@ -399,6 +401,97 @@ TEST_CASE ("A Threshold Line its owner attaches takes its parameter's range and 
     CHECK (host.undoSteps() == 1);
 }
 
+// The Close Line, against the test processor's Depth as its offset under Threshold (gate1 attaches its Hysteresis), laid
+// over the graph after the Threshold Line, as gate1 lays it.
+struct CloseHost : Host
+{
+    CloseHost() : close (processor.parameterOf (TestProcessor::depthId), processor.parameterOf (TestProcessor::thresholdId))
+    {
+        editorOf().depth.setVisible (false);
+        editorOf().addAndMakeVisible (close);
+        close.setBounds (editorOf().graph.getBounds());
+        settle();
+    }
+    ~CloseHost() { editorOf().removeChildComponent (&close); }
+    CloseLine close;
+};
+
+TEST_CASE ("The Close Line hangs its offset below the Threshold Line, follows it, and a drag of its own handle sets only the offset")
+{
+    CloseHost host;
+    auto& close = host.close;
+    host.set (TestProcessor::depthId, 6.0f);
+    host.settle();
+    // Threshold -40 dB, offset 6 dB: the line at -46 dB, 6 px a dB down a 360 px graph; its handle left of Threshold's.
+    CHECK_THAT (close.thresholdDb(), WithinAbs (-40.0, 1.0e-6));
+    CHECK_THAT (close.lineY(), WithinAbs (276.0, 1.0e-4));
+    REQUIRE (close.handleCentre().has_value());
+    CHECK (*close.handleCentre() == juce::Point<float> (720.0f - CloseLine::closeInset, 276.0f));
+    CHECK (CloseLine::closeInset - ThresholdLine::handleInset >= 2.0f * ThresholdLine::hitRadius);
+    CHECK (close.hitTest (300, 276));
+    CHECK_FALSE (close.hitTest (300, 240));
+    // Drawn dashed in curve-main along its row.
+    const auto image = harness::paintImage (close.getWidth(), close.getHeight(), [&] (juce::Graphics& g) { close.paint (g); });
+    CHECK (rowHas (image, 276, 20, 200, staple::tokens::colour::curveMain));
+
+    // A drag of its handle 30 px down: 5 dB more, one undo step, Threshold unmoved.
+    Host::drag (close, *close.handleCentre(), 30.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (11.0, 1.0e-3));
+    CHECK_THAT (host.threshold(), WithinAbs (-40.0, 1.0e-3));
+    CHECK (host.undoSteps() == 1);
+    // Up past nothing: it stops at the offset's low end, 0 dB.
+    Host::drag (close, *close.handleCentre(), -1000.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (0.0, 1.0e-3));
+    CHECK (host.undoSteps() == 2);
+    // A double-click returns its default.
+    Host::doubleClick (close, *close.handleCentre());
+    CHECK_THAT (host.depthDb(), WithinAbs (40.0, 1.0e-3));
+
+    // The Threshold Line's drag moves both: the offset stays, the Close Line follows.
+    host.set (TestProcessor::depthId, 6.0f);
+    host.settle();
+    Host::drag (host.line(), host.line().handleCentre(), -60.0f);
+    host.settle();
+    CHECK_THAT (host.threshold(), WithinAbs (-30.0, 1.0e-3));
+    CHECK_THAT (host.depthDb(), WithinAbs (6.0, 1.0e-3));
+    CHECK_THAT (close.lineY(), WithinAbs (216.0, 1.0e-4));
+
+    // Under the scale, it is gone and takes no mouse.
+    host.set (TestProcessor::thresholdId, -70.0f);
+    host.settle();
+    CHECK_FALSE (close.handleCentre().has_value());
+    CHECK_FALSE (close.hitTest (300, 359));
+}
+
+TEST_CASE ("The Close Line's caption shows only while the pointer is on it, and Tab reaches it after the Threshold Line")
+{
+    CloseHost host;
+    auto& close = host.close;
+    host.set (TestProcessor::depthId, 6.0f);
+    host.settle();
+    CHECK_FALSE (close.captionShown());
+    const auto at = *close.handleCentre();
+    close.mouseEnter (harness::mouseEvent (close, at, {}, at));
+    CHECK (close.captionShown());
+    const auto caption = close.captionBounds().getCentre();
+    CHECK (close.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    CHECK_FALSE (close.captionBounds().contains (at));
+    close.mouseExit (harness::mouseEvent (close, at, {}, at));
+    CHECK_FALSE (close.captionShown());
+
+    // Its own stop for Tab, after the Threshold Line, and a slider titled and read as its parameter.
+    CHECK (close.getWantsKeyboardFocus());
+    const auto order = juce::KeyboardFocusTraverser().getAllComponents (host.editor.get());
+    const auto indexOf = [&order] (const juce::Component* c) { return std::find (order.begin(), order.end(), c) - order.begin(); };
+    CHECK (indexOf (&host.line()) < indexOf (&close));
+    CHECK (indexOf (&close) < static_cast<long> (order.size()));
+    auto* handler = close.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    CHECK (handler->getRole() == juce::AccessibilityRole::slider);
+    CHECK (handler->getTitle() == "Depth");
+    CHECK (handler->getValueInterface()->getCurrentValueAsString().endsWith ("6.0 dB"));
+}
+
 TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill moved clear of a covered area", "[.screens]")
 {
     Host host;
@@ -412,4 +505,20 @@ TEST_CASE ("Threshold Line snapshots: the lines over the graph, and the pill mov
     host.set (TestProcessor::thresholdId, -12.0f);
     host.settle();
     harness::writeSnapshot (*host.editor, "threshold-line-pill-clear", {}, 1.0f);
+}
+
+TEST_CASE ("Close Line snapshots: at rest and hovered under the Threshold Line", "[.screens]")
+{
+    CloseHost host;
+    host.processor.play ({ .inputDb = -22.0, .outputDb = -22.0, .gainReductionDb = 0.0 }, 2000);
+    host.processor.play ({ .inputDb = -55.0, .outputDb = -95.0, .gainReductionDb = 40.0 }, 2000);
+    host.settle (200);
+    host.set (TestProcessor::thresholdId, -36.0f);
+    host.set (TestProcessor::depthId, 8.0f);
+    host.settle();
+    harness::writeSnapshot (*host.editor, "close-line", {}, 1.0f);
+    const auto at = *host.close.handleCentre();
+    host.close.mouseEnter (harness::mouseEvent (host.close, at, {}, at));
+    host.settle();
+    harness::writeSnapshot (*host.editor, "close-line-hovered", {}, 1.0f);
 }

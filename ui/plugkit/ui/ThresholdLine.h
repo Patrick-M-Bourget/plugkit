@@ -1,6 +1,7 @@
 #pragma once
 
-// New in plugkit, lifted from gate1's plugin/Body.h (gate1 at 07e2e62): its ThresholdLine and DepthLine, as sliders
+// New in plugkit, lifted from gate1's plugin/Body.h (gate1 at 07e2e62): its ThresholdLine and DepthLine (and, new, the
+// CloseLine for a gate's Hysteresis), as sliders
 // attached to any host parameter on any graph's dB scale, where gate1's read its own processor and LevelGraph::scaleDb,
 // and a screen reader skipped them.
 
@@ -147,6 +148,63 @@ private:
     const double scale;
     const juce::String caption;
     float lowestFromBottom = 0.0f;
+    double threshold = 0.0;
+    juce::SliderParameterAttachment attachment;
+    juce::ParameterAttachment thresholdAttachment;
+};
+
+// The Close Line: where a gate with hysteresis closes, a host parameter in dB under the Threshold (gate1's Hysteresis),
+// shown on the same scale as the Threshold Line and dragged up and down to set that offset, down being more. Laid over
+// the graph with the graph's bounds, it draws a dashed line across it in the Threshold Line's colour at a lower
+// strength, at Threshold less the offset, with its own control handle closeInset from the right edge (left of the
+// Threshold Line's handle, so the two stay apart however small the offset). The Threshold Line's handle moves both,
+// since the Close Line follows Threshold. Hovered or tabbed to, its caption shows left of its handle ("CLOSE 6.00 dB");
+// dragged, the readout card; at rest neither, as every value on a graph in the suite. Only the line (within
+// ThresholdLine::grabDistance), its handle and its caption while it shows take the mouse. A drag is one undo step,
+// stopping at the parameter's ends, the second press of a double-click returns the default, the arrow keys step it while
+// it has focus, and a screen reader finds it as a slider titled and read as its parameter is. Added after the Threshold
+// Line, it follows it in Tab's order. While Threshold is under the scale it is not drawn and takes no mouse; a line
+// below the graph's bottom is drawn at the bottom.
+class CloseLine : public KeyboardSlider
+{
+public:
+    // Attached to offset, in dB below Threshold, and following threshold, in dB, on a graph whose scale reaches scaleDb
+    // down; caption is drawn upper-cased before the value. Both parameters must outlive the line.
+    CloseLine (juce::RangedAudioParameter& offset, juce::RangedAudioParameter& threshold, const juce::String& caption = "Close",
+               double scaleDb = LevelGraph::scaleDb);
+    ~CloseLine() override;
+
+    // The y the line is drawn at: Threshold less the offset, kept inside the component.
+    float lineY() const;
+    // The handle's centre, or nothing while Threshold is under the scale.
+    std::optional<juce::Point<float>> handleCentre() const;
+    // The handle's caption, in this component's coordinates, where it shows.
+    juce::Rectangle<float> captionBounds() const;
+    // Whether the caption shows: while hovered or tabbed to, and not dragged (the readout card shows then).
+    bool captionShown() const;
+
+    double thresholdDb() const { return threshold; }
+
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+    // Hover is kept here, as the Threshold Line keeps it.
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override {}
+
+    // The handle's inset from the right edge, in px: ThresholdLine::handleInset plus room for both handles.
+    static constexpr float closeInset = ThresholdLine::handleInset + 28.0f;
+
+private:
+    bool hovered = false;
+    double valueDraggedBy (double from, float pixels, bool fine) override;
+    float yOf (double db) const;
+
+    const double scale;
+    const juce::String caption;
     double threshold = 0.0;
     juce::SliderParameterAttachment attachment;
     juce::ParameterAttachment thresholdAttachment;
