@@ -1,6 +1,7 @@
 // The feedback-path kit (FeedbackLoop.h): a LoopStage with everything off passes bit for bit and with everything on is
 // its parts in order; echoes decay or hold exactly as the feedback says with no saturation; feedback above 100% stays
-// bounded and finite with no DC build-up; Straight, Cross-feed, Ping-pong and Mid/Side put each echo on the expected
+// bounded and finite with no DC build-up; a resonant high cut peaks at its corner as Svf.h's low-pass does, stays
+// bounded at 200% swept every sample, and crosses on and off without a jump; Straight, Cross-feed, Ping-pong and Mid/Side put each echo on the expected
 // channel at the expected time; and nothing allocates once prepared.
 
 #include "plugkit/FeedbackLoop.h"
@@ -85,6 +86,143 @@ TEST_CASE ("A Loop Stage is its low cut, high cut, saturation, DC blocker and so
         y = 0.8 * saturation::shape (y / 0.8);
         REQUIRE (stage.process (x) == static_cast<float> (y));
     }
+}
+
+namespace
+{
+// A sine at hz through stage for a second, its gain over the last half (the filter settled), as a gain.
+double sineGain (LoopStage& stage, double hz)
+{
+    stage.reset();
+    const int total = static_cast<int> (sampleRate);
+    double inPower = 0.0, outPower = 0.0;
+    for (int n = 0; n < total; ++n)
+    {
+        const double x = 0.01 * std::sin (2.0 * 3.141592653589793 * hz * n / sampleRate);
+        const double y = static_cast<double> (stage.process (static_cast<float> (x)));
+        if (n >= total / 2)
+        {
+            inPower += x * x;
+            outPower += y * y;
+        }
+    }
+    return std::sqrt (outPower / inPower);
+}
+} // namespace
+
+TEST_CASE ("A high cut's Resonance at 0 is the one-pole, bit for bit, even after it was set above 0", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (sampleRate);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    stage.setHighCut (2500.0);
+    stage.setHighCutResonance (0.6);
+    stage.setHighCutResonance (0.0);
+    stage.reset();
+    CHECK (stage.getHighCutResonance() == 0.0);
+    const auto high = onePole (2500.0, sampleRate);
+    OnePoleState state;
+    std::mt19937 random (5);
+    std::uniform_real_distribution<float> any (-1.0f, 1.0f);
+    for (int n = 0; n < 20000; ++n)
+    {
+        const float x = any (random);
+        REQUIRE (stage.process (x) == static_cast<float> (state.lowPass (high, static_cast<double> (x))));
+    }
+}
+
+TEST_CASE ("A resonant high cut peaks at its corner by about Q, and highCutMagnitude says what it does", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (sampleRate);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    stage.setHighCut (2000.0);
+    // The Q runs log-spaced from 0.707 to 4, and holds at the ends.
+    CHECK (std::abs (LoopStage::resonanceQ (0.0) - 0.7071) < 1.0e-4);
+    CHECK (std::abs (LoopStage::resonanceQ (1.0) - LoopStage::highestResonanceQ) < 1.0e-12);
+    CHECK (std::abs (LoopStage::resonanceQ (0.5) - std::sqrt (0.7071067811865476 * LoopStage::highestResonanceQ)) < 1.0e-12);
+    CHECK (LoopStage::resonanceQ (2.0) == LoopStage::resonanceQ (1.0));
+
+    for (const double amount : { 0.0, 0.5, 1.0 })
+    {
+        CAPTURE (amount);
+        stage.setHighCutResonance (amount);
+        for (const double hz : { 200.0, 1000.0, 2000.0, 4000.0, 12000.0 })
+        {
+            CAPTURE (hz);
+            const double measured = sineGain (stage, hz);
+            const double predicted = LoopStage::highCutMagnitude (hz, 2000.0, amount, sampleRate);
+            CHECK (std::abs (20.0 * std::log10 (measured / predicted)) < 0.1);
+        }
+    }
+    // At the corner: -3 dB with no resonance, the Q's gain at the top (+12 dB); the low end passes.
+    CHECK (std::abs (20.0 * std::log10 (LoopStage::highCutMagnitude (2000.0, 2000.0, 0.0, sampleRate)) + 3.01) < 0.05);
+    CHECK (std::abs (LoopStage::highCutMagnitude (2000.0, 2000.0, 1.0, sampleRate) - LoopStage::highestResonanceQ) < 1.0e-9);
+    CHECK (std::abs (LoopStage::highCutMagnitude (20.0, 2000.0, 1.0, sampleRate) - 1.0) < 0.001);
+    CHECK (LoopStage::highCutMagnitude (5000.0, 0.0, 1.0, sampleRate) == 1.0);
+}
+
+TEST_CASE ("A resonant high cut at Feedback 200%, swept every sample, stays bounded and finite", "[feedback]")
+{
+    FeedbackLoop loop;
+    loop.prepare (2, 0.5, sampleRate);
+    loop.setFeedback (2.0);
+    for (int ch = 0; ch < 2; ++ch)
+        loop.stage (ch).setHighCutResonance (1.0);
+    constexpr double maxInput = 0.5;
+    const double bound = loop.outputBound (maxInput);
+    const std::array<double, 2> delays { 0.0071 * sampleRate, 0.0093 * sampleRate };
+    std::mt19937 random (9);
+    std::uniform_real_distribution<float> noise (-0.5f, 0.5f);
+    const int total = static_cast<int> (5.0 * sampleRate);
+    double largest = 0.0;
+    for (int n = 0; n < total; ++n)
+    {
+        // The corner swept from 100 Hz to 20 kHz and back four times a second.
+        const double phase = 0.5 + 0.5 * std::sin (2.0 * 3.141592653589793 * 4.0 * n / sampleRate);
+        const double corner = 100.0 * std::pow (200.0, phase);
+        for (int ch = 0; ch < 2; ++ch)
+            loop.stage (ch).setHighCut (corner);
+        const std::array<float, 2> in { n < sampleRate ? noise (random) : 0.0f, n < sampleRate ? noise (random) : 0.0f };
+        std::array<float, 2> out {};
+        loop.processSample (in.data(), out.data(), delays.data(), Interpolation::linear);
+        for (const float y : out)
+        {
+            REQUIRE (std::isfinite (y));
+            largest = std::max (largest, std::abs (static_cast<double> (y)));
+        }
+    }
+    CHECK (largest <= bound);
+    CHECK (largest > 0.5); // it rang: the test is not trivially quiet
+}
+
+TEST_CASE ("Turning Resonance on or off under a playing echo carries the filter's output across, with no jump", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (sampleRate);
+    stage.setDcBlocker (false);
+    stage.setCeiling (0.0);
+    stage.setHighCut (3000.0);
+    // A 100 Hz sine, well under the corner: between samples it moves by under 0.007, and a cleared filter would jump by
+    // up to 0.5. Carried across, the filter settles its band state in a few samples, moving at most about twice that.
+    float last = 0.0f;
+    double largestStep = 0.0;
+    for (int n = 0; n < 48000; ++n)
+    {
+        if (n == 12000)
+            stage.setHighCutResonance (0.7);
+        if (n == 24000)
+            stage.setHighCutResonance (0.0);
+        if (n == 36000)
+            stage.setHighCutResonance (1.0);
+        const float y = stage.process (static_cast<float> (0.5 * std::sin (2.0 * 3.141592653589793 * 100.0 * n / sampleRate)));
+        if (n > 0)
+            largestStep = std::max (largestStep, std::abs (static_cast<double> (y - last)));
+        last = y;
+    }
+    CHECK (largestStep < 0.02);
 }
 
 TEST_CASE ("Saturation passes a quiet echo unchanged and rounds off a loud one", "[feedback]")
@@ -362,6 +500,7 @@ TEST_CASE ("The feedback loop allocates nothing once prepared", "[feedback]")
         loop.stage (ch).setHighCut (5000.0);
         loop.stage (ch).setDrive (2.0);
         loop.stage (ch).setCeiling (0.5);
+        loop.stage (ch).setHighCutResonance (0.8);
     }
     for (int block = 0; block < 200; ++block)
         loop.process ({ channels.data(), 2, 512 }, 1000.25, Interpolation::hermite);

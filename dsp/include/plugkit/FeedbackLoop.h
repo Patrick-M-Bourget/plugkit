@@ -4,7 +4,7 @@
 // pitch feedback later).
 //
 // - LoopStage: what one channel's echo goes through on its way back into the line: a low cut and a high cut (one-pole,
-//   OnePole.h), plugkit's soft-clip saturation with ADAA on its residual (Saturation.h), a DC blocker, and a soft
+//   OnePole.h; the high cut can resonate, as a 2-pole SVF low-pass, Svf.h), plugkit's soft-clip saturation with ADAA on its residual (Saturation.h), a DC blocker, and a soft
 //   limit that keeps a loop with feedback above 100% bounded. Every part can be switched off, and with all of them off
 //   the stage passes its input bit for bit.
 // - FeedbackMatrix: how each channel's echo feeds back, to itself and to the other channel, for Straight, Cross-feed
@@ -19,11 +19,13 @@
 #include "plugkit/OnePole.h"
 #include "plugkit/Placement.h"
 #include "plugkit/Saturation.h"
+#include "plugkit/Svf.h"
 
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <complex>
 
 namespace plugkit
 {
@@ -46,6 +48,7 @@ public:
     {
         lowCutState.reset();
         highCutState.reset();
+        resonantState.reset();
         dcState.reset();
         antiAliased = {};
     }
@@ -63,7 +66,60 @@ public:
     {
         highCutHz = hz;
         if (hz > 0.0 && sampleRate > 0.0)
+        {
             highCut = onePole (hz, sampleRate);
+            resonant = svf (SvfShape::lowPass, hz, resonanceQ (resonance), 0.0, sampleRate);
+        }
+    }
+
+    // How far the high cut resonates, 0 to 1 (clamped). At 0 (the default) it is the one-pole above, bit for bit.
+    // Above 0 it is a 2-pole low-pass (Svf.h's, safe however fast its corner moves) at the same corner, its Q rising
+    // from 0.707 (no peak) to highestResonanceQ at 1, log-spaced, so each pass rings a little more at the corner. Its
+    // peak at the corner is a gain of about Q, so with Feedback above 1 / Q the loop rings on at the corner by itself
+    // (Timeless 3's filters self-oscillate the same way), held by the soft limit like any loop above 100%. Moving it
+    // from 0 to above 0, or back, carries the filter's output across, so a playing echo doesn't click.
+    void setHighCutResonance (double amount)
+    {
+        const double next = std::clamp (amount, 0.0, 1.0);
+        if ((next > 0.0) != (resonance > 0.0))
+        {
+            // The low-pass output each holds: the one-pole's state, the SVF's second integrator.
+            if (next > 0.0)
+            {
+                resonantState.reset();
+                resonantState.ic2 = highCutState.s;
+            }
+            else
+                highCutState.s = resonantState.ic2;
+        }
+        resonance = next;
+        if (highCutHz > 0.0 && sampleRate > 0.0)
+            resonant = svf (SvfShape::lowPass, highCutHz, resonanceQ (resonance), 0.0, sampleRate);
+    }
+
+    // The Q at the top of Resonance: a +12 dB peak. Higher, a loop at an ordinary Feedback (40%) would sing at the
+    // corner from the first notes; at 4 it takes Feedback over 25%, and the echoes still read as echoes up to there.
+    static constexpr double highestResonanceQ = 4.0;
+
+    // The high cut's Q for a Resonance.
+    static double resonanceQ (double amount)
+    {
+        constexpr double flat = 0.7071067811865476;
+        return flat * std::pow (highestResonanceQ / flat, std::clamp (amount, 0.0, 1.0));
+    }
+
+    // The high cut's gain at hz for one pass, at cornerHz and resonance amount, as the stage runs at sampleRate: the
+    // one-pole's or the SVF low-pass's, frequency warped as the filters are. For a picture of the loop (plugkit-ui's
+    // LoopFilterResponse). A cornerHz of 0 (off) is 1.
+    static double highCutMagnitude (double hz, double cornerHz, double amount, double sampleRate)
+    {
+        if (cornerHz <= 0.0 || sampleRate <= 0.0)
+            return 1.0;
+        const double warp = prewarpedGain (hz, sampleRate) / prewarpedGain (cornerHz, sampleRate);
+        const std::complex<double> p (0.0, warp);
+        if (std::clamp (amount, 0.0, 1.0) <= 0.0)
+            return std::abs (1.0 / (p + 1.0));
+        return std::abs (1.0 / (p * p + p / resonanceQ (amount) + 1.0));
     }
 
     // The drive into the soft clip, as a gain: the echo is driven, clipped and scaled back by 1 / drive, so a quiet
@@ -88,6 +144,7 @@ public:
 
     double getLowCut() const { return lowCutHz; }
     double getHighCut() const { return highCutHz; }
+    double getHighCutResonance() const { return resonance; }
     double getDrive() const { return drive; }
     bool hasDcBlocker() const { return dcBlockerOn; }
     double getCeiling() const { return ceiling; }
@@ -101,7 +158,7 @@ public:
         if (lowCutHz > 0.0)
             x = lowCutState.highPass (lowCut, x);
         if (highCutHz > 0.0)
-            x = highCutState.lowPass (highCut, x);
+            x = resonance > 0.0 ? resonantState.process (resonant, x) : highCutState.lowPass (highCut, x);
         if (drive > 0.0)
         {
             const double driven = drive * x;
@@ -118,14 +175,17 @@ private:
     double sampleRate = 0.0;
     double lowCutHz = 0.0;
     double highCutHz = 0.0;
+    double resonance = 0.0;
     double drive = 0.0;
     bool dcBlockerOn = true;
     double ceiling = 1.0;
     OnePoleCoefficients lowCut {};
     OnePoleCoefficients highCut {};
+    SvfCoefficients resonant {};
     OnePoleCoefficients dcCoefficients {};
     OnePoleState lowCutState;
     OnePoleState highCutState;
+    SvfState resonantState;
     OnePoleState dcState;
     saturation::AntiAliased antiAliased;
 };
