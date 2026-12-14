@@ -71,7 +71,13 @@ const Definition definitions[numIcons] = {
     // pause and restart are plugkit's own, on the same grid and stroke: two bars, and a circle open at the top right
     // with its arrowhead.
     { "pause", 16, 16, "M5.5 3.5 V12.5 M10.5 3.5 V12.5" },
-    { "restart", 16, 16, "M13 8 a5 5 0 1 1 -1.46 -3.54 M12 1.75 V4.75 H9" }
+    { "restart", 16, 16, "M13 8 a5 5 0 1 1 -1.46 -3.54 M12 1.75 V4.75 H9" },
+    // sync, tap and auto are plugkit's own, on the same grid and stroke, for the toggles above a main knob (Pat,
+    // 2026-12-14: buttons on the panel are icons, above the knobs): a metronome with its arm swung right, a tap's
+    // point with two ripples over it, and an A.
+    { "sync", 16, 16, "M4.5 14 L6.75 2 H9.25 L11.5 14 Z M8 11 L12 4" },
+    { "tap", 16, 16, "M8 12 a1.25 1.25 0 1 0 0.01 0 M4.5 10 a3.5 3.5 0 0 1 7 0 M2 10 a6 6 0 0 1 12 0" },
+    { "auto", 16, 16, "M4 13 L8 3 L12 13 M5.6 9 H10.4" }
 };
 
 const Definition& definitionOf (Icon icon)

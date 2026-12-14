@@ -157,24 +157,35 @@ int HeroRow::idealWidth() const
 
 int HeroRow::idealHeight() const
 {
+    // The knobs' faces line up, under the tallest toggles any of them has.
+    const int top = knobsTop();
     int height = 0;
     for (const auto& entry : entries)
-        height = std::max (height, entry.hero->idealHeight());
+        height = std::max (height, top - entry.hero->knobTop() + entry.hero->idealHeight());
     return height;
+}
+
+int HeroRow::knobsTop() const
+{
+    int top = 0;
+    for (const auto& entry : entries)
+        top = std::max (top, entry.hero->knobTop());
+    return top;
 }
 
 int HeroRow::faceCentreY() const
 {
-    return entries.empty() ? idealHeight() / 2 : entries.front().hero->knob().getIdealSize() / 2;
+    return entries.empty() ? idealHeight() / 2 : knobsTop() + entries.front().hero->knob().getIdealSize() / 2;
 }
 
 void HeroRow::resized()
 {
     int x = getWidth() / 2 - idealWidth() / 2;
+    const int top = knobsTop();
     for (auto& entry : entries)
     {
         auto& hero = *entry.hero;
-        hero.setBounds (x, 0, mainPanel::heroColumn, hero.idealHeight());
+        hero.setBounds (x, top - hero.knobTop(), mainPanel::heroColumn, hero.idealHeight());
         x += mainPanel::heroColumn;
         if (entry.panel != nullptr)
         {
