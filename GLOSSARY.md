@@ -335,6 +335,10 @@ Plays what the limiter takes away instead of the output: the input after Gain, d
 **Delay Line**:
 A ring of each channel's past samples, read at a delay in samples, whole or between samples. Written then read, it is a plain delay (0 passes the input through); read then written, it closes a feedback loop, whose echoes come a whole delay apart.
 
+**Delay Tap**:
+An extra Delay read between a delay's main echoes, at a fraction of Time, with its own level and pan (Tap Set, up to 8, in `TapSet.h`). A Tap Pattern (Even, Ramp, Random) sets every Delay Tap at once.
+_Avoid_: Tap alone (a meter's or the Analyzer's), echo (the main delay's repeat), voice
+
 **Delay read**:
 One read of a Delay Line: whole-sample, or between samples by linear, Lagrange, Hermite or allpass interpolation. Several a sample make a multi-tap delay; each channel can read at its own delay.
 _Avoid_: Tap (a meter's or the Analyzer's), voice
