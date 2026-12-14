@@ -73,7 +73,7 @@ struct Section : harness::OpenEditor<TestProcessor>
 };
 } // namespace
 
-TEST_CASE ("A section's icons show only while it does something, in a row of X, power and », titled for the section")
+TEST_CASE ("A section's icons show only while it does something, in a row of X, power and open, titled for the section")
 {
     Section host;
     auto& icons = host.icons;
