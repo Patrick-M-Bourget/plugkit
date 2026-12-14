@@ -252,3 +252,52 @@ TEST_CASE ("The Peak Meter edges: non-finite levels, a reduction's number and sp
     CHECK (editor.removed.numberText() == "0.0");
     CHECK_THAT (editor.removed.tickDb (0), WithinAbs (0.0, 1.0e-12));
 }
+
+TEST_CASE ("A level Peak Meter takes a scale from the standard list; a reduction meter keeps its own")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    const auto scales = PeakMeter::standardScales();
+    REQUIRE (scales.size() == 5);
+    CHECK (PeakMeter::scaleNames (scales) == juce::StringArray { "-48 dB", "-32 dB", "-16 dB", "K-14", "Loudness" });
+    CHECK (scales[4].loudness);
+    CHECK_FALSE (scales[0].loudness);
+    editor.strip.setScale (scales[2]);
+    CHECK (editor.strip.config().lowDb == -16.0);
+    CHECK (editor.strip.config().scaleStepDb == 2.0);
+    CHECK_THAT (editor.strip.position (-8.0), WithinAbs (0.5, 1.0e-9));
+    editor.strip.setScale (scales[3]);
+    CHECK (editor.strip.config().labelOffsetDb == 14.0);
+    CHECK_THAT (editor.strip.position (-19.0), WithinAbs (0.5, 1.0e-9));
+    // A reduction meter ignores it.
+    editor.removed.setScale (scales[2]);
+    CHECK (editor.removed.config().lowDb == -32.0);
+    // A scale that runs backwards is refused.
+    editor.strip.setScale ({ "bad", 0.0, -10.0, 2.0 });
+    CHECK (editor.strip.config().lowDb == -38.0);
+}
+
+// Renders the lying meters at each standard scale (meter-scales), one under another, at 2x.
+TEST_CASE ("Peak Meter scale snapshot: a lying pair at each standard scale", "[.screens]")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    host.processor.play ({ .leftDb = -9.0, .rightDb = -11.0, .reductionDb = 2.0 }, 40);
+    host.settle (300);
+    const auto scales = PeakMeter::standardScales();
+    const int rowHeight = editor.strip.getHeight() + 8;
+    const auto image = harness::paintImage (2 * (editor.strip.getWidth() + 20), 2 * (rowHeight * 4 + 10), [&] (juce::Graphics& g) {
+        g.fillAll (colour::bg0);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        for (int i = 0; i < 4; ++i)
+        {
+            editor.strip.setScale (scales[static_cast<size_t> (i)]);
+            juce::Graphics::ScopedSaveState state (g);
+            g.addTransform (juce::AffineTransform::translation (10.0f, 5.0f + static_cast<float> (i * rowHeight)));
+            editor.strip.paint (g);
+        }
+    });
+    harness::writeSnapshot (image, "meter-scales");
+}

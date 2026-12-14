@@ -209,10 +209,13 @@ void PeakMeter::paint (juce::Graphics& g)
         g.setFont (staple::font (size::fs1));
         g.setColour (colour::text3);
         const double from = reduction() ? 0.0 : settings.lowDb, to = reduction() ? std::abs (settings.lowDb) : settings.highDb;
-        for (double db = std::ceil (from / settings.scaleStepDb) * settings.scaleStepDb; db <= to + 1.0e-6; db += settings.scaleStepDb)
+        const double offset = reduction() ? 0.0 : settings.labelOffsetDb;
+        for (double label = std::ceil ((from + offset) / settings.scaleStepDb) * settings.scaleStepDb; label - offset <= to + 1.0e-6;
+             label += settings.scaleStepDb)
         {
+            const double db = label - offset;
             const float at = along (db);
-            const auto text = meterNumberText (db);
+            const auto text = meterNumberText (label);
             if (lying())
                 g.drawText (text, juce::Rectangle<float> (at - 16.0f, scale.getY(), 32.0f, scale.getHeight()).constrainedWithin (scale.withTrimmedRight (-8.0f)),
                             juce::Justification::centred, false);
@@ -262,6 +265,34 @@ juce::String PeakMeter::describe() const
 std::unique_ptr<juce::AccessibilityHandler> PeakMeter::createAccessibilityHandler()
 {
     return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return describe(); }, [this] { reset(); });
+}
+
+std::vector<PeakMeter::Scale> PeakMeter::standardScales()
+{
+    return { { "-48 dB", -48.0, 0.0, 6.0 },
+             { "-32 dB", -32.0, 0.0, 4.0 },
+             { "-16 dB", -16.0, 0.0, 2.0 },
+             { "K-14", -38.0, 0.0, 6.0, 14.0 },
+             { "Loudness", -48.0, 0.0, 6.0, 0.0, true } };
+}
+
+juce::StringArray PeakMeter::scaleNames (const std::vector<Scale>& scales)
+{
+    juce::StringArray names;
+    for (const auto& scale : scales)
+        names.add (scale.name);
+    return names;
+}
+
+void PeakMeter::setScale (const Scale& scale)
+{
+    if (reduction() || scale.highDb <= scale.lowDb)
+        return;
+    settings.lowDb = scale.lowDb;
+    settings.highDb = scale.highDb;
+    settings.scaleStepDb = scale.stepDb;
+    settings.labelOffsetDb = scale.labelOffsetDb;
+    repaint();
 }
 
 } // namespace plugkit::ui
