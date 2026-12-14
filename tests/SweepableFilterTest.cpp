@@ -1,7 +1,9 @@
 // The filters that can be moved every sample (OnePole.h, Svf.h): each shape's response is its analogue prototype's at
 // the prewarped frequency (the trapezoidal rule's warp, tan (pi f / fs)), within a millionth of a decibel's worth;
 // swept every sample over its whole range with a full-scale input, each stays finite and bounded; the DC blocker
-// removes a DC offset and passes audio above its corner; nothing allocates.
+// removes a DC offset and passes audio above its corner; nothing allocates; the SVF's default coefficients pass the
+// input unchanged and reset clears the state, and the DC blocker's reset and prepare start it afresh, at the corner
+// prepare was given.
 
 #include "plugkit/OnePole.h"
 #include "plugkit/Svf.h"
@@ -440,6 +442,84 @@ TEST_CASE ("DC blocker: a block in place is the sample-at-a-time result")
     float* channels[] { audio[0].data(), audio[1].data() };
     byBlock.process (channels, 1000);
     CHECK (audio == expected);
+}
+
+TEST_CASE ("SVF: the default coefficients pass the input unchanged, and reset clears the state")
+{
+    // The default coefficients (SvfCoefficients {}) are documented as passing the input unchanged: a1 of 1, a2 and a3
+    // of 0, the mix's m0 of 1. Both overloads give the input back, and leave the state clear.
+    SvfState state;
+    CHECK (state.isClear());
+    auto input = test::noise (1, 256, 11)[0];
+    for (const float x : input)
+    {
+        CHECK (state.process (SvfCoefficients {}, x) == x);
+        CHECK (state.process (SvfCoefficients {}, static_cast<double> (x)) == static_cast<double> (x));
+    }
+    CHECK (state.isClear());
+
+    // isClear() reads both integrators' states: either one nonzero means not clear.
+    SvfState partial;
+    partial.ic1 = 0.0;
+    partial.ic2 = 0.5;
+    CHECK_FALSE (partial.isClear());
+    partial.ic1 = 0.5;
+    partial.ic2 = 0.0;
+    CHECK_FALSE (partial.isClear());
+
+    // A reset clears the state: after some samples through a low-pass the state is not clear, reset() empties it, and
+    // the same 256 samples through the same coefficients give what a fresh state gives.
+    const auto coefficients = svf (SvfShape::lowPass, 1000.0, 0.7, 0.0, 48000.0);
+    SvfState driven;
+    for (std::size_t n = 0; n < 64; ++n)
+        driven.process (coefficients, static_cast<double> (input[n]));
+    REQUIRE_FALSE (driven.isClear());
+    driven.reset();
+    CHECK (driven.isClear());
+
+    SvfState fresh;
+    for (const float x : input)
+        CHECK (driven.process (coefficients, static_cast<double> (x)) == fresh.process (coefficients, static_cast<double> (x)));
+}
+
+TEST_CASE ("DC blocker: reset and prepare start it afresh, at the corner prepare was given")
+{
+    // prepare() resets the state it sets up, and reset() clears it: both start the blocker afresh, prepare at the
+    // corner it was given.
+    DcBlocker blocker;
+    blocker.prepare (1, 48000.0);
+    float last = 0.0f;
+    for (int n = 0; n < 100; ++n)
+        last = blocker.process (0, 1.0f);
+    REQUIRE (last < 0.95f);
+    blocker.prepare (1, 48000.0, 100.0);
+
+    auto input = test::noise (1, 256, 12)[0];
+    DcBlocker fresh;
+    fresh.prepare (1, 48000.0, 100.0);
+    for (const float x : input)
+        CHECK (blocker.process (0, x) == fresh.process (0, x));
+
+    // A reset after some audio gives the same comparison again.
+    for (int n = 0; n < 100; ++n)
+        blocker.process (0, 1.0f);
+    blocker.reset();
+
+    DcBlocker anotherFresh;
+    anotherFresh.prepare (1, 48000.0, 100.0);
+    for (const float x : input)
+        CHECK (blocker.process (0, x) == anotherFresh.process (0, x));
+
+    // After a reset, the response is the one its corner gives: -3.0103 dB (-10 log10 2) at 100 Hz, near unity at 1000.
+    blocker.reset();
+    std::vector<double> response;
+    for (int n = 0; n < 48000; ++n)
+        response.push_back (static_cast<double> (blocker.process (0, n == 0 ? 1.0f : 0.0f)));
+    const auto db = [&] (double frequency) { return 20.0 * std::log10 (std::abs (responseAt (response, frequency, 48000.0))); };
+    INFO ("100 Hz");
+    CHECK (std::abs (db (100.0) + 3.0103) < 0.01);
+    INFO ("1000 Hz");
+    CHECK (db (1000.0) > -0.05);
 }
 
 TEST_CASE ("Sweepable filters: nothing allocates")
