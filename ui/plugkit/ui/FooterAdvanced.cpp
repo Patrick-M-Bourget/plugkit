@@ -1,6 +1,7 @@
 // New in plugkit: the footer's Advanced toggle (FooterAdvanced.h).
 
 #include "FooterAdvanced.h"
+#include "staple/Help.h"
 
 namespace plugkit::ui
 {
@@ -19,6 +20,7 @@ FooterAdvanced::FooterAdvanced() : staple::TextChip ("Advanced", Look::plain)
     setTitle ("Advanced controls");
     setClickingTogglesState (true);
     setWantsKeyboardFocus (true);
+    staple::setHelp (*this, "Shows or hides the fine-tuning controls", "Advanced");
     setPadding (staple::tokens::footer::selectorPaddingLeft, staple::tokens::footer::selectorPaddingRight);
     onClick = [this] {
         showState();

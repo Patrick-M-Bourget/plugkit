@@ -1,6 +1,7 @@
 // New in plugkit, lifted from eq1's plugin/FooterBar.cpp (eq1 at dbb1127): its UiScaleMenu, taking the Session.
 
 #include "UiScaleMenu.h"
+#include "staple/Help.h"
 
 #include "Accessibility.h"
 #include "Session.h"
@@ -17,6 +18,9 @@ UiScaleMenu::UiScaleMenu (Session& s)
     setTitle ("UI Scale");
     setTooltip (session.offersCompactView() ? "UI Scale and view" : "UI Scale");
     setIconSize (14.0f);
+    staple::setHelp (*this, session.offersCompactView() ? "How large the window is drawn, and Full or Compact view; the sound doesn't change"
+                                                        : "How large the window is drawn; the sound doesn't change",
+                     "UI Scale");
     shown = session.uiScalePercent();
     shownCompact = session.view() == Session::View::compact;
     onClick = [this] {

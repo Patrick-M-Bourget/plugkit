@@ -1,6 +1,7 @@
 // New in plugkit, lifted from eq1's plugin/FooterBar.cpp (eq1 at 87399bc); see FooterBypass.h.
 
 #include "FooterBypass.h"
+#include "staple/Help.h"
 
 #include "staple/Fonts.h"
 #include "staple/Tokens.h"
@@ -33,6 +34,7 @@ FooterBypass::FooterBypass (juce::AudioProcessorValueTreeState& state, const juc
     if (auto* parameter = state.getParameter (globalBypassId))
         power.setTitle (parameter->getName (100));
     power.setTooltip ("Global Bypass (Cmd/Ctrl+B)");
+    staple::setHelp (power, "Passes the input through unprocessed (Cmd/Ctrl+B)", "Global Bypass");
     power.onStateChange = [this] { show(); };
     addAndMakeVisible (power);
     show();

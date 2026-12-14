@@ -183,3 +183,51 @@ TEST_CASE ("Help strip edges: help only from the watched component and inside it
     strip.showHelpOf (&leaf);
     CHECK (strip.shown() == staple::Help { "Leaf", "Just this one" });
 }
+
+TEST_CASE ("controlsWithoutHelp lists the showing controls the help strip would say nothing for, and skips those marked")
+{
+    juce::Component top, group;
+    juce::Slider knob;
+    juce::TextButton button ("Go");
+    juce::ComboBox menu;
+    juce::Label plain;
+    top.addAndMakeVisible (group);
+    group.addAndMakeVisible (knob);
+    group.addAndMakeVisible (button);
+    group.addAndMakeVisible (plain);
+    top.addChildComponent (menu);
+    knob.setTitle ("Knob");
+
+    // A label isn't a control; the hidden menu counts only when hidden ones are asked for.
+    CHECK (staple::controlsWithoutHelp (top) == std::vector<const juce::Component*> { &knob, &button });
+    CHECK (staple::controlsWithoutHelp (top, true).size() == 3);
+    CHECK (staple::describeControlsWithoutHelp (top) == "Knob\nGo");
+
+    // A parent's help covers what is in it; help above top doesn't count.
+    staple::setHelp (group, "Both of these");
+    CHECK (staple::controlsWithoutHelp (top).empty());
+    staple::setHelp (group, {});
+    juce::Component outside;
+    outside.addAndMakeVisible (top);
+    staple::setHelp (outside, "Above top");
+    CHECK (staple::controlsWithoutHelp (top).size() == 2);
+
+    staple::setHelp (knob, "Turns it");
+    staple::setNeedsNoHelp (group);
+    CHECK (staple::controlsWithoutHelp (top).empty());
+    staple::setNeedsNoHelp (group, false);
+    CHECK (staple::controlsWithoutHelp (top) == std::vector<const juce::Component*> { &button });
+    CHECK (staple::describeControlsWithoutHelp (top).isEmpty() == false);
+}
+
+TEST_CASE ("Every control the editor shell itself adds says what it does in the help strip")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    TestProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    // The test plugin's own controls; the shell's (header, footer, help strip) bring their own help.
+    for (const auto* title : { "Gain", "Frequency", "Phase Invert", "Reset Gain", "Shape" })
+        staple::setHelp (titled (*editor, title), "The test plugin's");
+    INFO (staple::describeControlsWithoutHelp (*editor));
+    CHECK (staple::controlsWithoutHelp (*editor).empty());
+}

@@ -3,6 +3,7 @@
 // plugkit's own Lock Mix switch (PresetBar.h).
 
 #include "PresetBar.h"
+#include "staple/Help.h"
 
 #include "Session.h"
 #include "staple/Fonts.h"
@@ -119,6 +120,10 @@ PresetBar::PresetBar (Session& s)
     lockMix.setTitle (lockMix.getName());
     lockMix.setTooltip ("Lock Mix: keep Mix where it is when a Preset loads");
     lockMix.setIconSize (16.0f);
+    staple::setHelp (previous, "Loads the Preset before this one in the list", "Previous Preset");
+    staple::setHelp (presets, "Opens the Preset browser to load, save or find a Preset", "Presets");
+    staple::setHelp (next, "Loads the Preset after this one in the list", "Next Preset");
+    staple::setHelp (lockMix, "While lit, Mix stays where it is when a Preset loads", "Lock Mix");
     lockMix.setClickingTogglesState (true);
     lockMix.setToggleState (session.isMixLocked(), juce::dontSendNotification);
     lockMix.onClick = [this] { session.setMixLocked (lockMix.getToggleState()); };

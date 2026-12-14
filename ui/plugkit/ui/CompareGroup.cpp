@@ -3,6 +3,7 @@
 // as CompareGroup, taking the Session.
 
 #include "CompareGroup.h"
+#include "staple/Help.h"
 
 #include "Accessibility.h"
 #include "Session.h"
@@ -94,6 +95,10 @@ CompareGroup::CompareGroup (Session& s) : EditorTick::Client (static_cast<juce::
         button->setRestColour (colour::text1);
     }
     compareButton.setTooltip ("Switch to B");
+    staple::setHelp (undoButton, "Takes back the last change (Cmd/Ctrl+Z)", "Undo");
+    staple::setHelp (redoButton, "Puts back the change Undo took back (Shift+Cmd/Ctrl+Z)", "Redo");
+    staple::setHelp (compareButton, "Switches between two settings, A and B, to compare them", "A/B Compare");
+    staple::setHelp (copyButton, "Copies the side you hear onto the other one", "Copy");
     compareButton.onClick = [this] {
         session.selectCompareSide (otherSide (session.compareSide()));
         edited();
