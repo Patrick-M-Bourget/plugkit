@@ -741,6 +741,64 @@ TEST_CASE ("The Input History keeps each reading with its age, newest last, for 
     CHECK_THAT (input[3], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
 }
 
+// The Input History at its edges: a reading exactly as old as it keeps stays, a level exactly at the line is not
+// sound, a reading exactly a span old is binned at the clamp, and input and key spans of different sizes leave
+// every bin at the floor.
+TEST_CASE ("The Input History at its edges: a reading exactly as old as it keeps stays, a level exactly at the line is not sound, and a reading exactly a span old is binned")
+{
+    // Age: the front is exactly a second old and stays (>, not >=).
+    InputHistory h (1.0, 10);
+    h.add (-10, -10, 0.0);
+    h.add (-20, -20, 0.5);
+    h.add (-30, -30, 0.5);
+    REQUIRE (h.readings().size() == 3);
+    CHECK_THAT (h.readings().front().age, WithinAbs (1.0, 1.0e-12));
+    CHECK_THAT (h.readings().front().inputDb, WithinAbs (-10.0, 1.0e-12));
+    h.add (-40, -40, 0.25);
+    CHECK (h.readings().size() == 3);
+    CHECK_THAT (h.readings().front().inputDb, WithinAbs (-20.0, 1.0e-12));
+
+    // Sound: a reading exactly withinSeconds old counts (<=); a level exactly at the line does not (>),
+    // for the input and the key alike.
+    InputHistory s (5.0, 100);
+    s.add (-30.0, -80.0, 0.0);
+    s.add (-80.0, -80.0, 0.5);
+    CHECK (s.hasSound (0.5, -60.0));
+    CHECK_FALSE (s.hasSound (0.25, -60.0));
+    CHECK_FALSE (s.hasSound (1.0, -30.0));
+    CHECK (s.hasSound (1.0, -31.0));
+    InputHistory k (5.0, 100);
+    k.add (-80.0, -30.0, 0.0);
+    CHECK_FALSE (k.hasSound (1.0, -30.0));
+    CHECK (k.hasSound (1.0, -31.0));
+
+    // Binned over 2 s in 4 bins: the 2.0 s, 1.875 s and 1.75 s readings share the last bin (the clamp),
+    // the 2.5 s one is left out, and the loudest input and key in a bin come from different readings.
+    InputHistory b (10.0, 100);
+    b.add (-1.0, -1.0, 0.0);
+    b.add (-6.0, -70.0, 0.5);
+    b.add (-40.0, -15.0, 0.125);
+    b.add (-50.0, -50.0, 0.125);
+    b.add (-80.0, -80.0, 1.75);
+    std::array<double, 4> bi {}, bk {};
+    b.bin (2.0, bi, bk);
+    CHECK_THAT (bi[3], WithinAbs (-6.0, 1.0e-12));
+    CHECK_THAT (bk[3], WithinAbs (-15.0, 1.0e-12));
+    CHECK_THAT (bi[0], WithinAbs (-80.0, 1.0e-12));
+    CHECK_THAT (bk[0], WithinAbs (-80.0, 1.0e-12));
+    CHECK_THAT (bi[1], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK_THAT (bi[2], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK_THAT (bk[1], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK_THAT (bk[2], WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+
+    // Sizes: input and key spans of different sizes leave every entry at the floor.
+    std::array<double, 4> si {};
+    std::array<double, 3> sk {};
+    b.bin (2.0, si, sk);
+    for (const auto v : si) CHECK_THAT (v, WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    for (const auto v : sk) CHECK_THAT (v, WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+}
+
 // A view that fills its whole picture white and paints one red square over the fades at its left edge, in a window
 // as a plugin's editor shell has (the component the shell draws the window's background over).
 class FilledView final : public TimeEffectView
