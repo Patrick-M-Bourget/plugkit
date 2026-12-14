@@ -384,3 +384,88 @@ TEST_CASE ("The Duck band is painted in red along the plot's top and bottom, dee
     CHECK_FALSE (near (full.getPixelAt (played, static_cast<int> (plot.getBottom()) - 8), colour::bg0, 4));
     CHECK (near (full.getPixelAt (silent, static_cast<int> (plot.getBottom()) - 8), colour::bg0, 4));
 }
+
+// The band's amounts at their exact values: bins held 5 either side of played bins, ramping over 9 either side, and the
+// windows shortened at the span's ends.
+TEST_CASE ("The Duck band's amounts exactly: held 5 bins either side of a played bin, ramping over 9, whole at the span's ends")
+{
+    // 41 bins silent except bins 18 to 22 at 0 dBFS: played at 17 to 23, held over 12 to 28, ramping either side.
+    std::vector<double> key (41, -60.0);
+    for (int b = 18; b <= 22; ++b)
+        key[static_cast<std::size_t> (b)] = 0.0;
+    const auto amounts = DuckBand::amounts (key);
+    REQUIRE (amounts.size() == key.size());
+    for (int b = 0; b < 41; ++b)
+    {
+        double expected;
+        if (b <= 7)
+            expected = 0.0;
+        else if (b <= 16)
+            expected = (b - 7) / 9.0;
+        else if (b <= 24)
+            expected = 1.0;
+        else if (b <= 32)
+            expected = (33 - b) / 9.0;
+        else
+            expected = 0.0;
+        CHECK_THAT (amounts[static_cast<std::size_t> (b)], WithinAbs (expected, 1.0e-12));
+    }
+
+    // One loud bin alone is not played: its envelope peaks at 0.2, so every amount is 0.
+    std::vector<double> lone (41, -60.0);
+    lone[20] = 0.0;
+    const auto loneAmounts = DuckBand::amounts (lone);
+    REQUIRE (loneAmounts.size() == lone.size());
+    for (const double a : loneAmounts)
+        CHECK_THAT (a, WithinAbs (0.0, 1.0e-12));
+
+    // 20 bins, bins 0 to 4 at 0 dBFS: bins 0 to 3 average fewer than 9 held bins, so the ramp is whole at the left end.
+    std::vector<double> early (20, -60.0);
+    for (int b = 0; b <= 4; ++b)
+        early[static_cast<std::size_t> (b)] = 0.0;
+    const auto earlyAmounts = DuckBand::amounts (early);
+    REQUIRE (earlyAmounts.size() == early.size());
+    for (int b = 0; b < 20; ++b)
+    {
+        double expected;
+        if (b <= 6)
+            expected = 1.0;
+        else if (b <= 15)
+            expected = (15 - b) / 9.0;
+        else
+            expected = 0.0;
+        CHECK_THAT (earlyAmounts[static_cast<std::size_t> (b)], WithinAbs (expected, 1.0e-12));
+    }
+}
+
+// The envelope at its edges: clamped above 0 dBFS, shortened at the span's ends, at reach 0, and into a wrong-sized shape.
+TEST_CASE ("The Input History's envelope at the span's ends, above 0 dBFS, at any reach, and into a shape of the wrong size")
+{
+    // 20 bins at -90, bin 0 at +6 dBFS: +6 clamps to 0 dBFS. Shape[0] is 5/15, shape[1] 4/19, shape[2] 3/22.
+    std::vector<double> levels (20, -90.0);
+    levels[0] = 6.0;
+    std::vector<double> shape (20, 0.0);
+    InputHistory::envelope (levels, shape);
+    CHECK_THAT (shape[0], WithinAbs (5.0 / 15.0, 1.0e-12));
+    CHECK_THAT (shape[1], WithinAbs (4.0 / 19.0, 1.0e-12));
+    CHECK_THAT (shape[2], WithinAbs (3.0 / 22.0, 1.0e-12));
+
+    // reach 0 reads only the bin itself: -30 is its share, -90 clamps to 0, +6 clamps to 1, -60 reads 0.
+    std::vector<double> four ({ -30.0, -90.0, 6.0, -60.0 });
+    std::vector<double> atReach0 (4, 0.0);
+    InputHistory::envelope (four, atReach0, 0);
+    CHECK_THAT (atReach0[0], WithinAbs (0.5, 1.0e-12));
+    CHECK_THAT (atReach0[1], WithinAbs (0.0, 1.0e-12));
+    CHECK_THAT (atReach0[2], WithinAbs (1.0, 1.0e-12));
+    CHECK_THAT (atReach0[3], WithinAbs (0.0, 1.0e-12));
+
+    // A shape the wrong size is left as it is, filled with 7.0 either way.
+    std::vector<double> twenty (20, -30.0);
+    std::vector<double> tooLong (21, 7.0), tooShort (19, 7.0);
+    InputHistory::envelope (twenty, tooLong);
+    InputHistory::envelope (twenty, tooShort);
+    for (const double s : tooLong)
+        CHECK (s == 7.0);
+    for (const double s : tooShort)
+        CHECK (s == 7.0);
+}
