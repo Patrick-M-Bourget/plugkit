@@ -440,3 +440,55 @@ TEST_CASE ("The Display Range zooms out only when a gain changes beyond it, to t
     // Coming back within a smaller range leaves it.
     CHECK (fittedDisplayRangeDb (30, Gains { 20.0 }, Gains { 2.0 }) == 30);
 }
+
+TEST_CASE ("Range ring edges: Shift drags 60 dB per 800 px, the ring rounds to 0.5 itself, and typed text is one gesture")
+{
+    Ring r;
+    Gestures gestures;
+    r.ring->addListener (&gestures);
+    r.ring->setRange (-30.0, 30.0, 0.0);
+    // Shift: 44 px is 3.3 dB, rounded to 0.5.
+    dragOn (r.gain, r.onRing(), { 0.0f, -44.0f }, juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+    CHECK_THAT (r.ring->getValue(), WithinAbs (3.5, 1.0e-9));
+    CHECK_THAT (r.gain.getValue(), WithinAbs (0.0, 1.0e-4));
+    // No Shift: 7 px is 2.1 dB, so 3.5 rounds to 5.5.
+    dragOn (r.gain, r.onRing(), { 0.0f, -7.0f });
+    CHECK_THAT (r.ring->getValue(), WithinAbs (5.5, 1.0e-9));
+
+    r.ring->spokenValue = [] (double v) { return juce::String (v, 1) + " dB"; };
+    r.ring->setValue (-12.0);
+    CHECK (r.ring->ringTextToType() == "-12.0");
+    CHECK (r.ring->ringValue() == "-12.0 dB");
+
+    gestures.started = 0;
+    gestures.ended = 0;
+    r.ring->ringCommitTypedText ("-7.5");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-7.5, 1.0e-9));
+    CHECK (gestures.started == 1);
+    CHECK (gestures.ended == 1);
+    r.ring->ringCommitTypedText ("45");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (30.0, 1.0e-9));
+
+    r.ring->removeListener (&gestures);
+}
+
+TEST_CASE ("Range ring edges: a ring not setting a range is never faint, and ignores drags and typed text")
+{
+    Ring r;
+    Gestures gestures;
+    r.ring->addListener (&gestures);
+    r.ring->setValue (-6.0);
+    r.ring->setActive (false);
+    r.isBypassed = true;
+    CHECK_THAT (r.ring->rangeAlpha(), WithinAbs (0.85, 1.0e-6));
+
+    dragOn (r.gain, r.onRing(), { 0.0f, -50.0f });
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-6.0, 1.0e-9));
+    CHECK_THAT (r.gain.getValue(), WithinAbs (0.0, 1.0e-9));
+    CHECK (gestures.started == 0);
+
+    r.ring->ringCommitTypedText ("5");
+    CHECK_THAT (r.ring->getValue(), WithinAbs (-6.0, 1.0e-9));
+
+    r.ring->removeListener (&gestures);
+}
