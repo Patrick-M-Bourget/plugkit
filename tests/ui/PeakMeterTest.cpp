@@ -124,6 +124,9 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     juce::ScopedJuceInitialiser_GUI juce;
     Host host;
     auto& editor = editorOf (host);
+    // Ticks of next to no time, so a bar holds where it rose to however many ticks a wait sees: at real time it falls
+    // below the level checked within two ticks, which a slow runner's wait can pass in one.
+    host.fixTickSeconds (1.0e-9);
     CHECK (editor.levels.numberText() == minus + "inf");
     host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0, .reductionDb = 4.0 }, 8);
     REQUIRE (host.settleUntil ([&] { return editor.levels.shownDb (0) > -3.5; }));
@@ -133,8 +136,8 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     REQUIRE (host.settleUntil ([&] { return editor.removed.shownDb (0) > 3.5; }));
 
     // Quiet again, the bars fall and the number stays.
-    host.settle (2000);
-    CHECK (editor.levels.shownDb (0) < -30.0);
+    host.fixTickSeconds (1.0 / 60.0);
+    CHECK (host.settleUntil ([&] { return editor.levels.shownDb (0) < -30.0; }));
     CHECK (editor.levels.numberText() == minus + "3.0");
 
     editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::leftButtonModifier));
@@ -184,6 +187,8 @@ TEST_CASE ("A lying reduction meter fills from its right end, in the gain-reduct
     juce::ScopedJuceInitialiser_GUI juce;
     Host host;
     auto& editor = editorOf (host);
+    // Ticks of next to no time, so the bar holds where it rose to however many ticks a wait sees.
+    host.fixTickSeconds (1.0e-9);
     host.processor.play ({ .reductionDb = 16.0 }, 8);
     REQUIRE (host.settleUntil ([&] { return editor.removed.shownDb (0) > 15.5; }));
     const auto image = harness::paintImage (editor.removed.getWidth(), editor.removed.getHeight(),
