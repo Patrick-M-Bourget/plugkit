@@ -187,6 +187,69 @@ TEST_CASE ("parseValue reads Hz on a parameter with no unit, and refuses it on o
     CHECK_FALSE (staple::parseValue ("3 dB", "Hz").has_value());
 }
 
+TEST_CASE ("parseValue reads k for thousands on any unit and % only on a percentage")
+{
+    CHECK (staple::parseValue ("4.5k", "Hz") == 4500.0);
+    CHECK (staple::parseValue ("1k", "") == 1000.0);
+    CHECK (staple::parseValue ("50%", "%") == 50.0);
+    CHECK_FALSE (staple::parseValue ("50%", "dB").has_value());
+    CHECK_FALSE (staple::parseValue ("50%", "ms").has_value());
+}
+
+TEST_CASE ("parseNoteValue reads a typed note: a fraction or bars, dotted or triplet, or a bare feel for the current note")
+{
+    using plugkit::NoteFeel;
+    using plugkit::NoteLength;
+    using plugkit::NoteValue;
+    struct Row
+    {
+        const char* text;
+        NoteValue expected;
+    };
+    const Row rows[] = {
+        { "1/8", { NoteLength::eighth, NoteFeel::straight } },
+        { "1/4d", { NoteLength::quarter, NoteFeel::dotted } },
+        { "1/4 d", { NoteLength::quarter, NoteFeel::dotted } },
+        { "1/4.", { NoteLength::quarter, NoteFeel::dotted } },
+        { "1/8t", { NoteLength::eighth, NoteFeel::triplet } },
+        { "1/16 triplet", { NoteLength::sixteenth, NoteFeel::triplet } },
+        { "3/16", { NoteLength::eighth, NoteFeel::dotted } },
+        { "1/12", { NoteLength::eighth, NoteFeel::triplet } },
+        { "1/64", { NoteLength::sixtyFourth, NoteFeel::straight } },
+        { "1/2", { NoteLength::half, NoteFeel::straight } },
+        { "1/1", { NoteLength::bar, NoteFeel::straight } },
+        { "1 bar", { NoteLength::bar, NoteFeel::straight } },
+        { "2 bars", { NoteLength::twoBars, NoteFeel::straight } },
+        { "4bars", { NoteLength::fourBars, NoteFeel::straight } },
+        { "4/1", { NoteLength::fourBars, NoteFeel::straight } },
+        { "2 bars t", { NoteLength::twoBars, NoteFeel::triplet } },
+        { "3 bars", { NoteLength::twoBars, NoteFeel::dotted } },
+        { " 1/8 D ", { NoteLength::eighth, NoteFeel::dotted } },
+    };
+    for (const auto& row : rows)
+    {
+        CAPTURE (row.text);
+        const auto value = staple::parseNoteValue (row.text);
+        REQUIRE (value.has_value());
+        CHECK (*value == row.expected);
+    }
+    // A bare feel switches the current note's, and needs one.
+    const NoteValue eighth { NoteLength::eighth, NoteFeel::straight };
+    CHECK (staple::parseNoteValue ("d", eighth) == NoteValue { NoteLength::eighth, NoteFeel::dotted });
+    CHECK (staple::parseNoteValue ("t", eighth) == NoteValue { NoteLength::eighth, NoteFeel::triplet });
+    CHECK (staple::parseNoteValue ("s", NoteValue { NoteLength::half, NoteFeel::dotted }) == NoteValue { NoteLength::half, NoteFeel::straight });
+    CHECK_FALSE (staple::parseNoteValue ("d").has_value());
+}
+
+TEST_CASE ("parseNoteValue refuses text that is no note it has")
+{
+    for (const char* text : { "", "abc", "1/128", "5/16", "1/0", "0/4", "1/", "/4", "1/8x", "1/4dd", "5 bars", "3/16d", "250 ms", "1.5/4", "-1/4", "1/8 dotted t" })
+    {
+        CAPTURE (text);
+        CHECK_FALSE (staple::parseNoteValue (text).has_value());
+    }
+}
+
 TEST_CASE ("A double-click on a Knob resets its parameter to the default as one undo step")
 {
     Kit kit;
