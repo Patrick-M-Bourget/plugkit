@@ -500,7 +500,7 @@ A Threshold set as a vertical fader over the level it is set against, so the use
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
 
-## Time-effect views (`TimeEffectView.h`, `FieldFloor.h`, `InputHistory.h`, `DuckBand.h`, `KeyMeter.h`)
+## Time-effect views (`TimeEffectView.h`, `TapLane.h`, `FieldFloor.h`, `InputHistory.h`, `DuckBand.h`, `KeyMeter.h`)
 
 **Time-effect View**:
 The frame a delay or reverb draws its echoes or tail in, at the top of its editor: the View Switch and State Light at top left, the plugin's name for what it shows at top right, the Freeze tint, the missing-sidechain message and the Handles. The plugin paints what is inside it, such as each Style's echoes.
@@ -519,6 +519,10 @@ The ice-blue wash over a Time-effect View while Freeze holds, with a caption say
 **Handle**:
 A point on a Time-effect View the user drags to set a parameter, such as the first echo for Time or the tail for Feedback. Each drag is one undo step, Shift drags finely, a double-click sets it back to its default, and a screen reader reads it as a slider.
 _Avoid_: Node, grip
+
+**Tap Lane**:
+A delay's Delay Taps drawn on the Trail between two main echoes, each a thin bar in the second colour (teal) standing at its fraction of Time, as tall as its level (`TapLane.h`). Drag a tap sideways for its time and up and down for its level, or with Alt for its pan; double-click an empty spot to add one, or a tap to remove it; right-click for the Pattern menu. Each is one undo step.
+_Avoid_: Tap row, multi-tap strip
 
 **Value Pill**:
 The rounded label beside a Handle showing the value it sets ("1/4 · 500 ms"), filled with the accent while the Handle is hovered or dragged.

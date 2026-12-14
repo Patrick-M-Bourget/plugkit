@@ -123,6 +123,7 @@ add_executable(plugkit_plugin_tests
     ui/EnvelopeInsetTest.cpp
     ui/ThresholdLineTest.cpp
     ui/TimeEffectViewTest.cpp
+    ui/TapLaneTest.cpp
     ui/PresetBrowserTest.cpp
     ui/PresetLibraryTest.cpp
     ui/PresetTest.cpp

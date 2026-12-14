@@ -233,6 +233,21 @@ TimeEffectView::Handle* TimeEffectView::handleAt (juce::Point<float> p) const
     return nullptr;
 }
 
+void TimeEffectView::addControl (juce::Component& control)
+{
+    if (std::find (controls.begin(), controls.end(), &control) != controls.end())
+        return;
+    controls.push_back (&control);
+    addAndMakeVisible (control);
+    control.toBack();
+}
+
+void TimeEffectView::removeControl (juce::Component& control)
+{
+    controls.erase (std::remove (controls.begin(), controls.end(), &control), controls.end());
+    removeChildComponent (&control);
+}
+
 // ---- Layout -----------------------------------------------------------------------------------------------------
 
 juce::Rectangle<float> TimeEffectView::topRow() const
@@ -274,7 +289,11 @@ bool TimeEffectView::hitTest (int x, int y)
 {
     if (views.isVisible() && views.getBounds().contains (x, y))
         return true;
-    return handleAt ({ static_cast<float> (x), static_cast<float> (y) }) != nullptr;
+    if (handleAt ({ static_cast<float> (x), static_cast<float> (y) }) != nullptr)
+        return true;
+    return std::any_of (controls.begin(), controls.end(), [x, y] (juce::Component* c) {
+        return c->isVisible() && c->getBounds().contains (x, y) && c->hitTest (x - c->getX(), y - c->getY());
+    });
 }
 
 void TimeEffectView::mouseDown (const juce::MouseEvent& e)

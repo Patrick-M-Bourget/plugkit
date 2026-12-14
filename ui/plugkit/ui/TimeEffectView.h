@@ -173,6 +173,11 @@ public:
     Handle& addHandle (juce::RangedAudioParameter& parameter, const juce::String& title, Handle::Axis axis, Handle::Dragged dragged);
     // The handle under p (in the view), or nullptr: the topmost visible one taking a press there.
     Handle* handleAt (juce::Point<float> p) const;
+    // A control of the plugin's own on the view (a Tap Lane, TapLane.h): the view makes it a child behind its switch and
+    // handles, and lets through to it the presses its own hitTest takes, as it does for a handle's. The plugin owns it
+    // and places it; it must outlive the view or be taken off with removeControl.
+    void addControl (juce::Component& control);
+    void removeControl (juce::Component& control);
 
     // The value pill beside a handle at anchor: text on a pill right of it (or left, where rightOf is false), kept inside
     // the view, filled with the accent. Drawn only while lit (its handle hovered, dragged or focused): at rest a view
@@ -252,6 +257,7 @@ private:
 
     staple::SegmentedSwitch views;
     std::vector<std::unique_ptr<Handle>> handles;
+    std::vector<juce::Component*> controls;
     Handle* pressed = nullptr;
     juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
