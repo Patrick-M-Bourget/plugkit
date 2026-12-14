@@ -230,6 +230,56 @@ TEST_CASE ("A ring on a wheel's knob comes after the knob in Tab's order, the sa
     wheel.removeChildComponent (&ring);
 }
 
+TEST_CASE ("A wheel's satellite and dots sit at their exact places, and alone the knob's shadow decides its size")
+{
+    Editor host;
+    auto& wheel = *host.wheel;
+    // Alone: every reach is under the knob's own 63, so its ideal size decides the wheel's.
+    CHECK (wheel.idealWidth() == 126); // 86 + 2 x (14 + 6)
+    CHECK (wheel.labelTop() == 130);   // 63 + 63 + 4
+    CHECK (wheel.idealHeight() == 146); // 130 + 16
+    CHECK (wheel.knob().getBounds() == juce::Rectangle<int> (0, 0, 126, 126));
+    CHECK_THAT (wheel.faceCentre().x, WithinAbs (63.0, 0.01));
+    CHECK_THAT (wheel.faceCentre().y, WithinAbs (63.0, 0.01));
+    // The satellite at 46 px (43 + 30 x 0.1), its centre rounded to an int.
+    CHECK (wheel.satellite()->getBounds() == juce::Rectangle<int> (70, 5, 52, 52));
+    // Dots at 52 px (43 + 9).
+    auto& dots = *wheel.choiceDots();
+    CHECK_THAT (dots.centreOf (0).x, WithinAbs (11.379, 0.01));
+    CHECK_THAT (dots.centreOf (0).y, WithinAbs (56.734, 0.01));
+    CHECK_THAT (dots.centreOf (2).x, WithinAbs (23.933, 0.01));
+    CHECK_THAT (dots.centreOf (2).y, WithinAbs (28.681, 0.01));
+    CHECK_THAT (dots.centreOf (4).x, WithinAbs (50.135, 0.01));
+    CHECK_THAT (dots.centreOf (4).y, WithinAbs (12.617, 0.01));
+}
+
+TEST_CASE ("With a ring, a wheel's satellite decides its width and height, its right edge on the wheel's")
+{
+    Editor host;
+    auto& wheel = *host.wheel;
+    staple::ParameterRing ring (wheel.knob(), host.parameter (TestProcessor::depthId));
+    wheel.addRing (ring);
+    wheel.setSize (wheel.idealWidth(), wheel.idealHeight());
+    host.settle();
+    // A ring's reach is 16, under the face's 43; the satellite's at 78 px (63 + 30 x 0.5) decides.
+    CHECK (wheel.idealWidth() == 164); // ceil(2 x (78 x sin(0.8) + 26)) = ceil(163.908)
+    CHECK (wheel.labelTop() == 148);   // 81 + 63 + 4
+    CHECK (wheel.idealHeight() == 164); // 148 + 16
+    CHECK (wheel.knob().getBounds() == juce::Rectangle<int> (19, 18, 126, 126));
+    CHECK_THAT (wheel.faceCentre().x, WithinAbs (82.0, 0.01));
+    CHECK_THAT (wheel.faceCentre().y, WithinAbs (81.0, 0.01));
+    // The satellite at 78 px (63 + 30 x 0.5); its right edge lands on the wheel's.
+    CHECK (wheel.satellite()->getBounds() == juce::Rectangle<int> (112, 1, 52, 52));
+    CHECK (wheel.satellite()->getRight() == wheel.getWidth());
+    // Dots at 72 px (63 + 9).
+    auto& dots = *wheel.choiceDots();
+    CHECK_THAT (dots.centreOf (0).x, WithinAbs (10.525, 0.01));
+    CHECK_THAT (dots.centreOf (0).y, WithinAbs (72.324, 0.01));
+    CHECK_THAT (dots.centreOf (4).x, WithinAbs (64.187, 0.01));
+    CHECK_THAT (dots.centreOf (4).y, WithinAbs (11.238, 0.01));
+    wheel.removeChildComponent (&ring);
+}
+
 // Renders a wheel with its satellite and dots, and one alone, for checking by hand (harness::writeSnapshot): wheel-full
 // and wheel-alone, at 2x, each on the window's background with nothing else round it.
 TEST_CASE ("Wheel snapshots: with its satellite and dots, and alone", "[.screens]")
