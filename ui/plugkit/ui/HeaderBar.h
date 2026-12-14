@@ -10,6 +10,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
+
 namespace plugkit::ui
 {
 
@@ -32,6 +34,10 @@ public:
     const juce::String& wordmark() const { return name; }
     juce::Rectangle<int> wordmarkArea() const { return wordmarkBounds; }
 
+    // A plugin that sells a Pro Tier shows its Tier badge (Upgrade.h's TierBadge) after the wordmark, as wide as it
+    // wants while the left group has room. nullptr, the default, shows none, and the header is laid out as before.
+    void setTierBadge (juce::Component* badge, std::function<int()> idealWidth);
+
     void undo() { compareGroup.undo(); }
     void redo() { compareGroup.redo(); }
 
@@ -40,6 +46,8 @@ private:
     PresetBar presetBar;
     CompareGroup compareGroup;
     juce::Rectangle<int> wordmarkBounds;
+    juce::Component* tierBadge = nullptr;
+    std::function<int()> tierBadgeWidth;
 };
 
 } // namespace plugkit::ui

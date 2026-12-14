@@ -108,6 +108,7 @@ add_executable(plugkit_plugin_tests
     ui/KnobReadoutTest.cpp
     ui/LatencyReporterTest.cpp
     ui/LevelGraphTest.cpp
+    ui/LicensingTest.cpp
     ui/LoudnessMeterTest.cpp
     ui/LoudnessPanelTest.cpp
     ui/PeakMeterTest.cpp
@@ -137,6 +138,7 @@ add_executable(plugkit_plugin_tests
     ui/TransferCurveGraphTest.cpp
     ui/TypeInTest.cpp
     ui/UiScaleTest.cpp
+    ui/UpgradeTest.cpp
     ui/ViewTest.cpp
     ui/ValueTextTest.cpp
 )

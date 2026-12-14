@@ -41,6 +41,11 @@ endif()
 add_subdirectory(ui)
 add_subdirectory(test-support)
 
+# The seller's License Key tool (Licensing.h), built only on request, from plugkit's own build.
+if(PROJECT_IS_TOP_LEVEL AND TARGET juce::juce_cryptography)
+    add_subdirectory(tools/license-tool)
+endif()
+
 # A plugin that fetches plugkit (FetchContent_MakeAvailable) gets its targets, not its tests.
 if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS)
     if(MSVC)

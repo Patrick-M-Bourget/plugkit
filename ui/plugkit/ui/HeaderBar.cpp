@@ -16,7 +16,7 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-constexpr int sidePadding = 6, groupGap = 16;
+constexpr int sidePadding = 6, groupGap = 16, badgeGap = 12;
 
 juce::Font wordmarkFont() { return staple::font (size::fs5, staple::Weight::semiBold).withExtraKerningFactor (-0.01f); }
 } // namespace
@@ -31,6 +31,17 @@ HeaderBar::HeaderBar (Session& session, juce::String wordmark) : name (std::move
     int order = 0;
     for (juce::Component* child : std::initializer_list<juce::Component*> { &presetBar, &compareGroup })
         child->setExplicitFocusOrder (++order);
+}
+
+void HeaderBar::setTierBadge (juce::Component* badge, std::function<int()> idealWidth)
+{
+    if (tierBadge != nullptr)
+        removeChildComponent (tierBadge);
+    tierBadge = badge;
+    tierBadgeWidth = std::move (idealWidth);
+    if (tierBadge != nullptr)
+        addAndMakeVisible (tierBadge);
+    resized();
 }
 
 void HeaderBar::paint (juce::Graphics& g)
@@ -51,6 +62,11 @@ void HeaderBar::resized()
     const int side = (row.getWidth() - centreWidth - 2 * groupGap) / 2;
     auto left = row.removeFromLeft (side);
     wordmarkBounds = left.withWidth (juce::jmin (left.getWidth(), staple::textWidth (wordmarkFont(), name) + 1));
+    if (tierBadge != nullptr)
+    {
+        auto rest = left.withTrimmedLeft (wordmarkBounds.getWidth() + badgeGap);
+        tierBadge->setBounds (rest.withWidth (juce::jmin (rest.getWidth(), tierBadgeWidth())));
+    }
     row.removeFromLeft (groupGap);
     presetBar.setBounds (row.removeFromLeft (centreWidth));
     row.removeFromLeft (groupGap);
