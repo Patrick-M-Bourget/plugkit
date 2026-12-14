@@ -262,6 +262,14 @@ namespace footer
 // column's top and the button under them; and the Threshold fader's (ThresholdFader) size, track and thumb. The meter
 // gradient behind the fader's track: its stops at 55 % and 78 % up, and how faint it shows where the level hasn't
 // reached.
+// A section's icons over the small knob that heads it (staple::SectionIcons, eq1's X, power and » over a dynamic
+// Band's Gain): each icon's side, the gap between them, and the icons' drawn sizes (eq1's 10, 12 and 11 px).
+namespace sectionIcons
+{
+    constexpr int icon = 22, gap = 6;
+    constexpr float clearSize = 10.0f, powerSize = 12.0f, openSize = 11.0f;
+} // namespace sectionIcons
+
 namespace slideOut
 {
     constexpr int width = 134, height = 108, paddingX = 10, paddingY = 6, gap = 10, columnWidth = 78;
@@ -269,6 +277,8 @@ namespace slideOut
     constexpr int faderWidth = 26, faderTrack = 80, faderTrackWidth = 7, faderThumbHeight = 16;
     constexpr float faderThumbLineRadius = 1.0f;
     constexpr float meterBehindAlpha = 0.16f, meterStop2 = 0.55f, meterStop3 = 0.78f;
+    // Opened as a card (SlideOutPanel::showAsCard): the gap over the control it opens from.
+    constexpr int cardGap = 10;
 } // namespace slideOut
 
 // The suite's palette for anything that follows one of several things on a display: 24 colours, and their desaturated

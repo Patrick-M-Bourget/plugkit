@@ -77,7 +77,10 @@ const Definition definitions[numIcons] = {
     // point with two ripples over it, and an A.
     { "sync", 16, 16, "M4.5 14 L6.75 2 H9.25 L11.5 14 Z M8 11 L12 4" },
     { "tap", 16, 16, "M8 12 a1.25 1.25 0 1 0 0.01 0 M4.5 10 a3.5 3.5 0 0 1 7 0 M2 10 a6 6 0 0 1 12 0" },
-    { "auto", 16, 16, "M4 13 L8 3 L12 13 M5.6 9 H10.4" }
+    { "auto", 16, 16, "M4 13 L8 3 L12 13 M5.6 9 H10.4" },
+    // mirror is plugkit's own, on the same grid and stroke, for a toggle that turns one side the other way (delay1's
+    // Pitch Mirror): two arrows side by side, the left one pointing up and the right one down.
+    { "mirror", 16, 16, "M5 13.5 V2.5 M2.5 5 L5 2.5 L7.5 5 M11 2.5 V13.5 M8.5 11 L11 13.5 L13.5 11" }
 };
 
 const Definition& definitionOf (Icon icon)
