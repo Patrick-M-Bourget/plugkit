@@ -120,6 +120,7 @@ add_executable(plugkit_plugin_tests
     ui/PeakHistoryGraphTest.cpp
     ui/PopoverSliderTest.cpp
     ui/ThresholdLineTest.cpp
+    ui/LoopFilterResponseTest.cpp
     ui/TimeEffectViewTest.cpp
     ui/PresetBrowserTest.cpp
     ui/PresetLibraryTest.cpp

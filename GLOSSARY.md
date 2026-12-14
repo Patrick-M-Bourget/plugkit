@@ -494,6 +494,10 @@ A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can op
 
 ## Time-effect views (`TimeEffectView.h`, `FieldFloor.h`, `InputHistory.h`, `DuckBand.h`, `KeyMeter.h`)
 
+**Loop-filter Response**:
+A Time-effect View's picture of a filter in a feedback loop (delay1's Low Cut and Tone, reverb1's damping): its curve after one pass as a solid line and after each further pass fainter, so the user sees each repeat darken, over the wet signal's spectrum, with a handle on each cutoff dragged along Frequency.
+_Avoid_: EQ curve (that is eq1's, a filter heard once)
+
 **Time-effect View**:
 The frame a delay or reverb draws its echoes or tail in, at the top of its editor: the View Switch and State Light at top left, the plugin's name for what it shows at top right, the Freeze tint, the missing-sidechain message and the Handles. The plugin paints what is inside it, such as each Style's echoes.
 _Avoid_: Visualizer (that is a plugin's own class), scope
