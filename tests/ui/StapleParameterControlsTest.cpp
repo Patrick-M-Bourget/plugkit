@@ -13,6 +13,7 @@
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/RangeRing.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -582,4 +583,131 @@ TEST_CASE ("A disabled parameter ring takes no drag")
     p.ring->setEnabled (false);
     p.dragLane (staple::tokens::knob::dragPixels / 4.0f);
     CHECK (p.host.value (TestProcessor::mixId) == 20.0f);
+}
+
+TEST_CASE ("A ring takes presses on a band wider than its drawn lane, the face keeping its own; Alt on the face drags the ring")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 20.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
+    const auto centre = p.knob.getFaceCentre();
+    const float drawnOuter = p.knob.getFaceRadius() + staple::ParameterRing::offset + staple::ParameterRing::lane / 2.0f;
+    // 3 px outside the drawn lane, still the ring.
+    CHECK (p.knob.isOnRing ({ centre.x, centre.y - drawnOuter - 3.0f }));
+    // Inside the face, the knob.
+    CHECK_FALSE (p.knob.isOnRing ({ centre.x, centre.y - p.knob.getFaceRadius() + 2.0f }));
+
+    // A drag with Alt on the face moves the ring, not the knob.
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    const auto face = centre.translated (0.0f, -10.0f);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, face, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (45.0, 0.5));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+}
+
+TEST_CASE ("A ring at its start still draws a stub at its value, so the knob reads as having a ring")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 0.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 0.0); }));
+    p.ring->setColour (juce::Colours::red);
+    const int side = p.knob.getWidth();
+    const auto drawn = harness::paintImage (side, side, [&] (juce::Graphics& g) { p.knob.paintEntireComponent (g, false); });
+    // The lane's start, at the sweep's start (7:30), where the stub sits.
+    const auto centre = p.knob.getFaceCentre();
+    const float radius = p.knob.getFaceRadius() + staple::ParameterRing::offset;
+    const float angle = juce::degreesToRadians (-staple::tokens::knob::sweepDegrees / 2.0f + 1.0f);
+    const auto at = juce::Point<float> (centre.x + radius * std::sin (angle), centre.y - radius * std::cos (angle)).roundToInt();
+    const auto pixel = drawn.getPixelAt (at.x, at.y);
+    CHECK (pixel.getRed() > pixel.getGreen() + 40);
+}
+
+TEST_CASE ("A band ring lights the band between its value and its knob's on their shared scale, open at an end that is off")
+{
+    Editor host;
+    auto made = std::make_unique<staple::Knob> (staple::tokens::knob::gain, "Tone");
+    auto& knob = *made;
+    knob.setNormalisableRange ({ 20.0, 20000.0, 0.0, 0.2 });
+    knob.setValue (5000.0);
+    auto ring = std::make_unique<staple::ParameterRing> (knob, host.parameter (TestProcessor::frequencyId), staple::ParameterRing::Fill::band);
+    const juce::NormalisableRange<double> scale { 20.0, 20000.0, [] (double s, double e, double p) { return s * std::pow (e / s, p); },
+                                                  [] (double s, double e, double v) { return std::log (v / s) / std::log (e / s); } };
+    ring->setBandScale (scale);
+    host.add (std::move (made), { 40, 40, 110, 110 });
+
+    host.set (TestProcessor::frequencyId, 200.0f);
+    REQUIRE (host.settleUntil ([&] { return std::abs (ring->getValue() - 200.0) < 0.5; }));
+    CHECK_THAT (ring->filled().getStart(), WithinAbs (scale.convertTo0to1 (200.0), 1.0e-3));
+    CHECK_THAT (ring->filled().getEnd(), WithinAbs (scale.convertTo0to1 (5000.0), 1.0e-3));
+
+    // The knob at its top (a cut that is off) opens the band to the sweep's end.
+    knob.setValue (20000.0);
+    CHECK_THAT (ring->filled().getEnd(), WithinAbs (1.0, 1.0e-9));
+
+    // Crossed, nothing lit.
+    knob.setValue (100.0);
+    CHECK (ring->filled().isEmpty());
+    knob.setRing (nullptr);
+}
+
+TEST_CASE ("A stepped ring on a choice puts a detent per choice over the sweep, snaps a drag to them and picks one on a click")
+{
+    Paired p (TestProcessor::placementId, staple::ParameterRing::Fill::fromStart);
+    REQUIRE (p.ring->isStepped());
+    CHECK (p.ring->numChoices() == 5);
+    CHECK (p.ring->detentAt (0) == 0.0);
+    CHECK (p.ring->detentAt (2) == 0.5);
+    CHECK (p.ring->detentAt (4) == 1.0);
+    CHECK (p.ring->ringTitle() == "Stereo Placement");
+    CHECK (p.ring->ringValue() == "Stereo");
+
+    // A click on the detent at 12 o'clock picks the middle choice.
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    const auto top = p.onLane();
+    p.knob.mouseDown (harness::mouseEvent (p.knob, top, mods));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, top, mods));
+    CHECK (p.host.value (TestProcessor::placementId) == 2.0f);
+    CHECK (p.ring->ringValue() == "Right");
+
+    // A drag snaps: a little over a choice's worth up lands on the next.
+    p.dragLane (staple::tokens::knob::dragPixels / 4.0f * 1.2f);
+    CHECK (p.host.value (TestProcessor::placementId) == 3.0f);
+}
+
+TEST_CASE ("A range ring hangs below its knob's value or centres on it, as placed, and dragging up always widens it")
+{
+    Editor host;
+    auto made = std::make_unique<staple::Knob> (staple::tokens::knob::gain, "Threshold");
+    auto& knob = *made;
+    knob.setRange (-80.0, 0.0);
+    knob.setValue (-40.0);
+    auto ring = std::make_unique<staple::RangeRing> (knob, "Hysteresis");
+    ring->setRange (0.0, 12.0, 0.5);
+    ring->setValue (6.0);
+    ring->setActive (true);
+    host.add (std::move (made), { 40, 40, 110, 110 });
+
+    using Placement = staple::RangeRing::Placement;
+    CHECK (ring->getPlacement() == Placement::fromValue);
+    CHECK (ring->rangeEnds (-40.0, 6.0) == juce::Range<double> (-40.0, -34.0));
+    ring->setPlacement (Placement::belowValue);
+    CHECK (ring->rangeEnds (-40.0, 6.0) == juce::Range<double> (-46.0, -40.0));
+    CHECK (ring->hintAt (-40.0, 6.0) == -46.0);
+    ring->setPlacement (Placement::centredOnValue);
+    CHECK (ring->rangeEnds (-40.0, 6.0) == juce::Range<double> (-43.0, -37.0));
+    CHECK (ring->hintAt (-40.0, 6.0) == -37.0);
+
+    // Up widens, below as centred.
+    ring->setPlacement (Placement::belowValue);
+    const auto centre = knob.getFaceCentre();
+    const auto lane = juce::Point<float> (centre.x, centre.y - knob.getFaceRadius() - staple::tokens::knob::ringOffset);
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    knob.mouseDown (harness::mouseEvent (knob, lane, mods));
+    knob.mouseDrag (harness::mouseEvent (knob, lane.translated (0.0f, -20.0f), mods, lane));
+    knob.mouseUp (harness::mouseEvent (knob, lane.translated (0.0f, -20.0f), mods, lane));
+    CHECK (ring->getValue() > 6.0);
+    CHECK (knob.getValue() == -40.0);
+    knob.setRing (nullptr);
 }

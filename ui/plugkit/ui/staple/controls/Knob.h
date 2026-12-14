@@ -9,6 +9,7 @@
 #include "../../KeyboardSlider.h"
 #include "../Tokens.h"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -70,10 +71,14 @@ public:
         virtual juce::String ringTextToType() { return {}; }
         // The text typed into that field, on Enter: the ring sets its value from it, as one gesture.
         virtual void ringCommitTypedText (const juce::String& text) { juce::ignoreUnused (text); }
+        // Whether a drag with Alt held on the knob's face sets the ring rather than the knob, as Alt with the arrows does.
+        virtual bool ringTakesAltDrag() const { return false; }
     };
-    // A lane width wide, centred offset outside the face's edge (the Gain knob's 12 px lane at r + 10).
-    // nullptr removes it.
-    void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset);
+    // A lane width wide, centred offset outside the face's edge (the Gain knob's 12 px lane at r + 10), taking presses
+    // on a band hitWidth wide centred on it where that is wider (a lane drawn thin is still easy to hit: the rings that
+    // set a value pass tokens::knob::ringHitWidth), though never inside the face. nullptr removes it.
+    void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset,
+                  float hitWidth = 0.0f);
     bool isOnRing (juce::Point<float> position) const;
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();
@@ -147,7 +152,9 @@ private:
     std::optional<double> arcOrigin;
 
     RingHandler* ring = nullptr;
-    float ringWidth = 0.0f, ringOffset = 0.0f;
+    float ringWidth = 0.0f, ringOffset = 0.0f, ringHitWidth = 0.0f;
+    // How far out from the face's centre the ring reaches, drawn or taking presses.
+    float ringReach() const { return ringOffset + std::max (ringWidth, ringHitWidth) / 2.0f; }
     bool ringHovered = false;
     // Whether the pointer was on the ring when last on the face or ring: the Readout shows the ring's content.
     bool readoutOnRing = false;

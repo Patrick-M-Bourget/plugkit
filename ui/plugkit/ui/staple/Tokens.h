@@ -151,6 +151,8 @@ namespace knob
     constexpr float originStubDegrees = 0.5f;              // what the arc shows at its origin
     constexpr float dragPixels = 200.0f, fineDragPixels = 800.0f; // the full range, and with Shift
     constexpr float ringLane = 12.0f, ringOffset = 10.0f;
+    constexpr float ringHitWidth = 16.0f;      // the band a ring takes presses on, centred on its lane (wider than a thin lane)
+    constexpr float ringStubDegrees = 4.0f;    // what a ring draws at its value where its arc is empty, so it reads as a ring
     constexpr float ringRangeAlpha = 0.85f, ringRangeBypassedAlpha = 0.3f; // the range arc, and under Dynamics Bypass
     constexpr float liveGainMinimum = 0.05f; // dB: the Live Gain arc hides below this movement
     constexpr float ringDbPerDrag = 60.0f;   // dB per dragPixels (fineDragPixels with Shift)
