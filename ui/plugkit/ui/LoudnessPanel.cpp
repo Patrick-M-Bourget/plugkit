@@ -25,7 +25,7 @@ using Shown = LoudnessPanel::Shown;
 using Scale = LoudnessPanel::Scale;
 
 constexpr float corner = 1.0f;
-constexpr int chipHeight = 20, buttonSide = 22, rowGap = 4, letterHeight = 12, scaleWidth = 22, lyingNameWidth = 14, lyingEndRoom = 10, chipGap = 4;
+constexpr int chipHeight = 20, buttonSide = 22, rowGap = 4, letterHeight = 12, scaleWidth = 22, lyingNameWidth = 14, lyingEndRoom = 10, standingTopRoom = 6, chipGap = 4;
 // Lying: the number's width, the side's least width, and a Target chip's width when it is no TextChip.
 constexpr int lyingNumberWidth = 84, lyingSideWidth = 150, lyingTargetWidth = 76;
 constexpr float wideBar = 14.0f, narrowBar = 6.0f, barGap = 4.0f;
@@ -87,6 +87,8 @@ public:
         }
         area.removeFromBottom (static_cast<float> (letterHeight) + 2.0f);
         area.removeFromLeft (static_cast<float> (scaleWidth));
+        // Room for the top label, centred on the rail's top ("-5" was cut in half there).
+        area.removeFromTop (static_cast<float> (standingTopRoom));
         return area;
     }
 
@@ -134,7 +136,7 @@ public:
             else
                 g.fillRect (juce::Rectangle<float> (area.getX(), at, area.getWidth(), 1.0f));
             g.setColour (colour::text3);
-            const auto text = meterNumberText (std::round (lufs));
+            const auto text = LoudnessPanel::scaleLabelText (lufs);
             if (panel.lying())
                 g.drawText (text, juce::Rectangle<float> (at - 16.0f, 0.0f, 32.0f, static_cast<float> (letterHeight)), juce::Justification::centred, false);
             else
@@ -406,6 +408,13 @@ void LoudnessPanel::tick (double)
     repaint();
 }
 
+juce::String LoudnessPanel::scaleLabelText (double lufs)
+{
+    // Whole LU, a true minus: the scale's steps are whole, and "−5.0" in the 22 px standing scale was cut to "−5.".
+    const auto whole = static_cast<int> (std::lround (lufs));
+    return whole < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-whole) : juce::String (whole);
+}
+
 staple::TextChip& LoudnessPanel::readingChip() { return *readingButton; }
 staple::TextChip& LoudnessPanel::scaleChip() { return *scaleButton; }
 
@@ -439,10 +448,20 @@ void LoudnessPanel::resized()
         if (pause.isVisible())
             pause.setBounds (controls.removeFromLeft (buttonSide));
         restart.setBounds (controls.removeFromLeft (buttonSide));
-        // Its width measured once, before the row gives it up: measured after, a text wider than the row's rest
-        // ("Bcast +9" beside pause and restart) left it no width at all.
-        const int scaleWidth = chipWidth (*scaleButton, controls.getWidth());
-        scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
+        // The scale chip beside pause and restart when its whole text fits there; else on a row of its own over them, as
+        // wide as the panel ("Strm +9" was cut to "Strm ..." in the 104 px meter column).
+        if (scaleButton->getIdealWidth() <= controls.getWidth())
+        {
+            const int scaleWidth = scaleButton->getIdealWidth();
+            scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
+        }
+        else
+        {
+            const auto row = area.removeFromBottom (chipHeight);
+            area.removeFromBottom (rowGap);
+            const int scaleWidth = chipWidth (*scaleButton, row.getWidth());
+            scaleButton->setBounds (row.withSizeKeepingCentre (scaleWidth, chipHeight));
+        }
         bars->setBounds (area);
         return;
     }
