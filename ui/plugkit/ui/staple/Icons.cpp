@@ -80,7 +80,18 @@ const Definition definitions[numIcons] = {
     { "auto", 16, 16, "M4 13 L8 3 L12 13 M5.6 9 H10.4" },
     // mirror is plugkit's own, on the same grid and stroke, for a toggle that turns one side the other way (delay1's
     // Pitch Mirror): two arrows side by side, the left one pointing up and the right one down.
-    { "mirror", 16, 16, "M5 13.5 V2.5 M2.5 5 L5 2.5 L7.5 5 M11 2.5 V13.5 M8.5 11 L11 13.5 L13.5 11" }
+    { "mirror", 16, 16, "M5 13.5 V2.5 M2.5 5 L5 2.5 L7.5 5 M11 2.5 V13.5 M8.5 11 L11 13.5 L13.5 11" },
+    // The refined knob glyphs and the music note are plugkit's own, from the refined reverb1 artboard (2026-12-14).
+    { "predelay", 16, 16, "M2 13 V7 M6 13 V3 M10 13 V9 M14 13 V11" },
+    { "character", 16, 16, "M0 9 Q4 1 8 8 T16 7" },
+    { "shimmer", 16, 16, "M8 1 V15 M1 8 H15 M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" },
+    { "distance", 16, 16, "M8 1 V15 M5 4 L8 1 L11 4 M5 12 L8 15 L11 12" },
+    { "tone", 16, 16, "M0 5 H8 Q13 5 16 13" },
+    { "width", 16, 16, "M1 8 a4.5 4.5 0 1 0 9 0 a4.5 4.5 0 1 0 -9 0 M6 8 a4.5 4.5 0 1 0 9 0 a4.5 4.5 0 1 0 -9 0" },
+    { "mix", 16, 16, "M8 1 V15 M2 8 H14" },
+    { "duck", 16, 16, "M1 3 H15 M8 6 V14 M5 11 L8 14 L11 11" },
+    { "release", 16, 16, "M0 4 H5 Q9 4 12 12 H16" },
+    { "note", 16, 16, "M10 11.5 V2.5 L13.5 3.7 M5.6 11.8 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0" }
 };
 
 const Definition& definitionOf (Icon icon)
