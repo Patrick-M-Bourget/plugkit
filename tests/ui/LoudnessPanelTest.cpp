@@ -109,6 +109,11 @@ TEST_CASE ("The Loudness Panel's scale runs round the Target, 18 LU under to 9 o
     CHECK_THAT (panel.bottomLufs(), WithinAbs (-41.0, 1.0e-9));
     CHECK_THAT (panel.topLufs(), WithinAbs (4.0, 1.0e-9));
     CHECK (panel.scaleChip().getButtonText() == "Strm +18");
+    // Wider than the row has room for beside pause and restart, it still shows, as wide as the room.
+    REQUIRE (panel.scaleChip().getIdealWidth() > panel.getWidth() - panel.restartButton().getRight());
+    CHECK (panel.scaleChip().getWidth() > 0);
+    CHECK (panel.scaleChip().getX() >= panel.restartButton().getRight());
+    CHECK (panel.scaleChip().getRight() <= panel.getWidth());
     panel.setScale (LoudnessPanel::Scale::absolute);
     CHECK_THAT (panel.bottomLufs(), WithinAbs (-36.0, 1.0e-9));
     CHECK (panel.scaleText() == "Abs");
