@@ -257,3 +257,77 @@ TEST_CASE ("Wheel snapshots: with its satellite and dots, and alone", "[.screens
         write (*host.wheel, "wheel-alone");
     }
 }
+
+TEST_CASE ("Corner icons sit on the wheel's diagonals outside its rim, widen it to hold them, and come after its dots in Tab's order")
+{
+    Editor host (false);
+    auto& wheel = *host.wheel;
+    const int widthBefore = wheel.idealWidth();
+    staple::IconButton freeze ("Freeze", staple::Icon::freeze), sync ("Sync", staple::Icon::sync), tap ("Tap", staple::Icon::tap),
+        mode ("Mode", staple::Icon::restart);
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::upperLeft, &freeze));
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::upperRight, &sync));
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::lowerRight, &mode));
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap));
+    wheel.setSize (wheel.idealWidth(), wheel.idealHeight());
+    CHECK (wheel.idealWidth() >= widthBefore); // on a large wheel the corners fit in its knob's square
+
+    const auto centre = wheel.faceCentre();
+    const float rim = wheel.knob().getFaceRadius();
+    for (auto [corner, button] : { std::pair { staple::Wheel::Corner::upperLeft, &freeze }, std::pair { staple::Wheel::Corner::upperRight, &sync },
+                                   std::pair { staple::Wheel::Corner::lowerRight, &mode }, std::pair { staple::Wheel::Corner::lowerLeft, &tap } })
+    {
+        CHECK (wheel.cornerIcon (corner) == button);
+        CHECK (button->getParentComponent() == &wheel);
+        const auto at = button->getBounds().toFloat().getCentre();
+        CHECK_THAT (at.getDistanceFrom (wheel.cornerCentre (corner)), WithinAbs (0.0, 1.0));
+        // On the diagonal, its square clear of the face, and inside the wheel.
+        CHECK_THAT (std::abs (at.x - centre.x) - std::abs (at.y - centre.y), WithinAbs (0.0, 1.5));
+        CHECK (at.getDistanceFrom (centre) - staple::Wheel::cornerSide / 2.0f >= rim);
+        CHECK (wheel.getLocalBounds().contains (button->getBounds()));
+        // Above the name line.
+        CHECK (button->getBottom() <= wheel.labelTop() + 1);
+    }
+    CHECK (freeze.getX() < centre.x);
+    CHECK (sync.getX() > centre.x);
+    CHECK (tap.getY() > centre.y);
+    CHECK (freeze.getExplicitFocusOrder() < sync.getExplicitFocusOrder());
+    CHECK (sync.getExplicitFocusOrder() < mode.getExplicitFocusOrder());
+    CHECK (mode.getExplicitFocusOrder() < tap.getExplicitFocusOrder());
+    CHECK (wheel.knob().getExplicitFocusOrder() < freeze.getExplicitFocusOrder());
+
+    // Cleared, it goes.
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, nullptr));
+    CHECK (tap.getParentComponent() == nullptr);
+    CHECK (wheel.cornerIcon (staple::Wheel::Corner::lowerLeft) == nullptr);
+    for (auto corner : { staple::Wheel::Corner::upperLeft, staple::Wheel::Corner::upperRight, staple::Wheel::Corner::lowerRight })
+        wheel.setCornerIcon (corner, nullptr);
+}
+
+TEST_CASE ("A corner the satellite or the dots take is refused")
+{
+    Editor host;
+    auto& wheel = *host.wheel;
+    staple::IconButton a ("A", staple::Icon::freeze), b ("B", staple::Icon::sync);
+    CHECK_FALSE (wheel.setCornerIcon (staple::Wheel::Corner::upperRight, &a));
+    CHECK_FALSE (wheel.setCornerIcon (staple::Wheel::Corner::upperLeft, &b));
+    CHECK (a.getParentComponent() == nullptr);
+    CHECK (wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &a));
+    wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, nullptr);
+}
+
+TEST_CASE ("A name component takes the name line's place, at its height, and the wheel stops drawing its name")
+{
+    Editor host (false);
+    auto& wheel = *host.wheel;
+    const int heightBefore = wheel.idealHeight();
+    juce::Component line;
+    wheel.setNameComponent (&line, 24);
+    wheel.setSize (wheel.idealWidth(), wheel.idealHeight());
+    CHECK (wheel.nameComponent() == &line);
+    CHECK (wheel.idealHeight() == heightBefore + 24 - staple::Wheel::labelHeight);
+    CHECK (line.getBounds() == juce::Rectangle<int> (0, wheel.labelTop(), wheel.getWidth(), 24));
+    wheel.setNameComponent (nullptr);
+    CHECK (line.getParentComponent() == nullptr);
+    CHECK (wheel.idealHeight() == heightBefore);
+}

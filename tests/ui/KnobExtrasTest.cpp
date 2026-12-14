@@ -1,0 +1,455 @@
+// New in plugkit with the controls lifted from FabFilter Timeless 3's ideas (plugkit#368 to plugkit#374): the Arc Slider, a
+// knob's power toggle and end labels, the side buttons at a knob's base, the Tap Label and the Split Readout, against
+// plugkit's test editor (TestProcessor.h): Mix stands in for a Width, Phase Invert for an effect's power and its two
+// sides, Gain and Mix for a Time's left and right.
+
+#include "TestProcessor.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ArcSlider.h"
+#include "plugkit/ui/staple/controls/KnobSideButtons.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/PowerToggle.h"
+#include "plugkit/ui/staple/controls/SplitReadout.h"
+#include "plugkit/ui/staple/controls/TapLabel.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+#include <memory>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using plugkit::test::TestProcessor;
+
+namespace
+{
+namespace colour = staple::tokens::colour;
+
+struct Gestures final : juce::AudioProcessorListener
+{
+    int begun = 0, open = 0;
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int) override
+    {
+        ++begun;
+        ++open;
+    }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override { --open; }
+};
+
+const auto held = juce::ModifierKeys().withFlags (juce::ModifierKeys::leftButtonModifier);
+
+void click (juce::Component& c, juce::Point<float> at, int clicks = 1)
+{
+    c.mouseDown (harness::mouseEvent (c, at, held, at, clicks));
+    c.mouseUp (harness::mouseEvent (c, at, {}, at, clicks));
+}
+
+void drag (juce::Component& c, juce::Point<float> from, juce::Point<float> delta)
+{
+    c.mouseDown (harness::mouseEvent (c, from, held, from, 1));
+    c.mouseDrag (harness::mouseEvent (c, from + delta, held, from, 1));
+    c.mouseUp (harness::mouseEvent (c, from + delta, {}, from, 1));
+}
+
+juce::Image render (juce::Component& c)
+{
+    return harness::paintImage (c.getWidth(), c.getHeight(), [&c] (juce::Graphics& g) {
+        g.fillAll (colour::bg0);
+        c.paintEntireComponent (g, true);
+    });
+}
+
+// Whether a pixel is curveMain's amber: red well over blue.
+bool amber (juce::Colour pixel) { return pixel.getRed() > 150 && pixel.getRed() > pixel.getBlue() + 80; }
+
+// Whether any pixel in area is amber.
+bool anyAmber (const juce::Image& image, juce::Rectangle<int> area)
+{
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            if (amber (image.getPixelAt (x, y)))
+                return true;
+    return false;
+}
+
+// A Width: an Arc Slider on Mix up a 50 px knob's left side, MONO to STEREO.
+struct ArcEditor : harness::OpenEditor<TestProcessor>
+{
+    std::unique_ptr<staple::ArcSlider> arc;
+    std::unique_ptr<juce::SliderParameterAttachment> attachment;
+
+    ArcEditor()
+    {
+        arc = std::make_unique<staple::ArcSlider> (36.0f, 215.0f, 325.0f, "Width");
+        arc->setEndMarks ({ "Mono" }, { "Stereo" });
+        attachment = std::make_unique<juce::SliderParameterAttachment> (parameter (TestProcessor::mixId), *arc);
+        editor->addAndMakeVisible (*arc);
+        arc->setBounds (60, 200, arc->idealSize(), arc->idealSize());
+        settle();
+    }
+    ~ArcEditor()
+    {
+        attachment.reset();
+        editor->removeChildComponent (arc.get());
+    }
+    // The point on the arc at proportion of its span.
+    juce::Point<float> onArc (float proportion) const
+    {
+        const float angle = juce::degreesToRadians (arc->fromDegrees() + (arc->toDegrees() - arc->fromDegrees()) * proportion);
+        return arc->getFaceCentre().getPointOnCircumference (arc->getRadius(), angle);
+    }
+};
+
+} // namespace
+
+TEST_CASE ("An Arc Slider takes presses only on its band, drags its value up its arc, and resets on a double-click")
+{
+    ArcEditor host;
+    auto& arc = *host.arc;
+    const auto centre = arc.getFaceCentre();
+    // On the band, not inside it (the knob's face), not outside it, not past its ends.
+    CHECK (arc.hitTest (juce::roundToInt (host.onArc (0.5f).x), juce::roundToInt (host.onArc (0.5f).y)));
+    CHECK_FALSE (arc.hitTest (juce::roundToInt (centre.x), juce::roundToInt (centre.y)));
+    CHECK_FALSE (arc.hitTest (juce::roundToInt (centre.x - arc.getRadius() - 12.0f), juce::roundToInt (centre.y)));
+    CHECK_FALSE (arc.hitTest (juce::roundToInt (centre.x + arc.getRadius()), juce::roundToInt (centre.y)));
+    const auto pastEnd = centre.getPointOnCircumference (arc.getRadius(), juce::degreesToRadians (180.0f));
+    CHECK_FALSE (arc.hitTest (juce::roundToInt (pastEnd.x), juce::roundToInt (pastEnd.y)));
+
+    // Up raises it, as a Knob's drag: down from full, then back.
+    Gestures log;
+    host.processor.addListener (&log);
+    drag (arc, host.onArc (0.5f), { 0.0f, 100.0f });
+    CHECK (host.parameter (TestProcessor::mixId).getValue() < 0.75f);
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    CHECK_THAT (arc.valueAngle(), WithinAbs (juce::degreesToRadians (215.0f + 110.0f * host.parameter (TestProcessor::mixId).getValue()), 1.0e-3));
+    // A double-click resets it to its default (100%).
+    arc.mouseDown (harness::mouseEvent (arc, host.onArc (0.3f), held, host.onArc (0.3f), 2));
+    arc.mouseUp (harness::mouseEvent (arc, host.onArc (0.3f), {}, host.onArc (0.3f), 2));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (1.0, 1.0e-6));
+    host.processor.removeListener (&log);
+
+    // Its Readout names it, and reads its value.
+    CHECK (arc.tooltipTitle() == "Width");
+}
+
+TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks beyond its ends, inside its ideal size")
+{
+    ArcEditor host;
+    auto& arc = *host.arc;
+    host.set (TestProcessor::mixId, 50.0f);
+    host.settle();
+    const auto image = render (arc);
+    const auto lit = host.onArc (0.2f).roundToInt(), unlit = host.onArc (0.85f).roundToInt();
+    CHECK (anyAmber (image, juce::Rectangle<int> (5, 5).withCentre (lit)));
+    CHECK_FALSE (anyAmber (image, juce::Rectangle<int> (5, 5).withCentre (unlit)));
+    for (const bool low : { true, false })
+    {
+        const auto mark = arc.endMarkCentre (low);
+        CHECK (arc.getLocalBounds().toFloat().contains (
+            juce::Rectangle<float> (staple::ArcSlider::markWidth, staple::ArcSlider::markHeight).withCentre (mark)));
+    }
+    // MONO under STEREO: the low end below the high one, on the left.
+    CHECK (arc.endMarkCentre (true).y > arc.endMarkCentre (false).y);
+    CHECK (arc.endMarkCentre (true).x < arc.getFaceCentre().x);
+}
+
+TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, and a double-click leaves it as it was")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::LabelledKnob drive (host.parameter (TestProcessor::mixId), "Drive", 40.0f);
+    host.editor->addAndMakeVisible (drive);
+    drive.setBounds (40, 200, drive.knob().getIdealSize(), drive.idealHeight());
+    auto& knob = drive.knob();
+    auto& power = host.parameter (TestProcessor::invertId);
+    const auto attachment = staple::attachPowerToggle (knob, power);
+    CHECK (knob.hasPowerToggle());
+    CHECK_FALSE (knob.isPowerOn());
+
+    Gestures log;
+    host.processor.addListener (&log);
+    const auto centre = knob.getFaceCentre();
+    click (knob, centre);
+    CHECK (power.getValue() > 0.5f);
+    CHECK (knob.isPowerOn());
+    CHECK (log.begun >= 1); // the toggle's own gesture (the knob's press opens one on its amount, as any press does)
+    CHECK (log.open == 0);
+
+    // A drag sets the amount and leaves the power alone.
+    const float mix = host.parameter (TestProcessor::mixId).getValue();
+    drag (knob, centre, { 0.0f, 60.0f });
+    CHECK (power.getValue() > 0.5f);
+    CHECK (host.parameter (TestProcessor::mixId).getValue() < mix);
+    // A small wobble is still a click.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.mouseDrag (harness::mouseEvent (knob, centre.translated (1.0f, 1.0f), held, centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre.translated (1.0f, 1.0f), {}, centre, 1));
+    CHECK (power.getValue() < 0.5f);
+
+    // A double-click: the first click turns it on, the second back off, and the amount resets.
+    click (knob, centre, 1);
+    click (knob, centre, 2);
+    CHECK (power.getValue() < 0.5f);
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (1.0, 1.0e-6));
+    CHECK (log.open == 0);
+
+    // Space toggles it; the host's change shows.
+    CHECK (knob.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (power.getValue() > 0.5f);
+    host.set (TestProcessor::invertId, 0.0f);
+    host.settle();
+    CHECK_FALSE (knob.isPowerOn());
+    host.processor.removeListener (&log);
+}
+
+TEST_CASE ("A knob's power glyph is amber while on and grey while off, and its arc dims while off")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob knob (40.0f, "Drive");
+    knob.setArcColour (colour::curveMain);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    bool on = true;
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    const auto centre = knob.getFaceCentre().roundToInt();
+    const auto glyph = juce::Rectangle<int> (10, 10).withCentre (centre);
+    CHECK (anyAmber (render (knob), glyph));
+    on = false;
+    CHECK_FALSE (anyAmber (render (knob), glyph));
+    knob.setPowerToggle ({}, {});
+    CHECK_FALSE (knob.hasPowerToggle());
+    CHECK (knob.isPowerOn());
+}
+
+TEST_CASE ("A knob's end labels sit past its sweep's ends, outside its face, inside its ideal size")
+{
+    staple::Knob knob (40.0f, "Pitch");
+    const int before = knob.getIdealSize();
+    knob.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (knob.getIdealSize() >= before);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    const auto centre = knob.getFaceCentre();
+    for (const bool low : { true, false })
+    {
+        const auto at = knob.endLabelCentre (low);
+        CHECK (at.y - staple::Knob::endLabelHeight / 2.0f > centre.y + knob.getFaceRadius() - 1.0f);
+        CHECK ((at.x < centre.x) == low);
+        CHECK (knob.getLocalBounds().toFloat().contains (
+            juce::Rectangle<float> (staple::Knob::endLabelWidth, staple::Knob::endLabelHeight).withCentre (at)));
+    }
+    // An icon at an end draws too.
+    knob.setEndLabels (staple::Icon::lowCut, staple::Icon::highCut);
+    const auto image = render (knob);
+    bool drawn = false;
+    const auto area = juce::Rectangle<float> (10.0f, 10.0f).withCentre (knob.endLabelCentre (true)).toNearestInt();
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x)
+            drawn = drawn || image.getPixelAt (x, y).getBrightness() > 0.3f;
+    CHECK (drawn);
+}
+
+TEST_CASE ("Side buttons sit at a knob's base, left and right, below its centre, and set their parameters")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::LabelledKnob feedback (host.parameter (TestProcessor::mixId), "Feedback", 50.0f);
+    host.editor->addAndMakeVisible (feedback);
+    feedback.setBounds (100, 200, feedback.knob().getIdealSize(), feedback.idealHeight());
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right");
+    feedback.addAndMakeVisible (sides.left());
+    feedback.addAndMakeVisible (sides.right());
+    sides.attach (host.parameter (TestProcessor::invertId), host.parameter (TestProcessor::bypassId));
+    sides.place (feedback.knob());
+    const auto centre = feedback.knob().getBounds().toFloat().getCentre();
+    const auto l = sides.left().getBounds().toFloat().getCentre(), r = sides.right().getBounds().toFloat().getCentre();
+    CHECK (l.x < centre.x - feedback.knob().getFaceRadius() * 0.8f);
+    CHECK (r.x > centre.x + feedback.knob().getFaceRadius() * 0.8f);
+    CHECK (l.y > centre.y);
+    CHECK_THAT (l.y, WithinAbs (r.y, 0.5));
+    CHECK_THAT (centre.x - l.x, WithinAbs (r.x - centre.x, 1.0));
+    // Off the face.
+    CHECK (l.getDistanceFrom (centre) - staple::KnobSideButtons::side / 2.0f >= feedback.knob().getFaceRadius() - 1.0f);
+
+    sides.left().setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.parameter (TestProcessor::invertId).getValue() > 0.5f);
+    CHECK (host.parameter (TestProcessor::bypassId).getValue() < 0.5f);
+    CHECK (sides.left().isLit());
+}
+
+TEST_CASE ("A Tap Label reads TAP while hovered, lights a dot per tap and reports the average time between taps")
+{
+    staple::TapLabel label ("Delay");
+    label.setSize (100, 24);
+    std::vector<double> reported;
+    label.onTapped = [&reported] (double seconds) { reported.push_back (seconds); };
+    CHECK (label.shownText() == "Delay");
+    label.mouseEnter (harness::mouseEvent (label, { 50.0f, 8.0f }));
+    CHECK (label.shownText() == "Tap");
+    CHECK (label.getTitle() == "Tap Delay");
+
+    label.tapAt (10.0);
+    CHECK (reported.empty());
+    CHECK (label.litDots() == 1);
+    label.tapAt (10.5);
+    label.tapAt (11.1);
+    REQUIRE (reported.size() == 2);
+    CHECK_THAT (reported[0], WithinAbs (0.5, 1.0e-9));
+    CHECK_THAT (reported[1], WithinAbs (0.55, 1.0e-9));
+    CHECK (label.litDots() == 3);
+    // Only the last maxIntervals intervals count.
+    for (int i = 0; i < 6; ++i)
+        label.tapAt (12.0 + i * 0.25);
+    CHECK_THAT (reported.back(), WithinAbs (0.25, 1.0e-9));
+    CHECK (label.tapsInRun() == 9);
+    CHECK (label.litDots() == 1); // wrapped round eight dots
+    // A pause past the timeout starts a new run.
+    label.tapAt (20.0);
+    CHECK (label.tapsInRun() == 1);
+    const auto count = reported.size();
+    label.tapAt (20.4);
+    CHECK (reported.size() == count + 1);
+    CHECK_THAT (reported.back(), WithinAbs (0.4, 1.0e-9));
+
+    // Off for tapping (Sync on): the plain name, and taps do nothing.
+    label.setTapEnabled (false);
+    CHECK (label.shownText() == "Delay");
+    label.tapAt (21.0);
+    CHECK (label.tapsInRun() == 0);
+    CHECK (reported.size() == count + 1);
+}
+
+TEST_CASE ("A Tap Label on a wheel's name line takes the line, and a click on it taps")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Wheel wheel (host.parameter (TestProcessor::gainId), "Gain");
+    host.editor->addAndMakeVisible (wheel);
+    staple::TapLabel label ("Gain");
+    wheel.setNameComponent (&label, 24);
+    wheel.setBounds (40, 200, wheel.idealWidth(), wheel.idealHeight());
+    int taps = 0;
+    label.onTapped = [&taps] (double) { ++taps; };
+    click (label, { 50.0f, 8.0f });
+    click (label, { 50.0f, 8.0f });
+    CHECK (taps == 1);
+    CHECK (label.getHeight() == 24);
+    wheel.setNameComponent (nullptr);
+}
+
+TEST_CASE ("A Split Readout shows a value chip either side of the name, follows its parameters, and types into a side")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SplitReadout readout ("Delay");
+    host.editor->addAndMakeVisible (readout);
+    readout.setBounds (40, 200, 200, 18);
+    CHECK (readout.chipBounds (true).isEmpty());
+    readout.setSide (true, &host.parameter (TestProcessor::gainId), [] (double plain) { return juce::String (plain, 1); });
+    readout.setSide (false, &host.parameter (TestProcessor::mixId));
+    CHECK (readout.sideText (true) == "0.0");
+    CHECK (readout.sideText (false) == host.parameter (TestProcessor::mixId).getCurrentValueAsText());
+    const auto l = readout.chipBounds (true), r = readout.chipBounds (false);
+    CHECK (l.getRight() < 100.0f);
+    CHECK (r.getX() > 100.0f);
+    CHECK_THAT (100.0f - l.getRight(), WithinAbs (r.getX() - 100.0f, 0.5));
+
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle();
+    CHECK (readout.sideText (true) == "6.0");
+
+    Gestures log;
+    host.processor.addListener (&log);
+    CHECK (readout.typeInto (true, "-12"));
+    CHECK_THAT (host.parameter (TestProcessor::gainId).convertFrom0to1 (host.parameter (TestProcessor::gainId).getValue()), WithinAbs (-12.0, 1.0e-3));
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    CHECK_FALSE (readout.typeInto (true, "  "));
+    // A side's own parsing.
+    readout.setSide (false, &host.parameter (TestProcessor::mixId), {}, [] (const juce::String& t) -> std::optional<double> {
+        if (t == "half")
+            return 50.0;
+        return std::nullopt;
+    });
+    CHECK (readout.typeInto (false, "half"));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (0.5, 1.0e-4));
+    CHECK_FALSE (readout.typeInto (false, "nope"));
+    host.processor.removeListener (&log);
+
+    // A double-click on a chip opens a field over it.
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    CHECK (readout.isTyping());
+}
+
+TEST_CASE ("Timeless-style controls snapshot: an arc beside a knob, power toggles, end labels, side buttons, a wheel's corners and split name", "[.screens]")
+{
+    harness::OpenEditor<TestProcessor> host;
+    struct Board final : juce::Component
+    {
+        void paint (juce::Graphics& g) override { g.fillAll (colour::bg0); }
+    } board;
+    board.setSize (900, 330);
+    host.editor->addAndMakeVisible (board);
+
+    staple::LabelledKnob drive (host.parameter (TestProcessor::depthId), "Drive", 38.0f), pitch (host.parameter (TestProcessor::gainId), "Pitch", 38.0f);
+    drive.setAccent (colour::curveMain);
+    pitch.setAccent (colour::curveMain);
+    drive.knob().setEndLabels ({ "0%" }, { "100" });
+    pitch.knob().setEndLabels ({ "-12" }, { "+12" });
+    bool driveOn = true, pitchOn = false;
+    drive.knob().setPowerToggle ([&] { return driveOn; }, [&] (bool b) { driveOn = b; });
+    pitch.knob().setPowerToggle ([&] { return pitchOn; }, [&] (bool b) { pitchOn = b; });
+    for (auto* k : { &drive, &pitch })
+        board.addAndMakeVisible (*k);
+    drive.setBounds (30, 120, drive.knob().getIdealSize(), drive.idealHeight());
+    pitch.setBounds (110, 120, pitch.knob().getIdealSize(), pitch.idealHeight());
+
+    staple::Wheel wheel (host.parameter (TestProcessor::frequencyId), "Delay");
+    wheel.setAccent (colour::curveMain);
+    staple::IconButton freeze ("Freeze", staple::Icon::freeze), sync ("Sync", staple::Icon::sync), pingPong ("Ping-Pong", staple::Icon::next),
+        mode ("Mode", staple::Icon::restart);
+    wheel.setCornerIcon (staple::Wheel::Corner::upperLeft, &freeze);
+    wheel.setCornerIcon (staple::Wheel::Corner::upperRight, &sync);
+    wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &pingPong);
+    wheel.setCornerIcon (staple::Wheel::Corner::lowerRight, &mode);
+    staple::SplitReadout split ("Delay");
+    split.setSide (true, &host.parameter (TestProcessor::gainId), [] (double) { return juce::String ("379.1"); });
+    split.setSide (false, &host.parameter (TestProcessor::mixId), [] (double) { return juce::String ("350.0"); });
+    wheel.setNameComponent (&split, 18);
+    board.addAndMakeVisible (wheel);
+    wheel.setBounds (210, 20, wheel.idealWidth(), wheel.idealHeight());
+
+    staple::LabelledKnob feedback (host.parameter (TestProcessor::thresholdId), "Feedback", 50.0f);
+    feedback.setAccent (colour::curveMain);
+    board.addAndMakeVisible (feedback);
+    feedback.setBounds (wheel.getRight() + 20, 110, feedback.knob().getIdealSize() + 40, feedback.idealHeight());
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right");
+    feedback.addAndMakeVisible (sides.left());
+    feedback.addAndMakeVisible (sides.right());
+    sides.place (feedback.knob());
+    sides.right().setToggleState (true, juce::dontSendNotification);
+
+    staple::LabelledKnob wet (host.parameter (TestProcessor::ratioId), "Wet", 50.0f);
+    wet.setAccent (colour::curveMain);
+    staple::ArcSlider width (40.0f, 215.0f, 325.0f, "Width");
+    width.setEndMarks ({ "Mono" }, { "Stereo" });
+    juce::SliderParameterAttachment widthAttachment (host.parameter (TestProcessor::mixId), width);
+    board.addAndMakeVisible (wet);
+    board.addAndMakeVisible (width);
+    wet.setBounds (feedback.getRight() + 90, 110, wet.knob().getIdealSize(), wet.idealHeight());
+    const auto wetCentre = wet.getPosition() + wet.knob().getBounds().getCentre();
+    width.setBounds (juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wetCentre));
+    host.set (TestProcessor::mixId, 70.0f);
+
+    staple::TapLabel tapLabel ("Delay");
+    board.addAndMakeVisible (tapLabel);
+    tapLabel.setBounds (wet.getRight() + 50, 150, 90, 24);
+    tapLabel.mouseEnter (harness::mouseEvent (tapLabel, { 40.0f, 8.0f }));
+    tapLabel.tapAt (1.0);
+    tapLabel.tapAt (1.5);
+    tapLabel.tapAt (2.0);
+    host.settle();
+
+    harness::writeSnapshot (board, "timeless-controls");
+    host.editor->removeChildComponent (&board);
+}
