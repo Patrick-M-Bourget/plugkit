@@ -111,6 +111,9 @@ namespace colour
     inline const juce::Colour readoutLight { 0xFFD4D6DC };   // the light Knob Readout's chip
     inline const juce::Colour readoutLightValue { 0xFF2A2C33 };
     inline const juce::Colour tabFill { 0xFF121318 };        // a section tab's pill
+    inline const juce::Colour stripTop { 0xFF121116 }, stripBottom { 0xFF08080A }; // a ControlStrip's ground
+    inline const juce::Colour stripEdge { 0xFF2F5578 };      // a ControlStrip's top line, at strip::edgeAlpha
+    inline const juce::Colour bulgeFill { 0xFF13253A };      // a ControlStrip's bulge and the pool under it
 } // namespace colour
 
 namespace size
@@ -217,6 +220,17 @@ namespace tab
     constexpr float selectorWidth = 132.0f, selectorHeight = 30.0f, selectorRadius = 8.0f, selectorRestGlow = 0.3f;
     constexpr int menuWidth = 168;
 } // namespace tab
+
+// A refined control strip (staple::ControlStrip), after FabFilter Pro-R 2's, in px: a top line edgeAlpha strong; a bulge
+// round the wheel bulgeHalf wheel diameters each side of its centre and bulgeHeight wheel diameters tall, its edge
+// bulgeEdge wide in structureLine with a glow in structureLit, reaching edgeReach wheel diameters each side; and the
+// knobs' spacing: small knob centres smallPitch apart, toMedium from a small knob to a medium one, mediumToWheel from a
+// medium knob to the wheel's centre.
+namespace strip
+{
+    constexpr float bulgeHalf = 1.85f, bulgeHeight = 0.39f, bulgeEdge = 1.4f, edgeReach = 2.4f, edgeAlpha = 0.35f;
+    constexpr int smallPitch = 104, toMedium = 120, mediumToWheel = 180;
+} // namespace strip
 
 // Popovers (HANDOFF.md §4 "Menus / popovers / cards"), in px: the gap to their opener, by the side they
 // open on (the footer's popovers end 38 px above the bottom of a 28 px button), and their edge, inside
