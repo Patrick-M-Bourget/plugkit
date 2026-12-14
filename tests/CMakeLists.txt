@@ -149,6 +149,7 @@ add_executable(plugkit_plugin_tests
     ui/CompactRowTest.cpp
     ui/ValueTextTest.cpp
     ui/WheelTest.cpp
+    ui/KnobExtrasTest.cpp
     ui/RefinedLookTest.cpp
     ui/SectionTabTest.cpp
 )

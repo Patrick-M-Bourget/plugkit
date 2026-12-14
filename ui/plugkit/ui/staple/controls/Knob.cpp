@@ -6,6 +6,7 @@
 
 #include "Knob.h"
 
+#include "../Fonts.h"
 #include "../Help.h"
 
 #include "../Painting.h"
@@ -26,6 +27,9 @@ namespace
 namespace knobs = tokens::knob;
 
 bool isSmall (float diameter) { return diameter <= knobs::small; }
+
+// A power toggle's glyph across this much of the face, and the value arc's alpha while it is off.
+constexpr float powerGlyphProportion = 0.42f, powerOffArcAlpha = 0.3f;
 
 const juce::DropShadow& shadowFor (float diameter) { return isSmall (diameter) ? tokens::shadow::knobSmall : tokens::shadow::knob; }
 
@@ -109,6 +113,13 @@ int Knob::getIdealSize() const
         margin = std::max (endDotRadius() - getFaceRadius() + knobs::refined::endDot / 2.0f, knobs::refined::hoverGlow);
     if (ring != nullptr)
         margin = std::max (margin, ringReach());
+    if (hasEndLabels())
+    {
+        // Room for each end's mark round its centre, on both axes, as the face is centred in the square.
+        const float r = getFaceRadius();
+        const auto offset = endLabelCentre (true) - getFaceCentre();
+        margin = std::max ({ margin, std::abs (offset.x) + endLabelWidth / 2.0f - r, std::abs (offset.y) + endLabelHeight / 2.0f - r });
+    }
     return static_cast<int> (std::ceil (diameter + 2.0f * margin));
 }
 
@@ -175,6 +186,55 @@ void Knob::ringChanged()
     repaint();
 }
 
+void Knob::setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn)
+{
+    powerIsOn = std::move (isOn);
+    powerSetOn = std::move (setOn);
+    powerPress.reset();
+    repaint();
+}
+
+void Knob::togglePower()
+{
+    if (! hasPowerToggle())
+        return;
+    powerSetOn (! powerIsOn());
+    repaint();
+}
+
+void Knob::setEndLabels (EndLabel lowest, EndLabel highest)
+{
+    lowestLabel = std::move (lowest);
+    highestLabel = std::move (highest);
+    repaint();
+}
+
+juce::Point<float> Knob::endLabelCentre (bool low) const
+{
+    // Under the sweep's end, just below the face, so the mark reads as the end's without touching the rim.
+    const float r = getFaceRadius();
+    return getFaceCentre().translated ((low ? -1.0f : 1.0f) * r * 0.78f, r + endLabelGap);
+}
+
+void Knob::paintEndLabels (juce::Graphics& g) const
+{
+    g.setFont (font (9.0f, Weight::medium));
+    for (const bool low : { true, false })
+    {
+        const auto& mark = low ? lowestLabel : highestLabel;
+        if (mark.isEmpty())
+            continue;
+        const auto area = juce::Rectangle<float> (endLabelWidth, endLabelHeight).withCentre (endLabelCentre (low));
+        if (mark.icon.has_value())
+            drawIcon (g, *mark.icon, area.withSizeKeepingCentre (endLabelHeight, endLabelHeight), tokens::colour::text3);
+        else
+        {
+            g.setColour (tokens::colour::text3);
+            g.drawText (mark.text, area, juce::Justification::centred, false);
+        }
+    }
+}
+
 juce::Point<float> Knob::getFaceCentre() const { return getLocalBounds().toFloat().getCentre(); }
 
 bool Knob::isOnRing (juce::Point<float> position) const
@@ -235,11 +295,21 @@ void Knob::paint (juce::Graphics& g)
         juce::Path arc;
         arc.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
         const auto stroke = [&] (float w) { return juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded); };
-        g.setColour (arcColour.withMultipliedAlpha (knobs::arcGlowAlpha));
+        const float powerAlpha = isPowerOn() ? 1.0f : powerOffArcAlpha;
+        g.setColour (arcColour.withMultipliedAlpha (knobs::arcGlowAlpha * powerAlpha));
         g.strokePath (arc, stroke (strokes.arc + 2.0f * strokes.arcGlow));
-        g.setColour (arcColour);
+        g.setColour (arcColour.withMultipliedAlpha (powerAlpha));
         g.strokePath (arc, stroke (strokes.arc));
     }
+
+    if (hasPowerToggle())
+    {
+        const float side = std::round (diameter * powerGlyphProportion);
+        drawIcon (g, Icon::power, juce::Rectangle<float> (side, side).withCentre (centre),
+                  isPowerOn() && isEnabled() ? arcColour : tokens::colour::text3);
+    }
+    if (hasEndLabels())
+        paintEndLabels (g);
 
     if (! isEnabled())
         g.endTransparencyLayer();
@@ -297,21 +367,24 @@ void Knob::paintRefined (juce::Graphics& g)
         const float radius = r - refined::arcInset - arcWidth / 2.0f;
         juce::Path arc;
         arc.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
-        g.setColour (arcColour);
+        g.setColour (arcColour.withMultipliedAlpha (isPowerOn() ? 1.0f : powerOffArcAlpha));
         g.strokePath (arc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // The glyph, in the arc's colour.
-    if (glyph.has_value())
+    // The glyph, in the arc's colour; a power toggle's (its own glyph unless one is set) in text3 while off.
+    if (glyph.has_value() || hasPowerToggle())
     {
+        const auto icon = glyph.value_or (Icon::power);
         const float side = diameter * refined::glyph;
-        const auto& path = pathOf (*glyph);
-        const auto grid = gridOf (*glyph);
+        const auto& path = pathOf (icon);
+        const auto grid = gridOf (icon);
         const auto area = juce::Rectangle<float> (side, side).withCentre (centre);
         const auto fit = juce::RectanglePlacement (juce::RectanglePlacement::centred).getTransformToFit (grid, area);
-        g.setColour (arcColour.withMultipliedAlpha (refined::glyphAlpha));
+        g.setColour (isPowerOn() ? arcColour.withMultipliedAlpha (refined::glyphAlpha) : tokens::colour::text3);
         g.strokePath (path, juce::PathStrokeType (refined::glyphStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fit);
     }
+    if (hasEndLabels())
+        paintEndLabels (g);
 
     if (! isEnabled())
         g.endTransparencyLayer();
@@ -376,6 +449,9 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         litChanged();
         return;
     }
+    powerPress.reset();
+    if (hasPowerToggle())
+        powerPress = e.position;
     startMouseDrag (e);
     showTooltip();
     litChanged();
@@ -387,6 +463,13 @@ void Knob::mouseDrag (const juce::MouseEvent& e)
     {
         ring->ringMouseDrag (*this, e);
         return;
+    }
+    if (powerPress.has_value())
+    {
+        // Moved past the slop: a drag of the amount, not a click on the power toggle.
+        if (e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
+            return;
+        powerPress.reset();
     }
     continueMouseDrag (e);
 }
@@ -409,6 +492,11 @@ void Knob::mouseUp (const juce::MouseEvent& e)
             tooltip->refresh();
     }
     endMouseDrag();
+    // A click that stayed put: the first click of a double-click turns it on or off, and its second turns it back, as the
+    // double-click resets the amount.
+    if (powerPress.has_value() && hasPowerToggle() && isEnabled() && e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
+        togglePower();
+    powerPress.reset();
     if (! isMouseOver (true))
         hideTooltipUnlessHovered (e.getScreenPosition());
     litChanged();
@@ -421,6 +509,16 @@ void Knob::litChanged()
     repaint();
     if (onLitChange != nullptr)
         onLitChange();
+}
+
+bool Knob::keyPressed (const juce::KeyPress& key)
+{
+    if (hasPowerToggle() && isEnabled() && (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey))
+    {
+        togglePower();
+        return true;
+    }
+    return plugkit::ui::KeyboardSlider::keyPressed (key);
 }
 
 void Knob::valueChanged()

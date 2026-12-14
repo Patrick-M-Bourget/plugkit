@@ -104,6 +104,36 @@ public:
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();
 
+    // A power toggle in the face (plugkit#369, after FabFilter Timeless 3's effect knobs): a click on the face that does
+    // not move turns its section on or off through setOn, and a drag still sets the amount. The face shows Icon::power,
+    // in the arc's colour while isOn() says so and text3 while not, and the value arc dims while off. A double-click
+    // still resets the amount and leaves the power as it was; Space or Return with focus toggles it. Empty functions
+    // remove it. attachPowerToggle (PowerToggle.h) ties it to a bool parameter.
+    void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn);
+    bool hasPowerToggle() const { return powerIsOn != nullptr && powerSetOn != nullptr; }
+    bool isPowerOn() const { return ! hasPowerToggle() || powerIsOn(); }
+    // Turns it on or off as a click does; nothing without a power toggle.
+    void togglePower();
+    // How far a press may move and still count as a click on the power toggle, in px.
+    static constexpr float powerClickSlop = 3.0f;
+
+    // Marks under the knob's two ends (plugkit#373, after Timeless 3's "0% 100" and its Dynamics icons): words or an
+    // icon under each end of its sweep, just below the face, in text3, within its ideal size. Empty ends remove them.
+    struct EndLabel
+    {
+        EndLabel() = default;
+        EndLabel (juce::String words) : text (std::move (words)) {}
+        EndLabel (const char* words) : text (words) {}
+        EndLabel (Icon glyph) : icon (glyph) {}
+        juce::String text;
+        std::optional<Icon> icon;
+        bool isEmpty() const { return text.isEmpty() && ! icon.has_value(); }
+    };
+    void setEndLabels (EndLabel lowest, EndLabel highest);
+    // Where an end's mark is centred, in the knob's coordinates (lowest when low, else highest).
+    juce::Point<float> endLabelCentre (bool low) const;
+    static constexpr float endLabelGap = 6.0f, endLabelHeight = 10.0f, endLabelWidth = 26.0f;
+
     // The face's centre and radius in the knob's coordinates.
     juce::Point<float> getFaceCentre() const;
     float getFaceRadius() const { return diameter / 2.0f; }
@@ -134,6 +164,7 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent&) override {}
+    bool keyPressed (const juce::KeyPress& key) override;
     void valueChanged() override;
     void enablementChanged() override;
     void parentHierarchyChanged() override;
@@ -199,6 +230,15 @@ private:
 
     std::unique_ptr<KnobTooltip> tooltip;
     juce::Component::SafePointer<juce::Component> label;
+
+    std::function<bool()> powerIsOn;
+    std::function<void (bool)> powerSetOn;
+    // Where a press on the face landed while it may still be a click on the power toggle.
+    std::optional<juce::Point<float>> powerPress;
+
+    EndLabel lowestLabel, highestLabel;
+    bool hasEndLabels() const { return ! lowestLabel.isEmpty() || ! highestLabel.isEmpty(); }
+    void paintEndLabels (juce::Graphics& g) const;
 };
 
 } // namespace staple
