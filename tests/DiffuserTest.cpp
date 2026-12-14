@@ -286,3 +286,61 @@ TEST_CASE ("A Diffuser allocates nothing once prepared", "[diffuser][realtime]")
     diffuser.process ({ channels, 1, 100 });
     CHECK (guard.allocations() == 0);
 }
+
+// One stage at a whole-sample length: the allpass read is the plain one, so a unit impulse answers with -g at 0, then
+// (1 - g^2) g^(k-1) at every k M samples, and nothing between. Prepare snaps every setting to its target, so g and
+// the lengths are exact and the values check with ==.
+TEST_CASE ("A Diffuser of one stage at a whole-sample length gives the allpass's exact echo train", "[diffuser]")
+{
+    SECTION ("mono, one stage, Diffusion 1")
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (1.0);
+        diffuser.setStageLengths (0, 1.0, 1.0);
+        diffuser.prepare (48000.0, 1, 1);
+        test::Channels audio { test::impulse (240) };
+        run (diffuser, audio);
+        struct Echo { int index; float value; };
+        const std::vector<Echo> expected {
+            { 0, -0.75f }, { 48, 0.4375f }, { 96, 0.328125f }, { 144, 0.24609375f }, { 192, 0.1845703125f }
+        };
+        for (std::size_t n = 0; n < audio[0].size(); ++n)
+        {
+            const auto hit = std::find_if (expected.begin(), expected.end(),
+                                          [n] (const Echo& echo) { return echo.index == static_cast<int> (n); });
+            if (hit != expected.end())
+                CHECK (audio[0][n] == hit->value);
+            else
+                CHECK (audio[0][n] == 0.0f);
+        }
+    }
+
+    SECTION ("stereo, one stage, Diffusion 0.5")
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (0.5);
+        diffuser.setStageLengths (0, 1.0, 1.5);
+        diffuser.prepare (48000.0, 2, 1);
+        test::Channels audio { test::impulse (200), test::impulse (200) };
+        run (diffuser, audio);
+        struct Echo { int index; float value; };
+        const std::vector<std::vector<Echo>> expected {
+            {
+                { 0, -0.375f }, { 48, 0.859375f }, { 96, 0.322265625f },
+                { 144, 0.120849609375f }, { 192, 0.045318603515625f }
+            },
+            { { 0, -0.375f }, { 72, 0.859375f }, { 144, 0.322265625f } }
+        };
+        for (std::size_t ch = 0; ch < audio.size(); ++ch)
+            for (std::size_t n = 0; n < audio[ch].size(); ++n)
+            {
+                const auto hits = expected[ch];
+                const auto hit = std::find_if (hits.begin(), hits.end(),
+                                              [n] (const Echo& echo) { return echo.index == static_cast<int> (n); });
+                if (hit != hits.end())
+                    CHECK (audio[ch][n] == hit->value);
+                else
+                    CHECK (audio[ch][n] == 0.0f);
+            }
+    }
+}
