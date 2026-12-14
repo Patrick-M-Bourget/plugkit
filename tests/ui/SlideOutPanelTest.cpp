@@ -215,3 +215,94 @@ TEST_CASE ("A choice in the slide-out panel's middle row is a ChoiceChip under t
     CHECK (chip.getTitle() == parameter.getName (100));
     host.panel.setMiddle (nullptr);
 }
+
+TEST_CASE ("As a card the slide-out panel floats its gap over a control, moves when shown again, stays inside its area, is as wide as its knobs make it, and comes to the front")
+{
+    Panel host;
+    auto& panel = host.panel;
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+    juce::Component cover;
+    host.editor->addAndMakeVisible (cover);
+    cover.setBounds (0, 0, 0, 0);
+
+    panel.showAsCard (above, within);
+    CHECK (panel.isCard());
+    CHECK (panel.isVisible());
+    CHECK (panel.getBounds() == juce::Rectangle<int> (253, 182, 134, 108));
+    CHECK (host.editor->getIndexOfChildComponent (&panel) > host.editor->getIndexOfChildComponent (&cover));
+
+    int closed = 0;
+    panel.onCardClosed = [&closed] { ++closed; };
+    juce::Component other;
+    host.editor->addAndMakeVisible (other);
+    other.setBounds (100, 200, 40, 40);
+    panel.showAsCard (other, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (53, 82, 134, 108));
+    CHECK (panel.isCard());
+    CHECK (closed == 0);
+
+    juce::Component corner;
+    host.editor->addAndMakeVisible (corner);
+    corner.setBounds (500, 40, 40, 40);
+    panel.showAsCard (corner, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (386, 20, 134, 108));
+
+    panel.hideCard();
+    CHECK (closed == 1);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    panel.showAsCard (above, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (216, 182, 208, 108));
+    CHECK (panel.getWidth() == panel.idealWidth());
+
+    host.editor->removeChildComponent (&above);
+    host.editor->removeChildComponent (&other);
+    host.editor->removeChildComponent (&corner);
+    host.editor->removeChildComponent (&cover);
+}
+
+TEST_CASE ("A card closes once and says so: hideCard on a panel that isn't a card does nothing, only Escape of the keys closes it, and a card taken out of its window closes")
+{
+    Panel host;
+    auto& panel = host.panel;
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+
+    int closed = 0;
+    panel.onCardClosed = [&closed] { ++closed; };
+    panel.hideCard();
+    CHECK (closed == 0);
+    CHECK (panel.isVisible());
+    CHECK_FALSE (panel.isCard());
+
+    panel.showAsCard (above, within);
+    CHECK (panel.isCard());
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress ('a')));
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (panel.isCard());
+    CHECK (closed == 0);
+
+    CHECK (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (closed == 1);
+    CHECK_FALSE (panel.isCard());
+    CHECK_FALSE (panel.isVisible());
+    CHECK_FALSE (panel.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    panel.hideCard();
+    CHECK (closed == 1);
+
+    panel.showAsCard (above, within);
+    panel.hideCard();
+    CHECK (closed == 2);
+    CHECK_FALSE (panel.isVisible());
+
+    panel.showAsCard (above, within);
+    host.editor->removeChildComponent (&panel);
+    CHECK_FALSE (panel.isCard());
+    CHECK (closed == 3);
+
+    host.editor->removeChildComponent (&above);
+}

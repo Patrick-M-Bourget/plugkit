@@ -193,3 +193,139 @@ TEST_CASE ("A Crossover keeps its crossovers inside the range it can split at")
     CHECK (bands[2] == 0.0);
     CHECK (bands[3] == 0.0);
 }
+
+TEST_CASE ("A Crossover holds its band count, split numbers and channel numbers to their ranges")
+{
+    Crossover crossover;
+    crossover.prepare (48000.0, 1);
+    CHECK (crossover.bands() == 2);
+    CHECK (crossover.splitCount() == 1);
+    crossover.prepare (48000.0, 9);
+    CHECK (crossover.bands() == 4);
+    CHECK (crossover.splitCount() == 3);
+
+    Crossover fresh;
+    fresh.prepare (48000.0, 4);
+    CHECK (fresh.frequency (0) == 100.0);
+    CHECK (fresh.frequency (1) == 800.0);
+    CHECK (fresh.frequency (2) == 6400.0);
+
+    fresh.setFrequencyNow (-1, 500.0);
+    CHECK (fresh.frequency (0) == 500.0);
+    fresh.setFrequencyNow (7, 5000.0);
+    CHECK (fresh.frequency (2) == 5000.0);
+    CHECK (fresh.frequency (1) == 800.0);
+    CHECK (fresh.frequency (-3) == 500.0);
+    CHECK (fresh.frequency (9) == 5000.0);
+
+    Crossover a, b;
+    a.prepare (48000.0, 3);
+    b.prepare (48000.0, 3);
+    for (int n = 0; n < 256; ++n)
+    {
+        const double impulse = n == 0 ? 1.0 : 0.0;
+        a.step();
+        b.step();
+        const auto bandsA = a.process (5, impulse);
+        const auto zero = a.process (-1, 0.0);
+        for (std::size_t i = 0; i < zero.size(); ++i)
+            CHECK (zero[i] == 0.0);
+        const auto bandsB = b.process (1, impulse);
+        for (std::size_t i = 0; i < bandsA.size(); ++i)
+            CHECK (bandsA[i] == bandsB[i]);
+        CHECK (bandsA[3] == 0.0);
+    }
+}
+
+TEST_CASE ("A Crossover keeps a crossover set before prepare, lands a glide at once on prepare, and reset forgets what it heard")
+{
+    auto signal = [](int n) { return 0.7 * std::sin (0.05 * n) + 0.2 * ((n % 7) - 3) / 3.0; };
+
+    Crossover crossover;
+    crossover.setFrequency (0, 30000.0);
+    crossover.prepare (96000.0, 2);
+    CHECK (crossover.frequency (0) == 30000.0);
+    crossover.prepare (44100.0, 2);
+    CHECK (crossover.frequency (0) == Crossover::highestShare * 44100.0);
+    crossover.prepare (96000.0, 2);
+    CHECK (crossover.frequency (0) == 30000.0);
+
+    crossover.prepare (48000.0, 2);
+    crossover.setFrequencyNow (0, 1000.0);
+    crossover.setFrequency (0, 4000.0);
+    CHECK (crossover.frequency (0) == 1000.0);
+    crossover.step();
+    CHECK (crossover.frequency (0) > 1000.0);
+    CHECK (crossover.frequency (0) < 4000.0);
+    for (int n = 0; n < 100; ++n)
+        crossover.step();
+    CHECK (crossover.frequency (0) < 4000.0);
+    crossover.prepare (48000.0, 2);
+    CHECK (crossover.frequency (0) == 4000.0);
+
+    crossover.prepare (48000.0, 2);
+    crossover.setFrequency (1, 2000.0);
+    for (int n = 0; n < 4800; ++n)
+        crossover.step();
+    CHECK (crossover.frequency (1) == 800.0);
+    crossover.prepare (48000.0, 3);
+    CHECK (crossover.frequency (1) == 2000.0);
+
+    Crossover a, b;
+    a.prepare (48000.0, 4);
+    b.prepare (48000.0, 4);
+    a.setFrequencyNow (0, 120.0);
+    a.setFrequencyNow (1, 1000.0);
+    a.setFrequencyNow (2, 8000.0);
+    b.setFrequencyNow (0, 120.0);
+    b.setFrequencyNow (1, 1000.0);
+    b.setFrequencyNow (2, 8000.0);
+    for (int n = 0; n < 2000; ++n)
+    {
+        a.step();
+        const auto x = signal (n);
+        a.process (0, x);
+        a.process (1, x);
+    }
+    a.reset();
+    for (int n = 0; n < 512; ++n)
+    {
+        const double impulse = n == 0 ? 1.0 : 0.0;
+        a.step();
+        b.step();
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            const auto bandsA = a.process (channel, impulse);
+            const auto bandsB = b.process (channel, impulse);
+            for (std::size_t i = 0; i < bandsA.size(); ++i)
+                CHECK (bandsA[i] == bandsB[i]);
+        }
+    }
+    for (int n = 0; n < 2000; ++n)
+    {
+        a.step();
+        const auto x = signal (n);
+        a.process (0, x);
+        a.process (1, x);
+    }
+    a.prepare (48000.0, 4);
+
+    Crossover c;
+    c.prepare (48000.0, 4);
+    c.setFrequencyNow (0, 120.0);
+    c.setFrequencyNow (1, 1000.0);
+    c.setFrequencyNow (2, 8000.0);
+    for (int n = 0; n < 512; ++n)
+    {
+        const double impulse = n == 0 ? 1.0 : 0.0;
+        a.step();
+        c.step();
+        for (int channel = 0; channel < 2; ++channel)
+        {
+            const auto bandsA = a.process (channel, impulse);
+            const auto bandsC = c.process (channel, impulse);
+            for (std::size_t i = 0; i < bandsA.size(); ++i)
+                CHECK (bandsA[i] == bandsC[i]);
+        }
+    }
+}

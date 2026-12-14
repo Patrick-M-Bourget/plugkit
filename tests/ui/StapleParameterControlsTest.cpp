@@ -806,3 +806,64 @@ TEST_CASE ("A range ring hangs below its knob's value or centres on it, as place
     CHECK (knob.isOnRing ({ centre.x, centre.y - knob.getFaceRadius() - staple::ParameterRing::offset }));
     knob.setRing (nullptr);
 }
+
+TEST_CASE ("A parameter ring takes typed text as one undo step, and a disabled ring or a blank text sets nothing")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 20.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
+    const int steps = p.host.history.undoSteps();
+
+    p.ring->ringCommitTypedText ("40");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (40.0, 1.0e-3));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    CHECK (p.host.history.undoSteps() == steps + 1);
+
+    // Blank text sets nothing, and is no step.
+    p.ring->ringCommitTypedText ("   ");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (40.0, 1.0e-3));
+    CHECK (p.host.history.undoSteps() == steps + 1);
+
+    // Round trip: what the ring shows as typed is what it takes back.
+    p.host.set (TestProcessor::mixId, 62.5f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 62.5); }));
+    CHECK (p.ring->ringTextToType() == "62.5");
+    p.ring->ringCommitTypedText (p.ring->ringTextToType());
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (62.5, 1.0e-3));
+
+    // A disabled ring takes nothing.
+    p.ring->setEnabled (false);
+    const int disabledSteps = p.host.history.undoSteps();
+    p.ring->ringCommitTypedText ("10");
+    CHECK_THAT (p.host.value (TestProcessor::mixId), WithinAbs (62.5, 1.0e-3));
+    CHECK (p.host.history.undoSteps() == disabledSteps);
+}
+
+TEST_CASE ("A hidden parameter ring takes no Alt arrows or Alt drag from its knob")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 50.0); }));
+    p.ring->setVisible (false);
+    CHECK_FALSE (p.ring->ringTakesAltDrag());
+
+    p.knob.grabKeyboardFocus();
+    REQUIRE (p.knob.hasKeyboardFocus (false));
+    p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+    CHECK (p.host.value (TestProcessor::mixId) == 50.0f);
+
+    // Alt on the face, a quarter of a drag: the ring stays put (the knob may move).
+    const auto centre = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    const auto face = centre.translated (0.0f, -10.0f);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, face, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, face.translated (0.0f, -staple::tokens::knob::dragPixels / 4.0f), mods, face));
+    CHECK (p.host.value (TestProcessor::mixId) == 50.0f);
+
+    // Visible again, it takes Alt: both the drag and the arrow.
+    p.ring->setVisible (true);
+    CHECK (p.ring->ringTakesAltDrag());
+    p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
+    CHECK (p.host.value (TestProcessor::mixId) > 50.0f);
+}
