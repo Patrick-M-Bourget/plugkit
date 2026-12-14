@@ -390,6 +390,7 @@ TEST_CASE ("Wheel snapshots: with its satellite and dots, and alone", "[.screens
         host.wheel->setBounds (40, 200, host.wheel->idealWidth(), host.wheel->idealHeight());
         host.settle (200);
         write (*host.wheel, "wheel-stops-between");
+        host.editor->removeChildComponent (host.wheel.get());
         host.wheel.reset();
     }
 }
@@ -525,8 +526,11 @@ TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag move
     space.setValueNotifyingHost (space.convertTo0to1 (2.25f));
     host.settle();
     CHECK_THAT (dots.position(), WithinAbs (2.25, 1.0e-3));
-    const auto handler = dots.createAccessibilityHandler();
+    auto handler = dots.createAccessibilityHandler();
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "2.25");
-    wheel.setStopDots (space, { "Room", "Chamber", "Hall", "Plate" }); // drops the first dots before the listener goes
+    // The handler, then the wheel and its dots, go before the parameter they hold does.
+    handler.reset();
+    host.editor->removeChildComponent (host.wheel.get());
+    host.wheel.reset();
     space.removeListener (&gestures);
 }
