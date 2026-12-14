@@ -344,6 +344,39 @@ TEST_CASE ("Turning a reverb tank's Decay, Size, multipliers and Tone doesn't cl
     }
 }
 
+TEST_CASE ("Sweeping a reverb tank's line lengths from a small room's to a hall's and back over 2 s doesn't click", "[reverb]")
+{
+    // A stepless Space: the lines glide to each new length with fractional reads, so a sweep sounds like the room
+    // growing. A steady tone through it, the lengths moved a block at a time.
+    constexpr double sampleRate = 48000.0;
+    constexpr double frequency = 440.0;
+    for (const double modulationMs : { 0.0, 1.0 })
+    {
+        ReverbTank tank;
+        tank.setDecay (1.5);
+        tank.setModulation (modulationMs);
+        tank.setLengths (0.0071, 0.031);
+        tank.prepare (sampleRate, 2);
+        const int length = static_cast<int> (4.5 * sampleRate);
+        const auto tone = test::sine (frequency, -12.0, sampleRate, length);
+        test::Channels audio { tone, tone };
+        std::vector<float*> pointers (2);
+        const int block = 256;
+        for (int start = 0; start < length; start += block)
+        {
+            // 0 to 1 over 2 s from 1.5 s, then straight back at 3.5 s.
+            const double t = start / sampleRate;
+            const double share = t < 3.5 ? std::clamp ((t - 1.5) / 2.0, 0.0, 1.0) : 0.0;
+            tank.setLengths (0.0071 + share * (0.029 - 0.0071), 0.031 + share * (0.083 - 0.031));
+            const int count = std::min (block, length - start);
+            pointers = { audio[0].data() + start, audio[1].data() + start };
+            tank.process (ConstAudioBlock { pointers.data(), 2, count }, AudioBlock { pointers.data(), 2, count });
+        }
+        INFO ("modulation " << modulationMs << " ms");
+        CHECK (test::discontinuity (audio, frequency, sampleRate, static_cast<std::size_t> (1.4 * sampleRate)) < test::clickLimit);
+    }
+}
+
 TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit as with no stage", "[reverb]")
 {
     constexpr double sampleRate = 48000.0;
