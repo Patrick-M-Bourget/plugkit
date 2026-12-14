@@ -357,7 +357,8 @@ void Wheel::paintOverChildren (juce::Graphics& g)
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();
-        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
+        // Untracked, so a short name fits the small face.
+        g.setFont (font (size::fs1, Weight::medium));
         g.setColour (satelliteDial->isEnabled() ? tokens::readout::label : tokens::readout::label.withMultipliedAlpha (tokens::readout::offAlpha));
         g.drawText (satelliteName.toUpperCase(), juce::Rectangle<float> (knobTokens::small + 8.0f, size::fs1 + 2.0f).withCentre (face),
                     juce::Justification::centred, false);
