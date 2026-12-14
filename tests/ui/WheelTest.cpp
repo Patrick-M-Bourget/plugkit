@@ -202,6 +202,79 @@ TEST_CASE ("Tab reaches a wheel's knob, then its satellite, then its dots; the a
     CHECK (wheel.satellite()->getTitle() == host.parameter (TestProcessor::mixId).getName (64));
 }
 
+TEST_CASE ("Wheel dots take a press up to half their hit size from a centre, and a screen reader's text picks a choice by name")
+{
+    Editor host (false);
+    staple::WheelDots dots (host.parameter (TestProcessor::placementId));
+    dots.setCentres ({ { 10, 10 }, { 40, 10 }, { 70, 10 }, { 100, 10 }, { 130, 10 } });
+    host.set (TestProcessor::placementId, 2.0f);
+    host.settle();
+    CHECK (dots.chosen() == 2);
+    // A press exactly half a hit-size from a dot's centre takes it; one beyond takes nothing.
+    dots.mouseDown (harness::mouseEvent (dots, { 17.0f, 10.0f }));
+    CHECK (dots.chosen() == 0);
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 0);
+    dots.mouseDown (harness::mouseEvent (dots, { 47.5f, 10.0f }));
+    CHECK (dots.chosen() == 0);
+    dots.mouseDown (harness::mouseEvent (dots, { 40.0f, 3.0f }));
+    CHECK (dots.chosen() == 1);
+    // The arrows and the screen reader carry a pick past either end to the end itself.
+    dots.pick (-3);
+    CHECK (dots.chosen() == 0);
+    dots.pick (99);
+    CHECK (dots.chosen() == 4);
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 4);
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (dots.chosen() == 4);
+    // A screen reader's text picks a choice by its name, ignoring case, and an unknown name changes nothing.
+    const auto handler = dots.createAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    REQUIRE (handler->getValueInterface() != nullptr);
+    handler->getValueInterface()->setValueAsString ("mid");
+    CHECK (dots.chosen() == 3);
+    handler->getValueInterface()->setValueAsString ("Nowhere");
+    CHECK (dots.chosen() == 3);
+    handler->getValueInterface()->setValueAsString ("SIDE");
+    CHECK (dots.chosen() == 4);
+    CHECK (handler->getValueInterface()->getCurrentValue() == 4.0);
+    const auto range = handler->getValueInterface()->getRange();
+    CHECK (range.getMinimumValue() == 0.0);
+    CHECK (range.getMaximumValue() == 4.0);
+    CHECK (range.getInterval() == 1.0);
+}
+
+TEST_CASE ("A wheel put on another parameter with no reading reads its text, keeps its satellite and dots, and its accent reaches a satellite made later")
+{
+    {
+        Editor host;
+        auto& wheel = *host.wheel;
+        auto* satellite = wheel.satellite();
+        const auto satelliteBounds = satellite->getBounds();
+        const int dotsChosen = wheel.choiceDots()->chosen();
+        wheel.setParameter (host.parameter (TestProcessor::depthId));
+        host.settle();
+        auto& depth = host.parameter (TestProcessor::depthId);
+        CHECK (wheel.valueText() == depth.getText (depth.getValue(), 64));
+        CHECK (wheel.knob().tooltipValue() == depth.getText (depth.getValue(), 64));
+        CHECK (wheel.satellite() == satellite);
+        CHECK (wheel.satellite()->getTitle() == host.parameter (TestProcessor::mixId).getName (64));
+        CHECK (wheel.satellite()->getBounds() == satelliteBounds);
+        CHECK (wheel.choiceDots()->count() == 5);
+        CHECK (wheel.choiceDots()->chosen() == dotsChosen);
+    }
+    {
+        Editor host (false);
+        auto& wheel = *host.wheel;
+        wheel.setAccent (juce::Colours::red);
+        wheel.setSatellite (host.parameter (TestProcessor::mixId), "Mix");
+        CHECK (wheel.satellite()->getArcColour() == juce::Colours::red);
+        CHECK (wheel.knob().getArcColour() == juce::Colours::red);
+        wheel.setAccent (juce::Colours::green);
+        CHECK (wheel.satellite()->getArcColour() == juce::Colours::green);
+        CHECK (wheel.knob().getArcColour() == juce::Colours::green);
+    }
+}
+
 TEST_CASE ("A ring on a wheel's knob comes after the knob in Tab's order, the satellite and dots sitting outside its lane")
 {
     Editor host;
