@@ -554,6 +554,10 @@ _Avoid_: Sidechain meter (the key is often the input), input meter
 
 ## Session state
 
+**Parameter Table**:
+A plugin's host parameters declared once, one row each in the order hosts list them: its ID, name, range and the travel the range moves by, default and text (`ParameterTable.h`). The host's layout is made from it. A row's ID never changes, as sessions and automation store it.
+_Avoid_: Parameter list, parameter spec
+
 **Session**:
 What the Plugin Shell saves and restores beyond the parameters: undo history, A/B Compare, the Preset Library and the window.
 

@@ -129,6 +129,7 @@ add_executable(plugkit_plugin_tests
     ui/PresetLibraryTest.cpp
     ui/PresetTest.cpp
     ui/RestoreTest.cpp
+    ui/ParameterTableTest.cpp
     ui/SetTogetherTest.cpp
     ui/StapleControlsTest.cpp
     ui/StapleParameterControlsTest.cpp

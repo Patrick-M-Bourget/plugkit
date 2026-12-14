@@ -73,6 +73,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetLibrary.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetSettings.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Session.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ParameterTable.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ThresholdLine.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TapLane.cpp
