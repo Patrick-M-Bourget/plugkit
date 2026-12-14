@@ -202,3 +202,102 @@ TEST_CASE ("Tap Set: nothing allocates once prepared")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Tap Set: count and settings are held to their ranges, and a tap past the count stays silent until counted")
+{
+    TapSet taps;
+    taps.setCount (20);
+    CHECK (taps.getCount() == maxTaps);
+    taps.setCount (-3);
+    CHECK (taps.getCount() == 0);
+
+    taps.setTap (0, -1.0, -2.0, 5.0);
+    CHECK (taps.tap (0) == Tap { 0.0, 0.0, 1.0 });
+
+    // An index out of range changes nothing.
+    Tap before[maxTaps];
+    for (int i = 0; i < maxTaps; ++i)
+        before[static_cast<std::size_t> (i)] = taps.tap (i);
+    taps.setTap (-1, 0.5, 0.5, 0.5);
+    taps.setTap (maxTaps, 0.5, 0.5, 0.5);
+    for (int i = 0; i < maxTaps; ++i)
+        CHECK (taps.tap (i) == before[static_cast<std::size_t> (i)]);
+
+    // A tap past the count reads nothing until it is counted in.
+    TapSet silent;
+    silent.setCount (0);
+    silent.setTap (0, 0.5, 0.5, 0.0);
+    silent.prepare (rate);
+    const std::vector<float> ones (9000, 1.0f);
+    auto out = play (silent, 2, ones, 100.0);
+    for (const auto left : out.left)
+        CHECK (left == 0.0f);
+
+    // Set while off, after prepare, it stays silent too.
+    silent.setTap (0, 0.5, 0.5, 0.0);
+    out = play (silent, 2, ones, 100.0);
+    for (const auto left : out.left)
+        CHECK (left == 0.0f);
+
+    out = play (silent, 2, ones, 100.0, [&] (int i) {
+        if (i == 0)
+            silent.setCount (1);
+    });
+    CHECK_THAT (out.left.back(), WithinAbs (0.5, 1.0e-5));
+
+    // Panned to the ends of a mono line: constant power, left 1 right 0 at -1 and the other way at +1.
+    TapSet mono;
+    mono.setCount (1);
+    mono.setTap (0, 0.5, 1.0, -1.0);
+    mono.prepare (rate);
+    auto monoOut = play (mono, 1, impulse (100), 100.0);
+    CHECK_THAT (monoOut.left[50], WithinAbs (1.0, 1.0e-6));
+    CHECK_THAT (monoOut.right[50], WithinAbs (0.0, 1.0e-6));
+
+    mono.setTap (0, 0.5, 1.0, 1.0);
+    mono.reset();
+    monoOut = play (mono, 1, impulse (100), 100.0);
+    CHECK_THAT (monoOut.left[50], WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (monoOut.right[50], WithinAbs (1.0, 1.0e-6));
+
+    mono.setTap (0, 0.5, 1.0, 0.5);
+    mono.reset();
+    monoOut = play (mono, 1, impulse (100), 100.0);
+    CHECK_THAT (monoOut.left[50], WithinAbs (0.382683432, 1.0e-6));
+    CHECK_THAT (monoOut.right[50], WithinAbs (0.923879533, 1.0e-6));
+}
+
+TEST_CASE ("Tap Set: the patterns give exactly their values, none past count, and seed 0 as seed 1")
+{
+    for (const auto taps : { tapPattern (TapPattern::even, 0), tapPattern (TapPattern::ramp, -2) })
+    {
+        for (int i = 0; i < maxTaps; ++i)
+            CHECK (taps[static_cast<std::size_t> (i)] == Tap {});
+    }
+
+    const auto ramp = tapPattern (TapPattern::ramp, 3);
+    CHECK_THAT (ramp[0].fraction, WithinAbs (0.25, 1.0e-12));
+    CHECK_THAT (ramp[1].fraction, WithinAbs (0.5, 1.0e-12));
+    CHECK_THAT (ramp[2].fraction, WithinAbs (0.75, 1.0e-12));
+    CHECK_THAT (ramp[0].level, WithinAbs (0.25, 1.0e-12));
+    CHECK_THAT (ramp[1].level, WithinAbs (0.5, 1.0e-12));
+    CHECK_THAT (ramp[2].level, WithinAbs (0.75, 1.0e-12));
+    CHECK (ramp[0].pan == 0.0);
+    CHECK (ramp[1].pan == 0.0);
+    CHECK (ramp[2].pan == 0.0);
+
+    CHECK (tapPattern (TapPattern::random, 3, 0) == tapPattern (TapPattern::random, 3, 1));
+
+    const auto random = tapPattern (TapPattern::random, 3, 42);
+    CHECK_THAT (random[0].fraction, WithinAbs (0.25029878616333007, 1.0e-12));
+    CHECK_THAT (random[0].level, WithinAbs (0.62539610862731931, 1.0e-12));
+    CHECK_THAT (random[0].pan, WithinAbs (-0.75893783569335938, 1.0e-12));
+    CHECK_THAT (random[1].fraction, WithinAbs (0.27711063027381899, 1.0e-12));
+    CHECK_THAT (random[1].level, WithinAbs (0.45287499427795413, 1.0e-12));
+    CHECK_THAT (random[1].pan, WithinAbs (0.12364988327026372, 1.0e-12));
+    CHECK_THAT (random[2].fraction, WithinAbs (0.45255311727523806, 1.0e-12));
+    CHECK_THAT (random[2].level, WithinAbs (0.47107599973678593, 1.0e-12));
+    CHECK_THAT (random[2].pan, WithinAbs (0.59810190200805669, 1.0e-12));
+    for (int i = 3; i < maxTaps; ++i)
+        CHECK (random[static_cast<std::size_t> (i)] == Tap {});
+}
