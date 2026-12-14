@@ -262,6 +262,55 @@ TEST_CASE ("True Peak never reads under the sample peak, and a read starts it ag
     CHECK_THAT (tap.read().peakDb, WithinAbs (-12.04, 0.05));
 }
 
+TEST_CASE ("Turning the tap's True Peak off and on forgets the samples before; asking again while on doesn't")
+{
+    constexpr double sampleRate = 48000.0;
+    OutputLevelTap tap;
+    tap.prepare (sampleRate);
+    tap.setTruePeak (true);
+
+    std::vector<float> block (512, 0.0f);
+    block[511] = 1.5f; // +3.52 dBFS, alone, pushed last: no estimate for it has been taken yet
+    tap.process (block.data(), 512);
+    tap.read(); // discard: the peak held so far is zero, but the impulse stays in the estimator's history
+
+    SECTION ("off and on again")
+    {
+        tap.setTruePeak (false);
+        tap.setTruePeak (true);
+        std::vector<float> zeros (512, 0.0f);
+        tap.process (zeros.data(), 512);
+        CHECK (tap.read().peakDb == levelFloorDb);
+    }
+
+    SECTION ("on again while on")
+    {
+        tap.setTruePeak (true);
+        std::vector<float> zeros (512, 0.0f);
+        tap.process (zeros.data(), 512);
+        CHECK_THAT (tap.read().peakDb, WithinAbs (3.52, 0.01));
+    }
+}
+
+TEST_CASE ("With the tap's True Peak on, a non-finite sample is silence to the estimate too")
+{
+    const float bad = GENERATE (std::numeric_limits<float>::infinity(),
+                                -std::numeric_limits<float>::infinity());
+    CAPTURE (bad);
+
+    constexpr double sampleRate = 48000.0;
+    OutputLevelTap tap;
+    tap.prepare (sampleRate);
+    tap.setTruePeak (true);
+
+    std::vector<float> block (512, 0.0f);
+    block[100] = bad;
+    tap.process (block.data(), 512);
+    const auto level = tap.read();
+    CHECK (level.peakDb == levelFloorDb);
+    CHECK (level.rmsDb == levelFloorDb);
+}
+
 TEST_CASE ("Processing and reading the Output Level never allocate")
 {
     OutputLevelTap tap;
