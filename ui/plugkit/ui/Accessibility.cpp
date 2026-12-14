@@ -14,7 +14,9 @@ juce::String spokenValue (const juce::RangedAudioParameter& parameter, float nor
 {
     const auto text = parameter.getText (normalisedValue, 0).trim();
     const auto label = parameter.getLabel();
-    const bool numeric = text.isNotEmpty() && (juce::CharacterFunctions::isDigit (text[0]) || text[0] == '-' || text[0] == '+' || text[0] == '.');
+    // A true minus sign (U+2212), as ValueText writes one, starts a number too.
+    const bool numeric = text.isNotEmpty()
+                         && (juce::CharacterFunctions::isDigit (text[0]) || text[0] == '-' || text[0] == juce::juce_wchar (0x2212) || text[0] == '+' || text[0] == '.');
     if (! numeric)
         return text;
     const double value = parameter.convertFrom0to1 (normalisedValue);
