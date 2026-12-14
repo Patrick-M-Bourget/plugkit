@@ -12,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -198,4 +199,56 @@ TEST_CASE ("A lying reduction meter fills from its right end, in the gain-reduct
     const auto right = image.getPixelAt (juce::roundToInt (bar.getRight()) - 3, y), left = image.getPixelAt (juce::roundToInt (bar.getX()) + 3, y);
     CHECK (right.getRed() > right.getGreen() + 60);
     CHECK (left.getRed() < 40);
+}
+
+TEST_CASE ("The Peak Meter areas exactly: standing bars centred under the number, lying bars under the scale and left of the number")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    CHECK (editor.levels.numberArea() == juce::Rectangle<float> (0, 0, 40, 14));
+    CHECK (editor.levels.scaleArea().isEmpty());
+    CHECK (editor.levels.barsArea() == juce::Rectangle<float> (12, 16, 15, 284));
+    CHECK (editor.levels.barArea (0) == juce::Rectangle<float> (12, 16, 6, 284));
+    CHECK (editor.levels.barArea (1) == juce::Rectangle<float> (21, 16, 6, 284));
+
+    CHECK (editor.strip.numberArea() == juce::Rectangle<float> (364, 12, 36, 18));
+    CHECK (editor.strip.scaleArea() == juce::Rectangle<float> (0, 0, 360, 12));
+    CHECK (editor.strip.barsArea() == juce::Rectangle<float> (0, 14, 360, 15));
+    CHECK (editor.strip.barArea (1) == juce::Rectangle<float> (0, 23, 360, 6));
+
+    CHECK (editor.removed.barsArea() == juce::Rectangle<float> (0, 0, 360, 6));
+    CHECK (editor.removed.scaleArea().isEmpty());
+}
+
+TEST_CASE ("The Peak Meter edges: non-finite levels, a reduction's number and spoken peak, Return resets")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    CHECK (editor.removed.numberText() == "0.0");
+    CHECK (editor.levels.getTooltip() == "Input. Click to reset its peak.");
+
+    const auto inf = std::numeric_limits<double>::infinity();
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    CHECK (editor.removed.position (inf) == 1.0);
+    CHECK (editor.removed.position (-inf) == 0.0);
+    CHECK (editor.removed.position (nan) == 0.0);
+    CHECK (editor.levels.position (-inf) == 0.0);
+    CHECK (editor.levels.position (nan) == 0.0);
+
+    host.fixTickSeconds (0.0); // no fall, so the reading stays exact
+    host.processor.play ({ .reductionDb = 4.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.removed.heldDb() > 3.5; }));
+    CHECK (editor.removed.numberText() == "4.0");
+    auto* handler = editor.removed.getAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    auto* value = handler->getValueInterface();
+    REQUIRE (value != nullptr);
+    CHECK (value->getCurrentValueAsString() == "4.0 dB, Peak 4.0 dB");
+
+    // Straight after, no settle between.
+    CHECK (editor.removed.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (editor.removed.numberText() == "0.0");
+    CHECK_THAT (editor.removed.tickDb (0), WithinAbs (0.0, 1.0e-12));
 }
