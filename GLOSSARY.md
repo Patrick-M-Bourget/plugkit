@@ -500,7 +500,7 @@ A Threshold set as a vertical fader over the level it is set against, so the use
 **Footer readout**:
 A setting's value as text in the editor's footer ("SAT +6.0 dB"). A click can open its popover.
 
-## Time-effect views (`TimeEffectView.h`, `FieldFloor.h`, `InputHistory.h`, `DuckBand.h`, `KeyMeter.h`)
+## Time-effect views (`TimeEffectView.h`, `TapLane.h`, `FieldFloor.h`, `InputHistory.h`, `DuckBand.h`, `KeyMeter.h`)
 
 **Loop-filter Response**:
 A Time-effect View's picture of a filter in a feedback loop (delay1's Low Cut and Tone, reverb1's damping): its curve after one pass as a solid line and after each further pass fainter, so the user sees each repeat darken, over the wet signal's spectrum, with a handle on each cutoff dragged along Frequency.
@@ -523,6 +523,10 @@ The ice-blue wash over a Time-effect View while Freeze holds, with a caption say
 **Handle**:
 A point on a Time-effect View the user drags to set a parameter, such as the first echo for Time or the tail for Feedback. Each drag is one undo step, Shift drags finely, a double-click sets it back to its default, and a screen reader reads it as a slider.
 _Avoid_: Node, grip
+
+**Tap Lane**:
+A delay's Delay Taps drawn on the Trail between two main echoes, each a thin bar in the second colour (teal) standing at its fraction of Time, as tall as its level (`TapLane.h`). Drag a tap sideways for its time and up and down for its level, or with Alt for its pan; double-click an empty spot to add one, or a tap to remove it; right-click for the Pattern menu. Each is one undo step.
+_Avoid_: Tap row, multi-tap strip
 
 **Value Pill**:
 The rounded label beside a Handle showing the value it sets ("1/4 · 500 ms"), filled with the accent while the Handle is hovered or dragged.

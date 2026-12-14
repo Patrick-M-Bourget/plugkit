@@ -124,6 +124,7 @@ add_executable(plugkit_plugin_tests
     ui/ThresholdLineTest.cpp
     ui/LoopFilterResponseTest.cpp
     ui/TimeEffectViewTest.cpp
+    ui/TapLaneTest.cpp
     ui/PresetBrowserTest.cpp
     ui/PresetLibraryTest.cpp
     ui/PresetTest.cpp
