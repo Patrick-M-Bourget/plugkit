@@ -2,10 +2,12 @@
 
 // New in plugkit for reverb1's move toward FabFilter Pro-R 2's layout (plugkit#345): the strip's centre control.
 
+#include "IconButton.h"
 #include "Knob.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 
@@ -108,6 +110,29 @@ public:
     void setLook (Knob::Look look, std::optional<Icon> satelliteGlyph = std::nullopt);
     Knob::Look getLook() const { return look; }
 
+    // Small icon toggles at the knob's corners (plugkit#371, after the four round Timeless 3's Delay knob: Freeze,
+    // Ping-Pong, Sync and its read mode), each an IconButton the plugin owns and attaches, on the diagonal just outside
+    // the rim (the ring's lane, with a ring). A corner the satellite (upper right) or the dots (upper left) take is
+    // refused (false). Tab reaches them after the dots, clockwise from the upper left. nullptr clears a corner.
+    enum class Corner
+    {
+        upperLeft,
+        upperRight,
+        lowerRight,
+        lowerLeft
+    };
+    bool setCornerIcon (Corner corner, IconButton* button);
+    IconButton* cornerIcon (Corner corner) const { return corners[static_cast<std::size_t> (corner)]; }
+    // A corner icon's centre, in the Wheel's coordinates, once laid out.
+    juce::Point<float> cornerCentre (Corner corner) const;
+    static constexpr int cornerSide = 22;
+    static constexpr float cornerGap = 3.0f;
+
+    // A component in place of the drawn name on the name line (plugkit#370 and plugkit#374: a TapLabel or a SplitReadout), height
+    // tall (the line's own height unless taller); the Wheel no longer draws its name. nullptr goes back to the name.
+    void setNameComponent (juce::Component* component, int height = labelHeight);
+    juce::Component* nameComponent() const { return nameLine.getComponent(); }
+
     // The square it needs side by side: the knob with the satellite and dots round it, and the name's line under it.
     int idealWidth() const;
     int idealHeight() const;
@@ -132,6 +157,11 @@ private:
     float rim() const;
     void orderFocus();
     float dotDistance() const;
+    // How far out from the face's centre a corner icon's centre sits, and how far it reaches across and up from there.
+    float cornerDistance() const;
+    float cornerReach() const;
+    bool hasCornerIcons() const;
+    int nameHeight() const;
 
     juce::RangedAudioParameter* parameter;
     Knob dial;
@@ -151,6 +181,10 @@ private:
     std::unique_ptr<WheelDots> dots;
     juce::Component* ring = nullptr;
     juce::Component nameSpot;
+
+    std::array<IconButton*, 4> corners {};
+    juce::Component::SafePointer<juce::Component> nameLine;
+    int nameLineHeight = labelHeight;
 };
 
 } // namespace staple

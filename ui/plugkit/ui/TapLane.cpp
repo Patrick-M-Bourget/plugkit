@@ -196,14 +196,51 @@ void TapLane::setHovered (std::optional<int> now)
     view.repaint();
 }
 
+void TapLane::setAddButton (bool shown)
+{
+    addButton = shown;
+    if (! shown)
+        setAddAt ({});
+}
+
+void TapLane::setAddAt (std::optional<float> x)
+{
+    if (addAt == x)
+        return;
+    addAt = x;
+    view.repaint();
+}
+
+std::optional<juce::Point<float>> TapLane::addButtonCentre() const
+{
+    if (! addButton || ! addAt.has_value() || dragged.has_value() || count() >= maxTaps)
+        return {};
+    return juce::Point<float> (*addAt, addBand / 2.0f);
+}
+
+void TapLane::paintAddButton (juce::Graphics& g) const
+{
+    const auto at = addButtonCentre();
+    if (! at.has_value())
+        return;
+    const auto centre = *at + span().getPosition();
+    const float h = addSize / 2.0f;
+    g.setColour (colour::anSc);
+    g.drawLine (centre.x - h, centre.y, centre.x + h, centre.y, 1.5f);
+    g.drawLine (centre.x, centre.y - h, centre.x, centre.y + h, 1.5f);
+}
+
 void TapLane::mouseMove (const juce::MouseEvent& e)
 {
-    setHovered (tapAt (e.position));
+    const auto at = tapAt (e.position);
+    setHovered (at);
+    setAddAt (addButton && ! at.has_value() && e.position.y <= addBand ? std::optional<float> (e.position.x) : std::nullopt);
 }
 
 void TapLane::mouseExit (const juce::MouseEvent&)
 {
     setHovered ({});
+    setAddAt ({});
 }
 
 void TapLane::mouseDown (const juce::MouseEvent& e)
@@ -217,7 +254,15 @@ void TapLane::mouseDown (const juce::MouseEvent& e)
         return;
     const auto at = tapAt (e.position);
     if (! at.has_value())
+    {
+        // A click on the +: a tap there at full level.
+        if (const auto plus = addButtonCentre(); plus.has_value() && e.position.y <= addBand && getWidth() > 0)
+        {
+            addTap (e.position.x / static_cast<double> (getWidth()), 1.0);
+            setAddAt ({});
+        }
         return;
+    }
     dragged = at;
     draggingPan = e.mods.isAltDown();
     atPress = taps()[static_cast<std::size_t> (*at)];
@@ -325,6 +370,8 @@ juce::String TapLane::pillText (int index) const
 
 void TapLane::paintPill (juce::Graphics& g) const
 {
+    // Over the view's fades, as the pill, so the + reads at the lane's top edge.
+    paintAddButton (g);
     if (const auto lit = litTap(); lit.has_value() && *lit < count())
     {
         const auto top = topOf (*lit);
