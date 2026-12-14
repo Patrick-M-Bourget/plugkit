@@ -7,9 +7,11 @@
 // (RingHandler::ringAcceptsTypedText); listed in eq1#231.
 
 #include "../../KeyboardSlider.h"
+#include "../Icons.h"
 #include "../Tokens.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -43,6 +45,25 @@ public:
     float getDiameter() const { return diameter; }
     // The side of the square it needs: its face, the shadow under it and its ring lane.
     int getIdealSize() const;
+
+    // How it is drawn. standard is eq1's lit face on its shadow, with a glowing arc. refined (after FabFilter Pro-R 2's
+    // proportions) is a flat navy face with a thin structure rim, a thin arc inset from the rim with no glow, a glyph in
+    // the face where set, an end dot each side of the sweep outside the rim (or the ring), and while hovered or dragged
+    // the rim lit with a soft glow; its Knob Readout is the light one. Sizes, hit areas and behaviour are the same.
+    enum class Look
+    {
+        standard,
+        refined
+    };
+    void setLook (Look look);
+    Look getLook() const { return look; }
+    // An icon drawn in the face in the arc's colour (refined only): what the knob does, as Pro-R 2's knobs show it.
+    void setGlyph (std::optional<Icon> glyph);
+    std::optional<Icon> getGlyph() const { return glyph; }
+    // Whether it is lit as hovered: the pointer over its face or ring, or a drag on it.
+    bool isLit() const { return hovered || isMouseButtonDown() || ringDragging; }
+    // Called as it becomes lit or unlit (refined), so its owner can light the knob's name with it.
+    std::function<void()> onLitChange;
 
     void setArcColour (juce::Colour colour);
     juce::Colour getArcColour() const { return arcColour; }
@@ -146,7 +167,17 @@ private:
     float arcRadius() const;
     float arcStartProportion();
 
+    // The refined look's end dots' radius round the centre: outside the rim, or the ring where there is one.
+    float endDotRadius() const;
+    void paintRefined (juce::Graphics& g);
+    void setHovered (bool over);
+    // Repaints a refined knob and calls onLitChange.
+    void litChanged();
+
     float diameter;
+    Look look = Look::standard;
+    std::optional<Icon> glyph;
+    bool hovered = false;
     juce::Colour arcColour = tokens::colour::text1;
     bool bipolar = false;
     std::optional<double> arcOrigin;

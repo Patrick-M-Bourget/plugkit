@@ -30,6 +30,10 @@ struct KnobName
     juce::String name;
     bool live = true;
     Size size = Size::small;
+    // The refined look's name (Knob::Look::refined): UPPERCASE, bold and tracked, in colour::refinedLabel, and text1
+    // while its knob is lit (hovered or dragged).
+    bool refined = false;
+    bool lit = false;
 };
 // Draws name centred at the top of area.
 void paintKnobName (juce::Graphics& g, const KnobName& name, juce::Rectangle<int> area);
@@ -53,6 +57,8 @@ public:
     juce::String hintText() const { return hint; }
     void setHint (const juce::String& text);
     void setAccent (juce::Colour colour);
+    // The knob's look (Knob::Look), and its name's with it; a glyph in the face where given (refined only).
+    void setLook (Knob::Look look, std::optional<Icon> glyph = std::nullopt);
     // While it says so, the value reads "Off" and the name is dimmed.
     std::function<bool()> off;
     // In place of the parameter's own reading, where set.

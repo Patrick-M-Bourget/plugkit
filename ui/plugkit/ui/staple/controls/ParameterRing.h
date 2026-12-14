@@ -52,7 +52,19 @@ public:
     ParameterRing (Knob& knob, juce::RangedAudioParameter& parameter, Fill fill = Fill::fromStart);
     ~ParameterRing() override;
 
-    // The arc's colour; tokens::colour::text2 unless set.
+    // How it is drawn. lane is the standard: a lane in knobRingLane with the value as an arc over it and a ▲▼ hint.
+    // hairline is the refined look's (Knob::Look::refined): a 1 px structureLine track, the value as a thin arc in
+    // colour::refinedRing (unless setColour says otherwise) and a dot at the value, tokens::knob::refined's ring sizes.
+    // Presses, keys and the Readout are the same.
+    enum class Style
+    {
+        lane,
+        hairline
+    };
+    void setStyle (Style style);
+    Style getStyle() const { return style; }
+
+    // The arc's colour; tokens::colour::text2 unless set (refinedRing in the hairline style).
     void setColour (juce::Colour colour);
     juce::Colour getColour() const { return arcColour; }
     Fill getFill() const { return fill; }
@@ -100,8 +112,12 @@ private:
     bool isActive() const override { return false; }
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
+    void paintHairline (juce::Graphics& g, juce::Point<float> centre, float radius);
+
     Knob& knob;
     juce::SliderParameterAttachment attachment;
+    Style style = Style::lane;
+    bool colourSet = false;
     const Fill fill;
     juce::Colour arcColour;
     std::optional<juce::NormalisableRange<double>> bandScale;
