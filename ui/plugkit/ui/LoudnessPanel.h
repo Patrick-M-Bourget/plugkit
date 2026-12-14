@@ -94,6 +94,8 @@ public:
 
     static juce::String shownName (Shown reading);
     juce::String scaleText() const;
+    // A label on the bars' scale: whole LU with a true minus ("−5", "0", "4").
+    static juce::String scaleLabelText (double lufs);
 
     juce::Rectangle<int> numberArea() const { return numberBox; }
     juce::Rectangle<int> barsArea() const;

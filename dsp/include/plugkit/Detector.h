@@ -33,7 +33,7 @@ inline Timing timing (double attackMs, double releaseMs, double holdMs, double s
              .holdSamples = static_cast<int> (std::lround (holdMs * sampleRate / 1000.0)) };
 }
 
-// The paper's smooth branching peak detector (eq. 12), in the log domain on the gain computer's output: it smooths the
+// The paper's smooth branching peak detector (eq. 16), in the log domain on the gain computer's output: it smooths the
 // Gain Reduction asked for, rising with Attack and falling with Release, each one pole. Hold keeps the Gain Reduction
 // where it is for Hold whenever it stops rising, before Release begins; a rise at any point, mid-Attack included,
 // restarts it. Not the decoupled detector (eq. 17), whose Release runs through the attack pole too, so gain comes back

@@ -111,14 +111,22 @@ TEST_CASE ("The Loudness Panel's scale runs round the Target, 18 LU under to 9 o
     CHECK_THAT (panel.topLufs(), WithinAbs (-5.0, 1.0e-9));
     CHECK_THAT (panel.position (-14.0), WithinAbs (18.0 / 27.0, 1.0e-9));
     CHECK (panel.scaleText() == "Strm +9");
+    // Its labels whole LU, so "−5" fits the standing scale.
+    CHECK (LoudnessPanel::scaleLabelText (-5.0) == juce::String::fromUTF8 ("\xe2\x88\x92") + "5");
+    CHECK (LoudnessPanel::scaleLabelText (-32.0) == juce::String::fromUTF8 ("\xe2\x88\x92") + "32");
+    CHECK (LoudnessPanel::scaleLabelText (4.0) == "4");
+    CHECK (LoudnessPanel::scaleLabelText (0.0) == "0");
     panel.setScale (LoudnessPanel::Scale::plus18);
     CHECK_THAT (panel.bottomLufs(), WithinAbs (-41.0, 1.0e-9));
     CHECK_THAT (panel.topLufs(), WithinAbs (4.0, 1.0e-9));
     CHECK (panel.scaleChip().getButtonText() == "Strm +18");
-    // Wider than the row has room for beside pause and restart, it still shows, as wide as the room.
+    // Wider than the room beside pause and restart ("Strm +18" in the 104 px column), it takes a row of its own over
+    // them and shows whole, not "Strm ...".
     REQUIRE (panel.scaleChip().getIdealWidth() > panel.getWidth() - panel.restartButton().getRight());
-    CHECK (panel.scaleChip().getWidth() > 0);
-    CHECK (panel.scaleChip().getX() >= panel.restartButton().getRight());
+    CHECK (panel.scaleChip().getWidth() >= panel.scaleChip().getIdealWidth());
+    CHECK (panel.scaleChip().getBottom() <= panel.restartButton().getY());
+    CHECK (panel.scaleChip().getY() >= panel.barsArea().getBottom());
+    CHECK (panel.scaleChip().getX() >= 0);
     CHECK (panel.scaleChip().getRight() <= panel.getWidth());
     panel.setScale (LoudnessPanel::Scale::absolute);
     CHECK_THAT (panel.bottomLufs(), WithinAbs (-36.0, 1.0e-9));
@@ -186,6 +194,8 @@ TEST_CASE ("The Loudness Panel stands with its number over its bars and the Targ
     const auto s = standing.barArea (LoudnessPanel::Shown::shortTerm), m = standing.barArea (LoudnessPanel::Shown::momentary),
                i = standing.barArea (LoudnessPanel::Shown::integrated);
     CHECK (s.getWidth() > m.getWidth());
+    // The bars start 6 px under the bars' top, so the top scale label centred on it is drawn whole.
+    CHECK (s.getY() >= static_cast<float> (standing.barsArea().getY()) + 6.0f);
     CHECK (m.getX() > s.getRight());
     CHECK (i.getX() > m.getRight());
 

@@ -2,6 +2,8 @@
 
 #include "ParseValue.h"
 
+#include <cmath>
+
 namespace staple
 {
 
@@ -40,6 +42,95 @@ std::optional<double> parseValue (const juce::String& text, const juce::String& 
         return value * 1000.0;
     if (suffix == "ms" && base == "s")
         return value / 1000.0;
+    return std::nullopt;
+}
+
+namespace
+{
+
+std::optional<plugkit::NoteFeel> feelNamed (const juce::String& name)
+{
+    if (name.isEmpty())
+        return std::nullopt;
+    if (name == "d" || name == "." || name == "dotted")
+        return plugkit::NoteFeel::dotted;
+    if (name == "t" || name == "triplet")
+        return plugkit::NoteFeel::triplet;
+    if (name == "s" || name == "straight")
+        return plugkit::NoteFeel::straight;
+    return std::nullopt;
+}
+
+// The note whose length is quarters quarter notes with feel, if NoteValue has one.
+std::optional<plugkit::NoteValue> noteOf (double quarters, plugkit::NoteFeel feel)
+{
+    for (const auto length : plugkit::noteLengths)
+    {
+        const plugkit::NoteValue value { length, feel };
+        if (std::abs (plugkit::quarterNotes (value) - quarters) < 1.0e-9)
+            return value;
+    }
+    return std::nullopt;
+}
+
+// Leading digits as a whole number, moving p past them; nothing when there are none.
+std::optional<int> wholeNumber (juce::String::CharPointerType& p)
+{
+    int n = 0, count = 0;
+    for (; juce::CharacterFunctions::isDigit (*p) && count < 6; ++p, ++count)
+        n = n * 10 + static_cast<int> (*p - '0');
+    return count > 0 && ! juce::CharacterFunctions::isDigit (*p) ? std::optional<int> (n) : std::nullopt;
+}
+
+} // namespace
+
+std::optional<plugkit::NoteValue> parseNoteValue (const juce::String& text, std::optional<plugkit::NoteValue> current)
+{
+    const auto t = text.trim().toLowerCase();
+    // A bare feel switches the current note's.
+    if (const auto feel = feelNamed (t))
+    {
+        if (! current.has_value())
+            return std::nullopt;
+        return plugkit::NoteValue { current->length, *feel };
+    }
+
+    auto p = t.getCharPointer();
+    const auto first = wholeNumber (p);
+    if (! first.has_value() || *first == 0)
+        return std::nullopt;
+    double quarters = 0.0;
+    auto rest = juce::String (p).trimStart();
+    if (rest.startsWithChar ('/'))
+    {
+        auto q = rest.getCharPointer() + 1;
+        const auto second = wholeNumber (q);
+        if (! second.has_value() || *second == 0)
+            return std::nullopt;
+        quarters = 4.0 * *first / *second;
+        rest = juce::String (q).trim();
+    }
+    else if (rest.startsWith ("bars") || rest.startsWith ("bar"))
+    {
+        quarters = 4.0 * *first;
+        rest = rest.substring (rest.startsWith ("bars") ? 4 : 3).trim();
+    }
+    else
+        return std::nullopt;
+
+    if (rest.isNotEmpty())
+    {
+        // The typed feel on the typed length: "1/4d" is a dotted 1/4.
+        const auto feel = feelNamed (rest);
+        const auto length = noteOf (quarters, plugkit::NoteFeel::straight);
+        if (! feel.has_value() || ! length.has_value())
+            return std::nullopt;
+        return plugkit::NoteValue { length->length, *feel };
+    }
+    // No feel typed: straight if there is such a note, else the dotted or triplet note of that length.
+    for (const auto feel : plugkit::noteFeels)
+        if (const auto value = noteOf (quarters, feel))
+            return value;
     return std::nullopt;
 }
 
