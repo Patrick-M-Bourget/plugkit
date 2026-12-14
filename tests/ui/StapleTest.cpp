@@ -515,6 +515,33 @@ TEST_CASE ("The pause icon is two bars and the restart icon a circling arrow, un
         }
 }
 
+TEST_CASE ("The mirror icon is two arrows side by side, the left one up and the right one down, unlike any other icon")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    CHECK (juce::String (staple::nameOf (staple::Icon::mirror)) == "mirror");
+    CHECK (staple::gridOf (staple::Icon::mirror) == juce::Rectangle<float> (16.0f, 16.0f));
+    CHECK (juce::Rectangle<float> (1.0f, 1.0f, 14.0f, 14.0f).contains (staple::pathOf (staple::Icon::mirror).getBounds()));
+
+    // Each arrow's shaft, the left one's head at the top and the right one's at the bottom, and nothing between them.
+    const auto mirror = drawnIcon (staple::Icon::mirror);
+    CHECK (alphaAt (mirror, 5.0f, 8.0f) > 128);
+    CHECK (alphaAt (mirror, 11.0f, 8.0f) > 128);
+    CHECK (alphaAt (mirror, 3.5f, 4.0f) > 128);
+    CHECK (alphaAt (mirror, 12.5f, 12.0f) > 128);
+    CHECK (alphaAt (mirror, 3.5f, 12.0f) < 32);
+    CHECK (alphaAt (mirror, 12.5f, 4.0f) < 32);
+    CHECK (alphaAt (mirror, 8.0f, 8.0f) < 32);
+
+    for (int i = 0; i < staple::numIcons; ++i)
+    {
+        const auto other = static_cast<staple::Icon> (i);
+        if (other == staple::Icon::mirror)
+            continue;
+        CAPTURE (staple::nameOf (other));
+        CHECK (largestAlphaDifference (drawnIcon (staple::Icon::mirror), drawnIcon (other), [] (juce::Point<float>) { return true; }) > 128);
+    }
+}
+
 TEST_CASE ("The sync, tap and auto icons are a metronome, a tap's ripples and an A, unlike any other icon")
 {
     juce::ScopedJuceInitialiser_GUI juce;
