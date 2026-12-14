@@ -10,6 +10,7 @@
 #include "PopoverSlider.h"
 #include "staple/controls/Knob.h"
 #include "staple/controls/LevelRing.h"
+#include "staple/controls/ParameterRing.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -64,6 +65,10 @@ struct OutputPopoverOptions
     juce::String autoGainTooltip = "Auto Gain: compensates the output level so changes are heard without a loudness bias";
     // The optional pieces the plugin's output has (OutputExtras); none by default.
     OutputExtras extras;
+    // Output Pan as a bipolar ring on the Output Gain knob (staple::ParameterRing, filled from 12 o'clock), as FabFilter's
+    // output knobs carry theirs, in place of the Pan slider under it: the card is then that slider's row shorter. The
+    // ring's Readout reads outputPanText. Off by default, until each plugin opts in.
+    bool panRing = false;
 };
 
 // The output popover the footer's Output readout opens (eq1's HANDOFF.md §5.7): the Output Gain knob with the Pan Mode
@@ -98,6 +103,8 @@ public:
     OutputToggle* limiterToggle() { return limiter.get(); }
     // Ceiling's ring, where the plugin gives its limiter's Gain Reduction.
     staple::LevelRing* ceilingRing() { return ring.get(); }
+    // Output Pan's ring on Output Gain, where the plugin asks for it (Options::panRing); else Output Pan is the slider.
+    staple::ParameterRing* outputPanRing() { return panRing.get(); }
     // What the Output Pan slider reads now.
     juce::String panReadout() const;
 
@@ -127,6 +134,9 @@ private:
     // The optional pieces (OutputExtras).
     std::unique_ptr<staple::Knob> ceiling;
     std::unique_ptr<staple::LevelRing> ring;
+    std::unique_ptr<staple::ParameterRing> panRing;
+    // The line between the sliders (or the knobs, with no slider) and the toggles, laid out in resized().
+    juce::Rectangle<int> divider;
     std::unique_ptr<PopoverSlider> dry, wet;
     std::unique_ptr<OutputToggle> limiter;
 
