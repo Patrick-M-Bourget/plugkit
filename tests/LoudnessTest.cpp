@@ -220,6 +220,20 @@ TEST_CASE ("Starting Integrated loudness again forgets what came before and keep
     CHECK (reading.seconds == Catch::Approx (10.0).margin (0.1));
 }
 
+TEST_CASE ("Restarting the loudness meter forgets its true peak and counts Integrated blocks afresh")
+{
+    const double sampleRate = 48000.0;
+    loudness::Meter meter;
+    meter.prepare (sampleRate, 2);
+    const auto loud = measure (meter, tones ({ { -6.0, 1.0 } }, sampleRate));
+    CHECK (loud.truePeak > 0.4);
+    meter.restart();
+    const auto quiet = measure (meter, tones ({ { -30.0, 0.4 } }, sampleRate));
+    CHECK (quiet.truePeak == Catch::Approx (std::pow (10.0, -30.0 / 20.0)).epsilon (0.05));
+    // Only the one window wholly after the restart counts.
+    CHECK (quiet.integrated == Catch::Approx (-30.0).margin (0.1));
+}
+
 TEST_CASE ("The loudness meter's true peak reads the 16x reference within +0.2 and -0.4 dB")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);
