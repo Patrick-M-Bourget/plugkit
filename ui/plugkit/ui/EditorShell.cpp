@@ -24,6 +24,13 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
 {
     // Popovers and knob tooltips float in it, scaled with everything else.
     staple::markOverlayLayer (contentComponent);
+    // Tips stay off the help strip, which shows the same help: a footer control's sits above the footer.
+    tooltips.placeWithin = [this] {
+        auto area = contentComponent.getLocalBounds();
+        if (help.isVisible())
+            area.setBottom (help.getY());
+        return area;
+    };
     contentComponent.addAndMakeVisible (headerBar);
     contentComponent.addChildComponent (headerBar.presetBrowser());
     // Tab's order: the header, and the Preset browser while open, before the plugin's components.
