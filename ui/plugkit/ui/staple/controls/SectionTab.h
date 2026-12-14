@@ -4,6 +4,7 @@
 // over Pre-delay and its Duck & Gate over Mix.
 
 #include "IconButton.h"
+#include "SlideOutPanel.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -40,6 +41,10 @@ public:
     void setPower (juce::RangedAudioParameter& bypass);
     // A » at the right; it and the face open and close the section, onOpenChange told.
     void setOpener (std::function<void (bool open)> onOpenChange);
+    // Opening shows panel as a card over above, inside within() (SlideOutPanel::showAsCard), as SectionIcons::setCard
+    // does: Escape, a click outside it, or the tab again closes it; opened from the keyboard, focus moves into it and
+    // comes back to the tab as it closes. Call after setOpener.
+    void setCard (SlideOutPanel& panel, juce::Component& above, std::function<juce::Rectangle<int>()> within);
     bool isOpen() const { return opened; }
     void setOpen (bool open);
     // Whether the section does something: its underline lit while it does.
@@ -69,6 +74,9 @@ private:
     std::unique_ptr<IconButton> power, chevron;
     std::unique_ptr<juce::ButtonParameterAttachment> toggleAttachment, powerAttachment;
     std::function<void (bool)> openChanged;
+    SlideOutPanel* card = nullptr;
+    juce::Component::SafePointer<juce::Component> cardAbove;
+    std::function<juce::Rectangle<int>()> cardWithin;
     bool opened = false;
 };
 

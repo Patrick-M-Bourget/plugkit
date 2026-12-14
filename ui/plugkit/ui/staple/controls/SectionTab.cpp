@@ -85,7 +85,26 @@ SectionTab::SectionTab (const juce::String& name) : section (name), faceButton (
     setRepaintsOnMouseActivity (true);
 }
 
-SectionTab::~SectionTab() = default;
+SectionTab::~SectionTab()
+{
+    if (card != nullptr)
+        card->onCardClosed = nullptr;
+}
+
+void SectionTab::setCard (SlideOutPanel& panel, juce::Component& above, std::function<juce::Rectangle<int>()> within)
+{
+    card = &panel;
+    cardAbove = &above;
+    cardWithin = std::move (within);
+    card->onCardClosed = [this] {
+        if (! opened)
+            return;
+        const bool focusInside = card->hasKeyboardFocus (true);
+        setOpen (false);
+        if (focusInside)
+            faceButton->grabKeyboardFocus();
+    };
+}
 
 juce::Button& SectionTab::face() { return *faceButton; }
 
@@ -139,8 +158,20 @@ void SectionTab::setOpen (bool open)
 {
     if (open == opened)
         return;
+    const bool fromKeys = hasKeyboardFocus (true);
     opened = open;
     showOpen();
+    if (card != nullptr)
+    {
+        if (opened && cardAbove != nullptr)
+        {
+            card->showAsCard (*cardAbove, cardWithin != nullptr ? cardWithin() : card->getParentComponent()->getLocalBounds(), this);
+            if (fromKeys)
+                card->threshold().grabKeyboardFocus();
+        }
+        else if (! opened)
+            card->hideCard();
+    }
     if (openChanged != nullptr)
         openChanged (opened);
     repaint();

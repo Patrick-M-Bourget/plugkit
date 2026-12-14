@@ -165,3 +165,28 @@ TEST_CASE ("Section tab snapshots: toggle and section tabs, and the view selecto
     harness::writeSnapshot (image, "section-tabs");
     host.editor->removeChildComponent (&row);
 }
+
+TEST_CASE ("A section tab with a card shows it as it opens and hides it as it closes; the card closing closes the tab")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SectionTab section ("Duck & Gate");
+    staple::SlideOutPanel panel (-60.0f, 0.0f, "Release", "Release", "Unused", "");
+    bool lastOpen = false;
+    section.setOpener ([&lastOpen] (bool open) { lastOpen = open; });
+    host.editor->addAndMakeVisible (section);
+    host.editor->addChildComponent (panel);
+    section.setBounds (300, 400, section.idealWidth(), staple::SectionTab::idealHeight());
+    section.setCard (panel, section, [&host] { return host.editor->getLocalBounds().reduced (10); });
+    host.settle();
+    section.setOpen (true);
+    host.settle();
+    CHECK (panel.isCard());
+    CHECK (panel.isVisible());
+    CHECK (lastOpen);
+    panel.hideCard();
+    host.settle();
+    CHECK_FALSE (section.isOpen());
+    CHECK_FALSE (lastOpen);
+    host.editor->removeChildComponent (&section);
+    host.editor->removeChildComponent (&panel);
+}
