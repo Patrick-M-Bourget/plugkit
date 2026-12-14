@@ -68,8 +68,7 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     TestProcessor& processor = host.processor;
     panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     staple::ParameterRing ring (panel.firstKnob(), *processor.parameterState().getParameter (TestProcessor::mixId));
-    panel.addAndMakeVisible (ring);
-    ring.setBounds (panel.firstKnob().getBounds());
+    panel.addRing (ring);
 
     CHECK (panel.idealWidth() == slideOut::width + slideOut::gap + staple::SlideOutPanel::ringColumn);
     CHECK (panel.getWidth() == panel.idealWidth());
@@ -92,12 +91,16 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK (panel.threshold().getExplicitFocusOrder() == 1);
     CHECK (host.middle.getExplicitFocusOrder() == 4);
     CHECK (panel.firstKnob().getExplicitFocusOrder() == 5);
+    CHECK (ring.getExplicitFocusOrder() == 6);
+    // The ring stays on the knob, whose bounds take in the ring's lane.
+    CHECK (ring.getBounds() == panel.firstKnob().getBounds());
+    CHECK (static_cast<float> (panel.firstKnob().getWidth()) >= 2.0f * reach);
 
     panel.setKnobs (staple::SlideOutPanel::Knobs::two);
     CHECK (panel.getWidth() == slideOut::width);
     CHECK (panel.secondKnob().isVisible());
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
-    CHECK (panel.secondKnob().getExplicitFocusOrder() == 6);
+    CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
 }
 
 TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step above the range's top, and reads it by name")

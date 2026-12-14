@@ -111,8 +111,8 @@ private:
 // With Knobs::oneWithRing (comp1's Ratio with Knee on its ring: Pat, 2026-12-14) the second knob and its label are
 // hidden, and the first knob sits in a column of its own right of the icons' column, wide and tall enough for a
 // ParameterRing's lane around it, so the panel is ringColumn + slideOut::gap wider (idealWidth) and as tall. The caller
-// puts the ring over firstKnob() (firstKnobArea) and adds it to the panel's Tab order after the knob. Knobs::two, the
-// default, is eq1's layout, unchanged.
+// owns the ring and gives it to addRing, which keeps it on the first knob's bounds, after the knob in Tab's order, as
+// HeroControl::addRing does. Knobs::two, the default, is eq1's layout, unchanged.
 class SlideOutPanel final : public juce::Component
 {
 public:
@@ -142,6 +142,9 @@ public:
     Knobs knobs() const { return shown; }
     // The panel's width when open: slideOut::width, wider by ringColumn and a gap with one knob and its ring.
     int idealWidth() const;
+    // A control over the first knob that sets its ring (ParameterRing), kept on the knob's bounds and next after it in
+    // Tab's order; the caller owns it.
+    void addRing (juce::Component& ring);
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -150,7 +153,7 @@ private:
     void putInOrder();
 
     ThresholdFader fader;
-    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr;
+    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr;
     Knob first, second;
     juce::Label firstLabel, secondLabel;
     Knobs shown = Knobs::two;

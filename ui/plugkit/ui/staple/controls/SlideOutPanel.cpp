@@ -299,6 +299,16 @@ void SlideOutPanel::setKnobs (Knobs knobs)
     resized();
 }
 
+void SlideOutPanel::addRing (juce::Component& r)
+{
+    if (ring != nullptr && ring != &r)
+        removeChildComponent (ring);
+    ring = &r;
+    addAndMakeVisible (r);
+    putInOrder();
+    resized();
+}
+
 int SlideOutPanel::idealWidth() const
 {
     return shown == Knobs::two ? slideOut::width : slideOut::width + slideOut::gap + ringColumn;
@@ -308,7 +318,7 @@ void SlideOutPanel::putInOrder()
 {
     int order = 0;
     juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, secondShown })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, ring, secondShown })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
@@ -349,6 +359,8 @@ void SlideOutPanel::resized()
         const int side = first.getIdealSize();
         first.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
         firstLabel.setBounds (ringArea.getX(), centre.y + reach + slideOut::knobLabelGap, ringArea.getWidth(), slideOut::knobLabelHeight);
+        if (ring != nullptr)
+            ring->setBounds (first.getBounds());
         return;
     }
 
@@ -377,6 +389,8 @@ void SlideOutPanel::resized()
         k->setBounds (juce::Rectangle<int> (side, side).withCentre ({ place.getCentreX(), place.getY() + knob / 2 }));
         label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap).withWidth (knob));
     }
+    if (ring != nullptr)
+        ring->setBounds (first.getBounds());
 }
 
 } // namespace staple
