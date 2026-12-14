@@ -193,3 +193,117 @@ TEST_CASE ("The wet Gate never allocates once prepared, whatever its key")
     }
     CHECK (guard.allocations() == 0);
 }
+
+namespace
+{
+
+// A drum-like hit at peakDbfs: a 1 kHz tone that starts at once and falls at decayDbPerSecond, then silence, length
+// ms in all, on two channels.
+Channels hit (double peakDbfs, double decayDbPerSecond, double lengthMs)
+{
+    const int n = samplesOf (lengthMs);
+    Channels key (2, std::vector<float> (static_cast<std::size_t> (n)));
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / sampleRate;
+        const double db = peakDbfs - decayDbPerSecond * t;
+        const double v = db < -120.0 ? 0.0 : decibelsToGain (db) * std::sin (2.0 * 3.141592653589793 * 1000.0 * t);
+        key[0][static_cast<std::size_t> (i)] = key[1][static_cast<std::size_t> (i)] = static_cast<float> (v);
+    }
+    return key;
+}
+
+// The wet's mean level, as a gain, over ms from fromMs, for a wet of ones.
+double openShare (const Channels& wet, double fromMs, double ms)
+{
+    const auto from = static_cast<std::size_t> (samplesOf (fromMs)), count = static_cast<std::size_t> (samplesOf (ms));
+    double sum = 0.0;
+    for (std::size_t i = from; i < from + count; ++i)
+        sum += std::abs (wet[0][i]);
+    return sum / static_cast<double> (count);
+}
+
+} // namespace
+
+TEST_CASE ("Auto Gate opens on a hit and closes after Gate Hold on its falling tail, alike at -10, -20 and -30 dBFS")
+{
+    // A hit whose ring falls 120 dB a second: 24 dB under its own peak (18 dB and the hysteresis) by 200 ms.
+    // Gate Hold 100 ms, so Gate Release 33 ms: closed to silence well before 500 ms.
+    const double peak = GENERATE (-10.0, -20.0, -30.0);
+    CAPTURE (peak);
+    const auto key = hit (peak, 120.0, 800.0);
+    Channels wet (2, std::vector<float> (key[0].size(), 1.0f));
+    const auto gated = gatedWet (wetGateSettings (true, 0.0, 999.0, 100.0, true), wet, KeySource::Input, key, nullptr);
+    // Open within a few ms of the hit, and while it rings.
+    CHECK (openShare (gated, 3.0, 5.0) > 0.95);
+    CHECK (openShare (gated, 50.0, 100.0) > 0.99);
+    // Closed to silence once the tail has fallen far enough and Gate Hold and Gate Release have passed.
+    CHECK (openShare (gated, 500.0, 200.0) < 1.0e-6);
+}
+
+TEST_CASE ("Auto Gate holds a sustained note open without chatter, and a note under its floor never opens it")
+{
+    const int n = samplesOf (2000.0);
+    Channels key (2, std::vector<float> (static_cast<std::size_t> (n)));
+    for (int i = 0; i < n; ++i)
+        key[0][static_cast<std::size_t> (i)] = key[1][static_cast<std::size_t> (i)] =
+            static_cast<float> (decibelsToGain (-24.0) * std::sin (2.0 * 3.141592653589793 * 220.0 * i / sampleRate));
+    Channels wet (2, std::vector<float> (static_cast<std::size_t> (n), 1.0f));
+    const auto gated = gatedWet (wetGateSettings (true, 0.0, 999.0, 50.0, true), wet, KeySource::Input, key, nullptr);
+    // After its first millisecond, never lowered.
+    float lowest = 1.0f;
+    for (auto i = static_cast<std::size_t> (samplesOf (10.0)); i < gated[0].size(); ++i)
+        lowest = std::min (lowest, gated[0][i]);
+    CHECK (lowest > 0.999f);
+
+    Channels quiet (2, std::vector<float> (static_cast<std::size_t> (n)));
+    for (int i = 0; i < n; ++i)
+        quiet[0][static_cast<std::size_t> (i)] = quiet[1][static_cast<std::size_t> (i)] =
+            static_cast<float> (decibelsToGain (autoGateFloorDb - 10.0) * std::sin (2.0 * 3.141592653589793 * 220.0 * i / sampleRate));
+    Channels wet2 (2, std::vector<float> (static_cast<std::size_t> (n), 1.0f));
+    const auto shut = gatedWet (wetGateSettings (true, 0.0, 999.0, 50.0, true), wet2, KeySource::Input, quiet, nullptr);
+    CHECK (openShare (shut, 500.0, 1000.0) < 1.0e-6);
+}
+
+TEST_CASE ("Auto Gate's Release is a third of Gate Hold, within 10 to 300 ms, and its threshold follows the key")
+{
+    CHECK (autoGateReleaseMs (3.0) == autoGateReleaseMinMs);
+    CHECK (std::abs (autoGateReleaseMs (150.0) - 50.0) < 1.0e-12);
+    CHECK (autoGateReleaseMs (3000.0) == autoGateReleaseMaxMs);
+
+    GateStage stage;
+    stage.prepare (sampleRate, 2);
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, true), DetectionSource::External, {}, true);
+    CHECK (stage.isAutomatic());
+    CHECK (stage.thresholdNowDb() == autoGateFloorDb);
+    auto key = hit (-12.0, 0.0, 50.0);
+    Channels wet (2, std::vector<float> (key[0].size(), 1.0f));
+    std::vector<float*> w { wet[0].data(), wet[1].data() };
+    std::vector<const float*> k { key[0].data(), key[1].data() };
+    const ConstAudioBlock keyPiece { k.data(), 2, runSamples };
+    stage.startRun();
+    stage.process ({ w.data(), 2, runSamples }, &keyPiece);
+    // A -12 dBFS sine's peak: the threshold 18 dB under it.
+    CHECK (std::abs (stage.thresholdNowDb() - (-12.0 - autoGateDistanceDb)) < 0.5);
+
+    // Off, the settings' own threshold.
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, false), DetectionSource::External, {}, true);
+    CHECK_FALSE (stage.isAutomatic());
+    CHECK (stage.thresholdNowDb() == -40.0);
+}
+
+TEST_CASE ("Auto Gate allocates nothing while it runs")
+{
+    GateStage stage;
+    stage.prepare (sampleRate, 2);
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, true), DetectionSource::External, {}, true);
+    auto key = hit (-20.0, 120.0, 100.0);
+    Channels wet (2, std::vector<float> (key[0].size(), 1.0f));
+    std::vector<float*> w { wet[0].data(), wet[1].data() };
+    std::vector<const float*> k { key[0].data(), key[1].data() };
+    const ConstAudioBlock keyPiece { k.data(), 2, runSamples };
+    test::AllocationGuard guard;
+    stage.startRun();
+    stage.process ({ w.data(), 2, runSamples }, &keyPiece);
+    CHECK (guard.allocations() == 0);
+}
