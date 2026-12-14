@@ -339,7 +339,7 @@ std::optional<juce::Point<float>> CloseLine::handleCentre() const
 juce::Rectangle<float> CloseLine::captionBounds() const
 {
     const auto centre = handleCentre().value_or (juce::Point<float> {});
-    const float width = 110.0f, height = 16.0f;
+    const float width = 160.0f, height = 16.0f;
     const float y = juce::jlimit (0.0f, std::max (0.0f, static_cast<float> (getHeight()) - height), centre.y + 4.0f);
     return { centre.x - ThresholdLine::handleRadius - 8.0f - width, y, width, height };
 }
