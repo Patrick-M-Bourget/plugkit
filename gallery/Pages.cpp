@@ -11,6 +11,7 @@
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/display/GridLayer.h"
 #include "plugkit/ui/eq/CurvesLayer.h"
+#include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/eq/GhostLayer.h"
 #include "plugkit/ui/eq/HandlesLayer.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -615,6 +616,76 @@ void metersPage (PageContext& page)
 
 // Views and painters -----------------------------------------------------------------------------------------------
 
+// A plugin of 6 Bands for the live EQ display: Band 1 a fixed Low Cut on a "low_cut" of its own (reverb1's), Bands 2 to 6
+// with eq1's fields, and the EqHost the display asks for the rest (no Live Gains, Solo or Analyzer).
+class EqBandsProcessor final : public juce::AudioProcessor
+{
+public:
+    EqBandsProcessor() : state (*this, nullptr, "bands", layout()) {}
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
+    {
+        namespace eq = plugkit::ui::eq;
+        juce::AudioProcessorValueTreeState::ParameterLayout l;
+        const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "low_cut", 1 }, "Low Cut", frequency, 80.0f));
+        for (int slot = 2; slot <= 6; ++slot)
+        {
+            const auto id = [slot] (const char* name) { return juce::ParameterID { "band" + juce::String (slot) + "_" + name, 1 }; };
+            const auto name = "Band " + juce::String (slot);
+            l.add (std::make_unique<juce::AudioParameterBool> (id ("in_use"), name + " In Use", slot == 3 || slot == 5),
+                   std::make_unique<juce::AudioParameterBool> (id ("bypass"), name + " Bypass", false),
+                   std::make_unique<juce::AudioParameterChoice> (id ("shape"), name + " Shape", eq::shapeNames(), 0),
+                   std::make_unique<juce::AudioParameterFloat> (id ("frequency"), name + " Frequency", frequency, slot == 3 ? 400.0f : 3000.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("gain"), name + " Gain", juce::NormalisableRange<float> (-30.0f, 30.0f),
+                                                                slot == 3 ? 4.0f : -5.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("q"), name + " Q", juce::NormalisableRange<float> (0.025f, 40.0f, 0.0f, 0.3f), 1.2f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("slope"), name + " Slope", juce::NormalisableRange<float> (6.0f, 96.0f), 12.0f),
+                   std::make_unique<juce::AudioParameterBool> (id ("brickwall"), name + " Brickwall", false),
+                   std::make_unique<juce::AudioParameterChoice> (id ("placement"), name + " Placement", eq::placementNames(), 0));
+        }
+        return l;
+    }
+
+    const juce::String getName() const override { return "Bands"; }
+    void prepareToPlay (double, int) override {}
+    void releaseResources() override {}
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+    double getTailLengthSeconds() const override { return 0.0; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+    bool hasEditor() const override { return false; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override {}
+    void setStateInformation (const void*, int) override {}
+
+    juce::AudioProcessorValueTreeState state;
+};
+
+struct LiveEq final : plugkit::ui::eq::EqHost
+{
+    LiveEq()
+    {
+        parameters.setFixed (1, { .shape = plugkit::Shape::LowCut, .frequency = 80.0, .q = 0.7, .slope = 12.0 });
+    }
+    plugkit::ui::EditHistory& editHistory() override { return history; }
+    double sampleRate() const override { return 48000.0; }
+
+    EqBandsProcessor processor;
+    plugkit::ui::EditHistory history { processor };
+    plugkit::ui::eq::BandParameters parameters { processor.state, 6, [] (int slot, const juce::String& name) -> juce::String {
+                                                    if (slot == 1)
+                                                        return name == plugkit::ui::eq::field::frequency ? "low_cut" : "";
+                                                    return "band" + juce::String (slot) + "_" + name;
+                                                } };
+    plugkit::ui::eq::BandEditing editing { parameters, history };
+};
+
 void viewsPage (PageContext& page)
 {
     {
@@ -688,6 +759,16 @@ void viewsPage (PageContext& page)
         });
         s.place (painted, s.stageBounds());
         s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("EQ display", "ui/plugkit/ui/eq/EqDisplay.h, HoverCard.h, EqHost.h",
+                            "eq1's EQ display over a plugin's own 6 Bands: Band 1 a fixed Low Cut on the plugin's own parameter. "
+                            "Double-click adds a Bell, drag moves, rest on a handle for its Hover Card, right-click for the menu.",
+                            560, 240);
+        auto& live = s.keep (std::make_shared<LiveEq>());
+        auto& display = s.make<plugkit::ui::eq::EqDisplay> (live, live.editing);
+        s.place (display, s.stageBounds());
+        display.selectBand (3);
     }
 }
 

@@ -98,8 +98,11 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandParameters.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/CurvesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/EqDisplay.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/GhostLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HandlesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HoverCard.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/ShapeIcon.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Accessibility.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Fonts.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Help.cpp

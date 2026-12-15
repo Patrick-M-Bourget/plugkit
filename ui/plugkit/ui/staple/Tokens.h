@@ -392,6 +392,18 @@ namespace ghostBell
     constexpr int fadeInMs = 600;
 } // namespace ghostBell
 
+// The Hover Card over a Band's handle on an EQ display (plugkit::ui::eq::HoverCard), in px. Copied from eq1's
+// plugin/staple/Tokens.h (eq1 at d715e43, its hoverCard namespace), listed in eq1#231.
+namespace bandHoverCard
+{
+    constexpr int width = 172, height = 70, padding = 8;
+    constexpr int gap = 18;       // between the card and its handle's centre
+    constexpr int inset = 6;      // from the display's left and right
+    constexpr int roomAbove = 100; // above its handle when the handle is further than this from the display's top
+    constexpr float tip = 9.0f;   // the arrow tip's square, turned 45 degrees and half showing
+    constexpr int restMs = 300;   // the pointer's rest on a handle before the card shows
+} // namespace bandHoverCard
+
 // The point handle (staple::handles::pointStyle and paintPoint): a dot that marks a point on a display in its own colour,
 // as eq1's Band handles do (HANDOFF.md §4 "Band handles"), sizes in px, alphas 0 to 1; and the range handle
 // (handles::paintRangeHandle), the ▲▼ that drags a range from a point, as eq1's Dynamic Range Handle does. Copied from
