@@ -231,7 +231,7 @@ TEST_CASE ("Parameter Table: a filter frequency's text is whole Hz, Off at the e
     REQUIRE (cut != nullptr);
     CHECK (cut->getLabel() == "Hz");
     CHECK (cut->getCurrentValueAsText() == "Off");
-    CHECK (cut->getText (cut->convertTo0to1 (120.4f), 100) == "120");
+    CHECK (static_cast<juce::AudioProcessorParameter*> (cut)->getText (cut->convertTo0to1 (120.4f), 100) == "120");
     auto* asParameter = static_cast<juce::AudioProcessorParameter*> (cut);
     CHECK_THAT (asParameter->getValueForText ("off"), WithinAbs (0.0, 1.0e-6));
     CHECK_THAT (asParameter->getValueForText (" OFF "), WithinAbs (0.0, 1.0e-6));
