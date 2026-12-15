@@ -71,6 +71,7 @@ Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it 
 | `PillButton` | `staple/controls/PillButton.h` | Text pill toggle. | `setCompact (Icon)` for an icon-only pill on a display's top bar |
 | `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | A few choices in view at once. | |
 | `ChoiceChip`, `TextChip`, `IconButton`, `EdgeSelector`, `Popover` | `staple/controls/*.h` | Small controls and floating cards. | |
+| `LinkedDrag` | `staple/controls/LinkedDrag.h` | Alt-drag one slider to move another by -ratio x its change, ends kept, one undo step (limiter1's Gain against Ceiling, as Pro-L 2's Gain against Output). | `LinkedDrag (lead, follow, followParameter, ratio)` |
 | `TypeIn`, `parseValue`, `parseNoteValue` | `staple/controls/TypeIn.h`, `ParseValue.h` | Typing a value ("1.2k", "3/16", "1/8t", "2 bars"). | |
 
 ```cpp
