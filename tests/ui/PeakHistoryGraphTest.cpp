@@ -9,6 +9,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
+#include "plugkit/ui/staple/controls/MenuChip.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -548,4 +549,52 @@ TEST_CASE ("Peak History Graph snapshots: a limited master, and the same in Delt
     REQUIRE (line.isLit());
     harness::writeSnapshot (*host.editor, "peak-history-graph-ceiling", {}, 1.0f);
     line.mouseUp (harness::mouseEvent (line, handle, {}, handle));
+}
+
+TEST_CASE ("The Peak History Graph's speed sets its span, slow holds more, and off holds the picture still")
+{
+    Host host;
+    auto& graph = host.graph();
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::medium);
+    CHECK (graph.span() == PeakHistoryGraph::spanSeconds);
+    graph.setSpeed (PeakHistoryGraph::Speed::fast);
+    CHECK (graph.span() == PeakHistoryGraph::fastSpan);
+    graph.setSpeed (PeakHistoryGraph::Speed::slow);
+    CHECK (graph.span() == PeakHistoryGraph::slowSpan);
+    // Slow keeps eight seconds back: a peak 7 s ago still draws.
+    host.feed (steady (-3.0), Host::runsIn (1.0));
+    host.feed (steady (-24.0), Host::runsIn (7.0));
+    CHECK (graph.recordsHeld() >= Host::runsIn (8.0) - 1);
+    CHECK_THAT (graph.drawnAt (7.5).leftOutputDb, WithinAbs (-3.0, 0.5));
+    // Off: records are not taken and the picture stays; the span is the one it froze at.
+    graph.setSpeed (PeakHistoryGraph::Speed::off);
+    CHECK (graph.span() == PeakHistoryGraph::slowSpan);
+    const auto taken = graph.recordsTaken();
+    host.processor.play (steady (-1.0), Host::runsIn (0.5));
+    host.settle (200);
+    CHECK (graph.recordsTaken() == taken);
+    CHECK_THAT (graph.drawnAt (0.1).leftOutputDb, WithinAbs (-24.0, 0.5));
+    // Moving again takes records once more.
+    graph.setSpeed (PeakHistoryGraph::Speed::medium);
+    host.feed (steady (-1.0), Host::runsIn (0.5));
+    CHECK (graph.recordsTaken() > taken);
+    CHECK (PeakHistoryGraph::speedNames().size() == 4);
+}
+
+TEST_CASE ("A menu chip reads its choice with its prefix, ticks it in its menu, and follows a pick")
+{
+    Host host;
+    auto& graph = host.graph();
+    staple::MenuChip chip ("Display Speed", PeakHistoryGraph::speedNames(),
+                           [&graph] { return static_cast<int> (graph.speed()); },
+                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
+    CHECK (chip.getButtonText() == "Display: Medium");
+    CHECK (chip.getTitle() == "Display Speed");
+    const auto menu = chip.menu();
+    CHECK (menu.getNumItems() == 4);
+    chip.choose (0);
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
+    CHECK (chip.getButtonText() == "Display: Fast");
+    chip.choose (9); // out of range: nothing
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
 }
