@@ -247,3 +247,57 @@ TEST_CASE ("Every control the editor shell itself adds says what it does in the 
     INFO (staple::describeControlsWithoutHelp (*editor));
     CHECK (staple::controlsWithoutHelp (*editor).empty());
 }
+
+TEST_CASE ("Help line edges: helpLineOf drops a short leading name and capitalises the rest, and leaves anything else whole")
+{
+    CHECK (staple::helpLineOf ("Gain: turns the level up") == "Turns the level up");
+    CHECK (staple::helpLineOf ("Turns the level up") == "Turns the level up");
+    CHECK (staple::helpLineOf (": no name") == ": no name");
+    CHECK (staple::helpLineOf ("Mix:dry") == "Mix:dry");
+    CHECK (staple::helpLineOf ("Mix: dry: wet") == "Dry: wet");
+    CHECK (staple::helpLineOf ("Mix: 50 % wet") == "50 % wet");
+    CHECK (staple::helpLineOf ("ABCDEFGHIJKLMNOPQRSTUVWX: kept") == "Kept");
+    CHECK (staple::helpLineOf ("ABCDEFGHIJKLMNOPQRSTUVWXY: kept") == "ABCDEFGHIJKLMNOPQRSTUVWXY: kept");
+}
+
+TEST_CASE ("Help line edges: describe names a control by its named parents outermost first, a control's own parts aren't listed, focus counts and the parent cursor doesn't")
+{
+    juce::Component top, outer, unnamed, inner;
+    top.setName ("Editor");
+    top.addAndMakeVisible (outer);
+    outer.setName ("Outer");
+    outer.addAndMakeVisible (unnamed);
+    unnamed.addAndMakeVisible (inner);
+    inner.setName ("inner-name");
+    inner.setTitle ("Inner");
+    juce::TextButton go ("Go");
+    inner.addAndMakeVisible (go);
+    CHECK (staple::describeControlsWithoutHelp (top) == "Outer > Inner > Go");
+
+    // A control's own parts are the control: the button inside the knob is never listed.
+    juce::Component top2;
+    juce::Slider knob;
+    knob.setTitle ("Knob");
+    juce::TextButton part ("Part");
+    knob.addAndMakeVisible (part);
+    top2.addAndMakeVisible (knob);
+    CHECK (staple::controlsWithoutHelp (top2) == std::vector<const juce::Component*> { &knob });
+    staple::setHelp (knob, "Turns it");
+    CHECK (staple::controlsWithoutHelp (top2).empty());
+
+    // Wants focus counts; the parent cursor and a plain component do not.
+    juce::Component focused, parented, plain;
+    focused.setWantsKeyboardFocus (true);
+    CHECK (staple::isHelpedControl (focused));
+    parented.setMouseCursor (juce::MouseCursor::ParentCursor);
+    CHECK (! staple::isHelpedControl (parented));
+    CHECK (! staple::isHelpedControl (plain));
+
+    // A control with no name or title is named by its class; one line, no parents.
+    juce::Component top3;
+    juce::Slider slider;
+    top3.addAndMakeVisible (slider);
+    const auto described = staple::describeControlsWithoutHelp (top3);
+    CHECK (described.contains ("Slider"));
+    CHECK (! described.contains ("\n"));
+}
