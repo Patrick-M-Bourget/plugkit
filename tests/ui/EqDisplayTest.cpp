@@ -156,6 +156,31 @@ TEST_CASE ("An EQ display's own help line shows over empty space and after the p
     CHECK (staple::helpTextOf (host.display()) == "Double-click to add a Band");
 }
 
+TEST_CASE ("EQ display help edges: its own line shows at once with its own title, comes back with it after a handle and on leaving, and an empty one takes it away")
+{
+    Host host;
+    const juce::Point<float> empty { 600.0f, 60.0f };
+    const auto help = [&] { return staple::helpAt (&host.display()); };
+
+    host.display().setDisplayHelp ("Double-click to add a Band", "Spectrum");
+    CHECK (help() == staple::Help { "Spectrum", "Double-click to add a Band" });
+
+    host.display().mouseMove (harness::mouseEvent (host.display(), host.handle (1), {}, host.handle (1)));
+    CHECK (help().title == "Band 1");
+
+    host.display().mouseMove (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (help() == staple::Help { "Spectrum", "Double-click to add a Band" });
+
+    host.display().mouseMove (harness::mouseEvent (host.display(), host.handle (1), {}, host.handle (1)));
+    host.display().mouseExit (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (help() == staple::Help { "Spectrum", "Double-click to add a Band" });
+
+    host.display().setDisplayHelp ({}, {});
+    CHECK (help().isEmpty());
+    host.display().mouseMove (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (help().isEmpty());
+}
+
 TEST_CASE ("The Hover Card of a fixed Band shows its Frequency, with Gain and Q read-only and no Delete")
 {
     Host host;
