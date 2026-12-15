@@ -61,8 +61,25 @@ public:
     PeakHistoryGraph (const PeakHistoryGraph&) = delete;
     PeakHistoryGraph& operator= (const PeakHistoryGraph&) = delete;
 
-    // Five seconds across; each half from topDb at its outer edge to bottomDb at the middle.
+    // Five seconds across at the medium speed (the default); each half from topDb at its outer edge to bottomDb at the middle.
     static constexpr double spanSeconds = 5.0, topDb = 3.0, bottomDb = -30.0;
+
+    // How fast it scrolls (plugkit#395, after Pro-L 2's display speeds): fast shows the last fastSpan seconds, medium
+    // spanSeconds (as it always has), slow slowSpan; off holds the picture still and takes no records until it moves
+    // again. Opt-in: a graph that never calls setSpeed is medium. The editor keeps the choice, not a parameter.
+    enum class Speed
+    {
+        fast,
+        medium,
+        slow,
+        off,
+    };
+    static constexpr double fastSpan = 2.5, slowSpan = 10.0;
+    void setSpeed (Speed speed);
+    Speed speed() const { return shownSpeed; }
+    // The seconds across the plot at the current speed (off keeps the span it froze at).
+    double span() const { return spanNow; }
+    static juce::StringArray speedNames() { return { "Fast", "Medium", "Slow", "Off" }; }
     static constexpr double fastestSampleRate = 768000.0;
     // The margins around the plot: L and R at the left, the dB labels at the right, the seconds along the bottom.
     static constexpr float labelsLeft = 18.0f, labelsRight = 30.0f, labelsBottom = 18.0f;
@@ -168,6 +185,8 @@ private:
 
         void levelsRead (std::span<const Record> records) override
         {
+            if (graph.shownSpeed == Speed::off)
+                return;
             graph.sizeFor (graph.sampleRate());
             const float loudness = graph.loudnessNow ? static_cast<float> (graph.loudnessNow()) : std::numeric_limits<float>::quiet_NaN();
             for (const auto& record : records)
@@ -206,6 +225,8 @@ private:
     std::uint64_t taken = 0;
     bool deltaOn = false, monoOn = false;
     Layout shownLayout = Layout::mirrored;
+    Speed shownSpeed = Speed::medium;
+    double spanNow = spanSeconds;
     std::function<double()> loudnessNow;
     GlobalBypassFade bypassFade;
     display::DisplayFades fades { edgeFades };

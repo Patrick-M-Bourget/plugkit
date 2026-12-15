@@ -168,11 +168,21 @@ void PeakHistoryGraph::setMono (bool shouldShowMono)
 
 double PeakHistoryGraph::sampleRate() const { return std::min (sampleRateOrAssumed (processor), fastestSampleRate); }
 
-double PeakHistoryGraph::spanRecords() const { return spanSeconds * sampleRate() / plugkit::runSamples; }
+double PeakHistoryGraph::spanRecords() const { return spanNow * sampleRate() / plugkit::runSamples; }
+
+void PeakHistoryGraph::setSpeed (Speed speed)
+{
+    if (std::exchange (shownSpeed, speed) == speed)
+        return;
+    if (speed != Speed::off)
+        spanNow = speed == Speed::fast ? fastSpan : speed == Speed::slow ? slowSpan : spanSeconds;
+    sizeFor (sampleRate());
+    repaint();
+}
 
 void PeakHistoryGraph::sizeFor (double rate)
 {
-    const auto needed = static_cast<size_t> (std::ceil (spanSeconds * rate / plugkit::runSamples)) + 1;
+    const auto needed = static_cast<size_t> (std::ceil (spanNow * rate / plugkit::runSamples)) + 1;
     if (needed <= peaks.size())
         return;
     // Oldest first, then the room to grow.
@@ -512,8 +522,10 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         text.push_back ({ "L", { 0.0f, area.getY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
         text.push_back ({ "R", { 0.0f, area.getCentreY(), labelsLeft, halfHeight }, juce::Justification::centred, colour::text3, size::fs1 });
     }
-    const float perSecond = area.getWidth() / static_cast<float> (spanSeconds), timeY = area.getBottom() + 2.0f, timeWidth = 40.0f;
-    for (int s = 1; s <= static_cast<int> (spanSeconds); ++s)
+    const float perSecond = area.getWidth() / static_cast<float> (spanNow), timeY = area.getBottom() + 2.0f, timeWidth = 40.0f;
+    // A label each second, or each other second over the slow span.
+    const int step = spanNow > spanSeconds ? 2 : 1;
+    for (int s = step; s <= static_cast<int> (spanNow); s += step)
     {
         const float x = area.getRight() - static_cast<float> (s) * perSecond;
         // The oldest second keeps inside the plot's left edge; the rest centre on their time.

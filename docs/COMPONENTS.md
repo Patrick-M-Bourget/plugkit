@@ -109,6 +109,7 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `ThresholdLine`, `DepthLine`, `CloseLine` | `ThresholdLine.h` | Lines dragged on the Level Graph: Threshold, Gate Range, Hysteresis. |
 | `CeilingLine` | `PeakHistoryGraph.h` | limiter1's Ceiling on the Peak History Graph. |
 | `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
+| `MenuChip` | `staple/controls/MenuChip.h` | A chip picking one of a few choices the editor keeps (limiter1's "Display: Fast"); `get`/`set` functions, optional prefix. |
 
 ## Time-effect views (delay1, reverb1)
 
@@ -121,15 +122,8 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 
 ## Meters, graphs, footer and shell
 
-Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph`), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`.
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`.
 
 ## Not on main yet
 
-Open PRs as of 2026-12-14; move each row into a table above when it merges.
-
-| PR | Pieces |
-|---|---|
-| #377 | `staple::ControlStrip`: the refined strip with a bulge round the wheel (`bounds (area, height, wheelDiameter)`). |
-| #379 | `ArcSlider`; `Knob::setPowerToggle` / `attachPowerToggle` (power in the face); `TapLabel`; `Wheel::setCornerIcon`, `Wheel::setNameComponent`; `KnobSideButtons`; `Knob::setEndLabels`; `SplitReadout`; `TapLane::setAddButton`. |
-| #384 | DSP `plugkit/InputStage.h` (Input Gain and Pan) and the output popover's Input knob. |
-| #385 | DSP `GateSettings::automatic` (Auto Gate). |
+None: every piece above is on main (2026-12-15). Add a row here for a piece in an open PR, and move it up when it merges.
