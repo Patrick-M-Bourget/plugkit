@@ -38,7 +38,7 @@ Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `
 | `Knob` | `staple/controls/Knob.h` | The one rotary every control is built on (a `KeyboardSlider`). | `setLook (Knob::Look::refined)`, `setGlyph (Icon)`, `setBipolar`, `setArcOrigin`, `setArcColour` |
 | `LabelledKnob` | `staple/controls/LabelledKnob.h` | Small knob with its name under it; value in the Knob Readout, hint in the help strip. | `setLook (Look::refined, glyph)` |
 | `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for icon toggles above it (Sync, Tap, Auto), `addRing`, `setEnds` |
-| `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
+| `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setFaceCaption` (caption over the value, for the large tier `knob::refined::large`), `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
 | `ParameterRing` | `staple/controls/ParameterRing.h` | The multi-function knob: a second parameter in a knob's outer ring. | `Fill::fromStart / fromCentre / band` (`setBandScale`), `setStyle (Style::hairline)`, `setColour` |
 | `RangeRing` | `staple/controls/RangeRing.h` | A range set from a knob's value in its ring (eq1's Dynamic Range). | `setPlacement`, `setLane`, `setActive` |
 | `LevelRing` | `staple/controls/LevelRing.h` | A live level drawn in a knob's ring. | |
@@ -53,9 +53,14 @@ hero.addRing (*ring);
 hero.setTopIcons ({ &syncIcon });
 staple::setHelp (*ring, "Hysteresis, on Threshold's ring: ...", "Hysteresis");
 
-// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined.
+// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined: small, medium, large, wheel.
 knob.setLook (staple::Knob::Look::refined, staple::Icon::tone);
 ring->setStyle (staple::ParameterRing::Style::hairline);
+
+// The large tier at a strip's ends (limiter1's Gain and Ceiling): a Wheel with no satellite, its caption over its value.
+staple::Wheel gain { parameter (ids::gainId), "Gain", staple::tokens::knob::refined::large };
+gain.setLook (staple::Knob::Look::refined);
+gain.setFaceCaption ("Gain");
 ```
 
 Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it fits; toggles such as Sync or Auto are icons above the knob, never text pills on the panel.
