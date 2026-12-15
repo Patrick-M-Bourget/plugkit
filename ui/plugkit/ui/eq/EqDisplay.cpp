@@ -331,7 +331,7 @@ int EqDisplay::focusedSlot() const
 
 void EqDisplay::releaseSolo()
 {
-    host.releaseSolo();
+    host.releaseSolo (EqHost::SoloHolder::display);
     showSolo();
 }
 
@@ -347,7 +347,7 @@ void EqDisplay::tick (double seconds)
 {
     if (heldSlot != 0 && juce::Time::getMillisecondCounter() - heldSince >= soloHoldMilliseconds)
     {
-        host.holdSolo (heldSlot);
+        host.holdSolo (heldSlot, EqHost::SoloHolder::display);
         heldSlot = 0;
     }
     // A Band deleted, or taken out of use by automation, while Soloed by a held handle lets go of its

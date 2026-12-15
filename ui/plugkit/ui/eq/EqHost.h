@@ -41,10 +41,21 @@ public:
     // A Dynamic Band's Live Gain now, in dB as heard.
     virtual double liveGainDb (int /*slot*/) const { return 0.0; }
 
-    // Solo while a handle is held: the Soloed slot (0 for none), and holding and letting go of it for the display.
+    // Solo, held by a handle on the display or the Band panel's Solo button: whether the plugin has it, the Soloed slot
+    // (0 for none), and holding and letting go of it for one holder (the other's hold is its own).
+    enum class SoloHolder
+    {
+        display,
+        panel,
+    };
+    virtual bool hasSolo() const { return false; }
     virtual int soloSlot() const { return 0; }
-    virtual void holdSolo (int /*slot*/) {}
-    virtual void releaseSolo() {}
+    virtual void holdSolo (int /*slot*/, SoloHolder /*holder*/) {}
+    virtual void releaseSolo (SoloHolder /*holder*/) {}
+    // The Band whose detection level a dynamics section meters (0 for none), and whether any audio has played yet (a
+    // Live Gain before it means nothing).
+    virtual void setMeteredBand (int /*slot*/) {}
+    virtual bool hasProcessedAudio() const { return false; }
 
     // Global Bypass's raw value, which the curves and handles fade with; nullptr for none.
     virtual const std::atomic<float>* globalBypass() const { return nullptr; }
