@@ -35,8 +35,12 @@ juce::String helpLineOf (const juce::String& tooltip);
 void setNeedsNoHelp (juce::Component& component, bool needsNone = true);
 bool needsNoHelp (const juce::Component& component);
 
+// Marks component as one the user points at and works (a press, a drag or a double-click does something), for a
+// component isHelpedControl can't otherwise tell: one that takes no keyboard focus and keeps the normal cursor.
+void setPointedAt (juce::Component& component);
+
 // Whether component is a control the user points at and works: a slider, button, combo box, text editor or drag handle
-// (staple::DragHandle), or anything that takes keyboard focus.
+// (staple::DragHandle), anything that takes keyboard focus or shows a cursor of its own, or one marked setPointedAt.
 bool isHelpedControl (const juce::Component& component);
 // Every control (isHelpedControl) in top, at any depth, that the help strip would show nothing for (helpAt (c, &top) is
 // empty): what a plugin's test checks is empty, so that every control says what it does. Only showing ones by default;

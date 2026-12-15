@@ -4,6 +4,7 @@
 // Cmd-B sets the Global Bypass parameter (setTogether), where eq1's toggles its footer's button.
 
 #include "EditorShell.h"
+#include "staple/Help.h"
 
 #include "Session.h"
 #include "SetTogether.h"
@@ -91,6 +92,10 @@ void EditorShell::applyUiScale()
     const bool resizable = minimum != maximum;
     setResizable (resizable, resizable);
     setResizeLimits (scaled (minimum.x), scaled (minimum.y), scaled (maximum.x), scaled (maximum.y));
+    // The window's own resize corner (made again by each new set of limits) sits outside the content the help strip
+    // follows, like the host's window frame.
+    if (resizableCorner != nullptr)
+        staple::setNeedsNoHelp (*resizableCorner);
     setSize (scaled (size.x), scaled (size.y));
     applyingScale = false;
     resized();

@@ -9,7 +9,8 @@ namespace staple
 
 namespace
 {
-const juce::Identifier helpProperty { "plugkitHelp" }, helpTitleProperty { "plugkitHelpTitle" }, noHelpProperty { "plugkitNoHelp" };
+const juce::Identifier helpProperty { "plugkitHelp" }, helpTitleProperty { "plugkitHelpTitle" }, noHelpProperty { "plugkitNoHelp" },
+    pointedAtProperty { "plugkitPointedAt" };
 
 void collectWithoutHelp (const juce::Component& top, const juce::Component& component, bool includeHidden,
                          std::vector<const juce::Component*>& found)
@@ -89,12 +90,19 @@ void setNeedsNoHelp (juce::Component& component, bool needsNone)
 
 bool needsNoHelp (const juce::Component& component) { return component.getProperties()[noHelpProperty]; }
 
+void setPointedAt (juce::Component& component) { component.getProperties().set (pointedAtProperty, true); }
+
 bool isHelpedControl (const juce::Component& component)
 {
+    // A cursor of its own (a pointing hand, a resize arrow) says the pointer does something there.
+    // getMouseCursor is a non-const getter; asking changes nothing.
+    const auto cursor = const_cast<juce::Component&> (component).getMouseCursor();
+    const bool ownCursor = cursor != juce::MouseCursor::NormalCursor && cursor != juce::MouseCursor::ParentCursor;
     return dynamic_cast<const juce::Slider*> (&component) != nullptr || dynamic_cast<const juce::Button*> (&component) != nullptr
            || dynamic_cast<const juce::ComboBox*> (&component) != nullptr
            || dynamic_cast<const juce::TextEditor*> (&component) != nullptr
-           || dynamic_cast<const DragHandle*> (&component) != nullptr || component.getWantsKeyboardFocus();
+           || dynamic_cast<const DragHandle*> (&component) != nullptr || component.getWantsKeyboardFocus() || ownCursor
+           || static_cast<bool> (component.getProperties()[pointedAtProperty]);
 }
 
 std::vector<const juce::Component*> controlsWithoutHelp (const juce::Component& top, bool includeHidden)

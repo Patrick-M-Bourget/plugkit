@@ -220,6 +220,22 @@ TEST_CASE ("controlsWithoutHelp lists the showing controls the help strip would 
     CHECK (staple::describeControlsWithoutHelp (top).isEmpty() == false);
 }
 
+TEST_CASE ("controlsWithoutHelp counts a plain component with a cursor of its own, or marked setPointedAt, as a control")
+{
+    juce::Component top, dragged, marked, painted;
+    top.addAndMakeVisible (dragged);
+    top.addAndMakeVisible (marked);
+    top.addAndMakeVisible (painted);
+    dragged.setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+    staple::setPointedAt (marked);
+
+    // A painted component with the normal cursor and no focus is a picture, not a control.
+    CHECK (staple::controlsWithoutHelp (top) == std::vector<const juce::Component*> { &dragged, &marked });
+    staple::setHelp (dragged, "Drag it");
+    staple::setHelp (marked, "Press it");
+    CHECK (staple::controlsWithoutHelp (top).empty());
+}
+
 TEST_CASE ("Every control the editor shell itself adds says what it does in the help strip")
 {
     juce::ScopedJuceInitialiser_GUI juce;
