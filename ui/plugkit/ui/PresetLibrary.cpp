@@ -57,6 +57,35 @@ PresetLibrary::PresetLibrary (Config c, juce::File folder)
 {
 }
 
+std::vector<PresetLibrary::FactoryPresetData> PresetLibrary::bundledFactoryPresets (const BundledFiles& files,
+                                                                                    const juce::String& fileExtension,
+                                                                                    const std::vector<FactoryPresetInfo>& table)
+{
+    std::vector<FactoryPresetData> bundled; // in the bundle's order, each named by its file
+    for (int i = 0; i < files.count; ++i)
+    {
+        int size = 0;
+        const auto* data = files.getNamedResource (files.resourceNames[i], size);
+        bundled.push_back ({ juce::String::fromUTF8 (files.originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false), data, size });
+    }
+    const auto dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
+    std::vector<FactoryPresetData> presets;
+    for (const auto& row : table)
+    {
+        const auto group = juce::String::fromUTF8 (row.group);
+        const auto name = juce::String::fromUTF8 (row.name);
+        const auto fileName = row.file != nullptr ? juce::String::fromUTF8 (row.file) : group.isEmpty() ? name : group + dash + name;
+        const auto file = std::find_if (bundled.begin(), bundled.end(), [&fileName] (const auto& f) { return f.name == fileName; });
+        jassert (file != bundled.end()); // the table names a file the plugin doesn't bundle
+        if (file == bundled.end())
+            continue;
+        presets.push_back ({ name, file->data, file->size, group, juce::String::fromUTF8 (row.hint) });
+        bundled.erase (file);
+    }
+    presets.insert (presets.end(), bundled.begin(), bundled.end());
+    return presets;
+}
+
 juce::File PresetLibrary::defaultUserFolder (const juce::String& productName)
 {
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (productName).getChildFile ("Presets");
