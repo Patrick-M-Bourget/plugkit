@@ -10,6 +10,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -69,6 +70,55 @@ TEST_CASE ("The Decay Response draws its curve in its colour over what is under 
     const auto onCurve = image.getPixelAt (200, y);
     CHECK (onCurve.getBlue() > 150);
     CHECK (image.getPixelAt (200, 5).getBrightness() < 0.1f);
+}
+
+TEST_CASE ("The Decay Response's tank decay holds a zero Decay and zero multipliers and follows its crossovers")
+{
+    CHECK_THAT (DecayResponse::tankDecaySeconds (1000.0, 0.0, 1.0, 1.0), WithinRel (0.001, 1.0e-9));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (20.0, 2.0, 0.0, 1.0), WithinRel (0.00200638, 1.0e-4));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (250.0, 2.0, 2.0, 1.0), WithinRel (3.09384, 1.0e-4));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (1000.0, 2.0, 2.0, 1.0, 1000.0, 4000.0), WithinRel (3.09384, 1.0e-4));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (4000.0, 2.0, 1.0, 2.0), WithinRel (3.09384, 1.0e-4));
+}
+
+TEST_CASE ("The Decay Response's scale steps, its ends, a cleared decay, a zero size, and handles held inside")
+{
+    DecayResponse r;
+    CHECK (r.topSeconds() == 5.0);
+    CHECK (r.getWidth() == 0);
+    CHECK (r.secondsAt (10.0f) == 5.0); // no height answers the top
+    r.setSize (-5, -5);
+    CHECK (r.getWidth() == 0);
+    CHECK (r.getHeight() == 0);
+    r.setSize (800, 300);
+    r.setDecay ([] (double) { return 100.0; });
+    CHECK (r.topSeconds() == 50.0);
+    r.setDecay ([] (double) { return 0.85; });
+    CHECK (r.topSeconds() == 2.0);
+    r.setDecay ([] (double) { return 0.8; });
+    CHECK (r.topSeconds() == 1.0);
+    r.setDecay ([] (double) { return 0.01; });
+    CHECK (r.topSeconds() == 1.0);
+    CHECK (r.secondsOf (1000.0) == 0.1);
+    r.setDecay ([] (double) { return 9.0; });
+    r.setDecay (nullptr);
+    CHECK (r.topSeconds() == 5.0);
+    CHECK (r.secondsOf (1000.0) == 2.0);
+    r.setDecay ([] (double) { return 2.0; });
+    CHECK_THAT (r.yOf (0.01), WithinAbs (300.0, 1.0e-3));
+    CHECK_THAT (r.yOf (1000.0), WithinAbs (0.0, 1.0e-3));
+    CHECK (r.secondsAt (-50.0f) == 5.0);
+    CHECK (r.secondsAt (400.0f) == 0.1);
+    CHECK_THAT (r.draggedSeconds (2.0, 40.0f, true), WithinRel (1.75549, 1.0e-4));
+    CHECK_THAT (r.draggedSeconds (2.0, 40.0f, false), WithinRel (1.18714, 1.0e-4));
+    CHECK_THAT (r.draggedSeconds (2.0, -30.0f, false), WithinRel (2.95752, 1.0e-4));
+    CHECK (r.pointOn (10.0).x == 0.0f);
+    CHECK (r.pointOn (40000.0).x == 800.0f);
+    r.setSize (801, 300);
+    CHECK_THAT (r.curve().getBounds().getX(), WithinAbs (0.0, 1.0e-3));
+    CHECK_THAT (r.curve().getBounds().getRight(), WithinAbs (801.0, 1.0e-3));
+    r.setDecay ([] (double hz) { return hz > 10000.0 ? std::numeric_limits<double>::quiet_NaN() : 1.0; });
+    CHECK_THAT (r.pointOn (15000.0).y, WithinAbs (0.0, 1.0e-3));
 }
 
 // Renders a Frequency view as reverb1 draws it, for checking by hand (harness::writeSnapshot): decay-response, a Low
