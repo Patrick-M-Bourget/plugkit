@@ -137,7 +137,15 @@ plugkit::ui::eq::EqDisplay display { myEq, editing };
 display.paintUnder = [] (juce::Graphics& g, const plugkit::ui::eq::DisplayGeometry& geometry) { /* own curve */ };
 ```
 
-The Band panel (eq1's, docked or as a card) follows in plugkit#420.
+| `BandPanel`, `BandDynamicsSection` | `eq/BandPanel.h` | eq1's Band panel for one Band (`show (slot)`, 492 x 137 with its bell; `setAnchor (bottomCentre)` docks it under a display or floats it over one as a card). Controls without a parameter in the Band set are disabled (a fixed Band shows only what it has); Solo needs `EqHost::hasSolo`. `onSelectBand` for ‹ ›, so the display selects. Opt-in `setDynamicsSection` adds a plugin's section between Gain and Q, opened by » on a Dynamic Band. |
+| `DynamicRangeRing` | `eq/DynamicRangeRing.h` | The panel's Dynamic Range ring round Gain, shown only on a Band with a `dynamic_range` parameter. |
+
+```cpp
+plugkit::ui::eq::BandPanel panel { myEq, editing };
+display.onSelectionChanged = [&panel] (int slot) { panel.show (slot); };
+panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
+panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
+```
 
 ## Time-effect views (delay1, reverb1)
 

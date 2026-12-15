@@ -95,8 +95,10 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandClipboard.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandEditing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandMenu.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandParameters.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/CurvesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicRangeRing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/EqDisplay.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/GhostLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HandlesLayer.cpp

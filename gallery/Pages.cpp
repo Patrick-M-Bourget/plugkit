@@ -10,6 +10,7 @@
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/ui/eq/BandPanel.h"
 #include "plugkit/ui/eq/CurvesLayer.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/eq/GhostLayer.h"
@@ -769,6 +770,17 @@ void viewsPage (PageContext& page)
         auto& display = s.make<plugkit::ui::eq::EqDisplay> (live, live.editing);
         s.place (display, s.stageBounds());
         display.selectBand (3);
+    }
+    {
+        auto& s = page.add ("Band panel", "ui/plugkit/ui/eq/BandPanel.h, DynamicRangeRing.h",
+                            "eq1's Band panel over a plugin's own Bands, showing Band 3: Shape and Stereo Placement at its sides, Slope, "
+                            "Frequency, Gain with its Dynamic Range ring where the Band has one, and Q; arrows step through the Bands.",
+                            560, 170);
+        auto& live = s.keep (std::make_shared<LiveEq>());
+        auto& panel = s.make<plugkit::ui::eq::BandPanel> (live, live.editing);
+        s.place (panel, s.stageBounds());
+        panel.setAnchor ({ s.stageBounds().getCentreX(), s.stageBounds().getBottom() - 8 });
+        panel.show (3);
     }
 }
 

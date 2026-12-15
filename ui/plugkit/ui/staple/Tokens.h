@@ -404,6 +404,19 @@ namespace bandHoverCard
     constexpr int restMs = 300;   // the pointer's rest on a handle before the card shows
 } // namespace bandHoverCard
 
+// eq1's Band panel (plugkit::ui::eq::BandPanel): a slab with a bell rising bell px from its top edge, its content
+// paddingTop below the slab's top, the Shape and Stereo Placement Edge selectors flush with its sides, the dynamics
+// icons above Gain, and the slab's growth upwards while the dynamics section is open. Copied from eq1's
+// plugin/staple/Tokens.h layout (eq1 at d715e43), named apart from it until eq1 uses this one.
+namespace bandPanel
+{
+    constexpr int bell = 22, paddingTop = 22, paddingBottom = 10;
+    constexpr int edgeSelectorWidth = 104, edgeSelectorHeight = 34, slopeButtonWidth = 90;
+    constexpr int iconButton = 24;
+    constexpr int dynamicsIcon = 22, dynamicsIconsAbove = 42, dynamicsIconGap = 6;
+    constexpr int openGrowth = 11;
+} // namespace bandPanel
+
 // The point handle (staple::handles::pointStyle and paintPoint): a dot that marks a point on a display in its own colour,
 // as eq1's Band handles do (HANDOFF.md §4 "Band handles"), sizes in px, alphas 0 to 1; and the range handle
 // (handles::paintRangeHandle), the ▲▼ that drags a range from a point, as eq1's Dynamic Range Handle does. Copied from
