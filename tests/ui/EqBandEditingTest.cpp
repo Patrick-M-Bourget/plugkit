@@ -161,3 +161,85 @@ TEST_CASE ("The Band menu on a fixed Band offers no Shape, Placement, Cut, Bypas
     CHECK (enabled (free, "Delete"));
     CHECK_FALSE (enabled (free, "Clear Dynamics"));
 }
+
+TEST_CASE ("Band clipboard text holds its type, version and each Band's fields as PARAM children, in the order given")
+{
+    const eq::ClipboardFormat format { .type = "testBands", .version = 3 };
+    const std::vector<eq::CopiedBand> bands {
+        { { "gain", -5.0 }, { "frequency", 800.0 } },
+        {},
+        { { "q", 2.5 } }
+    };
+    const auto tree = eq::captureBands (format, bands);
+    CHECK (tree.hasType ("testBands"));
+    CHECK (static_cast<int> (tree.getProperty ("version")) == 3);
+    REQUIRE (tree.getNumChildren() == 3);
+    const auto first = tree.getChild (0);
+    CHECK (first.hasType ("Band"));
+    CHECK (first.getNumChildren() == 2);
+    CHECK (first.getChild (0).hasType ("PARAM"));
+    CHECK (first.getChild (0).getProperty ("id").toString() == "frequency");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (first.getChild (0).getProperty ("value")) == 800.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (first.getChild (1).getProperty ("id").toString() == "gain");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (first.getChild (1).getProperty ("value")) == -5.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (tree.getChild (1).getNumChildren() == 0);
+    const auto third = tree.getChild (2);
+    CHECK (third.hasType ("Band"));
+    CHECK (third.getChild (0).getProperty ("id").toString() == "q");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (third.getChild (0).getProperty ("value")) == 2.5);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (eq::readBands (format, tree) == bands);
+    CHECK (eq::clipboardBands (format, tree.toXmlString()) == bands);
+    CHECK (eq::clipboardBands (format, "").empty());
+    CHECK (eq::clipboardBands (format, "not xml").empty());
+}
+
+TEST_CASE ("Band clipboard reads another format only when listed, migrates its own on a copy, and skips stray children")
+{
+    int migrations = 0;
+    const eq::ClipboardFormat format { .type = "testBands", .version = 2, .alsoReads = { "otherBands" },
+                                       .migrate = [&migrations] (juce::ValueTree& tree) {
+                                           ++migrations;
+                                           for (auto band : tree)
+                                           {
+                                               if (! band.hasType ("Band"))
+                                                   continue;
+                                               for (auto param : band)
+                                                   if (param.hasType ("PARAM") && param.getProperty ("id").toString() == "gain_db")
+                                                       param.setProperty ("id", "gain", nullptr);
+                                           }
+                                       } };
+
+    const auto tree = juce::ValueTree::fromXml ("<testBands version=\"1\"><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM value=\"9\"/><Note id=\"q\" value=\"3\"/></Band><Note><PARAM id=\"gain\" value=\"1\"/></Note></testBands>");
+    REQUIRE (tree.hasType ("testBands"));
+    REQUIRE (tree.getNumChildren() == 2);
+    const auto bands = eq::readBands (format, tree);
+    REQUIRE (bands.size() == 1);
+    REQUIRE (bands[0].size() == 1);
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (bands[0].at ("gain") == 4.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (migrations == 1);
+    CHECK (tree.getChild (0).getChild (0).getProperty ("id").toString() == "gain_db");
+    CHECK (tree.getChild (0).getChild (0).getProperty ("value").toString() == "4");
+
+    const auto other = eq::clipboardBands (format, "<otherBands><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM id=\"wet\" value=\"0.5\"/></Band></otherBands>");
+    REQUIRE (other.size() == 1);
+    REQUIRE (other[0].size() == 2);
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (other[0].at ("gain_db") == 4.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (other[0].at ("wet") == 0.5);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (migrations == 1);
+
+    CHECK (eq::clipboardBands (format, "<thirdBands><Band/></thirdBands>").empty());
+    const eq::ClipboardFormat bare { .type = "testBands", .version = 2 };
+    CHECK (eq::clipboardBands (bare, "<otherBands><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM id=\"wet\" value=\"0.5\"/></Band></otherBands>").empty());
+}
