@@ -525,20 +525,27 @@ void EqDisplay::mouseMove (const juce::MouseEvent& e)
 
 void EqDisplay::showHelpAt (juce::Point<float> position)
 {
-    // The help strip reads it after this component has heard of the move: a handle's help, or none, so the strip
-    // asks for a pointer on a control.
+    // The help strip reads it after this component has heard of the move: a handle's help, or the display's own
+    // (none without setDisplayHelp, so the strip asks for a pointer on a control).
     if (const int handle = slotAt (position); handle != 0)
         staple::setHelp (*this, "Drag to set Frequency and Gain, scroll for Q, right-click for more", "Band " + juce::String (handle));
     else if (dynamicRangeHandleAt (position) != 0)
         staple::setHelp (*this, "Drag to set how far Gain moves with the signal; double-click to clear it", "Dynamic Range");
     else
-        staple::setHelp (*this, {});
+        staple::setHelp (*this, displayHelp, displayHelpTitle);
+}
+
+void EqDisplay::setDisplayHelp (const juce::String& text, const juce::String& title)
+{
+    displayHelp = text;
+    displayHelpTitle = title;
+    staple::setHelp (*this, displayHelp, displayHelpTitle);
 }
 
 void EqDisplay::mouseExit (const juce::MouseEvent&)
 {
     wake();
-    staple::setHelp (*this, {});
+    staple::setHelp (*this, displayHelp, displayHelpTitle);
     hoveredSlot = 0;
     restingSlot = 0;
     pointer.reset();

@@ -1,6 +1,6 @@
 // The EQ display's layers lifted from eq1 (CurvesLayer, HandlesLayer, GhostLayer), over a Band set of any size: eq1's
 // tests of them (eq1 at d715e43: tests/plugin/DisplayGhostTest.cpp, DisplayLayersTest.cpp's curve styles,
-// DisplayHandlesTest.cpp's Dynamic Range Handles and drag readout), plus what a set of 6 Bands draws. Listed in eq1#231.
+// DisplayHandlesTest.cpp), plus what a set of 6 Bands draws. Listed in eq1#231.
 
 #include "plugkit/ui/eq/CurvesLayer.h"
 #include "plugkit/ui/eq/GhostLayer.h"
@@ -213,6 +213,44 @@ TEST_CASE ("Dynamic Range Handles show for the selected Band with Gain unless By
     f.band (1).eq.bypass = false;
     f.band (1).eq.shape = plugkit::Shape::LowCut;
     CHECK_FALSE (dynamicRangeHandleOf (eq::dynamicRangeHandles (geometry, f.frame), 1));
+}
+
+TEST_CASE ("Band handles: 16 px in the Band's colour with a dark 1 px ring; selected 22 px with a 2 px white ring and a 40 % glow; x1.15 on hover and while dragged")
+{
+    namespace tokens = staple::tokens;
+    using eq::handleStyle;
+    const auto normal = handleStyle ({ .slot = 4 });
+    CHECK (normal.diameter == 16.0f);
+    CHECK (normal.fill == tokens::band[3]);
+    CHECK (normal.ring == tokens::colour::handleRing);
+    CHECK (normal.ringWidth == 1.0f);
+    CHECK (normal.glowAlpha == 0.0f);
+
+    const auto selected = handleStyle ({ .slot = 4, .selected = true });
+    CHECK (selected.diameter == 22.0f);
+    CHECK (selected.ring == juce::Colours::white);
+    CHECK (selected.ringWidth == 2.0f);
+    CHECK_THAT (selected.glowAlpha, WithinAbs (0.4, 1.0e-6));
+
+    CHECK_THAT (handleStyle ({ .slot = 4, .hover = 1.0f }).diameter, WithinAbs (16.0 * 1.15, 1.0e-4));
+    CHECK (handleStyle ({ .slot = 4, .selected = true, .hover = 1.0f }).diameter == 22.0f);
+    CHECK_THAT (handleStyle ({ .slot = 4, .selected = true, .dragged = true }).diameter, WithinAbs (22.0 * 1.15, 1.0e-4));
+}
+
+TEST_CASE ("A Bypassed handle, and every handle under Global Bypass, is in the bypassed colour at 85 % with no glow; selected, its ring is 60 % white")
+{
+    namespace tokens = staple::tokens;
+    using eq::handleStyle;
+    for (const auto state : { eq::HandleState { .slot = 2, .selected = true, .bypassed = true },
+                              eq::HandleState { .slot = 2, .selected = true, .globalBypass = 1.0f } })
+    {
+        const auto style = handleStyle (state);
+        CHECK (style.fill == tokens::bandBypassed[1].withAlpha (0.85f));
+        CHECK (style.ring == juce::Colours::white.withAlpha (0.6f));
+        CHECK (style.diameter == 22.0f);
+        CHECK (style.glowAlpha == 0.0f);
+    }
+    CHECK (handleStyle ({ .slot = 2, .bypassed = true }).ring == tokens::colour::handleRing);
 }
 
 TEST_CASE ("The drag readout reads \"Band n\" over Frequency, Gain and Q, Gain left out on Shapes without it")

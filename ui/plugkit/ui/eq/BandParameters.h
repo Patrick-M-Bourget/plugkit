@@ -42,12 +42,15 @@ public:
     // The parameter ID behind a Band's field, or an empty string when the plugin has none.
     using IdOf = std::function<juce::String (int slot, const juce::String& field)>;
     // A field beyond the EQ's and Dynamic Range and Dynamics Bypass, with the value a new or cleared Band takes:
-    // eq1's Threshold, Attack, Release and Detection settings. dynamics marks those Clear Dynamics resets.
+    // eq1's Threshold, Attack, Release and Detection settings. dynamics marks those Clear Dynamics resets. Opt-in:
+    // setOnAdd false keeps the slot's value when a Band is added there (eq1's Detection settings), though Paste and
+    // Clear Dynamics still set it.
     struct ExtraField
     {
         juce::String name;
         double defaultValue = 0.0;
         bool dynamics = true;
+        bool setOnAdd = true;
     };
 
     BandParameters (juce::AudioProcessorValueTreeState& state, int slots, IdOf idOf, std::vector<ExtraField> extraFields = {});
