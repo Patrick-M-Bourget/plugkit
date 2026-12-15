@@ -156,6 +156,44 @@ TEST_CASE ("A refined wheel's satellite is the refined satellite's size, sunk le
     host.editor->removeChildComponent (&wheel);
 }
 
+TEST_CASE ("A large refined wheel holds just its knob and name, and its caption shows only without choice dots")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Wheel wheel (host.parameter (TestProcessor::gainId), "Gain", refined::large);
+    wheel.setLook (staple::Knob::Look::refined);
+    CHECK (wheel.faceCaption().isEmpty());
+    wheel.setFaceCaption ("Gain");
+    CHECK (wheel.faceCaption() == "Gain");
+    CHECK (wheel.knob().getDiameter() == refined::large);
+    CHECK (refined::medium < refined::largeCompact);
+    CHECK (refined::largeCompact <= refined::large);
+    CHECK (refined::large < refined::wheel);
+    host.editor->addAndMakeVisible (wheel);
+    wheel.setBounds (40, 200, wheel.idealWidth(), wheel.idealHeight());
+    host.settle();
+    // No satellite or dots: the wheel is about its knob wide, its name's line under it.
+    CHECK (wheel.idealWidth() < static_cast<int> (refined::large) + 40);
+    CHECK (wheel.labelTop() > static_cast<int> (refined::large) - 4);
+    // The caption draws in the face: the face's upper middle holds lighter pixels than an uncaptioned wheel's.
+    auto lit = [&] {
+        const auto image = wheel.createComponentSnapshot (wheel.getLocalBounds(), true, 1.0f);
+        const auto c = wheel.faceCentre().toInt();
+        int count = 0;
+        for (int y = c.y - 26; y < c.y - 12; ++y)
+            for (int x = c.x - 24; x < c.x + 24; ++x)
+                count += image.getPixelAt (x, y).getBrightness() > 0.45f ? 1 : 0;
+        return count;
+    };
+    const int captioned = lit();
+    wheel.setFaceCaption ({});
+    host.settle();
+    CHECK (captioned > lit());
+    // Still sets its parameter.
+    wheel.knob().setValue (wheel.knob().getMaximum(), juce::sendNotificationSync);
+    CHECK_THAT (host.parameter (TestProcessor::gainId).getValue(), WithinAbs (1.0, 1.0e-6));
+    host.editor->removeChildComponent (&wheel);
+}
+
 // Renders the refined look for checking by hand (harness::writeSnapshot): refined-strip, a small knob with a glyph, a
 // small knob with a hairline ring, a medium knob and a wheel with its satellite and dots, at 2x on the window's ground;
 // refined-readout, the light Knob Readout beside the dark one.
@@ -179,9 +217,13 @@ TEST_CASE ("Refined look snapshots: knobs, a hairline ring, a wheel and the ligh
                         [] (double plain) { return juce::String (juce::roundToInt (plain)) + "%"; });
     wheel.setChoiceDots (host.parameter (TestProcessor::placementId));
     wheel.setLook (staple::Knob::Look::refined);
+    staple::Wheel large (host.parameter (TestProcessor::gainId), "Gain", refined::large,
+                         [] (double plain) { return juce::String (plain, 1) + " dB"; });
+    large.setLook (staple::Knob::Look::refined);
+    large.setFaceCaption ("Gain");
 
     juce::Component strip;
-    strip.setSize (620, wheel.idealHeight() + 20);
+    strip.setSize (800, wheel.idealHeight() + 20);
     int x = 10;
     const int base = strip.getHeight() - 10;
     for (auto* k : { &glyphed, &ringed, &medium })
@@ -193,6 +235,9 @@ TEST_CASE ("Refined look snapshots: knobs, a hairline ring, a wheel and the ligh
     }
     strip.addAndMakeVisible (wheel);
     wheel.setBounds (x, base - wheel.idealHeight(), wheel.idealWidth(), wheel.idealHeight());
+    x += wheel.idealWidth() + 20;
+    strip.addAndMakeVisible (large);
+    large.setBounds (x, base - large.idealHeight(), large.idealWidth(), large.idealHeight());
     host.editor->addAndMakeVisible (strip);
     host.settle (200);
     const auto image = harness::paintImage (strip.getWidth() * 2, strip.getHeight() * 2, [&] (juce::Graphics& g) {

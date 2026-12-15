@@ -91,7 +91,14 @@ const Definition definitions[numIcons] = {
     { "mix", 16, 16, "M8 1 V15 M2 8 H14" },
     { "duck", 16, 16, "M1 3 H15 M8 6 V14 M5 11 L8 14 L11 11" },
     { "release", 16, 16, "M0 4 H5 Q9 4 12 12 H16" },
-    { "note", 16, 16, "M10 11.5 V2.5 L13.5 3.7 M5.6 11.8 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0" }
+    { "note", 16, 16, "M10 11.5 V2.5 L13.5 3.7 M5.6 11.8 a2.2 2.2 0 1 0 4.4 0 a2.2 2.2 0 1 0 -4.4 0" },
+    // limiter1's refined strip glyphs (plugkit#393, from the limiter1 Claude Design artboards, 2026-12-14): Lookahead an
+    // arrow to a wall, Attack a fast rise, Transients a spike, Inflate a swell, Clip a flattened top.
+    { "lookahead", 16, 16, "M1 8 H11 M8 5 L11 8 L8 11 M14 3 V13" },
+    { "attack", 16, 16, "M0 13 H3 L7 3 H16" },
+    { "transients", 16, 16, "M0 12 H5 L7.5 2 L10 12 H16" },
+    { "inflate", 16, 16, "M1 12 Q8 1 15 12" },
+    { "clip", 16, 16, "M0 13 L4 5 H12 L16 13" }
 };
 
 const Definition& definitionOf (Icon icon)

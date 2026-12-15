@@ -466,6 +466,14 @@ void Wheel::paint (juce::Graphics& g)
     paintKnobName (g, name, nameSpot.getBounds());
 }
 
+void Wheel::setFaceCaption (const juce::String& newCaption)
+{
+    if (caption == newCaption)
+        return;
+    caption = newCaption;
+    repaint();
+}
+
 void Wheel::paintOverChildren (juce::Graphics& g)
 {
     // The value always in the face, and the chosen dot's name small over it.
@@ -477,7 +485,8 @@ void Wheel::paintOverChildren (juce::Graphics& g)
     const float valueHeight = valueFont.getHeight() + 4.0f;
     g.setFont (valueFont);
     g.setColour (accent);
-    const float drop = dots != nullptr ? (isRefined ? 8.0f : 5.0f) : 0.0f;
+    const bool captioned = dots == nullptr && caption.isNotEmpty();
+    const float drop = dots != nullptr || captioned ? (isRefined ? 8.0f : 5.0f) : 0.0f;
     const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
     g.drawText (valueText(), valueArea, juce::Justification::centred, false);
     if (dots != nullptr)
@@ -485,6 +494,13 @@ void Wheel::paintOverChildren (juce::Graphics& g)
         g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
         g.setColour (tokens::readout::label);
         g.drawText (dots->chosenName().toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
+                    juce::Justification::centred, false);
+    }
+    else if (captioned)
+    {
+        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
+        g.setColour (tokens::readout::label);
+        g.drawText (caption.toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
                     juce::Justification::centred, false);
     }
     if (satelliteDial != nullptr)

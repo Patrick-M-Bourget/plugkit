@@ -1,0 +1,668 @@
+// The gallery's pages (Gallery.h): one builder per category, each adding a specimen per piece. A new UI piece gets a
+// specimen here in the PR that adds it, on the page of its kind (CLAUDE.md): make it as a plugin would, with the opt-in
+// look on, and name its header and what it is for.
+
+#include "Gallery.h"
+
+#include "plugkit/ui/GainReductionMeter.h"
+#include "plugkit/ui/LoopFilterResponse.h"
+#include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/OutputPopover.h"
+#include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Icons.h"
+#include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ArcSlider.h"
+#include "plugkit/ui/staple/controls/EnvelopeInset.h"
+#include "plugkit/ui/staple/controls/HeroControl.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/Knob.h"
+#include "plugkit/ui/staple/controls/KnobSideButtons.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/PillButton.h"
+#include "plugkit/ui/staple/controls/RangeRing.h"
+#include "plugkit/ui/staple/controls/SectionIcons.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
+#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+#include "plugkit/ui/staple/controls/SplitReadout.h"
+#include "plugkit/ui/staple/controls/TapLabel.h"
+#include "plugkit/ui/staple/controls/TextChip.h"
+#include "plugkit/ui/staple/controls/ViewSelector.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
+
+#include <cmath>
+
+namespace gallery
+{
+
+namespace
+{
+
+namespace t = staple::tokens;
+namespace colour = staple::tokens::colour;
+namespace refined = staple::tokens::knob::refined;
+using Attachment = juce::SliderParameterAttachment;
+
+const juce::String controls = "ui/plugkit/ui/staple/controls/";
+
+juce::String percent (double v) { return juce::String (juce::roundToInt (v)) + "%"; }
+juce::String seconds (double v) { return juce::String (v, 2) + " s"; }
+juce::String milliseconds (double v) { return juce::String (juce::roundToInt (v)) + " ms"; }
+
+// A component that paints with a function: swatches, type samples, a painter (LoopFilterResponse).
+class Painted final : public juce::Component
+{
+public:
+    explicit Painted (std::function<void (juce::Graphics&, juce::Rectangle<int>)> p) : painter (std::move (p)) { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override { painter (g, getLocalBounds()); }
+
+private:
+    std::function<void (juce::Graphics&, juce::Rectangle<int>)> painter;
+};
+
+// Tokens -----------------------------------------------------------------------------------------------------------
+
+struct Swatch
+{
+    const char* name;
+    juce::Colour colour;
+};
+
+void swatches (PageContext& page, const juce::String& title, const juce::String& note, std::vector<Swatch> list)
+{
+    constexpr int columns = 4, cellWidth = 118, cellHeight = 58;
+    const int rows = (static_cast<int> (list.size()) + columns - 1) / columns;
+    auto& s = page.add (title, "ui/plugkit/ui/staple/Tokens.h  staple::tokens::colour", note, columns * cellWidth, rows * cellHeight);
+    auto& painted = s.make<Painted> ([list] (juce::Graphics& g, juce::Rectangle<int>) {
+        for (size_t i = 0; i < list.size(); ++i)
+        {
+            const auto cell = juce::Rectangle<int> (static_cast<int> (i % columns) * cellWidth, static_cast<int> (i / columns) * cellHeight, cellWidth, cellHeight)
+                                  .reduced (3)
+                                  .toFloat();
+            auto chip = cell.withHeight (28.0f);
+            // A checkerboard under translucent colours, so their alpha shows.
+            if (! list[i].colour.isOpaque())
+            {
+                g.setColour (juce::Colour (0xFF2A2C31));
+                g.fillRoundedRectangle (chip, t::size::r1);
+                g.saveState();
+                g.reduceClipRegion (chip.toNearestInt());
+                g.setColour (juce::Colour (0xFF15161A));
+                for (int y = 0; y < 4; ++y)
+                    for (int x = 0; x < 16; ++x)
+                        if ((x + y) % 2 == 0)
+                            g.fillRect (chip.getX() + x * 7.0f, chip.getY() + y * 7.0f, 7.0f, 7.0f);
+                g.restoreState();
+            }
+            g.setColour (list[i].colour);
+            g.fillRoundedRectangle (chip, t::size::r1);
+            g.setColour (colour::line2);
+            g.drawRoundedRectangle (chip.reduced (0.5f), t::size::r1, 1.0f);
+            g.setColour (colour::text2);
+            g.setFont (staple::font (t::size::fs2, staple::Weight::medium));
+            g.drawText (list[i].name, cell.withTrimmedTop (30.0f).withHeight (13.0f), juce::Justification::centredLeft);
+            g.setColour (colour::text4);
+            g.setFont (staple::font (t::size::fs1));
+            g.drawText ("#" + list[i].colour.toDisplayString (true), cell.withTrimmedTop (43.0f).withHeight (12.0f), juce::Justification::centredLeft);
+        }
+    });
+    s.place (painted, s.stageBounds());
+    s.setFixed (true);
+}
+
+void tokensPage (PageContext& page)
+{
+    swatches (page, "Ground, surfaces and fills", "The window's ground and what sits on it; fills are white at low alpha.",
+              { { "bg0", colour::bg0 }, { "surface1", colour::surface1 }, { "raised", colour::raised }, { "menu", colour::menu },
+                { "fill1", colour::fill1 }, { "fill2", colour::fill2 }, { "fill3", colour::fill3 }, { "tabFill", colour::tabFill } });
+    swatches (page, "Text and lines", "text1 for values and names, down to text4 for captions; lines for edges and hairlines.",
+              { { "text1", colour::text1 }, { "text2", colour::text2 }, { "text3", colour::text3 }, { "text4", colour::text4 },
+                { "line1", colour::line1 }, { "line2", colour::line2 }, { "line3", colour::line3 }, { "focus", colour::focus } });
+    swatches (page, "Accents and states", "curveMain is the suite's amber; the others mark a meaning (sidechain, range, live, off, freeze).",
+              { { "curveMain", colour::curveMain }, { "curveMainDeep", colour::curveMainDeep }, { "anSc", colour::anSc }, { "dynRange", colour::dynRange },
+                { "dynLive", colour::dynLive }, { "stateOff", colour::stateOff }, { "freeze", colour::freeze }, { "loudnessLine", colour::loudnessLine } });
+    swatches (page, "Meters and Stereo Placement", "Meter bars run meter1 to meter3, then meterClip; each Placement has its colour.",
+              { { "meter1", colour::meter1 }, { "meter2", colour::meter2 }, { "meter3", colour::meter3 }, { "meterClip", colour::meterClip },
+                { "placeStereo", colour::placeStereo }, { "placeLeft", colour::placeLeft }, { "placeRight", colour::placeRight }, { "placeMid", colour::placeMid },
+                { "placeSide", colour::placeSide } });
+    swatches (page, "Refined look", "Knob::Look::refined (Pro-R 2 proportions): navy structure, light readout, paler ring value.",
+              { { "structure", colour::structure }, { "structureLit", colour::structureLit }, { "structureLine", colour::structureLine },
+                { "refinedFaceTop", colour::refinedFaceTop }, { "refinedLabel", colour::refinedLabel }, { "refinedRing", colour::refinedRing },
+                { "readoutLight", colour::readoutLight }, { "readoutLightValue", colour::readoutLightValue } });
+
+    {
+        auto& s = page.add ("Type", "ui/plugkit/ui/staple/Fonts.h  staple::font, tokens::size::fs1..fs5",
+                            "Manrope only, bundled; tabular figures so numbers keep their width.", 472, 236);
+        auto& painted = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
+            struct Row
+            {
+                const char* name;
+                juce::Font font;
+                juce::String sample;
+                juce::Colour colour;
+            };
+            const std::vector<Row> rows {
+                { "fs5 16 bold", staple::font (t::size::fs5, staple::Weight::bold), "Decay 2.40 s", colour::text1 },
+                { "fs4 13 semibold", staple::font (t::size::fs4, staple::Weight::semiBold), "Threshold -32.0 dB", colour::text1 },
+                { "fs3 12 medium", staple::font (t::size::fs3, staple::Weight::medium), "Output Gain +3.0 dB", colour::text2 },
+                { "fs2 11 regular", staple::font (t::size::fs2), "Drag the ring for Hysteresis", colour::text2 },
+                { "fs1 10 regular", staple::font (t::size::fs1), "20  50  100  200  500  1k  2k  5k  10k", colour::text3 },
+                { "sectionTitleFont", staple::sectionTitleFont(), "DUCK & GATE", colour::text2 },
+                { "captionFont", staple::captionFont(), "TONE", colour::curveMain },
+                { "readoutHeroValueFont", staple::readoutHeroValueFont(), "379.1 ms", colour::text1 },
+            };
+            auto r = area;
+            for (const auto& row : rows)
+            {
+                auto line = r.removeFromTop (29);
+                g.setColour (colour::text4);
+                g.setFont (staple::font (t::size::fs1));
+                g.drawText (row.name, line.removeFromLeft (150), juce::Justification::centredLeft);
+                g.setColour (row.colour);
+                g.setFont (row.font);
+                g.drawText (row.sample, line, juce::Justification::centredLeft);
+            }
+        });
+        s.place (painted, s.stageBounds());
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("Radii and spacing", "ui/plugkit/ui/staple/Tokens.h  tokens::size, tokens::layout",
+                            "r1 4, r2 6, r3 10; padding 14, gap 12; header 52, footer 44, meter 40 px.", 472, 120);
+        auto& painted = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
+            int x = area.getX();
+            for (const auto& [name, radius] : { std::pair { "r1", t::size::r1 }, std::pair { "r2", t::size::r2 }, std::pair { "r3", t::size::r3 } })
+            {
+                const juce::Rectangle<float> box (static_cast<float> (x), 4.0f, 64.0f, 64.0f);
+                g.setColour (colour::fill2);
+                g.fillRoundedRectangle (box, radius);
+                g.setColour (colour::line3);
+                g.drawRoundedRectangle (box.reduced (0.5f), radius, 1.0f);
+                g.setColour (colour::text2);
+                g.setFont (staple::font (t::size::fs2, staple::Weight::medium));
+                g.drawText (juce::String (name) + "  " + juce::String (juce::roundToInt (radius)) + " px", juce::Rectangle<int> (x, 76, 80, 14),
+                            juce::Justification::centredLeft);
+                x += 90;
+            }
+            for (const auto& [name, size] : { std::pair { "padding", t::layout::outerPadding }, std::pair { "gap", t::layout::gap },
+                                             std::pair { "groupGap", t::layout::groupGap } })
+            {
+                g.setColour (colour::curveMain.withAlpha (0.5f));
+                g.fillRect (x, 30, size, 12);
+                g.setColour (colour::text2);
+                g.setFont (staple::font (t::size::fs2, staple::Weight::medium));
+                g.drawText (juce::String (name), juce::Rectangle<int> (x, 76, 70, 14), juce::Justification::centredLeft);
+                g.setColour (colour::text4);
+                g.drawText (juce::String (size) + " px", juce::Rectangle<int> (x, 92, 70, 14), juce::Justification::centredLeft);
+                x += 56;
+            }
+        });
+        s.place (painted, s.stageBounds());
+        s.setFixed (true);
+    }
+}
+
+void iconsPage (PageContext& page)
+{
+    constexpr int columns = 8, cellWidth = 118, cellHeight = 62;
+    const int rows = (staple::numIcons + columns - 1) / columns;
+    auto& s = page.add ("Every icon", "ui/plugkit/ui/staple/Icons.h  staple::Icon, drawIcon",
+                        "16 px grid, 1.5 px round strokes. Toggles over a knob are icons, never text pills (Pat, Dec 2026).",
+                        columns * cellWidth, rows * cellHeight);
+    auto& painted = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int>) {
+        for (int i = 0; i < staple::numIcons; ++i)
+        {
+            const auto icon = static_cast<staple::Icon> (i);
+            const auto cell = juce::Rectangle<int> ((i % columns) * cellWidth, (i / columns) * cellHeight, cellWidth, cellHeight).reduced (3);
+            g.setColour (colour::fill1);
+            g.fillRoundedRectangle (cell.toFloat(), t::size::r2);
+            const auto glyph = cell.withHeight (36).withSizeKeepingCentre (20, 20).translated (0, 4).toFloat();
+            if (icon == staple::Icon::star || icon == staple::Icon::dynamicRangeHandleUp || icon == staple::Icon::dynamicRangeHandleDown)
+                staple::fillIcon (g, icon, glyph, colour::text1);
+            else
+                staple::drawIcon (g, icon, glyph, colour::text1);
+            g.setColour (colour::text3);
+            g.setFont (staple::font (t::size::fs1));
+            g.drawText (staple::nameOf (icon), cell.withTrimmedTop (38), juce::Justification::centred);
+        }
+    });
+    s.place (painted, s.stageBounds());
+    s.setFixed (true);
+
+    auto& buttons = page.add ("IconButton", controls + "IconButton.h",
+                              "An icon toggle: plain, lit in an accent, and the Off look (stateOff) for a bypass.", 330, 44);
+    int x = 0;
+    for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::sync, true, false },
+                                   std::tuple { staple::Icon::tap, false, false }, std::tuple { staple::Icon::automatic, true, false },
+                                   std::tuple { staple::Icon::freeze, true, false }, std::tuple { staple::Icon::power, false, true },
+                                   std::tuple { staple::Icon::mirror, false, false } })
+    {
+        auto& b = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
+        b.setLitColour (icon == staple::Icon::freeze ? colour::freeze : colour::curveMain);
+        b.setOffLook (off);
+        b.setToggleState (lit || off, juce::dontSendNotification);
+        buttons.place (b, { x, 10, 24, 24 });
+        x += 44;
+    }
+}
+
+// Knobs ------------------------------------------------------------------------------------------------------------
+
+void knobsPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("Knob sizes", controls + "Knob.h  staple::Knob",
+                            "The one rotary under every control: small 30, Q 50, Gain 66, hero 120 px.", 420, 150);
+        int x = 0;
+        for (const float d : { t::knob::small, t::knob::q, t::knob::gain, t::knob::hero })
+        {
+            auto& k = s.make<staple::Knob> (d, "Knob");
+            k.setArcColour (colour::curveMain);
+            k.setRange (0.0, 1.0);
+            k.setValue (0.7, juce::dontSendNotification);
+            const int size = k.getIdealSize();
+            s.place (k, { x, 75 - size / 2, size, size });
+            x += size + 10;
+        }
+    }
+    {
+        auto& s = page.add ("Bipolar and origin", controls + "Knob.h  setBipolar, setArcOrigin",
+                            "Gain fills from 12 o'clock; Output Gain fills from 0 dB on a skewed range.", 220, 150);
+        auto& gain = s.make<staple::Knob> (t::knob::gain, "Gain");
+        gain.setArcColour (colour::curveMain);
+        gain.setRange (-30.0, 30.0);
+        gain.setValue (-11.4, juce::dontSendNotification);
+        gain.setBipolar (true);
+        auto& output = s.make<staple::Knob> (64.0f, "Output Gain");
+        output.setArcColour (colour::curveMain);
+        output.setRange (-80.0, 36.0);
+        output.setSkewFactorFromMidPoint (0.0);
+        output.setArcOrigin (0.0);
+        output.setValue (6.0, juce::dontSendNotification);
+        s.place (gain, juce::Rectangle<int> (gain.getIdealSize(), gain.getIdealSize()).withCentre ({ 55, 75 }));
+        s.place (output, juce::Rectangle<int> (output.getIdealSize(), output.getIdealSize()).withCentre ({ 160, 75 }));
+    }
+    {
+        auto& s = page.add ("LabelledKnob", controls + "LabelledKnob.h",
+                            "A small knob on a parameter, its name under it; the value shows in the Knob Readout on hover.", 260, 110);
+        int x = 0;
+        for (auto [id, name] : { std::pair { "attack", "Attack" }, std::pair { "release", "Release" }, std::pair { "range", "Range" } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, t::knob::q);
+            k.setAccent (colour::curveMain);
+            s.place (k, { x, 10, 80, k.idealHeight() });
+            x += 86;
+        }
+    }
+    {
+        auto& s = page.add ("Refined look", controls + "Knob.h  setLook (Knob::Look::refined, glyph)",
+                            "Pro-R 2 proportions: navy rim, end dots, a glyph in the face, UPPERCASE name. Small 56, medium 92.", 330, 150);
+        int x = 0;
+        for (auto [id, name, icon, d] : { std::tuple { "predelay", "Pre-delay", staple::Icon::predelay, refined::small },
+                                          std::tuple { "tone", "Tone", staple::Icon::tone, refined::small },
+                                          std::tuple { "drive", "Character", staple::Icon::character, refined::medium } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, d);
+            k.setLook (staple::Knob::Look::refined, icon);
+            const int w = std::max (k.knob().getIdealSize(), 76);
+            s.place (k, { x, 140 - k.idealHeight(), w, k.idealHeight() });
+            x += w + 14;
+        }
+    }
+    {
+        auto& s = page.add ("HeroControl with a ring and top icons", controls + "HeroControl.h  setTopIcons, addRing, setEnds",
+                            "The multi-function knob: Threshold in the centre, Hysteresis on its ring, Sync and Tap as icons above it.", 220, 200);
+        auto& hero = s.make<staple::HeroControl> ("Threshold", "When it opens", t::knob::hero);
+        s.keep (std::make_shared<Attachment> (page.parameter ("threshold"), hero.knob()));
+        hero.knob().setArcColour (colour::curveMain);
+        hero.setValueText ("-32.0 dB");
+        hero.setEnds ("Tight", "Natural");
+        auto& sync = s.make<staple::IconButton> ("Sync", staple::Icon::sync);
+        auto& tap = s.make<staple::IconButton> ("Tap", staple::Icon::tap);
+        sync.setLitColour (colour::curveMain);
+        sync.setToggleState (true, juce::dontSendNotification);
+        hero.setTopIcons ({ &sync, &tap });
+        auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter ("hysteresis"), staple::ParameterRing::Fill::fromStart);
+        hero.addRing (ring);
+        s.place (hero, { 10, 0, 200, hero.idealHeight() });
+        s.setHoverTarget (hero.knob());
+    }
+    {
+        auto& s = page.add ("ParameterRing fills and styles", controls + "ParameterRing.h  Fill, setStyle",
+                            "A second parameter on a knob's ring: from the start (Width), from the centre (Pitch), and the refined hairline.", 330, 130);
+        int x = 0;
+        struct Spec
+        {
+            const char *knobId, *knobName, *ringId;
+            staple::ParameterRing::Fill fill;
+            bool hairline;
+        };
+        for (const auto& spec : { Spec { "mix", "Mix", "width", staple::ParameterRing::Fill::fromStart, false },
+                                  Spec { "feedback", "Feedback", "pitch", staple::ParameterRing::Fill::fromCentre, false },
+                                  Spec { "mix", "Mix", "width", staple::ParameterRing::Fill::fromStart, true } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (spec.knobId), spec.knobName, spec.hairline ? refined::small : t::knob::q);
+            if (spec.hairline)
+                k.setLook (staple::Knob::Look::refined, staple::Icon::mix);
+            else
+                k.setAccent (colour::curveMain);
+            auto& ring = s.make<staple::ParameterRing> (k.knob(), page.parameter (spec.ringId), spec.fill);
+            if (spec.hairline)
+                ring.setStyle (staple::ParameterRing::Style::hairline);
+            const int w = std::max (k.knob().getIdealSize() + 30, 96);
+            s.place (k, { x, 120 - k.idealHeight(), w, k.idealHeight() });
+            s.place (ring, k.getBounds().withSize (k.knob().getWidth(), k.knob().getHeight()) + k.knob().getPosition());
+            x += w + 14;
+        }
+    }
+    {
+        auto& s = page.add ("RangeRing placements", controls + "RangeRing.h  setPlacement",
+                            "A range set from the knob's value: from it (eq1's Dynamic Range), below it (gate1's Hysteresis), centred (a Knee).", 330, 130);
+        int x = 10;
+        for (auto placement : { staple::RangeRing::Placement::fromValue, staple::RangeRing::Placement::belowValue,
+                                staple::RangeRing::Placement::centredOnValue })
+        {
+            auto& k = s.make<staple::Knob> (t::knob::gain, "Threshold");
+            k.setArcColour (colour::curveMain);
+            k.setRange (-80.0, 0.0);
+            k.setValue (-40.0, juce::dontSendNotification);
+            auto& ring = s.make<staple::RangeRing> (k, "Range");
+            ring.setRange (0.0, 24.0, 0.5);
+            ring.setValue (12.0, juce::dontSendNotification);
+            ring.setPlacement (placement);
+            ring.setActive (true);
+            const int size = k.getIdealSize();
+            s.place (k, { x, 65 - size / 2, size, size });
+            s.place (ring, k.getBounds());
+            x += size + 6;
+        }
+    }
+}
+
+// Wheel ------------------------------------------------------------------------------------------------------------
+
+void wheelPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("Wheel, refined, with satellite and dots", controls + "Wheel.h  setSatellite, setChoiceDots, setLook (refined)",
+                            "A strip's centre knob (reverb1's Decay): value in its face, Size on the satellite, Space as choice dots.", 300, 270);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel, seconds);
+        wheel.setSatellite (page.parameter ("size"), "Size", percent);
+        wheel.setChoiceDots (page.parameter ("space"));
+        wheel.setLook (staple::Knob::Look::refined);
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 150, 135 }));
+        s.setHoverTarget (wheel.knob());
+    }
+    {
+        auto& s = page.add ("Wheel with corner icons and a split name", controls + "Wheel.h  setCornerIcon, setNameComponent; SplitReadout.h",
+                            "delay1's Time: Freeze, Sync, Ping-Pong and Mode on the diagonals; left and right times typed under it.", 260, 220);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("predelay"), "Delay");
+        wheel.setAccent (colour::curveMain);
+        int corner = 0;
+        for (auto [name, icon] : { std::pair { "Freeze", staple::Icon::freeze }, std::pair { "Sync", staple::Icon::sync },
+                                   std::pair { "Ping-Pong", staple::Icon::next }, std::pair { "Mode", staple::Icon::restart } })
+        {
+            auto& b = s.make<staple::IconButton> (name, icon);
+            b.setLitColour (colour::curveMain);
+            const staple::Wheel::Corner corners[] { staple::Wheel::Corner::upperLeft, staple::Wheel::Corner::upperRight,
+                                                     staple::Wheel::Corner::lowerLeft, staple::Wheel::Corner::lowerRight };
+            wheel.setCornerIcon (corners[corner++], &b);
+        }
+        auto& split = s.make<staple::SplitReadout> ("Delay");
+        split.setSide (true, &page.parameter ("predelay"), milliseconds);
+        split.setSide (false, &page.parameter ("hold"), milliseconds);
+        wheel.setNameComponent (&split, 18);
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 130, 110 }));
+        s.setHoverTarget (wheel.knob());
+    }
+    {
+        auto& s = page.add ("Wheel alone", controls + "Wheel.h", "The standard look, no satellite or dots.", 180, 160);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("feedback"), "Feedback", t::knob::wheel, percent);
+        wheel.setAccent (colour::curveMain);
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 90, 80 }));
+        s.setHoverTarget (wheel.knob());
+    }
+}
+
+// Timeless set -----------------------------------------------------------------------------------------------------
+
+void timelessPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  setEndMarks",
+                            "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 150);
+        auto& wet = s.make<staple::LabelledKnob> (page.parameter ("mix"), "Wet", 50.0f);
+        wet.setAccent (colour::curveMain);
+        s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 80 }));
+        auto& width = s.make<staple::ArcSlider> (40.0f, 215.0f, 325.0f, "Width");
+        width.setEndMarks ({ "Mono" }, { "Stereo" });
+        s.keep (std::make_shared<Attachment> (page.parameter ("width"), width));
+        s.place (width, juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wet.getPosition() + wet.knob().getBounds().getCentre()));
+        s.setHoverTarget (width);
+    }
+    {
+        auto& s = page.add ("Power in the face, and end labels", controls + "Knob.h  setPowerToggle, setEndLabels",
+                            "A section's power drawn in its knob's face (on, off), and words or icons at the sweep's ends.", 220, 120);
+        int x = 20;
+        for (auto [id, name, on, low, high] : { std::tuple { "drive", "Drive", true, "0%", "100" }, std::tuple { "pitch", "Pitch", false, "-12", "+12" } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, 38.0f);
+            k.setAccent (colour::curveMain);
+            k.knob().setEndLabels ({ low }, { high });
+            auto& state = s.keep (std::make_shared<bool> (on));
+            k.knob().setPowerToggle ([&state] { return state; }, [&state] (bool b) { state = b; });
+            s.place (k, { x, 20, k.knob().getIdealSize(), k.idealHeight() });
+            x += 100;
+        }
+    }
+    {
+        auto& s = page.add ("KnobSideButtons", controls + "KnobSideButtons.h  attach, place",
+                            "Two icon toggles at a knob's base (delay1's Invert Left and Right on Feedback).", 180, 120);
+        auto& feedback = s.make<staple::LabelledKnob> (page.parameter ("feedback"), "Feedback", 50.0f);
+        feedback.setAccent (colour::curveMain);
+        s.place (feedback, { 40, 10, feedback.knob().getIdealSize() + 40, feedback.idealHeight() });
+        auto& sides = *s.keep (std::make_shared<std::unique_ptr<staple::KnobSideButtons>> (
+            std::make_unique<staple::KnobSideButtons> ("Invert Left", "Invert Right")));
+        sides.attach (page.parameter ("invert_left"), page.parameter ("invert_right"));
+        feedback.addAndMakeVisible (sides.left());
+        feedback.addAndMakeVisible (sides.right());
+        sides.place (feedback.knob());
+        s.setHoverTarget (feedback.knob());
+    }
+    {
+        auto& s = page.add ("TapLabel", controls + "TapLabel.h  tapAt",
+                            "A name that taps a tempo: click it in time and it sets the time, flashing on each tap.", 160, 60);
+        auto& label = s.make<staple::TapLabel> ("Delay");
+        s.place (label, { 30, 18, 100, 24 });
+    }
+}
+
+// Switches and tabs ------------------------------------------------------------------------------------------------
+
+void switchesPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("SectionTab", controls + "SectionTab.h  setToggle, setIcon, setPower, setOpener",
+                            "Refined look's tab over a group: a toggle (Sync with a note), and a section with power and its open arrow (closed, open).", 470, 44);
+        auto& syncOff = s.make<staple::SectionTab> ("Sync");
+        auto& syncOn = s.make<staple::SectionTab> ("Sync");
+        syncOff.setIcon (staple::Icon::note);
+        syncOn.setIcon (staple::Icon::note);
+        syncOn.face().setToggleState (true, juce::dontSendNotification);
+        auto& closed = s.make<staple::SectionTab> ("Duck & Gate");
+        auto& open = s.make<staple::SectionTab> ("Duck & Gate");
+        for (auto* tab : { &closed, &open })
+        {
+            tab->setPower (page.parameter ("bypass"));
+            tab->setOpener ([] (bool) {});
+        }
+        open.setOpen (true);
+        int x = 0;
+        for (auto* tab : { &syncOff, &syncOn, &closed, &open })
+        {
+            s.place (*tab, { x, 10, tab->idealWidth(), staple::SectionTab::idealHeight() });
+            x += tab->idealWidth() + 14;
+        }
+    }
+    {
+        auto& s = page.add ("ViewSelector", controls + "ViewSelector.h  setChoices, setCurrent",
+                            "The editor's display views as a dropdown: clear until hovered, a glowing curved underline.", 200, 50);
+        auto& selector = s.make<staple::ViewSelector>();
+        selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
+        s.place (selector, { 30, 10, 132, 30 });
+    }
+    {
+        auto& s = page.add ("SegmentedSwitch", controls + "SegmentedSwitch.h",
+                            "A few choices in view at once, on a choice parameter.", 300, 44);
+        auto& sw = s.make<staple::SegmentedSwitch> (page.parameter ("space"));
+        s.place (sw, { 0, 10, sw.idealWidth(), 26 });
+    }
+    {
+        auto& s = page.add ("PillButton", controls + "PillButton.h  setCompact (Icon)",
+                            "A text pill toggle (off, lit) and the compact icon-only pill for a display's top bar.", 300, 44);
+        auto& off = s.make<staple::PillButton> ("Analyzer");
+        auto& on = s.make<staple::PillButton> ("Freeze", colour::freeze);
+        on.setToggleState (true, juce::dontSendNotification);
+        auto& compact = s.make<staple::PillButton> ("Peak Hold");
+        compact.setCompact (staple::Icon::peakHold);
+        s.place (off, { 0, 10, off.idealWidth(), 24 });
+        s.place (on, { off.idealWidth() + 12, 10, on.idealWidth(), 24 });
+        s.place (compact, { off.idealWidth() + on.idealWidth() + 24, 10, compact.idealWidth(), 24 });
+    }
+    {
+        auto& s = page.add ("TextChip", controls + "TextChip.h  Look::filled, Look::plain, setChevron",
+                            "Small text buttons: filled with a chevron for a menu (12 dB), plain for a word (A/B).", 200, 44);
+        auto& filled = s.make<staple::TextChip> ("12 dB", staple::TextChip::Look::filled);
+        filled.setChevron (true);
+        auto& plain = s.make<staple::TextChip> ("A/B", staple::TextChip::Look::plain);
+        s.place (filled, { 0, 10, filled.getIdealWidth(), 22 });
+        s.place (plain, { filled.getIdealWidth() + 16, 10, plain.getIdealWidth(), 22 });
+    }
+    {
+        auto& s = page.add ("SectionIcons over a knob", controls + "SectionIcons.h  attachBypass, setCard",
+                            "X, power and the open arrow over the knob heading a section, shown while the section does something.", 200, 130);
+        auto& icons = s.make<staple::SectionIcons> ("Duck & Gate");
+        icons.isOn = [] { return true; };
+        icons.attachBypass (page.parameter ("bypass"));
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter ("threshold"), "Duck", t::knob::q);
+        knob.setAccent (colour::curveMain);
+        s.place (icons, juce::Rectangle<int> (staple::SectionIcons::idealWidth(), staple::SectionIcons::height).withCentre ({ 100, 18 }));
+        s.place (knob, juce::Rectangle<int> (80, knob.idealHeight()).withCentre ({ 100, 32 + knob.idealHeight() / 2 }));
+        icons.refresh();
+        s.setHoverTarget (icons.powerButton());
+    }
+}
+
+// Meters and footer ------------------------------------------------------------------------------------------------
+
+// A Gain Reduction that swells and recovers, for the meter.
+struct Swell final : plugkit::ui::LevelReading
+{
+    double next (double) override
+    {
+        const double t = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        return std::max (0.0, 6.0 + 5.0 * std::sin (t * 1.7));
+    }
+};
+
+void metersPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("OutputMeter", "ui/plugkit/ui/OutputMeter.h",
+                            "Peak and RMS per channel, Clip Lights on top; follows an OutputLevelSource on the editor's tick.", 232, 280);
+        auto& meter = s.make<plugkit::ui::OutputMeter> (page.processor);
+        s.place (meter, { 96, 0, t::layout::meterWidth, 280 });
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("GainReductionMeter", "ui/plugkit/ui/GainReductionMeter.h",
+                            "Gain Reduction hanging from 0 dB on a 24 dB scale.", 232, 280);
+        auto& meter = s.make<plugkit::ui::GainReductionMeter> (std::make_unique<Swell>(), "Gain Reduction", 24.0);
+        s.place (meter, { 102, 0, 28, 280 });
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
+                            "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
+        auto& footer = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setColour (colour::surface1);
+            g.fillRect (area);
+            g.setColour (colour::line1);
+            g.drawHorizontalLine (0, 0.0f, static_cast<float> (area.getWidth()));
+        });
+        footer.setInterceptsMouseClicks (false, true);
+        s.place (footer, { 0, 320 - t::layout::footerHeight, 460, t::layout::footerHeight });
+        auto& readout = s.make<plugkit::ui::OutputReadout>();
+        readout.makeDraggable();
+        s.keep (std::make_shared<Attachment> (page.parameter ("output_gain"), readout.outputGain()));
+        footer.addAndMakeVisible (readout);
+        readout.setBounds (footer.getLocalBounds().removeFromRight (100).withSizeKeepingCentre (70, 28));
+        plugkit::ui::OutputPopover::Options options;
+        options.panRing = true;
+        auto& popover = s.make<plugkit::ui::OutputPopover> (page.processor, page.processor.parameterState(), std::move (options));
+        popover.attachTo (readout, footer);
+        // Opened once the page is on screen, where the popover finds its overlay layer.
+        s.setOnShown ([&popover, &readout] { popover.openFrom (readout); });
+        s.setHoverTarget (readout);
+    }
+}
+
+// Views and painters -----------------------------------------------------------------------------------------------
+
+void viewsPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
+                            "An envelope's rise, hold and fall in a display corner, a handle per part (gate1's Timing inset).", 260, 130);
+        using Part = staple::EnvelopeInset::Part;
+        const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
+            return Part { name, &page.parameter (id), kind,
+                          [low, high] (double time) { return static_cast<float> (std::log (std::max (time, low) / low) / std::log (high / low)); },
+                          [low, high] (float position) { return low * std::pow (high / low, static_cast<double> (position)); } };
+        };
+        auto& inset = s.make<staple::EnvelopeInset> (std::vector<Part> { logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
+                                                                        logPart ("hold", "Hold", Part::Kind::hold, 1.0, 500.0),
+                                                                        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
+        s.place (inset, juce::Rectangle<int> (inset.idealWidth(), staple::EnvelopeInset::height).withCentre ({ 130, 65 }));
+    }
+    {
+        auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
+                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Low Cut 120 Hz, Tone 6 kHz, 4 passes.",
+                            460, 200);
+        auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
+        response.setResponse (
+            [] (double hz) {
+                const double low = hz / 120.0, high = 6000.0 / hz;
+                return (low * low / (1.0 + low * low)) * (high * high / (1.0 + high * high));
+            },
+            4);
+        response.setSize (460, 200);
+        auto& painted = s.make<Painted> ([&response] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setColour (colour::fill1);
+            g.fillRoundedRectangle (area.toFloat(), t::size::r2);
+            response.paint (g, colour::curveMain);
+        });
+        s.place (painted, s.stageBounds());
+        s.setFixed (true);
+    }
+}
+
+} // namespace
+
+const std::vector<PageInfo>& pages()
+{
+    static const std::vector<PageInfo> all {
+        { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
+        { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
+        { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
+        { "Wheel", "wheel", "A strip's centre knob, with its satellite, choice dots, corner icons and split name.", wheelPage },
+        { "Timeless set", "timeless", "Arc slider, power in the face, end labels, side buttons and the Tap Label.", timelessPage },
+        { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
+        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
+        { "Views and painters", "views", "Display insets and pictures a view paints.", viewsPage },
+    };
+    return all;
+}
+
+} // namespace gallery

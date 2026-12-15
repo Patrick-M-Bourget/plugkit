@@ -10,6 +10,7 @@ The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, 
 - `ui/plugkit/ui/` (`plugkit-ui`, JUCE): the editor shell, footer, session state, meters, displays, time-effect views. `ui/plugkit/ui/staple/` is Staple, the UI kit (tokens, icons, LookAndFeel, `controls/`), with its design system in `staple/design-system/README.md`.
 - `test-support/include/plugkit/test/`: measurement helpers and `EditorHarness.h` for plugins' tests.
 - `tests/`: `plugkit_dsp_tests` and `plugkit_plugin_tests` (UI). `template/`: what `scripts/new-plugin.sh` copies for a new plugin. `scripts/check.sh`: the check harness every repo runs (its header lists the stages).
+- `gallery/`: plugkit Gallery, an app showing every UI piece live by category (`scripts/gallery.sh` opens it; `render` writes `docs/gallery/*.png`, which `docs/COMPONENTS.md` embeds).
 - `docs/HANDOFF.md`: how a session picks up an issue, branch and PR conventions, build commands, the suite's rules. `docs/adr/`: decisions every plugin shares.
 
 ## Finding a piece
@@ -18,7 +19,7 @@ The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, 
 2. Anything else: README.md's "Every header", one line per header. `scripts/header-index.test.sh` fails when a header is missing there, so a new header needs its line.
 3. Terms: `GLOSSARY.md`. Use them in code, comments and PRs.
 
-A new UI piece lands here with a header comment, a line in "Every header", a row in `docs/COMPONENTS.md`, a test and a design-system entry. Make it opt-in: extend an existing component with a setter rather than change how it draws for plugins already using it.
+A new UI piece lands here with a header comment, a line in "Every header", a row in `docs/COMPONENTS.md`, a specimen in the Gallery (`gallery/Pages.cpp`, then `scripts/gallery.sh render` to refresh `docs/gallery/`), a test and a design-system entry. A changed look re-renders the Gallery in the same PR. Make it opt-in: extend an existing component with a setter rather than change how it draws for plugins already using it.
 
 ## Building and testing on Linux
 
@@ -31,6 +32,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DFETCHCONTENT_SOURCE_DIR_JUCE=<a plugin>/build/_deps/juce-src -DFETCHCONTENT_SOURCE_DIR_CATCH2=<a plugin>/build/_deps/catch2-src
 cmake --build build --target plugkit_plugin_tests plugkit_dsp_tests
 env -u DISPLAY PLUGKIT_SCREENS=/tmp/shots ./build/tests/plugkit_plugin_tests "[.screens]"   # snapshots
+PLUGKIT_GALLERY_BUILD=build scripts/gallery.sh render          # Gallery pages into docs/gallery/
+PLUGKIT_GALLERY_BUILD=build scripts/gallery.sh render-all /tmp/gallery   # with hovered and disabled, for a PR
 ```
 
 - Run headless with `env -u DISPLAY` (xvfb crashes). About 10 focus and accessibility cases always fail headless; only macOS CI decides those.

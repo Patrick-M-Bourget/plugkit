@@ -4,6 +4,31 @@ Where to find a UI piece before building one, with the switch that turns on any 
 
 **Keep it current:** a PR that adds a component, renames one, or adds or removes an opt-in setter updates this page in the same PR. The weekly drift check fixes what slips through.
 
+## See them: the Gallery
+
+`gallery/` is a small app that shows every piece below live, on pages by category, each with its header and what it is for, and a switch to show them at rest, hovered or disabled. Open it with one command from a plugkit checkout (the first run fetches JUCE and takes a few minutes):
+
+```
+scripts/gallery.sh                 # build and open "plugkit Gallery" (a Mac .app)
+scripts/gallery.sh render          # rewrite the pictures below (docs/gallery/), headless on Linux
+scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, for a PR's screenshots
+```
+
+**Adding a piece:** give it a specimen on its page in `gallery/Pages.cpp` in the same PR (a new page if it fits none), and run `scripts/gallery.sh render` so the picture here shows it. The pages are built as a plugin builds its editor, so a specimen doubles as the shortest working example. `check.sh build` compiles the app on every CI run, so a change that breaks a specimen fails CI.
+
+| Page | |
+|---|---|
+| Tokens: colours, type, radii, spacing | ![Tokens](gallery/tokens.png) |
+| Icons and `IconButton` | ![Icons](gallery/icons.png) |
+| Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
+| Wheel | ![Wheel](gallery/wheel.png) |
+| Timeless set | ![Timeless set](gallery/timeless.png) |
+| Switches and tabs | ![Switches and tabs](gallery/switches.png) |
+| Meters and footer | ![Meters and footer](gallery/meters.png) |
+| Views and painters | ![Views and painters](gallery/views.png) |
+
+Not in the Gallery yet (each needs a fuller host than a specimen): the Level, Transfer Curve and Peak History graphs, `TimeEffectView` and its layers, `SlideOutPanel` and `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header. Add them as they are next touched.
+
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 
 ## Knobs
@@ -13,7 +38,7 @@ Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `
 | `Knob` | `staple/controls/Knob.h` | The one rotary every control is built on (a `KeyboardSlider`). | `setLook (Knob::Look::refined)`, `setGlyph (Icon)`, `setBipolar`, `setArcOrigin`, `setArcColour` |
 | `LabelledKnob` | `staple/controls/LabelledKnob.h` | Small knob with its name under it; value in the Knob Readout, hint in the help strip. | `setLook (Look::refined, glyph)` |
 | `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for icon toggles above it (Sync, Tap, Auto), `addRing`, `setEnds` |
-| `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
+| `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setFaceCaption` (caption over the value, for the large tier `knob::refined::large`), `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
 | `ParameterRing` | `staple/controls/ParameterRing.h` | The multi-function knob: a second parameter in a knob's outer ring. | `Fill::fromStart / fromCentre / band` (`setBandScale`), `setStyle (Style::hairline)`, `setColour` |
 | `RangeRing` | `staple/controls/RangeRing.h` | A range set from a knob's value in its ring (eq1's Dynamic Range). | `setPlacement`, `setLane`, `setActive` |
 | `LevelRing` | `staple/controls/LevelRing.h` | A live level drawn in a knob's ring. | |
@@ -28,9 +53,14 @@ hero.addRing (*ring);
 hero.setTopIcons ({ &syncIcon });
 staple::setHelp (*ring, "Hysteresis, on Threshold's ring: ...", "Hysteresis");
 
-// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined.
+// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined: small, medium, large, wheel.
 knob.setLook (staple::Knob::Look::refined, staple::Icon::tone);
 ring->setStyle (staple::ParameterRing::Style::hairline);
+
+// The large tier at a strip's ends (limiter1's Gain and Ceiling): a Wheel with no satellite, its caption over its value.
+staple::Wheel gain { parameter (ids::gainId), "Gain", staple::tokens::knob::refined::large };
+gain.setLook (staple::Knob::Look::refined);
+gain.setFaceCaption ("Gain");
 ```
 
 Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it fits; toggles such as Sync or Auto are icons above the knob, never text pills on the panel.
@@ -42,10 +72,11 @@ Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it 
 | `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `showAsCard (above, within, toggle)` |
 | `SectionIcons` | `staple/controls/SectionIcons.h` | X, power and » over the knob heading a section, fading in while it does something; » opens a `SlideOutPanel` card. | `attachBypass`, `setCard` |
 | `SectionTab` | `staple/controls/SectionTab.h` | Refined look's tab over a group of knobs: a toggle, or a section with power and ». | `setToggle (param)`, `setIcon`, `setOpener`, `setPower (bypass)`, `setCard` |
-| `ViewSelector` | `staple/controls/ViewSelector.h` | Refined look's dropdown of the editor's own display views, clear until hovered. | `setChoices`, `setCurrent` |
+| `ViewSelector` | `staple/controls/ViewSelector.h` | Refined look's dropdown, clear until hovered: the editor's own display views, or a choice parameter (limiter1's Style on its strip). | `setChoices`, `setCurrent`; `attach (AudioParameterChoice&)`, `setCaption`, `setChoiceHelp` |
 | `PillButton` | `staple/controls/PillButton.h` | Text pill toggle. | `setCompact (Icon)` for an icon-only pill on a display's top bar |
 | `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | A few choices in view at once. | |
 | `ChoiceChip`, `TextChip`, `IconButton`, `EdgeSelector`, `Popover` | `staple/controls/*.h` | Small controls and floating cards. | |
+| `LinkedDrag` | `staple/controls/LinkedDrag.h` | Alt-drag one slider to move another by -ratio x its change, ends kept, one undo step (limiter1's Gain against Ceiling, as Pro-L 2's Gain against Output). | `LinkedDrag (lead, follow, followParameter, ratio)` |
 | `TypeIn`, `parseValue`, `parseNoteValue` | `staple/controls/TypeIn.h`, `ParseValue.h` | Typing a value ("1.2k", "3/16", "1/8t", "2 bars"). | |
 
 ```cpp
@@ -90,7 +121,7 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 
 ## Meters, graphs, footer and shell
 
-Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter`, `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph`), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels).
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph`), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels).
 
 ## Not on main yet
 

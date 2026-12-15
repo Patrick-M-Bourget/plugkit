@@ -41,6 +41,13 @@ endif()
 add_subdirectory(ui)
 add_subdirectory(test-support)
 
+# plugkit Gallery (gallery/): every UI piece live in a window, for plugkit's own build only, so check.sh build compiles
+# it on each CI run. scripts/gallery.sh builds and opens it.
+option(PLUGKIT_BUILD_GALLERY "Build the plugkit Gallery app (only when plugkit is the top-level project)" ON)
+if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_GALLERY AND TARGET plugkit-ui)
+    add_subdirectory(gallery)
+endif()
+
 # A plugin that fetches plugkit (FetchContent_MakeAvailable) gets its targets, not its tests.
 if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS)
     if(MSVC)
