@@ -111,6 +111,21 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
 | `MenuChip` | `staple/controls/MenuChip.h` | A chip picking one of a few choices the editor keeps (limiter1's "Display: Fast"); `get`/`set` functions, optional prefix. |
 
+## EQ display (lifted from eq1)
+
+| Piece | Header | Purpose |
+|---|---|---|
+| `EqFrame`, `DisplayBand` | `eq/EqFrame.h` | What an EQ display draws this frame, over a Band set of any size (eq1's 24, reverb1's 6): each Band as plugkit's `BandSettings` plus optional dynamics, the selection, hover and Global Bypass. `bandColour (slot)` from the suite's palette. |
+| `CurveCache`, `bandAreaAt` | `eq/CurvesLayer.h` | Each Band's curve and fill, the selected Dynamic Band's wash, and the sum, from the Bands' own filter design (`BandResponse.h`); rebuilt only where something changed. |
+| `paintHandles`, `dynamicRangeHandles`, `dragReadout` | `eq/HandlesLayer.h` | Band handles (selected on top, Solo cue), Dynamic Range Handles, drag readouts, the marquee and the full message. |
+| `ghostBell`, `paintGhostCurve`, `paintGhostMarker` | `eq/GhostLayer.h` | The ghost Bell over empty space, where a double-click would add a Bell. |
+| `BandParameters` | `eq/BandParameters.h` | The plugin's own parameters behind the Bands, found by field name (`eq1Ids()` for eq1's `bandN_field`). `setFixed (slot, settings)`: a control shown as a Band (reverb1's Low Cut), never deleted or given another Shape. `ExtraField`s for eq1's other dynamics settings. `gainScale`. |
+| `BandEditing` | `eq/BandEditing.h` | Every edit the display makes, as host gestures and one undo step each: add, grab, delete, drag, nudge, Q, Shape, Slope, Placement, Split, Paste. |
+| `BandMenu`, `slopeMenu` | `eq/BandMenu.h` | The right-click Band menu; fixed Bands get no Shape, Placement, Cut or Delete. |
+| `ClipboardFormat`, `copiedText`, `clipboardBands` | `eq/BandClipboard.h` | Bands on the clipboard as XML by field; `alsoReads` takes another plugin's Bands. |
+
+The display that puts them together (eq1's `EqDisplay` and its Hover Card) follows in plugkit#419's next PR.
+
 ## Time-effect views (delay1, reverb1)
 
 | Piece | Header | Purpose |
@@ -122,7 +137,7 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 
 ## Meters, graphs, footer and shell
 
-Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and opts into the output popover and the Full | Compact switch in its `Config`; then its pieces `FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
 
 ## Not on main yet
 

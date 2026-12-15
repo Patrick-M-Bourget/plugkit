@@ -31,6 +31,32 @@ public:
         juce::String group = {};
         juce::String hint = {};
     };
+    // The files a plugin bundles with juce_add_binary_data (its presets/factory folder), as the BinaryData namespace
+    // lists them: pass { FactoryPresets::namedResourceListSize, FactoryPresets::namedResourceList,
+    // FactoryPresets::originalFilenames, FactoryPresets::getNamedResource }.
+    struct BundledFiles
+    {
+        int count = 0;
+        const char* const* resourceNames = nullptr;
+        const char* const* originalFilenames = nullptr;
+        const char* (*getNamedResource) (const char* resourceName, int& size) = nullptr;
+    };
+    // A row of a plugin's Factory Preset table: its group, the name the browser shows, its hint, and the file it is in,
+    // without the extension; nullptr for "<group> – <name>" (an en dash), or the name alone with no group.
+    struct FactoryPresetInfo
+    {
+        const char* group = "";
+        const char* name = "";
+        const char* hint = "";
+        const char* file = nullptr;
+    };
+    // The bundled Factory Presets, in table's order, each with its row's group, name and hint, then every file the
+    // table doesn't name (Default, say) in Factory itself, named by its file. Every name is UTF-8 (a Factory name holds
+    // an en dash). With no table, every file, named by its file, in Factory itself. A row naming no bundled file is a
+    // mistake: it asserts, and is left out.
+    static std::vector<FactoryPresetData> bundledFactoryPresets (const BundledFiles& files,
+                                                                 const juce::String& fileExtension,
+                                                                 const std::vector<FactoryPresetInfo>& table = {});
     // What the plugin's library is.
     struct Config
     {

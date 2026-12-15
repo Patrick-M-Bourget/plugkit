@@ -14,6 +14,7 @@ add_executable(plugkit_dsp_tests
     AliasingTest.cpp
     AllocationGuardTest.cpp
     AutoReleaseTest.cpp
+    BandTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
     BesselTest.cpp
@@ -99,6 +100,7 @@ add_executable(plugkit_plugin_tests
     ui/EditorShellTest.cpp
     ui/EditorTickTest.cpp
     ui/FooterAdvancedTest.cpp
+    ui/PluginFooterTest.cpp
     ui/FooterBypassTest.cpp
     ui/FooterSelectorTest.cpp
     ui/GainReductionMeterTest.cpp
@@ -117,6 +119,8 @@ add_executable(plugkit_plugin_tests
     ui/MainPanelRowTest.cpp
     ui/FaderColumnTest.cpp
     ui/DisplayTrayTest.cpp
+    ui/EqBandEditingTest.cpp
+    ui/EqLayersTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputPopoverTest.cpp
     ui/OutputReadoutTest.cpp

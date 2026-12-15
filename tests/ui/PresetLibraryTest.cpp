@@ -9,6 +9,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <set>
+#include <tuple>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -531,4 +532,73 @@ TEST_CASE ("Grouped Factory Presets: with every Preset grouped, Factory is liste
     const auto back = PresetLibrary::step (listing, "", -1);
     REQUIRE (back.has_value());
     CHECK (*back == 2u);
+}
+
+namespace bundled
+{
+// Three files as juce_add_binary_data lists them: the bundle's order, UTF-8 file names, and each file's bytes.
+const char* const resourceNames[] = { "Default_preset", "Vocals_Lead_preset", "Drums_Room_preset" };
+const char* const originalFilenames[] = { "Default.plugkittest", "Vocals \xe2\x80\x93 Lead.plugkittest", "Drums \xe2\x80\x93 Room.plkt.plugkittest" };
+const char defaultData[] = "default", leadData[] = "lead", roomData[] = "room";
+
+const char* getNamedResource (const char* resourceName, int& size)
+{
+    for (const auto& [name, data, length] : { std::tuple { resourceNames[0], defaultData, 7 },
+                                              std::tuple { resourceNames[1], leadData, 4 },
+                                              std::tuple { resourceNames[2], roomData, 4 } })
+        if (juce::String (name) == resourceName)
+        {
+            size = length;
+            return data;
+        }
+    size = 0;
+    return nullptr;
+}
+
+const PresetLibrary::BundledFiles files { 3, resourceNames, originalFilenames, getNamedResource };
+} // namespace bundled
+
+TEST_CASE ("Bundled Factory Presets with no table are every file, named by its file without the extension, in the bundle's order")
+{
+    const auto presets = PresetLibrary::bundledFactoryPresets (bundled::files, ".plugkittest");
+    REQUIRE (presets.size() == 3);
+    CHECK (presets[0].name == "Default");
+    CHECK (presets[1].name == juce::String::fromUTF8 ("Vocals \xe2\x80\x93 Lead"));
+    CHECK (presets[2].name == juce::String::fromUTF8 ("Drums \xe2\x80\x93 Room.plkt"));
+    CHECK (presets[1].data == bundled::leadData);
+    CHECK (presets[1].size == 4);
+    for (const auto& preset : presets)
+    {
+        CHECK (preset.group.isEmpty());
+        CHECK (preset.hint.isEmpty());
+    }
+}
+
+TEST_CASE ("Bundled Factory Presets follow the table's order, group, name and hint, then the files it leaves out")
+{
+    const std::vector<PresetLibrary::FactoryPresetInfo> table {
+        { "Drums", "Room", "Try: Mix.", "Drums \xe2\x80\x93 Room.plkt" },
+        { "Vocals", "Lead", "Try: Comp." },
+    };
+    const auto presets = PresetLibrary::bundledFactoryPresets (bundled::files, ".plugkittest", table);
+    REQUIRE (presets.size() == 3);
+    CHECK (presets[0].name == "Room");
+    CHECK (presets[0].group == "Drums");
+    CHECK (presets[0].hint == "Try: Mix.");
+    CHECK (presets[0].data == bundled::roomData);
+    CHECK (presets[1].name == "Lead");
+    CHECK (presets[1].group == "Vocals");
+    CHECK (presets[1].data == bundled::leadData);
+    CHECK (presets[2].name == "Default");
+    CHECK (presets[2].group.isEmpty());
+}
+
+TEST_CASE ("A bundled Factory Preset with no group is found by its name alone, and keeps its hint")
+{
+    const auto presets = PresetLibrary::bundledFactoryPresets (bundled::files, ".plugkittest", { { "", "Default", "Try: anything." } });
+    REQUIRE (presets.size() == 3);
+    CHECK (presets[0].name == "Default");
+    CHECK (presets[0].group.isEmpty());
+    CHECK (presets[0].hint == "Try: anything.");
+    CHECK (presets[0].data == bundled::defaultData);
 }

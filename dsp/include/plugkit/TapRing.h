@@ -2,7 +2,10 @@
 
 // New in plugkit, lifted from comp1's engine/src/LevelTaps.h (TapRing) and eq1's engine/src/AnalysisFifo.h, the same
 // ring: comp1's template over its items, with eq1's push from a function of each sample's index. eq1's AnalysisFifo is
-// TapRing<float, 1>.
+// TapRing<float, 1>. MeanTap, the tap of one point on the audio path as the mean of its channels, is comp1's MeanTap,
+// eq1's pushMonoMix and reverb1's analysis taps, one piece.
+
+#include "plugkit/AudioBlock.h"
 
 #include <algorithm>
 #include <atomic>
@@ -121,6 +124,29 @@ private:
 
     std::vector<std::unique_ptr<Ring>> rings; // every ring made since construction, the current one last
     std::atomic<Ring*> current { nullptr };
+};
+
+// A tap of one point on the audio path, for an Analyzer: one sample per sample of the audio, the mean of the channels
+// there, on a TapRing<float, 1>. A non-finite mean goes in as silence, as the audio plays it, and a piece with no
+// channels as silence, so the tap stays one sample per sample. It pushes straight into the ring, with no buffer of its
+// own, so it allocates only in prepare (as TapRing's).
+class MeanTap : public TapRing<float, 1>
+{
+public:
+    // From the audio thread: the mean of piece's channels, each sample.
+    void push (ConstAudioBlock piece)
+    {
+        const float scale = piece.numChannels > 0 ? 1.0f / static_cast<float> (piece.numChannels) : 0.0f;
+        TapRing::push (piece.numSamples, [&piece, scale] (int i) {
+            float sum = 0.0f;
+            for (int ch = 0; ch < piece.numChannels; ++ch)
+                sum += piece.channels[ch][i];
+            const float mean = sum * scale;
+            return std::isfinite (mean) ? mean : 0.0f;
+        });
+    }
+
+    using TapRing::push;
 };
 
 } // namespace plugkit

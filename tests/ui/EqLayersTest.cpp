@@ -1,0 +1,269 @@
+// The EQ display's layers lifted from eq1 (CurvesLayer, HandlesLayer, GhostLayer), over a Band set of any size: eq1's
+// tests of them (eq1 at d715e43: tests/plugin/DisplayGhostTest.cpp, DisplayLayersTest.cpp's curve styles,
+// DisplayHandlesTest.cpp's Dynamic Range Handles and drag readout), plus what a set of 6 Bands draws. Listed in eq1#231.
+
+#include "plugkit/ui/eq/CurvesLayer.h"
+#include "plugkit/ui/eq/GhostLayer.h"
+#include "plugkit/ui/eq/HandlesLayer.h"
+#include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/test/EditorHarness.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <array>
+#include <optional>
+#include <set>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
+namespace eq = plugkit::ui::eq;
+using eq::DisplayGeometry;
+
+namespace
+{
+// A display frame over slots Bands as heard, with selected selected.
+struct Frame
+{
+    explicit Frame (int slots = 24) : bands (static_cast<size_t> (slots)), gains (static_cast<size_t> (slots)), hover (static_cast<size_t> (slots)) {}
+
+    std::vector<eq::DisplayBand> bands;
+    std::vector<double> gains;
+    std::vector<float> hover;
+    std::set<int> selected;
+    eq::EqFrame frame { .bands = bands, .drawnGains = gains, .selected = selected, .hover = hover };
+
+    eq::DisplayBand& band (int slot) { return bands[static_cast<size_t> (slot - 1)]; }
+    void add (int slot, double frequency, double gain, double dynamicRange = 0.0)
+    {
+        auto& b = band (slot);
+        b.eq.inUse = true;
+        b.eq.frequency = frequency;
+        b.eq.gain = gain;
+        b.dynamicRange = dynamicRange;
+        gains[static_cast<size_t> (slot - 1)] = gain;
+    }
+};
+
+std::optional<eq::DynamicRangeHandle> dynamicRangeHandleOf (const std::vector<eq::DynamicRangeHandle>& handles, int slot)
+{
+    for (const auto& dynamicRangeHandle : handles)
+        if (dynamicRangeHandle.slot == slot)
+            return dynamicRangeHandle;
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE ("The ghost Bell sits at the pointer's Frequency and Gain, at least 12 % of the range from 0 dB and with its peak 60 px inside the top and bottom")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    const float x = geometry.xOf (500.0);
+    auto ghost = eq::ghostBell (geometry, { x, geometry.yOf (5.0) });
+    CHECK_THAT (ghost.frequency, WithinRel (500.0, 1.0e-4));
+    CHECK_THAT (ghost.gain, WithinAbs (5.0, 1.0e-4));
+    // Near 0 dB: pushed out to 12 % of the range, on the pointer's side.
+    CHECK_THAT (eq::ghostBell (geometry, { x, geometry.yOf (-0.5) }).gain, WithinAbs (-1.44, 1.0e-4));
+    CHECK_THAT (eq::ghostBell (geometry, { x, geometry.yOf (0.0) }).gain, WithinAbs (1.44, 1.0e-4));
+    // Near the top and bottom: the peak stays 60 px in.
+    CHECK_THAT (geometry.yOf (eq::ghostBell (geometry, { x, 5.0f }).gain), WithinAbs (60.0, 1.0e-3));
+    CHECK_THAT (geometry.yOf (eq::ghostBell (geometry, { x, 610.0f }).gain), WithinAbs (552.0, 1.0e-3));
+}
+
+TEST_CASE ("The ghost's readout: \"850.0 Hz\" below 1 kHz, \"1.25 kHz\", and \"12.5 kHz\" from 10 kHz")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    const auto readout = [&] (double frequency) { return eq::ghostBell (geometry, { geometry.xOf (frequency), 100.0f }).readout; };
+    CHECK (readout (850.0) == "850.0 Hz");
+    CHECK (readout (1250.0) == "1.25 kHz");
+    CHECK (readout (12500.0) == "12.5 kHz");
+}
+
+TEST_CASE ("With no Bands the ghost rests at 1 kHz at half the Display Range")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 30 };
+    const auto ghost = eq::restingGhost (geometry);
+    CHECK_THAT (ghost.frequency, WithinRel (1000.0, 1.0e-4));
+    CHECK_THAT (ghost.gain, WithinAbs (15.0, 1.0e-4));
+}
+
+TEST_CASE ("Frequency labels within 46 px of the ghost's readout fade to 12 %")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    const auto labels = plugkit::ui::display::gridLabels (geometry);
+    const auto ghost = eq::ghostBell (geometry, { geometry.xOf (1100.0), 100.0f });
+    const auto faded = eq::fadedForGhost (labels, geometry, ghost);
+    REQUIRE (faded.size() == labels.size());
+    for (size_t i = 0; i < labels.size(); ++i)
+    {
+        CAPTURE (labels[i].text);
+        const bool near = labels[i].text == "1k";
+        CHECK_THAT (faded[i].colour.getFloatAlpha(), WithinAbs (labels[i].colour.getFloatAlpha() * (near ? 0.12f : 1.0f), 0.01));
+    }
+}
+
+TEST_CASE ("A Band's curve takes its colour from the 24-slot palette by Band Slot, the bypassed palette when Bypassed")
+{
+    using eq::bandCurveStyle;
+    const int slot = GENERATE (1, 7, 13, 24);
+    CHECK (bandCurveStyle ({ .slot = slot }).colour == staple::tokens::band[slot - 1]);
+    CHECK (bandCurveStyle ({ .slot = slot, .bypassed = true }).colour == staple::tokens::bandBypassed[slot - 1]);
+    CHECK (bandCurveStyle ({ .slot = slot, .selected = true, .bypassed = true }).colour == staple::tokens::bandBypassed[slot - 1]);
+}
+
+TEST_CASE ("Band curves: others 1 px at 50 % with a 10 % fill, lit on hover; the selected one 1.5 px, full, a 30 % fill and a glow")
+{
+    using eq::bandCurveStyle;
+    const auto other = bandCurveStyle ({ .slot = 3 });
+    CHECK_THAT (other.lineWidth, WithinAbs (1.0, 1e-6));
+    CHECK_THAT (other.lineAlpha, WithinAbs (0.5, 1e-6));
+    CHECK_THAT (other.fillAlpha, WithinAbs (0.1, 1e-6));
+    CHECK_THAT (other.glowAlpha, WithinAbs (0.0, 1e-6));
+
+    const auto hovered = bandCurveStyle ({ .slot = 3, .hover = 1.0f });
+    CHECK_THAT (hovered.lineWidth, WithinAbs (1.5, 1e-6));
+    CHECK_THAT (hovered.lineAlpha, WithinAbs (0.95, 1e-6));
+    CHECK_THAT (hovered.fillAlpha, WithinAbs (0.26, 1e-6));
+    // Part-way through its fade.
+    CHECK_THAT (bandCurveStyle ({ .slot = 3, .hover = 0.5f }).fillAlpha, WithinAbs (0.18, 1e-6));
+
+    const auto selected = bandCurveStyle ({ .slot = 3, .selected = true });
+    CHECK_THAT (selected.lineWidth, WithinAbs (1.5, 1e-6));
+    CHECK_THAT (selected.lineAlpha, WithinAbs (1.0, 1e-6));
+    CHECK_THAT (selected.fillAlpha, WithinAbs (0.3, 1e-6));
+    CHECK_THAT (selected.glowAlpha, WithinAbs (0.3, 1e-6));
+}
+
+TEST_CASE ("A Bypassed Band's curve: selected, a 50 % line, a 14 % fill and no glow; others at 60 % of their alphas")
+{
+    using eq::bandCurveStyle;
+    const auto selected = bandCurveStyle ({ .slot = 2, .selected = true, .bypassed = true });
+    CHECK_THAT (selected.lineAlpha, WithinAbs (0.5, 1e-6));
+    CHECK_THAT (selected.fillAlpha, WithinAbs (0.14, 1e-6));
+    CHECK_THAT (selected.glowAlpha, WithinAbs (0.0, 1e-6));
+    const auto other = bandCurveStyle ({ .slot = 2, .bypassed = true });
+    CHECK_THAT (other.lineAlpha, WithinAbs (0.3, 1e-6));
+    CHECK_THAT (other.fillAlpha, WithinAbs (0.06, 1e-6));
+    CHECK_THAT (eq::dynamicRangeWashAlpha (false, 0.0f), WithinAbs (0.2, 1e-6));
+    CHECK_THAT (eq::dynamicRangeWashAlpha (true, 0.0f), WithinAbs (0.1, 1e-6));
+}
+
+TEST_CASE ("Under Global Bypass every curve is in its bypassed style at 45 % of its alphas, and the sum at 30 %")
+{
+    using eq::bandCurveStyle;
+    const auto other = bandCurveStyle ({ .slot = 5, .globalBypass = 1.0f });
+    CHECK (other.colour == staple::tokens::bandBypassed[4]);
+    CHECK_THAT (other.lineAlpha, WithinAbs (0.5 * 0.45, 1e-6));
+    CHECK_THAT (other.fillAlpha, WithinAbs (0.1 * 0.45, 1e-6));
+    const auto selected = bandCurveStyle ({ .slot = 5, .selected = true, .globalBypass = 1.0f });
+    CHECK (selected.colour == staple::tokens::bandBypassed[4]);
+    CHECK_THAT (selected.lineAlpha, WithinAbs (0.45, 1e-6));
+    CHECK_THAT (selected.fillAlpha, WithinAbs (0.3 * 0.45, 1e-6));
+    CHECK_THAT (selected.glowAlpha, WithinAbs (0.0, 1e-6));
+    CHECK_THAT (eq::dynamicRangeWashAlpha (false, 1.0f), WithinAbs (0.2 * 0.45, 1e-6));
+    CHECK_THAT (eq::sumCurveAlpha (1.0f), WithinAbs (0.3, 1e-6));
+    CHECK_THAT (eq::sumCurveAlpha (0.0f), WithinAbs (1.0, 1e-6));
+
+    SECTION ("half-way through its fade, half-way between")
+    {
+        CHECK_THAT (bandCurveStyle ({ .slot = 5, .globalBypass = 0.5f }).lineAlpha, WithinAbs ((0.5 + 0.225) / 2.0, 1e-6));
+        CHECK_THAT (eq::sumCurveAlpha (0.5f), WithinAbs (0.65, 1e-6));
+    }
+}
+
+
+TEST_CASE ("A Dynamic Range Handle sits at its Band's Frequency and Heard Gain + Dynamic Range, 26 px below the handle with none, 14 px inside the edges")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    Frame f;
+    f.add (1, 1000.0, 3.0, 6.0);
+    f.add (2, 200.0, -2.0);
+    f.add (3, 5000.0, 10.0, 20.0);
+    f.selected = { 2 };
+    const auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+    REQUIRE (handles.size() == 3);
+    CHECK_THAT (dynamicRangeHandleOf (handles, 1)->centre.x, WithinAbs (geometry.xOf (1000.0), 0.01));
+    CHECK_THAT (dynamicRangeHandleOf (handles, 1)->centre.y, WithinAbs (geometry.yOf (9.0), 0.01));
+    CHECK_THAT (dynamicRangeHandleOf (handles, 2)->centre.y, WithinAbs (geometry.yOf (-2.0) + 26.0f, 0.01));
+    CHECK_THAT (dynamicRangeHandleOf (handles, 3)->centre.y, WithinAbs (14.0, 0.01));
+}
+
+TEST_CASE ("Dynamic Range Handles show for the selected Band with Gain unless Bypassed, and other Dynamic Bands not under Dynamics Bypass, at 55 % until hovered")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    Frame f;
+    f.add (1, 100.0, 0.0);        // selected, no dynamics: shown at full
+    f.add (2, 200.0, 0.0, 6.0);   // Dynamic: at 55 %
+    f.add (3, 400.0, 0.0, 6.0);   // Dynamic, hovered: full
+    f.add (4, 800.0, 0.0, 6.0);   // under Dynamics Bypass: none
+    f.band (4).dynamicsBypass = true;
+    f.add (5, 1600.0, 0.0);       // not Dynamic: none
+    f.selected = { 1 };
+    f.hover[2] = 1.0f;
+    auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+    CHECK (handles.size() == 3);
+    CHECK_THAT (dynamicRangeHandleOf (handles, 1)->alpha, WithinAbs (1.0, 1.0e-6));
+    CHECK_THAT (dynamicRangeHandleOf (handles, 2)->alpha, WithinAbs (0.55, 1.0e-6));
+    CHECK_THAT (dynamicRangeHandleOf (handles, 3)->alpha, WithinAbs (1.0, 1.0e-6));
+
+    // The selected Band Bypassed, or with a Shape without Gain, has none.
+    f.band (1).eq.bypass = true;
+    CHECK_FALSE (dynamicRangeHandleOf (eq::dynamicRangeHandles (geometry, f.frame), 1));
+    f.band (1).eq.bypass = false;
+    f.band (1).eq.shape = plugkit::Shape::LowCut;
+    CHECK_FALSE (dynamicRangeHandleOf (eq::dynamicRangeHandles (geometry, f.frame), 1));
+}
+
+TEST_CASE ("The drag readout reads \"Band n\" over Frequency, Gain and Q, Gain left out on Shapes without it")
+{
+    plugkit::BandSettings band;
+    band.frequency = 1000.0;
+    band.gain = 3.0;
+    band.q = 1.0;
+    auto readout = eq::dragReadout (4, band);
+    CHECK (readout.title == "Band 4");
+    CHECK (readout.value == "1.00 kHz  +3.0 dB  Q 1.00");
+    band.shape = plugkit::Shape::HighCut;
+    band.frequency = 250.0;
+    band.q = 0.71;
+    CHECK (eq::dragReadout (12, band).value == "250 Hz  Q 0.71");
+}
+
+TEST_CASE ("A set of 6 Bands: its curves, the sum of those that play, the Band under a point, and its own count in the full message")
+{
+    const DisplayGeometry geometry { .width = 1000, .height = 500, .rangeDb = 12 };
+    Frame f (6);
+    f.add (1, 100.0, 6.0);
+    f.add (6, 8000.0, -6.0);
+    eq::CurveCache cache;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.builds (6) == 1);
+    CHECK (cache.builds (3) == 0);
+    CHECK (cache.sumBuilds() == 1);
+    // Nothing changed: nothing built again.
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.sumBuilds() == 1);
+    // A Gain change builds that Band's curve and the sum, not the other's.
+    f.band (6).eq.gain = f.gains[5] = -9.0;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (6) == 2);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.sumBuilds() == 2);
+
+    // Under Band 1's boost, at 100 Hz +3 dB, Band 1; under Band 6's cut, Band 6; at 1 kHz, neither.
+    CHECK (eq::bandAreaAt (geometry, f.frame, { geometry.xOf (100.0), geometry.yOf (3.0) }) == 1);
+    CHECK (eq::bandAreaAt (geometry, f.frame, { geometry.xOf (8000.0), geometry.yOf (-3.0) }) == 6);
+    CHECK (eq::bandAreaAt (geometry, f.frame, { geometry.xOf (1000.0), geometry.yOf (3.0) }) == 0);
+
+    // Each paints without the 24-slot palette's size mattering, the full message naming 6.
+    staple::SoftShadowCache shadows;
+    f.frame.allInUseMessage = true;
+    const auto image = harness::paintImage (geometry.width, geometry.height, [&] (juce::Graphics& g) {
+        cache.paint (g, f.frame);
+        eq::paintHandles (g, geometry, f.frame, shadows, {});
+    });
+    CHECK (image.getPixelAt (juce::roundToInt (geometry.xOf (100.0)), juce::roundToInt (geometry.yOf (6.0))).getAlpha() > 0);
+}
