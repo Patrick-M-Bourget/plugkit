@@ -119,8 +119,12 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `CurveCache`, `bandAreaAt` | `eq/CurvesLayer.h` | Each Band's curve and fill, the selected Dynamic Band's wash, and the sum, from the Bands' own filter design (`BandResponse.h`); rebuilt only where something changed. |
 | `paintHandles`, `dynamicRangeHandles`, `dragReadout` | `eq/HandlesLayer.h` | Band handles (selected on top, Solo cue), Dynamic Range Handles, drag readouts, the marquee and the full message. |
 | `ghostBell`, `paintGhostCurve`, `paintGhostMarker` | `eq/GhostLayer.h` | The ghost Bell over empty space, where a double-click would add a Bell. |
+| `BandParameters` | `eq/BandParameters.h` | The plugin's own parameters behind the Bands, found by field name (`eq1Ids()` for eq1's `bandN_field`). `setFixed (slot, settings)`: a control shown as a Band (reverb1's Low Cut), never deleted or given another Shape. `ExtraField`s for eq1's other dynamics settings. `gainScale`. |
+| `BandEditing` | `eq/BandEditing.h` | Every edit the display makes, as host gestures and one undo step each: add, grab, delete, drag, nudge, Q, Shape, Slope, Placement, Split, Paste. |
+| `BandMenu`, `slopeMenu` | `eq/BandMenu.h` | The right-click Band menu; fixed Bands get no Shape, Placement, Cut or Delete. |
+| `ClipboardFormat`, `copiedText`, `clipboardBands` | `eq/BandClipboard.h` | Bands on the clipboard as XML by field; `alsoReads` takes another plugin's Bands. |
 
-The display that puts them together (eq1's `EqDisplay`, editing gestures and Hover Card) follows in plugkit#419's next PR.
+The display that puts them together (eq1's `EqDisplay` and its Hover Card) follows in plugkit#419's next PR.
 
 ## Time-effect views (delay1, reverb1)
 
