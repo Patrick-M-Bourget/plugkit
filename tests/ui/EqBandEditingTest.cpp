@@ -190,3 +190,24 @@ TEST_CASE ("A Band with a Gain mapping draws its parameter's value as dB and wri
     host.editing.invertGain ({ 3 });
     CHECK_THAT (plainGain(), WithinAbs (-30.0, 1.0e-4));
 }
+
+TEST_CASE ("An extra field set on add only when asked keeps its slot's value as a Band is added there; Paste and Clear Dynamics still set it")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    BandsProcessor processor;
+    plugkit::ui::EditHistory history { processor };
+    eq::BandParameters parameters { processor.state, slots, eqtest::bandId, { { .name = "threshold", .defaultValue = -30.0, .setOnAdd = false } } };
+    eq::BandEditing editing { parameters, history };
+    auto* threshold = processor.state.getParameter ("band2_threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+
+    REQUIRE (editing.add (500.0, 0.0) == 2);
+    CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-50.0, 1.0e-4));
+    editing.clearDynamics ({ 2 });
+    CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
+
+    threshold = processor.state.getParameter ("band3_threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    REQUIRE (editing.paste ({ eq::CopiedBand { { "frequency", 800.0 } } }) == std::vector<int> { 3 });
+    CHECK_THAT (parameters.value (3, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
+}

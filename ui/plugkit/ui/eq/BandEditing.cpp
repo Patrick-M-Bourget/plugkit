@@ -53,7 +53,7 @@ std::vector<int> BandEditing::lowestFreeSlots() const
     return free;
 }
 
-void BandEditing::setDefaults (int slot)
+void BandEditing::setDefaults (int slot, bool adding)
 {
     const BandSettings defaults;
     set (slot, field::shape, static_cast<double> (defaults.shape));
@@ -63,7 +63,8 @@ void BandEditing::setDefaults (int slot)
     set (slot, field::placement, static_cast<double> (defaults.placement));
     set (slot, field::dynamicRange, 0.0);
     for (const auto& extra : bands.extraFields())
-        set (slot, extra.name, extra.defaultValue);
+        if (extra.setOnAdd || ! adding)
+            set (slot, extra.name, extra.defaultValue);
     set (slot, field::dynamicsBypass, 0.0);
     set (slot, field::bypass, 0.0);
 }
@@ -79,7 +80,7 @@ std::optional<int> BandEditing::add (double frequency, double gain)
     set (slot, field::shape, static_cast<double> (BandSettings {}.shape));
     set (slot, field::frequency, frequency);
     set (slot, field::gain, bands.gainPlainOf (slot, storedGain (gain)));
-    setDefaults (slot);
+    setDefaults (slot, true);
     set (slot, field::inUse, 1.0);
     history.endTransaction();
     return slot;
@@ -370,7 +371,7 @@ std::vector<int> BandEditing::paste (const std::vector<CopiedBand>& copied)
         const int slot = free[pasted.size()];
         // The slot's settings first, so the audio never plays the Band with what the slot held before. A field the
         // copy leaves out takes its default.
-        setDefaults (slot);
+        setDefaults (slot, false);
         set (slot, field::frequency, BandSettings {}.frequency);
         set (slot, field::gain, bands.gainPlainOf (slot, BandSettings {}.gain));
         for (const auto& [name, value] : copied[i])

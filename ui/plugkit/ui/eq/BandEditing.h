@@ -103,7 +103,8 @@ private:
     void setWithinGesture (int slot, const juce::String& name, double value);
     double storedGain (double heard) const;
     void editEach (const std::vector<int>& slots, const std::function<void (int, const DisplayBand&)>& edit);
-    void setDefaults (int slot);
+    // Every field but Frequency, Gain and In Use at its default; adding, the extra fields set on add only.
+    void setDefaults (int slot, bool adding);
 
     struct Dragged
     {

@@ -67,6 +67,10 @@ public:
     // A plugin's own curves, in the display's coordinates: under the Bands' curves (over the Analyzer) and over them
     // (under the handles). Each is called on every paint; call repaint() when what it draws changes.
     std::function<void (juce::Graphics&, const DisplayGeometry&)> paintUnder, paintOver;
+
+    // Opt-in: the help strip's line for the display itself, over empty space and once the pointer leaves (eq1's
+    // "Double-click to add a Band..."), and its title. Without one the strip asks for a pointer on a control there.
+    void setDisplayHelp (const juce::String& text, const juce::String& title);
     ~EqDisplay() override;
 
     // Called with the Band Slot to show in the Band panel, or 0 when none is selected, when that slot
@@ -240,6 +244,7 @@ private:
     // The curves' fades, all stepped on the tick: each Band's hover (the handle under the
     // mouse) and Global Bypass's (plugkit::ui::GlobalBypassFade), read from its parameter each frame.
     // Each runs from 0 to 1.
+    juce::String displayHelp, displayHelpTitle; // setDisplayHelp
     int hoveredSlot = 0;
     std::optional<juce::Point<float>> pointer; // the mouse, while over the display
     float ghostFade = 0.0f;                    // the ghost Bell's fade in, from when it appears

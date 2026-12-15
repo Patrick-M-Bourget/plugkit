@@ -6,6 +6,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/eq/HoverCard.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -136,6 +137,23 @@ TEST_CASE ("An EQ display draws its plugin's own curves under the Bands' and ove
     CHECK (under == 1);
     CHECK (over == 1);
     CHECK (image.getPixelAt (11, 11).getRed() > image.getPixelAt (11, 11).getGreen());
+}
+
+TEST_CASE ("An EQ display's own help line shows over empty space and after the pointer leaves, a handle's over a handle; none without one")
+{
+    Host host;
+    const juce::Point<float> empty { 600.0f, 60.0f };
+    host.display().mouseMove (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (staple::helpTextOf (host.display()).isEmpty());
+
+    host.display().setDisplayHelp ("Double-click to add a Band", "EQ Display");
+    host.display().mouseMove (harness::mouseEvent (host.display(), host.handle (1), {}, host.handle (1)));
+    CHECK (staple::helpTextOf (host.display()).startsWith ("Drag to set Frequency and Gain"));
+    host.display().mouseMove (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (staple::helpTextOf (host.display()) == "Double-click to add a Band");
+    host.display().mouseMove (harness::mouseEvent (host.display(), host.handle (1), {}, host.handle (1)));
+    host.display().mouseExit (harness::mouseEvent (host.display(), empty, {}, empty));
+    CHECK (staple::helpTextOf (host.display()) == "Double-click to add a Band");
 }
 
 TEST_CASE ("The Hover Card of a fixed Band shows its Frequency, with Gain and Q read-only and no Delete")
