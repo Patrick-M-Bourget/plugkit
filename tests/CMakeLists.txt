@@ -14,6 +14,7 @@ add_executable(plugkit_dsp_tests
     AliasingTest.cpp
     AllocationGuardTest.cpp
     AutoReleaseTest.cpp
+    BandTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
     BesselTest.cpp
