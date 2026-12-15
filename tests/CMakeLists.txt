@@ -118,6 +118,7 @@ add_executable(plugkit_plugin_tests
     ui/MainPanelRowTest.cpp
     ui/FaderColumnTest.cpp
     ui/DisplayTrayTest.cpp
+    ui/EqLayersTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputPopoverTest.cpp
     ui/OutputReadoutTest.cpp

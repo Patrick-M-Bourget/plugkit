@@ -9,6 +9,10 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/ui/eq/CurvesLayer.h"
+#include "plugkit/ui/eq/GhostLayer.h"
+#include "plugkit/ui/eq/HandlesLayer.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Icons.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -32,6 +36,7 @@
 #include "plugkit/ui/staple/controls/Wheel.h"
 
 #include <cmath>
+#include <set>
 
 namespace gallery
 {
@@ -642,6 +647,44 @@ void viewsPage (PageContext& page)
             g.setColour (colour::fill1);
             g.fillRoundedRectangle (area.toFloat(), t::size::r2);
             response.paint (g, colour::curveMain);
+        });
+        s.place (painted, s.stageBounds());
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("EQ curves, handles and ghost", "ui/plugkit/ui/eq/CurvesLayer.h, HandlesLayer.h, GhostLayer.h  (painters)",
+                            "eq1's EQ display layers over a set of 6 Bands: each Band's curve and handle, the sum, Band 3 selected, the ghost Bell.",
+                            560, 240);
+        struct Bands
+        {
+            std::vector<plugkit::ui::eq::DisplayBand> bands = std::vector<plugkit::ui::eq::DisplayBand> (6);
+            std::vector<double> gains = std::vector<double> (6);
+            std::vector<float> hover = std::vector<float> (6);
+            std::set<int> selected { 3 };
+            plugkit::ui::eq::CurveCache curves;
+            staple::SoftShadowCache shadows;
+        };
+        auto& state = s.keep (std::make_shared<Bands>());
+        const auto add = [&state] (int slot, plugkit::Shape shape, double frequency, double gain, double q) {
+            auto& band = state.bands[static_cast<size_t> (slot - 1)].eq;
+            band = { .inUse = true, .shape = shape, .frequency = frequency, .gain = gain, .q = q, .slope = 24.0 };
+            state.gains[static_cast<size_t> (slot - 1)] = gain;
+        };
+        add (1, plugkit::Shape::LowCut, 60.0, 0.0, 0.7);
+        add (3, plugkit::Shape::Bell, 400.0, 4.0, 1.2);
+        add (4, plugkit::Shape::Bell, 2500.0, -5.0, 2.0);
+        add (6, plugkit::Shape::HighShelf, 9000.0, -4.0, 0.7);
+        auto& painted = s.make<Painted> ([&state] (juce::Graphics& g, juce::Rectangle<int> area) {
+            namespace eq = plugkit::ui::eq;
+            g.setColour (colour::bg0);
+            g.fillRoundedRectangle (area.toFloat(), t::size::r2);
+            const eq::DisplayGeometry geometry { .width = area.getWidth(), .height = area.getHeight(), .rangeDb = 12 };
+            plugkit::ui::display::paintGrid (g, geometry);
+            const eq::EqFrame frame { .bands = state.bands, .drawnGains = state.gains, .selected = state.selected, .hover = state.hover };
+            state.curves.update (geometry, frame);
+            state.curves.paint (g, frame);
+            eq::paintGhostCurve (g, geometry, eq::ghostBell (geometry, { geometry.xOf (150.0), geometry.yOf (-6.0) }), 48000.0, 1.0f);
+            eq::paintHandles (g, geometry, frame, state.shadows, {});
         });
         s.place (painted, s.stageBounds());
         s.setFixed (true);

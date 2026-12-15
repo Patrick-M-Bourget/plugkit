@@ -6,7 +6,7 @@
 // hoverCard namespaces, which eq1 keeps beside its own components; listed in eq1#231. Of the header namespace, the kit
 // has the two tokens plugkit-ui's Preset and A/B widgets read. Of the curve namespace, it has the main curve's stroke
 // (eq1's sum) and globalBypassScale, which comp1 shares, kept in motion beside globalBypassFadeMs; eq1's Band curves'
-// strokes and alphas stay eq1's. The toggle namespace names the box staple::LookAndFeel::drawToggleButton draws.
+// strokes and alphas and its ghost Bell are here too, as bandCurve and ghostBell, for the eq/ layers. The toggle namespace names the box staple::LookAndFeel::drawToggleButton draws.
 
 // Staple's design tokens: the values in docs/staple-handoff/tokens.json and HANDOFF.md's visual spec,
 // kept by hand. The only place in plugkit-ui a colour is written as a number. design-system/ beside this file
@@ -364,6 +364,33 @@ inline const juce::Colour bandBypassed[24] = {
     juce::Colour (0xFF8AAABD), juce::Colour (0xFFBC9E8A), juce::Colour (0xFF94AD94), juce::Colour (0xFFB49BB4), juce::Colour (0xFF84ADB2), juce::Colour (0xFFBF9A96), juce::Colour (0xFFA6A0BE), juce::Colour (0xFFB2A385), juce::Colour (0xFF97A5C2), juce::Colour (0xFFA3A888), juce::Colour (0xFFBD99A6), juce::Colour (0xFF88AEA3),
     juce::Colour (0xFF90A7C0), juce::Colour (0xFFB7A087), juce::Colour (0xFF8DAE9B), juce::Colour (0xFFB99AAE), juce::Colour (0xFF86ACB8), juce::Colour (0xFFBE9C90), juce::Colour (0xFFAD9DBA), juce::Colour (0xFFABA686), juce::Colour (0xFF9EA2C1), juce::Colour (0xFF9BAB8D), juce::Colour (0xFFBF999E), juce::Colour (0xFF85AEAB)
 };
+
+// An EQ display's Band curves (plugkit::ui::eq::CurveCache), beside the main curve, which is the sum: widths in px,
+// alphas 0 to 1. Copied from eq1's plugin/staple/Tokens.h (eq1 at d715e43, its curve namespace), listed in eq1#231.
+namespace bandCurve
+{
+    constexpr float line = 1.0f, lineAlpha = 0.5f, fillAlpha = 0.1f;                  // other Bands
+    constexpr float hoverLine = 1.5f, hoverLineAlpha = 0.95f, hoverFillAlpha = 0.26f; // other Bands on hover
+    constexpr float selectedLine = 1.5f, selectedFillAlpha = 0.3f;
+    constexpr float glow = 2.0f, glowAlpha = 0.3f; // around the selected Band's line, as stacked strokes
+    constexpr float bypassedSelectedLineAlpha = 0.5f, bypassedSelectedFillAlpha = 0.14f;
+    constexpr float bypassedScale = 0.6f; // other Bypassed Bands, of their usual alphas
+    constexpr float washAlpha = 0.2f, bypassedWashAlpha = 0.1f; // the Dynamic Range wash, in dynRange
+    constexpr float globalBypassSumAlpha = 0.3f; // the sum under Global Bypass (motion::globalBypassScale scales the rest)
+} // namespace bandCurve
+
+// The ghost Bell over an EQ display's empty space (plugkit::ui::eq::GhostLayer). Copied from eq1's
+// plugin/staple/Tokens.h (eq1 at d715e43, its ghost namespace), listed in eq1#231.
+namespace ghostBell
+{
+    constexpr double q = 1.0, minimumGainProportion = 0.12; // of the Display Range, away from 0 dB
+    constexpr float peakClearance = 60.0f, span = 190.0f;   // the peak from the top and bottom; the Bell either side
+    constexpr float stroke = 1.75f, strokeAlpha = 0.38f;
+    constexpr float lineTopAlpha = 0.03f, lineMiddleAlpha = 0.16f, lineBottomAlpha = 0.1f;
+    constexpr float glowDiameter = 90.0f, glowAlpha = 0.16f, glowMiddleAlpha = 0.05f;
+    constexpr float readoutAboveBottom = 10.0f, labelClearance = 46.0f, fadedLabelAlpha = 0.12f;
+    constexpr int fadeInMs = 600;
+} // namespace ghostBell
 
 // The point handle (staple::handles::pointStyle and paintPoint): a dot that marks a point on a display in its own colour,
 // as eq1's Band handles do (HANDOFF.md §4 "Band handles"), sizes in px, alphas 0 to 1; and the range handle
