@@ -1,6 +1,7 @@
 // TapRing: its capacity at each sample rate, a prepare that grows it or keeps it, order, dropping when full, skip, a
 // pop that finds no ring, order across many wraps, a reader on another thread while the ring is prepared again or
-// skipped, and no allocation outside a prepare that grows it.
+// skipped, and no allocation outside a prepare that grows it. MeanTap: the mean of a piece's channels, non-finite and
+// channel-less pieces as silence, and no allocation to push.
 
 #include "plugkit/RunGrid.h"
 #include "plugkit/TapRing.h"
@@ -11,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <limits>
 #include <thread>
 #include <vector>
 
@@ -201,5 +203,52 @@ TEST_CASE ("A tap ring allocates nothing to push, pop or skip, or on a prepare t
             ring.skip();
         ring.prepare (48000.0);
     }
+    CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("A mean tap pushes the mean of a piece's channels, silence for a non-finite mean and for a piece with no channels")
+{
+    plugkit::MeanTap tap;
+    tap.prepare (48000.0);
+
+    // Four channels whose mean is exact in float.
+    const float ch0[] = { 1.0f, 2.0f, 3.0f, -4.0f };
+    const float ch1[] = { 3.0f, 2.0f, -3.0f, 0.0f };
+    const float ch2[] = { 0.0f, 4.0f, 0.0f, 0.0f };
+    const float ch3[] = { 4.0f, 0.0f, 0.0f, -4.0f };
+    const float* channels[] = { ch0, ch1, ch2, ch3 };
+    tap.push (plugkit::ConstAudioBlock { channels, 4, 4 });
+
+    std::vector<float> destination (16, 1.0f);
+    const int returned = tap.pop (destination.data(), 16);
+    CHECK (returned == 4);
+    CHECK (std::vector<float> (destination.begin(), destination.begin() + returned) == std::vector<float> { 2.0f, 2.0f, 0.0f, -2.0f });
+
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    const float left[] = { nan, inf, 1.0f };
+    const float right[] = { 0.0f, -inf, 1.0f };
+    const float* stereo[] = { left, right };
+    tap.push (plugkit::ConstAudioBlock { stereo, 2, 3 });
+    CHECK (tap.pop (destination.data(), 16) == 3);
+    CHECK (std::vector<float> (destination.begin(), destination.begin() + 3) == std::vector<float> { 0.0f, 0.0f, 1.0f });
+
+    tap.push (plugkit::ConstAudioBlock { nullptr, 0, 5 });
+    const int silentReturned = tap.pop (destination.data(), 16);
+    CHECK (silentReturned == 5);
+    CHECK (std::vector<float> (destination.begin(), destination.begin() + silentReturned) == std::vector<float> (5, 0.0f));
+
+    tap.push (plugkit::ConstAudioBlock { channels, 4, 4 });
+    tap.skip();
+    CHECK (tap.pop (destination.data(), 16) == 0);
+}
+
+TEST_CASE ("A mean tap allocates nothing to push")
+{
+    plugkit::MeanTap tap;
+    tap.prepare (48000.0);
+    std::vector<float> samples (512, 0.25f);
+    const float* channels[] = { samples.data(), samples.data() };
+    plugkit::test::AllocationGuard guard;
+    tap.push (plugkit::ConstAudioBlock { channels, 2, 512 });
     CHECK (guard.allocations() == 0);
 }
