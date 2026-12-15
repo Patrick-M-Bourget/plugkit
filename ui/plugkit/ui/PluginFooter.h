@@ -1,0 +1,122 @@
+#pragma once
+
+// New in plugkit: the footer row gate1, delay1, reverb1, limiter1 and the template each built for themselves, the same
+// code with different items, lifted here once (Pat, 2026-12-15: nothing copied across repos).
+
+#include "EditorTick.h"
+#include "FooterBypass.h"
+#include "OutputParameters.h"
+#include "OutputPopover.h"
+#include "OutputReadout.h"
+#include "Session.h"
+#include "UiScaleMenu.h"
+#include "ViewSwitch.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace plugkit::ui
+{
+
+// The footer along a plugin editor's bottom, laid out with staple::tokens::footer: Global Bypass (FooterBypass) at the
+// far left, then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
+// menu, the Full | Compact switch (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
+// draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
+// plugin's right items (FooterAdvanced first), left to right. Tab goes left to right. Left items take their ideal
+// width, or what is left of the row; the right ones are laid out first. Named "Footer".
+//
+// On the editor's tick it reads the plugin (Config::read): the Output readout shows the level the plugin gives
+// (outputReadoutText) and reads as not applied while it says so (Global Bypass). A plugin with items of its own to
+// update on the tick overrides tickItems, and calls refresh() at the end of its constructor.
+class PluginFooter : public juce::Component, private EditorTick::Client
+{
+public:
+    // What the Output readout shows: the plugin's Output Gain (and Auto Gain's correction, while it is on), and
+    // whether the plugin's processing is not applied (Global Bypass).
+    struct Reading
+    {
+        double outputDb = 0.0;
+        bool notApplied = false;
+    };
+    struct Config
+    {
+        juce::String globalBypassId;
+        juce::String outputGainId;
+        std::function<Reading()> read;
+        // The Output readout's silent bottom (outputReadoutText).
+        double outputSilentDb = outputGainSilentDb;
+        // The output popover the Output readout opens; none opens nothing.
+        std::optional<OutputPopover::Options> popover;
+        // The Full | Compact switch, between the Output readout and the UI Scale menu.
+        bool viewSwitch = false;
+    };
+
+    PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config config);
+    ~PluginFooter() override;
+
+    // The plugin's items, each with its ideal width, added in Tab order: a left item after Global Bypass and the left
+    // items before it, a right item after the right items before it, all before the Output readout.
+    void addLeft (juce::Component& item, std::function<int()> idealWidth);
+    void addRight (juce::Component& item, std::function<int()> idealWidth);
+    template <typename Item>
+    void addLeft (Item& item)
+    {
+        addLeft (item, [&item] { return item.getIdealWidth(); });
+    }
+    template <typename Item>
+    void addRight (Item& item)
+    {
+        addRight (item, [&item] { return item.getIdealWidth(); });
+    }
+
+    // Reads the plugin now, as the tick does.
+    void refresh() { tick (0.0); }
+
+    void resized() override;
+
+    FooterBypass& globalBypass() { return bypass; }
+    OutputReadout& outputReadout() { return output; }
+    // Only with Config::popover.
+    OutputPopover& outputPopover()
+    {
+        jassert (popover != nullptr);
+        return *popover;
+    }
+    UiScaleMenu& uiScaleMenu() { return uiScale; }
+    // Only with Config::viewSwitch.
+    ViewSwitch& viewSwitch()
+    {
+        jassert (views != nullptr);
+        return *views;
+    }
+
+protected:
+    // On the tick, after the Output readout: updates the plugin's own items from reading, and returns whether any
+    // changed its width (the footer lays itself out again).
+    virtual bool tickItems (const Reading&) { return false; }
+
+private:
+    struct Item
+    {
+        juce::Component* component;
+        std::function<int()> idealWidth;
+    };
+
+    void tick (double seconds) override;
+    void numberTabOrder();
+
+    Config config;
+    FooterBypass bypass;
+    OutputReadout output;
+    std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
+    std::unique_ptr<OutputPopover> popover;
+    std::unique_ptr<ViewSwitch> views;
+    UiScaleMenu uiScale;
+    std::vector<Item> left, right;
+};
+
+} // namespace plugkit::ui

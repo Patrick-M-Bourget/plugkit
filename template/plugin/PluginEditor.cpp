@@ -1,57 +1,29 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/staple/Tokens.h"
 
-#include <algorithm>
+#include <limits>
 
 namespace @NAME@
 {
 
-Footer::Footer (PluginProcessor& p)
-    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      processor (p),
-      bypass (p.parameterState(), parameters::globalBypassId),
-      uiScale (p.session())
+namespace
 {
-    setName ("Footer");
-    bypass.onChange = [this] (bool) { tick (0.0); resized(); };
-    output.makeDraggable();
-    outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
-        *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
-    output.outputGain().onValueChange = [this] { tick (0.0); };
-    int order = 0;
-    for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
-    {
-        addAndMakeVisible (*child);
-        child->setExplicitFocusOrder (++order);
-    }
-    tick (0.0);
+plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
+{
+    plugkit::ui::PluginFooter::Config config;
+    config.globalBypassId = parameters::globalBypassId;
+    config.outputGainId = parameters::outputGainId;
+    config.read = [&p] {
+        const auto settings = p.heldSettings();
+        return plugkit::ui::PluginFooter::Reading { settings.outputGainDb, settings.globalBypass };
+    };
+    config.outputSilentDb = -std::numeric_limits<double>::infinity();
+    return config;
 }
+} // namespace
 
-void Footer::tick (double)
-{
-    const auto settings = processor.heldSettings();
-    const auto text = plugkit::ui::outputReadoutText (settings.outputGainDb);
-    if (output.getButtonText() != text)
-    {
-        output.setButtonText (text);
-        resized();
-    }
-    output.setNotApplied (settings.globalBypass);
-}
-
-void Footer::resized()
-{
-    namespace footer = staple::tokens::footer;
-    auto row = getLocalBounds().reduced (footer::inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
-    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (footer::gap);
-    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    row.removeFromRight (footer::gap);
-    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
-}
+Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)) {}
 
 PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "@PRODUCT@", parameters::globalBypassId }), footerComponent (p)
