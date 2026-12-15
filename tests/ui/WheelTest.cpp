@@ -534,3 +534,146 @@ TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag move
     host.wheel.reset();
     space.removeListener (&gestures);
 }
+
+TEST_CASE ("Stop dots step to the next stop from on or between stops, stay at either end with no gesture, and a screen reader sets any value between")
+{
+    Editor host (false);
+    struct Gestures final : juce::AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override {}
+        void parameterGestureChanged (int, bool starting) override { (starting ? begun : ended)++; }
+        int begun = 0, ended = 0;
+    } gestures;
+    juce::AudioParameterFloat space (juce::ParameterID { "space", 1 }, "Space", juce::NormalisableRange<float> { 0.0f, 3.0f }, 2.0f,
+                                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float value, int) {
+                                         return juce::String (value, 2);
+                                     }));
+    space.addListener (&gestures);
+    staple::WheelDots dots (space, { "Room", "Chamber", "Hall", "Plate" });
+    dots.setCentres ({ { 10, 10 }, { 40, 10 }, { 70, 10 }, { 100, 10 } });
+
+    // At 2.0, the right arrow steps to 3.0, as one gesture; a second right arrow, at the end, makes nothing.
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (space.get() == 3.0f);
+    CHECK (gestures.begun == 1);
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (space.get() == 3.0f);
+    CHECK (gestures.begun == 1);
+    // Back to 2.0 (the host's value), the left arrow steps to 1.0.
+    space.setValueNotifyingHost (space.convertTo0to1 (2.0f));
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    CHECK (space.get() == 1.0f);
+    // At 0.0, the left arrow stays there with no gesture.
+    space.setValueNotifyingHost (space.convertTo0to1 (0.0f));
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    CHECK (space.get() == 0.0f);
+    CHECK (gestures.begun == 2);
+    // Between stops, the arrows step to the next stop: up from 1.25, down from 2.25.
+    space.setValueNotifyingHost (space.convertTo0to1 (1.25f));
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (space.get() == 2.0f);
+    space.setValueNotifyingHost (space.convertTo0to1 (2.25f));
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    CHECK (space.get() == 2.0f);
+    // Between stops, the dots read the value, picking the nearest stop.
+    space.setValueNotifyingHost (space.convertTo0to1 (2.4f));
+    CHECK (dots.chosen() == 2);
+    CHECK_THAT (dots.position(), WithinAbs (2.4, 1.0e-4));
+    space.setValueNotifyingHost (space.convertTo0to1 (2.6f));
+    CHECK (dots.chosen() == 3);
+
+    // A screen reader sets any value between the stops, clamps it, and reads the parameter's text.
+    const auto handler = dots.createAccessibilityHandler();
+    REQUIRE (handler != nullptr);
+    REQUIRE (handler->getValueInterface() != nullptr);
+    handler->getValueInterface()->setValue (1.25);
+    CHECK_THAT (space.get(), WithinAbs (1.25, 1.0e-4));
+    CHECK_THAT (dots.position(), WithinAbs (1.25, 1.0e-4));
+    CHECK_THAT (handler->getValueInterface()->getCurrentValue(), WithinAbs (1.25, 1.0e-4));
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "1.25");
+    handler->getValueInterface()->setValue (7.0);
+    CHECK (space.get() == 3.0f);
+    handler->getValueInterface()->setValue (-2.0);
+    CHECK (space.get() == 0.0f);
+    // A stop name picks its stop; a value's text does nothing.
+    handler->getValueInterface()->setValueAsString ("plate");
+    CHECK (space.get() == 3.0f);
+    handler->getValueInterface()->setValueAsString ("Room");
+    CHECK (space.get() == 0.0f);
+    handler->getValueInterface()->setValueAsString ("1.50");
+    CHECK (space.get() == 0.0f);
+    const auto range = handler->getValueInterface()->getRange();
+    CHECK (range.getMinimumValue() == 0.0);
+    CHECK (range.getMaximumValue() == 3.0);
+    CHECK (range.getInterval() == 1.0);
+
+    space.removeListener (&gestures);
+}
+
+TEST_CASE ("Stop dots read a point on the line through them, a drag is one gesture each time, and choice dots don't drag")
+{
+    Editor host;
+    struct Gestures final : juce::AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override {}
+        void parameterGestureChanged (int, bool starting) override { (starting ? begun : ended)++; }
+        int begun = 0, ended = 0;
+    } gestures;
+    juce::AudioParameterFloat space (juce::ParameterID { "space", 1 }, "Space", juce::NormalisableRange<float> { 0.0f, 3.0f }, 2.0f,
+                                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float value, int) {
+                                         return juce::String (value, 2);
+                                     }));
+    space.addListener (&gestures);
+    staple::WheelDots dots (space, { "Room", "Chamber", "Hall", "Plate" });
+    dots.setCentres ({ { 10, 10 }, { 40, 10 }, { 70, 10 }, { 100, 10 } });
+
+    // A point on the line through the dots reads as the value it stands for, past either end included.
+    CHECK_THAT (dots.positionAt ({ 17.5f, 10.0f }), WithinAbs (0.25, 1.0e-4));
+    CHECK_THAT (dots.positionAt ({ 55.0f, 30.0f }), WithinAbs (1.5, 1.0e-4));
+    CHECK_THAT (dots.positionAt ({ 40.0f, 10.0f }), WithinAbs (1.0, 1.0e-4));
+    CHECK_THAT (dots.positionAt ({ 130.0f, 10.0f }), WithinAbs (3.0, 1.0e-4));
+    CHECK_THAT (dots.positionAt ({ -20.0f, 10.0f }), WithinAbs (0.0, 1.0e-4));
+
+    // A press on the first dot picks it: one gesture, and it lands on the stop.
+    dots.mouseDown (harness::mouseEvent (dots, { 10.0f, 10.0f }));
+    dots.mouseUp (harness::mouseEvent (dots, { 10.0f, 10.0f }));
+    CHECK (space.get() == 0.0f);
+    CHECK (gestures.begun == 1);
+    CHECK (gestures.ended == 1);
+
+    // One press, two moves, one gesture, ending on the last stop.
+    dots.mouseDown (harness::mouseEvent (dots, { 10.0f, 10.0f }));
+    dots.mouseDrag (harness::mouseEvent (dots, { 25.0f, 10.0f }, {}, juce::Point<float> { 10.0f, 10.0f }));
+    dots.mouseDrag (harness::mouseEvent (dots, { 130.0f, 10.0f }, {}, juce::Point<float> { 10.0f, 10.0f }));
+    dots.mouseUp (harness::mouseEvent (dots, { 130.0f, 10.0f }));
+    CHECK (space.get() == 3.0f);
+    CHECK (gestures.begun == 2);
+    CHECK (gestures.ended == 2);
+
+    // A press on the last dot makes no gesture, but its drag is one gesture of its own, back to 1.5.
+    dots.mouseDown (harness::mouseEvent (dots, { 100.0f, 10.0f }));
+    dots.mouseDrag (harness::mouseEvent (dots, { 55.0f, 30.0f }, {}, juce::Point<float> { 100.0f, 10.0f }));
+    dots.mouseUp (harness::mouseEvent (dots, { 55.0f, 30.0f }));
+    CHECK_THAT (space.get(), WithinAbs (1.5, 1.0e-4));
+    CHECK (gestures.begun == 3);
+    CHECK (gestures.ended == 3);
+
+    // A drag that never moved is not a gesture at all.
+    dots.mouseDrag (harness::mouseEvent (dots, { 100.0f, 10.0f }, {}, juce::Point<float> { 100.0f, 10.0f }));
+    dots.mouseUp (harness::mouseEvent (dots, { 100.0f, 10.0f }));
+    CHECK_THAT (space.get(), WithinAbs (1.5, 1.0e-4));
+    CHECK (gestures.begun == 3);
+    CHECK (gestures.ended == 3);
+
+    // Choice dots ignore a drag: the press picks, the drag does nothing, the value is the pick's.
+    auto& choiceDots = *host.wheel->choiceDots();
+    const auto atZero = choiceDots.centreOf (0);
+    const auto mid = choiceDots.centreOf (1) + (choiceDots.centreOf (2) - choiceDots.centreOf (1)) * 0.5f;
+    choiceDots.mouseDown (harness::mouseEvent (choiceDots, atZero));
+    choiceDots.mouseDrag (harness::mouseEvent (choiceDots, mid, {}, atZero));
+    choiceDots.mouseUp (harness::mouseEvent (choiceDots, mid));
+    CHECK (choiceDots.chosen() == 0);
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 0);
+
+    space.removeListener (&gestures);
+}
