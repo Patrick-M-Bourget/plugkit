@@ -3,6 +3,7 @@
 #include "../Fonts.h"
 #include "../Icons.h"
 #include "../Tokens.h"
+#include "../Help.h"
 #include "SectionTab.h"
 
 namespace staple
@@ -29,6 +30,7 @@ void ViewSelector::setChoices (const juce::StringArray& names)
 void ViewSelector::setCurrent (int index)
 {
     current = juce::jlimit (0, std::max (0, choices.size() - 1), index);
+    updateHelp();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
     repaint();
@@ -39,8 +41,52 @@ void ViewSelector::pick (int index)
     if (index < 0 || index >= choices.size() || index == current)
         return;
     setCurrent (index);
+    if (attachment != nullptr)
+        attachment->setValueAsCompleteGesture (static_cast<float> (current));
     if (onChange != nullptr)
         onChange (current);
+}
+
+void ViewSelector::attach (juce::AudioParameterChoice& parameter, juce::UndoManager* undoManager)
+{
+    attachment.reset();
+    setChoices (parameter.choices);
+    attachment = std::make_unique<juce::ParameterAttachment> (
+        parameter, [this] (float value) { setCurrent (juce::roundToInt (value)); }, undoManager);
+    attachment->sendInitialUpdate();
+}
+
+void ViewSelector::setCaption (const juce::String& newCaption)
+{
+    caption = newCaption;
+    repaint();
+}
+
+void ViewSelector::setChoiceHelp (const juce::StringArray& lines)
+{
+    choiceHelp = lines;
+    updateHelp();
+}
+
+void ViewSelector::updateHelp()
+{
+    if (choiceHelp.isEmpty())
+        return;
+    const auto line = choiceHelp[current];
+    setHelp (*this, line.isEmpty() ? getTitle() : getTitle() + ": " + line, getTitle());
+}
+
+int ViewSelector::idealHeight() const
+{
+    return static_cast<int> (tab::selectorHeight) + (caption.isEmpty() ? 0 : captionHeight);
+}
+
+juce::Rectangle<float> ViewSelector::boxArea() const
+{
+    auto area = getLocalBounds().toFloat();
+    if (caption.isNotEmpty())
+        area.removeFromTop (static_cast<float> (captionHeight));
+    return area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), tab::selectorHeight));
 }
 
 void ViewSelector::showMenu()
@@ -53,8 +99,9 @@ void ViewSelector::showMenu()
     menuOpen = true;
     repaint();
     juce::Component::SafePointer<ViewSelector> safe (this);
+    const auto box = boxArea().toNearestInt();
     menu.showMenuAsync (juce::PopupMenu::Options()
-                            .withTargetComponent (this)
+                            .withTargetScreenArea (localAreaToGlobal (box))
                             .withMinimumWidth (tab::menuWidth)
                             .withMaximumNumColumns (1),
                         [safe] (int result) {
@@ -80,8 +127,15 @@ bool ViewSelector::keyPressed (const juce::KeyPress& key)
 void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const bool lit = highlighted || down || menuOpen;
-    const auto area = getLocalBounds().toFloat();
-    const auto box = area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), tab::selectorHeight));
+    const auto box = boxArea();
+    if (caption.isNotEmpty())
+    {
+        namespace refined = tokens::knob::refined;
+        g.setFont (font (tokens::size::fs1, Weight::bold).withExtraKerningFactor (refined::labelTracking));
+        g.setColour (colour::text3);
+        g.drawText (caption.toUpperCase(), getLocalBounds().toFloat().withHeight (static_cast<float> (captionHeight)),
+                    juce::Justification::centred, false);
+    }
     if (lit)
     {
         g.setColour (colour::fill2);
