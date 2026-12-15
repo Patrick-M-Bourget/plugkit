@@ -267,3 +267,112 @@ TEST_CASE ("A set of 6 Bands: its curves, the sum of those that play, the Band u
     });
     CHECK (image.getPixelAt (juce::roundToInt (geometry.xOf (100.0)), juce::roundToInt (geometry.yOf (6.0))).getAlpha() > 0);
 }
+
+TEST_CASE ("Curve cache edges: a Band is built again only for its drawn Gain, Q, sample rate or geometry; mono and use change only the sum and generation")
+{
+    const DisplayGeometry geometry { .width = 1000, .height = 500, .rangeDb = 12 };
+    Frame f (4);
+    eq::CurveCache cache;
+    f.add (1, 1000.0, 6.0);
+    f.add (2, 200.0, -6.0);
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.builds (2) == 1);
+    CHECK (cache.sumBuilds() == 1);
+    CHECK (cache.generation() == 1);
+    // Hover, selection and Global Bypass build nothing.
+    f.hover[0] = 1.0f;
+    f.selected = { 1 };
+    f.frame.globalBypass = 0.5f;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.builds (2) == 1);
+    CHECK (cache.sumBuilds() == 1);
+    CHECK (cache.generation() == 1);
+    // A Live Gain that leaves the drawn Gain alone builds nothing.
+    f.band (1).eq.gain = 9.0;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 1);
+    CHECK (cache.builds (2) == 1);
+    CHECK (cache.sumBuilds() == 1);
+    CHECK (cache.generation() == 1);
+    // A Q change builds that Band and the sum.
+    f.band (1).eq.q = 2.0;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 2);
+    CHECK (cache.builds (2) == 1);
+    CHECK (cache.sumBuilds() == 2);
+    CHECK (cache.generation() == 2);
+    // A sample-rate change builds every in-use Band and the sum.
+    f.frame.sampleRate = 96000.0;
+    cache.update (geometry, f.frame);
+    CHECK (cache.builds (1) == 3);
+    CHECK (cache.builds (2) == 2);
+    CHECK (cache.sumBuilds() == 3);
+    CHECK (cache.generation() == 3);
+    // A geometry change builds every in-use Band and the sum.
+    const DisplayGeometry tall { .width = 1000, .height = 600, .rangeDb = 12 };
+    cache.update (tall, f.frame);
+    CHECK (cache.builds (1) == 4);
+    CHECK (cache.builds (2) == 3);
+    CHECK (cache.sumBuilds() == 4);
+    CHECK (cache.generation() == 4);
+    // Placement is part of a Band's settings: that Band is rebuilt and the sum with it.
+    f.band (2).eq.placement = plugkit::StereoPlacement::Side;
+    cache.update (tall, f.frame);
+    CHECK (cache.builds (1) == 4);
+    CHECK (cache.builds (2) == 4);
+    CHECK (cache.sumBuilds() == 5);
+    CHECK (cache.generation() == 5);
+    // Mono: Side Band 2 stops playing, so the sum is rebuilt and generation counts, with no Band built again.
+    f.frame.mono = true;
+    cache.update (tall, f.frame);
+    CHECK (cache.builds (1) == 4);
+    CHECK (cache.builds (2) == 4);
+    CHECK (cache.sumBuilds() == 6);
+    CHECK (cache.generation() == 6);
+    // Taking Band 2 out of use leaves the sum alone (it was already silent) but generation still counts it.
+    f.band (2).eq.inUse = false;
+    cache.update (tall, f.frame);
+    CHECK (cache.builds (1) == 4);
+    CHECK (cache.builds (2) == 4);
+    CHECK (cache.sumBuilds() == 6);
+    CHECK (cache.generation() == 7);
+    // Nothing changed again: nothing is built and generation stays.
+    cache.update (tall, f.frame);
+    CHECK (cache.builds (1) == 4);
+    CHECK (cache.builds (2) == 4);
+    CHECK (cache.sumBuilds() == 6);
+    CHECK (cache.generation() == 7);
+}
+
+TEST_CASE ("Curve cache edges: the Band under a point takes its drawn Gain, skips small and unused curves, and the one nearest 0 dB wins")
+{
+    const DisplayGeometry g { .width = 1000, .height = 500, .rangeDb = 12 };
+    Frame f (3);
+    const float x = g.xOf (1000.0);
+    const auto under = [&] (double db) { return eq::bandAreaAt (g, f.frame, { x, g.yOf (db) }); };
+    f.add (1, 1000.0, 0.0);
+    f.gains[0] = 6.0;
+    CHECK (under (3.0) == 1);
+    CHECK (under (6.2) == 1);
+    CHECK (under (6.5) == 0);
+    CHECK (under (-0.2) == 1);
+    CHECK (under (-0.5) == 0);
+    f.add (2, 1000.0, 3.0);
+    CHECK (under (1.0) == 2);
+    CHECK (under (4.5) == 1);
+    f.band (2).eq.inUse = false;
+    CHECK (under (1.0) == 1);
+    f.band (1).eq.inUse = false;
+    f.add (3, 1000.0, 0.3);
+    CHECK (under (0.1) == 0);
+    f.gains[2] = 0.5;
+    CHECK (under (0.1) == 3);
+    f.band (3).eq.inUse = false;
+    f.add (2, 1000.0, -6.0);
+    CHECK (under (-3.0) == 2);
+    CHECK (under (-6.5) == 0);
+    CHECK (under (0.2) == 2);
+    CHECK (under (0.5) == 0);
+}
