@@ -5,8 +5,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # Every pull request, whatever its base branch.
+  # Every pull request, whatever its base branch, but not while it is a draft: CI runs when it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +17,9 @@ concurrency:
 # library: the stages that need a plugin (validate, cpu, null, paint, size, screens) run in each plugin's own CI.
 jobs:
   build:
+    # Draft pull requests skip CI, as in eq1: GitHub's free plan runs only a few macOS jobs at once for the whole
+    # account, so the drafts' runs made every ready pull request, plugins' included, queue behind them.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -85,12 +89,13 @@ jobs:
         run: scripts/check.sh test
 
       # A realtime AllocationGuard's thread under RealtimeSanitizer, which Apple's clang lacks: Homebrew's LLVM 20.
+      # The slowest macOS step, so it runs on main after the merge, not on pull requests: macOS runners are scarce.
       - name: Install LLVM 20
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         run: brew install llvm@20
 
       - name: plugkit tests under RealtimeSanitizer
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         timeout-minutes: 20
         run: scripts/check.sh rtsan
 

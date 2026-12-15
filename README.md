@@ -448,4 +448,4 @@ The other stages run by hand from the plugin's root: `null <ref>`, `cpu <ref>`, 
 
 ### plugkit's own CI
 
-plugkit is a library, so `.github/workflows/ci.yml` runs only `docs`, `hooks` (on macOS, where the hooks run), and `build` and `test` of `plugkit-dsp`, `plugkit-ui` and their tests, using its own `plugkit.conf`. It runs on pushes to `main` and on pull requests to any branch.
+plugkit is a library, so `.github/workflows/ci.yml` runs only `docs`, `hooks` (on macOS, where the hooks run), and `build` and `test` of `plugkit-dsp`, `plugkit-ui` and their tests, using its own `plugkit.conf`. It runs on pushes to `main` and on pull requests to any branch, but not on draft pull requests. `rtsan` (macOS) runs on `main` only, and the new-plugin template workflow makes its plugin on Windows alone for a pull request: GitHub's free plan runs only a few macOS jobs at once across the account, so a pull request's macOS job keeps to the quick stages.
