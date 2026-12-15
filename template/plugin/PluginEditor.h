@@ -2,42 +2,21 @@
 
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorShell.h"
-#include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterBypass.h"
-#include "plugkit/ui/OutputReadout.h"
-#include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/PluginFooter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
-
-#include <memory>
 
 namespace @NAME@
 {
 
-// The footer along the editor's bottom, laid out with staple::tokens::footer: Global Bypass at the far left, where a
-// choice the plugin shows in its footer follows as a plugkit::ui::FooterSelector, then, at the right, the Output
-// readout, draggable as Output Gain, and the UI Scale menu. Once the body has an advanced row, a
-// plugkit::ui::FooterAdvanced that opens it goes first on the right, before the Output readout. It reads the processor
-// on the editor's tick.
-class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
+// The footer along the editor's bottom: plugkit's footer row (PluginFooter), with Global Bypass at the far left and,
+// at the right, the Output readout, draggable as Output Gain, and the UI Scale menu. A choice the plugin shows in its
+// footer goes in with addLeft as a plugkit::ui::FooterSelector; once the body has an advanced row, a
+// plugkit::ui::FooterAdvanced that opens it goes in with addRight. It reads the processor on the editor's tick.
+class Footer final : public plugkit::ui::PluginFooter
 {
 public:
     explicit Footer (PluginProcessor& processor);
-
-    void resized() override;
-
-    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
-    plugkit::ui::OutputReadout& outputReadout() { return output; }
-    plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
-
-private:
-    void tick (double seconds) override;
-
-    PluginProcessor& processor;
-    plugkit::ui::FooterBypass bypass;
-    plugkit::ui::OutputReadout output;
-    std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
-    plugkit::ui::UiScaleMenu uiScale;
 };
 
 // @PRODUCT@'s editor: plugkit's Editor Shell (the header, the Preset browser, A/B Compare, undo and redo, the UI Scale
