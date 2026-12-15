@@ -78,7 +78,7 @@ std::optional<int> BandEditing::add (double frequency, double gain)
     history.beginTransaction();
     set (slot, field::shape, static_cast<double> (BandSettings {}.shape));
     set (slot, field::frequency, frequency);
-    set (slot, field::gain, storedGain (gain));
+    set (slot, field::gain, bands.gainPlainOf (slot, storedGain (gain)));
     setDefaults (slot);
     set (slot, field::inUse, 1.0);
     history.endTransaction();
@@ -143,14 +143,15 @@ void BandEditing::dragBy (double frequencyRatio, double gainOffset)
         if (d.movesGain)
         {
             const auto& range = parameter (d.slot, field::gain)->getNormalisableRange();
-            gainOffset = juce::jlimit (range.start - d.gain, range.end - d.gain, gainOffset);
+            const double lowest = bands.gainDbOf (d.slot, range.start), highest = bands.gainDbOf (d.slot, range.end);
+            gainOffset = juce::jlimit (lowest - d.gain, highest - d.gain, gainOffset);
         }
     }
     for (const auto& d : dragged)
     {
         setWithinGesture (d.slot, field::frequency, d.frequency * frequencyRatio);
         if (d.movesGain)
-            setWithinGesture (d.slot, field::gain, d.gain + gainOffset);
+            setWithinGesture (d.slot, field::gain, bands.gainPlainOf (d.slot, d.gain + gainOffset));
     }
 }
 
@@ -240,7 +241,7 @@ void BandEditing::invertGain (const std::vector<int>& slotsToEdit)
     editEach (slotsToEdit, [&] (int slot, const DisplayBand& settings) {
         if (! hasGain (settings.eq.shape))
             return;
-        set (slot, field::gain, -settings.eq.gain);
+        set (slot, field::gain, bands.gainPlainOf (slot, -settings.eq.gain));
         set (slot, field::dynamicRange, -settings.dynamicRange);
     });
 }
@@ -371,7 +372,7 @@ std::vector<int> BandEditing::paste (const std::vector<CopiedBand>& copied)
         // copy leaves out takes its default.
         setDefaults (slot);
         set (slot, field::frequency, BandSettings {}.frequency);
-        set (slot, field::gain, BandSettings {}.gain);
+        set (slot, field::gain, bands.gainPlainOf (slot, BandSettings {}.gain));
         for (const auto& [name, value] : copied[i])
             if (name != field::inUse)
                 set (slot, name, value);

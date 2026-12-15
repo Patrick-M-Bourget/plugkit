@@ -161,3 +161,32 @@ TEST_CASE ("The Band menu on a fixed Band offers no Shape, Placement, Cut, Bypas
     CHECK (enabled (free, "Delete"));
     CHECK_FALSE (enabled (free, "Clear Dynamics"));
 }
+
+TEST_CASE ("A Band with a Gain mapping draws its parameter's value as dB and writes a drag back through it")
+{
+    Host host;
+    auto& p = host.parameters;
+    // Band 3's Gain parameter read as half the dB drawn (a stand-in for reverb1's decay multipliers).
+    p.setGainMapping (3, { .toDb = [] (double plain) { return 2.0 * plain; }, .fromDb = [] (double db) { return db / 2.0; } });
+    const auto plainGain = [&p] { return static_cast<double> (p.find (3, eq::field::gain)->convertFrom0to1 (p.find (3, eq::field::gain)->getValue())); };
+    const auto slot = host.editing.add (1000.0, 10.0);
+    REQUIRE (slot == 2);
+    const auto third = host.editing.add (2000.0, 10.0);
+    REQUIRE (third == 3);
+    CHECK_THAT (plainGain(), WithinAbs (5.0, 1.0e-4));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (10.0, 1.0e-4));
+    CHECK_THAT (p.gainDbOf (2, 4.0), WithinAbs (4.0, 0.0)); // no mapping: the identity
+
+    host.editing.beginDrag ({ 3 });
+    host.editing.dragBy (1.0, 4.0);
+    host.editing.endDrag();
+    CHECK_THAT (plainGain(), WithinAbs (7.0, 1.0e-4));
+    // The range's edge as drawn: 30 stored is 60 dB.
+    host.editing.beginDrag ({ 3 });
+    host.editing.dragBy (1.0, 100.0);
+    host.editing.endDrag();
+    CHECK_THAT (plainGain(), WithinAbs (30.0, 1.0e-4));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (60.0, 1.0e-4));
+    host.editing.invertGain ({ 3 });
+    CHECK_THAT (plainGain(), WithinAbs (-30.0, 1.0e-4));
+}
