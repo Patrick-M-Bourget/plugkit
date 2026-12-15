@@ -159,6 +159,53 @@ TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks 
     CHECK (arc.endMarkCentre (true).x < arc.getFaceCentre().x);
 }
 
+TEST_CASE ("An Arc Slider takes presses along an arc that starts at or before 12 o'clock, and a band's half width past its ends")
+{
+    auto onArc = [] (staple::ArcSlider& arc, float degrees) {
+        return arc.isOnArc (arc.getFaceCentre().getPointOnCircumference (arc.getRadius(), juce::degreesToRadians (degrees)));
+    };
+
+    // An arc of -60 to 60: the slack past each end, below 0 and above 0.
+    staple::ArcSlider arc60 (36.0f, -60.0f, 60.0f);
+    arc60.setBounds (0, 0, arc60.idealSize(), arc60.idealSize());
+    CHECK (onArc (arc60, -30.0f));
+    CHECK (onArc (arc60, -59.0f));
+    CHECK (onArc (arc60, 0.0f));
+    CHECK (onArc (arc60, 30.0f));
+    CHECK (onArc (arc60, 59.0f));
+    CHECK_FALSE (onArc (arc60, -75.0f));
+    CHECK_FALSE (onArc (arc60, 90.0f));
+    CHECK_FALSE (onArc (arc60, 180.0f));
+
+    // An arc of 0 to 90: the slack past the low end, a touch left of 12 o'clock.
+    staple::ArcSlider arc0 (36.0f, 0.0f, 90.0f);
+    arc0.setBounds (0, 0, arc0.idealSize(), arc0.idealSize());
+    CHECK (onArc (arc0, -5.0f));
+    CHECK (onArc (arc0, -10.0f));
+    CHECK_FALSE (onArc (arc0, -12.0f));
+    CHECK (onArc (arc0, 45.0f));
+    CHECK (onArc (arc0, 95.0f));
+
+    // An arc of 300 to 420 (past 360): past its low end, at its middle, and past its high end.
+    staple::ArcSlider arc300 (36.0f, 300.0f, 420.0f);
+    arc300.setBounds (0, 0, arc300.idealSize(), arc300.idealSize());
+    CHECK (onArc (arc300, 30.0f));
+    CHECK (onArc (arc300, 59.0f));
+    CHECK (onArc (arc300, 70.0f));
+    CHECK (onArc (arc300, 350.0f));
+    CHECK_FALSE (onArc (arc300, 180.0f));
+
+    // The shipped arc of 215 to 325: false/true/true/true/false/false at 200/204/270/336/337/0.
+    staple::ArcSlider arc215 (36.0f, 215.0f, 325.0f);
+    arc215.setBounds (0, 0, arc215.idealSize(), arc215.idealSize());
+    CHECK_FALSE (onArc (arc215, 200.0f));
+    CHECK (onArc (arc215, 204.0f));
+    CHECK (onArc (arc215, 270.0f));
+    CHECK (onArc (arc215, 336.0f));
+    CHECK_FALSE (onArc (arc215, 337.0f));
+    CHECK_FALSE (onArc (arc215, 0.0f));
+}
+
 TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, and a double-click leaves it as it was")
 {
     harness::OpenEditor<TestProcessor> host;
