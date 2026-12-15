@@ -2,8 +2,9 @@
 
 // New in plugkit (plugkit#92): what comp1's, gate1's and limiter1's plugin/Parameters.cpp each wrote for themselves
 // (comp1 at 93a3e1e, gate1 at 655277c, limiter1 at d7a4e4b): the travel of a host parameter's range (linear, log,
-// stepped, skewed, square root), its fixed-precision text, and the host parameters made from one row each, so a
-// plugin declares each parameter once, in one table, in the order hosts list them.
+// stepped, skewed, square root), its fixed-precision text (and delay1's and reverb1's Hz-or-Off text), and the host
+// parameters made from one row each, so a plugin declares each parameter once, in one table, in the order hosts list
+// them.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -47,6 +48,10 @@ juce::NormalisableRange<float> squareRoot (const Range& r) { return squareRoot (
 // Text with a fixed count of decimals, labelled label (the unit, which hosts show beside it), read back as the number
 // it starts with: so value -> text -> value -> text round-trips.
 juce::AudioParameterFloatAttributes fixedText (int decimals, const juce::String& label);
+
+// A filter frequency's text: whole Hz, labelled Hz, or "Off" at offAt, the end of its range that switches the filter
+// off (delay1's and reverb1's Low Cut); "off", in any case, reads back as offAt.
+juce::AudioParameterFloatAttributes hertzOrOffText (float offAt);
 
 // ---- Rows -------------------------------------------------------------------------------------------------------
 // IDs are stable: hosts store them in sessions and automation, so a row's id never changes, and each is version 1.

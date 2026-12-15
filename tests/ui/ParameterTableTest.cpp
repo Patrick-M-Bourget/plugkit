@@ -221,3 +221,20 @@ TEST_CASE ("Parameter Table: the round-trip check tries only its steps, and name
     // At the two ends the broken text reads back to the same text.
     CHECK (table::textRoundTripFailures (processor.getParameters(), 1).isEmpty());
 }
+
+TEST_CASE ("Parameter Table: a filter frequency's text is whole Hz, Off at the end that switches it off, and Off reads back there")
+{
+    TableProcessor processor ({
+        table::Float { "low_cut", "Low Cut", table::logarithmic (20.0, 2000.0), 20.0, table::hertzOrOffText (20.0f) },
+    });
+    auto* cut = dynamic_cast<juce::AudioParameterFloat*> (processor.getParameters()[0]);
+    REQUIRE (cut != nullptr);
+    CHECK (cut->getLabel() == "Hz");
+    CHECK (cut->getCurrentValueAsText() == "Off");
+    CHECK (cut->getText (cut->convertTo0to1 (120.4f), 100) == "120");
+    auto* asParameter = static_cast<juce::AudioProcessorParameter*> (cut);
+    CHECK_THAT (asParameter->getValueForText ("off"), WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (asParameter->getValueForText (" OFF "), WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (asParameter->getValueForText ("200"), WithinAbs (cut->convertTo0to1 (200.0f), 1.0e-6));
+    CHECK (table::textRoundTripFailures (processor.getParameters()).isEmpty());
+}

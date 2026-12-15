@@ -58,6 +58,18 @@ juce::AudioParameterFloatAttributes fixedText (int decimals, const juce::String&
         .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); });
 }
 
+juce::AudioParameterFloatAttributes hertzOrOffText (float offAt)
+{
+    return juce::AudioParameterFloatAttributes()
+        .withLabel ("Hz")
+        .withStringFromValueFunction ([offAt] (float value, int) {
+            return juce::exactlyEqual (value, offAt) ? juce::String ("Off") : juce::String (juce::roundToInt (value));
+        })
+        .withValueFromStringFunction ([offAt] (const juce::String& text) {
+            return text.trim().equalsIgnoreCase ("off") ? offAt : text.getFloatValue();
+        });
+}
+
 std::unique_ptr<juce::RangedAudioParameter> make (const Row& row)
 {
     struct Maker
