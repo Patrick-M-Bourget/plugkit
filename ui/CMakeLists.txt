@@ -92,6 +92,9 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayRange.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/EdgeFadeLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/CurvesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/GhostLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HandlesLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Accessibility.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Fonts.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Help.cpp

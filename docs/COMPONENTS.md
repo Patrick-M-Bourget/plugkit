@@ -111,6 +111,17 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
 | `MenuChip` | `staple/controls/MenuChip.h` | A chip picking one of a few choices the editor keeps (limiter1's "Display: Fast"); `get`/`set` functions, optional prefix. |
 
+## EQ display (lifted from eq1)
+
+| Piece | Header | Purpose |
+|---|---|---|
+| `EqFrame`, `DisplayBand` | `eq/EqFrame.h` | What an EQ display draws this frame, over a Band set of any size (eq1's 24, reverb1's 6): each Band as plugkit's `BandSettings` plus optional dynamics, the selection, hover and Global Bypass. `bandColour (slot)` from the suite's palette. |
+| `CurveCache`, `bandAreaAt` | `eq/CurvesLayer.h` | Each Band's curve and fill, the selected Dynamic Band's wash, and the sum, from the Bands' own filter design (`BandResponse.h`); rebuilt only where something changed. |
+| `paintHandles`, `dynamicRangeHandles`, `dragReadout` | `eq/HandlesLayer.h` | Band handles (selected on top, Solo cue), Dynamic Range Handles, drag readouts, the marquee and the full message. |
+| `ghostBell`, `paintGhostCurve`, `paintGhostMarker` | `eq/GhostLayer.h` | The ghost Bell over empty space, where a double-click would add a Bell. |
+
+The display that puts them together (eq1's `EqDisplay`, editing gestures and Hover Card) follows in plugkit#419's next PR.
+
 ## Time-effect views (delay1, reverb1)
 
 | Piece | Header | Purpose |
