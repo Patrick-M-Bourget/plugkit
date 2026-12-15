@@ -18,7 +18,8 @@ const juce::StringArray& placementNames()
 
 BandParameters::BandParameters (juce::AudioProcessorValueTreeState& state, int slots, IdOf ids, std::vector<ExtraField> extraFields)
     : parameters (state), numSlots (slots), idOf (std::move (ids)), extras (std::move (extraFields)),
-      fixed (static_cast<size_t> (slots), false), fallbacks (static_cast<size_t> (slots))
+      fixed (static_cast<size_t> (slots), false), fallbacks (static_cast<size_t> (slots)),
+      gainMappings (static_cast<size_t> (slots))
 {
 }
 
@@ -50,6 +51,20 @@ void BandParameters::setFixed (int slot, const BandSettings& fallback)
     fallbacks[static_cast<size_t> (slot - 1)] = settings;
 }
 
+void BandParameters::setGainMapping (int slot, GainMapping mapping) { gainMappings[static_cast<size_t> (slot - 1)] = std::move (mapping); }
+
+double BandParameters::gainDbOf (int slot, double plain) const
+{
+    const auto& mapping = gainMappings[static_cast<size_t> (slot - 1)];
+    return mapping.toDb ? mapping.toDb (plain) : plain;
+}
+
+double BandParameters::gainPlainOf (int slot, double db) const
+{
+    const auto& mapping = gainMappings[static_cast<size_t> (slot - 1)];
+    return mapping.fromDb ? mapping.fromDb (db) : db;
+}
+
 double BandParameters::value (int slot, const juce::String& name, double fallback) const
 {
     const auto* parameter = find (slot, name);
@@ -65,7 +80,7 @@ DisplayBand BandParameters::read (int slot) const
     band.eq.bypass = flag (field::bypass, f.bypass);
     band.eq.shape = static_cast<Shape> (juce::roundToInt (value (slot, field::shape, static_cast<double> (f.shape))));
     band.eq.frequency = value (slot, field::frequency, f.frequency);
-    band.eq.gain = value (slot, field::gain, f.gain);
+    band.eq.gain = find (slot, field::gain) != nullptr ? gainDbOf (slot, value (slot, field::gain, 0.0)) : f.gain;
     band.eq.q = value (slot, field::q, f.q);
     band.eq.slope = value (slot, field::slope, f.slope);
     band.eq.brickwall = flag (field::brickwall, f.brickwall);

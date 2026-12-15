@@ -77,6 +77,19 @@ public:
     // A field's plain value now, or fallback when there is no parameter.
     double value (int slot, const juce::String& name, double fallback) const;
 
+    // Opt-in: a Band whose Gain parameter holds something other than dB (reverb1's Low Decay and High Decay, decay
+    // multipliers drawn as shelves): toDb turns the parameter's plain value into the Gain the display draws, fromDb back.
+    // Both must rise together. Without one, the parameter holds the Gain in dB.
+    struct GainMapping
+    {
+        std::function<double (double plain)> toDb;
+        std::function<double (double db)> fromDb;
+    };
+    void setGainMapping (int slot, GainMapping mapping);
+    // A Band's Gain in dB for its Gain parameter's plain value, and back (the identity without a mapping).
+    double gainDbOf (int slot, double plain) const;
+    double gainPlainOf (int slot, double db) const;
+
     // Gain Scale: the heard Gain is the stored one times this (eq1's Gain Scale; 1 elsewhere).
     std::function<double()> gainScale = [] { return 1.0; };
 
@@ -87,6 +100,7 @@ private:
     std::vector<ExtraField> extras;
     std::vector<bool> fixed;
     std::vector<BandSettings> fallbacks;
+    std::vector<GainMapping> gainMappings;
 };
 
 } // namespace plugkit::ui::eq
