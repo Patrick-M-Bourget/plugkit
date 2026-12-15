@@ -1,0 +1,95 @@
+// The Decay Response (plugkit/ui/DecayResponse.h): ReverbTank's decay per Frequency, its time scale, its handles' places
+// and drags, and its picture.
+
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/DecayResponse.h"
+#include "plugkit/ui/LoopFilterResponse.h"
+#include "plugkit/ui/staple/Tokens.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <cmath>
+
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
+using plugkit::ui::DecayResponse;
+
+TEST_CASE ("The tank's decay is Decay in the mids, Low Decay's multiple in the lows and High Decay's in the highs")
+{
+    const double decay = 2.0;
+    CHECK_THAT (DecayResponse::tankDecaySeconds (1000.0, decay, 1.0, 1.0), WithinRel (2.0, 1.0e-9));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (20.0, decay, 1.5, 0.5), WithinRel (3.0, 0.02));
+    CHECK_THAT (DecayResponse::tankDecaySeconds (20000.0, decay, 1.5, 0.5), WithinRel (1.0, 0.03));
+    // Between the crossovers it is close to Decay.
+    CHECK_THAT (DecayResponse::tankDecaySeconds (1000.0, decay, 1.5, 0.5), WithinRel (2.0, 0.25));
+    // It falls from the lows to the highs when Low Decay is longer and High Decay shorter.
+    double last = 1.0e9;
+    for (double hz = 20.0; hz <= 20000.0; hz *= 2.0)
+    {
+        const double s = DecayResponse::tankDecaySeconds (hz, decay, 1.5, 0.5);
+        CHECK (s <= last + 1.0e-9);
+        last = s;
+    }
+}
+
+TEST_CASE ("The time scale fits the curve in steps, log from 0.1 s at the bottom, and a handle's drag moves along it")
+{
+    DecayResponse response;
+    response.setSize (800, 300);
+    response.setDecay ([] (double hz) { return DecayResponse::tankDecaySeconds (hz, 2.4, 1.2, 0.6); });
+    CHECK (response.topSeconds() == 5.0); // 1.2 x the longest (2.88 s) is under 5 s
+    response.setDecay ([] (double) { return 9.0; });
+    CHECK (response.topSeconds() == 20.0);
+    CHECK_THAT (response.yOf (DecayResponse::shortestSeconds), WithinAbs (300.0, 1.0e-3));
+    CHECK_THAT (response.yOf (20.0), WithinAbs (0.0, 1.0e-3));
+    CHECK_THAT (response.secondsAt (response.yOf (3.0)), WithinRel (3.0, 1.0e-4));
+    // The handle sits on the curve; up is longer, fine a quarter as far.
+    const auto at = response.pointOn (1000.0);
+    CHECK_THAT (at.y, WithinAbs (response.yOf (9.0), 1.0e-3));
+    CHECK (response.draggedSeconds (9.0, -20.0f, false) > 9.0);
+    const double coarse = response.draggedSeconds (2.0, 40.0f, false), fine = response.draggedSeconds (2.0, 40.0f, true);
+    CHECK (coarse < fine);
+    CHECK (fine < 2.0);
+    // Held to the scale.
+    CHECK (response.draggedSeconds (2.0, 10000.0f, false) == DecayResponse::shortestSeconds);
+}
+
+TEST_CASE ("The Decay Response draws its curve in its colour over what is under it")
+{
+    DecayResponse response;
+    response.setSize (400, 200);
+    response.setDecay ([] (double) { return 1.0; });
+    const auto colour = staple::tokens::band[0];
+    const auto image = harness::paintImage (400, 200, [&] (juce::Graphics& g) {
+        g.fillAll (juce::Colours::black);
+        response.paint (g, colour);
+    });
+    const auto y = juce::roundToInt (response.yOf (1.0));
+    const auto onCurve = image.getPixelAt (200, y);
+    CHECK (onCurve.getBlue() > 150);
+    CHECK (image.getPixelAt (200, 5).getBrightness() < 0.1f);
+}
+
+// Renders a Frequency view as reverb1 draws it, for checking by hand (harness::writeSnapshot): decay-response, a Low
+// Cut and Tone post EQ under a 2.4 s Decay with longer lows and shorter highs.
+TEST_CASE ("Decay Response snapshot: over a post EQ", "[.screens]")
+{
+    plugkit::ui::LoopFilterResponse post;
+    post.setSize (900, 320);
+    post.setResponse ([] (double hz) {
+        const double low = (hz / 120.0) / std::sqrt (1.0 + std::pow (hz / 120.0, 2.0));
+        const double high = 1.0 / std::sqrt (1.0 + std::pow (hz / 7000.0, 2.0));
+        return low * high;
+    }, 1);
+    DecayResponse decay;
+    decay.setSize (900, 320);
+    decay.setDecay ([] (double hz) { return DecayResponse::tankDecaySeconds (hz, 2.4, 1.4, 0.5); });
+    const auto image = harness::paintImage (1800, 640, [&] (juce::Graphics& g) {
+        g.fillAll (staple::tokens::colour::bg0);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        post.paint (g, staple::tokens::colour::curveMain);
+        decay.paint (g, staple::tokens::band[0]);
+    });
+    harness::writeSnapshot (image, "decay-response");
+}

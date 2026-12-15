@@ -1,6 +1,7 @@
 // Early reflections: an impulse comes back as the pattern's reflections, at their times rounded to a sample and their
 // gains, scaled by Size, at every sample rate checked; the built-in patterns are the spaces they name; None is
-// silence; a switch of pattern or size, or a new Level, makes no click; any cut of blocks gives the same output; and
+// silence; a switch of pattern or size, or a new Level, makes no click; a blend at weight 0 or 1 plays its one pattern
+// bit for bit, and a sweep of the weight makes no click; any cut of blocks gives the same output; and
 // nothing allocates.
 
 #include "plugkit/EarlyReflections.h"
@@ -248,6 +249,74 @@ TEST_CASE ("Switching the pattern or the size, or a new Level, makes no click")
     const auto from = static_cast<std::size_t> (0.3 * sampleRate);
     CHECK (test::samplePeak ({ std::vector<float> (audio[0].begin() + static_cast<std::ptrdiff_t> (1.5 * sampleRate), audio[0].end()) }) == 0.0);
     CHECK (test::discontinuity (audio, frequency, sampleRate, from) < test::clickLimit);
+}
+
+TEST_CASE ("A blend at weight 0 plays the first pattern bit for bit, at 1 the second, and between them both at equal power")
+{
+    constexpr double sampleRate = 48000.0;
+    auto impulse = [] {
+        test::Channels audio { std::vector<float> (12000), std::vector<float> (12000) };
+        audio[0][0] = audio[1][0] = 1.0f;
+        return audio;
+    };
+    for (const auto first : patterns)
+        for (const auto second : patterns)
+        {
+            CAPTURE (static_cast<int> (first), static_cast<int> (second));
+            auto plain = preparedFor (first, 1.3, sampleRate), other = preparedFor (second, 1.3, sampleRate);
+            auto atZero = preparedFor (first, 1.3, sampleRate), atOne = preparedFor (first, 1.3, sampleRate);
+            atZero.setBlend (second, 0.0);
+            atOne.setBlend (second, 1.0);
+            atZero.snap();
+            atOne.snap();
+            auto a = impulse(), b = impulse(), c = impulse(), d = impulse();
+            play (plain, a);
+            play (atZero, b);
+            play (other, c);
+            play (atOne, d);
+            CHECK (a == b);
+            CHECK (c == d);
+        }
+
+    // Half way between Room and Hall: each reflection of both, at its gain times the square root of a half.
+    auto half = preparedFor (ReflectionPattern::Room, 1.0, sampleRate);
+    half.setBlend (ReflectionPattern::Hall, 0.5);
+    half.snap();
+    const auto placed = half.reflections();
+    REQUIRE (placed.count == reflections::room.size() + reflections::hall.size());
+    CHECK (std::abs (placed.items[0].gain - reflections::room[0].gain * std::sqrt (0.5)) < 1.0e-12);
+    CHECK (std::abs (placed.items[reflections::room.size()].gain - reflections::hall[0].gain * std::sqrt (0.5)) < 1.0e-12);
+    auto audio = impulse();
+    play (half, audio);
+    const auto at = [&] (double ms) { return static_cast<std::size_t> (std::lround (ms * sampleRate / 1000.0)); };
+    const auto& r = reflections::room[0];
+    CHECK (std::abs (audio[r.side == ReflectionSide::Left ? 0 : 1][at (r.ms)] - r.gain * std::sqrt (0.5)) < 1.0e-6);
+}
+
+TEST_CASE ("Sweeping a blend from Room through Chamber and Hall to None over 2 s makes no click")
+{
+    const double sampleRate = GENERATE (44100.0, 96000.0);
+    CAPTURE (sampleRate);
+    constexpr double frequency = 500.0;
+    const int length = static_cast<int> (2.6 * sampleRate);
+    auto reflections = preparedFor (ReflectionPattern::Room, 1.0, sampleRate);
+    const auto tone = test::sine (frequency, -6.0, sampleRate, length);
+    test::Channels audio { tone, tone };
+    // A space from 0 (Room) to 3 (None), moved a block at a time from 0.3 s to 2.3 s, as a host's automation does.
+    constexpr std::array order { ReflectionPattern::Room, ReflectionPattern::Chamber, ReflectionPattern::Hall, ReflectionPattern::None };
+    std::vector<float*> pointers (2);
+    const int block = 64;
+    for (int start = 0; start < length; start += block)
+    {
+        const double space = std::clamp ((start / sampleRate - 0.3) / 2.0, 0.0, 1.0) * 3.0;
+        const auto lower = static_cast<std::size_t> (std::min (std::floor (space), 2.0));
+        reflections.setPattern (order[lower]);
+        reflections.setBlend (order[lower + 1], space - static_cast<double> (lower));
+        const int count = std::min (block, length - start);
+        pointers = { audio[0].data() + start, audio[1].data() + start };
+        reflections.process ({ pointers.data(), 2, count });
+    }
+    CHECK (test::discontinuity (audio, frequency, sampleRate, static_cast<std::size_t> (0.2 * sampleRate)) < test::clickLimit);
 }
 
 TEST_CASE ("Early reflections come out the same however the audio is cut into blocks")
