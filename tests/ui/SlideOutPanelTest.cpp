@@ -104,6 +104,37 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
 }
 
+TEST_CASE ("An icon over the ringed knob sits centred above its ring, grows the panel by its height, and comes before the knob in Tab's order")
+{
+    Panel host;
+    auto& panel = host.panel;
+    TestProcessor& processor = host.processor;
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    staple::ParameterRing ring (panel.firstKnob(), *processor.parameterState().getParameter (TestProcessor::mixId));
+    panel.addRing (ring);
+    const auto centreBefore = panel.firstKnob().getBounds().getCentre();
+    staple::IconButton sync ("Sync", staple::Icon::note);
+    panel.setKnobIcon (&sync);
+
+    CHECK (panel.idealHeight() == slideOut::height + slideOut::icon + slideOut::iconGap);
+    CHECK (panel.getHeight() == panel.idealHeight());
+    CHECK (panel.getWidth() == panel.idealWidth());
+    // Centred over the knob, above its ring's lane, which keeps its room and stays inside the panel.
+    const auto centre = panel.firstKnob().getBounds().getCentre();
+    CHECK (sync.getBounds().getCentreX() == centre.x);
+    CHECK (centre.y == centreBefore.y + slideOut::icon + slideOut::iconGap);
+    const float reach = staple::tokens::knob::small / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane;
+    CHECK (static_cast<float> (sync.getBottom()) <= static_cast<float> (centre.y) - reach);
+    CHECK (sync.getY() >= slideOut::paddingY);
+    CHECK (static_cast<float> (centre.y) + reach <= static_cast<float> (panel.getHeight()));
+    CHECK (sync.getExplicitFocusOrder() == panel.firstKnob().getExplicitFocusOrder() - 1);
+
+    // Taken away, the panel is as it was.
+    panel.setKnobIcon (nullptr);
+    CHECK (panel.getHeight() == slideOut::height);
+    CHECK (panel.firstKnob().getBounds().getCentre() == centreBefore);
+}
+
 TEST_CASE ("The Threshold fader stores Threshold, steps to its automatic step above the range's top, and reads it by name")
 {
     Panel host;

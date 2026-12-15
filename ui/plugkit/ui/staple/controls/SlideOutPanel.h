@@ -150,6 +150,12 @@ public:
     // A control over the first knob that sets its ring (ParameterRing), kept on the knob's bounds and next after it in
     // Tab's order; the caller owns it.
     void addRing (juce::Component& ring);
+    // With Knobs::oneWithRing, an icon button centred above the knob's ring (reverb1's Sync over Gate Release with Gate
+    // Hold on its ring: Pat, 2026-12-15), before the knob in Tab's order; the caller owns it. The panel grows taller by
+    // the icon and a gap (idealHeight) so the ring keeps its room; without one it is as before.
+    void setKnobIcon (juce::Component* icon);
+    // The panel's height: slideOut::height, taller by an icon and a gap with a knob icon.
+    int idealHeight() const;
 
     // Opens it as a card centred over above (any component under the same top-level window), its bottom
     // tokens::slideOut::cardGap over above's top, clamped inside within (in its parent's coordinates), and in front.
@@ -186,7 +192,7 @@ private:
     juce::Component::SafePointer<juce::Component> keysFrom, opener;
 
     ThresholdFader fader;
-    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr;
+    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr, *knobIcon = nullptr;
     Knob first, second;
     juce::Label firstLabel, secondLabel;
     Knobs shown = Knobs::two;
