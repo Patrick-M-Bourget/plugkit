@@ -125,7 +125,7 @@ private:
         // Whether section s is skipped over the piece: exactly the identity at both ends of the run, so
         // at every position in it, with every line's state clear. Its samples and state stay as they
         // are, which is what running it leaves where nothing fuses; on arm64 running it would add a
-        // fused multiply-add's rounding residual, near -300 dBFS (docs/performance.md, "Identity
+        // fused multiply-add's rounding residual, near -300 dBFS (eq1's performance notes, "Identity
         // sections"). One with state left from filtering runs until that has drained. The section
         // count stays fixed for glides.
         bool skips (size_t s, const Lines& lines, const Piece& piece) const;
