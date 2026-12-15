@@ -221,3 +221,43 @@ TEST_CASE ("Parameter Table: the round-trip check tries only its steps, and name
     // At the two ends the broken text reads back to the same text.
     CHECK (table::textRoundTripFailures (processor.getParameters(), 1).isEmpty());
 }
+
+TEST_CASE ("Parameter Table: a filter frequency's text is whole Hz, Off at the end that switches it off, and Off reads back there")
+{
+    TableProcessor processor ({
+        table::Float { "low_cut", "Low Cut", table::logarithmic (20.0, 2000.0), 20.0, table::hertzOrOffText (20.0f) },
+    });
+    auto* cut = dynamic_cast<juce::AudioParameterFloat*> (processor.getParameters()[0]);
+    REQUIRE (cut != nullptr);
+    CHECK (cut->getLabel() == "Hz");
+    CHECK (cut->getCurrentValueAsText() == "Off");
+    CHECK (static_cast<juce::AudioProcessorParameter*> (cut)->getText (cut->convertTo0to1 (120.4f), 100) == "120");
+    auto* asParameter = static_cast<juce::AudioProcessorParameter*> (cut);
+    CHECK_THAT (asParameter->getValueForText ("off"), WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (asParameter->getValueForText (" OFF "), WithinAbs (0.0, 1.0e-6));
+    CHECK_THAT (asParameter->getValueForText ("200"), WithinAbs (cut->convertTo0to1 (200.0f), 1.0e-6));
+    CHECK (table::textRoundTripFailures (processor.getParameters()).isEmpty());
+}
+
+TEST_CASE ("Parameter Table: the readers give a raw value as Settings hold it: on from half up, a choice held to its list, a share of a percent")
+{
+    std::atomic<float> value { 0.49f };
+    CHECK_FALSE (table::isOn (&value));
+    value = 0.5f;
+    CHECK (table::isOn (&value));
+
+    constexpr std::array<char, 3> choices { 'a', 'b', 'c' };
+    value = 1.4f;
+    CHECK (table::indexOf (&value) == 1);
+    CHECK (table::choiceOf (&value, choices) == 'b');
+    value = 7.0f;
+    CHECK (table::choiceOf (&value, choices) == 'c');
+    value = -2.0f;
+    CHECK (table::choiceOf (&value, choices) == 'a');
+
+    CHECK (table::choiceNames (std::array { 1, 2 }, +[] (int n) { return n == 1 ? "One" : "Two"; }) == juce::StringArray { "One", "Two" });
+
+    value = 37.5f;
+    CHECK (table::plainOf (&value) == 37.5);
+    CHECK (table::shareOfPercent (&value) == 0.375);
+}

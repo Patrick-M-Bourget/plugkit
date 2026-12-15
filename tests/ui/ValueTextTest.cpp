@@ -168,6 +168,17 @@ TEST_CASE ("A Note Value reads as its choice: the length, then its feel")
     CHECK (valueText::noteValue ({ NoteLength::bar, NoteFeel::straight }) == "1 bar");
 }
 
+TEST_CASE ("A Note Value list's names are each of its Note Values as its choice reads, in the list's order")
+{
+    for (const int count : { 1, 6, 18 })
+    {
+        const auto names = valueText::noteValueNames (count);
+        REQUIRE (names.size() == count);
+        for (int i = 0; i < count; ++i)
+            CHECK (names[i] == valueText::noteValue (plugkit::noteValueAt (i, count)));
+    }
+}
+
 TEST_CASE ("A Q has 2 decimals unless given more")
 {
     CHECK (valueText::q (0.7071) == "0.71");
