@@ -69,7 +69,7 @@ Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it 
 
 | Piece | Header | Purpose | Opt-in |
 |---|---|---|---|
-| `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `showAsCard (above, within, toggle)` |
+| `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `setKnobIcon` (an icon over the ringed knob, the panel taller for it), `showAsCard (above, within, toggle)` |
 | `SectionIcons` | `staple/controls/SectionIcons.h` | X, power and » over the knob heading a section, fading in while it does something; » opens a `SlideOutPanel` card. | `attachBypass`, `setCard` |
 | `SectionTab` | `staple/controls/SectionTab.h` | Refined look's tab over a group of knobs: a toggle, or a section with power and ». | `setToggle (param)`, `setIcon`, `setOpener`, `setPower (bypass)`, `setCard` |
 | `ViewSelector` | `staple/controls/ViewSelector.h` | Refined look's dropdown, clear until hovered: the editor's own display views, or a choice parameter (limiter1's Style on its strip). | `setChoices`, `setCurrent`; `attach (AudioParameterChoice&)`, `setCaption`, `setChoiceHelp` |
