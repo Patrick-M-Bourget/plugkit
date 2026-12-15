@@ -124,7 +124,20 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `BandMenu`, `slopeMenu` | `eq/BandMenu.h` | The right-click Band menu; fixed Bands get no Shape, Placement, Cut or Delete. |
 | `ClipboardFormat`, `copiedText`, `clipboardBands` | `eq/BandClipboard.h` | Bands on the clipboard as XML by field; `alsoReads` takes another plugin's Bands. |
 
-The display that puts them together (eq1's `EqDisplay` and its Hover Card) follows in plugkit#419's next PR.
+| `EqHost` | `eq/EqHost.h` | What the display asks its plugin beyond the Band parameters. Required: `editHistory()`, `sampleRate()`. Optional (defaults in brackets): `displayRangeDb` (12), `fitDisplayRangeToHeardGains`, `liveGainDb` (0), `soloSlot`/`holdSolo`/`releaseSolo` (none), `globalBypass` (none), `analyzerSettings` and the `readAnalysis` taps (no spectrum), `clipboardFormat`. |
+| `EqDisplay` | `eq/EqDisplay.h` | eq1's EQ display over any Band set: every mouse and key gesture, the Band menu, Hover Card, Dynamic Range Handles, Analyzer and screen reader elements. Opt-in `paintUnder` / `paintOver` draw a plugin's own curves under and over the Bands' (reverb1's decay per Frequency). `onSelectionChanged` feeds a Band panel. Needs an `EditorTick::Host` above it. |
+| `HoverCard`, `shapeIcon` | `eq/HoverCard.h`, `eq/ShapeIcon.h` | The card over a resting handle; a fixed Band's missing Gain or Q shows read-only, its Bypass and Delete greyed. |
+
+```cpp
+struct MyEq : plugkit::ui::eq::EqHost { /* editHistory(), sampleRate(), and what else the plugin has */ };
+plugkit::ui::eq::BandParameters parameters { state, 6, idOf };   // idOf (slot, field) -> parameter ID, "" for none
+parameters.setFixed (1, { .shape = plugkit::Shape::LowCut, .frequency = 20.0, .q = 0.7, .slope = 12.0 });
+plugkit::ui::eq::BandEditing editing { parameters, history };
+plugkit::ui::eq::EqDisplay display { myEq, editing };
+display.paintUnder = [] (juce::Graphics& g, const plugkit::ui::eq::DisplayGeometry& geometry) { /* own curve */ };
+```
+
+The Band panel (eq1's, docked or as a card) follows in plugkit#420.
 
 ## Time-effect views (delay1, reverb1)
 
