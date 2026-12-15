@@ -87,4 +87,8 @@ juce::String lu (double value);
 // A Note Value as its choice reads: "1/8", "1/8 dotted", "1/4 triplet", "1 bar".
 juce::String noteValue (plugkit::NoteValue value);
 
+// Every Note Value of a count-long list (plugkit::noteValueAt), in its order, as their choices read: the names of a
+// Note Value parameter's choices (delay1's Time and reverb1's Pre-delay and Gate Hold Note Values).
+juce::StringArray noteValueNames (int count);
+
 } // namespace plugkit::ui::valueText
