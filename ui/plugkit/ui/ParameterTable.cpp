@@ -82,6 +82,33 @@ std::unique_ptr<juce::RangedAudioParameter> make (const Row& row)
     return std::visit (Maker {}, row);
 }
 
+const juce::String& idOf (const Row& row)
+{
+    return std::visit ([] (const auto& r) -> const juce::String& { return r.id; }, row);
+}
+
+const juce::String& helpOf (const Row& row)
+{
+    return std::visit ([] (const auto& r) -> const juce::String& { return r.help; }, row);
+}
+
+juce::String helpOf (const std::vector<Row>& rows, const juce::String& id)
+{
+    for (const auto& row : rows)
+        if (idOf (row) == id)
+            return helpOf (row);
+    return {};
+}
+
+juce::StringArray rowsWithoutHelp (const std::vector<Row>& rows)
+{
+    juce::StringArray ids;
+    for (const auto& row : rows)
+        if (helpOf (row).isEmpty())
+            ids.add (idOf (row));
+    return ids;
+}
+
 void addTo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const std::vector<Row>& rows)
 {
     for (const auto& row : rows)

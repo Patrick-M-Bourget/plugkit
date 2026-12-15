@@ -59,6 +59,8 @@ struct Float
     juce::NormalisableRange<float> range;
     double defaultValue = 0.0;
     juce::AudioParameterFloatAttributes attributes {};
+    // What it does, in a line, for the help strip (staple::setHelp): optional, last so rows without it read as before.
+    juce::String help {};
 };
 
 // An on/off switch.
@@ -67,6 +69,7 @@ struct Bool
     juce::String id, name;
     bool defaultValue = false;
     bool automatable = true;
+    juce::String help {};
 };
 
 // A choice of names, stored in sessions by index, so their order never changes; the default is an index.
@@ -77,6 +80,7 @@ struct Choice
     int defaultIndex = 0;
     bool automatable = true;
     juce::String label {};
+    juce::String help {};
 };
 
 using Row = std::variant<Float, Bool, Choice>;
@@ -85,12 +89,19 @@ using Row = std::variant<Float, Bool, Choice>;
 std::unique_ptr<juce::RangedAudioParameter> make (const Row& row);
 // Each row's host parameter added to layout, in the rows' order.
 void addTo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const std::vector<Row>& rows);
+// A row's id and its help line.
+const juce::String& idOf (const Row& row);
+const juce::String& helpOf (const Row& row);
+// The help line of the row with id, for the control that sets it (staple::setHelp); empty when there's no such row.
+juce::String helpOf (const std::vector<Row>& rows, const juce::String& id);
 
 // ---- Checks -----------------------------------------------------------------------------------------------------
 
 // The parameters whose text doesn't round-trip, each named with the value it failed at: for each of steps + 1 values
 // evenly along its travel, the value's text, read back, must give a value whose text is the same. A plugin's test
 // checks its whole table with it (empty: every parameter round-trips).
+// The ids of the rows with no help line: a plugin that keeps its help in its table checks this is empty.
+juce::StringArray rowsWithoutHelp (const std::vector<Row>& rows);
 juce::StringArray textRoundTripFailures (const juce::Array<juce::AudioProcessorParameter*>& parameters, int steps = 64);
 
 } // namespace plugkit::ui::parameterTable

@@ -221,3 +221,20 @@ TEST_CASE ("Parameter Table: the round-trip check tries only its steps, and name
     // At the two ends the broken text reads back to the same text.
     CHECK (table::textRoundTripFailures (processor.getParameters(), 1).isEmpty());
 }
+
+TEST_CASE ("A Parameter Table's rows may carry a help line, found by id, and the table names the rows without one")
+{
+    using namespace plugkit::ui::parameterTable;
+    const std::vector<Row> rows {
+        Float { "gain", "Gain", linear (-30.0, 30.0), 0.0, fixedText (1, "dB"), "How loud it plays; up is louder" },
+        Bool { "on", "On", true },
+        Choice { "shape", "Shape", { "Bell", "Shelf" }, 0, true, {}, "The kind of filter" },
+    };
+    CHECK (helpOf (rows, "gain") == "How loud it plays; up is louder");
+    CHECK (helpOf (rows, "shape") == "The kind of filter");
+    CHECK (helpOf (rows, "on").isEmpty());
+    CHECK (helpOf (rows, "missing").isEmpty());
+    CHECK (rowsWithoutHelp (rows) == juce::StringArray { "on" });
+    // The help line changes nothing a host sees.
+    CHECK (make (rows[0])->getName (100) == "Gain");
+}
