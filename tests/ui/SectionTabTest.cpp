@@ -4,6 +4,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Icons.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -193,4 +194,60 @@ TEST_CASE ("A section tab with a card shows it as it opens and hides it as it cl
     CHECK_FALSE (lastOpen);
     host.editor->removeChildComponent (&section);
     host.editor->removeChildComponent (&panel);
+}
+
+TEST_CASE ("A view selector attached to a choice parameter lists its choices, follows the host and sets it on a pick")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& placement = dynamic_cast<juce::AudioParameterChoice&> (host.parameter (TestProcessor::placementId));
+    staple::ViewSelector selector ("Placement");
+    CHECK_FALSE (selector.isAttached());
+    selector.attach (placement);
+    CHECK (selector.isAttached());
+    CHECK (selector.getChoices() == placement.choices);
+    CHECK (selector.getCurrent() == placement.getIndex());
+    // The host moves it: the selector follows.
+    host.set (TestProcessor::placementId, 2.0f);
+    host.settle();
+    CHECK (selector.getCurrent() == 2);
+    // A pick sets the parameter and still calls onChange.
+    int changed = -1;
+    selector.onChange = [&changed] (int index) { changed = index; };
+    selector.pick (1);
+    CHECK (placement.getIndex() == 1);
+    CHECK (changed == 1);
+    // A caption makes room over the button; the help line follows the choice.
+    CHECK (selector.idealHeight() == static_cast<int> (staple::tokens::tab::selectorHeight));
+    selector.setCaption ("Style");
+    CHECK (selector.idealHeight() == static_cast<int> (staple::tokens::tab::selectorHeight) + staple::ViewSelector::captionHeight);
+    juce::StringArray lines;
+    for (int i = 0; i < placement.choices.size(); ++i)
+        lines.add ("line " + juce::String (i));
+    selector.setChoiceHelp (lines);
+    CHECK (staple::helpTextOf (selector) == "Placement: line 1");
+    host.set (TestProcessor::placementId, 0.0f);
+    host.settle();
+    CHECK (staple::helpTextOf (selector) == "Placement: line 0");
+}
+
+// Renders a captioned selector on a choice parameter (choice-selector), at rest and hovered, at 2x.
+TEST_CASE ("Choice selector snapshot: a captioned selector at rest and hovered", "[.screens]")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::ViewSelector rest ("Style"), hovered ("Style");
+    for (auto* v : { &rest, &hovered })
+    {
+        v->attach (dynamic_cast<juce::AudioParameterChoice&> (host.parameter (TestProcessor::placementId)));
+        v->setCaption ("Style");
+        v->setSize (132, v->idealHeight());
+    }
+    const auto image = harness::paintImage (600, 2 * (rest.getHeight() + 20), [&] (juce::Graphics& g) {
+        g.fillAll (colour::bg0);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        g.addTransform (juce::AffineTransform::translation (10.0f, 10.0f));
+        rest.paintButton (g, false, false);
+        g.addTransform (juce::AffineTransform::translation (150.0f, 0.0f));
+        hovered.paintButton (g, true, false);
+    });
+    harness::writeSnapshot (image, "choice-selector");
 }

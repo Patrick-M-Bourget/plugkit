@@ -189,6 +189,10 @@ namespace knob
     namespace refined
     {
         constexpr float small = 56.0f, medium = 92.0f, wheel = 168.0f, satellite = 50.0f;
+        // The large tier (plugkit#393, after Pro-L 2's Gain and Output): a Wheel with no satellite or dots, its value
+        // and a caption in its face, at the ends of a strip (limiter1's Gain and Ceiling); largeCompact in a 960 wide
+        // Compact view.
+        constexpr float large = 120.0f, largeCompact = 116.0f;
         constexpr float rim = 1.2f, arcInset = 3.5f;
         constexpr float arc = 2.0f, arcMedium = 2.5f, arcWheel = 4.0f;
         constexpr float glyph = 0.34f, glyphAlpha = 0.92f, glyphStroke = 1.6f;

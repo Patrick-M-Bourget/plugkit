@@ -51,6 +51,8 @@ public:
         bool showsNumber = true;
         // Labels every scaleStepDb, or none at 0.
         double scaleStepDb = 0.0;
+        // What a label reads over its level: K-14's 14, so -14 dBFS reads 0.
+        double labelOffsetDb = 0.0;
         // A bar's thickness, and the gap between bars.
         float barThickness = 6.0f, barGap = 3.0f;
         // The bars' names, as a screen reader reads their levels ("Left", "Right"); none for one bar.
@@ -71,6 +73,21 @@ public:
     ~PeakMeter() override;
 
     const Config& config() const { return settings; }
+
+    // A level meter's scale, picked by its owner (plugkit#396, after Pro-L 2's meter scale menu; limiter1's lying meters
+    // in Compact). loudness asks the owner to show loudness in place of the peaks (its LoudnessPanel's); the meter only
+    // reports it. Give the meter the widest scale's lowDb at construction: its bars rest there.
+    struct Scale
+    {
+        juce::String name;
+        double lowDb, highDb, stepDb, labelOffsetDb = 0.0;
+        bool loudness = false;
+    };
+    // -48, -32 and -16 dB, K-14 (0 at -14 dBFS) and Loudness.
+    static std::vector<Scale> standardScales();
+    static juce::StringArray scaleNames (const std::vector<Scale>& scales);
+    // Sets a level meter's scale: its range, its labels' step and offset (a reduction meter ignores it).
+    void setScale (const Scale& scale);
     int bars() const { return static_cast<int> (shown.size()); }
     // A bar's level as shown, and its held-peak tick.
     double shownDb (int bar) const { return shown[static_cast<size_t> (bar)]; }
@@ -116,7 +133,7 @@ private:
     double rest() const { return reduction() ? 0.0 : settings.lowDb; }
 
     std::vector<std::unique_ptr<LevelReading>> readings;
-    const Config settings;
+    Config settings;
     std::vector<double> shown, ticks, tickHeldFor;
     double held;
     bool moving = false;
