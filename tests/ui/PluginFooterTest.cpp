@@ -122,3 +122,64 @@ TEST_CASE ("A plugin footer's Output readout shows the plugin's reading on the t
     footer.refresh();
     CHECK (footer.leftItem.getWidth() == footer.leftItem.getIdealWidth());
 }
+
+TEST_CASE ("Plugin footer squeeze: with no right items a squeezed left item stops a gap before the Output readout")
+{
+    Host host;
+    plugkit::ui::PluginFooter footer (host.processor, host.processor.parameterState(), host.processor.sessionState(), host.config (false, false));
+    juce::Component item;
+    footer.addLeft (item, [] { return 100; });
+    footer.setSize (900, 40);
+    CHECK (item.getWidth() == 100);
+    CHECK (item.getX() == footer.globalBypass().getRight() + footer::gap);
+    const auto Wo = footer.outputReadout().getWidth();
+    footer.setSize (162 + Wo, 40);
+    CHECK (item.getWidth() == 40);
+    CHECK (item.getRight() == footer.outputReadout().getX() - footer::gap);
+}
+
+TEST_CASE ("Plugin footer squeeze: two items a side, in order and in Tab order, the left ones taking what is left")
+{
+    Host host;
+    plugkit::ui::PluginFooter footer (host.processor, host.processor.parameterState(), host.processor.sessionState(), host.config (false, false));
+    juce::Component left1, left2, right1, right2;
+    footer.addLeft (left1, [] { return 100; });
+    footer.addLeft (left2, [] { return 60; });
+    footer.addRight (right1, [] { return 70; });
+    footer.addRight (right2, [] { return 50; });
+    footer.setSize (900, 40);
+
+    const int leftStart = footer.globalBypass().getRight() + footer::gap;
+    CHECK (left1.getX() == leftStart);
+    CHECK (left1.getWidth() == 100);
+    CHECK (left2.getX() == left1.getRight() + footer::gap);
+    CHECK (left2.getWidth() == 60);
+    CHECK (right2.getRight() == footer.outputReadout().getX() - footer::gap);
+    CHECK (right1.getRight() == right2.getX() - footer::gap);
+    CHECK (footer.globalBypass().getExplicitFocusOrder() == 1);
+    CHECK (left1.getExplicitFocusOrder() == 2);
+    CHECK (left2.getExplicitFocusOrder() == 3);
+    CHECK (right1.getExplicitFocusOrder() == 4);
+    CHECK (right2.getExplicitFocusOrder() == 5);
+    CHECK (footer.outputReadout().getExplicitFocusOrder() == 6);
+    CHECK (footer.uiScaleMenu().getExplicitFocusOrder() == 7);
+
+    const auto Wo = footer.outputReadout().getWidth();
+
+    footer.setSize (456 + Wo, 40);
+    CHECK (left1.getWidth() == 100);
+    CHECK (left1.getRight() == leftStart + 100);
+    CHECK (left2.getWidth() == 60);
+    CHECK (left2.getRight() == right1.getX() - footer::gap);
+
+    footer.setSize (455 + Wo, 40);
+    CHECK (left1.getWidth() == 100);
+    CHECK (left2.getWidth() == 59);
+    CHECK (left2.getRight() == right1.getX() - footer::gap);
+
+    footer.setSize (328 + Wo, 40);
+    CHECK (left1.getWidth() == 50);
+    CHECK (left1.getRight() == leftStart + 50);
+    CHECK (left2.getWidth() == 0);
+    CHECK (left2.getRight() == right1.getX() - footer::gap);
+}
