@@ -6,6 +6,7 @@
 #include "plugkit/ui/eq/GhostLayer.h"
 #include "plugkit/ui/eq/HandlesLayer.h"
 #include "plugkit/ui/display/GridLayer.h"
+#include "plugkit/test/EditorHarness.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -258,11 +259,11 @@ TEST_CASE ("A set of 6 Bands: its curves, the sum of those that play, the Band u
     CHECK (eq::bandAreaAt (geometry, f.frame, { geometry.xOf (1000.0), geometry.yOf (3.0) }) == 0);
 
     // Each paints without the 24-slot palette's size mattering, the full message naming 6.
-    juce::Image image (juce::Image::ARGB, geometry.width, geometry.height, true);
-    juce::Graphics g (image);
-    cache.paint (g, f.frame);
     staple::SoftShadowCache shadows;
     f.frame.allInUseMessage = true;
-    eq::paintHandles (g, geometry, f.frame, shadows, {});
+    const auto image = harness::paintImage (geometry.width, geometry.height, [&] (juce::Graphics& g) {
+        cache.paint (g, f.frame);
+        eq::paintHandles (g, geometry, f.frame, shadows, {});
+    });
     CHECK (image.getPixelAt (juce::roundToInt (geometry.xOf (100.0)), juce::roundToInt (geometry.yOf (6.0))).getAlpha() > 0);
 }
