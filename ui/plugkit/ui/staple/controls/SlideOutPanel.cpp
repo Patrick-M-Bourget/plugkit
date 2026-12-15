@@ -2,6 +2,7 @@
 
 #include "../../ValueText.h"
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Painting.h"
 #include "../Tokens.h"
 #include "ParameterRing.h"
@@ -294,6 +295,8 @@ void SlideOutPanel::setKnobs (Knobs knobs)
     const bool two = shown == Knobs::two;
     second.setVisible (two);
     secondLabel.setVisible (two);
+    // Unused, it needs no help line (staple::controlsWithoutHelp passes it).
+    setNeedsNoHelp (second, ! two);
     putInOrder();
     setSize (idealWidth(), idealHeight());
     resized();

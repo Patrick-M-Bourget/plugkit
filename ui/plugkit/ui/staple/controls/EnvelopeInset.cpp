@@ -3,6 +3,7 @@
 #include "EnvelopeInset.h"
 
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Tokens.h"
 #include "HandlePainting.h"
 
@@ -26,6 +27,8 @@ EnvelopeInset::EnvelopeInset (std::vector<Part> p)
       shownTimes (parts.size(), 0.0)
 {
     setName ("Envelope Inset");
+    setPointedAt (*this);
+    setHelp (*this, "Drag a part's handle sideways to set its time", "Timing");
     for ([[maybe_unused]] const auto& part : parts)
         jassert (part.parameter != nullptr && part.positionOf && part.timeAt);
     readTimes();

@@ -3,6 +3,7 @@
 #include "SplitReadout.h"
 
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Tokens.h"
 #include "LabelledKnob.h"
 #include "TypeIn.h"
@@ -14,6 +15,8 @@ SplitReadout::SplitReadout (const juce::String& n) : name (n)
 {
     setName (n);
     setTitle (n);
+    setPointedAt (*this);
+    setHelp (*this, "The left and right values; double-click either one to type it", n);
 }
 
 SplitReadout::~SplitReadout()

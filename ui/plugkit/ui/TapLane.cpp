@@ -1,6 +1,7 @@
 #include "TapLane.h"
 
 #include "plugkit/ui/SetTogether.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -31,6 +32,8 @@ TapLane::TapLane (TimeEffectView& v, const std::array<TapParameters, maxTaps>& t
     setAccessible (false);
     setWantsKeyboardFocus (false);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    staple::setHelp (*this, "Drag a tap for its place and level, Alt-drag for its pan; double-click to add or remove one, right-click for patterns",
+                     "Delay Taps");
     view.addControl (*this);
 }
 

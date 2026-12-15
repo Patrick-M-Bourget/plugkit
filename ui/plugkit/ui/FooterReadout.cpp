@@ -3,6 +3,7 @@
 // (eq1#242), behind makeDraggable.
 
 #include "FooterReadout.h"
+#include "staple/Help.h"
 
 #include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
@@ -23,6 +24,7 @@ FooterReadout::FooterReadout (const juce::String& title, const juce::String& l, 
     setTitle (title);
     setTextIsValue (true);
     setTooltip (tooltip);
+    staple::setHelp (*this, staple::helpLineOf (tooltip), title);
     setInk (colour::text1);
 }
 
@@ -44,6 +46,7 @@ void FooterReadout::makeDraggable (const juce::String& settingName, const juce::
     slider.setName (settingName);
     slider.setTitle (settingName);
     setTooltip (tooltip);
+    staple::setHelp (*this, staple::helpLineOf (tooltip), getTitle());
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
 }
