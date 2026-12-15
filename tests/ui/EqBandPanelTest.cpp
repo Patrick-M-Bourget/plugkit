@@ -135,6 +135,62 @@ TEST_CASE ("The Band panel on a Band with eq1's fields attaches each, and its ar
     CHECK_FALSE (host.panel().isVisible());
 }
 
+TEST_CASE ("Band panel edges: the arrows go by Frequency, the lower slot first on a tie, wrapping, past Bands not in use")
+{
+    Host host;
+    host.addBell (3, 1000.0f);
+    host.addBell (2, 4000.0f);
+    host.addBell (5, 4000.0f);
+    host.set ("band4_frequency", 2000.0f);
+    host.settle();
+
+    std::vector<int> picked;
+    host.panel().onSelectBand = [&picked] (int slot) { picked.push_back (slot); };
+    const auto click = [&host, &picked] (int slot, const juce::String& button) {
+        host.panel().show (slot);
+        host.settle();
+        picked.clear();
+        dynamic_cast<juce::Button&> (host.control (button)).onClick();
+        return picked;
+    };
+    CHECK (click (3, "Next Band") == std::vector<int> { 2 });
+    CHECK (click (3, "Previous Band") == std::vector<int> { 1 });
+    CHECK (click (2, "Next Band") == std::vector<int> { 5 });
+    CHECK (click (5, "Next Band") == std::vector<int> { 1 });
+    CHECK (click (5, "Previous Band") == std::vector<int> { 2 });
+    CHECK (click (1, "Previous Band") == std::vector<int> { 5 });
+    CHECK (click (4, "Next Band") == std::vector<int> { 1 });
+    CHECK (click (4, "Previous Band") == std::vector<int> { 1 });
+
+    host.panel().onSelectBand = nullptr;
+    host.panel().show (3);
+    host.settle();
+    dynamic_cast<juce::Button&> (host.control ("Next Band")).onClick();
+    CHECK (host.panel().shownSlot() == 2);
+}
+
+TEST_CASE ("Band panel edges: the panel sits on its anchor's bottom centre, its slab under the bell, and hides on Band 0")
+{
+    Host host;
+    host.addBell (3, 1000.0f);
+    host.panel().show (3);
+    host.settle();
+
+    // bell, from Tokens.h.
+    const int bell = 22;
+    CHECK (host.panel().getBounds() == juce::Rectangle<int> (204, 243, 492, 137));
+    CHECK (host.panel().slabBounds() == juce::Rectangle<int> (204, 243 + bell, 492, 137 - bell));
+
+    host.ed().setSize (1000, 500);
+    CHECK (host.panel().getBounds() == juce::Rectangle<int> (254, 343, 492, 137));
+
+    host.panel().show (0);
+    host.settle();
+    CHECK_FALSE (host.panel().isVisible());
+    CHECK (host.panel().shownSlot() == 0);
+    CHECK (host.ed().metered == 0);
+}
+
 TEST_CASE ("A plugin's dynamics section opens between Gain and Q on a Dynamic Band, and the panel has no section without one")
 {
     Host host;
