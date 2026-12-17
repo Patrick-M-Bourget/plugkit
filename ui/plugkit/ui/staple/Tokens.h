@@ -216,9 +216,8 @@ namespace knob
 
 // A section tab (staple::SectionTab) and the view selector (staple::ViewSelector), the refined look's (after FabFilter
 // Pro-R 2's Modern / Auto Gate tabs and its Vintage selector), in px: a section tab is a pill height tall with radius
-// corners on colour::tabFill, an icon-only tab iconOnly wide, a tab's side icons sideIcon wide; under each, a curved
-// underline glowWidth wide in colour::structureLit, glowCorner in from each end, dipping glowDip below the pill, at
-// restGlow alpha (lit, hovered or open: 1). The view selector is selectorWidth by selectorHeight with selectorRadius
+// corners, an icon-only tab iconOnly wide and side icons sideIcon wide. The bottom inset
+// keeps existing control strip layouts stable. The view selector is selectorWidth by selectorHeight with selectorRadius
 // corners, clear at rest (fill2 while hovered or open), its menu menuWidth wide, its underline at selectorRestGlow.
 namespace tab
 {

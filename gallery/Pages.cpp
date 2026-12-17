@@ -1275,7 +1275,7 @@ void switchesPage (PageContext& page)
         auto& open = s.make<staple::SectionTab> ("Duck & Gate");
         for (auto* tab : { &closed, &open })
         {
-            tab->setPower (page.parameter ("bypass"));
+            tab->setPower (page.parameter ("reverb_gate_bypass"));
             tab->setOpener ([] (bool) {});
         }
         open.setOpen (true);
@@ -1986,8 +1986,11 @@ void reverbPage (PageContext& page)
         tab.setPower (page.parameter ("reverb_gate_bypass"));
         tab.setOpener ([] (bool) {});
         tab.isOn = [&p = page.processor] { return p.parameter ("reverb_duck").getValue() > 0 || p.parameter ("reverb_gate").getValue() > 0; };
+        for (auto id : { "reverb_duck", "reverb_gate" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
         tab.setCard (card, tab, [&view] { return view.getBounds().reduced (t::layout::gap).withTrimmedTop (36); });
-        staple::setHelp (tab.face(), "Open the gate controls. Drag the Mix ring to set Duck.", "Duck & Gate");
+        for (auto* target : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
+            staple::setHelp (*target, "Show or hide Gate settings. Drag the Mix ring to set Duck.", "Duck & Gate");
         staple::setHelp (*tab.powerButton(), "Bypass Duck and Gate without losing their settings.", "Bypass");
         const int tabWidth = tab.idealWidth();
         s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
