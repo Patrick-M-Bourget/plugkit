@@ -68,9 +68,16 @@ public:
     void paint (juce::Graphics& g) override;
 
     static constexpr int labelHeight = 16, gap = 4;
-    int idealHeight() const { return dial.getIdealSize() + gap + labelHeight; }
+    // Reserve room for an outer arc's end marks above the name.
+    void setLabelGap (int pixels)
+    {
+        labelGap = juce::jmax (0, pixels);
+        resized();
+        repaint();
+    }
+    int idealHeight() const { return labelTop() + labelHeight; }
     // Where the name's line starts, from the top.
-    int labelTop() const { return dial.getIdealSize() + gap; }
+    int labelTop() const { return dial.getIdealSize() + labelGap; }
 
 private:
     juce::RangedAudioParameter& parameter;
@@ -80,6 +87,7 @@ private:
     Reading reading;
     juce::Colour accent;
     // Where the name is drawn: the Knob Readout covers it from its top, as eq1's Readout covers its knobs' labels.
+    int labelGap = gap;
     juce::Component nameSpot;
 };
 

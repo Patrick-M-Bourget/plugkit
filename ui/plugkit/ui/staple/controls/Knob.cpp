@@ -326,7 +326,9 @@ void Knob::paintRefined (juce::Graphics& g)
     const bool lit = isEnabled() && isLit();
 
     // The end dots, each side of the sweep.
-    g.setColour (tokens::colour::structure);
+    const auto light = rimColour.value_or (tokens::colour::structureLit);
+    const auto rim = rimColour ? tokens::colour::refinedFaceEdge.interpolatedWith (light, 0.40f) : tokens::colour::structure;
+    g.setColour (rim);
     for (const float side : { -1.0f, 1.0f })
     {
         const float angle = juce::degreesToRadians (side * refined::endDotDegrees);
@@ -344,7 +346,7 @@ void Knob::paintRefined (juce::Graphics& g)
         for (int i = 3; i >= 1; --i)
         {
             const float spread = refined::hoverGlow * static_cast<float> (i) / 3.0f;
-            g.setColour (tokens::colour::structureLit.withAlpha (refined::hoverGlowAlpha / 4.0f));
+            g.setColour (light.withMultipliedAlpha (refined::hoverGlowAlpha / 4.0f));
             g.fillEllipse (face.expanded (spread));
         }
     juce::ColourGradient gradient (tokens::colour::refinedFaceTop, face.getCentreX(), face.getY() + 0.15f * face.getHeight(),
@@ -352,7 +354,7 @@ void Knob::paintRefined (juce::Graphics& g)
     gradient.addColour (0.6, tokens::colour::refinedFaceMid);
     g.setGradientFill (gradient);
     g.fillEllipse (face);
-    g.setColour (lit ? tokens::colour::structureLit : tokens::colour::structure);
+    g.setColour (lit ? rim.interpolatedWith (light, 0.65f) : rim);
     g.drawEllipse (face.reduced (refined::rim / 2.0f), refined::rim);
 
     // The value arc, thin and inset, with no glow and no track.

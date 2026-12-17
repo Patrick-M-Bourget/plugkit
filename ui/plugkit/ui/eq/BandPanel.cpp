@@ -466,7 +466,10 @@ void BandPanel::show (int newSlot)
     placement.setEdgeColour (band);
     solo.setLitColour (band);
     for (auto* knob : { &frequency, &gain, &q })
+    {
         knob->setArcColour (band);
+        knob->setRimColour (band);
+    }
     if (section != nullptr)
         section->setBandColour (band);
     describe();

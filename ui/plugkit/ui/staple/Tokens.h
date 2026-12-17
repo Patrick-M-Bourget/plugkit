@@ -197,7 +197,7 @@ namespace knob
         constexpr float arc = 2.0f, arcMedium = 2.5f, arcWheel = 4.0f;
         constexpr float glyph = 0.34f, glyphAlpha = 0.92f, glyphStroke = 1.6f;
         constexpr float endDot = 3.6f, endDotGap = 6.0f, endDotDegrees = 140.0f;
-        constexpr float hoverGlow = 7.0f, hoverGlowAlpha = 0.55f;
+        constexpr float hoverGlow = 4.0f, hoverGlowAlpha = 0.20f;
         // A hairline ring (ParameterRing::Style::hairline): its lane ringLane wide at ringOffset outside
         // the face, a 1 px track in structureLine at ringTrackAlpha (ringTrackHoverAlpha while hovered or dragged), the
         // value as an arc ringLane wide in refinedRing, and a dot ringDot across at the value.

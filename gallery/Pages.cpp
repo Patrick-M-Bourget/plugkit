@@ -390,8 +390,8 @@ void knobsPage (PageContext& page)
     }
     {
         auto& s = page.add ("RangeRing placements", controls + "RangeRing.h  setPlacement",
-                            "A range set from the knob's value: from it (eq1's Dynamic Range), below it (gate1's Hysteresis), centred (a Knee).", 384, 140);
-        int x = 10;
+                            "Drag the face to move the threshold. Drag the red ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
+        int x = 0;
         for (auto placement : { staple::RangeRing::Placement::fromValue, staple::RangeRing::Placement::belowValue,
                                 staple::RangeRing::Placement::centredOnValue })
         {
@@ -405,9 +405,26 @@ void knobsPage (PageContext& page)
             ring.setPlacement (placement);
             ring.setActive (true);
             const int size = k.getIdealSize();
-            s.place (k, { x, 65 - size / 2, size, size });
+            s.place (k, { x + 85 - size / 2, 56 - size / 2, size, size });
             s.place (ring, k.getBounds());
-            x += size + 6;
+            using Placement = staple::RangeRing::Placement;
+            auto& values = s.make<Painted> ([&k, &ring, placement] (juce::Graphics& g, juce::Rectangle<int> area) {
+                const auto name = placement == Placement::fromValue ? "ABOVE" : placement == Placement::belowValue ? "BELOW" : "CENTRED";
+                g.setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
+                g.setColour (colour::refinedLabel);
+                g.drawText (name, area.removeFromTop (18), juce::Justification::centred);
+                g.setFont (staple::font (13, staple::Weight::semiBold));
+                g.setColour (colour::curveMain);
+                g.drawText ("Threshold  " + juce::String (k.getValue(), 1) + " dB", area.removeFromTop (18), juce::Justification::centred);
+                g.setColour (colour::dynRange.interpolatedWith (colour::text1, 0.35f));
+                g.drawText ("Span  " + juce::String (ring.getValue(), 1) + " dB", area.removeFromTop (18), juce::Justification::centred);
+            });
+            s.place (values, { x, 115, 170, 58 });
+            k.onValueChange = ring.onValueChange = [target = juce::Component::SafePointer<Painted> (&values)] {
+                if (target != nullptr)
+                    target->repaint();
+            };
+            x += 170;
         }
     }
 }
@@ -463,10 +480,11 @@ void timelessPage (PageContext& page)
 {
     {
         auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  setEndMarks",
-                            "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 150);
+                            "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 180);
         auto& wet = s.make<staple::LabelledKnob> (page.parameter ("mix"), "Wet", refined::small);
         wet.setLook (staple::Knob::Look::refined, staple::Icon::mix);
-        s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 80 }));
+        wet.setLabelGap (22);
+        s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 96 }));
         auto& width = s.make<staple::ArcSlider> (40.0f, 215.0f, 325.0f, "Width");
         width.setEndMarks ({ "Mono" }, { "Stereo" });
         s.make<Attachment> (page.parameter ("width"), width);
