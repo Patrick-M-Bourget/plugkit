@@ -1,20 +1,17 @@
-# Global Bypass dims, never hides
+# Global Bypass quiets the editor
 
-Under Global Bypass, a display keeps drawing what the processing would do, dimmed so it reads as not applied. What shows the plugin's work (a curve, an output's line and fill, a Gain Reduction shading) keeps `staple::tokens::motion::globalBypassScale` (0.45) of its usual alphas, and glides there and back over `motion::globalBypassFadeMs` (150 ms) as Global Bypass switches. What shows the signal itself, such as an input's line, stays as it is. An editor opened while Global Bypass is on starts dimmed, with no fade. The tokens live in `ui/plugkit/ui/staple/Tokens.h`, and `tests/ui/StapleTest.cpp` pins the scale.
+The same behaviour applies to all six products, Gallery previews and generated editors. This supersedes the earlier practice of leaving live traces moving at reduced opacity.
 
-Global Bypass changes what the plugin outputs, and nothing upstream of that. The Engine keeps processing underneath and crossfades its output to the input, the taps report what the processing does underneath, and the analyzers read them as without Global Bypass. So the display can show what turning Global Bypass off would do, and turning it off is a crossfade from audio that was already running.
+## What stays visible
 
-`plugkit::ui::GlobalBypassFade` (`ui/plugkit/ui/GlobalBypassFade.h`) is the glide: a display steps it on the editor's tick and draws its work at `dim()` of its alpha, and one made under Global Bypass starts at 1. The plugins draw it on their own displays: comp1's Spectrum display and graphs, and eq1's `plugin/display/CurvesLayer.cpp`, which glides with eq1's own display fades.
+The top-right power icon uses its red off state. Its size and position stay fixed. The header and help stay legible. The editor draws a themed shade over the body and footer at 35% opacity with soft edges. Controls, handles, static curves and grid lines remain available for editing. There is no status label or input-blocking layer.
 
-**Update (2026-12-13): the whole suite.** The decision holds for every plugin on plugkit: eq1, comp1, gate1, delay1, reverb1 and limiter1. plugkit-ui's own Level and Gain Reduction Graph (`LevelGraph`), Transfer Curve graph (`TransferCurveGraph`) and Peak History Graph (`PeakHistoryGraph`) dim through `GlobalBypassFade`, so a plugin that shows them, as gate1 does, dims them with no code of its own. For a plugin with a tail (delay1, reverb1), [ADR 0005](0005-global-bypass-lets-a-tail-ring-out.md) adds that the tail rings out under Global Bypass.
+## What settles
 
-## Consequences
+Over the shared 150 ms fade, live traces disappear and meter bars and holds return to rest. History displays discard bypassed history so re-enabling starts from the current signal. Time effects retain the configured repeat pattern or decay envelope while flashes and live histories settle. Existing clip latches remain in the source. A window opened with Global Bypass on starts quiet.
 
-- **A new display follows it.** A display a plugin adds dims its work by `globalBypassScale` over `globalBypassFadeMs`, and doesn't hide it or pick a scale of its own.
-- **The Output readout dims by colour.** The footer's Output readout doesn't fade: it draws in text-4 while Global Bypass leaves it unapplied (`plugkit::ui::OutputReadout::setNotApplied`).
-- **Repaints while the fade moves.** A display that otherwise holds still with no audio (comp1's Spectrum display) still repaints while its fade is on its way.
+Use `EditorShell::signalActivity` for live readings and `EditorShell::paintSignal` for live drawing. Draw the configured shape and editing handles separately. Standalone controls outside an editor keep their usual behaviour. A new signal display should be checked with an active signal through bypass and re-enable.
 
-## Considered Options
+## Audio and state
 
-- **Hiding the plugin's work under Global Bypass.** Rejected: the user loses sight of what the settings would do just when comparing with and without them.
-- **Stopping the Engine, or its taps, under Global Bypass.** Rejected: the display would have nothing to show, and switching back would start the processing from cold rather than crossfade.
+Global Bypass remains separate from presets and A/B. The engine continues processing and the UI drains its taps. The visual transition never resets audio state, changes a saved setting or clears a clip latch. Delay and reverb tails follow [ADR 0005](0005-global-bypass-lets-a-tail-ring-out.md).

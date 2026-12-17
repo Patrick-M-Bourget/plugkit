@@ -1,9 +1,10 @@
 // Copied from eq1's plugin/PluginEditor.cpp (eq1 at dbb1127), in namespace plugkit::ui: its construction, UI Scale,
 // keys, tick, background and layout, without eq1's EQ display, Band panel, Detection Range bar, Display Range, Output
 // Meter and footer, which the plugin adds and lays out (layOutBody, open). The window's limits are the Session's, and
-// Cmd-B sets the Global Bypass parameter (setTogether), where eq1's toggles its footer's button.
+// Cmd-B sets the Global Bypass parameter (setTogether).
 
 #include "EditorShell.h"
+#include "GlobalBypassFade.h"
 #include "staple/Help.h"
 #include "staple/Painting.h"
 
@@ -23,7 +24,7 @@ namespace layout = staple::tokens::layout;
 
 EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     : AudioProcessorEditor (p), EditorTick::Client (static_cast<juce::Component&> (*this)), session (s), config (std::move (c)), ticker (p),
-      headerBar (s, config.wordmark), keyboard (s.editHistory())
+      headerBar (s, config.wordmark, config.globalBypassId), keyboard (s.editHistory())
 {
     // Popovers and knob tooltips float in it, scaled with everything else.
     staple::markOverlayLayer (contentComponent);
@@ -42,6 +43,7 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
         child->setExplicitFocusOrder (++order);
     jassert (order + 1 == firstFocusOrder);
 
+    bypassAmount = headerBar.globalBypass().isBypassed() ? 1.0f : 0.0f;
     ticker.add (*this);
 }
 
@@ -151,8 +153,38 @@ void EditorShell::toggleGlobalBypass()
             setTogether ({ { ranged, ranged->getValue() >= 0.5f ? 0.0f : 1.0f } });
 }
 
-void EditorShell::tick (double)
+float EditorShell::signalActivity (const juce::Component& child)
 {
+    if (const auto* shell = child.findParentComponentOfClass<EditorShell>())
+        return 1.0f - shell->bypassAmount;
+    return 1.0f;
+}
+
+void EditorShell::paintOverChildren (juce::Graphics& g)
+{
+    if (bypassAmount <= 0 || headerBar.presetBrowser().isVisible()) return;
+    // A paint pass cannot intercept input. Keep header and help at full contrast.
+    g.addTransform (juce::AffineTransform::scale (scale));
+    const int top = headerBar.getBottom();
+    const int bottom = help.isVisible() ? help.getY() : contentComponent.getHeight();
+    const auto surface = staple::LookAndFeel::surface (contentComponent, staple::tokens::colour::bg0);
+    const auto shade = surface.darker (0.85f).withAlpha (0.35f * bypassAmount);
+    juce::ColourGradient wash (shade.withAlpha (0.0f), 0, static_cast<float> (top),
+                                shade.withAlpha (0.0f), 0, static_cast<float> (bottom), false);
+    wash.addColour (0.04, shade);
+    wash.addColour (0.92, shade);
+    g.setGradientFill (wash);
+    g.fillRect (0, top, contentComponent.getWidth(), bottom - top);
+}
+
+void EditorShell::tick (double seconds)
+{
+    const auto next = GlobalBypassFade::after (bypassAmount, headerBar.globalBypass().isBypassed(), seconds);
+    if (! juce::exactlyEqual (next, bypassAmount))
+    {
+        bypassAmount = next;
+        repaint();
+    }
     if (session.uiScalePercent() != shownScalePercent || session.view() != shownView || session.editorSize (shownView) != shownSize)
         applyUiScale();
 }

@@ -291,13 +291,16 @@ private:
                                                             plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
                                                             juce::StringArray { "Post EQ", "Decay EQ" }, 0),
-               number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),
-               number ("high_decay_hz", "High Decay Frequency", skewed (1500, 18000, 4000), 4000, 0, "Hz"));
+               number ("low_decay_hz", "Low Decay Frequency", skewed (50, 1000, 250), 250, 0, "Hz"),
+               number ("high_decay_hz", "High Decay Frequency", skewed (1000, 16000, 4000), 4000, 0, "Hz"));
         l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
-        l.add (number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
+        l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
+               number ("reverb_lowcut", "Low Cut", skewed (20, 1000, 200), 120, 0, "Hz"),
+               number ("reverb_tone", "Brightness", skewed (1000, 20000, 7000), 7000, 0, "Hz"),
+               number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
                number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
                                                             juce::StringArray { "-12", "+7", "+12", "+19", "+24" }, 2),
@@ -310,7 +313,6 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_gate_bypass", 1 }, "Duck and Gate Bypass", false));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_sync", 1 }, "Pre-delay Sync", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_freeze", 1 }, "Freeze Tail", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "eq_sweep", 1 }, "Sweep Input", true),
                number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_source", 1 }, "Gate Source",
                                                             juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 1),
@@ -318,8 +320,8 @@ private:
                                                             plugkit::ui::valueText::noteValueNames (18), 9),
                number ("character", "Character", { 0, 100 }, 45, 0, "%"),
                number ("distance", "Distance", { 0, 100 }, 60, 0, "%"),
-               number ("low_decay", "Low Decay", { 0.25f, 2.0f }, 1.25f, 2, "x"),
-               number ("high_decay", "High Decay", { 0.25f, 2.0f }, 0.85f, 2, "x"));
+               number ("low_decay", "Low Decay", { 0.5f, 2.0f }, 1.25f, 2, "x"),
+               number ("high_decay", "High Decay", { 0.2f, 1.0f }, 0.85f, 2, "x"));
         l.add (number ("lookahead", "Lookahead", { 0, 5 }, 1, 2, "ms"),
                number ("limiter_attack", "Attack", { 0, 10 }, 2, 2, "ms"),
                number ("limiter_release", "Release", skewed (1, 1000, 100), 200, 1, "ms"),
@@ -344,7 +346,7 @@ private:
                number ("range", "Range", { 0.0f, 40.0f }, 12.0f, 1, "dB"),
                number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
-               number ("size", "Size", { 0.0f, 100.0f }, 60.0f, 0, "%"),
+               number ("size", "Size", { 50.0f, 200.0f }, 100.0f, 0, "%"),
                number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
                number ("predelay", "Pre-delay", skewed (0.0f, 500.0f, 60.0f), 20.0f, 0, "ms"),
                number ("feedback", "Feedback", { 0.0f, 200.0f }, 45.0f, 0, "%"),

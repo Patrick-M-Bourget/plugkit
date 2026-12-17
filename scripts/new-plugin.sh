@@ -13,9 +13,8 @@
 #   --product            the name hosts and the header show (default: the ID).
 #   --company            the company hosts show (default Patrick Bourget).
 #   --bundle-id          the bundle ID, also the CLAP ID (default com.pbourget.<id>).
-#   --plugkit-tag        the plugkit release the plugin pins (default: the tag at this checkout's HEAD, else its
-#                        newest v* tag, else v<the version in plugkit's CMakeLists.txt>), or a full commit hash on
-#                        plugkit's main, until a release has what the plugin needs (then move PLUGKIT_TAG to it).
+#   --plugkit-tag        release tag or full commit hash (default: the latest compatible release
+#                        reachable from HEAD, otherwise this checkout's commit).
 #   --no-commit          leave the files uncommitted (the repo is still git-initialised).
 #
 # Then, from the new repo's root, on macOS or Windows, run plugkit's check harness as eq1 and comp1 do:
@@ -67,15 +66,12 @@ done
 prefix=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')_
 
 if [ -z "$plugkit_tag" ]; then
-    if plugkit_tag=$(git -C "$plugkit" describe --tags --exact-match --match 'v*' HEAD 2>/dev/null); then
-        :
-    elif plugkit_tag=$(git -C "$plugkit" describe --tags --abbrev=0 --match 'v*' 2>/dev/null); then
-        echo "new-plugin: HEAD isn't a release; pinning the newest one before it, $plugkit_tag (--plugkit-tag to choose)" >&2
-    else
-        version=$(sed -n 's/^project(plugkit VERSION \([0-9.]*\).*/\1/p' "$plugkit/CMakeLists.txt")
-        [ -n "$version" ] || die "no v* tag here and no version in plugkit's CMakeLists.txt: pass --plugkit-tag"
-        plugkit_tag=v$version
-        echo "new-plugin: no v* tag in this checkout; pinning $plugkit_tag from plugkit's CMakeLists.txt (--plugkit-tag to choose)" >&2
+    # The generated editor and tests require HeaderBar::globalBypass().
+    if ! plugkit_tag=$(git -C "$plugkit" describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null) ||
+       ! git -C "$plugkit" cat-file -e "$plugkit_tag:ui/plugkit/ui/HeaderBypass.h" 2>/dev/null; then
+        plugkit_tag=$(git -C "$plugkit" rev-parse --verify HEAD 2>/dev/null) ||
+            die "no compatible release or checkout commit available: pass --plugkit-tag"
+        echo "new-plugin: pinning the checkout commit $plugkit_tag for header bypass" >&2
     fi
 fi
 [[ $plugkit_tag =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]] ||

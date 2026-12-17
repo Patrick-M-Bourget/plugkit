@@ -226,11 +226,11 @@ void PresetBar::chooseFileToLoad()
 void PresetBar::resized()
 {
     auto area = getLocalBounds();
-    // Lock Mix after ›, and as much room kept before ‹.
+    // Mirror Lock Mix on the left only while the preset name has room.
     if (const int room = lockMixRoom(); room > 0)
     {
         lockMix.setBounds (area.removeFromRight (room).removeFromRight (lockMixSize).withSizeKeepingCentre (lockMixSize, lockMixSize));
-        area.removeFromLeft (room);
+        area.removeFromLeft (juce::jlimit (0, room, getWidth() - getSmallestWidth() + room));
     }
     previous.setBounds (area.removeFromLeft (stepButtonSize).withSizeKeepingCentre (stepButtonSize, stepButtonSize));
     next.setBounds (area.removeFromRight (stepButtonSize).withSizeKeepingCentre (stepButtonSize, stepButtonSize));

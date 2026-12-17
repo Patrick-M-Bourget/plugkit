@@ -4,7 +4,6 @@
 // code with different items, lifted here once (Pat, 2026-12-15: nothing copied across repos).
 
 #include "EditorTick.h"
-#include "FooterBypass.h"
 #include "OutputParameters.h"
 #include "OutputPopover.h"
 #include "OutputReadout.h"
@@ -22,8 +21,7 @@
 namespace plugkit::ui
 {
 
-// The footer along a plugin editor's bottom, laid out with staple::tokens::footer: Global Bypass (FooterBypass) at the
-// far left, then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
+// The footer starts with the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
 // menu, the view icon (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
 // draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
 // plugin's right items (FooterAdvanced first), left to right. Tab goes left to right. Left items take their ideal
@@ -45,7 +43,6 @@ public:
     };
     struct Config
     {
-        juce::String globalBypassId;
         juce::String outputGainId;
         std::function<Reading()> read;
         // The Output readout's silent bottom (outputReadoutText).
@@ -59,8 +56,7 @@ public:
     PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config config);
     ~PluginFooter() override;
 
-    // The plugin's items, each with its ideal width, added in Tab order: a left item after Global Bypass and the left
-    // items before it, a right item after the right items before it, all before the Output readout.
+    // Tab visits the left items, then the right items in insertion order, then Output.
     void addLeft (juce::Component& item, std::function<int()> idealWidth);
     void addRight (juce::Component& item, std::function<int()> idealWidth);
     template <typename Item>
@@ -79,7 +75,6 @@ public:
 
     void resized() override;
 
-    FooterBypass& globalBypass() { return bypass; }
     OutputReadout& outputReadout() { return output; }
     // Only with Config::popover.
     OutputPopover& outputPopover()
@@ -114,7 +109,6 @@ private:
     void numberTabOrder();
 
     Config config;
-    FooterBypass bypass;
     OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     std::unique_ptr<OutputPopover> popover;

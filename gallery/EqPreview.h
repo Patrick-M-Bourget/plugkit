@@ -185,13 +185,19 @@ struct LiveEq final : plugkit::ui::eq::EqHost
 
 // Generate the analyzer's three main tones on a separate clock. The output
 // must keep metering when the user turns the analyzer off or changes taps.
-struct EqOutput final : plugkit::ui::OutputLevelSource
+struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
 {
     EqOutput (LiveEq& source, GalleryProcessor& processor)
         : live (source), parameters (processor.parameterState())
     {
         stage.prepare (live.sampleRate(), 2);
         for (auto& tap : taps) tap.prepare (live.sampleRate());
+    }
+
+    void startPreview()
+    {
+        timerCallback();
+        startTimerHz (30);
     }
 
     void advance()
@@ -241,5 +247,15 @@ struct EqOutput final : plugkit::ui::OutputLevelSource
     double compensation = 0;
     int sample = 0;
     bool shown = true;
+
+private:
+    void timerCallback() override
+    {
+        live.drive = -21.0 + 16.0 * std::sin (inputPhase);
+        inputPhase += 0.06;
+        live.advance (1.0 / 30);
+        advance();
+    }
+    double inputPhase = 0.0;
 };
 }

@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/EqDisplay.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 
 #include "plugkit/ui/display/AnalyzerLayer.h"
@@ -164,7 +165,8 @@ bool EqDisplay::updateAnalyzer (double seconds)
     held = toHold;
 
     const std::pair<Tap, AnalyzerSpectrum*> taps[] = { { Tap::preEq, &preEq }, { Tap::postEq, &postEq }, { Tap::sidechain, &sidechain } };
-    const bool showing[] = { analyzer.showPreEq, analyzer.showPostEq, analyzer.showSidechain };
+    const bool live = EditorShell::signalActivity (*this) > 0;
+    const bool showing[] = { live && analyzer.showPreEq, live && analyzer.showPostEq, live && analyzer.showSidechain };
     for (size_t i = 0; i < std::size (taps); ++i)
     {
         auto [tap, spectrum] = taps[i];
@@ -185,7 +187,7 @@ bool EqDisplay::updateAnalyzer (double seconds)
         if (showing[i])
             spectrum->update (seconds, analyzer.speed);
     }
-    return analyzer.showPreEq || analyzer.showPostEq || analyzer.showSidechain;
+    return showing[0] || showing[1] || showing[2];
 }
 
 const AnalyzerSpectrum& EqDisplay::spectrum (Tap tap) const
@@ -200,6 +202,7 @@ float EqDisplay::spectrumYAt (const AnalyzerSpectrum& spectrum, float x) const
 
 AnalyzerSpectrum* EqDisplay::spectrumToGrab()
 {
+    if (EditorShell::signalActivity (*this) <= 0) return nullptr;
     return analyzer.showPostEq ? &postEq : analyzer.showPreEq ? &preEq : nullptr;
 }
 
@@ -565,7 +568,8 @@ juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return 
 
 double EqDisplay::drawnGain (int slot, const DisplayBand& band) const
 {
-    return isDynamic (band) && band.eq.inUse && ! band.dynamicsBypass ? host.liveGainDb (slot) : band.eq.gain;
+    if (! isDynamic (band) || ! band.eq.inUse || band.dynamicsBypass) return band.eq.gain;
+    return std::lerp (band.eq.gain, host.liveGainDb (slot), static_cast<double> (EditorShell::signalActivity (*this)));
 }
 
 int EqDisplay::slotAt (juce::Point<float> position) const
@@ -638,7 +642,9 @@ void EqDisplay::paint (juce::Graphics& g)
     // The grid stays drawn as lines: a few dozen rectangles, which cost less than drawing an image of
     // the display's size over it (eq1's performance notes, "Paint time").
     display::paintGrid (g, shape);
-    display::paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        display::paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
+    });
     if (paintUnder)
         paintUnder (g, shape);
     curves.update (shape, frame);

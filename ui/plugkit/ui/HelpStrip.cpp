@@ -121,7 +121,7 @@ void HelpStrip::paint (juce::Graphics& g)
 
     const auto& line = outgoing.isEmpty() ? help : outgoing;
     const float alpha = reveal.value();
-    // Leave the bypass column clear. A soft shadow high in the row and
+    // A soft shadow high in the row and
     // a little reflected light below suggest depth without drawing an edge.
     const auto well = bounds.reduced (static_cast<float> (footer::inset), 0.0f);
     if (! well.isEmpty())
@@ -134,7 +134,7 @@ void HelpStrip::paint (juce::Graphics& g)
         shade (9.0f, 9.0f, colour::shadow.withAlpha (0.23f));
         shade (bounds.getBottom() - 2.0f, 2.0f, colour::text1.withAlpha (0.025f));
     }
-    area.removeFromLeft (footer::inset + footer::itemHeight + footer::gap);
+    area.removeFromLeft (footer::inset);
     area.translate (0.0f, -1.0f);
     if (line.isEmpty())
     {

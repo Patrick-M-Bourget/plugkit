@@ -1,5 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/GainReductionMeter.cpp (comp1 at 754016a): see GainReductionMeter.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "GainReductionMeter.h"
 
 #include "Accessibility.h"
@@ -44,7 +45,7 @@ double GainReductionMeter::labelStepFor (double scaleDb)
 
 void GainReductionMeter::tick (double seconds)
 {
-    const double level = reading->next (seconds);
+    const double level = reading->next (seconds) * EditorShell::signalActivity (*this);
     if (juce::exactlyEqual (level, shown))
         return;
     // Repainted only where the bar was or is now.

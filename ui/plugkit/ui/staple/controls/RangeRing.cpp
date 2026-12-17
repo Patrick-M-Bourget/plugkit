@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/DynamicRangeRing.cpp (eq1 at 9f171ae), in namespace staple, without what ties it to eq1's
 // Bands; listed in eq1#231.
 
+#include "plugkit/ui/EditorShell.h"
 #include "RangeRing.h"
 
 #include "../LookAndFeel.h"
@@ -297,7 +298,7 @@ void RangeRing::tick (double)
         return;
 
     std::optional<double> now;
-    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr)
+    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr && plugkit::ui::EditorShell::signalActivity (knob) > 0)
         now = liveValue();
     moving = now.has_value() != live.has_value() || (now.has_value() && std::abs (*now - *live) > repaintStep);
     if (moving)

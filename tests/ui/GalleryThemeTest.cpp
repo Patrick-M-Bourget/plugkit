@@ -8,6 +8,7 @@
 #include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
@@ -18,6 +19,7 @@
 #include "../../gallery/GatePreview.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/BandPanel.h"
 #include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -255,12 +257,12 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
     CHECK (scale->getButtonText() == "100%");
-    auto* motion = harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; });
-    REQUIRE (motion != nullptr);
-    processor.set ("eq_sweep", 0);
-    CHECK (motion->isEnabled());
-    processor.set ("eq_sweep", 1);
-    CHECK_FALSE (motion->isEnabled());
+    CHECK (processor.parameterState().getParameter ("eq_sweep") == nullptr);
+    CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
+    auto* panel = harness::findChild<eq::BandPanel> (page);
+    REQUIRE (panel != nullptr);
+    CHECK (panel->getBottom() == display->getBottom() - 36);
+    CHECK (display->getBottom() == display->getParentHeight());
     auto* button = harness::findChild<AnalyzerButton> (page);
     auto* output = harness::findChild<OutputReadout> (page);
     REQUIRE (button != nullptr);
@@ -279,6 +281,7 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     auto* toggle = harness::findChild<juce::Button> (*popup, [] (auto& b) { return b.getName() == "Output Meter"; });
     REQUIRE (toggle != nullptr);
     REQUIRE (meter != nullptr);
+    CHECK (meter->getHeight() == display->getHeight());
     const int width = display->getWidth();
     toggle->setToggleState (false, juce::sendNotificationSync);
     CHECK_FALSE (meter->isVisible());
@@ -963,7 +966,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         }
         const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
         CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
-        // The area under bypass is quiet. The inset is strongest near the top
+        // The hint begins at the first setting. The inset is strongest near the top
         // and transparent at the join with the footer.
         const int mid = isolated.getWidth() / 2;
         CHECK (isolated.getPixelAt (mid, 5).getAlpha() > 60);
@@ -972,7 +975,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         for (int y = 3; y < 18; ++y)
             for (int x = 17; x <= 31; ++x)
                 peakAlpha = std::max (peakAlpha, static_cast<int> (isolated.getPixelAt (x, y).getAlpha()));
-        CHECK (peakAlpha < 25);
+        CHECK (peakAlpha > 60);
         ++compared;
         page.setLookAndFeel (nullptr);
     }
@@ -1155,23 +1158,125 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     CHECK (c.gateReduction < 0.01);
 }
 
-TEST_CASE ("Gallery reverb delays the hit, falls by 60 dB over Decay and holds on Freeze and Infinite")
+TEST_CASE ("Gallery Reverb measures pre-delay, hold, bypass and decay on the same stereo tank")
 {
-    gallery::preview::ReverbTail tail;
-    const auto tick = [&] (double decay, bool frozen = false, bool bypass = false) {
-        return tail.advance (0.01, 0.1, decay, frozen, bypass).tailDb;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    p.set ("reverb_shimmer", 0);
+    p.set ("mix", 100);
+    p.set ("decay", 2);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 3; ++i)
+        CHECK (field.advance (-90).tailDb <= -89);
+    for (int i = 0; i < 13; ++i) field.advance (-90);
+    auto power = [&] {
+        double sum = 0;
+        for (int i = 0; i < 6; ++i)
+        {
+            field.advance (-90, false);
+            sum += field.midPower + field.sidePower;
+        }
+        return sum;
     };
-    for (int i = 0; i < 10; ++i)
-        REQUIRE (tick (1) < -89);
-    const double peak = tick (1);
-    REQUIRE (peak > -11);
-    for (int i = 0; i < 99; ++i) tick (1);
-    CHECK (std::abs (tick (1) - peak + 60) < 0.01);
-    const double held = tick (20);
-    for (int i = 0; i < 50; ++i) tick (1, true);
-    CHECK (std::abs (tick (20) - held) < 0.01);
-    CHECK (tick (2) < held - 0.2);
-    CHECK (tick (1, true, true) < -89);
+    const auto initial = power();
+    REQUIRE (initial > 1.0e-8);
+    SECTION ("Bypass preserves the existing tail and ignores output gain")
+    {
+        p.set ("bypass", 1);
+        p.set ("output_gain", -60);
+        field.output.readOutputLevel (0);
+        CHECK (power() > initial * 0.01);
+        CHECK (field.output.readOutputLevel (0).peakDb > -70);
+    }
+    SECTION ("Freeze and Infinite retain energy until a finite decay resumes")
+    {
+        p.set ("reverb_freeze", 1);
+        const double frozen = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > frozen * 0.25);
+        p.set ("decay", 20);
+        p.set ("reverb_freeze", 0);
+        const double infinite = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > infinite * 0.25);
+        p.set ("decay", 0.3f);
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() < infinite * 0.001);
+    }
+    SECTION ("A one second decay loses about 60 dB in one second with flat damping")
+    {
+        p.set ("decay", 1);
+        p.set ("low_decay", 1);
+        p.set ("high_decay", 1);
+        p.set ("reverb_tone", 20000);
+        power();
+        const double start = power();
+        for (int i = 0; i < 4; ++i) power();
+        const double loss = 10 * std::log10 (start / power());
+        CHECK (loss > 50);
+        CHECK (loss < 72);
+    }
+}
+
+TEST_CASE ("Gallery Reverb width controls the wet side and output meters follow pan and clip reset")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("mix", 100);
+    p.set ("reverb_width", 0);
+    p.set ("auto_gain", 0);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 15; ++i) field.advance (-90);
+    const auto left = field.output.readOutputLevel (0), right = field.output.readOutputLevel (1);
+    REQUIRE (left.peakDb > -80);
+    CHECK (std::abs (left.peakDb - right.peakDb) < 0.001);
+    CHECK (std::abs (left.rmsDb - right.rmsDb) < 0.001);
+    CHECK (field.sidePower == 0);
+    p.set ("reverb_width", 150);
+    p.set ("output_pan", -100);
+    field.advance (-90);
+    CHECK (field.sidePower > 0);
+    CHECK (field.output.readOutputLevel (1).peakDb < -80);
+    CHECK (field.output.readOutputLevel (0).peakDb > -80);
+    p.set ("mix", 0);
+    p.set ("output_gain", 24);
+    for (int i = 0; i < 80; ++i) field.advance (-90);
+    CHECK (field.output.isClipLit (0));
+    CHECK_FALSE (field.output.isClipLit (1));
+    field.output.clearClipLights();
+    CHECK_FALSE (field.output.isClipLit (0));
+}
+
+TEST_CASE ("Gallery Reverb input and wet spectra share a clock and width preserves the mid signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    gallery::preview::ReverbField normal (p), wide (p);
+    const auto energy = [] (const auto& samples) {
+        double sum = 0;
+        for (double x : samples) sum += x * x;
+        return sum;
+    };
+    for (int i = 0; i < 20; ++i)
+    {
+        p.set ("reverb_width", 100);
+        normal.advance (-90);
+        p.set ("reverb_width", 150);
+        wide.advance (-90);
+        if (i == 0)
+        {
+            CHECK (energy (normal.analysis->input) > 0);
+            CHECK (energy (normal.analysis->wet) == 0);
+        }
+    }
+    CHECK (normal.analysis->sequence == 20);
+    CHECK (energy (normal.analysis->input) == 0);
+    CHECK (energy (normal.analysis->wet) > 0);
+    CHECK (normal.sidePower > 0);
+    CHECK (std::abs (normal.midPower - wide.midPower) < 1.0e-8);
+    CHECK (std::abs (wide.sidePower / normal.sidePower - 2.25) < 0.001);
 }
 
 TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
@@ -1317,7 +1422,7 @@ TEST_CASE ("Gallery limiter processes DC filtering, bit depth and noise shaping 
     CHECK (flat != render (0, 2, 0));
 }
 
-TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help interactions")
+TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale and help interactions")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1332,14 +1437,38 @@ TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help in
         page.applyState();
         auto* footer = harness::findChild<PluginFooter> (page);
         REQUIRE (footer != nullptr);
-        auto& power = footer->globalBypass().button();
+        auto* header = harness::findChild<HeaderBar> (page);
+        REQUIRE (header != nullptr);
+        CHECK (harness::findChild<HeaderBypass> (*footer) == nullptr);
+        auto& power = header->globalBypass().button();
+        const auto position = header->getLocalArea (&power, power.getLocalBounds());
+        CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
+        auto* shell = header->findParentComponentOfClass<EditorShell>();
+        REQUIRE (shell != nullptr);
+        const auto snapshot = [&] { return shell->createComponentSnapshot (shell->getLocalBounds()); };
+        harness::settle (120);
+        const auto active = snapshot();
+        const auto headerWidth = header->globalBypass().getWidth();
         processor.set ("bypass", 1);
-        CHECK (footer->globalBypass().isBypassedLabelShown());
+        CHECK (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) <= 0; }));
+        harness::settle (350);
+        const auto quiet = snapshot();
+        CHECK (header->globalBypass().getWidth() == headerWidth);
+        CHECK (changedPixels (active, quiet) > 10000);
+        harness::settle (180);
+        CHECK (changedPixels (quiet, snapshot()) == 0);
+        CHECK (output.isEnabled());
+        if (auto* meter = harness::findChild<OutputMeter> (*shell))
+            CHECK (meter->numberText() == meterNumberText (-std::numeric_limits<double>::infinity()));
+        CHECK (header->getLocalArea (&power, power.getLocalBounds()) == position);
         processor.set ("bypass", 0);
-        CHECK_FALSE (footer->globalBypass().isBypassedLabelShown());
+        CHECK_FALSE (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) >= 1; }));
+        CHECK (changedPixels (quiet, snapshot()) > 10000);
         processor.set ("output_gain", -4);
         REQUIRE (std::abs (output.outputGain().getValue() + 4) < 0.01);
         const auto centre = output.getLocalBounds().getCentre().toFloat();
