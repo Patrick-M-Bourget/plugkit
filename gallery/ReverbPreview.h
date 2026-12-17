@@ -5,6 +5,13 @@
 
 namespace gallery::preview
 {
+// Reverb1 caps the effective hold at one second even for longer notes.
+inline double gateHoldMs (double freeMs, bool sync, int note, double bpm)
+{
+    if (! sync) return freeMs;
+    return std::clamp (1000.0 * plugkit::noteSeconds (plugkit::noteValueAt (note, 18), bpm), 10.0, 1000.0);
+}
+
 // A silent impulse train with a 60 dB decay time. Delay each excitation,
 // so changing pre-delay cannot rewind a tail already in flight.
 struct ReverbTail

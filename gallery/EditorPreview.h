@@ -390,7 +390,7 @@ public:
 class CompressorEditor final : public PreviewShell
 {
 public:
-    static constexpr int width = 600, height = 420;
+    static constexpr int width = 600, height = 420, detailedWidth = 680;
 
     static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
     {
@@ -442,7 +442,7 @@ public:
         view.setVisible (! compact);
         footer.resized();
         if (showControls) showControls (quick, compact);
-        const int w = quick ? width - 28 : 632, h = quick ? 236 : 316;
+        const int w = quick ? width - 28 : detailedWidth, h = quick ? 236 : 316;
         body.setSize (w, h);
         body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
                                .getTransformToFit (body.getLocalBounds().toFloat(), area.toFloat()));

@@ -82,7 +82,8 @@ struct DelayPreview
     std::array<double, 2> smear {};
 
     Display::Levels advance (const Display::Bindings& bindings, double inputDb, bool bypass,
-                             double driveDb = 0, double diffuse = 0, double releaseMs = 150)
+                             double driveDb = 0, double diffuse = 0, double releaseMs = 150,
+                             std::optional<double> sidechainDb = {})
     {
         const auto s = bindings.read();
         if (bypass)
@@ -112,8 +113,9 @@ struct DelayPreview
         };
         const bool bounce = s.delayMode == Display::DelayMode::pingPong;
         const int left = frames (false), right = frames (true);
+        const double keyDb = sidechainDb.value_or (inputDb);
         if (! s.gateOn) gateEnvelope = 0;
-        else if (inputDb >= s.gateThresholdDb) gateEnvelope = 1;
+        else if (keyDb >= s.gateThresholdDb) gateEnvelope = 1;
         else gateEnvelope *= std::exp (-1000.0 / (rate * releaseMs));
         const auto input = s.freeze ? 0.0 : std::pow (10.0, inputDb / 20) * (s.gateOn ? gateEnvelope : 1.0);
         auto shifted = [&] (size_t channel, int delay) {
@@ -162,7 +164,7 @@ struct DelayPreview
             }
         }
         cursor = (cursor + 1) % capacity;
-        return { inputDb, inputDb, 20 * std::log10 (std::max (1.0e-5, peak)) };
+        return { inputDb, keyDb, 20 * std::log10 (std::max (1.0e-5, peak)) };
     }
 };
 } // namespace gallery::preview
