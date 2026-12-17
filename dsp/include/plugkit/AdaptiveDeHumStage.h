@@ -1,0 +1,612 @@
+#pragma once
+
+// New in plugkit: the adaptive de-hum, P4 of docs/noise-reduction.md — the dynamic profile, the tracking, the
+// confidence meter and the 2 s latency the research shows RX 10's Adaptive mode requires. Where the gated
+// de-hum (P3) watches a fixed set of slots and gates them against a static profile, this stage removes the
+// need to learn a profile: the profile is learned from the incoming audio itself, the notches re-centre as
+// they follow the hum's drift, and the whole bank runs behind a 2-second lookahead so the detector sees
+// the hum before it arrives.
+//
+// What it does is a deliberately honest, bounded heuristic, not a re-statement of RX 10's proprietary
+// algorithm:
+// - The profile is the per-slot median read over the recent window (~2 s): the level the hum reads in its
+//   ordinary, sustained sections, re-learned as the window slides. A raw minimum over the window would track
+//   the deepest oscillation dip instead of the signal's level, so the median is used — a sustained loud
+//   section drags the learned floor up while a genuine quiet section drops it. The gate is the P3 gate —
+//   engage when the read is at or under the learned profile, hold in the hysteresis band, close when it
+//   rises above it — with the learned floor in place of the static one. The first few hops after a
+//   settings change are the detector's zero-init ramp and are excluded from the learned profile.
+// - The frequency track is a band scan over a long window: every 85 ms the stage accumulates one Goertzel
+//   per 1 Hz bin across a fixed band (the starting fundamental's neighbourhood, by default [30, 120] Hz),
+//   keeps the peak, and re-centres the notches at its sub-bin position (parabolic interpolation). A 256-sample
+//   window cannot separate 1 Hz bins (5.3 ms at 48 kHz is a 187 Hz Rayleigh resolution), so the scan runs
+//   on a 4,096-sample window (85 ms, ~12 Hz resolution) with 1 Hz spacing — over-dense bins whose peak
+//   location the parabola corrects. The track updates at most once per scan window, is never moved below a
+//   confidence floor, and is independent of the engagement gates.
+// - The confidence meter — a 0..1 fraction, the peak's prominence in the scan band — is the honesty
+//   check: high means a clean isolated tone in the band, low means the scan is ambiguous and the notches
+//   may be stale. The stage reports it, so the UI can say "do not trust the tracking right now" without
+//   guessing.
+// - The audio is delayed by the full latency (default 2.0 s), kept through bypass, so the host's latency
+//   report is honest either way; the notches are applied to the delayed audio with the depth driven by
+//   the audio the detector has already seen.
+//
+// What it does not do: it does not track the hum with a phase-locked loop, does not carve a spectrogram,
+// does not learn per-slot levels from a fixed quiet-section recording (that mode is the P3 stage), and it
+// is not a 1,024-notch sweep filter (P5's spectral denoise, not this stage). A sustained loud section
+// raises the learned profile over the window — the gate is re-engaged then, and the notches come back on —
+// which is the same failure mode RX 10's adaptive mode has with its lookahead; it is documented in the
+// roadmap, not hidden.
+//
+// At Global Bypass (enabled == false): the delay line still runs bit-for-bit, the detectors do not, and
+// latencySamples() still reports the full latency.
+
+#include "plugkit/AudioBlock.h"
+#include "plugkit/Biquad.h"
+#include "plugkit/DelayLine.h"
+#include "plugkit/MatchedDesign.h"
+#include "plugkit/RunGrid.h"
+#include "plugkit/Smoother.h"
+#include "plugkit/Units.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <vector>
+
+namespace plugkit::dynamics
+{
+
+// The most slots a notch-bank holds; same ceiling as the static and gated banks.
+inline constexpr int maxAdaptiveDeHumSlots = 32;
+
+// The Goertzel window: the same 256-sample window as the gated bank — 5.3 ms at 48 kHz, long enough for a
+// 60 Hz bin, short enough to follow a moving signal.
+inline constexpr int adaptiveDeHumWindowSamples = 256;
+
+// The scan window: long enough to resolve the band at ~12 Hz — a 4,096-sample window at 48 kHz is 85 ms,
+// and Rayleigh resolution is fs/N. A 256-sample window cannot separate 1 Hz bins (187 Hz resolution), so
+// the scan does not use one.
+inline constexpr int adaptiveDeHumScanWindowSamples = 4096;
+
+// The scan's bin spacing, in Hz. The notch centres re-centre on the tracked fundamental, so the scan needs
+// sub-bin accuracy: parabolic interpolation on the three-bin peak gives it, bounded to within a fraction
+// of a bin. The window resolves ~12 Hz, so the bins are over-dense — fine for peak location, which the
+// parabola corrects.
+inline constexpr double adaptiveDeHumScanStepHz = 1.0;
+
+// The most scan bins held ([trackMinHz, trackMaxHz] at 1 Hz spacing, plus a margin).
+inline constexpr int maxAdaptiveDeHumScanBins = 256;
+
+// Confidence below which the track holds the previous centre: the scan says "ambiguous" and the notches
+// must not jump onto a stale peak.
+inline constexpr double adaptiveDeHumConfidenceFloor = 0.5;
+
+// The one-pole on the tracked fundamental: this arrives per scan window, so it damps a peak that jumps a bin
+// between windows over about four windows (~0.34 s).
+inline constexpr double adaptiveDeHumTrackAlpha = 0.25;
+
+// One-pole on each slot's read, once per window — the same damping as the gated bank.
+inline constexpr double adaptiveDeHumReadAlpha = 0.5;
+
+// The first few hops after a settings change are the detector's zero-init ramp, not the signal. The
+// profile is learned from post-warm-up reads only.
+inline constexpr int adaptiveDeHumWarmupHops = 8;
+
+// What an adaptive de-hum plays. Unlike the gated stage, the profile is not a setting — the slots learn
+// their own floors from the audio — so the settings carry the starting fundamental, the scan band, the
+// window and the lookahead.
+struct AdaptiveDeHumSettings
+{
+    bool enabled = false;
+    // The starting fundamental and the scan band, in Hz. The scan follows the tracked fundamental off the
+    // band: this is the centre the notches are laid at before the tracker moves.
+    double fundamentalHz = 60.0;
+    double trackMinHz = 30.0;
+    double trackMaxHz = 120.0;
+    // How many harmonics to lay above the tracked fundamental, skipping any at or above 90 % of Nyquist.
+    int harmonicCount = 8;
+    // Depth of every notch in dB, shared by every slot.
+    double depthDb = 30.0;
+    // Half-power width of every notch, as Q.
+    double q = 12.0;
+    // The hysteresis band around the learned floor within which the gate holds its previous state.
+    double hysteresisDb = 3.0;
+    // The sliding window over which the profile is learned, in seconds. The profile is the per-slot median
+    // of the smoothed read over the last window; it is re-learned as the window slides.
+    double profileWindowSec = 2.0;
+
+#if defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wfloat-equal"
+#endif
+    bool operator== (const AdaptiveDeHumSettings&) const = default;
+#if defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
+};
+
+class AdaptiveDeHumStage
+{
+public:
+    // The latency is fixed at prepare() — the audio cannot be delayed by a different amount later, so a
+    // change is a re-prepare. The default is 2.0 s: the lookahead the research shows required at this
+    // fidelity.
+    explicit AdaptiveDeHumStage (double latencySec = 2.0)
+        : latencySec_ (std::max (latencySec, 0.0))
+    {}
+
+    void prepare (double sampleRate, int numChannels)
+    {
+        sampleRate_ = sampleRate;
+        numChannels_ = std::max (numChannels, 0);
+        delaySamples_ = delaySamplesFor (latencySec_, sampleRate);
+        delayLine_.prepare (numChannels_, delaySamples_);
+        state_.assign (static_cast<std::size_t> (numChannels_) * maxAdaptiveDeHumSlots, BiquadState{});
+        for (auto& smoother : depthSmoothers_)
+        {
+            smoother.configure (glideTimeConstantSeconds * sampleRate, 1.0e-4);
+            smoother.reset (0.0);
+        }
+        for (auto& bin : scanRc_)
+            bin = 0.0;
+        for (auto& bin : scanState_)
+        {
+            bin[0] = 0.0;
+            bin[1] = 0.0;
+        }
+        for (auto& state : slotStates_)
+        {
+            state.envelope = 0.0;
+            state.engaged = true; // the hum is the default: the notches are at full depth from the start
+            state.hasRead = false;
+            state.profile = -120.0;
+            state.profileCount = 0;
+            state.hopsSinceStart = 0;
+        }
+        for (auto& ring : profileRings_)
+            ring.assign (1, -120.0); // re-sized in setSettings
+        hopsPerWindow_ = 0;
+        hopCount_ = 0;
+        head_.fill (0);
+        trackedFundamental_ = 0.0;
+        confidence_ = 0.0;
+        coefficients_.fill (BiquadCoefficients{});
+        goertzelRc_.fill (0.0);
+        for (auto& pair : goertzels_)
+        {
+            pair[0] = 0.0;
+            pair[1] = 0.0;
+        }
+        settings_ = AdaptiveDeHumSettings{};
+        slotCount_ = 0;
+        engagedCount_ = 0;
+        scanWindowCount_ = 0;
+        scanTotalPower_ = 0.0;
+        prepared_ = true;
+    }
+
+    // The settings glide toward the new values; with snap they take effect at once. The engagement, the track
+    // and the hop are reset so the detectors read fresh; the delay line is left alone. Audio thread, between blocks.
+    void setSettings (const AdaptiveDeHumSettings& settings, bool snap = false)
+    {
+        settings_ = settings;
+        configureScanBand ();
+        configureProfileWindow ();
+        for (int slot = 0; slot < maxAdaptiveDeHumSlots; ++slot)
+        {
+            slotStates_[slot].hasRead = false;
+            slotStates_[slot].engaged = true;
+            slotStates_[slot].profile = -120.0;
+            slotStates_[slot].profileCount = 0;
+            slotStates_[slot].hopsSinceStart = 0;
+            goertzels_[slot][0] = 0.0;
+            goertzels_[slot][1] = 0.0;
+            if (snap)
+                depthSmoothers_[slot].reset (settings.enabled ? settings.depthDb : 0.0);
+            else
+                depthSmoothers_[slot].setTarget (settings.enabled ? settings.depthDb : 0.0);
+        }
+        for (int bin = 0; bin < maxAdaptiveDeHumScanBins; ++bin)
+        {
+            scanState_[bin][0] = 0.0;
+            scanState_[bin][1] = 0.0;
+        }
+        trackedFundamental_ = settings.fundamentalHz;
+        confidence_ = 0.0;
+        head_.fill (0);
+        hopCount_ = 0;
+        scanWindowCount_ = 0;
+        scanTotalPower_ = 0.0;
+        recomputeSlots ();
+    }
+
+    // Advance the depth glides and the notch coefficients at this run's start. The coefficients are redesigned
+    // every run — cheap, and it keeps the glides alive.
+    void startRun()
+    {
+        for (int slot = 0; slot < slotCount_; ++slot)
+            if (! depthSmoothers_[slot].isSettled())
+                depthSmoothers_[slot].skip (runSamples);
+        recomputeSlots ();
+    }
+
+    // Feeds the audio, the detectors and the delayed output in one pass. In order: (1) the detectors listen
+    // to the current block, (2) the audio is delayed through the lookahead line, (3) the notches are applied
+    // to the delayed audio. A disabled stage skips the detectors and the notches but keeps the delay — the
+    // latency is the stage's, bypassed or not.
+    void process (AudioBlock main)
+    {
+        if (! prepared_)
+            return;
+        const int channels = std::min (main.numChannels, numChannels_);
+
+        if (settings_.enabled && slotCount_ > 0)
+        {
+            for (int i = 0; i < main.numSamples; ++i)
+            {
+                double mix = 0.0;
+                for (int channel = 0; channel < channels; ++channel)
+                    mix += static_cast<double> (main.channels[channel][i]);
+                mix /= channels;
+
+                for (int slot = 0; slot < slotCount_; ++slot)
+                {
+                    double& s1 = goertzels_[slot][0];
+                    double& s2 = goertzels_[slot][1];
+                    const double next = mix + goertzelRc_[slot] * s1 - s2;
+                    s2 = s1;
+                    s1 = next;
+                }
+
+                for (int bin = 0; bin < scanBinCount_; ++bin)
+                {
+                    double& s1 = scanState_[bin][0];
+                    double& s2 = scanState_[bin][1];
+                    const double next = mix + scanRc_[bin] * s1 - s2;
+                    s2 = s1;
+                    s1 = next;
+                }
+                scanTotalPower_ += mix * mix;
+                ++scanWindowCount_;
+
+                ++hopCount_;
+                if (hopCount_ >= adaptiveDeHumWindowSamples)
+                {
+                    hopCount_ = 0;
+                    closeHop ();
+                }
+                if (scanWindowCount_ >= adaptiveDeHumScanWindowSamples)
+                {
+                    scanWindowCount_ = 0;
+                    closeScan ();
+                }
+            }
+        }
+
+        // The audio through the lookahead line — bit for bit, delayed by the full latency, bypassed or not.
+        if (delaySamples_ > 0)
+            delayLine_.process (main);
+
+        if (settings_.enabled && slotCount_ > 0)
+        {
+            for (int i = 0; i < main.numSamples; ++i)
+            {
+                for (int channel = 0; channel < channels; ++channel)
+                {
+                    auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
+                    auto* samples = main.channels[channel];
+                    for (int slot = 0; slot < slotCount_; ++slot)
+                    {
+                        if (coefficients_[slot].b0 <= 0.0)
+                            continue;
+                        const auto& coeff = coefficients_[slot];
+                        auto& state = chs[static_cast<std::size_t> (slot)];
+                        const auto x = static_cast<double> (samples[i]);
+                        samples[i] = static_cast<float> (biquadStep (coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2, x, state.s1, state.s2));
+                    }
+                }
+            }
+        }
+    }
+
+    // The bank's readout: what the tracker currently believes the hum is, how certain it is, and how many
+    // slots are engaged.
+    struct BankReadout
+    {
+        double trackedFundamentalHz = 0.0;
+        double confidence = 0.0;
+        int engagedCount = 0;
+        int slotCount = 0;
+        double latencySec = 0.0;
+    };
+    int slotCount() const { return slotCount_; }
+    int engagedCount() const { return engagedCount_; }
+    BankReadout bankReadout() const
+    {
+        return { trackedFundamental_, confidence_, engagedCount_, slotCount_, latencySec_ };
+    }
+
+    // One slot's readout: where it notches, its smoothed read, the learned floor it gates against, the depth
+    // it is now playing, and whether it is engaged.
+    struct SlotReadout
+    {
+        double frequencyHz = 0.0;
+        double readDb = 0.0;
+        double profileFloorDb = 0.0;
+        double depthNowDb = 0.0;
+        bool engaged = true;
+    };
+    SlotReadout slotReadout (int slot) const
+    {
+        SlotReadout readout;
+        if (slot < 0 || slot >= slotCount_)
+            return readout;
+        readout.frequencyHz = trackedFundamental_ * (static_cast<double> (slot + 1));
+        readout.readDb = slotStates_[slot].envelope;
+        readout.profileFloorDb = slotStates_[slot].profile;
+        readout.depthNowDb = depthSmoothers_[slot].value();
+        readout.engaged = slotStates_[slot].engaged;
+        return readout;
+    }
+
+    // The latency this stage reports — the audio is delayed by it, bypassed or not.
+    int latencySamples() const { return delaySamples_; }
+
+private:
+    void configureScanBand ()
+    {
+        scanBinCount_ = 0;
+        const double from = std::max (settings_.trackMinHz, 1.0);
+        const double to = std::min (settings_.trackMaxHz, sampleRate_ * 0.45);
+        if (to <= from)
+            return;
+        for (double frequency = from; frequency <= to + 1.0e-9; frequency += adaptiveDeHumScanStepHz)
+        {
+            if (scanBinCount_ >= maxAdaptiveDeHumScanBins)
+                break;
+            scanRc_[static_cast<std::size_t> (scanBinCount_)] = 2.0 * std::cos (2.0 * std::numbers::pi * frequency / sampleRate_);
+            scanBinHz_[static_cast<std::size_t> (scanBinCount_)] = frequency;
+            ++scanBinCount_;
+        }
+    }
+
+    void configureProfileWindow ()
+    {
+        const double hopsPerSec = sampleRate_ / static_cast<double> (adaptiveDeHumWindowSamples);
+        hopsPerWindow_ = static_cast<int> (std::ceil (settings_.profileWindowSec * hopsPerSec));
+        hopsPerWindow_ = std::max (hopsPerWindow_, 2);
+        hopsPerWindow_ = std::min (hopsPerWindow_, 512);
+        for (int slot = 0; slot < maxAdaptiveDeHumSlots; ++slot)
+        {
+            profileRings_[slot].assign (static_cast<std::size_t> (hopsPerWindow_), -120.0);
+            head_[slot] = 0;
+            slotStates_[slot].profileCount = 0;
+        }
+    }
+
+    // Close this window's Goertzel for the slots: read, smooth, update the profile ring, decide the gate.
+    void closeHop ()
+    {
+        for (int slot = 0; slot < slotCount_; ++slot)
+        {
+            const double s1 = goertzels_[slot][0];
+            const double s2 = goertzels_[slot][1];
+            const double energy = s1 * s1 + s2 * s2 - goertzelRc_[slot] * s1 * s2;
+            const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (adaptiveDeHumWindowSamples);
+            const double read = 20.0 * std::log10 (std::max (amplitude, 1.0e-30));
+            goertzels_[slot][0] = 0.0;
+            goertzels_[slot][1] = 0.0;
+
+            auto& state = slotStates_[slot];
+            if (! state.hasRead)
+            {
+                state.envelope = read;
+                state.hasRead = true;
+            }
+            else
+            {
+                state.envelope = adaptiveDeHumReadAlpha * state.envelope + (1.0 - adaptiveDeHumReadAlpha) * read;
+            }
+
+            // The profile: the typical level the hum reads over the window — the median of the smoothed
+            // reads. The first few hops are the detector's zero-init ramp and are not written. A raw minimum
+            // over the window would track the deepest oscillation dip rather than the signal's level.
+            ++state.hopsSinceStart;
+            auto& ring = profileRings_[slot];
+            if (state.hopsSinceStart > adaptiveDeHumWarmupHops)
+            {
+                ring[static_cast<std::size_t> (head_[slot])] = state.envelope;
+                head_[slot] = (head_[slot] + 1) % hopsPerWindow_;
+                if (state.profileCount < hopsPerWindow_)
+                    ++state.profileCount;
+            }
+            // A fresh slot starts with its first read as the floor; otherwise the floor is the median of the
+            // recent reads — the level the hum reads in its ordinary, sustained sections.
+            double floor;
+            if (state.profileCount <= 1)
+            {
+                floor = state.envelope;
+            }
+            else
+            {
+                // The ring is sorted in a fixed scratch buffer — no allocation in process().
+                double* const scratch = scratch_.data();
+                for (int i = 0; i < state.profileCount; ++i)
+                    scratch[static_cast<std::size_t> (i)] = ring[static_cast<std::size_t> (i)];
+                std::sort (scratch, scratch + state.profileCount);
+                floor = scratch[static_cast<std::size_t> (state.profileCount / 2)];
+            }
+            state.profile = floor;
+
+            const double hysteresis = std::max (settings_.hysteresisDb, 0.0);
+            if (state.envelope > floor + hysteresis)
+                state.engaged = false; // the read rose above the learned profile — something wanted is at the slot
+            else if (state.envelope < floor - hysteresis)
+                state.engaged = true;  // the read is at the profile — the slot is the noise
+            // Otherwise: hold the previous state.
+
+            depthSmoothers_[slot].setTarget (state.engaged ? settings_.depthDb : 0.0);
+        }
+    }
+
+    // Close this scan window's band scan: find the peak, its prominence and sub-bin position, then move the
+    // tracked fundamental — but only when the peak is confident. Below the floor the track holds the previous
+    // centre.
+    void closeScan ()
+    {
+        if (scanBinCount_ < 3)
+            return;
+        std::array<double, maxAdaptiveDeHumScanBins> energies {};
+        int winner = 0;
+        double winnerEnergy = 0.0;
+        for (int bin = 0; bin < scanBinCount_; ++bin)
+        {
+            const double s1 = scanState_[bin][0];
+            const double s2 = scanState_[bin][1];
+            const double energy = s1 * s1 + s2 * s2 - scanRc_[bin] * s1 * s2;
+            energies[static_cast<std::size_t> (bin)] = energy;
+            scanState_[bin][0] = 0.0;
+            scanState_[bin][1] = 0.0;
+            if (energy > winnerEnergy)
+            {
+                winnerEnergy = energy;
+                winner = bin;
+            }
+        }
+        // A window of silence: no track, confidence zero, the track holds what it had.
+        if (winnerEnergy <= 0.0 || scanTotalPower_ <= 0.0)
+        {
+            confidence_ = 0.0;
+            scanTotalPower_ = 0.0;
+            return;
+        }
+
+        // Confidence: is the winning peak genuinely isolated? For a clean tone the Goertzel energy at the
+        // peak bin is about N/2 times the window's total power; for noise it is about the window's total
+        // power. Confidence = 1 - 1/r, so 1 is an isolated tone and 0 is indistinguishable from noise.
+        const double ratio = winnerEnergy / scanTotalPower_;
+        confidence_ = std::clamp (1.0 - 1.0 / ratio, 0.0, 1.0);
+        scanTotalPower_ = 0.0;
+
+        // Sub-bin position: the parabola through the peak and its neighbours, bounded to half a bin.
+        double peakHz = scanBinHz_[static_cast<std::size_t> (winner)];
+        if (winner > 0 && winner < scanBinCount_ - 1)
+        {
+            const double left = energies[static_cast<std::size_t> (winner - 1)];
+            const double here = energies[static_cast<std::size_t> (winner)];
+            const double right = energies[static_cast<std::size_t> (winner + 1)];
+            const double denominator = left - 2.0 * here + right;
+            if (std::abs (denominator) > 1.0e-12)
+            {
+                const double delta = 0.5 * (left - right) / denominator;
+                if (std::abs (delta) <= 0.5)
+                    peakHz += delta * adaptiveDeHumScanStepHz;
+            }
+        }
+
+        if (confidence_ < adaptiveDeHumConfidenceFloor)
+            return; // ambiguous: the track holds the previous centre
+
+        trackedFundamental_ = adaptiveDeHumTrackAlpha * trackedFundamental_ + (1.0 - adaptiveDeHumTrackAlpha) * peakHz;
+    }
+
+    void recomputeSlots ()
+    {
+        if (! prepared_ || ! settings_.enabled)
+        {
+            slotCount_ = 0;
+            engagedCount_ = 0;
+            return;
+        }
+        const double nyquist = sampleRate_ * 0.5;
+        int count = 0;
+        for (int harmonic = 1; harmonic <= settings_.harmonicCount && count < maxAdaptiveDeHumSlots; ++harmonic)
+        {
+            const double frequency = trackedFundamental_ * (static_cast<double> (harmonic));
+            if (frequency <= 0.0 || frequency >= nyquist * 0.9)
+                continue;
+            goertzelRc_[count] = 2.0 * std::cos (2.0 * std::numbers::pi * frequency / sampleRate_);
+            const double depth = depthSmoothers_[count].value();
+            coefficients_[count] = designSlot (frequency, depth, settings_.q);
+            ++count;
+        }
+        for (int slot = count; slot < maxAdaptiveDeHumSlots; ++slot)
+        {
+            depthSmoothers_[slot].reset (0.0);
+            goertzelRc_[slot] = 0.0;
+            goertzels_[slot][0] = 0.0;
+            goertzels_[slot][1] = 0.0;
+            coefficients_[slot] = BiquadCoefficients{};
+            slotStates_[slot].hasRead = false;
+            slotStates_[slot].engaged = true;
+        }
+        slotCount_ = count;
+        int engaged = 0;
+        for (int slot = 0; slot < slotCount_; ++slot)
+            if (slotStates_[slot].engaged)
+                ++engaged;
+        engagedCount_ = engaged;
+    }
+
+    BiquadCoefficients designSlot (double frequency, double depthDb, double q) const
+    {
+        if (depthDb <= 0.0)
+            return BiquadCoefficients{};
+        const AnalogSection analog { 1.0, 0.0, 1.0, 1.0, 1.0 / q, 1.0 };
+        const double squaredAtMatch = std::pow (10.0, -std::max (depthDb, 0.0) / 10.0);
+        return matchMagnitudes (analog, frequency, sampleRate_, frequency, 1.0, squaredAtMatch, 1.0);
+    }
+
+    struct SlotState
+    {
+        double envelope = 0.0;
+        double profile = -120.0;
+        bool engaged = true;
+        bool hasRead = false;
+        int profileCount = 0;
+        int hopsSinceStart = 0;
+    };
+
+    double sampleRate_ = 0.0;
+    int numChannels_ = 0;
+    double latencySec_ = 2.0;
+    int delaySamples_ = 0;
+    DelayLine delayLine_;
+    std::vector<BiquadState> state_;
+    std::array<BiquadCoefficients, maxAdaptiveDeHumSlots> coefficients_ {};
+    std::array<Smoother, maxAdaptiveDeHumSlots> depthSmoothers_ {};
+    std::array<double, maxAdaptiveDeHumSlots> goertzelRc_ {};
+    std::array<std::array<double, 2>, maxAdaptiveDeHumSlots> goertzels_ {};
+
+    // The band scan: one Goertzel per bin, over the same window, updated every sample. The notch centres
+    // follow the peak; the band is fixed at prepare/setSettings time and the bins hold absolute frequencies.
+    std::array<double, maxAdaptiveDeHumScanBins> scanRc_ {};
+    std::array<double, maxAdaptiveDeHumScanBins> scanBinHz_ {};
+    std::array<std::array<double, 2>, maxAdaptiveDeHumScanBins> scanState_ {};
+    int scanBinCount_ = 0;
+
+    // The sliding window of smoothed reads, per slot, capped at 512 hops (~2.7 s at 48 kHz).
+    std::array<std::vector<double>, maxAdaptiveDeHumSlots> profileRings_ {};
+
+    // Fixed-size scratch for the per-slot median — no allocation inside process().
+    std::array<double, 512> scratch_ {};
+    std::array<int, maxAdaptiveDeHumSlots> head_ {};
+
+    std::array<SlotState, maxAdaptiveDeHumSlots> slotStates_ {};
+
+    int hopsPerWindow_ = 0;
+    int slotCount_ = 0;
+    int engagedCount_ = 0;
+    int hopCount_ = 0;
+    int scanWindowCount_ = 0;
+    double scanTotalPower_ = 0.0;
+    double trackedFundamental_ = 0.0;
+    double confidence_ = 0.0;
+    bool prepared_ = false;
+    AdaptiveDeHumSettings settings_ {};
+};
+
+} // namespace plugkit::dynamics

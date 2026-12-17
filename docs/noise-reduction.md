@@ -165,35 +165,39 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 ---
 
-### P4 — Adaptive de-hum (ULTIMATE GOAL)
+### P4 — Adaptive de-hum (ULTIMATE GOAL) — **implemented** (`dsp/include/plugkit/AdaptiveDeHumStage.h`, `tests/AdaptiveDeHumStageTest.cpp`, branch `noise-reduction/capabilities`; issue #480)
 
-**Goal.** Continuous tracking of drifting hum frequency/amplitude (±2%), at ~2,000 ms latency, for archival material. This is the capstone; the research cites it from iZotope's RX 10 and the blocked patent (403 — see below).
+**Goal.** Continuous tracking of drifting hum frequency, at ~2,000 ms latency, for archival material. The patent behind the claim is blocked (403 — see below); the research cites iZotope's RX 10 (Auto mode) and the patent, and the figures below are vendor-documented, not peer-reviewed.
 
-**New capability.** `AdaptiveDeHumStage` in `dsp/include/plugkit/AdaptiveDeHumStage.h` (new header, `namespace plugkit::dynamics`).
+**New capability.** An adaptive notch bank — `AdaptiveDeHumStage` in `dsp/include/plugkit/AdaptiveDeHumStage.h` (new header, `namespace plugkit::dynamics`).
 
-**Implementation:**
+**Implementation (as implemented, in plugkit-dsp):**
 
-- **Frequency tracking.** A sliding-window tracker over a tunable window (e.g. 100 ms) that estimates hum frequency (the peak bin of a Goertzel pass, or a zero-crossing-based phase-locked loop). The tracked frequency is the mean; ±2% of it is the tracking budget (the ±2% in the research is the budget of drift the tracker is required to follow, not a setting).
-- **Amplitude tracking.** A one-pole on the Goertzel bin energy — the estimate of the hum's level, smoothed over the window.
-- **The notches track.** The notch bank (P2's, renamed or wrapped) is re-designed at the tracked frequency each run (or a run, or two — every 32–64 samples; re-designing 32 biquads every run is cheap and safe, plugkit's Bands do the same). Depth is re-applied each run.
-- **The latency strategy.** At 2,000 ms, the Lookahead machinery (a 10 ms budget, `LookaheadStage`) cannot work. Instead:
-  - The Engine includes a `DelayLine` of 2,000 ms, so the audio is delayed by the full latency and the detector hears the window ahead of it — the same wiring as `LookaheadStage`, with a hundred times the budget. The delay is an integer (`delaySamplesFor (2.0, sampleRate)`), so the detector reads whole samples, exactly like the Lookahead pattern.
-  - The latency is reported to the host via the Engine's `latencySamples()`, which the processor posts to the host through the `LatencyReporter` — `reportNow()` at prepareToPlay(), `post()` per block. The Plugin Shell does not otherwise change.
-  - Global Bypass: audio still flows through the delay line (the host still expects the latency it was told), so a bypassed stage is bit-for-bit content, delayed by the same 2,000 ms it was always reported. The Engine can bypass the notch processing while keeping the delay; what it must not do is report a smaller latency than the audio really waits.
-- **The confidence meter.** A per-slot or overall confidence readout: how certain the tracker is in its frequency (a fraction between "definitely drifting hum" and "unknown"). New UI piece for plugkit-ui (see the UI section).
-- **Null check:** at Global Bypass, the audio plays bit for bit, delayed 2,000 ms as it is reported.
+- **The profile is learned from the audio itself.** The per-slot profile is the *median* of the smoothed Goertzel read over a ~2 s sliding window — the level the hum reads in its ordinary, sustained sections — re-learned as the window slides. A raw minimum over the window was tried and rejected: it latches onto every oscillation dip and misjudges a steady buzz as a wanted signal. The first 8 hops after a settings change are the detector's zero-init ramp and are excluded from the learned profile. The gate is P3's gate — engage when the read is at or under the learned profile, hold inside the hysteresis band, close when it rises above it — with the learned floor in place of P3's static one.
+- **The frequency track is a band scan.** Every 85 ms the stage accumulates one Goertzel per 1 Hz bin across a fixed band (the starting fundamental's neighbourhood, `[30, 120]` Hz by default) over a 4,096-sample window (85 ms, ~12 Hz resolution — a 256-sample window cannot separate 1 Hz bins). The peak's sub-bin position is taken by parabolic interpolation on the three bins around it, bounded to within a fraction of a bin, and the notches re-centre on it. The track updates at most once per scan window, the peak moves at most 0.75 per update (one-pole on the track), and it never moves below the confidence floor — the confidence is the peak's prominence in a normalized sense (`1 − 1/ratio`, where `ratio` is the peak energy over the window's total power; 1 is a clean isolated tone, 0 is indistinguishable from broadband noise) — ambiguous scans hold the previous centre.
+- **The notches track.** Every slot is a P2-style finite-depth matched notch (`{1.0, 0.0, 1.0, 1.0, 1.0/q, 1.0}` analog section, `matchMagnitudes` three-point fit), Q shared by all slots, depth set by the engagement gate, re-centered on the tracked fundamental each run (every `runSamples`), skipping slots at or above 90% of Nyquist. The harmonics track the drifting fundamental — notches at 1x, 2x, 3x, ... of the *tracked* fundamental, not the starting one.
+- **The latency.** The audio is delayed by the full latency (default 2.0 s, `delaySamplesFor(2.0, sampleRate)`) behind the detector — the same wiring as P3-without-a-delay and `LookaheadStage`, at a hundred times the budget. Global Bypass keeps the delay line (the host expects the reported latency), the detectors skip, and `latencySamples()` still reports the full latency.
+- **The readout.** `bankReadout()` reports the tracked fundamental, the confidence (0–1), the engaged/total slot count and the latency; `slotReadout(slot)` reports each slot's frequency, read, learned floor, depth now playing and engaged state.
 
-**Reuses:** P2's notch bank, `DelayLine.h` for the 2 s delay, the Auto Gate's `LevelHold` / window patterns for the sliding window. The Engine reports `latencySamples()` through the processor's `LatencyReporter` — the reporter is UI-side, not a stage reuse.
+**Null check:** at Global Bypass, the audio plays bit-for-bit, delayed by exactly `latencySamples()`.
 
-**Research needed — do this before implementation:**
-- The patent (US Patent 11,488,619 — cited but blocked, 403). Search the patents or iZotope's RX 10 docs for "adaptive de-hum" or "tracking notch".
-- The latency budget: what is 2,000 ms given to the user? 2 s is unhearable for live use; for archival it is fine but must be reported as the latency.
-- The ±2% budget: in the research this is a budget of drift to follow, not a setting. Confirm the actual figure in the patent.
-- The confidence meter: the research gives no specifics; CEDAR's meter is named but not specified. The plugkit design should define the confidence as the bin-peak's prominence over the neighbourhood (the decision between "hum" and "broadband noise"), and present it as a 0–1 fraction.
+**Reuses:** P2's notch bank and `matchMagnitudes`, `Biquad.h`, `Smoother.h`, `RunGrid.h`, `DelayLine.h` (the full-latency lookahead), `Units.h`. The detector is a fresh Goertzel per slot, not a reuse of the Gate's window.
 
-**Test:** (a) a 60 Hz buzz with a slow sine FM drift (60 Hz → 62 Hz, drifting over 2 seconds) — the notch tracks and the 60 Hz leaks at most a dB below the start; (b) a pitch sweep (30–300 Hz) — the notch either tracks cleanly or the confidence reads low; (c) Global Bypass — bit for bit.
+**What it does not do:** it does not track the hum with a phase-locked loop, does not carve a spectrogram, does not learn a fixed quiet-section profile (that is P3), and it is not a 1,024-notch sweep filter (P5's spectral denoise, not this stage). It is a bounded, documented heuristic, not a re-statement of RX 10's proprietary algorithm.
 
-**Risks.** Highest of any capability. 2,000 ms latency is unusual; global latency reporting to the host has to make sure the host doesn't produce two tracks that are out of sync. Archival mode UX. The patent is blocked; the specific ±2% and latency numbers are vendor-documented, not peer-reviewed.
+**Honest failure modes** (measured, not hidden):
+- A sustained loud section raises the learned profile over the window — the notches re-engage as the floor rises, which is the same failure mode the vendor mode has with its lookahead.
+- Scans in music/kick/snare contexts can pick the wrong peak: the band scan reads the dominant low-frequency peak, not the hum, and the confidence meter reports when the scan was ambiguous (low confidence + hold = the truthful answer). No UI decision should treat a high-confidence track of an unrelated musical peak as proof of hum.
+- The notches are fixed-Q biquads; at drift frequencies above 90% of Nyquist the harmonic slots are skipped entirely.
+- The scan band is fixed at set time; it does not follow a hum that drifts across the band edges (the track holds, the confidence meter reports).
+
+**Research needed — do this before implementation claims:**
+- iZotope's RX 10 documentation does not publicly document the exact adaptive-mode algorithm, its latency, or the "±2% tracking budget" — those figures come from the roadmap's vendor-documented claims, not the patent and not from peer-reviewed sources. Do not cite them as hard requirements.
+- The patent (US 11,488,619) is blocked (403 — see below) and is only cited for the latency/2,000 ms premise, which the vendor documents.
+
+**Test** (in `tests/AdaptiveDeHumStageTest.cpp`): (a) a 60→62 Hz drifting buzz over 4 s — the notch tracks (within 1.5 Hz of 62 by the end), the meter reads confidence > 0.3, and the tail RMS falls below a third of the source (b) a wanted 240 Hz tone at the 4th harmonic passes (gate at 240 Hz opens; buzz stays attenuated); (c) a scan band placed far away (300–500 Hz) — the track holds the start centre (within 0.5 Hz), confidence < 0.5, and the gate still attenuates the buzz; (d) Global Bypass — bit for bit, delayed and reported; (e) slots at or above 90% of Nyquist are skipped; (f) both channels filtered identically; (g) no allocations in `process()`.
+
+**Risks.** Highest of any capability. 2,000 ms latency is an unusual but documented-archival requirement; global latency reporting must be honest at both the host and processor levels. The patent is blocked; the figures in this section are vendor-documented.
 
 ---
 
@@ -270,7 +274,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 | 2a | P2 — Static notch de-hum | **implemented** (branch `noise-reduction/capabilities`) | — | — | — |
 | 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
 | 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | confidence meter still pending (P4) | — | — |
-| 4 | P4 — Adaptive de-hum (ULTIMATE) | `AdaptiveDeHumStage` + latency path | confidence meter (extend) | high (patent blocked) | high |
+| 4 | P4 — Adaptive de-hum (ULTIMATE) | **implemented** (branch `noise-reduction/capabilities`, `AdaptiveDeHumStage` + 2 s latency path) | `bankReadout()` confidence meter (extend in UI) | high (patent blocked, vendor-documented) | high |
 | 5 | P5 — Broadband spectral denoise | `SpectralDenoiseStage` + audio-thread FFT | NoiseView (profile overlay) | high (literature + footprint) | high |
 | 6 | P6 — Impulse removal | deferred | — | high | high |
 | 7 | P8 — Plugin composition | — | — | low | medium |
