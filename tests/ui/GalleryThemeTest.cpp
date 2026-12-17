@@ -1442,8 +1442,21 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* mix = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Mix"; });
     REQUIRE (mix != nullptr);
     REQUIRE (row->opener (*mix) != nullptr);
+    auto* feedback = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Feedback"; });
+    REQUIRE (feedback != nullptr);
+    const auto centre = row->getY() + row->faceCentreY();
+    const auto label = row->getBottom() - staple::HeroControl::titleHeight;
+    auto checkAlignment = [&] {
+        CHECK (tone->getY() + tone->knob().getBounds().getCentreY() == centre);
+        CHECK (tone->getY() + tone->labelTop() == label);
+        CHECK (tone->getLocalBounds().contains (tone->knob().getBounds()));
+        CHECK (row->getY() + feedback->getY() + feedback->knob().getBounds().getCentreY() == centre);
+        CHECK (row->getY() + feedback->getY() + feedback->titleTop() == label);
+    };
+    checkAlignment();
     row->showPanel (*mix, true, false);
     REQUIRE (row->isPanelOpen (*mix));
+    checkAlignment();
     auto* slab = harness::findChild<staple::ControlSlab> (page);
     REQUIRE (slab != nullptr);
     CHECK (slab->getBounds().contains (row->getBounds()));
@@ -1459,6 +1472,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     ring ("Width")->setValue (35, juce::sendNotificationSync);
     CHECK (std::abs (p.delayBindings().read().width - 0.35) < 0.001);
     p.set ("delay_mode", 2);
+    checkAlignment();
     CHECK (std::abs (p.delayBindings().read().cross - 0.5) < 0.001);
     selector ("Style")->chip().pick (1);
     CHECK (tone->valueText() == valueText::frequency (6000));

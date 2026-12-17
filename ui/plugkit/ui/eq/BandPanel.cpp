@@ -35,8 +35,10 @@ constexpr int contentTop = bell + layout::paddingTop;
 constexpr int labelHeight = 15, labelGap = 2;
 constexpr int contentHeight = static_cast<int> (tokens::knob::gain) + labelGap + labelHeight; // the Gain column
 constexpr int columnHeight = layout::edgeSelectorHeight + 8 + 22;                                 // Shape, Slope
-constexpr int columnGap = 10, knobGap = 8;
-constexpr int frequencyColumn = 64, gainColumn = 98, qColumn = 64;
+using layout::columnGap;
+using layout::knobGap;
+using layout::frequencyColumn;
+constexpr int gainColumn = 98, qColumn = 64;
 constexpr int rowHeight = 22;
 static_assert (BandPanel::height == contentTop + contentHeight + layout::paddingBottom);
 static_assert (BandPanel::width
@@ -46,10 +48,12 @@ static_assert (BandPanel::openWidth == BandPanel::width + tokens::slideOut::widt
 static_assert (BandPanel::openHeight - layout::paddingBottom - tokens::slideOut::height > bell);
 
 // The bell's spread, as a proportion of the width, and the panel's Bypassed opacity.
-constexpr float bellSigma = 0.14f;
+using layout::bellSigma;
 constexpr float bypassedAlpha = tokens::motion::bypassedAlpha;
 // The wash of the Band's colour from the top centre, and the hairline along the top edge.
-constexpr float washTop = 0.14f, washMid = 0.035f, hairlineAlpha = 0.45f;
+using layout::washTop;
+using layout::washMid;
+using layout::hairlineAlpha;
 
 // Each Stereo Placement's icon, the side it leaves alone (drawn under it at 30 %) and its dot.
 struct PlacementLook

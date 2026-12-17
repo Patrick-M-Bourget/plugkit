@@ -162,7 +162,7 @@ int HeroRow::idealHeight() const
     for (const auto& entry : entries)
     {
         const auto& hero = *entry.hero;
-        below = std::max (below, hero.idealHeight() - hero.knobTop() - entry.hero->knob().getIdealSize() / 2);
+        below = std::max (below, hero.idealHeight() - hero.knobTop() - entry.hero->knobSize() / 2);
     }
     return centre + below;
 }
@@ -173,7 +173,7 @@ int HeroRow::faceCentreY() const
     int centre = 0;
     for (const auto& entry : entries)
     {
-        centre = std::max (centre, entry.hero->knobTop() + entry.hero->knob().getIdealSize() / 2);
+        centre = std::max (centre, entry.hero->knobTop() + entry.hero->knobSize() / 2);
         if (entry.panel != nullptr && entry.hero->knob().getLook() == Knob::Look::refined)
             centre = std::max (centre, entry.panel->idealHeight() / 2);
     }
@@ -187,7 +187,7 @@ void HeroRow::resized()
     for (auto& entry : entries)
     {
         auto& hero = *entry.hero;
-        const int y = centre - hero.knobTop() - hero.knob().getIdealSize() / 2;
+        const int y = centre - hero.knobTop() - hero.knobSize() / 2;
         hero.setBounds (x, y, mainPanel::heroColumn, height - y);
         x += mainPanel::heroColumn;
         if (entry.panel != nullptr)

@@ -412,6 +412,8 @@ namespace bandHoverCard
 namespace bandPanel
 {
     constexpr int bell = 22, paddingTop = 22, paddingBottom = 10;
+    constexpr float bellSigma = 0.14f, washTop = 0.14f, washMid = 0.035f, hairlineAlpha = 0.45f;
+    constexpr int columnGap = 10, knobGap = 8, frequencyColumn = 64;
     constexpr int edgeSelectorWidth = 104, edgeSelectorHeight = 34, slopeButtonWidth = 90;
     constexpr int iconButton = 24;
     constexpr int dynamicsIcon = 22, dynamicsIconsAbove = 42, dynamicsIconGap = 6;

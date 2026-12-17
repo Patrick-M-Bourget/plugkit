@@ -615,9 +615,9 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     return frame;
 }
 
-staple::HeroControl& heroDial (PageContext& page, Specimen& s, const char* id, const char* name, staple::Icon icon)
+staple::HeroControl& heroDial (PageContext& page, Specimen& s, const char* id, const char* name, staple::Icon icon, float diameter = t::knob::gain)
 {
-    auto& hero = s.make<staple::HeroControl> (name, name, t::knob::gain);
+    auto& hero = s.make<staple::HeroControl> (name, name, diameter);
     refine (hero.knob(), icon);
     hero.knob().setTitle (name);
     s.make<Attachment> (page.parameter (id), hero.knob());
@@ -671,6 +671,23 @@ StudyOutput& studyMeter (Specimen& s, int width, int bottom)
     return output;
 }
 
+// Align the visible faces, excluding the space a knob reserves for its ring
+// and hover glow. Keep the baseline clear of end marks and slide-out controls.
+juce::Rectangle<int> placePanel (staple::ControlSlab& slab, staple::HeroRow& row,
+                                 juce::Rectangle<int> area, int extraWidth = 0)
+{
+    namespace panel = t::bandPanel;
+    const int above = std::max (row.faceCentreY(), panel::paddingTop + juce::roundToInt (t::knob::gain / 2));
+    const int below = row.idealHeight() - row.faceCentreY();
+    const int width = std::min (area.getWidth(), row.idealWidth() + extraWidth + 2 * panel::columnGap);
+    const int height = panel::bell + above + below + panel::paddingBottom;
+    const auto bounds = area.withSizeKeepingCentre (width, height).withBottomY (area.getBottom());
+    slab.setBounds (bounds);
+    row.setBounds (bounds.getX() + panel::columnGap, bounds.getBottom() - panel::paddingBottom - row.idealHeight(),
+                   row.idealWidth(), row.idealHeight());
+    return bounds;
+}
+
 void delayDials (PageContext& page, Specimen& s, int width, int height)
 {
     using Icon = staple::Icon;
@@ -690,10 +707,10 @@ void delayDials (PageContext& page, Specimen& s, int width, int height)
     };
     using Ring = staple::ParameterRing;
     auto& slab = s.make<staple::ControlSlab>();
-    auto& time = s.make<staple::HeroControl> ("Time", "Set the echo interval. In Dual, choose the channel in the footer.", t::knob::gain);
+    auto& time = s.make<staple::HeroControl> ("Time", "Set the echo interval. In Dual, choose the channel in the footer.", t::knob::frequency);
     refine (time.knob(), Icon::lookahead);
     auto& feedback = heroDial (page, s, "feedback", "Feedback", Icon::restart);
-    auto& mix = heroDial (page, s, "mix", "Mix", Icon::mix);
+    auto& mix = heroDial (page, s, "mix", "Mix", Icon::mix, t::knob::q);
     feedback.setHint ("Set repeat strength. Above 100% repeats build up.");
     mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
     auto outer = [&] (auto& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
@@ -732,7 +749,7 @@ void delayDials (PageContext& page, Specimen& s, int width, int height)
     row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
     std::array<staple::LabelledKnob*, 4> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small, reading (id));
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, t::knob::frequency, reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         effects[static_cast<size_t> (index)] = &knob;
         return knob;
@@ -751,18 +768,25 @@ void delayDials (PageContext& page, Specimen& s, int width, int height)
     for (auto* k : effects) s.place (*k, {});
     s.place (low, {});
     row.onWidthChange = [&row, &slab, effects, &low, width, height] {
-        constexpr int column = 86, gap = 24;
-        auto bounds = staple::ControlSlab::floatingBounds ({ 0, 0, width, height }, row.idealWidth() + 4 * column + gap, row.idealHeight());
-        slab.setBounds (bounds);
-        const int x = bounds.getX() + staple::ControlSlab::paddingSide;
-        const int bottom = bounds.getBottom() - staple::ControlSlab::paddingBottom;
-        row.setBounds (x, bottom - row.idealHeight(), row.idealWidth(), row.idealHeight());
+        namespace panel = t::bandPanel;
+        constexpr int column = panel::frequencyColumn + panel::knobGap;
+        constexpr int gap = 2 * panel::columnGap + 1;
+        // Give Tone its full low-cut hit area, including the outer edge.
+        const int toneWidth = std::max (column, effects[0]->knob().getIdealSize());
+        const auto bounds = placePanel (slab, row, { 0, 0, width, height }, toneWidth + 3 * column + gap);
+        const int centre = row.getY() + row.faceCentreY();
+        const int label = row.getBottom() - staple::HeroControl::titleHeight;
         int next = row.getRight() + gap;
-        slab.setDividers ({ { next - gap / 2 - bounds.getX(), 48, 1, row.idealHeight() - 24 } });
+        const int top = panel::bell + panel::paddingTop;
+        slab.setDividers ({ { next - panel::columnGap - 1 - bounds.getX(), top, 1,
+                              bounds.getHeight() - top - panel::paddingBottom } });
         for (auto* k : effects)
         {
-            k->setBounds (next, bottom - k->idealHeight(), column, k->idealHeight());
-            next += column;
+            const int side = k->knob().getIdealSize();
+            const int y = centre - side / 2;
+            k->setLabelGap (label - y - side);
+            k->setBounds (next, y, k == effects[0] ? toneWidth : column, k->idealHeight());
+            next = k->getRight();
         }
         low.setBounds (effects[0]->knob().getBounds() + effects[0]->getPosition());
     };
@@ -1935,8 +1959,8 @@ staple::HeroRow& gateRow (PageContext& page, Specimen& s)
 {
     auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
     heroRing (page, s, threshold, "hysteresis");
-    auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance);
-    auto& character = heroDial (page, s, "character", "Character", staple::Icon::character);
+    auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance, t::knob::frequency);
+    auto& character = heroDial (page, s, "character", "Character", staple::Icon::character, t::knob::q);
     character.setEnds ("Tight", "Natural");
     auto& row = s.make<staple::HeroRow>();
     for (auto* hero : { &threshold, &depth, &character }) row.add (*hero);
@@ -1950,17 +1974,21 @@ void gatePage (PageContext& page)
         using Record = LevelGraph::Levels;
         auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
                             "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose Source for drum hits, vocal bursts, guitar plucks or sustained bass. Output trims the processed trace.", shellWidth (736), shellHeight (478));
-        auto& output = studyMeter (s, 736, 304);
+        auto& slab = s.make<staple::ControlSlab>();
+        auto& heroes = gateRow (page, s);
+        const auto panelBounds = placePanel (slab, heroes, { 0, 0, 736, 478 });
+        const int bottom = panelBounds.getY();
+        auto& output = studyMeter (s, 736, bottom);
         auto& source = s.make<preview::GateFeed> (page.processor);
         source.onPeak = [&output] (double db) { output.push (db); };
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
                                          page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
-        const juce::Rectangle<int> plot { 0, 4, 624, 300 };
+        const juce::Rectangle<int> plot { 0, 4, 624, bottom - 4 };
         s.place (graph, plot);
         auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", 40.0);
-        s.place (meter, { 636, 4, 40, 300 - MeterLabel::lineHeight });
-        s.place (s.make<MeterLabel> ("GR"), { 636, 304 - MeterLabel::lineHeight, 40, MeterLabel::lineHeight });
+        s.place (meter, { 636, 4, 40, plot.getHeight() - MeterLabel::lineHeight });
+        s.place (s.make<MeterLabel> ("GR"), { 636, bottom - MeterLabel::lineHeight, 40, MeterLabel::lineHeight });
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
         s.place (depth, plot);
@@ -1974,13 +2002,8 @@ void gatePage (PageContext& page)
         auto& inset = gateEnvelope (s, page);
         s.place (inset, { 12, mode.getBottom() + 8, inset.idealWidth(), inset.height });
         line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-        auto& slab = s.make<staple::ControlSlab>();
-        auto& heroes = gateRow (page, s);
-        const auto bounds = staple::ControlSlab::floatingBounds ({ 0, 0, 736, 478 }, heroes.idealWidth(), heroes.idealHeight());
-        s.place (slab, bounds);
-        s.place (heroes, { bounds.getX() + staple::ControlSlab::paddingSide,
-                           bounds.getBottom() - staple::ControlSlab::paddingBottom - heroes.idealHeight(),
-                           heroes.idealWidth(), heroes.idealHeight() });
+        s.place (slab, panelBounds);
+        s.place (heroes, heroes.getBounds());
         s.setHoverTarget (heroes);
         history.tick (0);
         auto& frame = mountStudy (page, s, "gate1");
