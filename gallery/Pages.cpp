@@ -3,6 +3,7 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/TransferCurveGraph.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/LimiterDisplay.h"
@@ -1335,6 +1336,85 @@ void gatePage (PageContext& page)
     }
 }
 
+void tooltipsPage (PageContext& page)
+{
+    {
+        auto& s = page.add ("Hover tooltips", "staple/TooltipWindow.h",
+                            "Pause on an icon for its name. The bottom bar explains its purpose immediately. Click to dismiss the tip.", 304, 132);
+        int x = 52;
+        for (auto [name, icon, description] : {
+                 std::tuple { "Freeze", staple::Icon::freeze, "Hold the current reverb tail." },
+                 std::tuple { "Sync", staple::Icon::sync, "Follow the host tempo." },
+                 std::tuple { "Audition", staple::Icon::headphones, "Listen to the detector signal." } })
+        {
+            auto& button = s.make<staple::IconButton> (name, icon);
+            button.setClickingTogglesState (true);
+            button.setTooltip (name);
+            staple::setHelp (button, description, name);
+            s.place (button, { x, 32, 32, 32 });
+            // Synthetic Hover has no stationary mouse for JUCE's delay timer. Use the real
+            // look and feel for a pinned example without starting a second tooltip window.
+            if (x == 52 && page.state == State::hover)
+            {
+                auto& preview = s.make<Painted> ([&button] (juce::Graphics& g, juce::Rectangle<int> area) {
+                    auto& look = button.getLookAndFeel();
+                    const auto text = button.getTooltip();
+                    const auto bounds = look.getTooltipBounds (text, area.getCentre(), area);
+                    g.setOrigin (bounds.getPosition());
+                    look.drawTooltip (g, text, bounds.getWidth(), bounds.getHeight());
+                });
+                s.place (preview, { 0, 64, 136, 44 });
+            }
+            x += 84;
+        }
+    }
+    {
+        auto& s = page.add ("Knob readouts", controls + "KnobTooltip.h",
+                            "Hover or drag to see the current value. Double-click the readout to type a value.", 304, 132);
+        int x = 2;
+        for (auto [id, name, icon, hint] : {
+                 std::tuple { "mix", "Mix", staple::Icon::mix, "Blend the dry and processed signals." },
+                 std::tuple { "pre_delay_ms", "Pre-delay", staple::Icon::predelay, "Set the delay before the reverb begins." },
+                 std::tuple { "distance", "Distance", staple::Icon::distance, "Move the source nearer or farther away." } })
+        {
+            auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
+            dial.setLook (staple::Knob::Look::refined, icon);
+            dial.setHint (hint);
+            s.place (dial, { x, 10, 100, dial.idealHeight() });
+            if (x == 2 && page.state == State::hover)
+            {
+                auto& preview = s.make<staple::KnobTooltip> (dial.knob());
+                s.stage().addAndMakeVisible (preview);
+                preview.setInterceptsMouseClicks (false, false);
+                s.setOnShown ([&preview] { preview.refresh(); });
+                s.setHoverTarget (dial.knob());
+            }
+            x += 100;
+        }
+    }
+    {
+        auto& s = page.add ("Bottom help bar", "ui/plugkit/ui/HelpStrip.h",
+                            "Move between the switches to compare their help. Collapse the bar with the chevron and click the lip to reopen it. The Gallery bar stays below the scrolling page.", 652, 100);
+        auto& bar = s.make<plugkit::ui::HelpStrip> (s.stage());
+        int x = 14;
+        for (auto [name, hint] : {
+                 std::pair { "Bypass", "Hear the unprocessed input." },
+                 std::pair { "Delta", "Listen to the difference between the input and output." },
+                 std::pair { "Unity", "Compensate for gain changes when comparing settings." } })
+        {
+            auto& button = s.make<staple::PillButton> (name);
+            button.setClickingTogglesState (true);
+            staple::setHelp (button, hint, name);
+            s.place (button, { x, 14, button.idealWidth(), 26 });
+            if (x == 14)
+                s.setOnShown ([&bar, &button] { bar.showHelpOf (&button); });
+            x += button.idealWidth() + 12;
+        }
+        s.place (bar, { 0, 88 - bar.idealHeight(), 652, bar.idealHeight() });
+        bar.onToggle = [&bar] (bool) { bar.setBounds (0, 88 - bar.idealHeight(), bar.getWidth(), bar.idealHeight()); };
+    }
+}
+
 void compPage (PageContext& page)
 {
     using namespace plugkit::ui;
@@ -1398,6 +1478,7 @@ const std::vector<PageInfo>& pages()
         { "comp1", "comp1", "Transfer curve and compressor controls.", compPage, true },
         { "delay1", "delay1", "Loop response, stereo width and tap controls.", delayPage, true },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
+        { "Tooltips", "tooltips", "Hover labels, editable values and the help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },

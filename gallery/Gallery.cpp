@@ -85,6 +85,9 @@ Specimen::~Specimen()
 
 juce::Component& Specimen::place (juce::Component& piece, juce::Rectangle<int> bounds)
 {
+    // Prefer the plugin's help. Only fall back to the card note over a piece, never empty space.
+    if (staple::helpTextOf (piece).isEmpty() && (staple::isHelpedControl (piece) || ! staple::controlsWithoutHelp (piece, true).empty()))
+        staple::setHelp (piece, note, name);
     stageArea.addAndMakeVisible (piece);
     piece.setBounds (bounds);
     if (hoverTarget == nullptr)
@@ -156,7 +159,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width) 
     setOpaque (true);
     staple::markOverlayLayer (*this);
     processor.reset();
-    PageContext context { processor, width - 2 * (margin + Specimen::pad), [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
+    PageContext context { processor, width - 2 * (margin + Specimen::pad), state, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
                              auto& specimen = *specimens.emplace_back (std::make_unique<Specimen> (name, header, note, w, h));
                              addAndMakeVisible (specimen);
                              return specimen;
@@ -278,6 +281,8 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     for (int i = 0; i < static_cast<int> (pages().size()); ++i)
     {
         auto& button = *pageButtons.emplace_back (std::make_unique<PageButton> (pages()[static_cast<size_t> (i)].name));
+        const auto& info = pages()[static_cast<size_t> (i)];
+        staple::setHelp (button, info.description, info.name);
         button.onClick = [this, i] { show (i, state); };
         addAndMakeVisible (button);
     }
@@ -323,6 +328,13 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
         addAndMakeVisible (*choice);
     }
     applyTheme();
+    staple::setHelp (*stateSwitch, "Preview controls at rest, hovered or disabled.", "State");
+    staple::setHelp (fillChoice, "Choose the background colour for panels and knob faces.", "Surface fill");
+    staple::setHelp (inkChoice, "Choose the colour of knob icons and values.", "Knob ink");
+    staple::setHelp (accents, "Choose the colour of highlights, handles and rings.", "Accent");
+    addAndMakeVisible (help);
+    help.onToggle = [this] (bool) { resized(); };
+    tips.placeWithin = [this] { return getLocalBounds().withBottom (help.getY()); };
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
@@ -338,6 +350,8 @@ GalleryView::~GalleryView()
 
 void GalleryView::show (int pageIndex, State newState)
 {
+    tips.hideTip();
+    help.showHelpOf (nullptr);
     current = pageIndex;
     state = newState;
     for (size_t i = 0; i < pageButtons.size(); ++i)
@@ -397,6 +411,7 @@ void GalleryView::resized()
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
     accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
+    help.setBounds (area.removeFromBottom (help.idealHeight()));
     viewport.setBounds (area);
     if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
         show (current, state);
@@ -413,6 +428,8 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     lookAndFeel.setColour (staple::LookAndFeel::fillId, colour::graphite);
     lookAndFeel.setColour (staple::LookAndFeel::accentId, colour::text1);
     lookAndFeel.setColour (staple::LookAndFeel::inkId, colour::text1);
+    lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, colour::graphite);
+    lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, colour::text1.withAlpha (0.28f));
     root.setLookAndFeel (&lookAndFeel);
     root.addToDesktop (0);
     root.setVisible (true);

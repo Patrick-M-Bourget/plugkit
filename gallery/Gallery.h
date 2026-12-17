@@ -8,6 +8,8 @@
 #include "GalleryProcessor.h"
 
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -99,6 +101,7 @@ struct PageContext
 {
     GalleryProcessor& processor;
     int availableWidth;
+    State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
@@ -156,6 +159,8 @@ private:
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
+    plugkit::ui::HelpStrip help { *this };
+    staple::TooltipWindow tips { this };
     int current = 0;
     State state = State::rest;
 };

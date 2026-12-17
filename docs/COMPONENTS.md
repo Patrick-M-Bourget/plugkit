@@ -23,6 +23,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
 | Wheel | ![Wheel](gallery/wheel.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
+| Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
 | eq1 | ![eq1](gallery/eq1.png) |
 | reverb1 | ![reverb1](gallery/reverb1.png) |
@@ -41,6 +42,14 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 Still without dedicated examples are the Level graph, `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
+
+## Tooltips and bottom help bar
+
+Open **Tooltips** in the Gallery. Use **Rest** for normal pointer timing or **Hover** to keep a short label and a value readout visible together. The example help bar collapses independently of the one below the Gallery viewport.
+
+- Use `staple::setHelp (control, description, title)` for the explanation shown immediately in `plugkit::ui::HelpStrip`. A child inherits the nearest parent's help. The Gallery uses a specimen note when the control has no help of its own.
+- Use `setTooltip` for a short icon label. The editor's `staple::TooltipWindow` positions it after the pointer rests. Keep the help strip clear with `placeWithin`.
+- For a `LabelledKnob`, use `setHint` for the explanation. Its `KnobTooltip` shows the current value and supports double-click editing.
 
 ## Knobs
 

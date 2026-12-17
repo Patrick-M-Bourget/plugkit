@@ -1,4 +1,6 @@
 #include "../../gallery/Gallery.h"
+#include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include <catch2/catch_test_macros.hpp>
 
@@ -78,4 +80,42 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
                 page.setLookAndFeel (nullptr);
             }
     }
+}
+
+TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside the viewport")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    gallery::GalleryView view (processor);
+    const auto& pages = gallery::pages();
+    const auto example = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "tooltips"; });
+    REQUIRE (example != pages.end());
+    view.show (static_cast<int> (example - pages.begin()), gallery::State::hover);
+    auto* bar = harness::findChild<plugkit::ui::HelpStrip> (view, [&view] (auto& c) { return c.getParentComponent() == &view; });
+    auto* port = harness::findChild<juce::Viewport> (view);
+    auto* window = harness::findChild<staple::TooltipWindow> (view);
+    REQUIRE (bar != nullptr);
+    REQUIRE (port != nullptr);
+    REQUIRE (window != nullptr);
+    CHECK (bar->getBottom() == view.getHeight());
+    CHECK (port->getBottom() == bar->getY());
+    CHECK (window->placeWithin().getBottom() == bar->getY());
+    auto* icon = harness::findChild<juce::Button> (*port, [] (auto& b) { return b.getTooltip() == "Freeze"; });
+    REQUIRE (icon != nullptr);
+    bar->showHelpOf (icon);
+    CHECK (bar->shown().title == "Freeze");
+    CHECK (bar->shown().text == "Hold the current reverb tail.");
+    auto* knob = harness::findChild<staple::Knob> (*port);
+    REQUIRE (knob != nullptr);
+    bar->showHelpOf (knob);
+    CHECK (bar->shown().title == "Mix");
+    CHECK (bar->shown().text == "Blend the dry and processed signals.");
+    bar->toggleButton().onClick();
+    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::closedHeight);
+    CHECK (port->getBottom() == bar->getY());
+    view.show (0, gallery::State::rest);
+    CHECK (bar->shown().isEmpty());
+    CHECK_FALSE (bar->isOpen());
+    bar->toggleButton().onClick();
+    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::openHeight);
 }
