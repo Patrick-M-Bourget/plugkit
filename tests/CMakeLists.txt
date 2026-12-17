@@ -17,6 +17,7 @@ add_executable(plugkit_dsp_tests
     BandTest.cpp
     BellResponseTest.cpp
     BellStabilityTest.cpp
+    BleedHarnessTest.cpp
     BesselTest.cpp
     BiquadTest.cpp
     ClipperTest.cpp

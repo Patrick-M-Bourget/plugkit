@@ -5,6 +5,7 @@ Changes from this development line onward are recorded here. Earlier history rem
 ## Unreleased
 
 ### Added
+- Drum-bleed validation harness (#500): deterministic seeded fixtures (snare/hat/kick stems and known-ratio/known-offset mixtures), a reproducibility manifest with strict parse and authorization fields, event matching, scoring and gates, an offline render command (`bleed-render`) and 17 harness tests (#500)
 
 ### Changed
 
