@@ -41,7 +41,10 @@ juce::String EnvelopeInset::millisecondsText (double ms)
 {
     if (ms >= 1000.0)
         return juce::String (ms / 1000.0, 2) + " s";
-    return juce::String (ms, ms < 10.0 ? 1 : 0) + " ms";
+    const double tenths = std::round (ms * 10.0) / 10.0;
+    if (ms >= 10.0 && (ms >= 100.0 || juce::exactlyEqual (tenths, std::round (tenths))))
+        return juce::String (juce::roundToInt (ms)) + " ms";
+    return juce::String (tenths, 1) + " ms";
 }
 
 double EnvelopeInset::timeNow (size_t index) const
@@ -142,15 +145,15 @@ void EnvelopeInset::paint (juce::Graphics& g)
         const juce::Rectangle<float> caption { plot.getX() + static_cast<float> (i) * part, plot.getBottom() + 6.0f, part, 13.0f };
         const bool lit = hovered == i || dragging == i;
         namespace style = tokens::knob::refined;
-        g.setFont (refined ? font (style::labelSize, Weight::bold).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
-        g.setColour (lit ? colour::text1 : refined ? colour::refinedLabel : tokens::readout::label);
+        g.setFont (refined ? font (style::labelSize - 1.0f, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
+        g.setColour (refined ? colour::refinedLabel : lit ? colour::text1 : tokens::readout::label);
         g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)
             continue;
-        g.setFont (readoutValueFont());
-        g.setColour (tokens::readout::value);
+        g.setFont (refined ? font (15.0f, Weight::semiBold) : readoutValueFont());
+        g.setColour (refined ? colour::text1 : tokens::readout::value);
         const auto text = parts[i].text ? parts[i].text (shownTimes[i]) : millisecondsText (shownTimes[i]);
-        g.drawText (text, caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
+        g.drawText (text, refined ? caption.translated (0.0f, 15.0f).withHeight (17.0f) : caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
     }
 
     for (size_t i = 0; i < parts.size(); ++i)

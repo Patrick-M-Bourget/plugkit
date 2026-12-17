@@ -1,4 +1,5 @@
 #include "ViewSelector.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Icons.h"
@@ -141,7 +142,7 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.setColour (colour::fill2);
         g.fillRoundedRectangle (box, tab::selectorRadius);
     }
-    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow);
+    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
     const auto ink = lit ? colour::text1 : colour::text2;
     g.setColour (ink);
     g.setFont (font (tokens::size::fs4, Weight::semiBold));

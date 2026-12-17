@@ -22,6 +22,15 @@ public:
     LookAndFeel();
 
     // Set before installing this look on a window. Detached controls retain the standard surfaces.
+    // Per-window accent with an optional per-component override via setColour.
+    static constexpr int accentId = 0x2a71c01;
+    static juce::Colour accent (const juce::Component& component, juce::Colour fallback)
+    {
+        if (component.isColourSpecified (accentId) || component.getLookAndFeel().isColourSpecified (accentId))
+            return component.findColour (accentId);
+        return fallback;
+    }
+
     void setRefinedSurfaces (bool enabled) { refinedSurfaces = enabled; }
     static bool usesRefinedSurfaces (const juce::Component& component)
     {

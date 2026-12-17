@@ -133,7 +133,7 @@ void Popover::paint (juce::Graphics& g)
     else
         g.setColour (colour::menu);
     g.fillRoundedRectangle (card, r);
-    g.setColour (refined ? colour::structure : colour::line2);
+    g.setColour (refined ? staple::LookAndFeel::accent (*this, colour::structureLit).withAlpha (0.42f) : colour::line2);
     const auto edge = static_cast<float> (tokens::popover::edge);
     g.drawRoundedRectangle (card.reduced (edge * 0.5f), r, edge);
 }

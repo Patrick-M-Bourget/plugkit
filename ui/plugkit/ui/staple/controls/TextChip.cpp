@@ -89,7 +89,7 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.fillRoundedRectangle (bounds, tokens::size::r2);
         if (refined)
         {
-            g.setColour (colour::structure.withMultipliedAlpha (alpha));
+            g.setColour (staple::LookAndFeel::accent (*this, colour::structureLit).withAlpha (0.42f * alpha));
             g.drawRoundedRectangle (bounds.reduced (0.5f), tokens::size::r2, 1.0f);
         }
     }

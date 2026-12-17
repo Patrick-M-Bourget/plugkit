@@ -661,10 +661,10 @@ void metersPage (PageContext& page)
     {
         auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
                             "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
-        auto& footer = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
+        auto& footer = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
             g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, 0, colour::refinedFaceEdge, static_cast<float> (area.getHeight())));
             g.fillRect (area);
-            g.setColour (colour::structure);
+            g.setColour (staple::LookAndFeel::accent (s, colour::structureLit).withAlpha (0.45f));
             g.drawHorizontalLine (0, 0.0f, static_cast<float> (area.getWidth()));
         });
         footer.setInterceptsMouseClicks (false, true);
@@ -960,8 +960,8 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
-        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
+        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Dynamic EQ", "dynamic-eq", "The eq1 Band panel with simulated detector movement at 100% Gain Scale.", dynamicPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },

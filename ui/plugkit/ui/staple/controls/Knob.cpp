@@ -5,6 +5,7 @@
 // face or ring, and hiding another knob's as it shows; listed in eq1#231.
 
 #include "Knob.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Help.h"
@@ -326,8 +327,10 @@ void Knob::paintRefined (juce::Graphics& g)
     const bool lit = isEnabled() && isLit();
 
     // The end dots, each side of the sweep.
-    const auto light = rimColour.value_or (tokens::colour::structureLit);
-    const auto rim = rimColour ? tokens::colour::refinedFaceEdge.interpolatedWith (light, 0.40f) : tokens::colour::structure;
+    const auto light = rimColour.value_or (staple::LookAndFeel::accent (*this, tokens::colour::structureLit));
+    const auto rim = rimColour || light != tokens::colour::structureLit
+                         ? tokens::colour::refinedFaceEdge.interpolatedWith (light, 0.40f)
+                         : tokens::colour::structure;
     g.setColour (rim);
     for (const float side : { -1.0f, 1.0f })
     {

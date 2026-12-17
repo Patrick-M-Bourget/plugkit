@@ -1,4 +1,5 @@
 #include "SectionTab.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Tokens.h"
@@ -9,7 +10,7 @@ namespace staple
 namespace colour = tokens::colour;
 namespace tab = tokens::tab;
 
-void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float alpha)
+void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float alpha, juce::Colour light)
 {
     if (alpha <= 0.0f)
         return;
@@ -21,7 +22,7 @@ void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float al
     line.lineTo (right - tab::glowCorner, bottom);
     line.quadraticTo (right - 6.0f, bottom, right, top);
     const auto stroke = [&] (float width, float a) {
-        g.setColour (colour::structureLit.withMultipliedAlpha (a * alpha));
+        g.setColour (light.withMultipliedAlpha (a * alpha));
         g.strokePath (line, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     };
     // The glow: wider, fainter strokes under the line.
@@ -56,7 +57,7 @@ public:
     {
         auto* tabOwner = getParentComponent();
         const bool hover = highlighted || down || (tabOwner != nullptr && tabOwner->isMouseOverOrDragging (true));
-        const auto ink = getToggleState() ? colour::curveMain : (hover ? colour::text1 : colour::refinedLabel);
+        const auto ink = getToggleState() ? staple::LookAndFeel::accent (*this, colour::curveMain) : (hover ? colour::text1 : colour::refinedLabel);
         const auto area = getLocalBounds().toFloat();
         if (icon.has_value())
         {
@@ -218,7 +219,7 @@ void SectionTab::paint (juce::Graphics& g)
     const auto pill = getLocalBounds().toFloat().withHeight (tab::height);
     g.setColour (colour::tabFill);
     g.fillRoundedRectangle (pill, tab::radius);
-    paintTabUnderline (g, pill, isLit() ? 1.0f : tab::restGlow);
+    paintTabUnderline (g, pill, isLit() ? 1.0f : tab::restGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
 }
 
 } // namespace staple

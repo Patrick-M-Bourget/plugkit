@@ -272,6 +272,7 @@ public:
 GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
 {
     lookAndFeel.setRefinedSurfaces (true);
+    lookAndFeel.setColour (staple::LookAndFeel::accentId, colour::structureLit);
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
     for (int i = 0; i < static_cast<int> (pages().size()); ++i)
@@ -285,6 +286,15 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     states->setRefined (true);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
+    auto choices = std::make_unique<staple::SegmentedSwitch> ("Accent", juce::StringArray { "Blue", "Amber", "Mint", "Rose" },
+        [this] (int index) {
+            const juce::Colour colours[] { colour::structureLit, colour::curveMain, colour::anSc, colour::dynRange.brighter (0.3f) };
+            lookAndFeel.setColour (staple::LookAndFeel::accentId, colours[index]);
+            repaint();
+        });
+    choices->setRefined (true);
+    accents = std::move (choices);
+    addAndMakeVisible (*accents);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
@@ -332,7 +342,8 @@ void GalleryView::paint (juce::Graphics& g)
     g.drawHorizontalLine (topBarHeight - 1, static_cast<float> (sidebarWidth), static_cast<float> (getWidth()));
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
-    g.drawText ("Show every piece", top.reduced (20, 0), juce::Justification::centredLeft);
+    g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
+    g.drawText ("Accent", accents->getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);
 }
 
 void GalleryView::resized()
@@ -343,7 +354,9 @@ void GalleryView::resized()
         button->setBounds (side.removeFromTop (34));
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
-    stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (120).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
+    stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
+    auto& picker = static_cast<staple::SegmentedSwitch&> (*accents);
+    picker.setBounds (top.reduced (20, 0).removeFromRight (picker.idealWidth()).withSizeKeepingCentre (picker.idealWidth(), 26));
     viewport.setBounds (area);
     if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
         show (current, state);
@@ -357,6 +370,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     staple::LookAndFeel lookAndFeel;
     juce::Component root;
     lookAndFeel.setRefinedSurfaces (true);
+    lookAndFeel.setColour (staple::LookAndFeel::accentId, colour::structureLit);
     root.setLookAndFeel (&lookAndFeel);
     root.addToDesktop (0);
     root.setVisible (true);
