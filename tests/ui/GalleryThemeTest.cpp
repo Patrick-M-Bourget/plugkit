@@ -18,6 +18,7 @@
 #include "../../gallery/GatePreview.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/BandPanel.h"
 #include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -255,12 +256,12 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
     CHECK (scale->getButtonText() == "100%");
-    auto* motion = harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; });
-    REQUIRE (motion != nullptr);
-    processor.set ("eq_sweep", 0);
-    CHECK (motion->isEnabled());
-    processor.set ("eq_sweep", 1);
-    CHECK_FALSE (motion->isEnabled());
+    CHECK (processor.parameterState().getParameter ("eq_sweep") == nullptr);
+    CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
+    auto* panel = harness::findChild<eq::BandPanel> (page);
+    REQUIRE (panel != nullptr);
+    CHECK (panel->getBottom() == display->getBottom() - 36);
+    CHECK (display->getBottom() == display->getParentHeight());
     auto* button = harness::findChild<AnalyzerButton> (page);
     auto* output = harness::findChild<OutputReadout> (page);
     REQUIRE (button != nullptr);
@@ -279,6 +280,7 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     auto* toggle = harness::findChild<juce::Button> (*popup, [] (auto& b) { return b.getName() == "Output Meter"; });
     REQUIRE (toggle != nullptr);
     REQUIRE (meter != nullptr);
+    CHECK (meter->getHeight() == display->getHeight());
     const int width = display->getWidth();
     toggle->setToggleState (false, juce::sendNotificationSync);
     CHECK_FALSE (meter->isVisible());

@@ -1419,43 +1419,6 @@ void metersPage (PageContext& page)
 
 using preview::LiveEq;
 
-class GainReadings final : public juce::Component, private juce::Timer
-{
-public:
-    GainReadings (LiveEq& eq, plugkit::ui::eq::BandPanel& owner) : live (eq), panel (owner) { startTimerHz (15); }
-    void paint (juce::Graphics& g) override
-    {
-        auto area = getLocalBounds();
-        const int slot = panel.shownSlot();
-        g.setColour (colour::text2);
-        g.setFont (staple::font (14, staple::Weight::semiBold));
-        if (slot == 0 || ! plugkit::hasDynamics (live.editing.band (slot).eq.shape))
-        {
-            g.drawText ("Select a Bell to edit its Dynamic Range", area, juce::Justification::centred);
-            return;
-        }
-        const auto b = live.editing.band (slot);
-        auto column = [&] (juce::String title, double value, juce::Colour ink) {
-            auto box = area.removeFromLeft (getWidth() / 4);
-            g.setFont (staple::font (11, staple::Weight::bold));
-            g.setColour (colour::refinedLabel);
-            g.drawText (title, box.removeFromTop (18), juce::Justification::centred);
-            g.setFont (staple::font (17, staple::Weight::semiBold));
-            g.setColour (ink);
-            g.drawText ((value > 0 ? "+" : "") + juce::String (value, 2) + " dB", box, juce::Justification::centred);
-        };
-        column (live.auditionSlot != 0 ? "AUDITION" : "STORED GAIN", b.eq.gain, colour::text1);
-        column ("DYNAMIC RANGE", b.dynamicRange, staple::LookAndFeel::accent (*this, colour::dynRange));
-        column ("SCALED GAIN", b.eq.gain * live.parameters.gainScale(), colour::text1);
-        column (live.bypassed() || b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), staple::LookAndFeel::ink (*this, colour::dynLive));
-    }
-
-private:
-    void timerCallback() override { repaint(); }
-    LiveEq& live;
-    plugkit::ui::eq::BandPanel& panel;
-};
-
 const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectangle<int> bounds, bool startOpen, juce::Component* parent = nullptr)
 {
     using namespace plugkit::ui;
@@ -1528,10 +1491,12 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
-    constexpr int width = 900 + t::layout::gap + t::layout::meterWidth;
+    constexpr int width = 1200 - shellWidth (0), height = 760 - shellHeight (0);
+    constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
+    constexpr int panelBottom = height - 36; // eq1's bandPanelAboveBottom
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Sweep off to set input level. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", shellWidth (width), shellHeight (502));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", shellWidth (width), shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
@@ -1543,12 +1508,12 @@ void dynamicPage (PageContext& page)
         p.setValueNotifyingHost (p.convertTo0to1 (slot == 3 ? -8.0f : 7.0f));
     }
     auto& display = s.make<eq::EqDisplay> (live, live.editing);
-    s.place (display, { 0, 0, 900, 182 }); // Leave the frequency axis clear of both detector labels.
+    s.place (display, { 0, 0, plotWidth, height });
     auto& zoom = s.make<staple::DisplayRangeChip> ([&live] { return live.rangeDb; }, [&live] (int db) { live.rangeDb = db; });
-    s.place (zoom, { 794, 4, 96, 24 });
+    s.place (zoom, { plotWidth - zoom.getIdealWidth() - 6, 8, zoom.getIdealWidth(), 24 });
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
-    s.place (panel, { 0, 215, 900, 170 });
-    panel.setAnchor ({ 450, 382 });
+    s.stage().addChildComponent (panel);
+    panel.setAnchor ({ plotWidth / 2, panelBottom });
     eq::DynamicsSection::Detector detector {
         [&live] (int slot) { return slot > 0 && slot <= live.editing.slots() ? live.envelopes[static_cast<size_t> (slot)].level : -80.0; },
         [&live] (int slot) { live.auditionSlot = slot; }
@@ -1566,74 +1531,23 @@ void dynamicPage (PageContext& page)
     refineChildren (panel);
     auto& meter = s.make<plugkit::ui::OutputMeter> (output);
     staple::setHelp (meter, "Output per channel. Click a clip light to clear it.", "Output Meter");
-    s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, 441 });
-    auto& readings = s.make<GainReadings> (live, panel);
-    s.place (readings, { 0, 395, 900, 46 });
-    footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range, &readings] {
+    s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, height });
+    footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range] {
         meter.setVisible (output.shown);
         const int right = output.shown ? meter.getX() - t::layout::gap : meter.getRight();
         display.setSize (right, display.getHeight());
-        zoom.setTopLeftPosition (right - zoom.getWidth() - 10, zoom.getY());
-        panel.setAnchor ({ right / 2, 382 });
+        zoom.setTopLeftPosition (right - zoom.getWidth() - 6, zoom.getY());
+        panel.setAnchor ({ right / 2, panelBottom });
         range.setDisplayBounds (display.getBounds());
-        readings.setSize (right, readings.getHeight());
     };
-    auto& label = s.make<juce::Label> ("", "Input level");
-    s.place (label, { 155, 455, 86, 38 });
-    auto& inputDb = s.make<juce::Label>();
-    inputDb.setJustificationType (juce::Justification::centredRight);
-    inputDb.setFont (staple::font (t::size::fs3, staple::Weight::medium));
-    s.place (inputDb, { 235, 455, 76, 38 });
-    struct InputLevel final : juce::Slider, private juce::Timer
-    {
-        InputLevel (LiveEq& eq, preview::EqOutput& out) : live (eq), output (out) { startTimerHz (30); }
-        void animate (bool running)
-        {
-            sweep = running;
-            setEnabled (! sweep);
-        }
-        bool sweep = true;
-        void timerCallback() override
-        {
-            if (sweep)
-            {
-                phase += 0.06;
-                setValue (-21.0 + 16.0 * std::sin (phase), juce::sendNotificationSync);
-            }
-            live.advance (1.0 / 30);
-            output.advance();
-        }
-        LiveEq& live;
-        preview::EqOutput& output;
-        double phase = 0.0;
-    };
-    auto& motion = s.make<InputLevel> (live, output);
-    output.advance();
-    motion.setName ("Simulated input level");
-    motion.setRange (-60, 0, 0.1);
-    motion.setTextValueSuffix (" dB");
-    motion.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    motion.onValueChange = [&live, &motion, &inputDb] {
-        live.drive = motion.getValue();
-        inputDb.setText (plugkit::ui::valueText::signedDb (live.drive), juce::dontSendNotification);
-    };
-    staple::setHelp (motion, "Set the level of the simulated input to test how each band reacts.", "Input level");
-    motion.setValue (-21, juce::sendNotificationSync);
-    s.place (motion, { 315, 455, 335, 38 });
-    auto& play = s.make<staple::PillButton> ("Sweep");
-    staple::setHelp (play, "Vary the input level automatically. Turn off to hold the current level and adjust it by hand.", "Sweep");
-    play.setClickingTogglesState (true);
-    s.make<juce::ButtonParameterAttachment> (page.parameter ("eq_sweep"), play);
-    play.onClick = [&play, &motion] { motion.animate (play.getToggleState()); };
-    play.onClick();
-    s.place (play, { 665, 462, play.idealWidth(), 24 });
+    output.startPreview();
     for (auto* child : panel.getChildren())
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
 
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
-    fitStudy (page, s, frame, width, 502);
+    fitStudy (page, s, frame, width, height);
 }
 
 std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false)

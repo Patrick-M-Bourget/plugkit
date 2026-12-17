@@ -218,7 +218,7 @@ public:
         c.presetFileExtension = ".gallerypreset";
         c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
             const auto id = p.getParameterID();
-            return id != "bypass" && id != "comp_view" && id != "eq_sweep" && id != "delay_tempo" && id != "delay_channel";
+            return id != "bypass" && id != "comp_view" && id != "delay_tempo" && id != "delay_channel";
         };
         // Only the bundled examples are partial. A saved preset is a complete snapshot.
         c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
