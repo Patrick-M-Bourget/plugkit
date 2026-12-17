@@ -201,3 +201,51 @@ TEST_CASE ("BandEq: a Band Bypassed fades to exactly the input, and a non-finite
     for (const float sample : later[0])
         CHECK (std::isfinite (sample));
 }
+
+TEST_CASE ("BandEq grid and bands: prepare() restarts the grid, so a part-run before it changes nothing")
+{
+    BandEq<2> a;
+    a.prepare (48000.0, 2);
+    auto part = test::noise (2, 5, 31);
+    auto partChannels = pointers (part);
+    a.process (partChannels.data(), 2, 5); // every Band out of use: the grid now stands at 5
+    a.prepare (48000.0, 2);
+
+    BandEq<2> b;
+    b.prepare (48000.0, 2);
+
+    const auto noise = test::noise (2, 320, 21);
+    auto signalA = noise;
+    auto signalB = noise;
+    auto channelsA = pointers (signalA);
+    auto channelsB = pointers (signalB);
+    a.setSettings (0, bell (1000.0, 6.0, 1.0), true);
+    a.process (channelsA.data(), 2, 64);
+    a.setSettings (0, bell (3000.0, -6.0, 2.0)); // a glide
+    a.process (channelsA.data(), 2, 256);
+    b.setSettings (0, bell (1000.0, 6.0, 1.0), true);
+    b.process (channelsB.data(), 2, 64);
+    b.setSettings (0, bell (3000.0, -6.0, 2.0)); // a glide
+    b.process (channelsB.data(), 2, 256);
+
+    REQUIRE (signalA == signalB);
+}
+
+TEST_CASE ("BandEq grid and bands: band (index) reaches that Band, through a const EQ too")
+{
+    BandEq<3> eq;
+    eq.prepare (48000.0, 1);
+    eq.setSettings (0, bell (1000.0, 6.0, 1.0), true); // snapped Bell Gain 6 on Band 0
+    eq.setSettings (2, bell (500.0, -3.0, 1.0), true); // snapped Bell (500 Hz, -3 dB, Q 1) on Band 2
+    // Band 1 left out of use.
+    eq.band (2).setDynamicOffset (-4.0);
+    auto signal = test::noise (1, 16, 23);
+    auto channels = pointers (signal);
+    eq.process (channels.data(), 1, 16); // one whole run
+    const auto& constEq = eq;
+    CHECK (eq.band (0).liveGainDb() == 6.0);
+    CHECK (eq.band (2).liveGainDb() == -7.0);
+    CHECK (constEq.band (2).liveGainDb() == -7.0);
+    CHECK (constEq.band (0).liveGainDb() == 6.0);
+    STATIC_REQUIRE (BandEq<3>::numBands == 3);
+}
