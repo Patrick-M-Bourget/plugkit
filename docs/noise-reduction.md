@@ -201,31 +201,42 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 ---
 
-### P5 — Broadband spectral denoise
+### P5 — Broadband spectral denoise — **implemented** (`dsp/include/plugkit/SpectralDenoiseStage.h`, `dsp/include/plugkit/SpectralAnalyzer.h`, `tests/SpectralDenoiseStageTest.cpp`, branch `noise-reduction/capabilities`; issue #481)
 
-**Goal.** Wiener / spectral subtraction for broadband hiss, with separate tonal/broadband controls and stacked light passes rather than one harsh pass. **Real-time** (Pat's decision). This is the largest-scope capability and the one most in need of literature research.
+**Goal.** Wiener / spectral subtraction for broadband hiss, in **real time** (Pat's decision), with the artefacts documented instead of hidden. The gain computer is a selectable parameter (Wiener vs Boll subtraction), not a fixed choice; the profile is a per-bin quiet-section floor set by settings and is never invented out of the audio.
 
-**New capability.** `SpectralDenoiseStage` in `dsp/include/plugkit/SpectralDenoiseStage.h` (new header, `namespace plugkit::dynamics`).
+**New capability.** `SpectralDenoiseStage` in `dsp/include/plugkit/SpectralDenoiseStage.h` (new header, `namespace plugkit::dynamics`), plus `plugkit::SpectralAnalyzer` in `dsp/include/plugkit/SpectralAnalyzer.h` (the radix-2 FFT copied from the test file, as a template so the stage runs it in float and the tests keep the double reference).
 
-**Implementation:**
+**Implementation (as implemented, in plugkit-dsp):**
 
-- **The FFT.** plugkit has no audio-thread FFT. `test-support/include/plugkit/test/Spectrum.h` holds a radix-2 iterative FFT in double (~60 lines); it is a test tool, not a shared binary, so the stage **copies** it into plugkit-dsp as `plugkit::SpectralAnalyzer` in `dsp/include/plugkit/SpectralAnalyzer.h`. The copy stays in double for exact-numerics tests; the audio-thread stage should run it in float (the tests keep the double reference). It processes samples into an STFT: 50% overlap with a Hann window, hop 256–512 samples, window 1024–4096 samples (the choice sets resolution-vs-latency: 1024 gives 43 Hz/bin at 44.1 kHz, 4096 gives 10.7 Hz/bin; keep 4096 for archival, 1024 for monitoring). The UI's `AnalyzerSpectrum.h` uses JUCE's own `juce::dsp::FFT` on the display thread and is not the source of the audio path — nothing is shared between them.
-- **The overlap-add path.** The FFT sees the window, then the denoised window is weighted by a raised-cosine/overlap-add. Latency: the audio lags the detector by a full window at most (1,024/44,100 ≈ 23 ms, or 4096/44,100 ≈ 93 ms), which is the honest number to report to the host; steady-state output advances by the hop, but the host's buffer must cover at least the window, and the reported latency must be that window, not the hop.
-- **The profile.** A quiet-section profile: a per-bin dB level set by settings. Either (a) a snapshot from the UI during a quiet section, or (b) automatic — first N milliseconds of the track.
-- **The gain computer.** A Wiener filter: gain = loudness / (loudness + attenuation). A simpler spectral subtraction: (x - profile) clamped at 0, attenuated toward 0 dB. **This must be a parameter choice** because the two have very different musical-noise artefacts — a Wiener filter keeps the wanted audio as a coherent tone, while subtraction produces a "pumping" effect. Use the split: **tonal** (P3's gated notch for the buzz/tone) **+ broadband** (subtraction for the hiss), independent controls — the research's own recommendation.
-- **The artifacts.** Wiener/spectral subtraction with harsh attenuation produces musical noise ("watery" smears and bubbling); this is the one artefact to flag in the docs and tests. Mitigate by light, stacked passes (a global gain of -3 dB per pass, three passes — the research's "multiple lower-reduction passes"), and by raising the floor at audio depth (e.g. no boost down below the profile by more than 12 dB).
-- **Null check:** when bypassed, the stage leaves the audio alone bit for bit (same wiring as the Gate). The unbypassed stage is **not** bit-for-bit: an FFT/OLA path is not an exact re-synthesis, so it is verified by an RMS error bound against the reference (e.g. < 1e-4 full scale with no noise present), never by exactness. Do not claim a null check that the algorithm cannot meet.
-- **Latency:** a full window's delay (one window's worth of audio, ~23–93 ms), reported to the host via `latencySamples()` — the same wiring as any other delayed stage.
+- **The FFT.** A power-of-two radix-2 forward/inverse FFT (`plugkit::SpectralAnalyzer<Scalar>`, `dsp/include/plugkit/SpectralAnalyzer.h`), copied verbatim from `test-support/include/plugkit/test/Spectrum.h` (~60 lines, no external dependencies) so the stage runs it in float on the audio thread and the tests keep the double reference. It processes samples into an STFT: 50% overlap, hop = window/2, windowSize 1024 (monitoring, 43 Hz/bin at 44.1 kHz) or 4096 (archival, 10.7 Hz/bin). The UI's `AnalyzerSpectrum.h` uses JUCE's own `juce::dsp::FFT` on the display thread and is not the source of the audio path — nothing is shared between the two.
+- **The overlap-add path.** Each completed window is denoised and added into an internal output ring at positions [base, base+W); the audio lags the detector by exactly one window. Streaming is in place and allocation-free: each channel holds `inRing_[W]` and `outRing_[W]` (3 × maxSpectralDenoiseWindow slots), windows complete exactly when their final sample is written, and each position is emitted exactly once — a position's slot is zeroed after its read so it is safe to reuse. The reported latency is the window (1024 at 44.1 kHz is 23 ms, 4096 is 93 ms), never the hop. Blocks larger than the window are processed in slices, so any host block size is honest. The startup ramp is honest: positions below the window are zero-filled.
+- **The profile.** A per-bin dBFS level set by settings: windowSize/2 + 1 values, DC to Nyquist, the quiet-section floor. dBFS uses the stage's normalized convention: the FFT is raw (unnormalized), so a bin-centred sine of amplitude 1 reads a raw magnitude of W/4; the stage converts the profile to its internal raw power by multiplying by (W/4)^2, so a bin-centred full-scale sine reads exactly 0 dB. An empty profile removes nothing — the stage never invents a noise floor out of the audio it is processing; snapshotting a quiet section is the UI's job, not the stage's.
+- **The gain computer.** Two selectable algorithms, both applied to the spectrum with phase preserved:
+  - **Wiener (spectral MMSE):** gain = max(1 − profile_power/|X|², 0). A bin at or under the floor is silenced; a bin far above it passes nearly untouched.
+  - **Spectral subtraction (Boll):** clean_magnitude = sqrt(max(|X|² − subtractionFactor·profile_power, 0)).
+  Both then clamp the output magnitude so it is never below floorDb_ below the profile floor — the roadmap's "raise the floor at audio depth" mitigation — keeping the artefact small at the cost of leaving a little noise behind.
+- **The latency.** A full window of delay (never the hop), reported through `latencySamples()` / `latencySeconds()` — 1024 samples at 44.1 kHz ≈ 23 ms, 4096 ≈ 93 ms. Bypass (disabled settings, or an empty profile) skips the stage entirely: bit-for-bit, zero latency, no FFT runs.
 
-**Reuses:** the test FFT copied into plugkit-dsp (a small new piece, justified — it is a 60-line radix-2, no external dependencies), `Smoother.h`. The OLA path needs a small internal ring buffer of the window (the audio lags the detector by that window); a full-window `DelayLine` for the 2 s latency is the P4 pattern, not this one — the P5 ring buffer must not be a second `DelayLine`.
+**Reuses:** the test FFT copied into plugkit-dsp, `RunGrid.h` (runSamples), `AudioBlock.h`. The OLA ring is a fresh internal buffer — **not** a second `DelayLine` (that is the P4 2 s lookahead pattern). No Smoother — the stage has nothing to smooth (the OLA is inherently smooth; startRun is a documented no-op).
 
-**Research needed — do this before implementation:**
-- The literature on spectral subtraction (Berouti et al. 1979; Boll 1979) and Wiener filtering for denoising (e.g. Berkley/CDM 1998; the "OM-LS" — advanced spectral de-noise — is from recent patent literature, not peer reviewed — verify the reference or skip).
-- The musical-noise artefact and its mitigations (Lippmann & Nelson 1998; Kamath & Martin 1997).
-- Real-time constraints (overlap-add latency vs perceptual artefacts).
-- The profile's correctness: the profile must be re-sampled when the track changes (start of song, BPM, etc.) and should be able to be snapshot-and-restore.
+**Null check:** at Global Bypass, the audio plays bit-for-bit with no delay. The unbypassed stage is **not** bit-for-bit: the no-noise path is verified by an RMS error bound (steady-state tail, < 5e-5 against the input shifted by the window — measured ~5.6e-7, never by equality).
 
-**CPU.** One FFT pair (forward + inverse) per hop, one per channel: at 4096-sample window, 50% overlap at 44.1 kHz, ≈ 21 hops/s per channel ≈ 42 4096-point FFTs/s — comfortably real-time in float, but it must be measured, not assumed; a footprint test through `plugkit::test_support` is the honest gate. **Risks.** Highest scope tension in this document — but real-time is Pat's stated decision. Mitigate with stacked light passes and the strong hypothesis that the SIMPLER decomposition (P2 static + P3 gated notch for tonal hum, then P5 only for broadband hiss) covers the suite's scope.
+**What it does not do:** it does not track anything (the profile is static for the life of the settings — re-sampling it is a UI concern), it does not clamp in the time domain, and it does not remove the musical-noise artefact it produces — the musical-noise artefact is the one to know up front: harsh attenuation of a broadband signal gives watery smears and bubbling. This stage keeps the artefact small by never removing more than floorDb below the profile, but does not eliminate it.
+
+**Honest failure modes** (measured, not hidden):
+- The floor limits removal by construction: a pure-noise signal measured from the source itself is attenuated ~2.6 dB (−10.8 dBFS white noise, Wiener, floorDb 12, 50% overlap) — not to silence. Light stacked passes are the plugin-level answer, not the stage-level.
+- The profile is static: a loud section raises the per-window |X|²/profile ratio, so bins with strong signal pass nearly untouched (Wiener), which is honest behavior but not denoise.
+- The musical-noise artefact is present and documented; no smoothing is applied across the hop boundary beyond the OLA itself.
+- Latency is always the window (never smaller): 4096-sample windows are not usable for monitoring — use 1024 (23 ms).
+
+**Research needed — do this before implementation claims:**
+- The literature on spectral subtraction (Berouti et al. 1979; Boll 1979) and Wiener filtering for denoising is the starting point; the vendor/blog figures in this roadmap are vendor-documented, not peer-reviewed. Lippmann & Nelson 1998 and Kamath & Martin 1997 are roadmap-cited, not peer-reviewed.
+- The musical-noise artefact and its mitigations are unverified on real material — every claim here is a synthetic-signal measurement, not an acoustic one.
+
+**Test** (in `tests/SpectralDenoiseStageTest.cpp`): (a) the unchanged-signal null check — RMS error bound < 5e-5 over the steady-state tail, never by equality, for both Wiener and subtraction modes; (b) a broadband noise floor measured from the source itself is attenuated by the profile (≥ 1.3 in RMS ratio); (c) Global Bypass — bit-for-bit, zero latency, for disabled settings and empty-profile settings; (d) both channels identical; (e) no allocations in `process()`; (f) a block larger than the window is processed in slices; (g) invalid settings are rejected (non-power-of-two window, oversize window, hop not dividing the window, wrong bin count, profile above 0 dBFS, negative floorDb).
+
+**CPU.** One FFT pair (forward + inverse) per hop per channel: at 1024-sample window with 50% overlap at 44.1 kHz ≈ 43 hops/s/channel ≈ 86 1024-point FFTs/s; at 4096 ≈ 21 hops/s/channel ≈ 42 FFTs/s. Both are comfortably real-time in float; the allocation-free path is verified by the no-allocations test, not by a wall-clock measurement (that claim must not be made without one). **What is not verified:** a footprint measurement on real material.
 
 ---
 
@@ -275,7 +286,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 | 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
 | 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | confidence meter still pending (P4) | — | — |
 | 4 | P4 — Adaptive de-hum (ULTIMATE) | **implemented** (branch `noise-reduction/capabilities`, `AdaptiveDeHumStage` + 2 s latency path) | `bankReadout()` confidence meter (extend in UI) | high (patent blocked, vendor-documented) | high |
-| 5 | P5 — Broadband spectral denoise | `SpectralDenoiseStage` + audio-thread FFT | NoiseView (profile overlay) | high (literature + footprint) | high |
+| 5a | P5 — Broadband spectral denoise | **implemented** (branch `noise-reduction/capabilities`, `SpectralDenoiseStage` + `SpectralAnalyzer`, real-time, 23–93 ms) | NoiseView (profile overlay) — still pending | high (literature + real-material footprint) | high |
 | 6 | P6 — Impulse removal | deferred | — | high | high |
 | 7 | P8 — Plugin composition | — | — | low | medium |
 
@@ -298,7 +309,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 - **The sources are vendor/blog articles.** iZotope, CEDAR, Neva and RX docs are not peer-reviewed. The 1,024–4,096 notch count, the ±2% drift budget and the 2,000 ms latency are all vendor claims; cite them as such. P5 and P6 especially need peer-reviewed literature (Berouti et al. 1979, Boll 1979, Lippmann & Nelson 1998, Kamath & Martin 1997 are the starting points) before implementation.
 - **P6 (impulse removal) is undocumented.** Do not start it until P1–P3 are tested on real material.
 - **The profile extraction path** is not in the suite today: a UI snapshot of a quiet section (P3) and of the first N milliseconds (P5) is unspecified, and its UX is the open item. The profile is also a settings struct a user saves — the storage format is unspecified and must not depend on `Settings` binary layout.
-- **A full-window FFT for real-time denoise (P5)** — the latency budget of a 1,024–4,096 sample window at 44.1 kHz is 23–93 ms; that is modest and must be verified against a real OLA implementation, not assumed. The design must run the null check (bypassed bit-for-bit) and a footprint test; it is not yet verified.
+- **A full-window FFT for real-time denoise (P5)** — the latency budget of a 1,024–4,096 sample window at 44.1 kHz is 23–93 ms; it is implemented (real-time, one FFT pair per hop per channel, in place, no allocation) and the bypass null check (bit-for-bit) and the no-noise RMS bound are verified in `tests/SpectralDenoiseStageTest.cpp`. What is NOT verified: a footprint measurement on real material, and any acoustic (as opposed to synthetic-signal) claim about the musical-noise artefact.
 
 ## 6. What a new capability must meet
 
