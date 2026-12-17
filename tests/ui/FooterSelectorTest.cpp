@@ -98,7 +98,7 @@ TEST_CASE ("A footer selector's box is filled whatever its config, padded around
     const auto w = plainBox.getWidth();
     const auto h = plainBox.getHeight();
     const auto image = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
-    CHECK (image.getPixelAt (3, h / 2) == tokens::colour::fill1);
+    CHECK (image.getPixelAt (3, h / 2) == tokens::colour::graphite);
     staple::TextChip::markFooter (selector);
     const auto resting = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
     const auto hovered = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, true, false); });

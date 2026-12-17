@@ -26,6 +26,20 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     : AudioProcessorEditor (p), EditorTick::Client (static_cast<juce::Component&> (*this)), session (s), config (std::move (c)), ticker (p),
       headerBar (s, config.wordmark, config.globalBypassId), keyboard (s.editHistory())
 {
+    // Start every editor with the same Graphite palette as the Gallery.
+    // A preview or plugin can still override each role independently.
+    using Look = staple::LookAndFeel;
+    namespace colour = staple::tokens::colour;
+    lookAndFeel.setRefinedSurfaces (true);
+    lookAndFeel.setColour (Look::fillId, colour::graphite);
+    lookAndFeel.setColour (Look::accentId, colour::text1);
+    lookAndFeel.setColour (Look::inkId, colour::text1);
+    lookAndFeel.setColour (juce::PopupMenu::backgroundColourId, colour::graphite);
+    lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::text1.withAlpha (0.13f));
+    lookAndFeel.setColour (juce::ComboBox::arrowColourId, colour::text1);
+    lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, colour::graphite);
+    lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, colour::text1.withAlpha (0.28f));
+
     // Popovers and knob tooltips float in it, scaled with everything else.
     staple::markOverlayLayer (contentComponent);
     // Keep explicitly positioned readouts clear of the help strip.

@@ -10,6 +10,7 @@
 #include "plugkit/ui/HeaderBar.h"
 #include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -50,6 +51,19 @@ Areas areasOf (juce::AudioProcessorEditor& editor)
 const auto command = juce::ModifierKeys::commandModifier;
 
 } // namespace
+
+TEST_CASE ("The production shell opens in the Gallery's default Graphite palette")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    TestProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    using Look = staple::LookAndFeel;
+    namespace colour = staple::tokens::colour;
+    CHECK (Look::usesRefinedSurfaces (*editor));
+    CHECK (editor->findColour (Look::fillId) == colour::graphite);
+    CHECK (editor->findColour (Look::accentId) == colour::text1);
+    CHECK (editor->findColour (Look::inkId) == colour::text1);
+}
 
 TEST_CASE ("The window is a 52 px header, the plugin's body, a 44 px footer and the 22 px help strip, and only the body resizes")
 {

@@ -8,6 +8,7 @@
 #include "../LookAndFeel.h"
 
 #include "../Fonts.h"
+#include "../../ValueText.h"
 #include "../Help.h"
 
 #include "../Painting.h"
@@ -122,6 +123,44 @@ int Knob::getIdealSize() const
         margin = std::max ({ margin, std::abs (offset.x) + endLabelWidth / 2.0f - r, std::abs (offset.y) + endLabelHeight / 2.0f - r });
     }
     return static_cast<int> (std::ceil (diameter + 2.0f * margin));
+}
+
+// Compact readings use the primary parameter even while the outer lane is lit.
+void Knob::setNumericFace (std::function<juce::String (double)> format)
+{
+    setGlyph (std::nullopt);
+    paintFaceContent = [this, formatValue = std::move (format)] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+        const auto reading = formatValue (getValue());
+        // Keep a bar count together above "dotted" or "triplet".
+        const int split = reading.lastIndexOfChar (' ');
+        const auto number = split < 0 ? reading : reading.substring (0, split);
+        const auto unit = split < 0 ? juce::String() : reading.substring (split + 1);
+        const float size = area.getWidth() < 40 ? 13.0f : 15.0f;
+        const auto centre = area.getCentre();
+        // dB shares the number's centre axis. Allow five clear pixels between
+        // the visible digits and unit, accounting for their different ascents.
+        const bool db = unit == "dB";
+        const float shift = unit.isEmpty() ? 0.0f : (db ? 6.5f : 5.0f);
+        g.setColour (ink);
+        auto faceFont = staple::font (size, staple::Weight::semiBold);
+        const auto width = juce::GlyphArrangement::getStringWidth (faceFont, number);
+        if (width > area.getWidth() - 2)
+            faceFont.setHorizontalScale ((area.getWidth() - 2) / width);
+        g.setFont (faceFont);
+        g.drawText (number, area.withHeight (size + 2).withCentre (centre.translated (0, -shift)), juce::Justification::centred, false);
+        if (unit.isNotEmpty())
+        {
+            const float unitOffset = db ? 9.0f : size / 2;
+            g.setColour (ink.withMultipliedAlpha (db ? 0.68f : 0.78f));
+            g.setFont (staple::font (10, staple::Weight::medium).withExtraKerningFactor (db ? 0.04f : 0.0f));
+            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, unitOffset)), juce::Justification::centred, false);
+        }
+    };
+}
+
+void Knob::setDecibelFace()
+{
+    setNumericFace ( [] (double db) { return plugkit::ui::valueText::signedDb (db); });
 }
 
 void Knob::setLook (Look l)
@@ -329,7 +368,7 @@ void Knob::paintRefined (juce::Graphics& g)
 
     const auto centre = getFaceCentre();
     const float r = getFaceRadius();
-    const bool lit = isEnabled() && isLit();
+    const bool lit = isEnabled() && faceHighlighted();
 
     const auto ink = staple::LookAndFeel::ink (*this, arcColour);
     // The end dots, each side of the sweep.

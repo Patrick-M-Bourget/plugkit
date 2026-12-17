@@ -6,6 +6,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/controls/ArcSlider.h"
 #include "plugkit/ui/staple/controls/KnobSideButtons.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
@@ -142,6 +143,7 @@ TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks 
 {
     ArcEditor host;
     auto& arc = *host.arc;
+    arc.setColour (staple::LookAndFeel::accentId, colour::curveMain);
     host.set (TestProcessor::mixId, 50.0f);
     host.settle();
     const auto image = render (arc);

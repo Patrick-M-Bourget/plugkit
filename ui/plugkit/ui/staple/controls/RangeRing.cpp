@@ -132,7 +132,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float radius = (inner + outer) / 2.0f, width = outer - inner;
     namespace style = tokens::knob::refined;
     const bool refined = k.getLook() == Knob::Look::refined;
-    const bool lit = refined && active && k.isRingLit();
+    const bool lit = refined && active && k.ringHighlighted();
     const auto stroke = juce::PathStrokeType (refined ? style::ringLane + (lit ? 1.0f : 0.0f) : width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     const auto arc = [&] (float from, float to) {
         juce::Path path;
@@ -143,7 +143,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
 
     // The lane.
     const auto track = staple::LookAndFeel::accent (k, colour::structureLine);
-    const bool over = active && k.isRingLit();
+    const bool over = active && k.ringHighlighted();
     g.setColour (refined ? track.withAlpha (over ? style::ringTrackHoverAlpha : style::ringTrackAlpha)
                          : over ? track.withAlpha (0.25f) : colour::knobRingLane);
     g.strokePath (arc (-sweep, sweep), refined ? juce::PathStrokeType (style::ringTrack) : stroke);

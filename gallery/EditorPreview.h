@@ -174,28 +174,30 @@ public:
     using EditorShell::EditorShell;
 
     // Mount an existing study in the production shell. The specimen owns the controls.
-    void mount (juce::Component& stage, PluginFooter& footer)
+    void mount (juce::Component& stage, PluginFooter& footer, bool flushLeft = false)
     {
+        extendToLeftEdge = flushLeft;
         const auto children = stage.getChildren();
         for (auto* child : children)
             study.addChildComponent (child);
         content().addAndMakeVisible (study);
         study.setExplicitFocusOrder (firstFocusOrder);
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
     void layOutBody (juce::Rectangle<int> area) override
     {
         if (study.getWidth() == 0) return;
+        if (extendToLeftEdge) area.setLeft (0);
         study.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
                                 .getTransformToFit (study.getLocalBounds().toFloat(), area.toFloat()));
     }
+    bool extendToLeftEdge = false;
     juce::Component study;
     void takePalette (juce::LookAndFeel& look)
     {
         using L = staple::LookAndFeel;
-        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::TooltipWindow::backgroundColourId),
+        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::ComboBox::arrowColourId), int (juce::TooltipWindow::backgroundColourId),
                         int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
                         int (juce::PopupMenu::highlightedBackgroundColourId) })
             if (look.isColourSpecified (id))
@@ -264,7 +266,7 @@ public:
         return c;
     }
     Editor (GalleryProcessor& p, Session& session)
-        : PreviewShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
+        : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
@@ -274,13 +276,14 @@ public:
                       { .lowDb = -48, .highDb = 0, .showsNumber = false, .barNames = { "Left", "Right" } }),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        { .lowDb = -48, .highDb = 0, .barNames = { "Left", "Right" } }),
-          standing (*feed, LoudnessPanel::Config {}),
+          standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
           strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
           sessionRef (session),
           compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", { .orientation = PeakMeter::Orientation::lying, .lowDb = -32.0, .scaleStepDb = 4.0 }),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
-          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying }),
+          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
+          fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
           scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
               scaleIndex = index;
               compactPeak.setScale (scales.at (static_cast<size_t> (index)));
@@ -317,7 +320,6 @@ public:
             child->setExplicitFocusOrder (order++);
         }
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
         display.attachFooter (footer, showLoudness);
         open (footer);
     }
@@ -370,7 +372,7 @@ public:
         display.setBounds (area);
     }
 
-    std::shared_ptr<LoudnessFeed> feed = std::make_shared<LoudnessFeed>();
+    std::shared_ptr<LoudnessFeed> feed;
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
@@ -384,6 +386,7 @@ public:
     LimiterStrip compactStrip;
     PeakMeter compactPeak, compactReduction;
     LoudnessPanel loudnessPanel;
+    LoudnessBindings fullTargets, compactTargets;
     const std::vector<PeakMeter::Scale> scales = PeakMeter::standardScales();
     int scaleIndex = 1;
     staple::MenuChip scaleChip;
@@ -438,7 +441,6 @@ public:
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
         footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
 

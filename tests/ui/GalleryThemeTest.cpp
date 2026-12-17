@@ -1,3 +1,4 @@
+#include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "../../gallery/DelayPreview.h"
@@ -184,6 +185,10 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
+    processor.set ("gate_source", 1); // vocal bursts
+    gallery::preview::GateTiming (processor).update (true);
+    // Compare the settled levels with a release shorter than the pause between bursts.
+    processor.set ("release", 120);
     auto run = [&] (int mode) {
         processor.set ("gate_mode", static_cast<float> (mode));
         gallery::preview::GateFeed feed (processor);
@@ -196,6 +201,7 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
     for (int index : { 2400, 4350 })
     {
         const auto a = gate[static_cast<size_t> (index)], b = duck[static_cast<size_t> (index)];
+        CAPTURE (index, a.gainReductionDb, b.gainReductionDb);
         CHECK (std::abs (a.inputDb - b.inputDb) < 0.001);
         // The input peak and maximum attenuation can fall on different samples
         // within one run. Bound the output using the two extrema.
@@ -226,6 +232,10 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK (scale->getButtonText() == "104%");
     auto* display = harness::findChild<eq::EqDisplay> (page);
     REQUIRE (display != nullptr);
+    auto* shell = display->findParentComponentOfClass<EditorShell>();
+    REQUIRE (shell != nullptr);
+    CHECK (shell->getLocalArea (display, display->getLocalBounds()).getX() == 0);
+    CHECK (display->getParentWidth() == 1200 - staple::tokens::layout::outerPadding);
     const auto before = display->handlePlacements();
     processor.set ("gain_scale", 0);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > before; }));
@@ -592,6 +602,28 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
     CHECK (vertical->reading().seconds == horizontal->reading().seconds);
     CHECK (frame->editor.feed->loudnessPaused());
+    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical);
+    REQUIRE (studyTarget != nullptr);
+    studyTarget->pick (5);
+    CHECK_FALSE (editor.fullTargets.match.isEnabled());
+    CHECK_FALSE (editor.compactTargets.match.isEnabled());
+    CHECK_FALSE (std::isfinite (editor.feed->loudnessTargetLufs()));
+    editor.compactTargets.target.pick (3);
+    CHECK (editor.fullTargets.match.isEnabled());
+    REQUIRE (harness::settleUntil ([&] {
+        return editor.fullTargets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
+    }));
+    CHECK (std::abs (editor.feed->loudnessTargetLufs() + 23) < 0.001);
+    const auto measured = editor.feed->loudest;
+    REQUIRE (std::isfinite (measured));
+    const auto previous = gain->fader().getValue();
+    editor.fullTargets.match.onClick();
+    const auto expectedGain = juce::jlimit (0.0, 24.0, previous - 23 - measured);
+    CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
+    CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
+    CHECK_FALSE (std::isfinite (editor.feed->loudest));
+    editor.sessionRef.editHistory().undo();
+    CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
@@ -635,25 +667,30 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (centre ("Character") < centre ("Threshold"));
             CHECK (centre ("Threshold") == row->getWidth() / 2);
             CHECK (centre ("Threshold") < centre ("Depth"));
-            processor.set ("character", 80);
+            CHECK (std::abs (read ("gate_source")) < 0.001);
+            CHECK (std::abs (read ("attack") - 0.05) < 0.001);
+            processor.set ("gate_source", 1);
+            processor.set ("character", 67);
+            processor.set ("gate_character", 0.80f);
+            CHECK (std::abs (read ("character") - 67) < 0.01);
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);
             CHECK (std::abs (read ("release") - 500) < 0.01);
             processor.set ("attack", 20);
             processor.set ("hold", 100);
             processor.set ("release", 1000);
-            processor.set ("character", 55);
+            processor.set ("gate_character", 0.55f);
             CHECK (std::abs (read ("attack") - 4) < 0.01);
             CHECK (std::abs (read ("hold") - 40) < 0.01);
             CHECK (std::abs (read ("release") - 600) < 0.01);
             processor.set ("gate_source", 0);
-            CHECK (std::abs (read ("character") - 50) < 0.01);
+            CHECK (std::abs (read ("gate_character") - 0.5) < 0.01);
             CHECK (std::abs (read ("attack") - 0.05) < 0.001);
             processor.set ("gate_source", 3);
             CHECK (std::abs (read ("hysteresis") - 8) < 0.01);
             CHECK (std::abs (read ("hold") - 60) < 0.01);
             processor.set ("gate_source", 2);
-            processor.set ("character", 25);
+            processor.set ("gate_character", 0.25f);
             CHECK (std::abs (read ("release") - 40) < 0.01);
             continue;
         }
@@ -1844,7 +1881,12 @@ TEST_CASE ("Gallery Gate key listen follows detector filters and bypass restores
         feed.readLevels (samples.data(), static_cast<int> (samples.size()));
         return samples;
     };
-    CHECK (key (20).back().outputDb > key (4000).back().outputDb + 10);
+    const auto internal = key (20);
+    CHECK (internal.back().outputDb > key (4000).back().outputDb + 10);
+    p.set ("gate_key", 1);
+    const auto external = key (20);
+    CHECK (std::abs (internal.back().inputDb - external.back().inputDb) < 0.001);
+    CHECK (std::abs (internal[64].outputDb - external[64].outputDb) > 10);
     p.set ("bypass", 1);
     auto dry = key (4000);
     // With lookahead enabled the dry bypass has the same 10 ms latency
@@ -1900,6 +1942,38 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
         auto before = centre (knob);
         if (gate)
         {
+            auto* ring = harness::findChild<staple::RangeRing> (*hero);
+            auto* open = harness::findChild<plugkit::ui::ThresholdLine> (*frame);
+            auto* close = harness::findChild<plugkit::ui::CloseLine> (*frame);
+            auto* floor = harness::findChild<plugkit::ui::DepthLine> (*frame);
+            REQUIRE (ring != nullptr);
+            REQUIRE (open != nullptr);
+            REQUIRE (close != nullptr);
+            REQUIRE (floor != nullptr);
+            CHECK (ring->getPlacement() == staple::RangeRing::Placement::belowValue);
+            CHECK (std::abs (ring->getMaximum() - 12) < 0.001);
+            CHECK (std::abs (floor->getMaximum() - 90) < 0.001);
+            CHECK (open->getBounds() == close->getBounds());
+            const auto face = knob.getFaceCentre();
+            const auto lane = face.translated (0, -knob.getFaceRadius() - staple::ParameterRing::offset);
+            const auto edge = harness::mouseEvent (knob, lane, {}, lane);
+            knob.mouseEnter (edge);
+            CHECK (close->controlHighlighted);
+            CHECK_FALSE (open->controlHighlighted);
+            knob.mouseMove (harness::mouseEvent (knob, face, {}, face));
+            CHECK (open->controlHighlighted);
+            CHECK_FALSE (close->controlHighlighted);
+            knob.mouseExit (edge);
+            CHECK_FALSE (open->controlHighlighted);
+            REQUIRE (close->handleCentre().has_value());
+            const auto at = *close->handleCentre();
+            const auto guide = harness::mouseEvent (*close, at, {}, at);
+            close->mouseEnter (guide);
+            CHECK (knob.ringHighlighted());
+            CHECK_FALSE (knob.faceHighlighted());
+            CHECK_FALSE (knob.isRingLit());
+            close->mouseExit (guide);
+            CHECK_FALSE (knob.ringHighlighted());
             processor.set ("hysteresis", 3);
             CHECK (changedPixels (before, centre (knob)) == 0);
             processor.set ("threshold", -64);
