@@ -9,7 +9,9 @@
 // the track, the gate and the coefficients describe exactly the samples the output contains, never audio
 // that has not arrived yet. The delay is configurable (0 s by default — the honest default for a stage
 // whose detector and notches both run on the same audio) — a consumer that explicitly needs a
-// multi-second lookahead passes it at construction.
+// multi-second fixed processing delay passes it at construction. The delay does not give the
+// detector any future knowledge — it is a fixed delay, not a predictive lookahead, and a consumer
+// that needs the vendor-documented archival result pays that delay on every sample.
 //
 // What it does is a deliberately honest, bounded heuristic, not a re-statement of RX 10's proprietary
 // algorithm:
@@ -26,7 +28,7 @@
 //   per 1 Hz bin across a fixed band (the starting fundamental's neighbourhood, by default [30, 120] Hz),
 //   keeps the peak, and re-centres the notches at its sub-bin position (parabolic interpolation). A 256-sample
 //   window cannot separate 1 Hz bins (5.3 ms at 48 kHz is a 187 Hz Rayleigh resolution), so the scan runs
-//   on a 4,096-sample window (85 ms, ~12 Hz resolution) with 1 Hz spacing — over-dense bins whose peak
+//   on a window fixed by duration (~85 ms, ~12 Hz resolution at 48 kHz) with 1 Hz spacing — over-dense bins whose peak
 //   location the parabola corrects. The track updates at most once per scan window, moves only after a run
 //   of consecutive confident windows (never on a single ambiguous scan), disengages the track below the
 //   confidence floor and is independent of the engagement gates.
@@ -43,7 +45,7 @@
 // does not learn per-slot levels from a fixed quiet-section recording (that mode is the P3 stage), and it
 // is not a 1,024-notch sweep filter (P5's spectral denoise, not this stage). A sustained loud section
 // raises the learned profile over the window — the gate is re-engaged then, and the notches come back on —
-// which is the same failure mode RX 10's adaptive mode has with its lookahead; it is documented in the
+// which is the same failure mode RX 10's adaptive mode has with its fixed processing delay; it is documented in the
 // roadmap, not hidden.
 //
 // At Global Bypass (enabled == false): the delay line still runs bit-for-bit, the detectors do not, and
@@ -75,8 +77,7 @@ inline constexpr int maxAdaptiveDeHumSlots = 32;
 inline constexpr int adaptiveDeHumWindowSamples = 256;
 
 // The scan window: fixed by DURATION, not by a sample count, so the frequency resolution (fs/N, Rayleigh)
-// is identical at every sample rate — ~85 ms, the observation time the original 4,096-sample window implied
-// at 48 kHz. A fixed sample count would halve the resolution at 96 kHz and quarter it at 192 kHz, smearing
+// is identical at every sample rate — ~85 ms. A fixed sample count would halve the resolution at 96 kHz and quarter it at 192 kHz, smearing
 // the tone across more bins, collapsing the confidence and leaving the tracker stuck on its starting
 // centre. A 256-sample window cannot separate 1 Hz bins (187 Hz resolution), so the scan does not use one.
 inline constexpr double adaptiveDeHumScanWindowSeconds = 0.085;
@@ -182,9 +183,11 @@ class AdaptiveDeHumStage
 {
 public:
     // The latency is fixed at prepare() — the audio cannot be delayed by a different amount later, so a
-    // change is a re-prepare. The default is zero — the honest default for a stage whose detector and
-    // notches both run on the same audio. A consumer that explicitly needs a lookahead (the archival
-    // use case the 2 s research figure describes) passes the delay at construction.
+    // change is a re-prepare. The default is zero — zero-latency adaptive processing, the honest default
+    // for a stage whose detector and notches both run on the same audio. The optional fixed processing
+    // delay (a consumer that explicitly needs the vendor-documented ~2,000 ms archival result) is passed
+    // at construction. Note the delay is not a predictive lookahead: the detector and the notches both
+    // run on the same delayed audio — the delay only adds latency, it does not buy future knowledge.
     explicit AdaptiveDeHumStage (double latencySec = 0.0)
         : latencySec_ (std::max (latencySec, 0.0))
     {}
@@ -561,7 +564,16 @@ private:
             }
         }
         if (winner < 0)
-            return;  // no bin inside the band — a zero-confidence scan, the track holds
+        {
+            // No bin inside the band — a zero-confidence scan, the track holds. The confidence state
+            // must reset like the other zero-confidence paths: the meter must not report a stale high
+            // confidence through digital silence, and the three-consecutive-window requirement must not
+            // survive a gap — the track must re-earn its move after audio returns.
+            confidence_ = 0.0;
+            consecutiveConfident_ = 0;
+            scanTotalPower_ = 0.0;
+            return;
+        }
         const double totalPower = scanTotalPower_;
         scanTotalPower_ = 0.0;
 

@@ -307,7 +307,7 @@ TEST_CASE ("AdaptiveDeHum: zero latency by default, configurable at construction
 {
     // The latency default is zero — the detector, the track and the notches all run on the same
     // (in-place) audio, and the stage reports nothing to wait for. A consumer that needs the
-    // vendor-documented archival lookahead passes the delay at construction; the stage keeps it
+    // vendor-documented archival fixed processing delay passes the delay at construction; the stage keeps it
     // through bypass and the delay line report is honest either way.
     const double sampleRate = 48000.0;
 
@@ -563,4 +563,72 @@ TEST_CASE ("AdaptiveDeHum: an effectively silent scan holds the track and report
     INFO ("silent scan: track=" << r.trackedFundamentalHz << ", confidence=" << r.confidence);
     CHECK (r.confidence < 0.5);
     CHECK (std::abs (r.trackedFundamentalHz - 60.0) < 0.5);
+}
+
+TEST_CASE ("AdaptiveDeHum: the confidence state resets through digital silence, and the track re-earns its move")
+{
+    // Regression: a scan with no bin inside the band (exact digital silence) returned early without
+    // resetting the confidence state — the meter kept reporting 1.00 and the consecutive-window counter
+    // kept its count, so when audio resumed the tracker moved straight toward the new tone, bypassing
+    // the three-consecutive-window requirement. The winner-less return now resets confidence_,
+    // consecutiveConfident_ and scanTotalPower_ like the other zero-confidence paths.
+    const double sampleRate = 48000.0;
+    const int windowSamples = std::max (256, static_cast<int> (std::round (adaptiveDeHumScanWindowSeconds * sampleRate)));
+    auto settings = profile (50.0, 4);
+    settings.trackMinHz = 45.0;
+    settings.trackMaxHz = 75.0;
+    AdaptiveDeHumStage stage (0.0);
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (settings, true);
+
+    const int toneSamples = 6 * windowSamples;     // 6 windows of a 50 Hz tone — track converges, confidence 1.0
+    const int silenceSamples = 5 * windowSamples;  // 5 windows of exact digital silence
+    const int returningSamples = 4 * windowSamples; // 4 windows of a 70 Hz tone — re-earn the move
+    std::vector<float> audio (static_cast<std::size_t> (toneSamples + silenceSamples + returningSamples));
+    for (int i = 0; i < toneSamples; ++i)
+        audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 50.0 * static_cast<double> (i) / sampleRate));
+    // Exact digital silence in the middle — the zeros stand; no samples are written.
+    for (int i = 0; i < returningSamples; ++i)
+        audio[static_cast<std::size_t> (toneSamples + silenceSamples + i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 70.0 * static_cast<double> (i) / sampleRate));
+
+    auto run = [&] (std::vector<float>& source, int offset, int length)
+    {
+        for (int start = 0; start < length; start += runSamples)
+        {
+            const int size = std::min (runSamples, length - start);
+            stage.startRun ();
+            std::vector<float*> channels { source.data() + offset + start };
+            AudioBlock block { channels.data(), 1, size };
+            stage.process (block);
+        }
+    };
+
+    // Phase 1 — the tone: the track converges on 50 Hz, the confidence is high.
+    run (audio, 0, toneSamples);
+    const auto before = stage.bankReadout ();
+    INFO ("tone: track=" << before.trackedFundamentalHz << ", confidence=" << before.confidence);
+    CHECK (std::abs (before.trackedFundamentalHz - 50.0) < 2.0);
+    CHECK (before.confidence > 0.5);
+
+    // Phase 2 — exact digital silence: the confidence resets to zero and the track holds.
+    run (audio, toneSamples, silenceSamples);
+    const auto silent = stage.bankReadout ();
+    INFO ("silence: track=" << silent.trackedFundamentalHz << ", confidence=" << silent.confidence);
+    CHECK (silent.confidence == 0.0);
+    CHECK (std::abs (silent.trackedFundamentalHz - before.trackedFundamentalHz) < 0.5);
+
+    // Phase 3 — the 70 Hz tone: the track must NOT move on the first returning windows — the
+    // three-consecutive-window requirement is re-earned from zero.
+    run (audio, toneSamples + silenceSamples, 2 * windowSamples);
+    const auto early = stage.bankReadout ();
+    INFO ("returning 2 windows: track=" << early.trackedFundamentalHz << ", confidence=" << early.confidence);
+    CHECK (early.confidence > 0.5);
+    CHECK (std::abs (early.trackedFundamentalHz - silent.trackedFundamentalHz) < 2.0);
+
+    // After the requirement is met, the track moves toward the new tone.
+    run (audio, toneSamples + silenceSamples + 2 * windowSamples, 2 * windowSamples);
+    const auto moved = stage.bankReadout ();
+    INFO ("returning 4 windows: track=" << moved.trackedFundamentalHz << ", confidence=" << moved.confidence);
+    CHECK (moved.trackedFundamentalHz > silent.trackedFundamentalHz + 1.0);
+    CHECK (moved.confidence > 0.5);
 }
