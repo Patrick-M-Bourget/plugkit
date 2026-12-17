@@ -240,6 +240,31 @@ TEST_CASE ("An extra field set on add only when asked keeps its slot's value as 
     CHECK_THAT (parameters.value (3, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
 }
 
+TEST_CASE ("Extra field edges: a field set on add by default resets as a Band is added; one neither set on add nor a dynamics field survives Clear Dynamics")
+{
+    Host host;
+    auto* threshold = host.processor.state.getParameter ("band2_threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    REQUIRE (host.editing.add (500.0, 0.0) == 2);
+    CHECK_THAT (host.parameters.value (2, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
+
+    {
+        BandsProcessor processor;
+        plugkit::ui::EditHistory history { processor };
+        eq::BandParameters parameters { processor.state, slots, eqtest::bandId,
+                                        { { .name = "threshold", .defaultValue = -30.0, .dynamics = false, .setOnAdd = false } } };
+        eq::BandEditing editing { parameters, history };
+        auto* nonDynamics = processor.state.getParameter ("band2_threshold");
+        nonDynamics->setValueNotifyingHost (nonDynamics->convertTo0to1 (-50.0f));
+        REQUIRE (editing.add (500.0, 0.0) == 2);
+        CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-50.0, 1.0e-4));
+        editing.setDynamicRange (2, 6.0);
+        editing.clearDynamics ({ 2 });
+        CHECK_THAT (editing.band (2).dynamicRange, WithinAbs (0.0, 1.0e-6));
+        CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-50.0, 1.0e-4));
+    }
+}
+
 
 TEST_CASE ("Band clipboard text holds its type, version and each Band's fields as PARAM children, in the order given")
 {
