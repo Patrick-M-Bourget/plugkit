@@ -1,6 +1,7 @@
 #pragma once
 
-#include "GalleryProcessor.h"
+#include "StereoOutput.h"
+#include "plugkit/DelayLine.h"
 #include "plugkit/Gate.h"
 #include "plugkit/GateSource.h"
 #include "plugkit/ui/LevelGraph.h"
@@ -58,13 +59,19 @@ struct GateTiming
     bool busy = false;
 };
 
-// Generate short mono bursts at 48 kHz in the same 16-sample runs as Gate1. No device or audio thread.
+// Generate short stereo bursts at 48 kHz in the same 16-sample runs as Gate1. No device or audio thread.
 class GateFeed final : public plugkit::ui::LevelHistorySource<plugkit::ui::LevelGraph::Levels>
 {
 public:
     using Record = plugkit::ui::LevelGraph::Levels;
-    std::function<void (double)> onPeak;
-    explicit GateFeed (GalleryProcessor& p) : processor (p) { gate.prepare (48000, 1, plugkit::dynamics::GateSettings {}.levelHoldMs, 10); }
+    StereoOutput output;
+    explicit GateFeed (GalleryProcessor& p) : output (p), processor (p)
+    {
+        constexpr int budgetMs = 10;
+        gate.prepare (48000, 2, plugkit::dynamics::GateSettings {}.levelHoldMs, budgetMs);
+        dryDelay.prepare (2, budgetMs * 48);
+        keyDelay.prepare (2, budgetMs * 48);
+    }
     void skipLevels() override {}
     int levelHistoryCapacity() const override { return frame == 0 ? 15000 : 50; }
 
@@ -85,7 +92,7 @@ public:
         const auto selected = static_cast<Source> (juce::roundToInt (plain ("gate_source")));
         const bool listen = plain ("gate_listen") > 0.5f;
         const bool bypass = plain ("bypass") > 0.5f;
-        const double trim = plain ("output_gain");
+        output.begin (bypass, listen);
         settings.inverseRatio = 1.0 - plain ("gate_strength");
         settings.kneeDb = plain ("gate_knee");
         settings.lookaheadOn = plain ("gate_ahead_on") > 0.5f;
@@ -124,31 +131,41 @@ public:
                     pitch = std::fmod (time, 2.0) < 1 ? 82.4 : 110;
                     break;
             }
-            std::array<float, plugkit::runSamples> samples;
-            // A pitched burst keeps the detector meaningful when a source enables a high-pass filter.
-            const auto amplitude = static_cast<float> (plugkit::decibelsToGain (input));
-            for (auto& sample : samples)
+            // A quieter, phase-offset right channel lets the shared detector
+            // react to a stereo source and keeps the two meter lanes distinct.
+            using Block = std::array<std::array<float, plugkit::runSamples>, 2>;
+            Block dry, main, heard;
+            const double amplitude = plugkit::decibelsToGain (input);
+            const double balance = 0.68 + 0.22 * std::sin (time * 3.0);
+            float inputPeak = 0;
+            for (size_t n = 0; n < plugkit::runSamples; ++n)
             {
-                sample = amplitude * static_cast<float> (std::sin (phase));
+                dry[0][n] = static_cast<float> (amplitude * std::sin (phase));
+                dry[1][n] = static_cast<float> (amplitude * balance * std::sin (phase + 0.65));
+                inputPeak = std::max ({ inputPeak, std::abs (dry[0][n]), std::abs (dry[1][n]) });
                 phase += juce::MathConstants<double>::twoPi * pitch / 48000.0;
                 if (phase >= juce::MathConstants<double>::twoPi) phase -= juce::MathConstants<double>::twoPi;
             }
-            float* channel = samples.data();
-            double reduction = 0.0;
+            main = dry;
+            Block delayed = dry;
+            float* channels[] { main[0].data(), main[1].data() };
+            float* original[] { dry[0].data(), dry[1].data() };
+            float* aligned[] { delayed[0].data(), delayed[1].data() };
+            float* monitor[] { heard[0].data(), heard[1].data() };
+            constexpr int count = plugkit::runSamples;
+            double reduction = 0;
             gate.startRun();
-            gate.process ({ &channel, 1, plugkit::runSamples }, nullptr,
+            gate.process ({ channels, 2, count }, nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
-            dest[i] = { input, bypass ? input : input + trim - reduction, bypass ? 0.0 : reduction };
-            if (listen && ! bypass)
-            {
-                const auto& key = gate.detectionSignal();
-                float peak = 0;
-                if (key.numChannels > 0)
-                    for (int n = 0; n < key.numSamples; ++n)
-                        peak = std::max (peak, std::abs (key.channels[0][n]));
-                dest[i].outputDb = juce::Decibels::gainToDecibels (peak, -90.0f);
-            }
-            if (onPeak) onPeak (dest[i].outputDb);
+            const auto& key = gate.detectionSignal();
+            for (int ch = 0; ch < 2; ++ch)
+                std::copy_n (key.channels[key.numChannels == 1 ? 0 : ch], count, monitor[ch]);
+            keyDelay.process ({ monitor, 2, count }, { monitor, 2, count }, gate.latencySamples() - gate.detectionLeadSamples());
+            dryDelay.process ({ original, 2, count }, { aligned, 2, count }, gate.latencySamples());
+            if (bypass) main = delayed;
+            else if (listen) main = heard;
+            const auto db = output.process ({ original, 2, count }, { channels, 2, count });
+            dest[i] = { juce::Decibels::gainToDecibels (inputPeak, -90.0f), db, bypass ? 0.0 : reduction };
         }
         return capacity;
     }
@@ -156,6 +173,7 @@ public:
 private:
     GalleryProcessor& processor;
     plugkit::dynamics::GateStage gate;
+    plugkit::DelayLine dryDelay, keyDelay;
     std::uint64_t frame = 0;
     double phase = 0;
 };
