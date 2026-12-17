@@ -30,6 +30,10 @@ The CI scripts and the check harness live here too.
 
 "Every header", below, lists each header with what it offers, and `GLOSSARY.md` defines the terms plugkit shares with every plugin. A plugin made from the template (`scripts/new-plugin.sh`) points its agent at both.
 
+## Noise reduction
+
+`docs/noise-reduction.md` is the roadmap for noise reduction as plugkit capabilities: drum-bleed gating, static notch de-hum, dynamic/gated de-hum, adaptive de-hum (the capstone), broadband spectral denoise, impulse removal and the view, each with its own implementation, the plugkit pieces it reuses and the research it needs. It is a design reference, not a tracking issue.
+
 ## Every header
 
 What plugkit offers, one line a header, so a plugin can find a piece before writing its own. GLOSSARY.md defines the terms. `scripts/header-index.test.sh`, which `check.sh hooks` runs, fails when a header is missing here or listed but gone.
