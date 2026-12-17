@@ -179,6 +179,7 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.compactPeak.isVisible());
     CHECK_FALSE (editor.display.isVisible());
     CHECK (editor.getWidth() == 960);
+    CHECK (editor.getHeight() == 520);
     editor.footer.viewSwitch().onClick();
     CHECK (editor.strip.isVisible());
     CHECK_FALSE (editor.compactStrip.isVisible());
@@ -680,6 +681,9 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     auto* frame = harness::findChild<gallery::preview::CompressorFrame> (page);
     REQUIRE (frame != nullptr);
     auto& editor = frame->editor;
+    CHECK (editor.getWidth() == 1400);
+    CHECK (editor.getHeight() == 860);
+    CHECK (frame->getWidth() <= 960);
     CHECK (editor.source.isVisible());
     CHECK_FALSE (editor.style.isVisible());
     CHECK (editor.footer.outputPopover().hasAutoGainToggle());
@@ -767,11 +771,23 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     p.set ("comp_view", 0);
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
     editor.footer.viewSwitch().onClick();
+    CHECK (editor.getWidth() == 960);
+    CHECK (editor.getHeight() == 520);
     CHECK_FALSE (editor.view.isVisible());
     CHECK_FALSE (editor.advanced.isVisible());
+    auto* sat = harness::findChild<plugkit::ui::FooterReadout> (editor.footer, [] (auto& c) { return c.getTitle() == "Saturation and stereo"; });
+    REQUIRE (sat != nullptr);
+    REQUIRE (sat->isVisible());
+    CHECK (sat->getWidth() > 0);
+    sat->onClick();
+    CHECK (sat->isOpen());
+    sat->setting().setValue (19, juce::sendNotificationSync);
+    CHECK (std::abs (value ("comp_drive") - 19) < 0.01);
     CHECK (outMeter->getParentComponent()->isVisible());
     editor.footer.viewSwitch().onClick();
     CHECK (quick->isVisible());
+    CHECK_FALSE (sat->isVisible());
+    CHECK_FALSE (sat->isOpen());
     p.set ("comp_view", 1);
     CHECK (details->isVisible());
     CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
@@ -914,7 +930,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         if (! info.plugin && info.slug != "editor")
             continue;
         CAPTURE (info.slug.toStdString());
-        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        gallery::Page page (info, processor, gallery::State::rest, 1520);
         page.setLookAndFeel (&look);
         page.applyState();
         auto* footer = harness::findChild<plugkit::ui::PluginFooter> (page);
@@ -1823,4 +1839,90 @@ TEST_CASE ("Gallery Comp1 gate hold keeps the gate open through a short gap")
     c.detector = -60;
     CHECK (c.gateLoss (0.1) < 0.1);
     CHECK (c.gateLoss (0.3) > 19);
+}
+
+TEST_CASE ("Gallery stereo output uses separate taps, pan, clipping and bypass")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 0);
+    c.input = -3;
+    out.render();
+    const auto l = out.readOutputLevel (0), r = out.readOutputLevel (1);
+    CHECK (std::abs (l.peakDb + 3) < 0.01);
+    CHECK (r.peakDb < l.peakDb);
+    p.set ("output_pan", -100);
+    p.set ("output_gain", 12);
+    out.render();
+    CHECK (out.readOutputLevel (1).peakDb < -80);
+    CHECK (out.isClipLit (0));
+    CHECK_FALSE (out.isClipLit (1));
+    out.clearClipLights();
+    p.set ("bypass", 1);
+    out.render();
+    CHECK_FALSE (out.isClipLit (0));
+    CHECK (std::abs (out.readOutputLevel (1).peakDb - r.peakDb) < 0.01);
+}
+
+TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 0);
+    p.set ("saturation", 1);
+    p.set ("comp_drive", 24);
+    c.input = -3;
+    c.reduction = c.rightReduction = 12;
+    p.set ("comp_position", 0);
+    out.render();
+    const auto before = c.output;
+    p.set ("comp_position", 1);
+    out.render();
+    CHECK (c.output > before + 5);
+    p.set ("saturation", 0);
+    p.set ("comp_placement", 1);
+    out.render();
+    const auto mid = c.output;
+    p.set ("comp_placement", 2);
+    out.render();
+    CHECK (c.output > mid + 3);
+    p.set ("comp_placement", 0);
+    p.set ("comp_threshold", -50);
+    p.set ("ratio", 6);
+    p.set ("gate_on", 0);
+    p.set ("comp_link", 0);
+    c.advance (0.2);
+    CHECK (c.reduction > c.rightReduction);
+    p.set ("comp_link", 100);
+    c.advance (0.1);
+    CHECK (std::abs (c.reduction - c.rightReduction) < 0.001);
+}
+
+TEST_CASE ("Gallery fits production window sizes inside narrow cards without changing logical dimensions")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (! info.plugin) continue;
+        CAPTURE (info.slug.toStdString());
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 760);
+        page.applyState();
+        auto* editor = harness::findChild<gallery::preview::PreviewShell> (page);
+        REQUIRE (editor != nullptr);
+        const bool comp = info.slug == "comp1", limiter = info.slug == "limiter1";
+        CHECK (editor->getWidth() == (comp ? 1400 : limiter ? 1060 : 1200));
+        CHECK (editor->getHeight() == (comp ? 860 : limiter ? 660 : 760));
+        auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
+        REQUIRE (viewport != nullptr);
+        CHECK (viewport->getWidth() <= 760);
+        CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
+        CHECK_FALSE (viewport->getVerticalScrollBar().isVisible());
+    }
 }

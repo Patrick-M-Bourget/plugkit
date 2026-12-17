@@ -185,7 +185,12 @@ public:
         stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
-    void layOutBody (juce::Rectangle<int> area) override { study.setBounds (area); }
+    void layOutBody (juce::Rectangle<int> area) override
+    {
+        if (study.getWidth() == 0) return;
+        study.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
+                                .getTransformToFit (study.getLocalBounds().toFloat(), area.toFloat()));
+    }
     juce::Component study;
     void takePalette (juce::LookAndFeel& look)
     {
@@ -202,7 +207,7 @@ public:
 class Editor final : public PreviewShell
 {
 public:
-    static constexpr int width = 1000, height = 618;
+    static constexpr int width = 1060, height = 660;
 
     static Session::Config commonConfig (GalleryProcessor& galleryProcessor)
     {
@@ -249,7 +254,7 @@ public:
     static Session::Config configForGallery (GalleryProcessor& p)
     {
         auto c = commonConfig (p);
-        c.compactWindow = { { 960, 496 }, { 960, 496 }, { 960, 496 } };
+        c.compactWindow = { { 960, 520 }, { 960, 520 }, { 960, 520 } };
         return c;
     }
     static PluginFooter::Config limiterFooter (GalleryProcessor& p)
@@ -392,7 +397,7 @@ public:
 class CompressorEditor final : public PreviewShell
 {
 public:
-    static constexpr int width = 600, height = 420, detailedWidth = 680;
+    static constexpr int width = 1400, height = 860, compactWidth = 680;
 
     static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
     {
@@ -400,7 +405,7 @@ public:
         static constexpr char firm[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="comp_follow" value="0"/><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
         auto c = Editor::commonConfig (galleryProcessor);
         c.productName = "PlugKit Gallery Comp1";
-        c.compactWindow = { { 540, 388 }, { 540, 388 }, { 540, 388 } };
+        c.compactWindow = { { 960, 520 }, { 960, 520 }, { 1600, 1000 } };
         c.presetFileExtension = ".comp1gallerypreset";
         c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
         c.window = { { width, height }, { width, height }, { width, height } };
@@ -446,7 +451,7 @@ public:
         view.setVisible (! compact);
         footer.resized();
         if (showControls) showControls (quick, compact);
-        const int w = quick ? width - 28 : detailedWidth, h = quick ? 236 : 316;
+        const int w = compact ? compactWidth : 1000, h = compact ? 316 : 520;
         body.setSize (w, h);
         body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
                                .getTransformToFit (body.getLocalBounds().toFloat(), area.toFloat()));
