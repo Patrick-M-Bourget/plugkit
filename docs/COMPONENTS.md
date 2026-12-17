@@ -222,6 +222,10 @@ Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their
 
 Delay1 and Reverb1 use the snowflake beside the view selector for Freeze. Loading a preset releases Freeze. Lock Mix in the header keeps the current wet/dry balance when browsing presets.
 
+In the Gallery, open Duck & Gate on Delay1 or Reverb1 and switch Input to Sidechain. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
+
+In EQ1, click the footer output value and toggle Output Meter. The graph reclaims the space when the meter is hidden. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
+
 On Delay1 and Reverb1, the music note toggles Sync. Delay1 groups Gate and its threshold beside the timing controls on the visualizer toolbar. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
 
 In Single, use the Time ring for Spread. Its 25 ms maximum shifts each side by 25 ms in opposite directions. In Ping-pong, choose the first side with Start. The Feedback ring sets Cross. At 100% the echoes alternate, at 50% each repeat splits equally and at 0% they stay on the starting side. Switching modes preserves these settings. In all modes the Tone ring sets Low Cut, the Mix ring sets Width and Duck stays available. Feedback goes up to 200%. The loop applies PlugKit’s soft limiter to the feedback path.

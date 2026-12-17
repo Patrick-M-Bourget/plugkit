@@ -10,6 +10,7 @@
 #include "plugkit/ui/LevelGraph.h"
 #include <array>
 #include <cmath>
+#include <functional>
 
 namespace gallery::preview
 {
@@ -292,6 +293,7 @@ struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::Level
             if (remaining == 0)
             {
                 model.advance (0.005);
+                if (onOutput) onOutput (model.output);
                 remaining = 15;
             }
             dest[i] = { model.input, model.output, model.reduction };
@@ -300,6 +302,7 @@ struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::Level
         return capacity;
     }
     Compressor& model;
+    std::function<void (double)> onOutput;
     int remaining = 0;
 };
 }

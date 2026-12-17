@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GalleryProcessor.h"
+#include "plugkit/OutputLevelTap.h"
 #include "plugkit/BandResponse.h"
 #include "plugkit/ui/eq/EqHost.h"
 #include "plugkit/ui/eq/BandEditing.h"
@@ -180,5 +181,65 @@ struct LiveEq final : plugkit::ui::eq::EqHost
                                                      { "detection_low", 100 }, { "detection_high", 2000 } } };
     int auditionSlot = 0;
     plugkit::ui::eq::BandEditing editing { parameters, history };
+};
+
+// Generate the analyzer's three main tones on a separate clock. The output
+// must keep metering when the user turns the analyzer off or changes taps.
+struct EqOutput final : plugkit::ui::OutputLevelSource
+{
+    EqOutput (LiveEq& source, GalleryProcessor& processor)
+        : live (source), parameters (processor.parameterState())
+    {
+        stage.prepare (live.sampleRate(), 2);
+        for (auto& tap : taps) tap.prepare (live.sampleRate());
+    }
+
+    void advance()
+    {
+        constexpr int count = 1600; // 48 kHz at the Gallery's 30 Hz tick
+        std::array<float, count> left {}, right {};
+        double dryPower = 0, wetPower = 0;
+        for (size_t i = 0; i < 3; ++i)
+        {
+            const auto hz = LiveEq::hz[i];
+            const double dry = plugkit::decibelsToGain (live.toneDb (i));
+            const double wet = dry * plugkit::decibelsToGain (live.responseDb (hz));
+            dryPower += dry * dry;
+            wetPower += wet * wet;
+            const auto step = juce::MathConstants<double>::twoPi * hz / live.sampleRate();
+            for (int n = 0; n < count; ++n)
+            {
+                const double phase = step * (sample + n);
+                left[static_cast<size_t> (n)] += static_cast<float> (wet * std::sin (phase));
+                right[static_cast<size_t> (n)] += static_cast<float> (wet * std::sin (phase + 0.5 * static_cast<double> (i)));
+            }
+        }
+        sample = (sample + count) % 48000;
+        // Estimate compensation from the power of the synthetic input.
+        compensation = ! live.bypassed() && parameters.autoGain() && wetPower > 0
+                     ? 10 * std::log10 (dryPower / wetPower) : 0;
+        stage.setSettings (live.bypassed() ? plugkit::OutputSettings {} : parameters.read(), compensation, true);
+        float* channels[] { left.data(), right.data() };
+        stage.process ({ channels, 2, count });
+        for (size_t ch = 0; ch < taps.size(); ++ch)
+        {
+            taps[ch].process (channels[ch], count);
+            for (float v : ch == 0 ? left : right)
+                if (std::abs (v) > 1) { clips[ch] = true; break; }
+        }
+    }
+    int outputLevelChannels() const override { return 2; }
+    plugkit::OutputLevel readOutputLevel (int ch) override { return taps.at (static_cast<size_t> (ch)).read(); }
+    bool isClipLit (int ch) const override { return clips.at (static_cast<size_t> (ch)); }
+    void clearClipLights() override { clips.fill (false); }
+
+    LiveEq& live;
+    plugkit::ui::OutputParameterReader parameters;
+    plugkit::OutputStage stage;
+    std::array<plugkit::OutputLevelTap, 2> taps;
+    std::array<bool, 2> clips {};
+    double compensation = 0;
+    int sample = 0;
+    bool shown = true;
 };
 }

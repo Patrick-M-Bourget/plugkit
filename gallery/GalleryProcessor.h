@@ -209,6 +209,12 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+        for (const auto* id : { "delay_key", "reverb_key" })
+            l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Key Source",
+                                                                juce::StringArray { "Input", "Sidechain" }, 0));
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_hold_sync", 1 }, "Gate Hold Sync", false),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "reverb_hold_note", 1 }, "Gate Hold Note Value",
+                                                            plugkit::ui::valueText::noteValueNames (18), 9));
         l.add (number ("delay_feel", "Feel", { -20, 20 }, 0, 1, "ms"),
                number ("delay_pitch", "Pitch", { -12, 12 }, 0, 1, "st"),
                number ("delay_resonance", "Resonance", { 0, 100 }, 0, 1, "%"),

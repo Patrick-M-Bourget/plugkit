@@ -1,4 +1,5 @@
 #include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "ReverbPreview.h"
 #include "plugkit/Gate.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
@@ -898,7 +899,20 @@ juce::Rectangle<int> placePanel (staple::ControlSlab& slab, staple::HeroRow& row
     return bounds;
 }
 
-void delayDials (PageContext& page, Specimen& s, int width, int height, plugkit::ui::FooterAdvanced& toggle, plugkit::ui::DelayVisualizer& view, StudyOutput& output)
+void keySelector (PageContext& page, Specimen& s, const char* id, staple::SlideOutPanel& panel, plugkit::ui::EditHistory& history)
+{
+    auto& key = s.make<staple::ChoiceChip> (page.parameter (id), history, staple::ChoiceChip::Config {});
+    staple::setHelp (key, "Trigger Duck and Gate from the input or a simulated offbeat sidechain.", "Key Source");
+    panel.setMiddle (&key);
+}
+
+// A 120 BPM offbeat key, independent of both the input and the effect tail.
+double sidechainLevel (int tick)
+{
+    return std::max (-90.0, -5.0 - ((tick + 8) % 15) * 8.0);
+}
+
+staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, int height, plugkit::ui::FooterAdvanced& toggle, plugkit::ui::DelayVisualizer& view, StudyOutput& output)
 {
     using Icon = staple::Icon;
     auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
@@ -1044,6 +1058,7 @@ void delayDials (PageContext& page, Specimen& s, int width, int height, plugkit:
     };
     for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
         s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
+    return panel;
 }
 
 staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* name, const char* id, staple::Icon icon,
@@ -1135,14 +1150,17 @@ void delayPage (PageContext& page)
                 signal.pitch = read ("delay_pitch");
                 signal.mirror = read ("delay_mirror") > 0.5f;
                 signal.inLoop = read ("delay_loop") > 0.5f;
+                const double key = read ("delay_key") > 0.5f ? sidechainLevel (step) : input;
                 const auto levels = signal.advance (bindings, input, off, read ("delay_drive"),
-                                                    read ("delay_diffuse") / 100.0, read ("delay_release"));
+                                                    read ("delay_diffuse") / 100.0, read ("delay_release"), key);
+                keyDb = levels.keyDb;
                 view.update (levels, 1.0 / preview::DelayPreview::rate);
                 const double mix = p.parameter ("mix").getValue();
                 auto& gain = p.parameter ("output_gain");
                 output.push (off ? input : gain.convertFrom0to1 (gain.getValue()) + std::max (
                     input + juce::Decibels::gainToDecibels (1.0 - mix),
-                    levels.echoDb + juce::Decibels::gainToDecibels (mix) - 24 * bindings.read().duck));
+                    levels.echoDb + juce::Decibels::gainToDecibels (mix)
+                    - 24 * bindings.read().duck * std::clamp ((keyDb + 60.0) / 60.0, 0.0, 1.0)));
                 step = (step + 1) % 120;
             }
             StudyOutput& output;
@@ -1151,15 +1169,18 @@ void delayPage (PageContext& page)
             DelayVisualizer::Bindings bindings;
             std::atomic<float>& bypass;
             preview::DelayPreview signal;
+            double keyDb = -90;
             int step = 0;
         };
-        s.make<History> (view, page.processor, output);
+        auto& feed = s.make<History> (view, page.processor, output);
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
         auto& toggle = s.make<FooterAdvanced>();
-        delayDials (page, s, 930, 510, toggle, view, output);
+        auto& panel = delayDials (page, s, 930, 510, toggle, view, output);
+        panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         auto& frame = mountStudy (page, s, "delay1", &toggle);
+        keySelector (page, s, "delay_key", panel, frame.session.editHistory());
         fitStudy (page, s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
@@ -1471,7 +1492,7 @@ const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectang
     return state;
 }
 
-plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& live, plugkit::ui::Session& session)
+plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& live, preview::EqOutput& output, plugkit::ui::Session& session)
 {
     using namespace plugkit::ui;
     auto& processor = page.processor;
@@ -1479,7 +1500,13 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     live.bypass = state.getRawParameterValue ("bypass");
     live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
     namespace footer = staple::tokens::footer;
-    auto& strip = s.make<PluginFooter> (processor, state, session, preview::Editor::footerConfig (processor));
+    auto config = preview::Editor::footerConfig (processor);
+    config.popover->isMeterShown = [&output] { return output.shown; };
+    config.popover->setMeterShown = [&output] (bool shown) { output.shown = shown; };
+    config.read = [&output, &live] {
+        return PluginFooter::Reading { output.parameters.read().gainDb + output.compensation, live.bypassed() };
+    };
+    auto& strip = s.make<PluginFooter> (processor, state, session, config);
     auto& analyzer = s.make<juce::Component> ("Analyzer selector");
     auto& label = s.make<juce::Label> ("", "Analyzer");
     label.setFont (staple::font (staple::tokens::size::fs3));
@@ -1509,13 +1536,15 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
+    constexpr int width = 680 + t::layout::gap + t::layout::meterWidth;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Sweep off to set input level. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", shellWidth (680), shellHeight (502));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Sweep off to set input level. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", shellWidth (width), shellHeight (502));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
-    auto& footer = eqFooter (page, s, live, frame.session);
+    auto& output = s.make<preview::EqOutput> (live, page.processor);
+    auto& footer = eqFooter (page, s, live, output, frame.session);
     for (int slot : { 3, 5 })
     {
         auto& p = *live.parameters.find (slot, eq::field::dynamicRange);
@@ -1543,7 +1572,20 @@ void dynamicPage (PageContext& page)
     panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
     display.selectBand (3);
     refineChildren (panel);
-    s.place (s.make<GainReadings> (live, panel), { 0, 395, 680, 46 });
+    auto& meter = s.make<plugkit::ui::OutputMeter> (output);
+    staple::setHelp (meter, "Output per channel. Click a clip light to clear it.", "Output Meter");
+    s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, 441 });
+    auto& readings = s.make<GainReadings> (live, panel);
+    s.place (readings, { 0, 395, 680, 46 });
+    footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range, &readings] {
+        meter.setVisible (output.shown);
+        const int right = output.shown ? meter.getX() - t::layout::gap : meter.getRight();
+        display.setSize (right, display.getHeight());
+        zoom.setTopLeftPosition (right - zoom.getWidth() - 10, zoom.getY());
+        panel.setAnchor ({ right / 2, 382 });
+        range.setDisplayBounds (display.getBounds());
+        readings.setSize (right, readings.getHeight());
+    };
     auto& label = s.make<juce::Label> ("", "Input level");
     s.place (label, { 45, 455, 86, 38 });
     auto& inputDb = s.make<juce::Label>();
@@ -1552,7 +1594,7 @@ void dynamicPage (PageContext& page)
     s.place (inputDb, { 125, 455, 76, 38 });
     struct InputLevel final : juce::Slider, private juce::Timer
     {
-        explicit InputLevel (LiveEq& eq) : live (eq) { startTimerHz (30); }
+        InputLevel (LiveEq& eq, preview::EqOutput& out) : live (eq), output (out) { startTimerHz (30); }
         void animate (bool running)
         {
             sweep = running;
@@ -1567,11 +1609,14 @@ void dynamicPage (PageContext& page)
                 setValue (-21.0 + 16.0 * std::sin (phase), juce::sendNotificationSync);
             }
             live.advance (1.0 / 30);
+            output.advance();
         }
         LiveEq& live;
+        preview::EqOutput& output;
         double phase = 0.0;
     };
-    auto& motion = s.make<InputLevel> (live);
+    auto& motion = s.make<InputLevel> (live, output);
+    output.advance();
     motion.setName ("Simulated input level");
     motion.setRange (-60, 0, 0.1);
     motion.setTextValueSuffix (" dB");
@@ -1596,6 +1641,7 @@ void dynamicPage (PageContext& page)
 
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
+    fitStudy (page, s, frame, width, 502);
 }
 
 std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false)
@@ -1763,9 +1809,13 @@ private:
             : read ("pre_delay_ms") * 0.001;
         constexpr double step = 1.0 / 30;
         const bool bypass = read ("bypass") > 0.5f;
-        const auto signal = tail.advance (step, delay, read ("decay"), read ("reverb_freeze") > 0.5f, bypass);
+        auto signal = tail.advance (step, delay, read ("decay"), read ("reverb_freeze") > 0.5f, bypass);
+        if (! bypass && read ("reverb_key") > 0.5f)
+            signal.keyDb = sidechainLevel (tick);
+        tick = (tick + 1) % 15;
         view.update (signal, step);
         keyDb = signal.keyDb;
+        quietMs = keyDb >= read ("reverb_threshold") ? 0.0 : quietMs + step * 1000;
 
         // Approximate the silent preview's wet/dry peaks from the same hit and tail.
         const double wet = read ("mix") / 100.0;
@@ -1780,10 +1830,11 @@ private:
             tailDb -= 24.0 * read ("reverb_duck") / 100.0 * std::clamp ((keyDb + 60.0) / 60.0, 0.0, 1.0);
             if (read ("reverb_gate") > 0.5f && keyDb < read ("reverb_threshold"))
             {
-                const double hold = read ("reverb_hold");
+                const double hold = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
+                                                         juce::roundToInt (read ("reverb_hold_note")), 120);
                 const double release = read ("reverb_gate_auto") > 0.5f
                     ? plugkit::dynamics::autoGateReleaseMs (hold) : read ("reverb_release");
-                tailDb -= 60.0 * std::max (0.0, tail.age * 1000 - hold) / release;
+                tailDb -= 60.0 * std::max (0.0, quietMs - hold) / release;
             }
         }
         for (int ch = 0; ch < 2; ++ch)
@@ -1799,6 +1850,8 @@ private:
     plugkit::OutputLevel levels[2] {};
     bool clips[2] {};
     juce::AudioParameterChoice& note;
+    int tick = 0;
+    double quietMs = 0;
     double dryAge = 0;
     preview::ReverbTail tail;
 };
@@ -1985,15 +2038,18 @@ void reverbPage (PageContext& page)
             ms.setVisible (! synced);
             beat.setVisible (synced);
             duck.setEnabled (! bypass);
+            const double holdMs = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
+                                                       juce::roundToInt (read ("reverb_hold_note")), 120);
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
                                .freeze = read ("reverb_freeze") > 0.5f, .gateOn = ! bypass && read ("reverb_gate") > 0.5f,
-                               .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = read ("reverb_hold"),
+                               .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = holdMs,
                                .gateReleaseMs = read ("reverb_release"), .gateThresholdDb = read ("reverb_threshold"),
                                .shimmer = read ("reverb_shimmer") / 100.0, .duck = bypass ? 0.0 : read ("reverb_duck") / 100.0,
                                .preDelayNote = synced ? &note : nullptr });
         };
         for (auto id : { "reverb_space", "reverb_sync", "reverb_freeze", "reverb_shimmer", "reverb_duck", "reverb_gate",
-                         "reverb_gate_auto", "reverb_gate_bypass", "reverb_threshold", "reverb_hold", "reverb_release" })
+                         "reverb_gate_auto", "reverb_gate_bypass", "reverb_threshold", "reverb_hold", "reverb_release",
+                         "reverb_hold_sync", "reverb_hold_note" })
             s.make<juce::ParameterAttachment> (page.parameter (id), update);
         update (0);
         auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "Release", "", "");
@@ -2019,7 +2075,32 @@ void reverbPage (PageContext& page)
         hold.setStyle (staple::ParameterRing::Style::hairline);
         hold.spokenValue = [] (double x) { return valueText::time (x); };
         staple::setHelp (hold, "Set how long the gate stays open.", "Gate Hold");
-        card.addRing (hold);
+        auto& beatHold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold_note"));
+        beatHold.spokenValue = [] (double v) { return valueText::noteValue (plugkit::noteValueAt (juce::roundToInt (v), 18)); };
+        beatHold.textFromValueFunction = beatHold.spokenValue;
+        staple::setHelp (beatHold, "Set the hold in note lengths at 120 BPM, up to one second.", "Gate Hold");
+        auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", Icon::note);
+        sync.setTitle ("Gate Hold Sync");
+        sync.setClickingTogglesState (true);
+        staple::setHelp (sync, "Switch Hold between milliseconds and note lengths.", "Gate Hold Sync");
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_hold_sync"), sync);
+        card.setKnobIcon (&sync);
+        s.make<juce::ParameterAttachment> (page.parameter ("reverb_hold_sync"), [&card, &hold, &beatHold] (float on) {
+            auto& active = on > 0.5f ? beatHold : hold;
+            (on > 0.5f ? hold : beatHold).setVisible (false);
+            active.setStyle (staple::ParameterRing::Style::hairline);
+            card.addRing (active);
+        }).sendInitialUpdate();
+        auto enableGate = [&p = page.processor, &fader, &release, &hold, &beatHold, &sync] (float) {
+            const bool enabled = p.parameter ("reverb_gate").getValue() > 0.5f;
+            fader.setEnabled (enabled);
+            release.setEnabled (enabled && p.parameter ("reverb_gate_auto").getValue() < 0.5f);
+            hold.setEnabled (enabled);
+            beatHold.setEnabled (enabled);
+            sync.setEnabled (enabled);
+        };
+        for (auto id : { "reverb_gate", "reverb_gate_auto" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), enableGate).sendInitialUpdate();
         s.stage().addChildComponent (card);
         auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
         tab.setPower (page.parameter ("reverb_gate_bypass"));
@@ -2032,6 +2113,12 @@ void reverbPage (PageContext& page)
         s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
         auto& frame = mountStudy (page, s, "reverb1");
         auto& history = frame.session.editHistory();
+        keySelector (page, s, "reverb_key", card, history);
+        if (page.state == State::hover)
+        {
+            s.setHoverTarget (tab.face());
+            s.setOnShown ([&tab] { tab.setOpen (true); });
+        }
         s.make<staple::ThresholdAttachment> (fader, page.parameter ("reverb_threshold"), &page.parameter ("reverb_gate_auto"), &history);
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
@@ -2414,8 +2501,9 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
     fullRow.setBounds (0, 178, 564, fullRow.idealHeight());
+    if (page.state == State::hover) page.processor.set ("comp_view", 1);
     auto& layout = page.parameter ("comp_view");
-    const auto row = staple::compactRow::layOut ({ 0, 12, 632, 286 }, 3, 222, 46);
+    const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::detailedWidth, 286 }, 3, 222, 94);
     auto& slab = s.make<staple::ControlSlab>();
     auto placeCompact = [&compact] (juce::Component& c, juce::Rectangle<int> bounds) {
         compact.addAndMakeVisible (c);
@@ -2436,7 +2524,20 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         preview::Compressor& compressor;
     };
     auto& meter = s.make<GainReductionMeter> (std::make_unique<Reduction> (*model), "Compact gain reduction", 24.0);
-    place (meter, row.meters.reduced (0, 14));
+    auto& output = s.make<StudyOutput>();
+    auto& out = s.make<OutputMeter> (output);
+    auto& meters = s.make<juce::Component>();
+    place (meters, row.meters.reduced (0, 14));
+    auto lane = [&] (juce::Component& bar, const char* name, int x) {
+        auto& label = s.make<MeterLabel> (name);
+        meters.addAndMakeVisible (label);
+        meters.addAndMakeVisible (bar);
+        auto area = juce::Rectangle<int> (x, 0, t::layout::meterWidth, meters.getHeight());
+        label.setBounds (area.removeFromBottom (MeterLabel::lineHeight));
+        bar.setBounds (area);
+    };
+    lane (meter, "GR", 0);
+    lane (out, "Out", meters.getWidth() - t::layout::meterWidth);
 
     auto& quick = s.make<juce::Component> ("Quick controls");
     place (quick, { 0, 0, 572, 236 });
@@ -2446,6 +2547,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     };
     using Record = LevelGraph::Levels;
     auto& feed = s.make<preview::CompressorFeed> (*model);
+    feed.onOutput = [&output, &meters] (double db) { if (meters.isVisible()) output.push (db); };
     auto& history = s.make<LevelHistory<Record>> (s.stage(), feed);
     staple::markOverlayLayer (quick);
     auto& spectrum = s.make<eq::EqDisplay> (*model, edit);
@@ -2478,9 +2580,9 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         g.drawText ("OUT", area.removeFromRight (56), juce::Justification::centred);
     });
     put (labels, { 456, 212, 116, 24 });
-    editor.showControls = [&compact, &expanded, &quick, &meter] (bool simple, bool small) {
+    editor.showControls = [&compact, &expanded, &quick, &meters] (bool simple, bool small) {
         quick.setVisible (simple);
-        meter.setVisible (! simple);
+        meters.setVisible (! simple);
         compact.setVisible (small);
         expanded.setVisible (! simple && ! small);
     };

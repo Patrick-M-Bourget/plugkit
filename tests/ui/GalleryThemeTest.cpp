@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "../../gallery/DelayPreview.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
@@ -268,6 +269,18 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     auto* popup = harness::findChild<OutputPopover> (page);
     REQUIRE (popup != nullptr);
     CHECK (popup->isOpen());
+    REQUIRE (popup->hasMeterToggle());
+    auto* meter = harness::findChild<OutputMeter> (page);
+    auto* toggle = harness::findChild<juce::Button> (*popup, [] (auto& b) { return b.getName() == "Output Meter"; });
+    REQUIRE (toggle != nullptr);
+    REQUIRE (meter != nullptr);
+    const int width = display->getWidth();
+    toggle->setToggleState (false, juce::sendNotificationSync);
+    CHECK_FALSE (meter->isVisible());
+    CHECK (display->getWidth() > width);
+    toggle->setToggleState (true, juce::sendNotificationSync);
+    CHECK (meter->isVisible());
+    CHECK (display->getWidth() == width);
     popup->close();
     auto* footer = scale->findParentComponentOfClass<PluginFooter>();
     REQUIRE (footer != nullptr);
@@ -323,6 +336,22 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     REQUIRE (card != nullptr);
     tab->setOpen (true);
     CHECK (card->isVisible());
+    auto* key = harness::findChild<staple::ChoiceChip> (*card);
+    REQUIRE (key != nullptr);
+    key->pick (1);
+    CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
+    processor.set ("reverb_gate", 1);
+    processor.set ("reverb_gate_auto", 0);
+    auto* sync = harness::findChild<staple::IconButton> (*card, [] (auto& b) { return b.getTitle() == "Gate Hold Sync"; });
+    REQUIRE (sync != nullptr);
+    const auto freeHold = processor.parameter ("reverb_hold").getValue();
+    sync->setToggleState (true, juce::sendNotificationSync);
+    CHECK (processor.parameter ("reverb_hold_sync").getValue() > 0.5f);
+    processor.set ("reverb_hold_note", 12);
+    sync->setToggleState (false, juce::sendNotificationSync);
+    CHECK (processor.parameter ("reverb_hold").getValue() == freeHold);
+    CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
+    CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
 }
 
 TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwriting the free time")
@@ -711,11 +740,15 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
     }
     p.set ("comp_view", 1);
+    auto* outMeter = harness::findChild<plugkit::ui::OutputMeter> (editor);
+    REQUIRE (outMeter != nullptr);
+    CHECK (outMeter->getParentComponent()->isVisible());
     p.set ("comp_threshold", -31);
     p.set ("comp_view", 0);
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
     editor.footer.viewSwitch().onClick();
     CHECK_FALSE (editor.view.isVisible());
+    CHECK (outMeter->getParentComponent()->isVisible());
     editor.footer.viewSwitch().onClick();
     CHECK (quick->isVisible());
     p.set ("comp_view", 1);
@@ -1690,4 +1723,40 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             CHECK (knob.tooltipValue().contains ("640"));
         }
     }
+}
+
+TEST_CASE ("Gallery Delay gate follows the selected key independently of the audio input")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    processor.set ("gate_on", 1);
+    auto bindings = processor.delayBindings();
+    gallery::preview::DelayPreview signal;
+    signal.advance (bindings, -6, false, 0, 0, 150, -90);
+    CHECK (signal.gateEnvelope == 0);
+    signal.advance (bindings, -90, false, 0, 0, 150, -6);
+    CHECK (signal.gateEnvelope == 1);
+    signal.advance (bindings, -90, false);
+    CHECK (signal.gateEnvelope < 1);
+}
+
+TEST_CASE ("Gallery EQ output clips latch until cleared and bypass ignores trim")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    gallery::preview::LiveEq live;
+    live.bypass = processor.parameterState().getRawParameterValue ("bypass");
+    gallery::preview::EqOutput output (live, processor);
+    live.drive = -8;
+    processor.set ("output_gain", 24);
+    output.advance();
+    CHECK (output.isClipLit (0));
+    CHECK (output.isClipLit (1));
+    processor.set ("bypass", 1);
+    output.advance();
+    CHECK (output.isClipLit (0));
+    output.clearClipLights();
+    output.advance();
+    CHECK_FALSE (output.isClipLit (0));
+    CHECK_FALSE (output.isClipLit (1));
 }
