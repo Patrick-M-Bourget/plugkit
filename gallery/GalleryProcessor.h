@@ -6,6 +6,7 @@
 
 #include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/DelayVisualizer.h"
+#include "plugkit/FeedbackLoop.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
@@ -57,13 +58,16 @@ public:
             s.freeze = value ("delay_freeze") > 0.5;
             s.taps = value ("delay_taps") > 0.5;
             s.gateOn = value ("gate_on") > 0.5;
-            s.gateThresholdDb = value ("gate_threshold");
+            s.gateThresholdDb = value ("delay_gate_threshold");
             s.duck = value ("delay_duck") / 100;
             s.tempo = value ("delay_tempo");
             s.feedback = value ("feedback") / 100;
             s.width = value ("width") / 100;
+            s.cross = value ("delay_cross") / 100;
+            s.spreadMs = value ("delay_spread");
+            s.startRight = value ("delay_start") > 0.5;
             s.lowCutHz = value ("lowcut");
-            s.toneHz = value ("tone");
+            s.toneHz = value ("delay_tone");
             if (s.lowCutHz <= 20) s.lowCutHz = 0;
             if (s.toneHz >= 20000) s.toneHz = 0;
             s.noteLeft = plugkit::noteValueAt (juce::roundToInt (value ("echo_note")), Display::noteCount);
@@ -72,13 +76,17 @@ public:
             s.timeRightMs = value ("echo_right_ms");
             return s;
         };
-        // A simple two-cut response for the silent study. Delay1 supplies its engine response.
+        // Delay1's loop-filter magnitude at the Gallery sample rate, with resonance off.
         const auto gain = [value] (double hz) {
-            const double low = value ("lowcut"), high = value ("tone");
-            return 1.0 / std::hypot (1.0, low <= 20 ? 0 : low / hz) / std::hypot (1.0, high >= 20000 ? 0 : hz / high);
+            constexpr double rate = 48000.0;
+            const double low = value ("lowcut"), high = value ("delay_tone");
+            const double w = plugkit::prewarpedGain (hz, rate);
+            auto highPass = [w] (double corner) { return w / std::hypot (w, plugkit::prewarpedGain (corner, rate)); };
+            return highPass (plugkit::DcBlocker::defaultCorner) * (low <= 20 ? 1.0 : highPass (low))
+                   * plugkit::LoopStage::highCutMagnitude (hz, high >= 20000 ? 0 : high, 0, rate);
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
-                 parameter ("lowcut"), parameter ("tone"), parameter ("tap_count"), taps, read, gain };
+                 parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain };
     }
 
     // Every parameter back to its default: what a page starts from.
@@ -199,6 +207,14 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+        l.add (number ("delay_tone", "Tone", skewed (1000, 20000, 6000), 20000, 0, "Hz"),
+               number ("delay_gate_threshold", "Gate Threshold", { -60, 0 }, -45, 1, "dB"),
+               number ("delay_spread", "Spread", { 0, 25 }, 0, 1, "ms"),
+               number ("delay_cross", "Cross", { 0, 100 }, 100, 0, "%"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_start", 1 }, "Start Side",
+                                                            juce::StringArray { "Left", "Right" }, 0),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_channel", 1 }, "Time Channel",
+                                                            juce::StringArray { "Left", "Right" }, 0));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_mode", 1 }, "Delay mode",
                                                             juce::StringArray { "Single", "Dual", "Ping-pong" }, 2),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_style", 1 }, "Style",
@@ -270,7 +286,7 @@ private:
                number ("size", "Size", { 0.0f, 100.0f }, 60.0f, 0, "%"),
                number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
                number ("predelay", "Pre-delay", skewed (0.0f, 500.0f, 60.0f), 20.0f, 0, "ms"),
-               number ("feedback", "Feedback", { 0.0f, 100.0f }, 45.0f, 0, "%"),
+               number ("feedback", "Feedback", { 0.0f, 200.0f }, 45.0f, 0, "%"),
                number ("tone", "Tone", skewed (200.0f, 20000.0f, 3000.0f), 6000.0f, 0, "Hz"),
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),

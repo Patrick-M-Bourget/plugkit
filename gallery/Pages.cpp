@@ -589,12 +589,23 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
                 return NewValue { &parameter, parameter.convertTo0to1 (plain) };
             };
             history.beginTransaction();
-            setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("tone", tones[index]) });
+            setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
             history.endTransaction();
         };
         auto& style = s.make<FooterSelector> (p.parameter ("delay_style"), history, "Style", options);
         staple::setHelp (style, "Choose the echo character and set Low Cut and Tone together.", "Style");
         footer.addLeft (style);
+        auto& start = s.make<FooterSelector> (p.parameter ("delay_start"), history, "Start");
+        auto& channel = s.make<FooterSelector> (p.parameter ("delay_channel"), history, "Time");
+        staple::setHelp (start, "Choose the side of the first Ping-pong echo.", "Start Side");
+        staple::setHelp (channel, "Choose which channel the Time knob edits in Dual mode.", "Time Channel");
+        footer.addLeft (start, [&start] { return start.isVisible() ? start.getIdealWidth() : 0; });
+        footer.addLeft (channel, [&channel] { return channel.isVisible() ? channel.getIdealWidth() : 0; });
+        s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&start, &channel, &footer] (float mode) {
+            start.setVisible (juce::roundToInt (mode) == 2);
+            channel.setVisible (juce::roundToInt (mode) == 1);
+            footer.resized();
+        }).sendInitialUpdate();
     }
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
@@ -604,43 +615,90 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
 void effectDials (PageContext& page, Specimen& s, int top, bool delay)
 {
     using Icon = staple::Icon;
-    auto dial = [&] (int x, const char* id, const char* label, Icon icon) {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
+    auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
+        namespace text = plugkit::ui::valueText;
+        if (id == "delay_tone")
+            return [] (double hz) { return hz >= 20000 ? juce::String ("Off") : text::frequency (hz); };
+        if (id == "lowcut")
+            return [] (double hz) { return hz <= 20 ? juce::String ("Off") : text::frequency (hz); };
+        if (id == "echo_note" || id == "echo_right")
+            return [] (double index) { return text::noteValue (plugkit::noteValueAt (juce::roundToInt (index), plugkit::ui::DelayVisualizer::noteCount)); };
+        if (id == "echo_ms" || id == "echo_right_ms" || id == "delay_spread")
+            return [] (double ms) { return text::time (ms); };
+        return [] (double value) { return text::percent (value); };
+    };
+    auto dial = [&] (int x, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small,
+                                                    delay ? reading (id) : staple::LabelledKnob::Reading {});
         knob.setLook (staple::Knob::Look::refined, icon);
         s.place (knob, { x, top, 116, knob.idealHeight() });
+        return knob;
     };
-    if (delay)
+    if (! delay)
     {
-        auto time = [&] (const char* id, const char* title, int x) -> staple::LabelledKnob& {
-            auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), title, refined::small);
-            knob.setLook (staple::Knob::Look::refined, Icon::lookahead);
-            s.place (knob, { x, top, 116, knob.idealHeight() });
-            return knob;
-        };
-        auto& note = time ("echo_note", "Time", 25);
-        auto& ms = time ("echo_ms", "Time", 25);
-        auto& right = time ("echo_right", "Right", 403);
-        auto& rightMs = time ("echo_right_ms", "Right", 403);
-        auto& duck = time ("delay_duck", "Duck", 403);
-        duck.setLook (staple::Knob::Look::refined, Icon::duck);
-        auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &duck] (float) {
-            const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
-            const bool dual = dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("delay_mode")).getIndex() == 1;
-            note.setVisible (synced);
-            ms.setVisible (! synced);
-            right.setVisible (dual && synced);
-            rightMs.setVisible (dual && ! synced);
-            duck.setVisible (! dual);
-        };
-        for (auto id : { "delay_sync", "delay_mode" })
-            s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
-    }
-    else
         dial (25, "decay", "Decay", Icon::release);
-    dial (151, delay ? "feedback" : "tone", delay ? "Feedback" : "Tone", delay ? Icon::restart : Icon::tone);
-    dial (277, "width", "Width", Icon::distance);
-    if (! delay) dial (403, "character", "Character", Icon::character);
-    dial (529, "mix", "Mix", Icon::mix);
+        dial (151, "tone", "Tone", Icon::tone);
+        dial (277, "width", "Width", Icon::distance);
+        dial (403, "character", "Character", Icon::character);
+        dial (529, "mix", "Mix", Icon::mix);
+        return;
+    }
+
+    using Ring = staple::ParameterRing;
+    auto outer = [&] (staple::LabelledKnob& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
+        auto& knob = control.knob();
+        auto& ring = s.make<Ring> (knob, page.parameter (id), fill);
+        ring.setStyle (Ring::Style::hairline);
+        ring.spokenValue = reading (id);
+        staple::setHelp (ring, help, page.parameter (id).getName (64));
+        s.place (ring, knob.getBounds() + control.getPosition());
+        return ring;
+    };
+    auto& note = dial (25, "echo_note", "Time", Icon::lookahead);
+    auto& ms = dial (25, "echo_ms", "Time", Icon::lookahead);
+    auto& right = dial (25, "echo_right", "Right", Icon::lookahead);
+    auto& rightMs = dial (25, "echo_right_ms", "Right", Icon::lookahead);
+    for (auto* timing : { &note, &ms, &right, &rightMs })
+        timing->setHint ("Set the echo interval. In Dual, choose the channel in the footer. In Single, drag the ring for Spread.");
+    const auto* spreadHelp = "Offset the two echo times in opposite directions in Single mode.";
+    auto& beatSpread = outer (note, "delay_spread", spreadHelp);
+    auto& freeSpread = outer (ms, "delay_spread", spreadHelp);
+    auto& feedback = dial (151, "feedback", "Feedback", Icon::restart);
+    feedback.setHint ("Set repeat strength. Above 100% repeats build up. In Ping-pong, the ring sets Cross.");
+    auto& cross = outer (feedback, "delay_cross", "Set how much of each Ping-pong repeat crosses to the other side.");
+    auto& tone = dial (277, "delay_tone", "Tone", Icon::tone);
+    tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
+    auto& low = outer (tone, "lowcut", "Remove bass from the echoes on each repeat.", Ring::Fill::band);
+    low.setBandScale ({ 20.0, 20000.0,
+                        [] (double a, double b, double x) { return a * std::pow (b / a, x); },
+                        [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
+    dial (403, "delay_duck", "Duck", Icon::duck).setHint ("Reduce the echoes while the input plays.");
+    auto& mix = dial (529, "mix", "Mix", Icon::mix);
+    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
+    outer (mix, "width", "Narrow the stereo echoes or spread them across the field.");
+    auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &beatSpread, &freeSpread, &cross, &feedback] (float) {
+        const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
+        const int mode = staple::choiceOf (p.parameter ("delay_mode"));
+        const bool editRight = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
+        note.setVisible (! editRight && synced);
+        ms.setVisible (! editRight && ! synced);
+        right.setVisible (editRight && synced);
+        rightMs.setVisible (editRight && ! synced);
+        // Knob paints and hit-tests its ring even if the slider itself is hidden.
+        auto route = [] (staple::LabelledKnob& control, Ring& ring, bool active) {
+            if (active == ring.isVisible()) return;
+            ring.setVisible (active);
+            if (active)
+                ring.setStyle (Ring::Style::hairline);
+            else
+                control.knob().setRing (nullptr);
+        };
+        route (note, beatSpread, synced && mode == 0);
+        route (ms, freeSpread, ! synced && mode == 0);
+        route (feedback, cross, mode == 2);
+    };
+    for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
 }
 
 staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* name, const char* id, staple::Icon icon,
@@ -663,10 +721,10 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. Try Dual for separate times, Taps on Trail, and Tone for both filter handles. The input and filter response are simulated.", shellWidth (670), shellHeight (435));
+                            "Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (670), shellHeight (435));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
-        page.processor.set ("tone", 20000);
+        page.processor.set ("delay_tone", 20000);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
         s.place (view, { 0, 0, 670, 310 });
         using Icon = staple::Icon;
@@ -687,7 +745,7 @@ void delayPage (PageContext& page)
         effectToggle (page, s, "Gate", "gate_on", Icon::power, gateX, row, "Keep quiet input out of the delay while existing echoes repeat.");
         auto& threshold = s.make<FooterReadout> ("Gate threshold", "Gate", "");
         threshold.makeDraggable ("Gate threshold", "Drag to set the level that opens the delay gate.");
-        s.make<Attachment> (page.parameter ("gate_threshold"), threshold.setting());
+        s.make<Attachment> (page.parameter ("delay_gate_threshold"), threshold.setting());
         threshold.setting().onValueChange = [&threshold] { threshold.setButtonText ("Gate  " + valueText::signedDb (threshold.setting().getValue())); };
         threshold.setting().onValueChange();
         s.place (threshold, { gateX + 13, row - 13, 110, 26 });
@@ -706,8 +764,8 @@ void delayPage (PageContext& page)
         staple::setHelp (tap, "Tap twice or more to set both times. Sync chooses the nearest note.", "Tap Tempo");
         s.place (tap, { tapX - 13, row - 13, 26, 26 });
         s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
-        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "gate_threshold", "delay_duck",
-                         "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
+        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_duck",
+                         "delay_start", "delay_cross", "delay_spread", "lowcut", "delay_tone", "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
@@ -756,7 +814,7 @@ void delayPage (PageContext& page)
                 g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
             response.paint (g, staple::LookAndFeel::accent (s, colour::curveMain));
         });
-        for (auto id : { "lowcut", "tone" })
+        for (auto id : { "lowcut", "delay_tone" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&painted] (float) { painted.repaint(); });
         s.place (painted, s.stageBounds());
         s.setFixed (true);
