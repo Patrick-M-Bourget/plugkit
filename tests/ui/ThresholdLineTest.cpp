@@ -366,6 +366,92 @@ TEST_CASE ("The Threshold and Depth Lines at their edges: the pill near 0 dB, a 
     CHECK (host.undoSteps() == 3);
 }
 
+// The floor and its caption kept inside the graph however the Threshold and Depth values land, and its press
+// area's exact edges.
+TEST_CASE ("The Depth Line keeps its floor and caption inside the graph, hides just under the scale's end, and takes presses only on its handle")
+{
+    Host host;
+    auto& depth = host.depth();
+    // Defaults, no set: Threshold -40, Depth 40, the floor at -80 dB, under the graph, so kept at its bottom.
+    REQUIRE (depth.handleCentre().has_value());
+    CHECK (*depth.handleCentre() == juce::Point<float> (656.0f, 359.5f));
+    CHECK (depth.captionBounds() == juce::Rectangle<float> (549.0f, 344.0f, 92.0f, 16.0f));
+
+    // Threshold 0, Depth 0, settled: the floor at the graph's top, its caption just under it.
+    host.set (TestProcessor::thresholdId, 0.0f);
+    host.set (TestProcessor::depthId, 0.0f);
+    host.settle();
+    CHECK_THAT (depth.floorY(), WithinAbs (0.5, 1.0e-4));
+    CHECK_THAT (depth.captionBounds().getX(), WithinAbs (549.0f, 1.0e-4));
+    CHECK_THAT (depth.captionBounds().getY(), WithinAbs (0.0f, 1.0e-4));
+    CHECK_THAT (depth.captionBounds().getWidth(), WithinAbs (92.0f, 1.0e-4));
+    CHECK_THAT (depth.captionBounds().getHeight(), WithinAbs (16.0f, 1.0e-4));
+
+    // Just under the scale's end, it is gone and takes no mouse.
+    host.set (TestProcessor::thresholdId, -60.5f);
+    host.settle();
+    CHECK_FALSE (depth.handleCentre().has_value());
+    CHECK_FALSE (depth.hitTest (656, 359));
+
+    // Threshold -20, Depth 10: the handle at (656, 180); its area takes the mouse, its caption doesn't.
+    host.set (TestProcessor::thresholdId, -20.0f);
+    host.set (TestProcessor::depthId, 10.0f);
+    host.settle();
+    CHECK (*depth.handleCentre() == juce::Point<float> (656.0f, 180.0f));
+    CHECK (depth.hitTest (647, 167));
+    CHECK (depth.hitTest (664, 192));
+    CHECK_FALSE (depth.hitTest (646, 180));
+    CHECK_FALSE (depth.hitTest (665, 180));
+    CHECK_FALSE (depth.hitTest (656, 193));
+    CHECK_FALSE (depth.hitTest (656, 166));
+
+    // A keepFloorAbove taller than the graph clamps the floor to the top; back to 0 puts it at the bottom again.
+    host.set (TestProcessor::thresholdId, -40.0f);
+    host.set (TestProcessor::depthId, 40.0f);
+    host.settle();
+    depth.keepFloorAbove (400.0f);
+    CHECK_THAT (depth.floorY(), WithinAbs (0.5, 1.0e-4));
+    depth.keepFloorAbove (0.0f);
+    CHECK_THAT (depth.floorY(), WithinAbs (359.5, 1.0e-4));
+}
+
+// The disabled line and the right press take nothing, and the caption hides while the line is
+// dragged.
+TEST_CASE ("A disabled Depth Line and a right press move nothing; its caption hides while dragged")
+{
+    Host host;
+    auto& depth = host.depth();
+    host.set (TestProcessor::depthId, 10.0f);
+    host.settle();
+    REQUIRE (depth.handleCentre().has_value());
+    CHECK (*depth.handleCentre() == juce::Point<float> (656.0f, 300.0f));
+
+    // A disabled line takes no drag.
+    depth.setEnabled (false);
+    Host::drag (depth, *depth.handleCentre(), 30.0f);
+    CHECK_THAT (host.depthDb(), WithinAbs (10.0, 1.0e-3));
+    CHECK (host.undoSteps() == 0);
+    depth.setEnabled (true);
+
+    // A right-button press takes no drag either.
+    const auto at = *depth.handleCentre();
+    depth.mouseDown (harness::mouseEvent (depth, at, juce::ModifierKeys::rightButtonModifier, at));
+    depth.mouseDrag (harness::mouseEvent (depth, at.translated (0.0f, 30.0f), juce::ModifierKeys::rightButtonModifier, at));
+    depth.mouseUp (harness::mouseEvent (depth, at.translated (0.0f, 30.0f), {}, at));
+    CHECK_THAT (host.depthDb(), WithinAbs (10.0, 1.0e-3));
+    CHECK (host.undoSteps() == 0);
+
+    // The caption shows on hover, hides during the drag, and shows again after the release.
+    depth.mouseEnter (harness::mouseEvent (depth, at, {}, at));
+    CHECK (depth.captionShown());
+    depth.mouseDown (harness::mouseEvent (depth, at, juce::ModifierKeys::leftButtonModifier, at));
+    CHECK_FALSE (depth.captionShown());
+    const auto caption = depth.captionBounds().getCentre();
+    CHECK_FALSE (depth.hitTest (juce::roundToInt (caption.x), juce::roundToInt (caption.y)));
+    depth.mouseUp (harness::mouseEvent (depth, at, {}, at));
+    CHECK (depth.captionShown());
+}
+
 TEST_CASE ("The Threshold Line's pill and the Depth Line's caption show only while the pointer is on them; at rest each line draws alone")
 {
     // Pat, 2026-12-13: a graph's values show only on hover or drag.
