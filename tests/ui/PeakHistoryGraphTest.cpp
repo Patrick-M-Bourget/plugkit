@@ -598,3 +598,96 @@ TEST_CASE ("A menu chip reads its choice with its prefix, ticks it in its menu, 
     chip.choose (9); // out of range: nothing
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
 }
+
+TEST_CASE ("A menu chip's menu lists the bare choices, ticks only the current one, and its items pick; picks just outside the choices do nothing")
+{
+    Host host;
+    auto& graph = host.graph();
+    staple::MenuChip chip ("Display Speed", PeakHistoryGraph::speedNames(),
+                           [&graph] { return static_cast<int> (graph.speed()); },
+                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
+    CHECK (chip.getButtonText() == "Display: Medium");
+
+    const auto menu = chip.menu();
+    juce::StringArray items, ticked;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+    {
+        items.add (it.getItem().text);
+        if (it.getItem().isTicked)
+            ticked.add (it.getItem().text);
+    }
+    CHECK (items == juce::StringArray { "Fast", "Medium", "Slow", "Off" });
+    CHECK (ticked == juce::StringArray { "Medium" });
+
+    chip.choose (2);
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::slow);
+    CHECK (chip.getButtonText() == "Display: Slow");
+
+    const auto afterPick = chip.menu();
+    juce::StringArray tickedAfter;
+    for (juce::PopupMenu::MenuItemIterator it (afterPick); it.next();)
+        if (it.getItem().isTicked)
+            tickedAfter.add (it.getItem().text);
+    CHECK (tickedAfter == juce::StringArray { "Slow" });
+
+    chip.choose (-1);
+    chip.choose (4);
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::slow);
+    CHECK (chip.getButtonText() == "Display: Slow");
+
+    const auto fresh = chip.menu();
+    std::function<void()> fastAction;
+    for (juce::PopupMenu::MenuItemIterator it (fresh); it.next();)
+        if (it.getItem().text == "Fast")
+            fastAction = it.getItem().action;
+    REQUIRE (fastAction != nullptr);
+    fastAction();
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
+    CHECK (chip.getButtonText() == "Display: Fast");
+
+    const auto freshAfterFast = chip.menu();
+    std::function<void()> offAction;
+    for (juce::PopupMenu::MenuItemIterator it (freshAfterFast); it.next();)
+        if (it.getItem().text == "Off")
+            offAction = it.getItem().action;
+    REQUIRE (offAction != nullptr);
+    offAction();
+    CHECK (graph.speed() == PeakHistoryGraph::Speed::off);
+    CHECK (chip.getButtonText() == "Display: Off");
+}
+
+TEST_CASE ("A menu chip keeps its right edge as its text changes, an unplaced menu chip stays unplaced, and one with no prefix reads the choice alone")
+{
+    Host host;
+    auto& graph = host.graph();
+    staple::MenuChip chip ("Display Speed", PeakHistoryGraph::speedNames(),
+                           [&graph] { return static_cast<int> (graph.speed()); },
+                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
+    chip.setBounds (200, 10, chip.getIdealWidth(), 24);
+    const auto right = chip.getRight();
+    const auto oldWidth = chip.getWidth();
+
+    chip.choose (0);
+    CHECK (chip.getRight() == right);
+    CHECK (chip.getWidth() == chip.getIdealWidth());
+    REQUIRE (chip.getWidth() != oldWidth);
+    CHECK (chip.getY() == 10);
+    CHECK (chip.getHeight() == 24);
+
+    staple::MenuChip unplaced ("Display Speed", PeakHistoryGraph::speedNames(),
+                              [&graph] { return static_cast<int> (graph.speed()); },
+                              [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
+    unplaced.choose (2);
+    CHECK (unplaced.getBounds() == juce::Rectangle<int>());
+
+    int chosen = 1;
+    staple::MenuChip plain ("Meter Scale", { "-48 dB", "-32 dB" },
+                            [&chosen] { return chosen; },
+                            [&chosen] (int i) { chosen = i; });
+    CHECK (plain.getButtonText() == "-32 dB");
+    CHECK (plain.getName() == "Meter Scale");
+    CHECK (plain.getTitle() == "Meter Scale");
+    plain.choose (0);
+    CHECK (chosen == 0);
+    CHECK (plain.getButtonText() == "-48 dB");
+}
