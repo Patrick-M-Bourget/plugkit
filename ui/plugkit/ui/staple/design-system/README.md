@@ -2,9 +2,9 @@
 
 Staple is the shared interface system for the plugin family: **eq1** (the EQ), **comp1** (the compressor), **gate1** (the gate), **delay1** (the delay), **reverb1** (the reverb) and **limiter1** (the limiter). It exists so a producer who knows one plugin already knows the others. Same ground, same knobs, same header and footer, same words for the same things.
 
-This folder is the system's written form, beside `Tokens.h`, which is its shipping source. A browsable copy with live previews is the "Staple design system" artifact (https://claude.ai/artifact/AApLC9jminUtzVHNofpF3y); when they differ, this folder and `Tokens.h` win.
+This folder is the system's written form, beside `Tokens.h`, which is its shipping source. The Gallery (`scripts/gallery.sh`, rendered in `docs/gallery/`) is the visual reference because it draws the real components. The linked "Staple design system" artifact (https://claude.ai/artifact/AApLC9jminUtzVHNofpF3y) and anything under `design-system/components/` are illustrative previews only; where they differ, `Tokens.h` and the Gallery win.
 
-Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.css`, `HANDOFF.md`, the prototype) and is built into the shared library as **plugkit-ui** (`ui/plugkit/ui/staple/Tokens.h`). Every value here is copied from those files. **The C++ in plugkit-ui is the shipping source of truth.** A change to Staple is made there first, and each plugin picks it up from the plugkit version it pins.
+Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.css`, `HANDOFF.md`, the prototype) and is built into the shared library as **plugkit-ui** (`ui/plugkit/ui/staple/Tokens.h`). **The C++ in plugkit-ui is the shipping source of truth.** A change to Staple is made there first, and each plugin picks it up from the plugkit version it pins.
 
 ## Principles
 
@@ -46,6 +46,8 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 - Main curve: 2 px `curve-main` over a 4 px `curve-main-halo`.
 - Handles: the three types in the Handles component. A point takes its colour from the suite's 24-colour palette (`band-01…24`, `tokens::band`), and its Bypassed colour from `tokens::bandBypassed`.
 - Range bar (`RangeBar`): a Frequency range set on the display, a 3 px segment in its colour between two `pill-top`/`pill-bottom` pill handles, their Frequencies above them in fs-1 `text-3`, and a faint column of its colour rising from it (eq1's Detection Range bar).
+- Hover Card (`plugkit::ui::eq::HoverCard`, eq1's): a `raised` card 172 x 70 px (`tokens::bandHoverCard`) 18 px above a handle the pointer has rested on for 300 ms, kept 6 px inside the display: the Band's Shape icon, Bypass, Delete and menu along the top, its Frequency, Gain and Q below, each dragged or double-clicked to type. A value with no parameter behind it (a fixed Band's Gain or Q) shows in `text-3`, read-only.
+- Band panel (`plugkit::ui::eq::BandPanel`, eq1's): a `raised` slab 492 x 137 px with a 22 px bell rising from its top edge (`tokens::bandPanel`), washed with the Band's colour from the top centre and a hairline of it along the edge. Top row: Bypass, Solo, ‹ n › and Delete; Shape and Stereo Placement as Edge selectors flush with its sides, Slope under Shape, and Frequency, Gain and Q knobs between dividers, Gain with its Dynamic Range ring. Unavailable controls dim to `disabledAlpha`; a Bypassed Band's panel fades to 38 % but Bypass and Delete. A plugin's dynamics section opens between Gain and Q, widening the panel about its centre.
 - Display Range chip (`DisplayRangeChip`): at the display's top right, reading "±12 dB" with a chevron; its menu offers ±6, 12 and 30 dB. The display zooms out by itself when a gain goes beyond the range, and never back in.
 
 **Knobs** (`knob-large` 66 px, `knob-medium` 50 px, `knob-small` 30 px; `knob-hero` 120 px for a view's one-knob control, centred, with smaller controls beside it, comp1's Compact View Comp).
@@ -128,10 +130,8 @@ gate1, delay1 and reverb1 keep no colour tokens of their own: every colour they 
 
 The window is resizable, with eq1's UI Scale choices; a Compact view held to one size is not (limiter1's). Everything is drawn from these tokens at 100 % and scaled, so sizes here are 100 % values.
 
-## Not synced
+## Source and previews
 
-- The 24 Bypassed band colours (`Tokens.h`'s `bandBypassed`, one desaturated variant of each `band-` colour): `Tokens.h` lists them, `tokens.json` doesn't.
-- Motion durations and easing: described above, not tokens; this format has no motion family.
-- `Tokens.h`'s newer tokens: the window's layout (`layout`: `headerHeight`, `footerHeight`, `meterWidth`, `outerPadding`, `gap`), the control row's sizes (`controls`), the readouts' colours (`readout`), the header's and footer's sizes (`header`, `footer`), the slide-out panel's (`slideOut`), the handles' and the range bar's (`handle`, `dynamicRangeHandle`, `rangeBar`), and the colours `curveMainDeep` and `freeze`. They're described above, but `tokens.json` doesn't list them yet.
-- The knob tooltip, Band panel bell shape and edge selectors are described in eq1's `HANDOFF.md` §4. Only the tooltip has a card here.
-- The component cards are **static renditions, hand-written** from eq1's prototype (`docs/staple-handoff/prototype/Main.dc.html`) and `HANDOFF.md`. The shipping components are C++ in plugkit-ui, so there's no JavaScript bundle.
+`tokens.json`'s code token groups are generated from `Tokens.h`. After changing the header, run `scripts/tokens-json.py`; `scripts/tokens-json.test.sh` checks that the committed JSON is current. The existing semantic groups keep their authored usage text; plugin-only spacing values absent from the shared header and the typography examples remain authored there.
+
+The knob tooltip, Band panel bell shape and edge selectors are described in eq1's `HANDOFF.md` §4. The component cards are static, hand-written illustrations from eq1's prototype (`docs/staple-handoff/prototype/Main.dc.html`) and `HANDOFF.md`; the shipping components are C++ in plugkit-ui.

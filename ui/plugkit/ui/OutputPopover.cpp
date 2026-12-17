@@ -4,6 +4,7 @@
 // comp1's Output section (plugin/Sections.cpp, comp1 at 07cc5d7).
 
 #include "OutputPopover.h"
+#include "staple/Help.h"
 
 #include "staple/Fonts.h"
 #include "staple/Light.h"
@@ -199,6 +200,32 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
                 onMeterToggled();
         };
     }
+    // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
+    staple::setHelp (outputGain, "The level out of the plugin; drag up for louder, double-click for 0 dB", "Output Gain");
+    if (panRing != nullptr)
+        staple::setHelp (*panRing, "Output Pan, on Output Gain's ring: drag the ring to move the output toward one side", "Output Pan");
+    else
+        staple::setHelp (outputPan, "Moves the output toward one side; double-click to centre", "Output Pan");
+    staple::setHelp (*panMode, "Whether Output Pan balances Left against Right, or Mid against Side", "Pan Mode");
+    staple::setHelp (phaseInvert, "Flips the output's polarity, to line it up with another track", "Phase Invert");
+    if (ids.hasAutoGain())
+        staple::setHelp (autoGain, staple::helpLineOf (options.autoGainTooltip), autoGain.getTitle());
+    if (inputGain != nullptr)
+    {
+        staple::setHelp (*inputGain, staple::helpLineOf (options.input.gainTooltip), inputGain->getTitle());
+        staple::setHelp (*inputPan, "Input Pan, on Input Gain's ring: drag the ring to move the input toward one side", "Input Pan");
+    }
+    if (ceiling != nullptr)
+        staple::setHelp (*ceiling, "The highest level the output may reach; drag down to leave more headroom", ceiling->getTitle());
+    if (dry != nullptr)
+        staple::setHelp (*dry, staple::helpLineOf (extras.dryTooltip), dry->getTitle());
+    if (wet != nullptr)
+        staple::setHelp (*wet, staple::helpLineOf (extras.wetTooltip), wet->getTitle());
+    if (limiter != nullptr)
+        staple::setHelp (*limiter, staple::helpLineOf (extras.limiterTooltip), limiter->getTitle());
+    if (showMeter != nullptr)
+        staple::setHelp (*showMeter, "Shows or hides the Output Meter", "Output Meter");
+
     // Output Pan's readout names Pan Mode's sides.
     panMode->onStateChange = [this] {
         outputPan.repaint();

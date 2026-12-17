@@ -379,6 +379,20 @@ TEST_CASE ("Wheel snapshots: with its satellite and dots, and alone", "[.screens
         host.settle (200);
         write (*host.wheel, "wheel-alone");
     }
+    {
+        // Stop dots half way between the third and fourth stops, as reverb1's Space between Hall and Plate.
+        Editor host (false);
+        juce::AudioParameterFloat space (juce::ParameterID { "space", 1 }, "Space", juce::NormalisableRange<float> { 0.0f, 3.0f }, 2.4f,
+                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float, int) {
+                                             return juce::String ("Hall 40% Plate");
+                                         }));
+        host.wheel->setStopDots (space, { "Room", "Chamber", "Hall", "Plate" });
+        host.wheel->setBounds (40, 200, host.wheel->idealWidth(), host.wheel->idealHeight());
+        host.settle (200);
+        write (*host.wheel, "wheel-stops-between");
+        host.editor->removeChildComponent (host.wheel.get());
+        host.wheel.reset();
+    }
 }
 
 TEST_CASE ("Corner icons sit on the wheel's diagonals outside its rim, widen it to hold them, and come after its dots in Tab's order")
@@ -453,4 +467,70 @@ TEST_CASE ("A name component takes the name line's place, at its height, and the
     wheel.setNameComponent (nullptr);
     CHECK (line.getParentComponent() == nullptr);
     CHECK (wheel.idealHeight() == heightBefore);
+}
+
+TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag moves between stops as one gesture, the arrows step to the next stop")
+{
+    Editor host (false);
+    auto& wheel = *host.wheel;
+    // reverb1's stepless Space: 0 Room to 3 Plate, each whole value a stop.
+    juce::AudioParameterFloat space (juce::ParameterID { "space", 1 }, "Space", juce::NormalisableRange<float> { 0.0f, 3.0f }, 2.0f,
+                                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float value, int) {
+                                         return juce::String (value, 2);
+                                     }));
+    struct Gestures final : juce::AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override {}
+        void parameterGestureChanged (int, bool starting) override { (starting ? begun : ended)++; }
+        int begun = 0, ended = 0;
+    } gestures;
+    space.addListener (&gestures);
+    wheel.setStopDots (space, { "Room", "Chamber", "Hall", "Plate" }, "The kind of space");
+    host.settle();
+    auto& dots = *wheel.choiceDots();
+    REQUIRE (dots.hasStops());
+    CHECK (dots.count() == 4);
+    CHECK (dots.chosen() == 2);
+    CHECK (dots.position() == 2.0f);
+    CHECK (dots.currentName() == "2.00");
+
+    // A click on a dot jumps to its stop, one gesture.
+    dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (0)));
+    dots.mouseUp (harness::mouseEvent (dots, dots.centreOf (0)));
+    CHECK (space.get() == 0.0f);
+    CHECK (gestures.begun == 1);
+    CHECK (gestures.ended == 1);
+
+    // A drag from it to half way between the second and third dots lands between them, as one more gesture.
+    const auto between = dots.centreOf (1) + (dots.centreOf (2) - dots.centreOf (1)) * 0.5f;
+    CHECK_THAT (dots.positionAt (between), WithinAbs (1.5, 1.0e-3));
+    const auto down = harness::mouseEvent (dots, dots.centreOf (0));
+    dots.mouseDown (down);
+    const auto drag = harness::mouseEvent (dots, between, {}, dots.centreOf (0));
+    dots.mouseDrag (drag);
+    dots.mouseUp (drag);
+    CHECK_THAT (space.get(), WithinAbs (1.5, 1.0e-3));
+    CHECK_THAT (dots.position(), WithinAbs (1.5, 1.0e-3));
+    CHECK (dots.chosen() == 2);
+    CHECK (gestures.begun == gestures.ended);
+    CHECK (gestures.begun == 2); // the press on the dot already chosen changes nothing; the drag is one gesture
+
+    // The arrows step to the next stop up or down from where it is.
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (space.get() == 2.0f);
+    space.setValueNotifyingHost (space.convertTo0to1 (1.5f));
+    host.settle();
+    CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    CHECK (space.get() == 1.0f);
+    // The host's value shows, and a screen reader reads the parameter's text.
+    space.setValueNotifyingHost (space.convertTo0to1 (2.25f));
+    host.settle();
+    CHECK_THAT (dots.position(), WithinAbs (2.25, 1.0e-3));
+    auto handler = dots.createAccessibilityHandler();
+    CHECK (handler->getValueInterface()->getCurrentValueAsString() == "2.25");
+    // The handler, then the wheel and its dots, go before the parameter they hold does.
+    handler.reset();
+    host.editor->removeChildComponent (host.wheel.get());
+    host.wheel.reset();
+    space.removeListener (&gestures);
 }

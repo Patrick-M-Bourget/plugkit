@@ -2,6 +2,7 @@
 // where eq1's reads its PluginProcessor.
 
 #include "OutputMeter.h"
+#include "staple/Help.h"
 
 #include "Accessibility.h"
 #include "MeterNumber.h"
@@ -67,6 +68,7 @@ OutputMeter::OutputMeter (OutputLevelSource& s) : EditorTick::Client (static_cas
 {
     setName ("Output Meter");
     setTitle ("Output Meter");
+    staple::setHelp (*this, "The level the plugin sends out, per channel; click a Clip Light to put it out", "Output Meter");
     for (int ch = 0; ch < static_cast<int> (clipLights.size()); ++ch)
     {
         clipLights[static_cast<size_t> (ch)] = std::make_unique<ClipLight> (*this, ch);

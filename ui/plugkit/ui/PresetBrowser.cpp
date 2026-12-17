@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/PresetBrowser.cpp (eq1 at dbb1127), in namespace plugkit::ui.
 
 #include "PresetBrowser.h"
+#include "staple/Help.h"
 
 #include "Accessibility.h"
 #include "staple/Fonts.h"
@@ -188,6 +189,7 @@ PresetBrowser::PresetBrowser (const PresetLibrary& l) : library (l)
 {
     setName ("Preset Browser");
     setTitle ("Preset browser");
+    staple::setHelp (*this, "Find, load and save Presets; type to search", "Presets");
     setVisible (false);
     opening.apply = [this] (float progress) {
         panel.setTransform (staple::popInTransform (panel.getBounds().toFloat(), progress));

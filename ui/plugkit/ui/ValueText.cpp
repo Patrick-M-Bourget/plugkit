@@ -142,4 +142,12 @@ juce::String noteValue (plugkit::NoteValue value)
     return text;
 }
 
+juce::StringArray noteValueNames (int count)
+{
+    juce::StringArray names;
+    for (int index = 0; index < count; ++index)
+        names.add (noteValue (plugkit::noteValueAt (index, count)));
+    return names;
+}
+
 } // namespace plugkit::ui::valueText

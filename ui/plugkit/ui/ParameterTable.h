@@ -2,11 +2,16 @@
 
 // New in plugkit (plugkit#92): what comp1's, gate1's and limiter1's plugin/Parameters.cpp each wrote for themselves
 // (comp1 at 93a3e1e, gate1 at 655277c, limiter1 at d7a4e4b): the travel of a host parameter's range (linear, log,
-// stepped, skewed, square root), its fixed-precision text, and the host parameters made from one row each, so a
-// plugin declares each parameter once, in one table, in the order hosts list them.
+// stepped, skewed, square root), its fixed-precision text (and delay1's and reverb1's Hz-or-Off text), the host
+// parameters made from one row each, so a plugin declares each parameter once, in one table, in the order hosts list
+// them, and the readers of their raw values.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cstddef>
 #include <memory>
 #include <variant>
 #include <vector>
@@ -48,6 +53,10 @@ juce::NormalisableRange<float> squareRoot (const Range& r) { return squareRoot (
 // it starts with: so value -> text -> value -> text round-trips.
 juce::AudioParameterFloatAttributes fixedText (int decimals, const juce::String& label);
 
+// A filter frequency's text: whole Hz, labelled Hz, or "Off" at offAt, the end of its range that switches the filter
+// off (delay1's and reverb1's Low Cut); "off", in any case, reads back as offAt.
+juce::AudioParameterFloatAttributes hertzOrOffText (float offAt);
+
 // ---- Rows -------------------------------------------------------------------------------------------------------
 // IDs are stable: hosts store them in sessions and automation, so a row's id never changes, and each is version 1.
 
@@ -79,12 +88,42 @@ struct Choice
     juce::String label {};
 };
 
+// An enum's choices as their names, in the array's order, for a Choice row.
+template <typename Entry, std::size_t count>
+juce::StringArray choiceNames (const std::array<Entry, count>& choices, const char* (*nameOf) (Entry))
+{
+    juce::StringArray names;
+    for (const auto choice : choices)
+        names.add (nameOf (choice));
+    return names;
+}
+
 using Row = std::variant<Float, Bool, Choice>;
 
 // The host parameter a row describes.
 std::unique_ptr<juce::RangedAudioParameter> make (const Row& row);
 // Each row's host parameter added to layout, in the rows' order.
 void addTo (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const std::vector<Row>& rows);
+
+// ---- Reading -----------------------------------------------------------------------------------------------------
+// A host parameter's raw value (getRawParameterValue), read on the audio thread as the Engine's Settings hold it: what
+// delay1's, reverb1's and limiter1's SettingsReaders each wrote.
+
+// A Bool's: on from half up.
+inline bool isOn (const std::atomic<float>* value) { return value->load() >= 0.5f; }
+// A Choice's index.
+inline int indexOf (const std::atomic<float>* value) { return juce::roundToInt (value->load()); }
+// A Choice's entry in choices, its index held to them.
+template <typename Entry, std::size_t count>
+Entry choiceOf (const std::atomic<float>* value, const std::array<Entry, count>& choices)
+{
+    static_assert (count > 0);
+    return choices[static_cast<std::size_t> (std::clamp (indexOf (value), 0, static_cast<int> (count) - 1))];
+}
+// A Float's plain value.
+inline double plainOf (const std::atomic<float>* value) { return static_cast<double> (value->load()); }
+// A Float held in percent, as the share Settings hold (50 % reads 0.5).
+inline double shareOfPercent (const std::atomic<float>* value) { return plainOf (value) / 100.0; }
 
 // ---- Checks -----------------------------------------------------------------------------------------------------
 

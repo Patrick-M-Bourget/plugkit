@@ -3,6 +3,7 @@
 #include "KeyMeter.h"
 
 #include "staple/Fonts.h"
+#include "staple/Help.h"
 #include "staple/Tokens.h"
 
 #include <algorithm>
@@ -28,6 +29,8 @@ KeyMeter::KeyMeter (juce::RangedAudioParameter& threshold, std::function<bool()>
 {
     setName ("Key Level");
     setTitle ("Key Level");
+    staple::setPointedAt (*this);
+    staple::setHelp (*this, "How loud the key the Gate and Duck listen to is; drag the red line to set Gate Threshold", "Key Level");
 }
 
 KeyMeter::~KeyMeter() = default;

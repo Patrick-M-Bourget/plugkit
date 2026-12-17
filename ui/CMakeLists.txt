@@ -49,6 +49,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterBypass.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterSelector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterReadout.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PluginFooter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GainReductionMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GlobalBypassFade.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBar.cpp
@@ -92,6 +93,18 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayRange.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/EdgeFadeLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandClipboard.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandEditing.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandMenu.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandParameters.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/CurvesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicRangeRing.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/EqDisplay.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/GhostLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HandlesLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HoverCard.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/ShapeIcon.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Accessibility.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Fonts.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Help.cpp

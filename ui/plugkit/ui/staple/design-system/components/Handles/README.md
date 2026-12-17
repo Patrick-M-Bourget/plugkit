@@ -56,3 +56,7 @@ A Frequency range set on a display (plugkit-ui's `RangeBar`, eq1's Detection Ran
 ## Readout card
 
 While any handle is dragged, a card with the value's title and value sits 8 px from the handle: above it, or below where above would leave the display's top, kept across inside its width; or beside it, to its right, or to its left where the right would leave the display, kept inside its height. It never covers the handle.
+
+## EQ display layers
+
+The Band curves, Band handles, Dynamic Range Handles and ghost Bell that eq1's EQ display draws are plugkit-ui's `eq/` painters (`CurvesLayer.h`, `HandlesLayer.h`, `GhostLayer.h`), over a Band set of any size. A Band takes its colour from the suite's palette by slot (`band-01` onward), and its bypassed colour when Bypassed. Curves: others 1 px at 50 % over a 10 % fill (1.5 px, 95 % and 26 % on hover); the selected Band 1.5 px, full, with a 30 % fill and a glow (`bandCurve` tokens). The sum is the main curve. The ghost Bell is a white stroke fading out either side (`ghostBell` tokens).

@@ -2,6 +2,7 @@
 
 #include "../../ValueText.h"
 #include "../Fonts.h"
+#include "../Help.h"
 #include "../Painting.h"
 #include "../Tokens.h"
 #include "ParameterRing.h"
@@ -294,8 +295,10 @@ void SlideOutPanel::setKnobs (Knobs knobs)
     const bool two = shown == Knobs::two;
     second.setVisible (two);
     secondLabel.setVisible (two);
+    // Unused, it needs no help line (staple::controlsWithoutHelp passes it).
+    setNeedsNoHelp (second, ! two);
     putInOrder();
-    setSize (idealWidth(), slideOut::height);
+    setSize (idealWidth(), idealHeight());
     resized();
 }
 
@@ -309,6 +312,23 @@ void SlideOutPanel::addRing (juce::Component& r)
     resized();
 }
 
+void SlideOutPanel::setKnobIcon (juce::Component* icon)
+{
+    if (knobIcon != nullptr && knobIcon != icon)
+        removeChildComponent (knobIcon);
+    knobIcon = icon;
+    if (knobIcon != nullptr)
+        addAndMakeVisible (*knobIcon);
+    putInOrder();
+    setSize (idealWidth(), idealHeight());
+    resized();
+}
+
+int SlideOutPanel::idealHeight() const
+{
+    return shown == Knobs::oneWithRing && knobIcon != nullptr ? slideOut::height + slideOut::icon + slideOut::iconGap : slideOut::height;
+}
+
 int SlideOutPanel::idealWidth() const
 {
     return shown == Knobs::two ? slideOut::width : slideOut::width + slideOut::gap + ringColumn;
@@ -318,14 +338,14 @@ void SlideOutPanel::putInOrder()
 {
     int order = 0;
     juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, &first, ring, secondShown })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, knobIcon, &first, ring, secondShown })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
 
 void SlideOutPanel::paint (juce::Graphics& g)
 {
-    const auto shape = juce::Rectangle<int> (idealWidth(), slideOut::height).toFloat();
+    const auto shape = juce::Rectangle<int> (idealWidth(), idealHeight()).toFloat();
     if (card)
     {
         // Opaque over the display, with a hairline round it.
@@ -345,8 +365,8 @@ void SlideOutPanel::showAsCard (juce::Component& above, juce::Rectangle<int> wit
     if (parent == nullptr)
         return;
     const auto anchor = parent->getLocalArea (&above, above.getLocalBounds());
-    const auto bounds = juce::Rectangle<int> (idealWidth(), slideOut::height)
-                            .withCentre ({ anchor.getCentreX(), anchor.getY() - slideOut::cardGap - slideOut::height / 2 })
+    const auto bounds = juce::Rectangle<int> (idealWidth(), idealHeight())
+                            .withCentre ({ anchor.getCentreX(), anchor.getY() - slideOut::cardGap - idealHeight() / 2 })
                             .constrainedWithin (within);
     opener = toggle;
     const bool wasCard = card;
@@ -432,7 +452,7 @@ bool SlideOutPanel::keyWhileCard (const juce::KeyPress& key)
 void SlideOutPanel::resized()
 {
     // Laid out at the panel's full width; while it slides open or closed its own bounds clip it.
-    auto area = juce::Rectangle<int> (idealWidth(), slideOut::height).reduced (slideOut::paddingX, slideOut::paddingY);
+    auto area = juce::Rectangle<int> (idealWidth(), idealHeight()).reduced (slideOut::paddingX, slideOut::paddingY);
     fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
     area.removeFromLeft (slideOut::gap);
     auto column = area.removeFromLeft (slideOut::columnWidth);
@@ -453,7 +473,12 @@ void SlideOutPanel::resized()
         if (middle != nullptr)
             middle->setBounds (column.removeFromBottom (slideOut::buttonHeight));
         area.removeFromLeft (slideOut::gap);
-        const auto ringArea = area.removeFromLeft (ringColumn);
+        auto ringArea = area.removeFromLeft (ringColumn);
+        if (knobIcon != nullptr)
+        {
+            knobIcon->setBounds (ringArea.removeFromTop (slideOut::icon).withSizeKeepingCentre (slideOut::icon, slideOut::icon));
+            ringArea.removeFromTop (slideOut::iconGap);
+        }
         const int reach = knob / 2 + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
         const juce::Point<int> centre { ringArea.getCentreX(), ringArea.getCentreY() - (slideOut::knobLabelGap + slideOut::knobLabelHeight) / 2 };
         const int side = first.getIdealSize();
