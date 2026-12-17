@@ -129,7 +129,7 @@ void Popover::paint (juce::Graphics& g)
     drawSoftShadow (g, card, r, tokens::shadow::shadow1);
     const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
     if (refined)
-        g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, card.getY(), colour::refinedFaceEdge, card.getBottom()));
+        g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (*this, colour::refinedFaceMid), card.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), card.getBottom()));
     else
         g.setColour (colour::menu);
     g.fillRoundedRectangle (card, r);

@@ -116,10 +116,10 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
         return path;
     };
     const bool lit = knob.isLit() || hasKeyboardFocus (false);
-    g.setColour (colour::structureLine.withAlpha (lit ? refined::ringTrackHoverAlpha : refined::ringTrackAlpha));
+    g.setColour (staple::LookAndFeel::accent (knob, colour::structureLine).withAlpha (lit ? refined::ringTrackHoverAlpha : refined::ringTrackAlpha));
     g.strokePath (arc (angleOf (0.0), angleOf (1.0)), juce::PathStrokeType (refined::ringTrack));
     const auto lane = juce::PathStrokeType (refined::ringLane, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
-    const auto onColour = arcColour.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha);
+    const auto onColour = staple::LookAndFeel::accent (knob, arcColour).withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha);
     const double at = isStepped() ? detentAt (juce::roundToInt (getValue()))
                       : fill == Fill::band ? onBandScale (getValue())
                                            : valueToProportionOfLength (getValue());
@@ -130,7 +130,7 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
         {
             const float angle = angleOf (detentAt (i));
             const auto p = centre.translated (radius * std::sin (angle), -radius * std::cos (angle));
-            g.setColour (colour::structureLine);
+            g.setColour (staple::LookAndFeel::accent (knob, colour::structureLine));
             g.fillEllipse (juce::Rectangle<float> (2.0f, 2.0f).withCentre (p));
         }
     }

@@ -58,6 +58,7 @@ public:
     void setLook (Look look);
     Look getLook() const { return look; }
     // An icon drawn in the face in the arc's colour (refined only): what the knob does, as Pro-R 2's knobs show it.
+    void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
     // Whether it is lit as hovered: the pointer over its face or ring, or a drag on it.
@@ -212,6 +213,7 @@ private:
     void litChanged();
 
     float diameter;
+    bool endDots = true;
     Look look = Look::standard;
     std::optional<Icon> glyph;
     bool hovered = false;

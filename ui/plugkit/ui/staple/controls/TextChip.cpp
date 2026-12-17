@@ -85,7 +85,7 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
     if (look == Look::filled)
     {
         const auto refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
-        g.setColour (lit (refined ? colour::refinedFaceMid : colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
+        g.setColour (lit (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (bounds, tokens::size::r2);
         if (refined)
         {

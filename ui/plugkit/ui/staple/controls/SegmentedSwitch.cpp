@@ -117,8 +117,8 @@ void SegmentedSwitch::paint (juce::Graphics& g)
         return;
     // The chosen segment raised: a lighter face, a curveMain hairline around it.
     const auto thumb = segments[static_cast<size_t> (choice)]->getBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (refined ? colour::refinedFaceTop : colour::knobFaceTop, thumb.getX(), thumb.getY(),
-                                             refined ? colour::refinedFaceMid : colour::knobFaceMid, thumb.getX(),
+    g.setGradientFill (juce::ColourGradient (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop, thumb.getX(), thumb.getY(),
+                                             refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::knobFaceMid, thumb.getX(),
                                              thumb.getBottom(), false));
     g.fillRoundedRectangle (thumb, thumb.getHeight() / 2.0f);
     g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.75f));

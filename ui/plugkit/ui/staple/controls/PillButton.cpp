@@ -87,14 +87,14 @@ void PillButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     if (refined)
     {
         const auto tint = on ? activeInk : accent;
-        const auto top = colour::refinedFaceTop.interpolatedWith (tint, down ? 0.22f : highlighted ? 0.14f : on ? 0.09f : 0.0f);
-        g.setGradientFill (juce::ColourGradient::vertical (top, r.getY(), colour::refinedFaceEdge, r.getBottom()));
+        const auto top = staple::LookAndFeel::surface (*this, colour::refinedFaceTop).interpolatedWith (tint, down ? 0.22f : highlighted ? 0.14f : on ? 0.09f : 0.0f);
+        g.setGradientFill (juce::ColourGradient::vertical (top, r.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), r.getBottom()));
     }
     else
         g.setColour (on ? litColour.withAlpha (0.16f) : (highlighted || down ? colour::fill2 : colour::fill1));
     if (alpha < 1.0f) g.setOpacity (alpha);
     g.fillRoundedRectangle (r, r.getHeight() / 2.0f);
-    const auto rim = refined ? colour::refinedFaceEdge.interpolatedWith (accent, 0.45f) : colour::line3;
+    const auto rim = refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceEdge).interpolatedWith (accent, 0.45f) : colour::line3;
     g.setColour ((on ? activeInk.withAlpha (0.65f) : hasKeyboardFocus (false) ? colour::focus : rim).withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (r, r.getHeight() / 2.0f, 1.0f);
     const auto ink = (on ? activeInk : (compact ? (highlighted || down ? colour::text1 : colour::text2) : colour::text1)).withMultipliedAlpha (alpha);

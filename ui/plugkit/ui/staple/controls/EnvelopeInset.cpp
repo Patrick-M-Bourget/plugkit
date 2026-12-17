@@ -100,7 +100,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
     // A raised card floating on the display, with no outline (no rectangular outlines on a visualizer).
     const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
     if (refined)
-        g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, bounds.getY(), colour::refinedFaceEdge, bounds.getBottom()));
+        g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (*this, colour::refinedFaceMid), bounds.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), bounds.getBottom()));
     else
         g.setColour (colour::raised.withAlpha (0.9f));
     g.fillRoundedRectangle (bounds, size::r3);

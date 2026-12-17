@@ -217,7 +217,7 @@ void SectionTab::resized()
 void SectionTab::paint (juce::Graphics& g)
 {
     const auto pill = getLocalBounds().toFloat().withHeight (tab::height);
-    g.setColour (colour::tabFill);
+    g.setColour (staple::LookAndFeel::surface (*this, colour::tabFill));
     g.fillRoundedRectangle (pill, tab::radius);
     paintTabUnderline (g, pill, isLit() ? 1.0f : tab::restGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
 }

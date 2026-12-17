@@ -1,5 +1,6 @@
 // New in plugkit (plugkit#345).
 #include "Wheel.h"
+#include "../LookAndFeel.h"
 
 #include "LabelledKnob.h"
 
@@ -576,7 +577,8 @@ void Wheel::paintOverChildren (juce::Graphics& g)
                                      : readoutHeroValueFont();
     const float valueHeight = valueFont.getHeight() + 4.0f;
     g.setFont (valueFont);
-    g.setColour (accent);
+    const auto valueInk = isRefined ? staple::LookAndFeel::ink (*this, accent) : accent;
+    g.setColour (valueInk);
     const bool captioned = dots == nullptr && caption.isNotEmpty();
     const float drop = dots != nullptr || captioned ? (isRefined ? 8.0f : 5.0f) : 0.0f;
     const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
@@ -604,7 +606,7 @@ void Wheel::paintOverChildren (juce::Graphics& g)
             const float valueSize = knobTokens::refined::satelliteValue;
             const auto at = satelliteGlyph.has_value() ? face.translated (0.0f, valueSize * 0.75f) : face;
             g.setFont (font (valueSize, Weight::bold));
-            g.setColour (satelliteDial->isEnabled() ? accent : accent.withMultipliedAlpha (tokens::readout::offAlpha));
+            g.setColour (satelliteDial->isEnabled() ? valueInk : valueInk.withMultipliedAlpha (tokens::readout::offAlpha));
             g.drawText (satelliteValueText(), juce::Rectangle<float> (satelliteDial->getDiameter(), valueSize + 2.0f).withCentre (at),
                         juce::Justification::centred, false);
             return;

@@ -140,7 +140,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float sweep = juce::degreesToRadians (tokens::knob::sweepDegrees / 2.0f);
 
     // The lane.
-    g.setColour (refined ? colour::structureLine.withAlpha (style::ringTrackAlpha) : colour::knobRingLane);
+    g.setColour (refined ? staple::LookAndFeel::accent (k, colour::structureLine).withAlpha (style::ringTrackAlpha) : colour::knobRingLane);
     g.strokePath (arc (-sweep, sweep), refined ? juce::PathStrokeType (style::ringTrack) : stroke);
     if (! active)
         return;
@@ -151,7 +151,8 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float valueAngle = angleOn (k, value);
     const auto ends = rangeEnds (value, range);
     const float lowAngle = angleOn (k, ends.getStart()), highAngle = angleOn (k, ends.getEnd());
-    auto gradient = radial (centre, inner, outer, colour::dynRangeInner, colour::dynRange);
+    const auto rangeInk = refined ? staple::LookAndFeel::accent (k, colour::dynRange) : colour::dynRange;
+    auto gradient = radial (centre, inner, outer, refined ? rangeInk : colour::dynRangeInner, rangeInk);
     gradient.multiplyOpacity (rangeAlpha());
     g.setGradientFill (gradient);
     if (! juce::exactlyEqual (range, 0.0) && ! juce::approximatelyEqual (lowAngle, highAngle))
@@ -175,7 +176,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const auto tip = centre.translated (radius * std::sin (end), -radius * std::cos (end));
     if (refined)
     {
-        g.setColour (colour::dynRange);
+        g.setColour (rangeInk.withMultipliedAlpha (rangeAlpha()));
         g.fillEllipse (juce::Rectangle<float> (style::ringDot, style::ringDot).withCentre (tip));
     }
     else

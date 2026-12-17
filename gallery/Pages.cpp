@@ -390,7 +390,7 @@ void knobsPage (PageContext& page)
     }
     {
         auto& s = page.add ("RangeRing placements (generic)", controls + "RangeRing.h  setPlacement",
-                            "For signed Gain changes, see Dynamic EQ. Here the face moves a threshold. Drag the red ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
+                            "For signed Gain changes, see Dynamic EQ. Here the face moves a threshold. Drag the outer ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
         int x = 0;
         for (auto placement : { staple::RangeRing::Placement::fromValue, staple::RangeRing::Placement::belowValue,
                                 staple::RangeRing::Placement::centredOnValue })
@@ -414,9 +414,9 @@ void knobsPage (PageContext& page)
                 g.setColour (colour::refinedLabel);
                 g.drawText (name, area.removeFromTop (18), juce::Justification::centred);
                 g.setFont (staple::font (13, staple::Weight::semiBold));
-                g.setColour (colour::curveMain);
+                g.setColour (staple::LookAndFeel::ink (k, colour::curveMain));
                 g.drawText ("Threshold  " + juce::String (k.getValue(), 1) + " dB", area.removeFromTop (18), juce::Justification::centred);
-                g.setColour (colour::dynRange.interpolatedWith (colour::text1, 0.35f));
+                g.setColour (staple::LookAndFeel::accent (k, colour::dynRange).interpolatedWith (colour::text1, 0.35f));
                 g.drawText ("Span  " + juce::String (ring.getValue(), 1) + " dB", area.removeFromTop (18), juce::Justification::centred);
             });
             s.place (values, { x, 115, 170, 58 });
@@ -479,14 +479,22 @@ void wheelPage (PageContext& page)
 void timelessPage (PageContext& page)
 {
     {
-        auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  setEndMarks",
+        auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  Width",
                             "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 180);
         auto& wet = s.make<staple::LabelledKnob> (page.parameter ("mix"), "Wet", refined::small);
         wet.setLook (staple::Knob::Look::refined, staple::Icon::mix);
-        wet.setLabelGap (22);
+        wet.knob().setEndDotsVisible (false);
+        wet.setLabelGap (10);
         s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 96 }));
-        auto& width = s.make<staple::ArcSlider> (40.0f, 215.0f, 325.0f, "Width");
-        width.setEndMarks ({ "Mono" }, { "Stereo" });
+        auto& width = s.make<staple::ArcSlider> (43.0f, 239.0f, 301.0f, "Width");
+        auto& marks = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
+            g.setColour (colour::refinedLabel);
+            g.setFont (staple::font (10.0f, staple::Weight::medium).withExtraKerningFactor (0.05f));
+            g.drawText ("STEREO", bounds.removeFromTop (16), juce::Justification::centredRight);
+            g.drawText ("MONO", bounds.removeFromBottom (16), juce::Justification::centredRight);
+        });
+        const auto hub = wet.getPosition() + wet.knob().getBounds().getCentre();
+        s.place (marks, { hub.x - 100, hub.y - 36, 54, 72 });
         s.make<Attachment> (page.parameter ("width"), width);
         s.place (width, juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wet.getPosition() + wet.knob().getBounds().getCentre()));
         s.setHoverTarget (width);
@@ -558,10 +566,11 @@ void switchesPage (PageContext& page)
     }
     {
         auto& s = page.add ("ViewSelector", controls + "ViewSelector.h  setChoices, setCurrent",
-                            "The editor's display views as a dropdown: clear until hovered, a glowing curved underline.", 200, 50);
+                            "Step through views with the arrows or open the centre menu. Left and right keys also change views.", 300, 68);
         auto& selector = s.make<staple::ViewSelector>();
         selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
-        s.place (selector, { 30, 10, 132, 30 });
+        selector.setNavigationEnabled (true);
+        s.place (selector, { 26, 16, 248, 36 });
     }
     {
         auto& s = page.add ("SegmentedSwitch", controls + "SegmentedSwitch.h",
@@ -628,8 +637,8 @@ void metersPage (PageContext& page)
                             output ? "ui/plugkit/ui/OutputMeter.h" : "ui/plugkit/ui/GainReductionMeter.h",
                             output ? "Stereo peak and RMS. Compare the scale with a held peak readout in dBFS."
                                    : "Reduction on a 24 dB scale. Compare the scale with a live dB readout.", 216, 320);
-        auto& rail = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
-            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceEdge, 0, colour::bg0, 320));
+        auto& rail = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> bounds) {
+            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceEdge), 0, colour::bg0, 320));
             g.fillRoundedRectangle (bounds.toFloat(), t::size::r3);
             g.setColour (colour::line2);
             g.drawVerticalLine (108, 20, 300);
@@ -662,7 +671,7 @@ void metersPage (PageContext& page)
         auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
                             "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
         auto& footer = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, 0, colour::refinedFaceEdge, static_cast<float> (area.getHeight())));
+            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceMid), 0, staple::LookAndFeel::surface (s, colour::refinedFaceEdge), static_cast<float> (area.getHeight())));
             g.fillRect (area);
             g.setColour (staple::LookAndFeel::accent (s, colour::structureLit).withAlpha (0.45f));
             g.drawHorizontalLine (0, 0.0f, static_cast<float> (area.getWidth()));
@@ -882,8 +891,8 @@ void viewsPage (PageContext& page)
             },
             4);
         response.setSize (460, 200);
-        auto& painted = s.make<Painted> ([&response] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceEdge, 0, colour::bg0, static_cast<float> (area.getHeight())));
+        auto& painted = s.make<Painted> ([&response, &s] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceEdge), 0, colour::bg0, static_cast<float> (area.getHeight())));
             g.fillRoundedRectangle (area.toFloat(), t::size::r3);
             g.setColour (colour::line1);
             for (int x = 46; x < area.getWidth(); x += 46)

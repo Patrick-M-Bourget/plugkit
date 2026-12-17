@@ -4,6 +4,7 @@
 // display view (Tail, Room, Field, Frequency) in its header. Since plugkit#393's follow-up plugkit#394 it can also drive
 // a choice parameter (limiter1's Style on its strip, as Pro-L 2's Style pill above its timing knobs).
 
+#include "IconButton.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -23,6 +24,9 @@ class ViewSelector final : public juce::Button
 public:
     explicit ViewSelector (const juce::String& title = "View");
 
+    // Optional previous/next controls around the choice menu.
+    void setNavigationEnabled (bool enabled);
+    void resized() override;
     void setChoices (const juce::StringArray& names);
     const juce::StringArray& getChoices() const { return choices; }
     // Sets the current choice without calling onChange.
@@ -61,6 +65,8 @@ private:
     juce::Rectangle<float> boxArea() const;
     void updateHelp();
 
+    void step (int direction);
+    std::unique_ptr<IconButton> previous, next;
     juce::String caption;
     juce::StringArray choiceHelp;
     std::unique_ptr<juce::ParameterAttachment> attachment;

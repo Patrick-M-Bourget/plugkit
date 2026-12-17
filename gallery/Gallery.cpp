@@ -286,10 +286,36 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     states->setRefined (true);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
+    fillChoice.setName ("Surface fill");
+    inkChoice.setName ("Knob icons and values");
+    fillChoice.addItemList ({ "Navy", "Graphite", "Warm charcoal", "Forest", "Plum" }, 1);
+    inkChoice.addItemList ({ "Amber", "Ivory", "Mint", "Rose", "Follow accent" }, 1);
+    fillChoice.setSelectedId (1, juce::dontSendNotification);
+    inkChoice.setSelectedId (1, juce::dontSendNotification);
+    addAndMakeVisible (fillChoice);
+    addAndMakeVisible (inkChoice);
+    fillChoice.onChange = [this] {
+        const juce::Colour fills[] { {}, juce::Colour (0xff202124), juce::Colour (0xff28221e),
+                                    juce::Colour (0xff162621), juce::Colour (0xff291e2b) };
+        const int i = fillChoice.getSelectedItemIndex();
+        if (i >= 0)
+            lookAndFeel.setColour (staple::LookAndFeel::fillId, fills[i]);
+        repaint();
+    };
+    inkChoice.onChange = [this] {
+        const juce::Colour inks[] { colour::curveMain, colour::text1, colour::anSc, colour::dynRange.brighter (0.45f),
+                                   lookAndFeel.findColour (staple::LookAndFeel::accentId).interpolatedWith (colour::text1, 0.16f) };
+        const int i = inkChoice.getSelectedItemIndex();
+        if (i >= 0)
+            lookAndFeel.setColour (staple::LookAndFeel::inkId, inks[i]);
+        repaint();
+    };
     auto choices = std::make_unique<staple::SegmentedSwitch> ("Accent", juce::StringArray { "Blue", "Amber", "Mint", "Rose" },
         [this] (int index) {
             const juce::Colour colours[] { colour::structureLit, colour::curveMain, colour::anSc, colour::dynRange.brighter (0.3f) };
             lookAndFeel.setColour (staple::LookAndFeel::accentId, colours[index]);
+            if (inkChoice.getSelectedId() == 5)
+                inkChoice.onChange();
             repaint();
         });
     choices->setRefined (true);
@@ -343,6 +369,8 @@ void GalleryView::paint (juce::Graphics& g)
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
     g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
+    g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
+    g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Accent", accents->getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);
 }
 
@@ -352,6 +380,8 @@ void GalleryView::resized()
     auto side = area.removeFromLeft (sidebarWidth).withTrimmedTop (topBarHeight + 8);
     for (auto& button : pageButtons)
         button->setBounds (side.removeFromTop (34));
+    fillChoice.setBounds (18, side.getY() + 36, sidebarWidth - 36, 30);
+    inkChoice.setBounds (18, side.getY() + 102, sidebarWidth - 36, 30);
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));

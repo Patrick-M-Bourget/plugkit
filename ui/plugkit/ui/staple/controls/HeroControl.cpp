@@ -46,6 +46,7 @@ void HeroControl::setEnds (const juce::String& low, const juce::String& high)
 {
     lowEnd = low;
     highEnd = high;
+    resized();
     repaint();
 }
 
@@ -98,7 +99,7 @@ void HeroControl::resized()
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());
-    area.removeFromTop (gap);
+    area.removeFromTop (gap + endRowHeight());
     titleSpot.setBounds (area.removeFromTop (titleHeight));
 }
 
@@ -110,7 +111,7 @@ void HeroControl::paint (juce::Graphics& g)
         // The ends' words under the knob's two ends, where its arc starts and stops.
         const auto face = dial.getBounds().toFloat();
         const float cx = face.getCentreX();
-        const float y = face.getY() + (face.getHeight() + diameter) / 2.0f - 6.0f;
+        const float y = endRowHeight() > 0 ? face.getBottom() : face.getY() + (face.getHeight() + diameter) / 2.0f - 6.0f;
         // Each word keeps endGap from the centre where it has the room, and comes in towards the centre (to
         // minEndGap) only as far as it needs to fit its half of the column: in mainPanel::heroColumn, 92 px, gate1's
         // "Natural" would otherwise lose its last letter.
