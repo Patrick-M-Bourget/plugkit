@@ -463,8 +463,15 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     REQUIRE (info != pages.end());
     gallery::Page page (*info, p, gallery::State::rest, 960);
     page.applyState();
-    auto* picker = harness::findChild<staple::ViewSelector> (page);
-    REQUIRE (picker != nullptr);
+    auto* frame = harness::findChild<gallery::preview::CompressorFrame> (page);
+    REQUIRE (frame != nullptr);
+    auto& editor = frame->editor;
+    CHECK (editor.source.isVisible());
+    CHECK_FALSE (editor.style.isVisible());
+    CHECK (editor.footer.outputPopover().hasAutoGainToggle());
+    editor.toggleGlobalBypass();
+    CHECK (p.parameter ("bypass").getValue() > 0.5f);
+    editor.toggleGlobalBypass();
     auto* compact = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Compact controls"; });
     auto* expanded = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Expanded controls"; });
     REQUIRE (compact != nullptr);
@@ -475,34 +482,39 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK (quick->isVisible());
     CHECK_FALSE (compact->isVisible());
     auto* column = harness::findChild<staple::FaderColumn> (*quick);
-    auto* wheel = harness::findChild<staple::Wheel> (*quick);
     REQUIRE (column != nullptr);
-    REQUIRE (wheel != nullptr);
+    CHECK (harness::findChild<staple::Wheel> (*quick) == nullptr);
+    const auto presets = frame->session.presetLibrary().factoryPresets();
+    REQUIRE (presets.size() == 2);
+    editor.source.chip().pick (1);
+    p.set ("band3_gain", 4);
+    for (const auto& preset : presets)
+    {
+        REQUIRE (frame->session.loadPreset (preset.preset, preset.name));
+        CHECK_FALSE (frame->session.isLoadedPresetModified());
+        CHECK (std::abs (value ("comp_source") - 1) < 0.001f);
+        CHECK (std::abs (value ("band3_gain") - 4) < 0.001f);
+        const int expected = preset.name == "Light touch" ? -14 : -28;
+        CHECK (std::abs (column->fader().getValue() - expected) < 0.001);
+    }
     column->fader().setValue (-27, juce::sendNotificationSync);
-    p.set ("comp_control", 1);
-    CHECK_FALSE (column->isVisible());
-    CHECK (wheel->isVisible());
-    CHECK (wheel->valueText() == "-27.0 dB");
     for (int source = 0; source < 5; ++source)
     {
-        p.set ("comp_source", static_cast<float> (source));
+        editor.source.chip().pick (source);
         CHECK (std::abs (value ("comp_threshold") + 27) < 0.001f);
         CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
     }
-    wheel->knob().setValue (-29, juce::sendNotificationSync);
-    CHECK (std::abs (column->fader().getValue() + 29) < 0.001);
     p.set ("comp_view", 1);
     p.set ("comp_threshold", -31);
     p.set ("comp_view", 0);
-    p.set ("comp_control", 0);
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
-    CHECK (wheel->valueText() == "-31.0 dB");
     p.set ("comp_view", 2);
     for (int i = 0; i < 8; ++i)
     {
         CAPTURE (i);
         p.set ("comp_style", static_cast<float> (i));
-        CHECK (picker->getCurrent() == i);
+        CHECK (editor.style.isVisible());
+        CHECK (staple::choiceOf (p.parameter ("comp_style")) == i);
         const auto& style = gallery::preview::compressorStyles[static_cast<size_t> (i)];
         CHECK (std::abs (value ("ratio") - style.midRatio) < 0.001f);
         CHECK (std::abs (value ("attack") - style.attack) < 0.001f);
@@ -566,11 +578,11 @@ TEST_CASE ("Gallery Quick sources drive gain reduction, makeup and bypass")
         CAPTURE (source);
         c.chooseSource (source);
         p.set ("bypass", 0);
-        p.set ("comp_makeup", 0);
+        p.set ("auto_gain", 0);
         c.advance (0.25);
         CHECK (c.reduction > 0);
         CHECK (std::abs (c.output - (c.input - c.reduction)) < 0.001);
-        p.set ("comp_makeup", 1);
+        p.set ("auto_gain", 1);
         c.advance (0.005);
         CHECK (c.output > c.input - c.reduction);
         p.set ("bypass", 1);

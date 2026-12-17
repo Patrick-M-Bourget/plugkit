@@ -189,7 +189,9 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 ## Compressor preview
 
-**comp1** opens in Quick. Select Vocals, Bass, Guitar, Drums or Mix Bus to load a starting ratio, knee, timing and detector EQ while preserving Threshold. Drag the graph line, pull the fader down or switch to the knob. All three edit the same −60 to 0 dB threshold. Auto Gain estimates makeup from the curve at −10 dB. Bypass passes the simulated input through unchanged.
+**comp1** opens in Quick inside the shared EditorShell. The top preset browser offers Light touch and Firm control as starting thresholds. The Source dropdown in the footer loads timing, detector EQ, ratio and knee for Vocals, Bass, Guitar, Drums or Mix Bus while preserving Threshold. Pull the fader down for more compression and up for less. The graph line tracks the same −60 to 0 dB range.
+
+Use the footer power button to bypass processing. Drag the output level to trim gain or click it to open the Output popover. Auto Gain estimates makeup from the curve at −10 dB. The View dropdown switches layouts.
 
 Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
 

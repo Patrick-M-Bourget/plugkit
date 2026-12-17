@@ -118,6 +118,17 @@ TEST_CASE ("The Preset group stays centred in the window at any width")
     CHECK (host.inEditor (host.titled ("Undo")).getX() > lockMix.getRight());
 }
 
+TEST_CASE ("A narrow header leaves room for undo and redo beside the preset controls")
+{
+    Header host;
+    auto& header = *harness::findChild<plugkit::ui::HeaderBar> (*host.editor);
+    header.setSize (572, header.getHeight());
+    CHECK (host.inEditor (host.titled ("Lock Mix")).getRight() < host.inEditor (host.titled ("Undo")).getX());
+    CHECK (host.inEditor (host.titled ("Undo")).getRight() <= host.inEditor (host.titled ("Redo")).getX());
+    CHECK (host.inEditor (host.titled ("Redo")).getRight() <= host.inEditor (host.compare()).getX());
+    CHECK (host.inEditor (host.presets()).getWidth() >= 90);
+}
+
 TEST_CASE ("With no Loaded Preset the name reads No Preset in text3; a Modified side shows the dot")
 {
     Header host;

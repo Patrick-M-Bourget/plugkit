@@ -17,7 +17,7 @@ class Session;
 
 // The window's header (HANDOFF.md §4, §5.6, §9B): the wordmark, the plugin's own name, on the left; ‹, the Presets
 // button and ›, with Lock Mix after them when the plugin offers it, in the centre (PresetBar); Undo, Redo, A/B Compare and Copy on the right (CompareGroup). The side
-// groups share the leftover width equally, so the Preset group stays centred in the window. Tab reaches the Preset
+// groups share space equally when possible. Narrow editors shift Presets toward the wordmark. Tab reaches the Preset
 // group, then the right group.
 class HeaderBar final : public juce::Component
 {

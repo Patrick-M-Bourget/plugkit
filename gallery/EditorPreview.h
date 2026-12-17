@@ -1,6 +1,9 @@
 #pragma once
 
 #include "LoudnessPreview.h"
+#include "CompressorPreview.h"
+#include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/PresetSettings.h"
 
 #include "GalleryProcessor.h"
 #include "plugkit/TwoStageLimiter.h"
@@ -85,12 +88,28 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 };
 
 // Use a real session with separate factory examples. No product's presets or preferences are touched.
-class Editor final : public EditorShell
+class PreviewShell : public EditorShell
+{
+public:
+    using EditorShell::EditorShell;
+    void takePalette (juce::LookAndFeel& look)
+    {
+        using L = staple::LookAndFeel;
+        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::TooltipWindow::backgroundColourId),
+                        int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
+                        int (juce::PopupMenu::highlightedBackgroundColourId) })
+            if (look.isColourSpecified (id))
+                stapleLookAndFeel().setColour (id, look.findColour (id));
+        sendLookAndFeelChange();
+    }
+};
+
+class Editor final : public PreviewShell
 {
 public:
     static constexpr int width = 1000, height = 618;
 
-    static Session::Config configForGallery()
+    static Session::Config configForGallery (GalleryProcessor&)
     {
         static constexpr char gentle[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="2"/><PARAM id="ceiling" value="-1"/></plugkit_gallery>)";
         static constexpr char drive[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="10"/><PARAM id="ceiling" value="-3"/></plugkit_gallery>)";
@@ -118,7 +137,7 @@ public:
     }
 
     Editor (GalleryProcessor& p, Session& session)
-        : EditorShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
+        : PreviewShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::output, &PreviewPeak::input, &PreviewPeak::input, p, source.bypass),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
@@ -161,17 +180,6 @@ public:
         display.setBounds (area);
     }
 
-    void takePalette (juce::LookAndFeel& look)
-    {
-        using L = staple::LookAndFeel;
-        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::TooltipWindow::backgroundColourId),
-                        int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
-                        int (juce::PopupMenu::highlightedBackgroundColourId) })
-            if (look.isColourSpecified (id))
-                stapleLookAndFeel().setColour (id, look.findColour (id));
-        sendLookAndFeelChange();
-    }
-
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
@@ -186,12 +194,100 @@ public:
     juce::ParameterAttachment followBypass;
 };
 
-// Fit 100% in the card. Larger host scale settings scroll inside it instead of clipping the footer.
-class Frame final : public juce::Component
+class CompressorEditor final : public PreviewShell
 {
 public:
-    Frame (GalleryProcessor& p, float scale)
-        : session (p, p.parameterState(), Editor::configForGallery()), editor (p, session)
+    static constexpr int width = 600, height = 420;
+
+    static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
+    {
+        static constexpr char light[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-14"/></plugkit_gallery>)";
+        static constexpr char firm[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
+        auto c = Editor::configForGallery (galleryProcessor);
+        c.productName = "PlugKit Gallery Comp1";
+        c.presetFileExtension = ".comp1gallerypreset";
+        c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
+        c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
+            return p.getParameterID() != "bypass" && p.getParameterID() != "comp_view";
+        };
+        // The two one-setting factory presets change only Threshold. A sparse
+        // preset would otherwise reset every omitted parameter to its default.
+        c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
+            if (tree.getNumChildren() != 1 || tree.getChild (0)["id"].toString() != "comp_threshold")
+                return;
+            auto settings = capturePresetSettings (galleryProcessor.parameterState(), include, tree.getType());
+            settings.getChildWithProperty ("id", "comp_threshold").setProperty ("value", tree.getChild (0)["value"], nullptr);
+            settings.getChildWithProperty ("id", "comp_follow").setProperty ("value", 0, nullptr);
+            tree = settings;
+        };
+        c.window = { { width, height }, { width, height }, { width, height } };
+        return c;
+    }
+
+    static PluginFooter::Config footerConfig (Compressor& model)
+    {
+        auto c = Editor::footerConfig (model.processor);
+        c.read = [&model] { return PluginFooter::Reading { model.outputTrim(), model.value ("bypass") > 0.5 }; };
+        return c;
+    }
+
+    CompressorEditor (GalleryProcessor& p, Session& session, Compressor& model)
+        : PreviewShell (p, session, { "comp1", "bypass" }), footer (p, p.parameterState(), session, footerConfig (model)),
+          source (p.parameter ("comp_source"), session.editHistory(), "Source"),
+          style (p.parameter ("comp_style"), session.editHistory(), "Style"),
+          view (p.parameter ("comp_view"), session.editHistory(), "View")
+    {
+        content().addAndMakeVisible (body);
+        body.setExplicitFocusOrder (firstFocusOrder);
+        slot.addAndMakeVisible (source);
+        slot.addAndMakeVisible (style);
+        footer.addLeft (slot, [this] { return quick ? source.getIdealWidth() : style.getIdealWidth(); });
+        footer.addRight (view);
+        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
+        stapleLookAndFeel().setRefinedSurfaces (true);
+        open (footer);
+    }
+
+    void showQuick (bool on)
+    {
+        quick = on;
+        source.setVisible (on);
+        style.setVisible (! on);
+        footer.resized();
+        resized();
+    }
+
+    void layOutBody (juce::Rectangle<int> area) override
+    {
+        const int w = quick ? width - 28 : 632, h = quick ? 236 : 316;
+        body.setSize (w, h);
+        body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
+                               .getTransformToFit (body.getLocalBounds().toFloat(), area.toFloat()));
+    }
+
+    struct SelectorSlot final : juce::Component
+    {
+        void resized() override
+        {
+            for (auto* child : getChildren())
+                child->setBounds (getLocalBounds());
+        }
+    };
+    bool quick = true;
+    juce::Component body;
+    PluginFooter footer;
+    SelectorSlot slot;
+    FooterSelector source, style, view;
+};
+
+// Fit 100% in the card. Larger host scale settings scroll inside it instead of clipping the footer.
+template <typename Shell>
+class EditorFrame final : public juce::Component
+{
+public:
+    template <typename... Args>
+    EditorFrame (GalleryProcessor& p, float scale, Args&... args)
+        : session (p, p.parameterState(), Shell::configForGallery (p)), editor (p, session, args...)
     {
         editor.setTransform (juce::AffineTransform::scale (scale));
         canvas.addAndMakeVisible (editor);
@@ -199,7 +295,7 @@ public:
         viewport.setViewedComponent (&canvas, false);
         addAndMakeVisible (viewport);
     }
-    ~Frame() override { viewport.setViewedComponent (nullptr, false); }
+    ~EditorFrame() override { viewport.setViewedComponent (nullptr, false); }
     void resized() override { viewport.setBounds (getLocalBounds()); }
     void lookAndFeelChanged() override { editor.takePalette (getLookAndFeel()); }
 
@@ -215,7 +311,9 @@ public:
     };
     Session session;
     Canvas canvas;
-    Editor editor;
+    Shell editor;
     juce::Viewport viewport;
 };
+using Frame = EditorFrame<Editor>;
+using CompressorFrame = EditorFrame<CompressorEditor>;
 } // namespace gallery::preview

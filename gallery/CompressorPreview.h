@@ -143,6 +143,11 @@ struct Compressor final : plugkit::ui::eq::EqHost
             default: return { -21 + 15 * std::sin (phase * 4.7), 50 * std::pow (240, phase / 8) };
         }
     }
+    double outputTrim() const
+    {
+        const double makeup = value ("auto_gain") > 0.5 ? std::min (12.0, 0.73 * plugkit::dynamics::gainReduction (-10, curve())) : 0.0;
+        return value ("output_gain") + makeup;
+    }
     double advance (double seconds)
     {
         phase = std::fmod (phase + seconds, 24.0);
@@ -167,9 +172,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         const auto ms = target >= reduction ? value ("attack") : value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
         reduction += (target - reduction) * (1 - std::exp (-1000 * seconds / ms));
-        // Same illustrative makeup estimate as the interaction study.
-        const double makeup = value ("comp_makeup") > 0.5 ? std::min (12.0, 0.73 * plugkit::dynamics::gainReduction (-10, settings)) : 0.0;
-        output = input - reduction + makeup;
+        output = input - reduction + outputTrim();
         return detector;
     }
 
