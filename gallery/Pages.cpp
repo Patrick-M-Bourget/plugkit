@@ -558,7 +558,10 @@ void mountStudy (PageContext& page, Specimen& s, const juce::String& name)
     if (name == "gate1")
         footer.addLeft (s.make<FooterSelector> (p.parameter ("gate_source"), frame.session.editHistory(), "Source"));
     if (name == "delay1")
-        footer.addLeft (s.make<FooterSelector> (p.parameter ("echo_note"), frame.session.editHistory(), "Time"));
+    {
+        footer.addLeft (s.make<FooterSelector> (p.parameter ("delay_mode"), frame.session.editHistory(), "Mode"));
+        footer.addLeft (s.make<FooterSelector> (p.parameter ("delay_style"), frame.session.editHistory(), "Style"));
+    }
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
 }
@@ -572,12 +575,35 @@ void effectDials (PageContext& page, Specimen& s, int top, bool delay)
         s.place (knob, { x, top, 116, knob.idealHeight() });
     };
     if (delay)
-        dial (25, "echo_note", "Time", Icon::lookahead);
+    {
+        auto time = [&] (const char* id, const char* title, int x) -> staple::LabelledKnob& {
+            auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), title, refined::small);
+            knob.setLook (staple::Knob::Look::refined, Icon::lookahead);
+            s.place (knob, { x, top, 116, knob.idealHeight() });
+            return knob;
+        };
+        auto& note = time ("echo_note", "Time", 25);
+        auto& ms = time ("echo_ms", "Time", 25);
+        auto& right = time ("echo_right", "Right", 403);
+        auto& rightMs = time ("echo_right_ms", "Right", 403);
+        auto& duck = time ("delay_duck", "Duck", 403);
+        auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &duck] (float) {
+            const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
+            const bool dual = dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("delay_mode")).getIndex() == 1;
+            note.setVisible (synced);
+            ms.setVisible (! synced);
+            right.setVisible (dual && synced);
+            rightMs.setVisible (dual && ! synced);
+            duck.setVisible (! dual);
+        };
+        for (auto id : { "delay_sync", "delay_mode" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
+    }
     else
         dial (25, "decay", "Decay", Icon::release);
     dial (151, delay ? "feedback" : "tone", delay ? "Feedback" : "Tone", delay ? Icon::restart : Icon::tone);
     dial (277, "width", "Width", Icon::distance);
-    dial (403, delay ? "pitch" : "character", delay ? "Pitch" : "Character", Icon::character);
+    if (! delay) dial (403, "character", "Character", Icon::character);
     dial (529, "mix", "Mix", Icon::mix);
 }
 
@@ -585,15 +611,30 @@ void delayPage (PageContext& page)
 {
     {
         using namespace plugkit::ui;
-        auto& s = page.add ("delay1   /   Ping-pong", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo along the beat grid or into the field. Drag the last echo vertically for feedback. Pull the arrows apart for stereo width.", shellWidth (670), shellHeight (466));
+        auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
+                            "Drag the first echo for time and the tail for feedback. Try Dual for separate times, Taps on Trail, and Tone for both filter handles. The input and filter response are simulated.", shellWidth (670), shellHeight (466));
         page.processor.set ("feedback", 72);
-        auto& view = s.make<DelayVisualizer> (page.parameter ("echo_note"), page.parameter ("feedback"), page.parameter ("width"));
+        auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
         s.place (view, { 0, 0, 670, 310 });
-        auto& freeze = s.make<staple::PillButton> ("Freeze");
-        freeze.setClickingTogglesState (true);
-        freeze.onClick = [&view, &freeze] { view.setFrozen (freeze.getToggleState()); };
-        s.place (freeze, { 578, 320, freeze.idealWidth(), 24 });
+        auto toggle = [&] (const char* name, const char* id, int x) {
+            auto& button = s.make<staple::PillButton> (name);
+            button.setClickingTogglesState (true);
+            s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
+            s.place (button, { x, 320, button.idealWidth(), 24 });
+        };
+        toggle ("Sync", "delay_sync", 12);
+        toggle ("Taps", "delay_taps", 92);
+        toggle ("Gate", "gate_on", 172);
+        toggle ("Freeze", "delay_freeze", 578);
+        auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
+        tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
+        s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
+        tempo.setting().onValueChange = [&tempo] { tempo.setButtonText (juce::String (juce::roundToInt (tempo.setting().getValue())) + " BPM"); };
+        tempo.setting().onValueChange();
+        s.place (tempo, { 260, 318, 126, 28 });
+        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_duck",
+                         "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
             explicit History (DelayVisualizer& target) : view (target)
@@ -605,26 +646,17 @@ void delayPage (PageContext& page)
             void timerCallback() override
             {
                 if (view.isFrozen()) return;
-                view.pushInput (-2 - (step % 15) * 1.6 - 4 * std::sin (step * 2.4), 1.0 / 30);
+                const auto input = -2 - (step % 15) * 1.6 - 4 * std::sin (step * 2.4);
+                view.update ({ input, input - 6, input - 9 }, 1.0 / 30);
                 step = (step + 1) % 120;
             }
             DelayVisualizer& view;
             int step = 0;
         };
         s.make<History> (view);
-        auto& values = s.make<Painted> ([&view] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setFont (staple::font (12, staple::Weight::medium));
-            g.setColour (colour::refinedLabel);
-            g.drawText ("120 BPM      " + view.first.parameter().getCurrentValueAsText()
-                        + "      Feedback " + view.tail.parameter().getCurrentValueAsText()
-                        + "      Width " + view.left.parameter().getCurrentValueAsText(), area, juce::Justification::centredLeft);
-        });
-        s.place (values, { 12, 320, 540, 24 });
-        for (auto id : { "echo_note", "feedback", "width" })
-            s.make<juce::ParameterAttachment> (page.parameter (id), [&values] (float) { values.repaint(); });
         if (page.state == State::hover)
-            view.show (DelayVisualizer::View::field);
-        s.setHoverTarget (view.first);
+            view.setView (DelayVisualizer::View::field);
+        s.setHoverTarget (view.timeControl());
         effectDials (page, s, 357, true);
         mountStudy (page, s, "delay1");
     }

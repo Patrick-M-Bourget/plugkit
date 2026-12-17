@@ -369,7 +369,7 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
-    DelayVisualizer v (processor.parameter ("echo_note"), processor.parameter ("feedback"), processor.parameter ("width"));
+    DelayVisualizer v (processor.delayBindings());
     v.setSize (670, 310);
     REQUIRE (DelayVisualizer::notes().size() == 24);
     for (int i = 0; i < 24; ++i)
@@ -377,36 +377,48 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
         processor.set ("echo_note", static_cast<float> (i));
         for (auto mode : { DelayVisualizer::View::field, DelayVisualizer::View::trail })
         {
-            v.show (mode);
-            CHECK (v.getLocalBounds().toFloat().contains (v.first.centre()));
-            CHECK (v.getLocalBounds().toFloat().contains (v.tail.centre()));
+            v.setView (mode);
+            CHECK (v.getLocalBounds().toFloat().contains (v.timeControl().centre()));
+            CHECK (v.getLocalBounds().toFloat().contains (v.feedbackControl().centre()));
         }
     }
     processor.set ("echo_note", 9);
-    moveGalleryHandle (v.first, 76, 0);
-    CHECK (v.first.getValue() == 12);
-    moveGalleryHandle (v.tail, 0, -40);
-    CHECK (v.tail.getValue() > 60);
-    auto feedback = v.tail.getValue();
+    moveGalleryHandle (v.timeControl(), 76, 0);
+    CHECK (v.timeControl().getValue() == 12);
+    moveGalleryHandle (v.feedbackControl(), 0, -40);
+    CHECK (v.feedbackControl().getValue() > 60);
+    auto feedback = v.feedbackControl().getValue();
     v.onViewPicked (1);
-    CHECK (v.first.getValue() == 12);
-    CHECK (v.tail.getValue() == feedback);
-    CHECK (v.left.isVisible());
-    moveGalleryHandle (v.left, -20, 0);
-    CHECK (v.right.getValue() > 75);
-    moveGalleryHandle (v.right, -40, 0);
-    CHECK (v.left.getValue() < 65);
-    moveGalleryHandle (v.first, 0, 35);
-    CHECK (v.first.getValue() < 12);
-    auto note = v.first.getValue(), width = v.left.getValue();
+    CHECK (v.timeControl().getValue() == 12);
+    CHECK (v.feedbackControl().getValue() == feedback);
+    CHECK (v.widthControl (false).isVisible());
+    moveGalleryHandle (v.widthControl (false), -20, 0);
+    CHECK (v.widthControl (true).getValue() > 75);
+    moveGalleryHandle (v.widthControl (true), -40, 0);
+    CHECK (v.widthControl (false).getValue() < 65);
+    moveGalleryHandle (v.timeControl(), 0, 35);
+    CHECK (v.timeControl().getValue() < 12);
+    auto note = v.timeControl().getValue(), width = v.widthControl (false).getValue();
     v.onViewPicked (0);
-    CHECK_FALSE (v.right.isVisible());
-    CHECK (v.first.getValue() == note);
-    CHECK (v.left.getValue() == width);
-    CHECK (v.tail.getValue() == feedback);
-    v.setFrozen (true);
+    CHECK_FALSE (v.widthControl (true).isVisible());
+    CHECK (v.timeControl().getValue() == note);
+    CHECK (v.widthControl (false).getValue() == width);
+    CHECK (v.feedbackControl().getValue() == feedback);
+    processor.set ("delay_sync", 0);
+    processor.set ("delay_mode", 1);
+    processor.set ("delay_taps", 1);
+    v.refresh();
+    CHECK (&v.timeControl().parameter() == &processor.parameter ("echo_ms"));
+    CHECK (v.tapLane().isVisible());
+    CHECK (v.drawnEchoes().front().seconds == 0.375);
+    v.setView (DelayVisualizer::View::tone);
+    CHECK (v.toneControl().isVisible());
+    CHECK_FALSE (v.tapLane().isVisible());
+    processor.set ("delay_freeze", 1);
+    v.setView (DelayVisualizer::View::trail);
+    REQUIRE (v.isFrozen());
     auto before = v.createComponentSnapshot (v.getLocalBounds());
-    v.pushInput (0, 0.1);
+    v.update ({ -100, -100, -100 }, 0.1);
     CHECK (changedPixels (before, v.createComponentSnapshot (v.getLocalBounds())) == 0);
 }
 

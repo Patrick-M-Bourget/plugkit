@@ -44,7 +44,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 3. Preserve meaningful signal, warning and band identity tokens. Avoid hardcoded colours or using a default decorative token directly in a painter.
 4. Run `bash scripts/gallery-theme.test.sh` and `scripts/check.sh focus 'Gallery composites'`. The render test checks page-level palette changes and leftover default colours. Inspect the new control at rest, hovered and disabled for contrast and spacing. Include a targeted test for any special colour behaviour.
 
-Each product page opens with a playable study inside the production editor shell. The studies use separate example presets and simulated signals. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The delay study covers synced ping-pong. Production tap, key and dual-time editing still live in the plugin.
+Each product page opens with a playable study inside the production editor shell. The studies use separate example presets and simulated signals. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Tone renderer. Choose Single, Dual or Ping-pong and a style in the footer. Dual exposes the right time. Sync switches both between notes and milliseconds. Taps edits up to eight echoes in Trail. The Gallery supplies synthetic key levels and a simplified filter response. The production adapter supplies the real loop gain and key status.
 
 On limiter1, switch between Full and Compact using the footer. The compact scale menu switches the horizontal meters to loudness. The editor and the separate loudness study share the same feed and pause state. Zoom in to check scrolling in a narrow window.
 
@@ -214,7 +214,7 @@ Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their
 | Piece | Header | Purpose |
 |---|---|---|
 | `TimeEffectView` | `TimeEffectView.h` | The frame with View Switch, State Light, Freeze tint, Handles and Value Pills; `addControl` lets a child take presses; `hintAlpha()` for hover hints. |
-| `DelayVisualizer` | `DelayVisualizer.h` | Ping-pong echoes over a Trail or stereo Field. The time grid expands to keep at least two echoes visible for all 24 straight, dotted and triplet note values. Bind a choice using `DelayVisualizer::notes()` and Feedback and Width in percent. Call `pushInput (db, elapsedSeconds)` on the message thread, `setTempo (bpm)` for the grid, `setFrozen` to pause history and `show (DelayVisualizer::View::field)` to restore the Field. |
+| `DelayVisualizer` | `DelayVisualizer.h` | Trail, Field and Tone. Supply `DelayVisualizer::Bindings` with a snapshot reader, a loop gain callback, tap parameters and the note, time, feedback, width and cutoff parameters. Use `DelayVisualizer::notes()` for the 24 note values. Call `update (levels, elapsedSeconds)` on the editor tick. |
 | `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
 | `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
 | `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |
