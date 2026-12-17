@@ -1,4 +1,5 @@
 #include "ReverbPreview.h"
+#include "DelayPreview.h"
 #include "EqPreview.h"
 #include "plugkit/GateSource.h"
 #include "plugkit/ui/PeakMeter.h"
@@ -639,23 +640,26 @@ void delayPage (PageContext& page)
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
-            explicit History (DelayVisualizer& target) : view (target)
+            History (DelayVisualizer& target, GalleryProcessor& processor)
+                : view (target), bindings (processor.delayBindings()), bypass (*processor.parameterState().getRawParameterValue ("bypass"))
             {
                 for (int i = 0; i < 120; ++i) timerCallback();
-                startTimerHz (30);
+                startTimerHz (preview::DelayPreview::rate);
             }
             ~History() override { stopTimer(); }
             void timerCallback() override
             {
-                if (view.isFrozen()) return;
-                const auto input = -2 - (step % 15) * 1.6 - 4 * std::sin (step * 2.4);
-                view.update ({ input, input - 6, input - 9 }, 1.0 / 30);
+                const double input = std::max (-85.0, -4.0 - (step % 15) * 5.5 - (step % 60) / 15 * 6);
+                view.update (signal.advance (bindings, input, bypass.load() > 0.5f), 1.0 / preview::DelayPreview::rate);
                 step = (step + 1) % 120;
             }
             DelayVisualizer& view;
+            DelayVisualizer::Bindings bindings;
+            std::atomic<float>& bypass;
+            preview::DelayPreview signal;
             int step = 0;
         };
-        s.make<History> (view);
+        s.make<History> (view, page.processor);
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
@@ -664,15 +668,10 @@ void delayPage (PageContext& page)
     }
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
-                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Low Cut 120 Hz, Tone 6 kHz, 4 passes.",
+                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Drag Low Cut or Tone in the preview to change all four passes below.",
                             460, 200);
         auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
-        response.setResponse (
-            [] (double hz) {
-                const double low = hz / 120.0, high = 6000.0 / hz;
-                return (low * low / (1.0 + low * low)) * (high * high / (1.0 + high * high));
-            },
-            4);
+        response.setResponse (page.processor.delayBindings().loopGain, 4);
         response.setSize (460, 200);
         auto& painted = s.make<Painted> ([&response, &s] (juce::Graphics& g, juce::Rectangle<int> area) {
             g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceEdge), 0, colour::bg0, static_cast<float> (area.getHeight())));
@@ -682,6 +681,8 @@ void delayPage (PageContext& page)
                 g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
             response.paint (g, staple::LookAndFeel::accent (s, colour::curveMain));
         });
+        for (auto id : { "lowcut", "tone" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), [&painted] (float) { painted.repaint(); });
         s.place (painted, s.stageBounds());
         s.setFixed (true);
     }
