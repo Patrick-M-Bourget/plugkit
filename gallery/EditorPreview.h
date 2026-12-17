@@ -194,16 +194,17 @@ public:
     }
     bool extendToLeftEdge = false;
     juce::Component study;
-    void takePalette (juce::LookAndFeel& look)
+    static void applyPalette (juce::Component& editor, juce::LookAndFeel& look)
     {
         using L = staple::LookAndFeel;
         for (int id : { L::fillId, L::accentId, L::inkId, int (juce::ComboBox::arrowColourId), int (juce::TooltipWindow::backgroundColourId),
                         int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
                         int (juce::PopupMenu::highlightedBackgroundColourId) })
             if (look.isColourSpecified (id))
-                stapleLookAndFeel().setColour (id, look.findColour (id));
-        sendLookAndFeelChange();
+                editor.getLookAndFeel().setColour (id, look.findColour (id));
+        editor.sendLookAndFeelChange();
     }
+    void takePalette (juce::LookAndFeel& look) { applyPalette (*this, look); }
 };
 
 class Editor final : public PreviewShell

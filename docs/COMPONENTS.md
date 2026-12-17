@@ -37,6 +37,21 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | comp1 | ![comp1](gallery/comp1.png) |
 | delay1 | ![delay1](gallery/delay1.png) |
 
+### Review the Comp1 and Delay1 production editors
+
+For design work with all three repositories checked out side by side, run these commands from PlugKit. The first builds a Gallery with both production editors. The second exercises them at two widths and saves captures.
+
+```sh
+PLUGKIT_GALLERY_PLUGIN_ROOT="$(cd .. && pwd)" scripts/gallery.sh open
+scripts/gallery.sh verify build-gallery/live-editors
+```
+
+The first card on each page is **Live editor**. It compiles the corresponding checkout’s editor, processor, engine and factory presets into the Gallery. Change a plugin source and rebuild the Gallery to see the change. No installed audio format, DAW or separate plugin build is needed. The CMake cache remembers the source folder. To return to a standalone build, run `PLUGKIT_GALLERY_PLUGIN_ROOT="" scripts/gallery.sh open`.
+
+The live editor processes a silent 48 kHz stereo loop and a separate offbeat sidechain. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
+
+Use the live card to evaluate the shipping layout and gestures. The Quick prototype and alternate delay toolbar are experiments below it. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. A standalone build without the product sources shows only the studies.
+
 ### Importing a plugin composite
 
 1. Show the working combination on its plugin page in `gallery/Pages.cpp`. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
