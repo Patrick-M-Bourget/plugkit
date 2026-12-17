@@ -1,5 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/TransferCurveGraph.cpp (comp1 at 754016a): see TransferCurveGraph.h.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "TransferCurveGraph.h"
 
 #include "ValueText.h"
@@ -114,12 +115,14 @@ void TransferCurveGraph::paint (juce::Graphics& g)
             curvePath.lineTo (at);
     }
     // Staple's main curve: the outer halo, the halo, then the line.
+    const auto ink = staple::LookAndFeel::accent (*this, colour::curveMain);
+    const auto halo = ink.withAlpha (colour::curveMainHalo.getFloatAlpha());
     const float alpha = curveAlpha();
-    g.setColour (colour::curveMainHalo.withMultipliedAlpha (curveTokens::mainOuterHaloAlpha * alpha));
+    g.setColour (halo.withMultipliedAlpha (curveTokens::mainOuterHaloAlpha * alpha));
     g.strokePath (curvePath, juce::PathStrokeType (curveTokens::mainOuterHalo));
-    g.setColour (colour::curveMainHalo.withMultipliedAlpha (alpha));
+    g.setColour (halo.withMultipliedAlpha (alpha));
     g.strokePath (curvePath, juce::PathStrokeType (curveTokens::mainHalo));
-    g.setColour (colour::curveMain.withMultipliedAlpha (alpha));
+    g.setColour (ink.withMultipliedAlpha (alpha));
     g.strokePath (curvePath, juce::PathStrokeType (curveTokens::mainLine));
 
     if (const auto at = dot())

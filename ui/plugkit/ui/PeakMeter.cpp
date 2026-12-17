@@ -215,12 +215,12 @@ void PeakMeter::paint (juce::Graphics& g)
         {
             const double db = label - offset;
             const float at = along (db);
-            const auto text = meterNumberText (label);
+            const auto text = label == std::floor (label) ? juce::String (juce::roundToInt (label)) : meterNumberText (label);
             if (lying())
                 g.drawText (text, juce::Rectangle<float> (at - 16.0f, scale.getY(), 32.0f, scale.getHeight()).constrainedWithin (scale.withTrimmedRight (-8.0f)),
                             juce::Justification::centred, false);
             else
-                g.drawText (text, juce::Rectangle<float> (scale.getX(), at - 6.0f, scale.getWidth() - 3.0f, 12.0f), juce::Justification::centredRight, false);
+                g.drawText (text, juce::Rectangle<float> (scale.getX(), at - 6.0f, scale.getWidth() - 3.0f, 12.0f).constrainedWithin (scale), juce::Justification::centredRight, false);
         }
     }
 

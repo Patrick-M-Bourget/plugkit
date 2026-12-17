@@ -16,6 +16,16 @@ namespace
 {
 namespace colour = tokens::colour;
 
+const juce::Identifier footerProperty { "stapleFooter" };
+
+bool inFooter (const juce::Component& chip)
+{
+    for (auto* parent = chip.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+        if (parent->getProperties().contains (footerProperty))
+            return true;
+    return false;
+}
+
 constexpr float filledPadding = 8.0f, plainPadding = 6.0f;
 } // namespace
 
@@ -26,6 +36,8 @@ TextChip::TextChip (const juce::String& text, Look l, float size, Weight w)
     setHasFocusOutline (true);
     setMouseClickGrabsKeyboardFocus (false);
 }
+
+void TextChip::markFooter (juce::Component& footer) { footer.getProperties().set (footerProperty, true); }
 
 void TextChip::setChevron (bool shown)
 {
@@ -82,7 +94,10 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const float alpha = enabledAlpha (*this);
     const auto bounds = getLocalBounds().toFloat();
-    if (look == Look::filled)
+    // The upward selectors in the footer share its surface, like Output.
+    // Keep their existing padding, value ink and menu affordance.
+    const bool footerChoice = chevron && chevron->icon == Icon::chevronUp && inFooter (*this);
+    if (look == Look::filled && ! footerChoice)
     {
         const auto refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
         g.setColour (lit (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::fill1, highlighted, down).withMultipliedAlpha (alpha));

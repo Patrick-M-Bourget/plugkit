@@ -1,6 +1,7 @@
 #include "PluginFooter.h"
 
 #include "staple/Tokens.h"
+#include "staple/controls/TextChip.h"
 #include "staple/controls/SegmentedSwitch.h"
 
 #include <algorithm>
@@ -15,6 +16,7 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
       uiScale (session)
 {
     setName ("Footer");
+    staple::TextChip::markFooter (*this);
     // "Bypassed" fades in beside the power button, moving what follows it.
     bypass.onChange = [this] (bool) {
         tick (0.0);
@@ -72,7 +74,7 @@ void PluginFooter::tick (double)
 {
     const auto reading = config.read != nullptr ? config.read() : Reading {};
     bool changed = false;
-    if (const auto text = outputReadoutText (reading.outputDb, config.outputSilentDb); output.getButtonText() != text)
+    if (const auto text = (reading.parallel ? juce::String ("|| ") : juce::String()) + outputReadoutText (reading.outputDb, config.outputSilentDb); output.getButtonText() != text)
     {
         output.setButtonText (text);
         changed = true;
@@ -99,6 +101,12 @@ void PluginFooter::resized()
         row.removeFromRight (footer::gap);
     }
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
+    layoutItems (row);
+}
+
+void PluginFooter::layoutItems (juce::Rectangle<int> row)
+{
+    namespace footer = staple::tokens::footer;
     for (auto item = right.rbegin(); item != right.rend(); ++item)
     {
         row.removeFromRight (footer::gap);

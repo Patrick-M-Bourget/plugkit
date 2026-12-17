@@ -61,8 +61,9 @@ public:
     void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
-    // Whether it is lit as hovered: the pointer over its face or ring, or a drag on it.
-    bool isLit() const { return hovered || isMouseButtonDown() || ringDragging; }
+    // The face and outer lane are separate targets. A drag owns its target until release.
+    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
+    bool isRingLit() const { return ringDragging || ringHovered; }
     // Called as it becomes lit or unlit (refined), so its owner can light the knob's name with it.
     std::function<void()> onLitChange;
 
@@ -83,6 +84,7 @@ public:
     struct RingHandler
     {
         virtual ~RingHandler() = default;
+        virtual bool isInteractive() const { return true; }
         // The lane is the annulus from inner to outer around centre, in the knob's coordinates.
         virtual void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) = 0;
         virtual void ringMouseDown (Knob&, const juce::MouseEvent&) {}

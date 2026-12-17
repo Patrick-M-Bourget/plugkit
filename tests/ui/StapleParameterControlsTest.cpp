@@ -363,6 +363,10 @@ struct Ringed
 TEST_CASE ("A level ring fills its knob's lane from the bottom of its scale up to the level, and shows nothing at the bottom")
 {
     Ringed r ({ false, staple::tokens::colour::anSc });
+    // Meter-only lanes must not advertise an edit target or open the face readout.
+    const auto lane = r.knob.getFaceCentre().translated (0.0f, -r.knob.getFaceRadius() - staple::tokens::knob::ringOffset);
+    CHECK_FALSE (r.knob.isOnRing (lane));
+    CHECK_FALSE (r.knob.hitTest (juce::roundToInt (lane.x), juce::roundToInt (lane.y)));
     CHECK (r.ring->shownDb() == -30.0);
     CHECK_FALSE (r.host.editorTick().rateHz() == 0);
 

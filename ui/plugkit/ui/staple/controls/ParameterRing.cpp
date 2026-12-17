@@ -115,10 +115,10 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
         path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
         return path;
     };
-    const bool lit = knob.isLit() || hasKeyboardFocus (false);
+    const bool lit = knob.isRingLit();
     g.setColour (staple::LookAndFeel::accent (knob, colour::structureLine).withAlpha (lit ? refined::ringTrackHoverAlpha : refined::ringTrackAlpha));
     g.strokePath (arc (angleOf (0.0), angleOf (1.0)), juce::PathStrokeType (refined::ringTrack));
-    const auto lane = juce::PathStrokeType (refined::ringLane, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    const auto lane = juce::PathStrokeType (refined::ringLane + (lit ? 1.0f : 0.0f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
     const auto onColour = staple::LookAndFeel::accent (knob, arcColour).withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha);
     const double at = isStepped() ? detentAt (juce::roundToInt (getValue()))
                       : fill == Fill::band ? onBandScale (getValue())
@@ -144,7 +144,8 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
     // A dot at the value.
     const float end = angleOf (at);
     g.setColour (onColour);
-    g.fillEllipse (juce::Rectangle<float> (refined::ringDot, refined::ringDot)
+    const float dot = refined::ringDot + (lit ? 2.0f : 0.0f);
+    g.fillEllipse (juce::Rectangle<float> (dot, dot)
                        .withCentre (centre.translated (radius * std::sin (end), -radius * std::cos (end))));
 }
 
@@ -172,7 +173,7 @@ void ParameterRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> cent
     };
 
     // The lane, then the value over it. The knob dims both while it or the ring is disabled.
-    g.setColour (colour::knobRingLane);
+    g.setColour (knob.isRingLit() ? staple::LookAndFeel::accent (knob, arcColour).withAlpha (0.25f) : colour::knobRingLane);
     g.strokePath (arc (angleOf (0.0), angleOf (1.0)), stroke);
     const auto lit = arcColour.withMultipliedAlpha (isEnabled() ? tokens::knob::ringRangeAlpha : tokens::motion::disabledAlpha);
     const float stub = juce::degreesToRadians (tokens::knob::ringStubDegrees) / 2.0f;

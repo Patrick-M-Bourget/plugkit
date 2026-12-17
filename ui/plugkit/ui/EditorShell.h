@@ -45,6 +45,9 @@ public:
     EditorShell (juce::AudioProcessor& processor, Session& session, Config config);
     ~EditorShell() override;
 
+    // Shared by every editor and by isolated footer studies in the Gallery.
+    static void paintFooterBackground (juce::Graphics&, const juce::Component& theme, juce::Rectangle<int> bounds);
+
     void paint (juce::Graphics& g) override;
     void resized() override;
     // Cmd-Z undoes, Shift-Cmd-Z (or Cmd-Y) redoes and Cmd-B toggles Global Bypass; Ctrl on Windows.

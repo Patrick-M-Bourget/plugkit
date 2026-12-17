@@ -3,6 +3,7 @@
 #include "staple/Help.h"
 
 #include "staple/Fonts.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
 
 namespace plugkit::ui
@@ -84,7 +85,7 @@ void HelpStrip::mouseUp (const juce::MouseEvent& e)
 void HelpStrip::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().withTrimmedRight (toggle.getWidth()).toFloat();
-    g.setColour (colour::fill1);
+    g.setColour (staple::LookAndFeel::themed (*this, staple::LookAndFeel::fillId, colour::fill1));
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
     if (! open)
     {
@@ -104,7 +105,7 @@ void HelpStrip::paint (juce::Graphics& g)
     const auto titleFont = staple::font (size::fs2, staple::Weight::medium);
     const float titleWidth = static_cast<float> (staple::textWidth (titleFont, help.title));
     g.setFont (titleFont);
-    g.setColour (colour::text1);
+    g.setColour (staple::LookAndFeel::accent (*this, colour::text1));
     g.drawText (help.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, false);
     area.removeFromLeft (10.0f);
     g.setFont (staple::font (size::fs2));

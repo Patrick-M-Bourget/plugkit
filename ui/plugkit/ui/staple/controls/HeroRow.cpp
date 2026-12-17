@@ -157,48 +157,51 @@ int HeroRow::idealWidth() const
 
 int HeroRow::idealHeight() const
 {
-    // The knobs' faces line up, under the tallest toggles any of them has.
-    const int top = knobsTop();
-    int height = 0;
+    const int centre = faceCentreY();
+    int below = 0;
     for (const auto& entry : entries)
-        height = std::max (height, top - entry.hero->knobTop() + entry.hero->idealHeight());
-    return height;
-}
-
-int HeroRow::knobsTop() const
-{
-    int top = 0;
-    for (const auto& entry : entries)
-        top = std::max (top, entry.hero->knobTop());
-    return top;
+    {
+        const auto& hero = *entry.hero;
+        below = std::max (below, hero.idealHeight() - hero.knobTop() - entry.hero->knob().getIdealSize() / 2);
+    }
+    return centre + below;
 }
 
 int HeroRow::faceCentreY() const
 {
-    return entries.empty() ? idealHeight() / 2 : knobsTop() + entries.front().hero->knob().getIdealSize() / 2;
+    // Rings change a knob's footprint. Align the faces, leaving room for any icons and panel.
+    int centre = 0;
+    for (const auto& entry : entries)
+    {
+        centre = std::max (centre, entry.hero->knobTop() + entry.hero->knob().getIdealSize() / 2);
+        if (entry.panel != nullptr && entry.hero->knob().getLook() == Knob::Look::refined)
+            centre = std::max (centre, entry.panel->idealHeight() / 2);
+    }
+    return centre;
 }
 
 void HeroRow::resized()
 {
     int x = getWidth() / 2 - idealWidth() / 2;
-    const int top = knobsTop();
+    const int centre = faceCentreY(), height = idealHeight();
     for (auto& entry : entries)
     {
         auto& hero = *entry.hero;
-        hero.setBounds (x, top - hero.knobTop(), mainPanel::heroColumn, hero.idealHeight());
+        const int y = centre - hero.knobTop() - hero.knob().getIdealSize() / 2;
+        hero.setBounds (x, y, mainPanel::heroColumn, height - y);
         x += mainPanel::heroColumn;
         if (entry.panel != nullptr)
         {
             // The panel opens right of its knob, centred on the knob's face, and takes its room as it slides.
             const int room = juce::roundToInt (entry.slide->value() * static_cast<float> (openPanelWidth (*entry.panel)));
-            const int panelHeight = tokens::slideOut::height;
+            const int panelHeight = entry.panel->idealHeight();
             const int faceY = hero.getY() + hero.knob().getBounds().getCentreY();
             entry.panel->setBounds (x + panelGap, faceY - panelHeight / 2, std::max (0, room - 2 * panelGap), panelHeight);
             x += room;
             // The » just right of the hero's title, as eq1's sits right of its Gain's.
             const int side = tokens::slideOut::icon;
             const int titleWidth = textWidth (readoutValueFont(), hero.getTitle());
-            const int titleLine = hero.getY() + hero.titleTop() + HeroControl::titleHeight / 2;
+            const int titleLine = height - HeroControl::titleHeight / 2;
             entry.chevron->setBounds (hero.getBounds().getCentreX() + titleWidth / 2 + 4, titleLine - side / 2, side, side);
         }
         x += mainPanel::heroGap;

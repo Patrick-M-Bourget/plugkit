@@ -8,6 +8,8 @@
 #include "GalleryProcessor.h"
 
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -58,7 +60,8 @@ public:
     juce::Rectangle<int> stageBounds() const { return stageArea.getLocalBounds(); }
 
     // What the hovered state hovers; the first piece placed unless set.
-    void setHoverTarget (juce::Component& target) { hoverTarget = &target; }
+    void setHoverTarget (juce::Component& target, juce::Point<int> offset = {}) { hoverTarget = &target; hoverOffset = offset; }
+    juce::Point<int> getHoverOffset() const { return hoverOffset; }
     juce::Component* getHoverTarget() const { return hoverTarget; }
     // A state the specimen can't show (a meter has no hover): it shows at rest then, saying so.
     void setFixed (bool fixed) { isFixed = fixed; }
@@ -87,6 +90,7 @@ private:
     std::vector<std::shared_ptr<void>> pieces;
     std::vector<std::shared_ptr<void>> kept;
     juce::Component* hoverTarget = nullptr;
+    juce::Point<int> hoverOffset;
     bool isFixed = false;
     std::function<void()> onShown;
     int noteHeight() const;
@@ -96,6 +100,8 @@ private:
 struct PageContext
 {
     GalleryProcessor& processor;
+    int availableWidth;
+    State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
@@ -104,6 +110,7 @@ struct PageInfo
 {
     juce::String name, slug, description;
     std::function<void (PageContext&)> build;
+    bool plugin = false;
 };
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();
@@ -152,6 +159,8 @@ private:
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
+    plugkit::ui::HelpStrip help { *this };
+    staple::TooltipWindow tips { this };
     int current = 0;
     State state = State::rest;
 };

@@ -1,6 +1,7 @@
 #include "ControlStrip.h"
 
 #include "../Tokens.h"
+#include "../LookAndFeel.h"
 
 #include <cmath>
 
@@ -61,7 +62,7 @@ void ControlStrip::paint (juce::Graphics& g)
     ground.lineTo (bounds.getRight(), bounds.getBottom());
     ground.lineTo (0.0f, bounds.getBottom());
     ground.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colour::stripTop, 0.0f, bulgeTall, colour::stripBottom, 0.0f, bounds.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (LookAndFeel::surface (*this, colour::stripTop), 0.0f, bulgeTall, LookAndFeel::surface (*this, colour::stripBottom), 0.0f, bounds.getBottom(), false));
     g.fillPath (ground);
 
     if (bulgeTall > 0.0f)
@@ -95,14 +96,15 @@ void ControlStrip::paint (juce::Graphics& g)
     if (bulgeTall > 0.0f)
     {
         const float reach = bulgeHalfWidth / strip::bulgeHalf * strip::edgeReach;
-        juce::ColourGradient fade (colour::structureLine.withAlpha (0.0f), bulgeCentre - reach, 0.0f,
-                                   colour::structureLine.withAlpha (0.0f), bulgeCentre + reach, 0.0f, false);
-        fade.addColour (0.25, colour::structureLine);
-        fade.addColour (0.75, colour::structureLine);
+        const auto lineTint = LookAndFeel::accent (*this, colour::structureLine);
+        juce::ColourGradient fade (lineTint.withAlpha (0.0f), bulgeCentre - reach, 0.0f,
+                                   lineTint.withAlpha (0.0f), bulgeCentre + reach, 0.0f, false);
+        fade.addColour (0.25, lineTint);
+        fade.addColour (0.75, lineTint);
         const auto glow = [&] (float width, float alpha) {
             auto lit = fade;
             for (int i = 0; i < lit.getNumColours(); ++i)
-                lit.setColour (i, colour::structureLit.withAlpha (lit.getColour (i).getFloatAlpha() * alpha));
+                lit.setColour (i, LookAndFeel::accent (*this, colour::structureLit).withAlpha (lit.getColour (i).getFloatAlpha() * alpha));
             g.setGradientFill (lit);
             g.strokePath (edge, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         };

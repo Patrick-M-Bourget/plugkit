@@ -37,6 +37,10 @@ public:
 
     TextChip (const juce::String& text, Look look, float fontSize = tokens::size::fs3, Weight weight = Weight::medium);
 
+    // Footer dropdowns share the row's background. Elsewhere the same selector
+    // retains its normal filled surface, including inside floating panels.
+    static void markFooter (juce::Component& footer);
+
     // Shows the default chevron, the Display Range chip's, or none.
     void setChevron (bool shown);
     void setChevron (Chevron look);

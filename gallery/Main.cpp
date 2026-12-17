@@ -53,6 +53,14 @@ public:
             return;
         }
         window = std::make_unique<Window> (processor);
+        if (const int at = args.indexOf ("--page"); at >= 0 && at + 1 < args.size())
+        {
+            auto& view = dynamic_cast<gallery::GalleryView&> (*window->getContentComponent());
+            const auto& pages = gallery::pages();
+            for (size_t i = 0; i < pages.size(); ++i)
+                if (pages[i].slug == args[at + 1])
+                    view.show (static_cast<int> (i), gallery::State::rest);
+        }
     }
 
     void shutdown() override { window.reset(); }

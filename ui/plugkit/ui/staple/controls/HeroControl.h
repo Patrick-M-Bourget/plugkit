@@ -49,11 +49,12 @@ public:
     static constexpr float endGap = 12.0f, minEndGap = 4.0f;
     // Where the knob's square starts, from the top: under its toggles, if it has any.
     int knobTop() const { return topIcons.empty() ? 0 : topIcon + topIconsGap; }
-    int idealHeight() const { return titleTop() + titleHeight; }
+    int idealHeight() const { return naturalTitleTop() + titleHeight; }
     // Where the title's line starts, from the top.
-    int titleTop() const { return knobTop() + dial.getIdealSize() + gap + endRowHeight(); }
+    int titleTop() const;
 
 private:
+    int naturalTitleTop() const { return knobTop() + dial.getIdealSize() + gap + endRowHeight(); }
     int endRowHeight() const { return dial.getLook() == Knob::Look::refined && lowEnd.isNotEmpty() ? 20 : 0; }
     Knob dial;
     juce::Component titleSpot;

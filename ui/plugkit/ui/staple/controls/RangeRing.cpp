@@ -131,7 +131,8 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float radius = (inner + outer) / 2.0f, width = outer - inner;
     namespace style = tokens::knob::refined;
     const bool refined = k.getLook() == Knob::Look::refined;
-    const auto stroke = juce::PathStrokeType (refined ? style::ringLane : width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
+    const bool lit = refined && active && k.isRingLit();
+    const auto stroke = juce::PathStrokeType (refined ? style::ringLane + (lit ? 1.0f : 0.0f) : width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     const auto arc = [&] (float from, float to) {
         juce::Path path;
         path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, std::min (from, to), std::max (from, to), true);
@@ -140,7 +141,10 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float sweep = juce::degreesToRadians (tokens::knob::sweepDegrees / 2.0f);
 
     // The lane.
-    g.setColour (refined ? staple::LookAndFeel::accent (k, colour::structureLine).withAlpha (style::ringTrackAlpha) : colour::knobRingLane);
+    const auto track = staple::LookAndFeel::accent (k, colour::structureLine);
+    const bool over = active && k.isRingLit();
+    g.setColour (refined ? track.withAlpha (over ? style::ringTrackHoverAlpha : style::ringTrackAlpha)
+                         : over ? track.withAlpha (0.25f) : colour::knobRingLane);
     g.strokePath (arc (-sweep, sweep), refined ? juce::PathStrokeType (style::ringTrack) : stroke);
     if (! active)
         return;
@@ -164,8 +168,22 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     }
     if (live.has_value())
     {
-        g.setGradientFill (radial (centre, inner, outer, colour::dynLiveInner, colour::dynLive));
-        g.strokePath (arc (valueAngle, angleOn (k, *live)), stroke);
+        const float at = angleOn (k, *live);
+        // Keep the editable span visible at full reduction, even with a matching accent.
+        if (refined && radius - k.getFaceRadius() >= style::ringOffset)
+        {
+            const float meterRadius = radius - 4.0f;
+            juce::Path meter;
+            meter.addCentredArc (centre.x, centre.y, meterRadius, meterRadius, 0.0f,
+                                 std::min (at, valueAngle), std::max (at, valueAngle), true);
+            g.setColour (colour::dynLive);
+            g.strokePath (meter, juce::PathStrokeType (style::ringLane));
+        }
+        else
+        {
+            g.setGradientFill (radial (centre, inner, outer, colour::dynLiveInner, colour::dynLive));
+            g.strokePath (arc (valueAngle, at), stroke);
+        }
     }
 
     // The ▲▼ hint at the range's end, pointing along the ring.
@@ -177,7 +195,8 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     if (refined)
     {
         g.setColour (rangeInk.withMultipliedAlpha (rangeAlpha()));
-        g.fillEllipse (juce::Rectangle<float> (style::ringDot, style::ringDot).withCentre (tip));
+        const float dot = style::ringDot + (lit ? 2.0f : 0.0f);
+        g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (tip));
     }
     else
     {

@@ -1,5 +1,6 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at 07e2e62): its ThresholdLine and DepthLine.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "ThresholdLine.h"
 
 #include "staple/Fonts.h"
@@ -113,18 +114,18 @@ void ThresholdLine::paint (juce::Graphics& g)
     const auto pill = pillBounds();
     // The line, from the pill (or the left edge while it is hidden) to the right edge, brighter while it is lit.
     const float from = lit ? pill.getRight() : 0.0f;
-    g.setColour (colour::curveMain.withMultipliedAlpha (lit ? 0.95f : 0.7f));
+    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withMultipliedAlpha (lit ? 0.95f : 0.7f));
     g.fillRect (juce::Rectangle<float> (from, y - (lit ? 1.0f : 0.5f), std::max (0.0f, static_cast<float> (getWidth()) - from), lit ? 2.0f : 1.0f));
     if (lit)
     {
         // The pill: curve-main with menu text.
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.fillRoundedRectangle (pill, pill.getHeight() / 2.0f);
         g.setColour (colour::menu);
         g.setFont (pillFont());
         g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
     }
-    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || focusedByKeyboard(), hovered, 1.0f });
+    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || focusedByKeyboard(), hovered, 1.0f, staple::LookAndFeel::accent (*this, colour::curveMain) });
 }
 
 bool ThresholdLine::hitTest (int x, int y)
@@ -362,7 +363,7 @@ void CloseLine::paint (juce::Graphics& g)
     line.startNewSubPath (0.0f, y);
     line.lineTo (width, y);
     juce::PathStrokeType (lit ? 1.5f : 1.0f).createDashedStroke (dashed, line, dashes, 2);
-    g.setColour (colour::curveMain.withMultipliedAlpha (lit ? 0.75f : 0.4f));
+    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withMultipliedAlpha (lit ? 0.75f : 0.4f));
     g.fillPath (dashed);
 
     // Its caption under the line, left of the handle, only while hovered or focused; a drag shows the readout card.
@@ -374,7 +375,7 @@ void CloseLine::paint (juce::Graphics& g)
         g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
     }
 
-    staple::handles::paint (g, *centre, { ThresholdLine::handleRadius - 1.5f, dragging || focusedByKeyboard(), hovered, lit ? 0.9f : 0.6f });
+    staple::handles::paint (g, *centre, { ThresholdLine::handleRadius - 1.5f, dragging || focusedByKeyboard(), hovered, lit ? 0.9f : 0.6f, staple::LookAndFeel::accent (*this, colour::curveMain) });
     if (dragging)
         staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value);
 }

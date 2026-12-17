@@ -1,6 +1,7 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at bb30112) and delay1's plugin/Controls.cpp (delay1 at
 // 7ada278).
 #include "HeroControl.h"
+#include "HeroRow.h"
 
 #include "LabelledKnob.h"
 
@@ -80,6 +81,14 @@ void HeroControl::setFocusOrders()
         ring->setExplicitFocusOrder (++order);
 }
 
+int HeroControl::titleTop() const
+{
+    // Only the row reserves extra space under a short dial for a shared baseline.
+    if (dynamic_cast<HeroRow*> (getParentComponent()) != nullptr)
+        return std::max (naturalTitleTop(), getHeight() - titleHeight);
+    return naturalTitleTop();
+}
+
 void HeroControl::resized()
 {
     auto area = getLocalBounds();
@@ -99,8 +108,7 @@ void HeroControl::resized()
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());
-    area.removeFromTop (gap + endRowHeight());
-    titleSpot.setBounds (area.removeFromTop (titleHeight));
+    titleSpot.setBounds (getLocalBounds().withTop (titleTop()).withHeight (titleHeight));
 }
 
 void HeroControl::paint (juce::Graphics& g)

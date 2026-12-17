@@ -34,7 +34,7 @@ public:
         g.drawText (getName(), getLocalBounds(), juce::Justification::centred, false);
         if (hasKeyboardFocus (false))
         {
-            g.setColour (colour::curveMain.withAlpha (0.6f));
+            g.setColour (LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.6f));
             g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), tokens::controls::segmentFocusRadius, 1.0f);
         }
     }

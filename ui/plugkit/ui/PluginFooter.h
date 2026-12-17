@@ -41,6 +41,7 @@ public:
     {
         double outputDb = 0.0;
         bool notApplied = false;
+        bool parallel = false;
     };
     struct Config
     {
@@ -95,6 +96,9 @@ public:
     }
 
 protected:
+    // Adaptive plugin controls may collapse within this space. The outer controls stay fixed.
+    virtual void layoutItems (juce::Rectangle<int> row);
+
     // On the tick, after the Output readout: updates the plugin's own items from reading, and returns whether any
     // changed its width (the footer lays itself out again).
     virtual bool tickItems (const Reading&) { return false; }

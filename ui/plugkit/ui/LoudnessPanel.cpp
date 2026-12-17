@@ -393,6 +393,8 @@ void LoudnessPanel::follow()
 
 void LoudnessPanel::tick (double)
 {
+    // A second orientation can pause the same source while its samples stay unchanged.
+    pause.setToggleState (source.loudnessPaused(), juce::dontSendNotification);
     const auto reading = source.readLoudness();
     const double newTarget = source.loudnessTargetLufs();
     const bool targetMoved = ! juce::exactlyEqual (newTarget, targetLufs);

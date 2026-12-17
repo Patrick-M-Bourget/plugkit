@@ -85,6 +85,9 @@ Specimen::~Specimen()
 
 juce::Component& Specimen::place (juce::Component& piece, juce::Rectangle<int> bounds)
 {
+    // Prefer the plugin's help. Only fall back to the card note over a piece, never empty space.
+    if (staple::helpTextOf (piece).isEmpty() && (staple::isHelpedControl (piece) || ! staple::controlsWithoutHelp (piece, true).empty()))
+        staple::setHelp (piece, note, name);
     stageArea.addAndMakeVisible (piece);
     piece.setBounds (bounds);
     if (hoverTarget == nullptr)
@@ -156,7 +159,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width) 
     setOpaque (true);
     staple::markOverlayLayer (*this);
     processor.reset();
-    PageContext context { processor, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
+    PageContext context { processor, width - 2 * (margin + Specimen::pad), state, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
                              auto& specimen = *specimens.emplace_back (std::make_unique<Specimen> (name, header, note, w, h));
                              addAndMakeVisible (specimen);
                              return specimen;
@@ -206,7 +209,7 @@ void Page::applyState()
             auto* target = specimen->getHoverTarget();
             if (target == nullptr)
                 continue;
-            const auto centre = target->getLocalBounds().getCentre();
+            const auto centre = target->getLocalBounds().getCentre() + specimen->getHoverOffset();
             auto* under = target->getComponentAt (centre);
             if (under == nullptr)
                 under = target;
@@ -258,7 +261,7 @@ public:
         }
         if (getToggleState())
         {
-            g.setColour (colour::curveMain);
+            g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
             g.fillRoundedRectangle (area.withWidth (3.0f).reduced (0.0f, 7.0f), 1.5f);
         }
         g.setColour (getToggleState() ? colour::text1 : colour::text2);
@@ -278,6 +281,8 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     for (int i = 0; i < static_cast<int> (pages().size()); ++i)
     {
         auto& button = *pageButtons.emplace_back (std::make_unique<PageButton> (pages()[static_cast<size_t> (i)].name));
+        const auto& info = pages()[static_cast<size_t> (i)];
+        staple::setHelp (button, info.description, info.name);
         button.onClick = [this, i] { show (i, state); };
         addAndMakeVisible (button);
     }
@@ -323,6 +328,13 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
         addAndMakeVisible (*choice);
     }
     applyTheme();
+    staple::setHelp (*stateSwitch, "Preview controls at rest, hovered or disabled.", "State");
+    staple::setHelp (fillChoice, "Choose the background colour for panels and knob faces.", "Surface fill");
+    staple::setHelp (inkChoice, "Choose the colour of knob icons and values.", "Knob ink");
+    staple::setHelp (accents, "Choose the colour of highlights, handles and rings.", "Accent");
+    addAndMakeVisible (help);
+    help.onToggle = [this] (bool) { resized(); };
+    tips.placeWithin = [this] { return getLocalBounds().withBottom (help.getY()); };
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
@@ -338,6 +350,8 @@ GalleryView::~GalleryView()
 
 void GalleryView::show (int pageIndex, State newState)
 {
+    tips.hideTip();
+    help.showHelpOf (nullptr);
     current = pageIndex;
     state = newState;
     for (size_t i = 0; i < pageButtons.size(); ++i)
@@ -348,6 +362,7 @@ void GalleryView::show (int pageIndex, State newState)
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
                                    std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()));
     viewport.setViewedComponent (page.get(), false);
+    page->sendLookAndFeelChange();
     page->applyState();
 }
 
@@ -370,6 +385,9 @@ void GalleryView::paint (juce::Graphics& g)
     g.drawHorizontalLine (topBarHeight - 1, static_cast<float> (sidebarWidth), static_cast<float> (getWidth()));
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
+    for (size_t i = 0; i < pageButtons.size(); ++i)
+        if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
+            g.drawText (pages()[i].plugin ? "PLUGIN COMPOSITES" : "SHARED COMPONENTS", 20, pageButtons[i]->getY() - 21, 170, 20, juce::Justification::centredLeft);
     g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
     g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
@@ -380,14 +398,20 @@ void GalleryView::resized()
 {
     auto area = getLocalBounds();
     auto side = area.removeFromLeft (sidebarWidth).withTrimmedTop (topBarHeight + 8);
-    for (auto& button : pageButtons)
-        button->setBounds (side.removeFromTop (34));
+    const int row = std::min (34, (side.getHeight() - 186) / static_cast<int> (pageButtons.size()));
+    for (size_t i = 0; i < pageButtons.size(); ++i)
+    {
+        if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
+            side.removeFromTop (22);
+        pageButtons[i]->setBounds (side.removeFromTop (row));
+    }
     fillChoice.setBounds (18, side.getY() + 36, sidebarWidth - 36, 30);
     inkChoice.setBounds (18, side.getY() + 102, sidebarWidth - 36, 30);
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
     accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
+    help.setBounds (area.removeFromBottom (help.idealHeight()));
     viewport.setBounds (area);
     if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
         show (current, state);
@@ -404,6 +428,8 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     lookAndFeel.setColour (staple::LookAndFeel::fillId, colour::graphite);
     lookAndFeel.setColour (staple::LookAndFeel::accentId, colour::text1);
     lookAndFeel.setColour (staple::LookAndFeel::inkId, colour::text1);
+    lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, colour::graphite);
+    lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, colour::text1.withAlpha (0.28f));
     root.setLookAndFeel (&lookAndFeel);
     root.addToDesktop (0);
     root.setVisible (true);
@@ -419,6 +445,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
             Page page (info, processor, state, 1080);
             root.setSize (page.getWidth(), page.getHeight());
             root.addAndMakeVisible (page);
+            page.sendLookAndFeelChange();
             settle (150);
             page.applyState();
             settle (350);
