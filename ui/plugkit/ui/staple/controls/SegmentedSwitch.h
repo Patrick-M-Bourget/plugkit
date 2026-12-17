@@ -25,6 +25,12 @@ public:
     SegmentedSwitch (const juce::String& name, const juce::StringArray& choices, std::function<void (int)> picked);
     ~SegmentedSwitch() override;
 
+    void setRefined (bool enabled)
+    {
+        refined = enabled;
+        repaint();
+    }
+
     int chosen() const { return choice; }
     void setChosen (int index);
     // The segment for a choice, by index.
@@ -45,6 +51,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> attachment;
     std::function<void (int)> picked;
     int choice = 0;
+    bool refined = false;
 };
 
 } // namespace staple

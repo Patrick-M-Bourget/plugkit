@@ -129,7 +129,9 @@ float RangeRing::rangeAlpha() const
 void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre, float inner, float outer)
 {
     const float radius = (inner + outer) / 2.0f, width = outer - inner;
-    const auto stroke = juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
+    namespace style = tokens::knob::refined;
+    const bool refined = k.getLook() == Knob::Look::refined;
+    const auto stroke = juce::PathStrokeType (refined ? style::ringLane : width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     const auto arc = [&] (float from, float to) {
         juce::Path path;
         path.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, std::min (from, to), std::max (from, to), true);
@@ -138,8 +140,8 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float sweep = juce::degreesToRadians (tokens::knob::sweepDegrees / 2.0f);
 
     // The lane.
-    g.setColour (colour::knobRingLane);
-    g.strokePath (arc (-sweep, sweep), stroke);
+    g.setColour (refined ? colour::structureLine.withAlpha (style::ringTrackAlpha) : colour::knobRingLane);
+    g.strokePath (arc (-sweep, sweep), refined ? juce::PathStrokeType (style::ringTrack) : stroke);
     if (! active)
         return;
 
@@ -170,9 +172,17 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     hint.addTriangle (-2.4f, -1.2f, 2.4f, -1.2f, 0.0f, -4.4f);
     hint.addTriangle (-2.4f, 1.2f, 2.4f, 1.2f, 0.0f, 4.4f);
     const float end = angleOn (k, hintAt (value, range));
-    g.setColour (colour::ringHint);
-    g.fillPath (hint, juce::AffineTransform::rotation (end + juce::MathConstants<float>::halfPi)
-                          .translated (centre.x + radius * std::sin (end), centre.y - radius * std::cos (end)));
+    const auto tip = centre.translated (radius * std::sin (end), -radius * std::cos (end));
+    if (refined)
+    {
+        g.setColour (colour::dynRange);
+        g.fillEllipse (juce::Rectangle<float> (style::ringDot, style::ringDot).withCentre (tip));
+    }
+    else
+    {
+        g.setColour (colour::ringHint);
+        g.fillPath (hint, juce::AffineTransform::rotation (end + juce::MathConstants<float>::halfPi).translated (tip.x, tip.y));
+    }
 
     // Its own focus ring, round the lane, while it has keyboard focus.
     if (hasKeyboardFocus (false))

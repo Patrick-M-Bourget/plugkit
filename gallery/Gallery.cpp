@@ -281,6 +281,7 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     }
     auto states = std::make_unique<staple::SegmentedSwitch> ("State", juce::StringArray { "Rest", "Hover", "Disabled" },
                                                              [this] (int picked) { show (current, static_cast<State> (picked)); });
+    states->setRefined (true);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
     viewport.setScrollBarsShown (true, false);

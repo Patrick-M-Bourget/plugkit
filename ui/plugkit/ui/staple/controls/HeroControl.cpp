@@ -104,7 +104,7 @@ void HeroControl::resized()
 
 void HeroControl::paint (juce::Graphics& g)
 {
-    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, titleSpot.getBounds());
+    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero, dial.getLook() == Knob::Look::refined }, titleSpot.getBounds());
     if (lowEnd.isNotEmpty())
     {
         // The ends' words under the knob's two ends, where its arc starts and stops.
