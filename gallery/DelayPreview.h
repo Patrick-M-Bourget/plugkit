@@ -2,6 +2,7 @@
 
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/NoteValue.h"
+#include "plugkit/Saturation.h"
 
 #include <algorithm>
 #include <array>
@@ -79,26 +80,34 @@ struct DelayPreview
             lines = {};
             return { inputDb, inputDb, -100 };
         }
-        const auto frames = [&] (bool right) {
+        const bool single = s.delayMode == Display::DelayMode::single;
+        const bool dual = s.delayMode == Display::DelayMode::dual;
+        const auto frames = [&] (bool rightChannel) {
+            const bool right = dual && rightChannel;
             const auto seconds = s.sync ? plugkit::noteSeconds (right ? s.noteRight : s.noteLeft, s.tempo)
                                         : (right ? s.timeRightMs : s.timeLeftMs) / 1000.0;
-            return std::clamp (juce::roundToInt (seconds * rate), 1, capacity - 1);
+            const double offset = single ? s.spreadMs * (rightChannel ? -0.001 : 0.001) : 0.0;
+            return std::clamp (juce::roundToInt ((std::min (8.0, seconds) + offset) * rate), 1, capacity - 1);
         };
         const auto read = [&] (int channel, int delay) {
             return lines[static_cast<size_t> (channel)][static_cast<size_t> ((cursor + capacity - delay) % capacity)];
         };
-        const bool dual = s.delayMode == Display::DelayMode::dual;
         const bool bounce = s.delayMode == Display::DelayMode::pingPong;
-        const int left = frames (false), right = dual ? frames (true) : left;
+        const int left = frames (false), right = frames (true);
         const auto input = s.freeze || (s.gateOn && inputDb < s.gateThresholdDb) ? 0.0 : std::pow (10.0, inputDb / 20);
         // Approximate broadband loss with a mid-band probe on each pass.
         const double gain = s.freeze ? 1.0 : bindings.loopGain (1000.0);
-        const double l = read (0, left) * gain, r = read (1, right) * gain;
+        // The first echo reaches the meter before the loop stage. Filter and
+        // soft-limit only the feedback, bypassing both while frozen.
+        const auto stage = [&] (double sample) { return s.freeze ? sample : plugkit::saturation::shape (sample * gain); };
+        const double rawLeft = read (0, left), rawRight = read (1, right);
+        const double l = stage (rawLeft), r = stage (rawRight);
         const auto feedback = s.freeze ? 1.0 : s.feedback;
         const auto at = static_cast<size_t> (cursor);
-        lines[0][at] = std::max (bounce && s.startRight ? 0.0 : input, feedback * (bounce ? r : l));
-        lines[1][at] = std::max (bounce && ! s.startRight ? 0.0 : input, feedback * (bounce ? l : r));
-        double peak = std::max (l, r);
+        const double cross = bounce ? s.cross : 0.0;
+        lines[0][at] = std::max (bounce && s.startRight ? 0.0 : input, feedback * std::lerp (l, r, cross));
+        lines[1][at] = std::max (bounce && ! s.startRight ? 0.0 : input, feedback * std::lerp (r, l, cross));
+        double peak = std::max (rawLeft, rawRight);
         if (s.taps)
         {
             const auto value = [] (const auto& p) { return p.convertFrom0to1 (p.getValue()); };

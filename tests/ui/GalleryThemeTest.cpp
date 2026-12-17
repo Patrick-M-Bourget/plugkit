@@ -1,7 +1,11 @@
 #include "../../gallery/DelayPreview.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "../../gallery/EqPreview.h"
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
+#include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 #include "../../gallery/CompressorPreview.h"
 #include "plugkit/ui/staple/controls/ViewSelector.h"
@@ -275,6 +279,40 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
 }
 
+TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor strip")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "reverb1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+    REQUIRE (frame != nullptr);
+    auto* strip = harness::findChild<staple::ControlStrip> (*frame);
+    auto* wheel = harness::findChild<staple::Wheel> (*frame);
+    REQUIRE (strip != nullptr);
+    REQUIRE (wheel != nullptr);
+    REQUIRE (wheel->satellite() != nullptr);
+    REQUIRE (wheel->choiceDots() != nullptr);
+    CHECK (wheel->choiceDots()->count() == 4);
+    CHECK (strip->getBounds().getCentreX() == wheel->getBounds().getCentreX());
+    auto* study = harness::findChild<staple::Wheel> (page, [wheel] (auto& w) { return &w != wheel; });
+    REQUIRE (study != nullptr);
+    REQUIRE (study->choiceDots() != nullptr);
+    processor.set ("reverb_space", 1.25f);
+    CHECK (wheel->choiceDots()->position() == 1.25f);
+    CHECK (study->choiceDots()->position() == 1.25f);
+    auto* tab = harness::findChild<staple::SectionTab> (*frame);
+    auto* card = harness::findChild<staple::SlideOutPanel> (*frame);
+    REQUIRE (tab != nullptr);
+    REQUIRE (card != nullptr);
+    tab->setOpen (true);
+    CHECK (card->isVisible());
+}
+
 TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwriting the free time")
 {
     using namespace plugkit::ui;
@@ -312,7 +350,13 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
-    auto visible = [&] { return harness::findChild<eq::EqDisplay> (page, [] (auto& c) { return c.isVisible(); }); };
+    auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+    REQUIRE (frame != nullptr);
+    auto* view = harness::findChild<ReverbVisualizer> (*frame);
+    REQUIRE (view != nullptr);
+    REQUIRE (view->onViewPicked);
+    view->onViewPicked (3);
+    auto visible = [&] { return harness::findChild<eq::EqDisplay> (*frame, [] (auto& c) { return c.isVisible(); }); };
     auto* post = visible();
     REQUIRE (post != nullptr);
     processor.set ("band3_gain", 7);
@@ -1045,10 +1089,29 @@ TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
         CHECK (tick (-6) <= -99);
         CHECK (tick() <= -99);
         CHECK (tick() <= -99);
-        CHECK (std::abs (tick() - (-6 + loss)) < 0.01);
+        CHECK (std::abs (tick() + 6) < 0.01);
         tick();
         tick();
-        CHECK (std::abs (tick() - (-12.0206 + 2 * loss)) < 0.01);
+        CHECK (std::abs (tick() - (-12.0206 + loss)) < 0.01);
+    }
+    SECTION ("Partial Cross splits the first repeat and high feedback stays bounded")
+    {
+        p.set ("delay_cross", 50);
+        p.set ("delay_start", 1);
+        tick (-6);
+        CHECK (signal.lines[1][0] > 0.49);
+        CHECK (signal.lines[0][0] < 0.001);
+        tick();
+        tick();
+        tick();
+        CHECK (std::abs (signal.lines[0][3] - signal.lines[1][3]) < 0.001);
+        CHECK (signal.lines[0][3] > 0.1);
+        p.set ("feedback", 200);
+        REQUIRE (bindings.read().feedback > 1.99);
+        double peak = -100;
+        for (int i = 0; i < 300; ++i) peak = std::max (peak, tick());
+        CHECK (peak > 0);
+        CHECK (peak < 12.05);
     }
     SECTION ("Dual and early taps")
     {
@@ -1069,7 +1132,7 @@ TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
     SECTION ("Gate blocks quiet input, Freeze recirculates and bypass flushes")
     {
         p.set ("gate_on", 1);
-        p.set ("gate_threshold", -20);
+        p.set ("delay_gate_threshold", -20);
         tick (-30);
         tick();
         tick();
@@ -1269,14 +1332,14 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         CHECK (std::abs (bindings.read().gateThresholdDb + 24) < 0.01);
         auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
         REQUIRE (style != nullptr);
-        CHECK (bindings.loopGain (1000) == 1);
+        CHECK (bindings.loopGain (1000) > 0.999);
         style->chip().pick (1);
         CHECK (bindings.read().style == DelayVisualizer::Style::tape);
         CHECK (std::abs (bindings.read().lowCutHz - 80) < 0.1);
         CHECK (std::abs (bindings.read().toneHz - 6000) < 0.1);
         session.editHistory().undo();
         CHECK (bindings.read().style == DelayVisualizer::Style::clean);
-        CHECK (bindings.loopGain (1000) == 1);
+        CHECK (bindings.loopGain (1000) > 0.999);
     }
 }
 
@@ -1311,4 +1374,75 @@ TEST_CASE ("Gallery Tap Tempo averages four intervals, resets after a pause and 
     CHECK (std::abs (plugkit::noteSeconds (bindings.read().noteLeft, 120) - 0.5) < 0.001);
     CHECK (std::abs (plugkit::noteSeconds (bindings.read().noteRight, 120) - 0.5) < 0.001);
     CHECK (std::abs (bindings.read().timeRightMs - 525) < 0.1);
+}
+
+TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to its own controls")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    const auto& pages = gallery::pages();
+    const auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "delay1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, p, gallery::State::rest, 1080);
+    page.applyState();
+    auto* view = harness::findChild<DelayVisualizer> (page);
+    REQUIRE (view != nullptr);
+    auto selector = [&] (const char* label) {
+        auto* item = harness::findChild<FooterSelector> (page, [label] (auto& c) { return c.getName() == label; });
+        REQUIRE (item != nullptr);
+        return item;
+    };
+    auto ring = [&] (const char* name) {
+        return harness::findChild<staple::ParameterRing> (page, [name] (auto& c) { return c.getName() == name && c.isVisible(); });
+    };
+    REQUIRE (ring ("Low Cut") != nullptr);
+    CHECK (ring ("Low Cut")->ringValue() == "Off");
+    auto* tone = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.getName() == "Tone"; });
+    REQUIRE (tone != nullptr);
+    CHECK (tone->valueText() == "Off");
+    auto* start = selector ("Start");
+    auto* channel = selector ("Time");
+    REQUIRE (start->isVisible());
+    p.set ("bypass", 1);
+    CHECK (start->getWidth() == start->getIdealWidth());
+    p.set ("bypass", 0);
+    CHECK_FALSE (channel->isVisible());
+    start->chip().pick (1);
+    REQUIRE_FALSE (view->drawnEchoes().empty());
+    CHECK (view->drawnEchoes().front().channel == 1);
+    REQUIRE (ring ("Cross") != nullptr);
+    ring ("Cross")->setValue (50, juce::sendNotificationSync);
+    REQUIRE (view->drawnEchoes().size() > 2);
+    CHECK (view->drawnEchoes()[1].number == view->drawnEchoes()[2].number);
+    p.set ("delay_sync", 0);
+    p.set ("delay_mode", 0);
+    CHECK_FALSE (start->isVisible());
+    REQUIRE (ring ("Spread") != nullptr);
+    CHECK (ring ("Cross") == nullptr);
+    ring ("Spread")->setValue (20, juce::sendNotificationSync);
+    CHECK (std::abs (view->drawnEchoes().front().seconds - 0.395) < 0.001);
+    p.set ("delay_mode", 1);
+    CHECK (ring ("Spread") == nullptr);
+    REQUIRE (channel->isVisible());
+    channel->chip().pick (1);
+    auto* right = harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Time right" && c.getParentComponent()->isVisible(); });
+    REQUIRE (right != nullptr);
+    right->setValue (640, juce::sendNotificationSync);
+    p.set ("bypass", 1);
+    CHECK (channel->getWidth() == channel->getIdealWidth());
+    p.set ("bypass", 0);
+    const auto settings = p.delayBindings().read();
+    CHECK (std::abs (settings.timeLeftMs - 375) < 0.01);
+    CHECK (std::abs (settings.timeRightMs - 640) < 0.01);
+    REQUIRE (harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Duck" && c.getParentComponent()->isVisible(); }) != nullptr);
+    REQUIRE (ring ("Low Cut") != nullptr);
+    REQUIRE (ring ("Width") != nullptr);
+    ring ("Width")->setValue (35, juce::sendNotificationSync);
+    CHECK (std::abs (p.delayBindings().read().width - 0.35) < 0.001);
+    p.set ("delay_mode", 2);
+    CHECK (std::abs (p.delayBindings().read().cross - 0.5) < 0.001);
+    selector ("Style")->chip().pick (1);
+    CHECK (tone->valueText() == valueText::frequency (6000));
+    CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
 }

@@ -1,4 +1,7 @@
 #include "ReverbPreview.h"
+#include "plugkit/Gate.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/MeterLabel.h"
 #include "DelayPreview.h"
 #include "plugkit/ui/SetTogether.h"
 #include "EqPreview.h"
@@ -589,58 +592,106 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
                 return NewValue { &parameter, parameter.convertTo0to1 (plain) };
             };
             history.beginTransaction();
-            setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("tone", tones[index]) });
+            setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
             history.endTransaction();
         };
         auto& style = s.make<FooterSelector> (p.parameter ("delay_style"), history, "Style", options);
         staple::setHelp (style, "Choose the echo character and set Low Cut and Tone together.", "Style");
         footer.addLeft (style);
+        auto& start = s.make<FooterSelector> (p.parameter ("delay_start"), history, "Start");
+        auto& channel = s.make<FooterSelector> (p.parameter ("delay_channel"), history, "Time");
+        staple::setHelp (start, "Choose the side of the first Ping-pong echo.", "Start Side");
+        staple::setHelp (channel, "Choose which channel the Time knob edits in Dual mode.", "Time Channel");
+        footer.addLeft (start, [&start] { return start.isVisible() ? start.getIdealWidth() : 0; });
+        footer.addLeft (channel, [&channel] { return channel.isVisible() ? channel.getIdealWidth() : 0; });
+        s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&start, &channel, &footer] (float mode) {
+            start.setVisible (juce::roundToInt (mode) == 2);
+            channel.setVisible (juce::roundToInt (mode) == 1);
+            footer.resized();
+        }).sendInitialUpdate();
     }
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
     return frame;
 }
 
-void effectDials (PageContext& page, Specimen& s, int top, bool delay)
+void delayDials (PageContext& page, Specimen& s, int top)
 {
     using Icon = staple::Icon;
-    auto dial = [&] (int x, const char* id, const char* label, Icon icon) {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
+    auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
+        namespace text = plugkit::ui::valueText;
+        if (id == "delay_tone")
+            return [] (double hz) { return hz >= 20000 ? juce::String ("Off") : text::frequency (hz); };
+        if (id == "lowcut")
+            return [] (double hz) { return hz <= 20 ? juce::String ("Off") : text::frequency (hz); };
+        if (id == "echo_note" || id == "echo_right")
+            return [] (double index) { return text::noteValue (plugkit::noteValueAt (juce::roundToInt (index), plugkit::ui::DelayVisualizer::noteCount)); };
+        if (id == "echo_ms" || id == "echo_right_ms" || id == "delay_spread")
+            return [] (double ms) { return text::time (ms); };
+        return [] (double value) { return text::percent (value); };
+    };
+    auto dial = [&] (int x, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small,
+                                                    reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         s.place (knob, { x, top, 116, knob.idealHeight() });
+        return knob;
     };
-    if (delay)
-    {
-        auto time = [&] (const char* id, const char* title, int x) -> staple::LabelledKnob& {
-            auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), title, refined::small);
-            knob.setLook (staple::Knob::Look::refined, Icon::lookahead);
-            s.place (knob, { x, top, 116, knob.idealHeight() });
-            return knob;
+    using Ring = staple::ParameterRing;
+    auto outer = [&] (staple::LabelledKnob& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
+        auto& knob = control.knob();
+        auto& ring = s.make<Ring> (knob, page.parameter (id), fill);
+        ring.setStyle (Ring::Style::hairline);
+        ring.spokenValue = reading (id);
+        staple::setHelp (ring, help, page.parameter (id).getName (64));
+        s.place (ring, knob.getBounds() + control.getPosition());
+        return ring;
+    };
+    auto& note = dial (25, "echo_note", "Time", Icon::lookahead);
+    auto& ms = dial (25, "echo_ms", "Time", Icon::lookahead);
+    auto& right = dial (25, "echo_right", "Right", Icon::lookahead);
+    auto& rightMs = dial (25, "echo_right_ms", "Right", Icon::lookahead);
+    for (auto* timing : { &note, &ms, &right, &rightMs })
+        timing->setHint ("Set the echo interval. In Dual, choose the channel in the footer. In Single, drag the ring for Spread.");
+    const auto* spreadHelp = "Offset the two echo times in opposite directions in Single mode.";
+    auto& beatSpread = outer (note, "delay_spread", spreadHelp);
+    auto& freeSpread = outer (ms, "delay_spread", spreadHelp);
+    auto& feedback = dial (151, "feedback", "Feedback", Icon::restart);
+    feedback.setHint ("Set repeat strength. Above 100% repeats build up. In Ping-pong, the ring sets Cross.");
+    auto& cross = outer (feedback, "delay_cross", "Set how much of each Ping-pong repeat crosses to the other side.");
+    auto& tone = dial (277, "delay_tone", "Tone", Icon::tone);
+    tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
+    auto& low = outer (tone, "lowcut", "Remove bass from the echoes on each repeat.", Ring::Fill::band);
+    low.setBandScale ({ 20.0, 20000.0,
+                        [] (double a, double b, double x) { return a * std::pow (b / a, x); },
+                        [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
+    dial (403, "delay_duck", "Duck", Icon::duck).setHint ("Reduce the echoes while the input plays.");
+    auto& mix = dial (529, "mix", "Mix", Icon::mix);
+    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
+    outer (mix, "width", "Narrow the stereo echoes or spread them across the field.");
+    auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &beatSpread, &freeSpread, &cross, &feedback] (float) {
+        const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
+        const int mode = staple::choiceOf (p.parameter ("delay_mode"));
+        const bool editRight = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
+        note.setVisible (! editRight && synced);
+        ms.setVisible (! editRight && ! synced);
+        right.setVisible (editRight && synced);
+        rightMs.setVisible (editRight && ! synced);
+        // Knob paints and hit-tests its ring even if the slider itself is hidden.
+        auto route = [] (staple::LabelledKnob& control, Ring& ring, bool active) {
+            if (active == ring.isVisible()) return;
+            ring.setVisible (active);
+            if (active)
+                ring.setStyle (Ring::Style::hairline);
+            else
+                control.knob().setRing (nullptr);
         };
-        auto& note = time ("echo_note", "Time", 25);
-        auto& ms = time ("echo_ms", "Time", 25);
-        auto& right = time ("echo_right", "Right", 403);
-        auto& rightMs = time ("echo_right_ms", "Right", 403);
-        auto& duck = time ("delay_duck", "Duck", 403);
-        duck.setLook (staple::Knob::Look::refined, Icon::duck);
-        auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &duck] (float) {
-            const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
-            const bool dual = dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("delay_mode")).getIndex() == 1;
-            note.setVisible (synced);
-            ms.setVisible (! synced);
-            right.setVisible (dual && synced);
-            rightMs.setVisible (dual && ! synced);
-            duck.setVisible (! dual);
-        };
-        for (auto id : { "delay_sync", "delay_mode" })
-            s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
-    }
-    else
-        dial (25, "decay", "Decay", Icon::release);
-    dial (151, delay ? "feedback" : "tone", delay ? "Feedback" : "Tone", delay ? Icon::restart : Icon::tone);
-    dial (277, "width", "Width", Icon::distance);
-    if (! delay) dial (403, "character", "Character", Icon::character);
-    dial (529, "mix", "Mix", Icon::mix);
+        route (note, beatSpread, synced && mode == 0);
+        route (ms, freeSpread, ! synced && mode == 0);
+        route (feedback, cross, mode == 2);
+    };
+    for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
 }
 
 staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* name, const char* id, staple::Icon icon,
@@ -663,10 +714,10 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. Try Dual for separate times, Taps on Trail, and Tone for both filter handles. The input and filter response are simulated.", shellWidth (670), shellHeight (435));
+                            "Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (670), shellHeight (435));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
-        page.processor.set ("tone", 20000);
+        page.processor.set ("delay_tone", 20000);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
         s.place (view, { 0, 0, 670, 310 });
         using Icon = staple::Icon;
@@ -687,7 +738,7 @@ void delayPage (PageContext& page)
         effectToggle (page, s, "Gate", "gate_on", Icon::power, gateX, row, "Keep quiet input out of the delay while existing echoes repeat.");
         auto& threshold = s.make<FooterReadout> ("Gate threshold", "Gate", "");
         threshold.makeDraggable ("Gate threshold", "Drag to set the level that opens the delay gate.");
-        s.make<Attachment> (page.parameter ("gate_threshold"), threshold.setting());
+        s.make<Attachment> (page.parameter ("delay_gate_threshold"), threshold.setting());
         threshold.setting().onValueChange = [&threshold] { threshold.setButtonText ("Gate  " + valueText::signedDb (threshold.setting().getValue())); };
         threshold.setting().onValueChange();
         s.place (threshold, { gateX + 13, row - 13, 110, 26 });
@@ -706,8 +757,8 @@ void delayPage (PageContext& page)
         staple::setHelp (tap, "Tap twice or more to set both times. Sync chooses the nearest note.", "Tap Tempo");
         s.place (tap, { tapX - 13, row - 13, 26, 26 });
         s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
-        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "gate_threshold", "delay_duck",
-                         "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
+        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_duck",
+                         "delay_start", "delay_cross", "delay_spread", "lowcut", "delay_tone", "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
@@ -734,7 +785,7 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        effectDials (page, s, 326, true);
+        delayDials (page, s, 326);
         auto& frame = mountStudy (page, s, "delay1");
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
@@ -756,7 +807,7 @@ void delayPage (PageContext& page)
                 g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
             response.paint (g, staple::LookAndFeel::accent (s, colour::curveMain));
         });
-        for (auto id : { "lowcut", "tone" })
+        for (auto id : { "lowcut", "delay_tone" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&painted] (float) { painted.repaint(); });
         s.place (painted, s.stageBounds());
         s.setFixed (true);
@@ -1306,19 +1357,24 @@ void limiterPage (PageContext& page)
     }
 }
 
-// Repeat a short burst every two seconds, with a deterministic starting frame for captures.
-class ReverbPreview final : private juce::Timer
+// Repeat a short burst every three seconds, with a deterministic starting frame for captures.
+class ReverbPreview final : public plugkit::ui::OutputLevelSource, private juce::Timer
 {
 public:
-    ReverbPreview (plugkit::ui::ReverbVisualizer& v, GalleryProcessor& p, juce::Button& synced, juce::Button& held,
-                   juce::AudioParameterChoice& division)
-        : view (v), processor (p), sync (synced), freeze (held), note (division)
+    ReverbPreview (plugkit::ui::ReverbVisualizer& v, GalleryProcessor& p, juce::Component& frequency)
+        : view (v), processor (p), layers (frequency),
+          note (dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("pre_delay_note")))
     {
         for (int i = 0; i < 38; ++i)
             timerCallback();
         startTimerHz (30);
     }
     ~ReverbPreview() override { stopTimer(); }
+    int outputLevelChannels() const override { return 2; }
+    plugkit::OutputLevel readOutputLevel (int ch) override { return levels[ch]; }
+    bool isClipLit (int ch) const override { return clips[ch]; }
+    void clearClipLights() override { clips[0] = clips[1] = false; }
+    double keyDb = -90.0;
 private:
     void timerCallback() override
     {
@@ -1326,21 +1382,53 @@ private:
             auto& param = processor.parameter (id);
             return param.convertFrom0to1 (param.getValue());
         };
-        const double delay = sync.getToggleState()
+        layers.setVisible (view.view() == plugkit::ui::ReverbVisualizer::View::frequency);
+        const double delay = read ("reverb_sync") > 0.5f
             ? std::min (2.0, plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), 120))
             : read ("pre_delay_ms") * 0.001;
         constexpr double step = 1.0 / 30;
-        view.update (tail.advance (step, delay, read ("decay"), freeze.getToggleState(), read ("bypass") > 0.5f), step);
+        const bool bypass = read ("bypass") > 0.5f;
+        const auto signal = tail.advance (step, delay, read ("decay"), read ("reverb_freeze") > 0.5f, bypass);
+        view.update (signal, step);
+        keyDb = signal.keyDb;
+
+        // Approximate the silent preview's wet/dry peaks from the same hit and tail.
+        const double wet = read ("mix") / 100.0;
+        if (! bypass && read ("reverb_freeze") < 0.5f)
+            dryAge = tail.age - step;
+        const double inputDb = std::max (-90.0, -6.0 - dryAge * 95);
+        dryAge = std::fmod (dryAge + step, 3.0);
+        const double dryDb = inputDb + juce::Decibels::gainToDecibels (1.0 - wet);
+        double tailDb = signal.tailDb + juce::Decibels::gainToDecibels (wet);
+        if (read ("reverb_gate_bypass") < 0.5f)
+        {
+            tailDb -= 24.0 * read ("reverb_duck") / 100.0 * std::clamp ((keyDb + 60.0) / 60.0, 0.0, 1.0);
+            if (read ("reverb_gate") > 0.5f && keyDb < read ("reverb_threshold"))
+            {
+                const double hold = read ("reverb_hold");
+                const double release = read ("reverb_gate_auto") > 0.5f
+                    ? plugkit::dynamics::autoGateReleaseMs (hold) : read ("reverb_release");
+                tailDb -= 60.0 * std::max (0.0, tail.age * 1000 - hold) / release;
+            }
+        }
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const double db = bypass ? inputDb : std::max (dryDb, tailDb - ch * read ("width") * 0.02) + read ("output_gain");
+            levels[ch] = { db, db - 4.0 };
+            clips[ch] = clips[ch] || db > 0;
+        }
     }
     plugkit::ui::ReverbVisualizer& view;
     GalleryProcessor& processor;
-    juce::Button& sync;
-    juce::Button& freeze;
+    juce::Component& layers;
+    plugkit::OutputLevel levels[2] {};
+    bool clips[2] {};
     juce::AudioParameterChoice& note;
+    double dryAge = 0;
     preview::ReverbTail tail;
 };
 
-void frequencyPreview (PageContext& page)
+void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, int pickerX)
 {
     using namespace plugkit::ui;
     struct Host final : eq::EqHost
@@ -1351,9 +1439,11 @@ void frequencyPreview (PageContext& page)
         EditHistory history;
     };
 
-    auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
-                        "Double-click to add a Post EQ band. In Decay EQ, drag the shelves to change bass and treble decay. The shaded tail follows the Decay wheel.", 670, 310);
-    staple::markOverlayLayer (s.stage());
+    staple::markOverlayLayer (parent);
+    auto place = [&parent] (juce::Component& c, juce::Rectangle<int> bounds) {
+        parent.addAndMakeVisible (c);
+        c.setBounds (bounds);
+    };
     auto& host = s.make<Host> (page.processor);
     auto& state = page.processor.parameterState();
     auto& filters = s.make<eq::BandParameters> (state, 6, [] (int slot, const juce::String& field) -> juce::String {
@@ -1379,12 +1469,12 @@ void frequencyPreview (PageContext& page)
         shelves.setGainMapping (slot, multiplier);
     auto& post = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (filters, host.history));
     auto& decay = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (shelves, host.history));
-    const display::DisplayGeometry shape { .width = 670, .height = 268, .rangeDb = host.displayRangeDb() };
+    const display::DisplayGeometry shape { .width = parent.getWidth(), .height = parent.getHeight() - 42, .rangeDb = host.displayRangeDb() };
     const int left = juce::roundToInt (shape.xOf (DecayResponse::lowestHz));
     curve.setSize (juce::roundToInt (shape.xOf (DecayResponse::highestHz)) - left, shape.height);
     for (auto* view : { &post, &decay })
     {
-        s.place (*view, { 0, 42, shape.width, shape.height });
+        place (*view, { 0, 42, shape.width, shape.height });
         view->paintUnder = [&curve, view, &post, left] (juce::Graphics& g, const auto&) {
             juce::Graphics::ScopedSaveState saved (g);
             g.setOrigin (left, 0);
@@ -1392,7 +1482,10 @@ void frequencyPreview (PageContext& page)
         };
     }
     auto refresh = [&state, &curve, &post, &decay] {
-        auto read = [&state] (const char* id) { return state.getRawParameterValue (id)->load(); };
+        auto read = [&state] (const char* id) {
+            auto& param = *state.getParameter (id);
+            return param.convertFrom0to1 (param.getValue());
+        };
         const auto seconds = read ("decay"), low = read ("low_decay"), high = read ("high_decay");
         const auto lf = read ("low_decay_hz"), hf = read ("high_decay_hz");
         curve.setDecay ([=] (double hz) { return DecayResponse::tankDecaySeconds (hz, seconds, low, high, lf, hf); });
@@ -1405,82 +1498,188 @@ void frequencyPreview (PageContext& page)
     auto& layer = page.parameter ("eq_layer");
     auto& picker = s.make<staple::SegmentedSwitch> (layer);
     picker.setRefined (true);
-    s.place (picker, { 0, 4, picker.idealWidth(), picker.height });
+    place (picker, { pickerX, 10, picker.idealWidth(), picker.height });
     s.make<juce::ParameterAttachment> (layer, [&post, &decay] (float index) {
         post.setVisible (index < 0.5f);
         decay.setVisible (index >= 0.5f);
     }).sendInitialUpdate();
 }
 
+staple::Wheel& decayWheel (PageContext& page, Specimen& s)
+{
+    auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
+        [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); }, "How long the reverb rings. Turn fully clockwise for Infinite.");
+    wheel.setSatellite (page.parameter ("size"), "Size", percent, "Change the size of the space.");
+    wheel.setStopDots (page.parameter ("reverb_space"), { "Room", "Chamber", "Hall", "Plate" },
+                       "Choose Room, Chamber, Hall or Plate. Drag between dots to blend spaces.");
+    wheel.setLook (staple::Knob::Look::refined);
+    return wheel;
+}
+
 void reverbPage (PageContext& page)
 {
     using namespace plugkit::ui;
+    namespace strip = staple::tokens::strip;
+    using Knob = staple::LabelledKnob;
+    using Icon = staple::Icon;
     {
-        auto& s = page.add ("reverb1   /   Space", "ui/plugkit/ui/ReverbVisualizer.h",
-                            "A simulated hit arrives every three seconds. Drag Pre-delay and Decay to change the tail. Sync follows 120 BPM. Freeze holds the current level.", shellWidth (670), shellHeight (474));
+        constexpr int width = 1000, height = 534;
+        auto& s = page.add ("reverb1   /   Space", "ReverbVisualizer + ControlStrip + Wheel",
+                            "Turn Decay, drag the Size satellite or move between the Space dots. The rings control Shimmer Pitch and Duck. Frequency shares the EQ layers below. Hits are simulated at 120 BPM.",
+                            shellWidth (width), shellHeight (height));
+        constexpr int centre = width / 2;
+        constexpr int reach = strip::mediumToWheel + strip::toMedium + 2 * strip::smallPitch;
+        const double fit = std::min (1.0, static_cast<double> (centre - t::layout::gap) / (reach + refined::small));
+        const auto at = [fit] (int offset) { return centre + juce::roundToInt (offset * fit); };
+        const int pitch = juce::roundToInt (strip::smallPitch * fit);
+        constexpr int m = strip::mediumToWheel, s1 = m + strip::toMedium, s2 = s1 + strip::smallPitch;
+        constexpr int nameTop = height - 12 - Knob::labelHeight;
+        const int rowHeight = staple::SectionTab::idealHeight() + 4 + juce::roundToInt (refined::medium)
+                              + 2 * juce::roundToInt (refined::hoverGlow) + Knob::gap + Knob::labelHeight + 12;
+        const auto bounds = staple::ControlStrip::bounds ({ 0, 0, width, height }, rowHeight, refined::wheel);
+        const int line = staple::ControlStrip::displayBottom (bounds, refined::wheel);
+        const int displayWidth = width - t::layout::meterWidth - t::layout::gap;
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
             page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
-            page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") });
-        s.place (view, { 0, 0, 670, 318 });
-        auto& space = s.make<staple::ViewSelector> ("Space");
-        auto& spaceChoice = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("space"));
-        space.attach (spaceChoice);
-        s.place (space, { 12, 326, 162, 30 });
+            page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") }, true);
+        s.place (view, { 0, 0, displayWidth, line });
+        view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheel));
         const auto& views = view.viewSwitch();
-        auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", staple::Icon::freeze,
+        auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze,
                                      TimeEffectView::afterSwitch (views.getRight()) + 13, views.getBounds().getCentreY(),
                                      "Hold the current tail level. Turn off to let it decay again.");
-        auto& sync = effectToggle (page, s, "Sync", "reverb_sync", staple::Icon::note, 241, 341,
+        auto& layers = s.make<juce::Component>();
+        layers.setInterceptsMouseClicks (false, true);
+        s.place (layers, { 0, 0, displayWidth, bounds.getY() });
+        frequencyLayers (page, s, layers, freeze.getRight() + 50);
+        layers.setVisible (false);
+        view.onViewPicked = [&view, &layers] (int index) {
+            const auto next = static_cast<ReverbVisualizer::View> (index);
+            view.setView (next);
+            layers.setVisible (next == ReverbVisualizer::View::frequency);
+        };
+        auto meters = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bounds.getY());
+        s.place (s.make<MeterLabel> ("Out"), meters.removeFromBottom (MeterLabel::lineHeight));
+        auto& feed = s.make<ReverbPreview> (view, page.processor, layers);
+        s.place (s.make<OutputMeter> (feed), meters);
+        auto& panel = s.make<staple::ControlStrip>();
+        s.place (panel, bounds);
+        panel.setBulge (centre, refined::wheel);
+        auto& wheel = decayWheel (page, s);
+        s.place (wheel, { centre - wheel.idealWidth() / 2, nameTop - wheel.labelTop(), wheel.idealWidth(), wheel.idealHeight() });
+        s.setHoverTarget (wheel.knob());
+        auto dial = [&] (int offset, const char* id, const char* label, Icon icon, const char* help, Knob::Reading format,
+                         float diameter = refined::small) -> Knob& {
+            auto& k = s.make<Knob> (page.parameter (id), label, diameter, std::move (format), help);
+            k.setLook (staple::Knob::Look::refined, icon);
+            const int w = std::max (pitch, k.knob().getIdealSize());
+            s.place (k, { at (offset) - w / 2, nameTop - k.labelTop(), w, k.idealHeight() });
+            return k;
+        };
+        auto& ms = dial (-reach, "pre_delay_ms", "Pre-delay", Icon::predelay, "Set the gap before the space starts.", [] (double x) { return valueText::time (x); });
+        auto& beat = dial (-reach, "pre_delay_note", "Pre-delay", Icon::predelay, "Set the gap in musical divisions.", {});
+        dial (-s2, "character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
+        auto& shimmer = dial (-s1, "reverb_shimmer", "Shimmer", Icon::shimmer, "Set the amount of pitch-shifted reverb.", percent);
+        dial (-m, "distance", "Distance", Icon::distance, "Move the source nearer or farther away.", percent, refined::medium);
+        dial (m, "tone", "Brightness", Icon::tone, "Set the brightness of the tail.", [] (double x) { return valueText::frequency (x); }, refined::medium);
+        dial (s1, "lowcut", "Low Cut", Icon::lowCut, "Remove bass from the reverb.", [] (double x) { return x <= 20 ? juce::String ("Off") : valueText::frequency (x); });
+        dial (s2, "width", "Width", Icon::width, "Set the stereo width.", percent);
+        auto& mix = dial (reach, "mix", "Mix", Icon::mix, "Balance the original and reverberated signal.", percent);
+        auto ring = [&] (Knob& k, const char* id, const char* help) -> staple::ParameterRing& {
+            auto& r = s.make<staple::ParameterRing> (k.knob(), page.parameter (id));
+            r.setStyle (staple::ParameterRing::Style::hairline);
+            staple::setHelp (r, help, page.parameter (id).getName (64));
+            s.place (r, k.knob().getBounds() + k.getPosition());
+            return r;
+        };
+        ring (shimmer, "shimmer_pitch", "Choose the pitch interval of the rising tail.");
+        auto& duck = ring (mix, "reverb_duck", "Dip the reverb while the input plays.");
+        duck.spokenValue = percent;
+        effectToggle (page, s, "Sync", "reverb_sync", Icon::note, freeze.getRight() + 20, views.getBounds().getCentreY(),
                                    "Switch pre-delay between milliseconds and note lengths at 120 BPM.");
         auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
-        auto& division = s.make<staple::ViewSelector> ("Pre-delay");
-        division.attach (note);
-        s.place (division, { 276, 326, 146, 30 });
-        auto& time = s.make<juce::Label>();
-        auto& duration = s.make<juce::Label>();
-        for (auto* readout : { &time, &duration })
-        {
-            readout->setJustificationType (juce::Justification::centred);
-            readout->setFont (staple::font (t::size::fs3));
-            readout->setColour (juce::Label::textColourId, colour::text2);
-        }
-        s.place (time, { 265, 326, 163, 30 });
-        s.place (duration, { 430, 326, 137, 30 });
-        s.make<juce::ParameterAttachment> (page.parameter ("pre_delay_ms"), [&time] (float ms) {
-            time.setText ("Pre-delay  " + valueText::time (ms), juce::dontSendNotification);
-        }).sendInitialUpdate();
-        s.make<juce::ParameterAttachment> (page.parameter ("decay"), [&duration] (float seconds) {
-            duration.setText ("Decay  " + valueText::decay (seconds, 20.0), juce::dontSendNotification);
-        }).sendInitialUpdate();
-        auto update = [&view, &spaceChoice, &freeze, &sync, &note, &division, &time] {
-            time.setVisible (! sync.getToggleState());
-            division.setVisible (sync.getToggleState());
-            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(),
-                               .shimmer = 0.25, .preDelayNote = sync.getToggleState() ? &note : nullptr });
+        auto update = [&view, &ms, &beat, &note, &duck, &p = page.processor] (float) {
+            // ParameterAttachment may run before the APVTS raw value has been updated.
+            const auto read = [&p] (const char* id) {
+                auto& param = p.parameter (id);
+                return param.convertFrom0to1 (param.getValue());
+            };
+            const bool synced = read ("reverb_sync") > 0.5f;
+            const bool bypass = read ("reverb_gate_bypass") > 0.5f;
+            ms.setVisible (! synced);
+            beat.setVisible (synced);
+            duck.setEnabled (! bypass);
+            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
+                               .freeze = read ("reverb_freeze") > 0.5f, .gateOn = ! bypass && read ("reverb_gate") > 0.5f,
+                               .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = read ("reverb_hold"),
+                               .gateReleaseMs = read ("reverb_release"), .gateThresholdDb = read ("reverb_threshold"),
+                               .shimmer = read ("reverb_shimmer") / 100.0, .duck = bypass ? 0.0 : read ("reverb_duck") / 100.0,
+                               .preDelayNote = synced ? &note : nullptr });
         };
-        staple::setHelp (division, "Choose a note length for the gap before the reverb starts.", "Pre-delay");
-        staple::setHelp (space, "Choose the room geometry and open the Room view.", "Space");
-        sync.onClick = update;
-        s.make<juce::ParameterAttachment> (spaceChoice, [update, &view] (float) {
-            update();
-            view.setView (ReverbVisualizer::View::room);
-        });
-        freeze.onClick = update;
-        update();
-        s.make<ReverbPreview> (view, page.processor, sync, freeze, note);
-        effectDials (page, s, 365, false);
-        mountStudy (page, s, "reverb1");
+        for (auto id : { "reverb_space", "reverb_sync", "reverb_freeze", "reverb_shimmer", "reverb_duck", "reverb_gate",
+                         "reverb_gate_auto", "reverb_gate_bypass", "reverb_threshold", "reverb_hold", "reverb_release" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), update);
+        update (0);
+        auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "Release", "", "");
+        card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+        auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
+        gate.setClickingTogglesState (true);
+        gate.setLitColour (colour::curveMain);
+        staple::setHelp (gate, "Close the tail when the input falls below the threshold.", "Gate");
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_gate"), gate);
+        auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
+        staple::setHelp (clear, "Reset Duck and turn off the gate.", "Clear Duck and Gate");
+        card.setIcons (&clear, &gate);
+        auto& fader = card.threshold();
+        fader.setAuto ("Auto", "A");
+        fader.readLevel = [&feed] { return feed.keyDb; };
+        staple::setHelp (fader, "Drag up to Auto to follow the key.", "Gate Threshold");
+        auto& release = card.firstKnob();
+        release.setBipolar (false);
+        refine (release, Icon::release);
+        staple::setHelp (release, "Set how fast the gate closes. The outer ring sets Hold.", "Release");
+        s.make<Attachment> (page.parameter ("reverb_release"), release);
+        auto& hold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold"));
+        hold.setStyle (staple::ParameterRing::Style::hairline);
+        hold.spokenValue = [] (double x) { return valueText::time (x); };
+        staple::setHelp (hold, "Set how long the gate stays open.", "Gate Hold");
+        card.addRing (hold);
+        s.stage().addChildComponent (card);
+        auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
+        tab.setPower (page.parameter ("reverb_gate_bypass"));
+        tab.setOpener ([] (bool) {});
+        tab.isOn = [&p = page.processor] { return p.parameter ("reverb_duck").getValue() > 0 || p.parameter ("reverb_gate").getValue() > 0; };
+        tab.setCard (card, tab, [&view] { return view.getBounds().reduced (t::layout::gap).withTrimmedTop (36); });
+        staple::setHelp (tab.face(), "Open the gate controls. Drag the Mix ring to set Duck.", "Duck & Gate");
+        staple::setHelp (*tab.powerButton(), "Bypass Duck and Gate without losing their settings.", "Bypass");
+        const int tabWidth = tab.idealWidth();
+        s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
+        auto& frame = mountStudy (page, s, "reverb1");
+        auto& history = frame.session.editHistory();
+        s.make<staple::ThresholdAttachment> (fader, page.parameter ("reverb_threshold"), &page.parameter ("reverb_gate_auto"), &history);
+        clear.onClick = [&history, &p = page.processor] {
+            history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
+        };
+        const int fullWidth = shellWidth (width);
+        if (page.availableWidth < fullWidth)
+        {
+            const auto scale = static_cast<float> (page.availableWidth - 1) / fullWidth;
+            frame.editor.setTransform (juce::AffineTransform::scale (scale));
+            frame.canvas.childBoundsChanged (&frame.editor);
+            s.stage().setSize (page.availableWidth, juce::roundToInt (std::ceil (scale * shellHeight (height))));
+            frame.setBounds (s.stageBounds());
+        }
     }
-    frequencyPreview (page);
+    {
+        auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
+                        "Double-click to add a Post EQ band. In Decay EQ, drag the shelves to change bass and treble decay. The shaded tail follows the Decay wheel.", 670, 310);
+        frequencyLayers (page, s, s.stage(), 0);
+    }
     {
         auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",
                             "Turn Decay to its 20 second endpoint for Infinite. Change the space using the dots.", 286, 260);
-        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
-                                             [] (double v) { return valueText::decay (v, 20.0); });
-        wheel.setLook (staple::Knob::Look::refined);
-        wheel.setSatellite (page.parameter ("size"), "Size", percent);
-        wheel.setChoiceDots (page.parameter ("space"));
+        auto& wheel = decayWheel (page, s);
         s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 143, 130 }));
         s.setHoverTarget (wheel.knob());
     }
