@@ -73,6 +73,8 @@ public:
     }
     // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
     void fitStage();
+    std::function<void()> onPalette;
+    void lookAndFeelChanged() override { if (onPalette) onPalette(); }
     bool fixed() const { return isFixed; }
 
     static constexpr int pad = 14, titleHeight = 40, noteGap = 6;

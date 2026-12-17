@@ -22,6 +22,9 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#if defined (PLUGKIT_GALLERY_EDITORS)
+#include "NativeEditors.h"
+#endif
 #include "EditorPreview.h"
 #include "GatePreview.h"
 #include "plugkit/ui/staple/controls/DisplayRangeChip.h"
@@ -1004,10 +1007,13 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
 
 void delayPage (PageContext& page)
 {
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    addNativeEditor (page, "delay1");
+#endif
     {
         using namespace plugkit::ui;
-        auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Open » beside Mix for Duck and Gate. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (930), shellHeight (510));
+        auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
+                            "Alternate toolbar layout. Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Open » beside Mix for Duck and Gate. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -2418,8 +2424,8 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     const int width = std::min (page.availableWidth, preview::CompressorEditor::width);
     const float scale = width == preview::CompressorEditor::width ? 1.0f : static_cast<float> (width - 1) / preview::CompressorEditor::width;
     const int height = static_cast<int> (std::ceil (scale * preview::CompressorEditor::height));
-    auto& s = page.add ("comp1   /   Prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Pull Threshold down for more compression. Choose Detail for saturation and stereo processing. Open Advanced for gate timing and key source. Levels are simulated.", width, height);
+    auto& s = page.add ("comp1   /   Quick prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
+                        "Gallery experiment. Pull Threshold down for more compression. Choose Detail for saturation and stereo processing. Open Advanced for gate timing and key source. Levels are simulated.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, scale, *model);
     s.place (frame, { 0, 0, width, height });
@@ -2713,6 +2719,9 @@ void compressorStudy (PageContext& page, const CompressorState& model)
 
 void compPage (PageContext& page)
 {
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    addNativeEditor (page, "comp1");
+#endif
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);
@@ -2820,7 +2829,7 @@ const std::vector<PageInfo>& pages()
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
         { "limiter1", "limiter1", "History, loudness, quality settings and linked strips.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
-        { "comp1", "comp1", "Prototype with shared controls, detector EQ, timing and transfer curve.", compPage, true },
+        { "comp1", "comp1", "Compression, detector EQ, timing and transfer curve.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
