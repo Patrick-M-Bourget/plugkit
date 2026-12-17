@@ -49,17 +49,20 @@ public:
     static constexpr float endGap = 12.0f, minEndGap = 4.0f;
     // Where the knob's square starts, from the top: under its toggles, if it has any.
     int knobTop() const { return topIcons.empty() ? 0 : topIcon + topIconsGap; }
+    // Keep the lane when routing temporarily disconnects a ring from its knob.
+    int knobSize() const { return std::max (ringSize, dial.getIdealSize()); }
     int idealHeight() const { return naturalTitleTop() + titleHeight; }
     // Where the title's line starts, from the top.
     int titleTop() const;
 
 private:
-    int naturalTitleTop() const { return knobTop() + dial.getIdealSize() + gap + endRowHeight(); }
+    int naturalTitleTop() const { return knobTop() + knobSize() + gap + endRowHeight(); }
     int endRowHeight() const { return dial.getLook() == Knob::Look::refined && lowEnd.isNotEmpty() ? 20 : 0; }
     Knob dial;
     juce::Component titleSpot;
     std::vector<juce::Component*> topIcons;
     juce::Component* ring = nullptr;
+    int ringSize = 0;
     void setFocusOrders();
     juce::String title, value, hint, lowEnd, highEnd;
     float diameter;

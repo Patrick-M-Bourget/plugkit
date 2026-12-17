@@ -18,7 +18,7 @@ namespace size = tokens::size;
 namespace
 {
 // The bell's spread, as a share of the width.
-constexpr float bellSigma = 0.14f;
+using tokens::bandPanel::bellSigma;
 
 // How far the bell rises above the slab's top at x, on a slab w wide: a Gaussian centred on the slab, sigma wide.
 float bellRise (float x, float w, float sigma)
@@ -74,20 +74,23 @@ void ControlSlab::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
     const auto tint = LookAndFeel::accent (*this, colour::curveMain);
-    g.setColour (LookAndFeel::surface (*this, colour::dialog));
+    const bool curved = shape == Shape::bell;
+    const auto washTop = curved ? tokens::bandPanel::washTop : tokens::controls::slabWashTop;
+    const auto washMid = curved ? tokens::bandPanel::washMid : tokens::controls::slabWashMid;
+    g.setColour (LookAndFeel::surface (*this, curved ? colour::raised : colour::dialog));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);
         g.reduceClipRegion (slab);
         const juce::Point<float> top { bounds.getCentreX(), 0.0f };
         const float rx = 0.55f * bounds.getWidth(), ry = 1.2f * bounds.getHeight();
-        fillSquashedRadial (g, { top.x - rx, 0.0f, 2.0f * rx, ry }, top, rx, ry / rx, tint.withAlpha (tokens::controls::slabWashTop),
-                            std::pair { 0.55, tint.withAlpha (tokens::controls::slabWashMid) });
+        fillSquashedRadial (g, { top.x - rx, 0.0f, 2.0f * rx, ry }, top, rx, ry / rx, tint.withAlpha (washTop),
+                            std::pair { 0.55, tint.withAlpha (washMid) });
     }
     // The hairline along the top edge (and its bell), 0 at both ends and brightest at the centre.
     const float w = bounds.getWidth();
     juce::ColourGradient line (tint.withAlpha (0.0f), 0.0f, 0.0f, tint.withAlpha (0.0f), w, 0.0f, false);
-    line.addColour (0.5, tint.withAlpha (tokens::controls::slabHairline));
+    line.addColour (0.5, tint.withAlpha (curved ? tokens::bandPanel::hairlineAlpha : tokens::controls::slabHairline));
     if (shape == Shape::bell)
     {
         juce::Path edge;

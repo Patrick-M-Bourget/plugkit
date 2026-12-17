@@ -65,6 +65,7 @@ void HeroControl::setTopIcons (std::vector<juce::Component*> icons)
 void HeroControl::addRing (juce::Component& r)
 {
     ring = &r;
+    ringSize = dial.getIdealSize();
     addAndMakeVisible (r);
     setFocusOrders();
     resized();
@@ -104,7 +105,7 @@ void HeroControl::resized()
             x += topIcon + topIconGap;
         }
     }
-    const int side = dial.getIdealSize();
+    const int side = knobSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());

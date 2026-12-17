@@ -4,6 +4,8 @@
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
@@ -573,6 +575,14 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         CHECK (count == 3);
         if (info.slug == "gate1")
         {
+            auto centre = [row] (const juce::String& title) {
+                auto* hero = harness::findChild<staple::HeroControl> (*row, [&] (auto& c) { return c.getTitle() == title; });
+                REQUIRE (hero != nullptr);
+                return hero->getBounds().getCentreX();
+            };
+            CHECK (centre ("Character") < centre ("Threshold"));
+            CHECK (centre ("Threshold") == row->getWidth() / 2);
+            CHECK (centre ("Threshold") < centre ("Depth"));
             processor.set ("character", 80);
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);
@@ -1435,14 +1445,66 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     const auto settings = p.delayBindings().read();
     CHECK (std::abs (settings.timeLeftMs - 375) < 0.01);
     CHECK (std::abs (settings.timeRightMs - 640) < 0.01);
-    REQUIRE (harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Duck" && c.getParentComponent()->isVisible(); }) != nullptr);
+    auto* row = harness::findChild<staple::HeroRow> (page);
+    REQUIRE (row != nullptr);
+    auto* mix = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Mix"; });
+    REQUIRE (mix != nullptr);
+    REQUIRE (row->opener (*mix) != nullptr);
+    auto* feedback = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Feedback"; });
+    REQUIRE (feedback != nullptr);
+    const auto centre = row->getY() + row->faceCentreY();
+    const auto label = row->getBottom() - staple::HeroControl::titleHeight;
+    auto checkAlignment = [&] {
+        CHECK (tone->getY() + tone->knob().getBounds().getCentreY() == centre);
+        CHECK (tone->getY() + tone->labelTop() == label);
+        CHECK (tone->getLocalBounds().contains (tone->knob().getBounds()));
+        CHECK (row->getY() + feedback->getY() + feedback->knob().getBounds().getCentreY() == centre);
+        CHECK (row->getY() + feedback->getY() + feedback->titleTop() == label);
+    };
+    checkAlignment();
+    row->showPanel (*mix, true, false);
+    REQUIRE (row->isPanelOpen (*mix));
+    checkAlignment();
+    auto* slab = harness::findChild<staple::ControlSlab> (page);
+    REQUIRE (slab != nullptr);
+    CHECK (slab->getBounds().contains (row->getBounds()));
+    CHECK (slab->getBounds().contains (tone->getBounds()));
+    auto* duck = harness::findChild<staple::Knob> (*row, [] (auto& c) { return c.getTitle() == "Duck"; });
+    REQUIRE (duck != nullptr);
+    REQUIRE (duck->getParentComponent()->isVisible());
+    duck->setValue (35, juce::sendNotificationSync);
+    row->showPanel (*mix, false, false);
+    CHECK (std::abs (p.delayBindings().read().duck - 0.35) < 0.001);
     REQUIRE (ring ("Low Cut") != nullptr);
     REQUIRE (ring ("Width") != nullptr);
     ring ("Width")->setValue (35, juce::sendNotificationSync);
     CHECK (std::abs (p.delayBindings().read().width - 0.35) < 0.001);
     p.set ("delay_mode", 2);
+    checkAlignment();
     CHECK (std::abs (p.delayBindings().read().cross - 0.5) < 0.001);
     selector ("Style")->chip().pick (1);
     CHECK (tone->valueText() == valueText::frequency (6000));
     CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
+}
+
+TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters inside the editor")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "gate1" && info.slug != "delay1") continue;
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 760);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        REQUIRE (harness::findChild<OutputMeter> (*frame) != nullptr);
+        auto* row = harness::findChild<staple::HeroRow> (*frame);
+        auto* slab = harness::findChild<staple::ControlSlab> (*frame);
+        REQUIRE (row != nullptr);
+        REQUIRE (slab != nullptr);
+        CHECK (slab->getBounds().contains (row->getBounds()));
+        CHECK (frame->getWidth() <= 760);
+    }
 }

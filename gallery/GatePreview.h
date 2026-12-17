@@ -56,6 +56,7 @@ class GateFeed final : public plugkit::ui::LevelHistorySource<plugkit::ui::Level
 {
 public:
     using Record = plugkit::ui::LevelGraph::Levels;
+    std::function<void (double)> onPeak;
     explicit GateFeed (GalleryProcessor& p) : processor (p) { gate.prepare (48000, 1); }
     void skipLevels() override {}
     int levelHistoryCapacity() const override { return frame == 0 ? 15000 : 50; }
@@ -128,6 +129,7 @@ public:
             gate.process ({ &channel, 1, plugkit::runSamples }, nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
             dest[i] = { input, bypass ? input : input + trim - reduction, bypass ? 0.0 : reduction };
+            if (onPeak) onPeak (dest[i].outputDb);
         }
         return capacity;
     }
