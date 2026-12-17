@@ -168,3 +168,9 @@ None: every piece above is on main (2026-12-15). Add a row here for a piece in a
 ## Analyzer footer
 
 Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.h`. Supply a reader returning the session's `AnalyzerSettings` and a writer accepting the updated settings. Use `analyzerButtonText` to refresh the chip. Call `openFrom (button, alignmentComponent)` on open and `close()` on a second press. The popover follows restored settings on the editor tick without writing them back or creating undo gestures. Keep the settings and opener alive until the popover is destroyed.
+
+## EQ detector controls
+
+Install `eq::DynamicsSection` with `BandPanel::setDynamicsSection` before showing a band. Pass the panel's `BandParameters`, edit history and detector callbacks. The level reader takes a slot and returns dB. The audition callback receives the held slot and zero on release. The section binds attack and release (percent), threshold (-60 to 0 dB), threshold_auto, detection_source and detection_range through the band's field mapping. Fixed bands without those fields have no controls.
+
+Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters and panel, and call `setDisplayBounds` in their parent's coordinates on resize. Destroy the bar before the panel. It follows detection_low and detection_high in Hz while the selected dynamic band is active in Free mode. The Gallery's Dynamic EQ page simulates level and audition without audio.

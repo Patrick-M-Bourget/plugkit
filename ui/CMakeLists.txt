@@ -38,6 +38,8 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ABCompare.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Accessibility.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerPopover.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicsSection.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DetectionRangeBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerSpectrum.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/CompareGroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DuckBand.cpp

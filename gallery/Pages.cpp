@@ -3,6 +3,8 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/eq/DetectionRangeBar.h"
+#include "plugkit/ui/eq/DynamicsSection.h"
 #include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/DecayResponse.h"
@@ -790,6 +792,16 @@ public:
         {
             const auto id = [slot] (const char* name) { return juce::ParameterID { "band" + juce::String (slot) + "_" + name, 1 }; };
             const auto name = "Band " + juce::String (slot);
+            const auto scalar = [&] (const char* field, const char* title, float low, float high, float initial) {
+                return std::make_unique<juce::AudioParameterFloat> (id (field), name + " " + title, low, high, initial);
+            };
+            l.add (scalar ("attack", "Attack", 0, 100, 35), scalar ("release", "Release", 0, 100, 65),
+                   scalar ("threshold", "Threshold", -60, 0, -24),
+                   std::make_unique<juce::AudioParameterBool> (id ("threshold_auto"), name + " Auto", false),
+                   std::make_unique<juce::AudioParameterBool> (id ("detection_source"), name + " Sidechain", false),
+                   std::make_unique<juce::AudioParameterBool> (id ("detection_range"), name + " Detection Range", slot == 3),
+                   std::make_unique<juce::AudioParameterFloat> (id ("detection_low"), name + " Low", frequency, 100.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("detection_high"), name + " High", frequency, 2000.0f));
             l.add (std::make_unique<juce::AudioParameterBool> (id ("in_use"), name + " In Use", slot == 3 || slot == 5),
                    std::make_unique<juce::AudioParameterBool> (id ("bypass"), name + " Bypass", false),
                    std::make_unique<juce::AudioParameterChoice> (id ("shape"), name + " Shape", eq::shapeNames(), 0),
@@ -857,7 +869,10 @@ struct LiveEq final : plugkit::ui::eq::EqHost
                                                     if (slot == 1)
                                                         return name == plugkit::ui::eq::field::frequency ? "low_cut" : "";
                                                     return "band" + juce::String (slot) + "_" + name;
-                                                } };
+                                                }, { { "threshold", -24 }, { "threshold_auto", 0 }, { "attack", 35 }, { "release", 65 },
+                                                     { "detection_source", 0 }, { "detection_range", 0 },
+                                                     { "detection_low", 100 }, { "detection_high", 2000 } } };
+    int auditionSlot = 0;
     plugkit::ui::eq::BandEditing editing { parameters, history };
 };
 
@@ -886,7 +901,7 @@ public:
             g.setColour (ink);
             g.drawText ((value > 0 ? "+" : "") + juce::String (value, 2) + " dB", box, juce::Justification::centred);
         };
-        column ("GAIN", b.eq.gain, colour::text1);
+        column (live.auditionSlot != 0 ? "AUDITION" : "GAIN", b.eq.gain, colour::text1);
         column ("DYNAMIC RANGE", b.dynamicRange, colour::dynRange.brighter (0.35f));
         column ("FULL MOVEMENT", juce::jlimit (-30.0, 30.0, b.eq.gain + b.dynamicRange), colour::text1);
         column (b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
@@ -903,7 +918,7 @@ void dynamicPage (PageContext& page)
     namespace eq = plugkit::ui::eq;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. The slider simulates detector movement without audio.", 680, 520);
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. The slider drives the detector.", 680, 520);
     auto& live = s.keep (std::make_shared<LiveEq>());
     for (int slot : { 3, 5 })
     {
@@ -915,6 +930,14 @@ void dynamicPage (PageContext& page)
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
     s.place (panel, { 0, 215, 680, 170 });
     panel.setAnchor ({ 340, 382 });
+    eq::DynamicsSection::Detector detector {
+        [&live] (int) { return -60.0 + 60.0 * live.movement; },
+        [&live] (int slot) { live.auditionSlot = slot; }
+    };
+    panel.setDynamicsSection (std::make_unique<eq::DynamicsSection> (live.parameters, live.history, std::move (detector)));
+    auto& range = s.make<eq::DetectionRangeBar> (live.parameters, panel);
+    s.stage().addChildComponent (range);
+    range.setDisplayBounds (display.getBounds());
     display.onSelectionChanged = [target = juce::Component::SafePointer<eq::BandPanel> (&panel)] (int slot) {
         if (target != nullptr)
             target->show (slot);
