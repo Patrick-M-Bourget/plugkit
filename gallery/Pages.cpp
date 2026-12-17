@@ -3,6 +3,7 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/DecayResponse.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
@@ -549,20 +550,22 @@ void pluginPage (PageContext& page)
 {
     namespace valueText = plugkit::ui::valueText;
     {
-        auto& s = page.add ("eq1   /   Analyzer", controls + "CyclingRow.h",
-                            "Click a value or press Space to cycle. Try the arrow keys to step through the list.", 286, 180);
-        int y = 18;
-        const auto row = [&] (const juce::String& label, const juce::StringArray& options, int selected) {
-            auto& control = s.make<staple::CyclingRow> ("Analyzer " + label, label);
-            control.addItemList (options, 1);
-            control.setSelectedItemIndex (selected, juce::dontSendNotification);
-            s.place (control, { 12, y, 262, 32 });
-            y += 34;
+        auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
+                            "Open the footer chip. Click or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
+        using namespace plugkit::ui;
+        auto& state = s.keep (std::make_shared<AnalyzerSettings>());
+        auto& button = s.make<AnalyzerButton>();
+        s.place (button, { 13, 270, 132, 28 });
+        auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
+            state = next;
+            button.setButtonText (analyzerButtonText (state));
+        });
+        button.onClick = [&button, &popover] {
+            if (popover.isOpen())
+                popover.close();
+            else
+                popover.openFrom (button, button);
         };
-        row ("Range", { "120 dB", "90 dB", "60 dB" }, 1);
-        row ("Resolution", { "Maximum", "High", "Medium", "Low" }, 1);
-        row ("Speed", { "Very Fast", "Fast", "Medium", "Slow", "Very Slow" }, 2);
-        row ("Tilt", { "6 dB/oct", "4.5 dB/oct", "3 dB/oct", "Off" }, 2);
     }
     {
         auto& s = page.add ("limiter1   /   Gain and Ceiling", controls + "LinkedDrag.h + Wheel.h",

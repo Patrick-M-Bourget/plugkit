@@ -164,3 +164,7 @@ Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` 
 ## Not on main yet
 
 None: every piece above is on main (2026-12-15). Add a row here for a piece in an open PR, and move it up when it merges.
+
+## Analyzer footer
+
+Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.h`. Supply a reader returning the session's `AnalyzerSettings` and a writer accepting the updated settings. Use `analyzerButtonText` to refresh the chip. Call `openFrom (button, alignmentComponent)` on open and `close()` on a second press. The popover follows restored settings on the editor tick without writing them back or creating undo gestures. Keep the settings and opener alive until the popover is destroyed.
