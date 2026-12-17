@@ -64,6 +64,8 @@ public:
             s.width = value ("width") / 100;
             s.lowCutHz = value ("lowcut");
             s.toneHz = value ("tone");
+            if (s.lowCutHz <= 20) s.lowCutHz = 0;
+            if (s.toneHz >= 20000) s.toneHz = 0;
             s.noteLeft = plugkit::noteValueAt (juce::roundToInt (value ("echo_note")), Display::noteCount);
             s.noteRight = plugkit::noteValueAt (juce::roundToInt (value ("echo_right")), Display::noteCount);
             s.timeLeftMs = value ("echo_ms");
@@ -72,7 +74,8 @@ public:
         };
         // A simple two-cut response for the silent study. Delay1 supplies its engine response.
         const auto gain = [value] (double hz) {
-            return 1.0 / std::hypot (1.0, value ("lowcut") / hz) / std::hypot (1.0, hz / value ("tone"));
+            const double low = value ("lowcut"), high = value ("tone");
+            return 1.0 / std::hypot (1.0, low <= 20 ? 0 : low / hz) / std::hypot (1.0, high >= 20000 ? 0 : hz / high);
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
                  parameter ("lowcut"), parameter ("tone"), parameter ("tap_count"), taps, read, gain };

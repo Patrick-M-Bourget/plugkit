@@ -6,9 +6,61 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include "plugkit/ui/SetTogether.h"
+#include "plugkit/ui/EditHistory.h"
 
 namespace gallery::preview
 {
+// Match delay1's four-interval average and logarithmic note selection.
+struct DelayTapTempo
+{
+    std::optional<double> previous;
+    std::array<double, 4> intervals {};
+    size_t next = 0, count = 0;
+
+    void tap (double seconds, const plugkit::ui::DelayVisualizer::Bindings& bindings, plugkit::ui::EditHistory& history,
+              juce::RangedAudioParameter& rightNote, juce::RangedAudioParameter& rightTime)
+    {
+        const double gap = seconds - previous.value_or (seconds);
+        previous = seconds;
+        if (gap <= 0 || gap > 2)
+        {
+            count = next = 0;
+            return;
+        }
+        intervals[next] = gap;
+        next = (next + 1) % intervals.size();
+        count = std::min (count + 1, intervals.size());
+        double mean = 0;
+        for (size_t i = 0; i < count; ++i)
+            mean += intervals[i] / static_cast<double> (count);
+
+        const auto settings = bindings.read();
+        float value = std::clamp (static_cast<float> (1000 * mean), 1.0f, 4000.0f);
+        if (settings.sync)
+        {
+            constexpr int notes = plugkit::ui::DelayVisualizer::noteCount;
+            double best = 100;
+            for (int i = 0; i < notes; ++i)
+            {
+                const double duration = plugkit::noteSeconds (plugkit::noteValueAt (i, notes), settings.tempo);
+                const double distance = std::abs (std::log (duration / mean));
+                if (distance < best)
+                {
+                    best = distance;
+                    value = static_cast<float> (i);
+                }
+            }
+        }
+        auto& left = settings.sync ? bindings.note : bindings.milliseconds;
+        auto& right = settings.sync ? rightNote : rightTime;
+        history.beginTransaction();
+        plugkit::ui::setTogether ({ { &left, left.convertTo0to1 (value) }, { &right, right.convertTo0to1 (value) } });
+        history.endTransaction();
+    }
+};
+
 // Silent peak envelopes at the Gallery's display rate. Keep a separate
 // delay line per side so changing the right time leaves the left intact.
 struct DelayPreview
