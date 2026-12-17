@@ -54,7 +54,7 @@ To compare two complete sets of scale-1 captures, run `python3 scripts/gallery-r
 
 The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer and output meter fill the editor behind the band panel. A generated signal drives them automatically. The gate1 graph feeds generated drum hits, vocal bursts, guitar plucks or sustained bass through GateStage. Output trim shifts the processed trace. Key Listen monitors the filtered detector on both channels. Bypass plays the dry signal and clears the reduction reading. With lookahead on, bypass retains the 10 ms production latency. On reverb1, switch between Post EQ and Decay EQ to compare filter edits with the tail length at each frequency. The shelves share their multipliers with Space and the tail follows the Decay wheel.
 
-On limiter1, `FaderColumn` drives the same Gain and Ceiling as the strip. Click LUFS or the graph tab to open a `DisplayTray` containing a horizontal `LoudnessPanel`. It shares the standing panel's pause and restart state. The meter measures the stereo samples from the preview limiter, or the latency-aligned dry loop during bypass. Reading and scale menus are independent for comparison. Meter colours indicate the level relative to −14 LUFS.
+In the limiter1 editor, input sits left of the history and reduction, output and optional loudness sit right. Unity and Delta stay in the footer in both views. Full adds Display speed and Loudness. In the isolated study, `FaderColumn` drives the same Gain and Ceiling as the strip. Click LUFS or the graph tab to open a `DisplayTray` containing a horizontal `LoudnessPanel`. It shares the standing panel's pause and restart state. The meter measures the stereo samples from the preview limiter, or the latency-aligned dry loop during bypass. Reading and scale menus are independent for comparison. Meter colours indicate the level relative to −14 LUFS.
 
 Delay1 and Gate1 use a floating `ControlSlab` with a `HeroRow` in their playable editors. In Delay1, open the chevron beside Mix for Duck and Gate Release. The panel and toolbar share Gate and its threshold. Drive and Diffuse approximate feedback saturation and smearing on peak envelopes. Wow animates the visualizer. Both previews show one simulated output envelope on both meter channels. In Gate1, drag the timing inset for individual edits, or turn Character for a coordinated change.
 
@@ -69,10 +69,9 @@ Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `
 
 ## Tooltips and bottom help bar
 
-Open **Tooltips** in the Gallery. Use **Rest** for normal pointer timing or **Hover** to keep a short label and a value readout visible together. The example help bar collapses independently of the one below the Gallery viewport.
+Open **Tooltips** to try value readouts and the plugin help strip. The Gallery viewport has no global helper.
 
-- Use `staple::setHelp (control, description, title)` for the explanation shown immediately in `plugkit::ui::HelpStrip`. A child inherits the nearest parent's help. The Gallery uses a specimen note when the control has no help of its own.
-- Use `setTooltip` for a short icon label. The editor's `staple::TooltipWindow` positions it after the pointer rests. Keep the help strip clear with `placeWithin`.
+- Use `staple::setHelp (control, description, title)` for explanations in the plugin's `HelpStrip`. Child controls inherit the nearest parent's help. Keep explanations out of floating hover overlays.
 - For a `LabelledKnob`, use `setHint` for the explanation. Its `KnobTooltip` shows the current value and supports double-click editing.
 
 ## Knobs

@@ -9,7 +9,6 @@
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/HelpStrip.h"
-#include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -159,8 +158,6 @@ private:
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
-    plugkit::ui::HelpStrip help { *this };
-    staple::TooltipWindow tips { this };
     int current = 0;
     State state = State::rest;
 };

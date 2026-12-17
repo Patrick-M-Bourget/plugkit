@@ -108,7 +108,7 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
     }
 }
 
-TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside the viewport")
+TEST_CASE ("Gallery reserves explanations for plugin help and keeps value readouts")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -119,31 +119,12 @@ TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside t
     view.show (static_cast<int> (example - pages.begin()), gallery::State::hover);
     auto* bar = harness::findChild<plugkit::ui::HelpStrip> (view, [&view] (auto& c) { return c.getParentComponent() == &view; });
     auto* port = harness::findChild<juce::Viewport> (view);
-    auto* window = harness::findChild<staple::TooltipWindow> (view);
-    REQUIRE (bar != nullptr);
+    CHECK (bar == nullptr);
     REQUIRE (port != nullptr);
-    REQUIRE (window != nullptr);
-    CHECK (bar->getBottom() == view.getHeight());
-    CHECK (port->getBottom() == bar->getY());
-    CHECK (window->placeWithin().getBottom() == bar->getY());
-    auto* icon = harness::findChild<juce::Button> (*port, [] (auto& b) { return b.getTooltip() == "Freeze"; });
-    REQUIRE (icon != nullptr);
-    bar->showHelpOf (icon);
-    CHECK (bar->shown().title == "Freeze");
-    CHECK (bar->shown().text == "Hold the current reverb tail.");
-    auto* knob = harness::findChild<staple::Knob> (*port);
-    REQUIRE (knob != nullptr);
-    bar->showHelpOf (knob);
-    CHECK (bar->shown().title == "Mix");
-    CHECK (bar->shown().text == "Blend the dry and processed signals.");
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::closedHeight);
-    CHECK (port->getBottom() == bar->getY());
-    view.show (0, gallery::State::rest);
-    CHECK (bar->shown().isEmpty());
-    CHECK_FALSE (bar->isOpen());
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::openHeight);
+    CHECK (port->getBottom() == view.getHeight());
+    CHECK (harness::findChild<juce::TooltipWindow> (view) == nullptr);
+    CHECK (harness::findChild<staple::Knob> (*port) != nullptr);
+    CHECK (harness::findChild<plugkit::ui::HelpStrip> (*port) != nullptr);
 }
 
 TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays in a narrow window")
@@ -585,6 +566,15 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (true, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    CHECK (editor.inputMeter.getRight() < editor.display.getX());
+    CHECK (editor.display.getRight() < editor.grMeter.getX());
+    CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.deltaButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.speedChip().getParentComponent() == &editor.footer);
+    CHECK (editor.showLoudness.getParentComponent() == &editor.footer);
+    auto* overlay = harness::findChild<juce::TooltipWindow> (editor);
+    REQUIRE (overlay != nullptr);
+    CHECK (overlay->getTipFor (editor.footer.outputReadout()).isEmpty());
     const int wide = editor.display.getWidth();
     editor.showLoudness.setToggleState (true, juce::dontSendNotification);
     editor.showLoudness.onClick();

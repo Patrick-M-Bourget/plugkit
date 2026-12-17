@@ -2277,36 +2277,6 @@ void gatePage (PageContext& page)
 void tooltipsPage (PageContext& page)
 {
     {
-        auto& s = page.add ("Hover tooltips", "staple/TooltipWindow.h",
-                            "Pause on an icon for its name. The bottom bar explains its purpose immediately. Click to dismiss the tip.", 304, 132);
-        int x = 52;
-        for (auto [name, icon, description] : {
-                 std::tuple { "Freeze", staple::Icon::freeze, "Hold the current reverb tail." },
-                 std::tuple { "Sync", staple::Icon::note, "Follow the host tempo." },
-                 std::tuple { "Audition", staple::Icon::headphones, "Listen to the detector signal." } })
-        {
-            auto& button = s.make<staple::IconButton> (name, icon);
-            button.setClickingTogglesState (true);
-            button.setTooltip (name);
-            staple::setHelp (button, description, name);
-            s.place (button, { x, 32, 32, 32 });
-            // Synthetic Hover has no stationary mouse for JUCE's delay timer. Use the real
-            // look and feel for a pinned example without starting a second tooltip window.
-            if (x == 52 && page.state == State::hover)
-            {
-                auto& preview = s.make<Painted> ([&button] (juce::Graphics& g, juce::Rectangle<int> area) {
-                    auto& look = button.getLookAndFeel();
-                    const auto text = button.getTooltip();
-                    const auto bounds = look.getTooltipBounds (text, area.getCentre(), area);
-                    g.setOrigin (bounds.getPosition());
-                    look.drawTooltip (g, text, bounds.getWidth(), bounds.getHeight());
-                });
-                s.place (preview, { 0, 64, 136, 44 });
-            }
-            x += 84;
-        }
-    }
-    {
         auto& s = page.add ("Knob readouts", controls + "KnobTooltip.h",
                             "Hover or drag to see the current value. Double-click the readout to type a value.", 304, 132);
         int x = 2;
@@ -2897,7 +2867,7 @@ const std::vector<PageInfo>& pages()
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
-        { "Tooltips", "tooltips", "Hover labels, editable values and the help bar below the footer.", tooltipsPage },
+        { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },

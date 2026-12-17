@@ -318,6 +318,7 @@ public:
         }
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
         stapleLookAndFeel().setRefinedSurfaces (true);
+        display.attachFooter (footer, showLoudness);
         open (footer);
     }
 
@@ -327,6 +328,7 @@ public:
         const bool loudness = scales.at (static_cast<size_t> (scaleIndex)).loudness;
         for (auto* control : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip })
             control->setVisible (! compact);
+        display.speedChip().setVisible (! compact);
         standing.setVisible (! compact && showLoudness.getToggleState());
         compactStrip.setVisible (compact);
         scaleChip.setVisible (compact);
@@ -349,11 +351,12 @@ public:
         strip.setBounds (area.removeFromBottom (strip.idealHeight()));
         area.removeFromBottom (12);
         constexpr int gap = 8, wide = 34, narrow = 20;
-        const int levels = wide * 2 + narrow + gap * 2;
+        auto input = area.removeFromLeft (narrow);
+        inLabel.setBounds (input.removeFromBottom (MeterLabel::lineHeight));
+        inputMeter.setBounds (input);
+        area.removeFromLeft (12);
+        const int levels = wide * 2 + gap;
         auto meters = area.removeFromRight (levels + (standing.isVisible() ? gap + LoudnessPanel::standingWidth : 0));
-        auto toggle = meters.removeFromBottom (staple::PillButton::compactHeight);
-        showLoudness.setBounds (toggle.removeFromRight (showLoudness.idealWidth()));
-        meters.removeFromBottom (gap);
         auto placeMeter = [&meters] (PeakMeter& meter, MeterLabel& label, int widthPx) {
             auto column = meters.removeFromLeft (widthPx);
             label.setBounds (column.removeFromBottom (MeterLabel::lineHeight));
@@ -361,7 +364,6 @@ public:
             meters.removeFromLeft (gap);
         };
         placeMeter (grMeter, grLabel, wide);
-        placeMeter (inputMeter, inLabel, narrow);
         placeMeter (outputMeter, outLabel, wide);
         if (standing.isVisible()) standing.setBounds (meters);
         area.removeFromRight (12);
