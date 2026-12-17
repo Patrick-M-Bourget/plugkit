@@ -1,5 +1,8 @@
 #pragma once
 
+#include "StereoOutput.h"
+#include "plugkit/Ducker.h"
+#include "plugkit/WetGate.h"
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/NoteValue.h"
 #include "plugkit/Saturation.h"
@@ -78,23 +81,14 @@ struct DelayPreview
     double pitch = 0;
     bool mirror = false, inLoop = true;
     int cursor = 0;
-    double gateEnvelope = 0;
+    std::array<double, 2> echoes {};
     std::array<double, 2> smear {};
 
     Display::Levels advance (const Display::Bindings& bindings, double inputDb, bool bypass,
-                             double driveDb = 0, double diffuse = 0, double releaseMs = 150,
+                             double driveDb = 0, double diffuse = 0,
                              std::optional<double> sidechainDb = {})
     {
         const auto s = bindings.read();
-        if (bypass)
-        {
-            lines = {};
-            frequencies = {};
-            travel = {};
-            gateEnvelope = 0;
-            smear = {};
-            return { inputDb, inputDb, -100 };
-        }
         const bool single = s.delayMode == Display::DelayMode::single;
         const bool dual = s.delayMode == Display::DelayMode::dual;
         const auto frames = [&] (bool rightChannel) {
@@ -114,10 +108,8 @@ struct DelayPreview
         const bool bounce = s.delayMode == Display::DelayMode::pingPong;
         const int left = frames (false), right = frames (true);
         const double keyDb = sidechainDb.value_or (inputDb);
-        if (! s.gateOn) gateEnvelope = 0;
-        else if (keyDb >= s.gateThresholdDb) gateEnvelope = 1;
-        else gateEnvelope *= std::exp (-1000.0 / (rate * releaseMs));
-        const auto input = s.freeze ? 0.0 : std::pow (10.0, inputDb / 20) * (s.gateOn ? gateEnvelope : 1.0);
+        // Bypass stops the send but the tail (including Freeze) keeps playing.
+        const double input = s.freeze || bypass ? 0 : plugkit::decibelsToGain (inputDb);
         auto shifted = [&] (size_t channel, int delay) {
             const double prior = frequencies[channel][static_cast<size_t> ((cursor + capacity - delay) % capacity)];
             const double base = prior > 0 ? prior : 1000.0;
@@ -149,7 +141,9 @@ struct DelayPreview
         };
         write (0, bounce && s.startRight ? 0.0 : input, 1.0 - cross);
         write (1, bounce && ! s.startRight ? 0.0 : input, cross);
-        double peak = std::max (rawLeft, rawRight);
+        // Echo history is tapped before the early taps, width and wet dynamics.
+        const double peak = std::max (rawLeft, rawRight);
+        echoes = { rawLeft, rawRight };
         if (s.taps)
         {
             const auto value = [] (const auto& p) { return p.convertFrom0to1 (p.getValue()); };
@@ -158,13 +152,77 @@ struct DelayPreview
             {
                 const auto& tap = bindings.taps[static_cast<size_t> (i)];
                 const double fraction = value (*tap.fraction);
-                const auto early = std::max (read (0, std::max (1, juce::roundToInt (left * fraction))),
-                                             read (1, std::max (1, juce::roundToInt (right * fraction))));
-                peak = std::max (peak, early * value (*tap.level));
+                const int offset = std::max (1, juce::roundToInt (left * fraction));
+                const double level = value (*tap.level), pan = value (*tap.pan);
+                echoes[0] += read (0, offset) * level * std::min (1.0, 1.0 - pan);
+                echoes[1] += read (1, offset) * level * std::min (1.0, 1.0 + pan);
             }
         }
         cursor = (cursor + 1) % capacity;
         return { inputDb, keyDb, 20 * std::log10 (std::max (1.0e-5, peak)) };
     }
+};
+
+// Turn the display-rate envelopes into silent 48 kHz blocks. Distinct wet
+// carriers keep Width audible to the meters even for equal delay times.
+struct DelayOutput
+{
+    explicit DelayOutput (GalleryProcessor& p) : output (p)
+    {
+        gate.prepare (48000, 2);
+        ducker.prepare (48000);
+    }
+
+    void render (const DelayPreview& delay, const DelayPreview::Display::Bindings& bindings,
+                 double inputDb, double keyDb, double mix, double releaseMs, bool bypass)
+    {
+        using namespace plugkit::dynamics;
+        const auto settings = bindings.read();
+        gate.setSettings (wetGateSettings (settings.gateOn, settings.gateThresholdDb, releaseMs),
+                          DetectionSource::External, {}, first);
+        DuckerSettings duck;
+        duck.depthDb = settings.duck * 24;
+        ducker.setSettings (duck, first);
+        first = false;
+        output.begin (bypass);
+        const double dryLevel = plugkit::decibelsToGain (inputDb);
+        const double keyLevel = plugkit::decibelsToGain (keyDb);
+        constexpr int count = plugkit::runSamples, samples = 48000 / DelayPreview::rate;
+        static_assert (samples % count == 0);
+        for (int start = 0; start < samples; start += count)
+        {
+            float l[count], r[count], dl[count], dr[count], key[count];
+            float* wet[] { l, r };
+            float* dry[] { dl, dr };
+            float* detector[] { key };
+            for (int i = 0; i < count; ++i)
+            {
+                const double phase = juce::MathConstants<double>::twoPi * (start + i) / samples;
+                const double tone = std::sin (phase * 8);
+                dl[i] = static_cast<float> (dryLevel * tone);
+                dr[i] = static_cast<float> (dryLevel * 0.76 * std::sin (phase * 8 + 0.5));
+                key[i] = static_cast<float> (keyLevel * tone);
+                const double left = delay.echoes[0] * std::sin (phase * 6);
+                const double right = delay.echoes[1] * std::sin (phase * 7);
+                const double mid = (left + right) * 0.5, side = (left - right) * 0.5 * settings.width;
+                l[i] = static_cast<float> (mid + side);
+                r[i] = static_cast<float> (mid - side);
+            }
+            const plugkit::ConstAudioBlock keyBlock { detector, 1, count };
+            gate.startRun();
+            ducker.startRun();
+            gate.process ({ wet, 2, count }, &keyBlock);
+            ducker.process ({ wet, 2, count }, &keyBlock);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < count; ++i)
+                    wet[ch][i] = static_cast<float> ((bypass ? 1.0 : 1.0 - mix) * dry[ch][i] + mix * wet[ch][i]);
+            output.process ({ dry, 2, count }, { wet, 2, count });
+        }
+    }
+
+    StereoOutput output;
+    plugkit::dynamics::GateStage gate;
+    plugkit::dynamics::Ducker ducker;
+    bool first = true;
 };
 } // namespace gallery::preview
