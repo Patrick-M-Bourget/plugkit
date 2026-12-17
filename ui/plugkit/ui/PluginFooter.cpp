@@ -2,7 +2,6 @@
 
 #include "staple/Tokens.h"
 #include "staple/controls/TextChip.h"
-#include "staple/controls/SegmentedSwitch.h"
 
 #include <algorithm>
 
@@ -30,7 +29,7 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
         popover = std::make_unique<OutputPopover> (processor, state, *config.popover);
         popover->attachTo (output, *this);
     }
-    if (config.viewSwitch)
+    if (config.viewSwitch && session.offersCompactView())
         views = std::make_unique<ViewSwitch> (session);
     for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
         addAndMakeVisible (*child);
@@ -97,7 +96,7 @@ void PluginFooter::resized()
     row.removeFromRight (footer::gap);
     if (views != nullptr)
     {
-        views->setBounds (row.removeFromRight (views->idealWidth()).withSizeKeepingCentre (views->idealWidth(), staple::SegmentedSwitch::height));
+        views->setBounds (row.removeFromRight (views->idealWidth()));
         row.removeFromRight (footer::gap);
     }
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));

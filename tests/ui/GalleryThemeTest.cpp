@@ -163,12 +163,12 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.source.bypass.load() > 0.5f);
     session.editHistory().undo();
     CHECK (editor.source.bypass.load() < 0.5f);
-    editor.footer.viewSwitch().switcher().segment (1).onClick();
+    editor.footer.viewSwitch().onClick();
     CHECK (editor.compactStrip.isVisible());
     CHECK (editor.compactPeak.isVisible());
     CHECK_FALSE (editor.display.isVisible());
     CHECK (editor.getWidth() == 960);
-    editor.footer.viewSwitch().switcher().segment (0).onClick();
+    editor.footer.viewSwitch().onClick();
     CHECK (editor.strip.isVisible());
     CHECK_FALSE (editor.compactStrip.isVisible());
     session.pickUiScale (150);
@@ -449,8 +449,20 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
     auto* frame = harness::findChild<gallery::preview::Frame> (page);
     REQUIRE (frame != nullptr);
+    auto& editor = frame->editor;
+    auto* study = editor.source.study.getComponent();
+    REQUIRE (study != nullptr);
+    study->deltaButton().setToggleState (true, juce::dontSendNotification);
+    study->deltaButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    const int wide = editor.display.getWidth();
+    editor.showLoudness.setToggleState (true, juce::dontSendNotification);
+    editor.showLoudness.onClick();
+    CHECK (editor.standing.isVisible());
+    CHECK (editor.display.getWidth() < wide);
+    CHECK (editor.standing.getX() > editor.outputMeter.getRight());
     auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
-        return &c != horizontal && &c != &frame->editor.loudnessPanel;
+        return &c != horizontal && &c != &frame->editor.loudnessPanel && &c != &frame->editor.standing;
     });
     REQUIRE (horizontal != nullptr);
     REQUIRE (vertical != nullptr);
@@ -616,7 +628,12 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     p.set ("comp_threshold", -31);
     p.set ("comp_view", 0);
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
-    p.set ("comp_view", 2);
+    editor.footer.viewSwitch().onClick();
+    CHECK_FALSE (editor.view.isVisible());
+    editor.footer.viewSwitch().onClick();
+    CHECK (quick->isVisible());
+    p.set ("comp_view", 1);
+    editor.footer.viewSwitch().onClick();
     for (int i = 0; i < 8; ++i)
     {
         CAPTURE (i);
@@ -633,17 +650,17 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         p.set ("comp", 100);
         CHECK (std::abs (value ("comp_threshold") - style.endThreshold) < 0.001f);
         CHECK (std::abs (value ("ratio") - style.endRatio) < 0.001f);
-        p.set ("comp_view", 1);
+        editor.footer.viewSwitch().onClick();
         CHECK_FALSE (compact->isVisible());
         CHECK (expanded->isVisible());
         p.set ("ratio", 3.5f);
-        p.set ("comp_view", 2);
+        editor.footer.viewSwitch().onClick();
         CHECK (compact->isVisible());
         CHECK_FALSE (expanded->isVisible());
         CHECK (value ("comp_follow") < 0.5f);
         CHECK (std::abs (value ("ratio") - 3.5f) < 0.001f);
     }
-    p.set ("comp_view", 1);
+    editor.footer.viewSwitch().onClick();
     auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*expanded);
     REQUIRE (display != nullptr);
     display->selectBand (2);
@@ -725,7 +742,7 @@ TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the inpu
     }
 }
 
-TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and divider")
+TEST_CASE ("Gallery footer and help fade into the window without enclosing edges")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -733,7 +750,20 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
     look.setRefinedSurfaces (true);
     look.setColour (Look::fillId, colour::graphite);
     look.setColour (Look::accentId, colour::greenAccent);
-    juce::Image reference;
+    juce::Component theme;
+    theme.setLookAndFeel (&look);
+    const auto light = harness::paintImage (600, 72, [&theme] (juce::Graphics& g) {
+        plugkit::ui::EditorShell::paintFooterBackground (g, theme, { 0, 0, 600, 72 });
+    });
+    theme.setLookAndFeel (nullptr);
+    const auto alpha = [&] (int x, int y) { return light.getPixelAt (x, y).getAlpha(); };
+    CHECK (alpha (300, 36) > alpha (150, 36));
+    CHECK (alpha (150, 36) > alpha (0, 36));
+    CHECK (alpha (300, 36) < 90);
+    CHECK (alpha (0, 36) < 3);
+    CHECK (alpha (599, 36) < 3);
+    CHECK (alpha (300, 0) < 3);
+    CHECK (alpha (300, 71) < 3);
     int compared = 0;
     for (const auto& info : gallery::pages())
     {
@@ -748,13 +778,37 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
         const auto image = capture (page);
         const auto bounds = page.getLocalArea (footer, footer->getLocalBounds());
         REQUIRE (bounds.getHeight() == staple::tokens::layout::footerHeight);
-        // The inset contains no controls. Compare every row including the one-pixel divider.
-        const auto strip = image.getClippedImage (bounds.withWidth (3));
-        CHECK (strip.getPixelAt (1, 0) != strip.getPixelAt (1, 1));
-        if (reference.isValid())
-            CHECK (changedPixels (reference, strip) == 0);
-        else
-            reference = strip;
+        auto* help = harness::findChild<plugkit::ui::HelpStrip> (page);
+        REQUIRE (help != nullptr);
+        const auto lower = page.getLocalArea (help, help->getLocalBounds());
+        CHECK (lower.getX() == bounds.getX());
+        CHECK (lower.getRight() == bounds.getRight());
+        // Check the centre and both shoulders. The radial wash over the
+        // original window can round by a few RGB levels at each gradient step.
+        for (int quarter : { 1, 2, 3 })
+        {
+            const int x = bounds.getX() + quarter * bounds.getWidth() / 4;
+            for (int y = bounds.getBottom() - 7; y <= lower.getY(); ++y)
+            {
+                const auto before = image.getPixelAt (x, y - 1);
+                const auto after = image.getPixelAt (x, y);
+                CHECK (std::abs (before.getRed() - after.getRed()) <= 3);
+                CHECK (std::abs (before.getGreen() - after.getGreen()) <= 3);
+                CHECK (std::abs (before.getBlue() - after.getBlue()) <= 3);
+            }
+        }
+        const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
+        CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
+        // The area under bypass is quiet. The inset is strongest near the top
+        // and transparent at the join with the footer.
+        const int mid = isolated.getWidth() / 2;
+        CHECK (isolated.getPixelAt (mid, 5).getAlpha() > 60);
+        CHECK (isolated.getPixelAt (mid, 0).getAlpha() < 20);
+        int peakAlpha = 0;
+        for (int y = 3; y < 18; ++y)
+            for (int x = 17; x <= 31; ++x)
+                peakAlpha = std::max (peakAlpha, static_cast<int> (isolated.getPixelAt (x, y).getAlpha()));
+        CHECK (peakAlpha < 25);
         ++compared;
         page.setLookAndFeel (nullptr);
     }
@@ -795,4 +849,40 @@ TEST_CASE ("Gallery product studies load example presets and release overlays wh
         REQUIRE (footer->outputPopover().isOpen());
         // Destruction with the popover still open must be safe.
     }
+}
+
+TEST_CASE ("Gallery limiter recovery follows Release and bypass returns the delayed dry signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    processor.set ("auto_release", 0);
+    processor.set ("limiter_gain", 12);
+    processor.set ("ceiling", -4);
+    const auto recovery = [&] (float release) {
+        processor.set ("limiter_release", release);
+        gallery::preview::PreviewHistory source (processor);
+        std::vector<gallery::preview::PreviewPeak> records (1000);
+        REQUIRE (source.readLevels (records.data(), 1000) == 1000);
+        double sum = 0, peak = -100;
+        for (const auto& record : records)
+        {
+            peak = std::max ({ peak, record.output, record.rightOutput });
+            sum += record.reduction;
+        }
+        CHECK (peak <= -3.9);
+        CHECK (peak > -7);
+        source.bypass.store (1);
+        const int count = source.readLevels (records.data(), 1000);
+        REQUIRE (count > 0);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto& record = records[static_cast<size_t> (i)];
+            CHECK (std::abs (record.input - record.output) < 0.001);
+            CHECK (std::abs (record.rightInput - record.rightOutput) < 0.001);
+            CHECK (record.reduction < 0.001);
+        }
+        return sum;
+    };
+    const double fast = recovery (5);
+    CHECK (recovery (800) > fast + 100);
 }

@@ -5,6 +5,7 @@
 
 #include "EditorShell.h"
 #include "staple/Help.h"
+#include "staple/Painting.h"
 
 #include "Session.h"
 #include "SetTogether.h"
@@ -158,14 +159,13 @@ void EditorShell::tick (double)
 
 void EditorShell::paintFooterBackground (juce::Graphics& g, const juce::Component& theme, juce::Rectangle<int> bounds)
 {
-    namespace colour = staple::tokens::colour;
+    if (bounds.isEmpty()) return;
+    // EQ1's window and band panel use this same light falloff. Leave the
+    // perimeter transparent so the real window remains visible on every side.
     const auto area = bounds.toFloat();
-    const auto top = staple::LookAndFeel::surface (theme, colour::refinedFaceMid);
-    const auto bottom = staple::LookAndFeel::surface (theme, colour::refinedFaceEdge);
-    g.setGradientFill (juce::ColourGradient::vertical (top, area.getY(), bottom, area.getBottom()));
-    g.fillRect (area);
-    g.setColour (staple::LookAndFeel::accent (theme, colour::structureLit).withAlpha (0.32f));
-    g.drawHorizontalLine (bounds.getY(), area.getX(), area.getRight());
+    const auto tint = staple::LookAndFeel::surface (theme, staple::tokens::colour::refinedFaceTop);
+    staple::fillSquashedRadial (g, area, area.getCentre(), area.getWidth() * 0.5f,
+                                area.getHeight() / area.getWidth(), tint.withAlpha (0.26f));
 }
 
 void EditorShell::paint (juce::Graphics& g)
@@ -175,7 +175,7 @@ void EditorShell::paint (juce::Graphics& g)
     background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
     // The footer can move when the help strip changes, independently of the cached window.
     if (footer != nullptr && footer->isVisible())
-        paintFooterBackground (g, *footer, footer->getBounds());
+        paintFooterBackground (g, *footer, footer->getBounds().withBottom (help.isVisible() ? help.getBottom() : footer->getBottom()));
 }
 
 void EditorShell::resized()

@@ -98,7 +98,9 @@ const Definition definitions[numIcons] = {
     { "attack", 16, 16, "M0 13 H3 L7 3 H16" },
     { "transients", 16, 16, "M0 12 H5 L7.5 2 L10 12 H16" },
     { "inflate", 16, 16, "M1 12 Q8 1 15 12" },
-    { "clip", 16, 16, "M0 13 L4 5 H12 L16 13" }
+    { "clip", 16, 16, "M0 13 L4 5 H12 L16 13" },
+    { "compactView", 16, 16, "M2 3 H14 M4 8 H12 V13 H4 Z" },
+    { "fullView", 16, 16, "M2 2.5 H14 V13.5 H2 Z M2 6 H14" }
 };
 
 const Definition& definitionOf (Icon icon)

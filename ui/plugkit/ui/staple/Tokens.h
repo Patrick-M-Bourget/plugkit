@@ -327,7 +327,7 @@ namespace header
 // its box, a selector box's padding either side of its text, and the Output readout's least width.
 namespace footer
 {
-    constexpr int inset = 6, itemHeight = 28, gap = 18, labelGap = 8, outputWidth = 70;
+    constexpr int inset = 10, itemHeight = 28, surfaceHeight = 30, gap = 12, labelGap = 6, outputWidth = 70;
     constexpr float selectorPaddingLeft = 12.0f, selectorPaddingRight = 10.0f;
 } // namespace footer
 // The slide-out panel (SlideOutPanel), lifted from eq1's dynamics section (eq1's DynamicsSection, between its Band

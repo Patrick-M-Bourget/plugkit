@@ -6,6 +6,7 @@
 
 #include "staple/Help.h"
 #include "staple/controls/IconButton.h"
+#include "staple/controls/Tween.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -40,7 +41,7 @@ public:
     // Shows the help of component (or its nearest parent with some), as the pointer over it does.
     void showHelpOf (const juce::Component* component);
 
-    static inline const juce::String idleText { "Point at a control to see what it does." };
+    static inline const juce::String idleText { "Hover over a control for help." };
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -64,8 +65,9 @@ private:
     juce::Component& watched;
     Watcher watcher { *this };
     staple::IconButton toggle;
-    staple::Help help;
+    staple::Help help, outgoing;
     bool open = true;
+    staple::Tween reveal { staple::tokens::motion::dur1Ms, 1.0f };
 };
 
 } // namespace plugkit::ui

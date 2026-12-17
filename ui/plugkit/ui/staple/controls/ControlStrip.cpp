@@ -1,6 +1,7 @@
 #include "ControlStrip.h"
 
 #include "../Tokens.h"
+#include "../Painting.h"
 #include "../LookAndFeel.h"
 
 #include <cmath>
@@ -62,8 +63,16 @@ void ControlStrip::paint (juce::Graphics& g)
     ground.lineTo (bounds.getRight(), bounds.getBottom());
     ground.lineTo (0.0f, bounds.getBottom());
     ground.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (LookAndFeel::surface (*this, colour::stripTop), 0.0f, bulgeTall, LookAndFeel::surface (*this, colour::stripBottom), 0.0f, bounds.getBottom(), false));
-    g.fillPath (ground);
+    if (bounds.isEmpty()) return;
+    // Let the window show through at the ends and below the controls.
+    {
+        const juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (ground);
+        const auto row = bounds.withTop (bulgeTall);
+        if (! row.isEmpty())
+            fillSquashedRadial (g, row, row.getCentre(), row.getWidth() * 0.5f, row.getHeight() / row.getWidth(),
+                                LookAndFeel::surface (*this, colour::refinedFaceTop).withAlpha (0.34f));
+    }
 
     if (bulgeTall > 0.0f)
     {
@@ -89,10 +98,7 @@ void ControlStrip::paint (juce::Graphics& g)
         g.fillPath (hump);
     }
 
-    // The faint line across, then the glowing edge over the bulge, fading out each side.
-    const juce::PathStrokeType hair (1.0f);
-    g.setColour (colour::stripEdge.withAlpha (strip::edgeAlpha));
-    g.strokePath (edge, hair);
+    // Only the wheel needs an edge. Its highlight dies away on both sides.
     if (bulgeTall > 0.0f)
     {
         const float reach = bulgeHalfWidth / strip::bulgeHalf * strip::edgeReach;

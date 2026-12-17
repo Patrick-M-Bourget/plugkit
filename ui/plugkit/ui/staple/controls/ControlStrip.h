@@ -7,11 +7,9 @@
 namespace staple
 {
 
-// The refined look's control strip, in place of a ControlSlab: no slab and no dividers, a full-width dark gradient along
-// the bottom of the window under a faint navy line, which rises in a smooth bulge round the strip's wheel. The bulge's
-// edge glows in colour::structureLit over a navy fill and a soft pool under it. The display above runs on behind the
-// bulge, as it does behind a slab's bell (displayBottom, coveredDisplay). It only paints and lets every click through.
-// Groups come from spacing (tokens::strip's pitches) and SectionTabs over them, not from dividers.
+// A soft highlight behind the controls fades into the window on all sides.
+// A wheel can lift the middle into a bulge over the display. The bulge alone
+// gets a lit edge. The strip paints behind the controls and lets clicks through.
 class ControlStrip final : public juce::Component
 {
 public:

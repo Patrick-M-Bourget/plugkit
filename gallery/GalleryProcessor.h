@@ -182,7 +182,7 @@ private:
         addBands (l, 5, false);
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_follow", 1 }, "Follow", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_view", 1 }, "Compressor view",
-                   juce::StringArray { "Quick", "Detail", "Compact" }, 0),
+                   juce::StringArray { "Quick", "Detail" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_source", 1 }, "Source",
                    juce::StringArray { "Vocals", "Bass", "Guitar", "Drums", "Mix Bus" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_style", 1 }, "Compressor style",
