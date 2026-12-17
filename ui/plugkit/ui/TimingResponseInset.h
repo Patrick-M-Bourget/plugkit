@@ -49,9 +49,9 @@ public:
         }
         double valueDraggedBy (double from, float pixels, bool fine) override
         {
-            return from * std::pow (axisRatio, pixels * (fine ? 0.1 : 1.0) / axisWidth);
+            return (from + offsetMs) * std::pow (axisRatio, pixels * (fine ? 0.1 : 1.0) / axisWidth) - offsetMs;
         }
-        double axisWidth = 1, axisRatio = 1;
+        double axisWidth = 1, axisRatio = 1, offsetMs = 0;
     };
 
     // Bind these sliders via SliderParameterAttachment or onDragStart/onValueChange/onDragEnd.
@@ -65,8 +65,9 @@ public:
     ~TimingResponseInset() override { attack.finish(); release.finish(); }
 
     // Supply ascending positive times and nonnegative reduction in dB.
-    void setResponse (std::vector<Sample> rise, std::vector<Sample> recovery)
+    void setResponse (std::vector<Sample> rise, std::vector<Sample> recovery, double holdMs = 0)
     {
+        release.offsetMs = std::max (0.0, holdMs);
         curves[0] = std::move (rise);
         curves[1] = std::move (recovery);
         for (auto& curve : curves)
@@ -149,7 +150,7 @@ private:
         const auto area = plot (i);
         h.axisWidth = area.getWidth();
         h.axisRatio = curve.back().ms / curve.front().ms;
-        const float x = xAt (i, std::clamp (h.getValue(), curve.front().ms, curve.back().ms));
+        const float x = xAt (i, std::clamp (h.getValue() + h.offsetMs, curve.front().ms, curve.back().ms));
         auto previous = area.getTopLeft();
         float y = previous.y;
         lines[i].clear();

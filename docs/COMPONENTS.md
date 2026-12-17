@@ -44,7 +44,9 @@ The editor page combines the shell, header, limiter display and strip, Quality a
 
 The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer uses generated signals. The gate1 graph feeds test bursts through GateStage, so the timing handles, trace and meter respond together. On reverb1, switch between Post EQ and Decay EQ to compare filter edits with the tail length at each frequency. The shelves share their multipliers with Space and the tail follows the Decay wheel.
 
-Still without dedicated examples are `HeroRow`, `DisplayTray`, `FaderColumn` and `LoudnessPanel`.
+On limiter1, `FaderColumn` drives the same Gain and Ceiling as the strip. Click LUFS or the graph tab to open a `DisplayTray` containing a horizontal `LoudnessPanel`. It shares the standing panel's pause and restart state. The meter measures a generated 1 kHz mono tone whose amplitude follows the simulated output peaks. Reading and scale menus are independent for comparison. Meter colours indicate the level relative to −14 LUFS.
+
+The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Character writes the vocal curve's timing values directly to the Gallery controls. Comp1's Comp knob uses the Clean curve. Editing Threshold or Ratio manually turns off Follow. Click Follow to restore the curve or move Comp to resume following it. The outer rings on Ratio and Release edit Knee and Hold.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 
@@ -183,7 +185,7 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 ## Compressor timing
 
-`TimingResponseInset.h` draws attack and release on separate logarithmic axes. Call `setResponse (rise, recovery)` on the message thread with two vectors of `TimingResponseInset::Sample`. Each sample is a positive time in milliseconds and a nonnegative reduction in dB. Order each vector by increasing time, measured from the corresponding burst edge. Both curves use the same peak scale.
+`TimingResponseInset.h` draws attack and release on separate logarithmic axes. Call `setResponse (rise, recovery, holdMs)` on the message thread with two vectors of `TimingResponseInset::Sample`. Each sample is a positive time in milliseconds and a nonnegative reduction in dB. Order each vector by increasing time, measured from the corresponding burst edge. Both curves use the same peak scale. Include the hold portion in the recovery samples. The optional `holdMs` defaults to zero and offsets the Release handle by the hold time. Dragging the handle changes Release alone.
 
 Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their ranges and use `onDragStart`, `onValueChange` and `onDragEnd`. Destroy attachments before the inset. The Gallery supplies deterministic exponential curves. The plugin owns its response worker and sends completed samples to the inset.
 

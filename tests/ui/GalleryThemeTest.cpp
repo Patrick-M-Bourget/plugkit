@@ -7,6 +7,11 @@
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include <catch2/catch_test_macros.hpp>
+#include "plugkit/ui/TimingResponseInset.h"
+#include "plugkit/ui/LoudnessPanel.h"
+#include "plugkit/ui/staple/controls/HeroRow.h"
+#include "plugkit/ui/staple/controls/FaderColumn.h"
+#include "plugkit/ui/staple/controls/DisplayTray.h"
 
 namespace
 {
@@ -266,7 +271,6 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("band3_gain")->load() - 7.0f) < 0.001f);
 }
 
-#include "plugkit/ui/TimingResponseInset.h"
 
 namespace
 {
@@ -347,4 +351,100 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
     auto before = v.createComponentSnapshot (v.getLocalBounds());
     v.pushInput (0, 0.1);
     CHECK (changedPixels (before, v.createComponentSnapshot (v.getLocalBounds())) == 0);
+}
+
+
+TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "limiter1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* tray = harness::findChild<staple::DisplayTray> (page);
+    auto* ceiling = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.hasTray(); });
+    auto* gain = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.valueRides(); });
+    REQUIRE (tray != nullptr);
+    REQUIRE (ceiling != nullptr);
+    REQUIRE (gain != nullptr);
+    processor.set ("limiter_gain", 24);
+    CHECK (gain->fader().getValue() > 23.9);
+    CHECK (gain->tagArea().getRight() <= static_cast<float> (gain->getWidth()));
+    ceiling->fader().setValue (-6, juce::sendNotificationSync);
+    CHECK (std::abs (processor.parameterState().getRawParameterValue ("ceiling")->load() + 6) < 0.01);
+    tray->openTab().onClick();
+    CHECK (ceiling->isTrayOpen());
+    auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
+    auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal] (auto& c) { return &c != horizontal; });
+    REQUIRE (horizontal != nullptr);
+    REQUIRE (vertical != nullptr);
+    REQUIRE (harness::settleUntil ([&] { return std::isfinite (vertical->reading().shortTerm); }));
+    vertical->pauseButton().setToggleState (true, juce::dontSendNotification);
+    vertical->pauseButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
+    CHECK (vertical->reading().seconds == horizontal->reading().seconds);
+    horizontal->restartButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
+    horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
+    horizontal->pauseButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return ! vertical->pauseButton().getToggleState(); }));
+    tray->closeTab().onClick();
+    CHECK_FALSE (ceiling->isTrayOpen());
+    ceiling->trayButton()->setToggleState (true, juce::dontSendNotification);
+    ceiling->trayButton()->onClick();
+    CHECK (tray->isOpen());
+}
+
+TEST_CASE ("Gallery main rows align rings, faces and names and drive their linked controls")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    auto read = [&] (const char* id) { return processor.parameterState().getRawParameterValue (id)->load(); };
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "comp1" && info.slug != "gate1") continue;
+        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* row = harness::findChild<staple::HeroRow> (page);
+        REQUIRE (row != nullptr);
+        int count = 0;
+        for (auto* child : row->getChildren())
+            if (auto* hero = dynamic_cast<staple::HeroControl*> (child))
+            {
+                ++count;
+                CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == row->faceCentreY());
+                CHECK (hero->getY() + hero->knob().getLabel()->getBottom() == row->idealHeight());
+            }
+        CHECK (count == 3);
+        if (info.slug == "gate1")
+        {
+            processor.set ("character", 80);
+            CHECK (std::abs (read ("attack") - 10) < 0.01);
+            CHECK (std::abs (read ("hold") - 200) < 0.01);
+            CHECK (std::abs (read ("release") - 500) < 0.01);
+            continue;
+        }
+        auto* follow = harness::findChild<staple::PillButton> (*row, [] (auto& b) { return b.getTitle() == "Follow"; });
+        REQUIRE (follow != nullptr);
+        processor.set ("comp", 100);
+        CHECK (std::abs (read ("threshold") + 36) < 0.01);
+        CHECK (std::abs (read ("ratio") - 8) < 0.01);
+        CHECK (follow->getToggleState());
+        processor.set ("ratio", 3);
+        CHECK_FALSE (follow->getToggleState());
+        follow->setToggleState (true, juce::dontSendNotification);
+        follow->onClick();
+        CHECK (std::abs (read ("ratio") - 8) < 0.01);
+        auto* timing = harness::findChild<plugkit::ui::TimingResponseInset> (page);
+        REQUIRE (timing != nullptr);
+        const int start = timing->release.getX();
+        processor.set ("hold", 400);
+        CHECK (timing->release.getX() > start);
+        const auto attackX = timing->attack.getX();
+        processor.set ("attack", 48);
+        CHECK (timing->attack.getX() > attackX);
+    }
 }

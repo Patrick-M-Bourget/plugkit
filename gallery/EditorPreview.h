@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LoudnessPreview.h"
+
 #include "GalleryProcessor.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/EditorShell.h"
@@ -66,6 +68,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                                  + 22.0 * std::exp (-10.0 * std::fmod (seconds, 0.375));
             const double output = bypass.load() > 0.5f ? input : std::min (ceiling, input);
             dest[i] = { output, input };
+            if (loudness != nullptr) loudness->push (output);
             reduction = std::max (reduction, input - output);
         }
         if (display != nullptr)
@@ -74,6 +77,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
     }
     juce::Component::SafePointer<plugkit::ui::LimiterDisplay> display;
     GalleryProcessor& processor;
+    LoudnessFeed* loudness = nullptr;
     bool initial = true, unity = false, delta = false;
     double reduction = 0;
     unsigned frame = 0;
