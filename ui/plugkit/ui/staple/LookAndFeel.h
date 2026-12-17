@@ -21,6 +21,45 @@ class LookAndFeel final : public juce::LookAndFeel_V4
 public:
     LookAndFeel();
 
+    // Set before installing this look on a window. Detached controls retain the standard surfaces.
+    // Per-window accent with an optional per-component override via setColour.
+    static constexpr int accentId = 0x2a71c01, fillId = 0x2a71c02, inkId = 0x2a71c03;
+
+    static juce::Colour themed (const juce::Component& component, int id, juce::Colour fallback)
+    {
+        if (component.isColourSpecified (id) || component.getLookAndFeel().isColourSpecified (id))
+            return component.findColour (id);
+        return fallback;
+    }
+
+    static juce::Colour surface (const juce::Component& component, juce::Colour original)
+    {
+        const auto base = themed (component, fillId, {});
+        if (base.isTransparent())
+            return original;
+        // Preserve the contrast of the original gradient stops around the midtone.
+        const int delta = static_cast<int> (original.getGreen()) - 31;
+        const auto shift = [delta] (int value) { return static_cast<juce::uint8> (juce::jlimit (0, 255, value + delta)); };
+        return juce::Colour (shift (base.getRed()), shift (base.getGreen()), shift (base.getBlue()), original.getAlpha());
+    }
+
+    static juce::Colour ink (const juce::Component& component, juce::Colour original)
+    {
+        return themed (component, inkId, original);
+    }
+
+    static juce::Colour accent (const juce::Component& component, juce::Colour fallback)
+    {
+        return themed (component, accentId, fallback);
+    }
+
+    void setRefinedSurfaces (bool enabled) { refinedSurfaces = enabled; }
+    static bool usesRefinedSurfaces (const juce::Component& component)
+    {
+        const auto* look = dynamic_cast<const LookAndFeel*> (&component.getLookAndFeel());
+        return look != nullptr && look->refinedSurfaces;
+    }
+
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font& font) override;
 
     juce::Font getLabelFont (juce::Label& label) override;
@@ -87,6 +126,7 @@ public:
     static void keyUsed (juce::Component& component);
 
 private:
+    bool refinedSurfaces = false;
     bool focusRingShown = false;
     // Keeps the typefaces loaded while the editor is open, so staple::font doesn't load them again.
     juce::SharedResourcePointer<Typefaces> typefaces;

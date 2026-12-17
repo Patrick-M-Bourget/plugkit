@@ -83,8 +83,6 @@ public:
     static int openPanelWidth (const SlideOutPanel& panel) { return panel.idealWidth() + 2 * panelGap; }
 
 private:
-    // The room above the knobs: the tallest toggles any hero has over its knob.
-    int knobsTop() const;
     struct Entry
     {
         HeroControl* hero = nullptr;

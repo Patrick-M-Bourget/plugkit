@@ -1,6 +1,7 @@
 // New in plugkit (plugkit#368): a control drawn only as an arc.
 
 #include "ArcSlider.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 
@@ -88,13 +89,14 @@ void ArcSlider::paint (juce::Graphics& g)
 
     juce::Path value;
     value.addCentredArc (centre.x, centre.y, r, r, 0.0f, radiansOf (from), std::max (valueAngle(), radiansOf (from) + 0.02f), true);
+    const auto accent = staple::LookAndFeel::accent (*this, getArcColour());
     const bool lit = isEnabled() && (hovered || isMouseButtonDown());
     if (lit)
     {
-        g.setColour (getArcColour().withMultipliedAlpha (0.18f));
+        g.setColour (accent.withMultipliedAlpha (0.18f));
         g.strokePath (value, stroke (glowWidth));
     }
-    g.setColour (getArcColour());
+    g.setColour (accent);
     g.strokePath (value, stroke (valueWidth));
 
     g.setFont (font (9.0f, Weight::medium).withExtraKerningFactor (0.06f));

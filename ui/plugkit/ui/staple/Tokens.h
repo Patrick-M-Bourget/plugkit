@@ -17,6 +17,7 @@ namespace staple::tokens
 {
 namespace colour
 {
+    inline const juce::Colour graphite { 0xFF202124 }, greenAccent { 0xFF79D58A };
     inline const juce::Colour bg0 { 0xFF0B0C0F };
     inline const juce::Colour surface1 { 0x09FFFFFF };
     inline const juce::Colour fill1 { 0x0FFFFFFF };
@@ -193,11 +194,13 @@ namespace knob
         // and a caption in its face, at the ends of a strip (limiter1's Gain and Ceiling); largeCompact in a 960 wide
         // Compact view.
         constexpr float large = 120.0f, largeCompact = 116.0f;
+        // Intermediate wheel for a centre control with a full-size satellite and Space dots.
+        constexpr float wheelCompact = 144.0f;
         constexpr float rim = 1.2f, arcInset = 3.5f;
         constexpr float arc = 2.0f, arcMedium = 2.5f, arcWheel = 4.0f;
         constexpr float glyph = 0.34f, glyphAlpha = 0.92f, glyphStroke = 1.6f;
         constexpr float endDot = 3.6f, endDotGap = 6.0f, endDotDegrees = 140.0f;
-        constexpr float hoverGlow = 7.0f, hoverGlowAlpha = 0.55f;
+        constexpr float hoverGlow = 4.0f, hoverGlowAlpha = 0.20f;
         // A hairline ring (ParameterRing::Style::hairline): its lane ringLane wide at ringOffset outside
         // the face, a 1 px track in structureLine at ringTrackAlpha (ringTrackHoverAlpha while hovered or dragged), the
         // value as an arc ringLane wide in refinedRing, and a dot ringDot across at the value.
@@ -326,7 +329,7 @@ namespace header
 // its box, a selector box's padding either side of its text, and the Output readout's least width.
 namespace footer
 {
-    constexpr int inset = 6, itemHeight = 28, gap = 18, labelGap = 8, outputWidth = 70;
+    constexpr int inset = 10, itemHeight = 28, surfaceHeight = 30, gap = 12, labelGap = 6, outputWidth = 70;
     constexpr float selectorPaddingLeft = 12.0f, selectorPaddingRight = 10.0f;
 } // namespace footer
 // The slide-out panel (SlideOutPanel), lifted from eq1's dynamics section (eq1's DynamicsSection, between its Band
@@ -411,6 +414,8 @@ namespace bandHoverCard
 namespace bandPanel
 {
     constexpr int bell = 22, paddingTop = 22, paddingBottom = 10;
+    constexpr float bellSigma = 0.14f, washTop = 0.14f, washMid = 0.035f, hairlineAlpha = 0.45f;
+    constexpr int columnGap = 10, knobGap = 8, frequencyColumn = 64;
     constexpr int edgeSelectorWidth = 104, edgeSelectorHeight = 34, slopeButtonWidth = 90;
     constexpr int iconButton = 24;
     constexpr int dynamicsIcon = 22, dynamicsIconsAbove = 42, dynamicsIconGap = 6;

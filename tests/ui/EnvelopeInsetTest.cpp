@@ -165,6 +165,8 @@ TEST_CASE ("The Envelope Inset follows its parameters on the editor's tick, and 
     inset.mouseExit (harness::mouseEvent (inset, at, {}, at));
     CHECK_FALSE (inset.hoveredPart().has_value());
     CHECK (EnvelopeInset::millisecondsText (4.5) == "4.5 ms");
+    CHECK (EnvelopeInset::millisecondsText (10.2721) == "10.3 ms");
+    CHECK (EnvelopeInset::millisecondsText (125.62) == "126 ms");
     CHECK (EnvelopeInset::millisecondsText (120.0) == "120 ms");
     CHECK (EnvelopeInset::millisecondsText (1200.0) == "1.20 s");
     harness::writeSnapshot (inset, "envelope-inset");

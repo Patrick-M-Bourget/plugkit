@@ -45,12 +45,15 @@ void HeaderBar::resized()
     auto row = getLocalBounds().reduced (sidePadding, 0);
     // The Preset group as wide as it wants, short of crowding the side groups.
     const int rightGroupWidth = compareGroup.getIdealWidth();
-    const int roomForCentre = row.getWidth() - 2 * groupGap - 2 * rightGroupWidth;
-    const int smallestCentre = presetBar.getSmallestWidth();
-    const int centreWidth = juce::jmax (smallestCentre, juce::jmin (presetBar.getIdealWidth(), roomForCentre));
-    const int side = (row.getWidth() - centreWidth - 2 * groupGap) / 2;
+    const int available = row.getWidth() - 2 * groupGap;
+    const int nameWidth = staple::textWidth (wordmarkFont(), name) + 1;
+    // Narrow editors can borrow the space after the wordmark. Keep Undo and Redo full size.
+    const int centred = available - 2 * rightGroupWidth;
+    const int room = juce::jmax (0, available - nameWidth - rightGroupWidth);
+    const int centreWidth = juce::jmin (room, presetBar.getIdealWidth(), juce::jmax (centred, presetBar.getSmallestWidth()));
+    const int side = juce::jmax (0, juce::jmin ((available - centreWidth) / 2, available - centreWidth - rightGroupWidth));
     auto left = row.removeFromLeft (side);
-    wordmarkBounds = left.withWidth (juce::jmin (left.getWidth(), staple::textWidth (wordmarkFont(), name) + 1));
+    wordmarkBounds = left.withWidth (juce::jmin (left.getWidth(), nameWidth));
     row.removeFromLeft (groupGap);
     presetBar.setBounds (row.removeFromLeft (centreWidth));
     row.removeFromLeft (groupGap);

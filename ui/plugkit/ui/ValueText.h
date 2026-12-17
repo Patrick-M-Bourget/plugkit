@@ -58,6 +58,11 @@ struct TimeDecimals
 // decimals follow the value as shown: 999.7 ms in whole ms rounds to 1000, so it reads "1.00 s".
 juce::String time (double ms, TimeDecimals decimals = {});
 
+// Reverb decay in seconds, including a parameter's infinite endpoint.
+juce::String decay (double seconds, double infiniteAt);
+// Limiter ceiling with the active peak standard.
+juce::String ceiling (double db, bool truePeak);
+
 // A time offset, signed as signed dB is: "+3.0 ms", "0.0 ms", "−3.0 ms" (delay1's Feel).
 juce::String signedTime (double ms, TimeDecimals decimals = { .belowTenMs = 1, .ms = 1 });
 

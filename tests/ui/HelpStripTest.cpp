@@ -123,8 +123,8 @@ TEST_CASE ("Help strip edges: setOpen is quiet, a click tells onToggle the new s
     std::vector<bool> told;
     strip.onToggle = [&told] (bool open) { told.push_back (open); };
 
-    // Open, the chevron fills the right end, 4 px more than the height.
-    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (274, 0, 26, 22));
+    // Align the chevron with UI Scale and retain its width when collapsed.
+    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (252, 0, 48, 22));
     CHECK (strip.toggleButton().getTitle() == "Hide help");
 
     strip.setOpen (false);
@@ -144,7 +144,7 @@ TEST_CASE ("Help strip edges: setOpen is quiet, a click tells onToggle the new s
     CHECK (told == std::vector<bool> { false });
 
     strip.setSize (300, strip.idealHeight());
-    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (282, 0, 18, 14));
+    CHECK (strip.toggleButton().getBounds() == juce::Rectangle<int> (252, 0, 48, 14));
 
     click (strip.toggleButton());
     CHECK (strip.isOpen());

@@ -1,6 +1,7 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at bb30112) and delay1's plugin/Controls.cpp (delay1 at
 // 7ada278).
 #include "HeroControl.h"
+#include "HeroRow.h"
 
 #include "LabelledKnob.h"
 
@@ -46,6 +47,7 @@ void HeroControl::setEnds (const juce::String& low, const juce::String& high)
 {
     lowEnd = low;
     highEnd = high;
+    resized();
     repaint();
 }
 
@@ -63,6 +65,7 @@ void HeroControl::setTopIcons (std::vector<juce::Component*> icons)
 void HeroControl::addRing (juce::Component& r)
 {
     ring = &r;
+    ringSize = dial.getIdealSize();
     addAndMakeVisible (r);
     setFocusOrders();
     resized();
@@ -77,6 +80,14 @@ void HeroControl::setFocusOrders()
     dial.setExplicitFocusOrder (++order);
     if (ring != nullptr)
         ring->setExplicitFocusOrder (++order);
+}
+
+int HeroControl::titleTop() const
+{
+    // Only the row reserves extra space under a short dial for a shared baseline.
+    if (dynamic_cast<HeroRow*> (getParentComponent()) != nullptr)
+        return std::max (naturalTitleTop(), getHeight() - titleHeight);
+    return naturalTitleTop();
 }
 
 void HeroControl::resized()
@@ -94,23 +105,22 @@ void HeroControl::resized()
             x += topIcon + topIconGap;
         }
     }
-    const int side = dial.getIdealSize();
+    const int side = knobSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());
-    area.removeFromTop (gap);
-    titleSpot.setBounds (area.removeFromTop (titleHeight));
+    titleSpot.setBounds (getLocalBounds().withTop (titleTop()).withHeight (titleHeight));
 }
 
 void HeroControl::paint (juce::Graphics& g)
 {
-    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, titleSpot.getBounds());
+    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero, dial.getLook() == Knob::Look::refined }, titleSpot.getBounds());
     if (lowEnd.isNotEmpty())
     {
         // The ends' words under the knob's two ends, where its arc starts and stops.
         const auto face = dial.getBounds().toFloat();
         const float cx = face.getCentreX();
-        const float y = face.getY() + (face.getHeight() + diameter) / 2.0f - 6.0f;
+        const float y = endRowHeight() > 0 ? face.getBottom() : face.getY() + (face.getHeight() + diameter) / 2.0f - 6.0f;
         // Each word keeps endGap from the centre where it has the room, and comes in towards the centre (to
         // minEndGap) only as far as it needs to fit its half of the column: in mainPanel::heroColumn, 92 px, gate1's
         // "Natural" would otherwise lose its last letter.

@@ -115,6 +115,12 @@ TEST_CASE ("A plugin footer's Output readout shows the plugin's reading on the t
     CHECK (footer.ticks == ticksAtStart + 1);
     CHECK (footer.last.outputDb == -6.0);
     CHECK (footer.last.notApplied);
+    host.reading.parallel = true;
+    footer.refresh();
+    CHECK (footer.outputReadout().getButtonText().startsWith ("|| "));
+    host.reading.parallel = false;
+    footer.refresh();
+    CHECK_FALSE (footer.outputReadout().getButtonText().startsWith ("|| "));
 
     // An item that changes its width on the tick has the footer lay itself out again.
     footer.leftItem.setBounds ({});

@@ -37,6 +37,14 @@ add_library(plugkit::ui ALIAS plugkit-ui)
 target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ABCompare.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Accessibility.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerPopover.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicsSection.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DetectionRangeBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/QualityPopover.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DelayVisualizer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ReverbVisualizer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterStrip.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterDisplay.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerSpectrum.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/CompareGroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DuckBand.cpp
@@ -143,6 +151,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SectionIcons.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SectionTab.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlStrip.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/CyclingRow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ViewSelector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/HeroRow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SlideOutPanel.cpp

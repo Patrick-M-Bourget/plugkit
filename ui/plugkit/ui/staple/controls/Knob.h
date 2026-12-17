@@ -58,14 +58,25 @@ public:
     void setLook (Look look);
     Look getLook() const { return look; }
     // An icon drawn in the face in the arc's colour (refined only): what the knob does, as Pro-R 2's knobs show it.
+    void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
-    // Whether it is lit as hovered: the pointer over its face or ring, or a drag on it.
-    bool isLit() const { return hovered || isMouseButtonDown() || ringDragging; }
+    // Optional content inside the refined arc, in place of the glyph. Uses the face ink
+    // and the same disabled opacity. Hit testing and the editable readout stay on the knob.
+    std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> paintFaceContent;
+    // The face and outer lane are separate targets. A drag owns its target until release.
+    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
+    bool isRingLit() const { return ringDragging || ringHovered; }
     // Called as it becomes lit or unlit (refined), so its owner can light the knob's name with it.
     std::function<void()> onLitChange;
 
     void setArcColour (juce::Colour colour);
+    // Optional context colour for the refined rim, end dots and hover light.
+    void setRimColour (std::optional<juce::Colour> colour)
+    {
+        rimColour = colour;
+        repaint();
+    }
     juce::Colour getArcColour() const { return arcColour; }
     // The arc starts from 12 o'clock.
     void setBipolar (bool bipolar);
@@ -76,6 +87,7 @@ public:
     struct RingHandler
     {
         virtual ~RingHandler() = default;
+        virtual bool isInteractive() const { return true; }
         // The lane is the annulus from inner to outer around centre, in the knob's coordinates.
         virtual void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) = 0;
         virtual void ringMouseDown (Knob&, const juce::MouseEvent&) {}
@@ -100,6 +112,8 @@ public:
     // set a value pass tokens::knob::ringHitWidth), though never inside the face. nullptr removes it.
     void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset,
                   float hitWidth = 0.0f);
+    // A passive meter occupies a lane but never advertises an edit target.
+    bool isInRingLane (juce::Point<float> position) const;
     bool isOnRing (juce::Point<float> position) const;
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();
@@ -206,9 +220,11 @@ private:
     void litChanged();
 
     float diameter;
+    bool endDots = true;
     Look look = Look::standard;
     std::optional<Icon> glyph;
     bool hovered = false;
+    std::optional<juce::Colour> rimColour;
     juce::Colour arcColour = tokens::colour::text1;
     bool bipolar = false;
     std::optional<double> arcOrigin;

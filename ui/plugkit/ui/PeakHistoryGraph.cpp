@@ -9,6 +9,7 @@
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/HandlePainting.h"
 
@@ -310,8 +311,8 @@ void PeakHistoryGraph::paintHalf (juce::Graphics& g, juce::Rectangle<float> area
         outputArea.lineTo (oldestX, middle);
         outputArea.lineTo (newestX, middle);
         outputArea.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (fillAlphaAtZero), 0.0f, yOf (0.0, area, half),
-                                                 colour::curveMain.withAlpha (fillAlphaAtMiddle), 0.0f, middle, false));
+        g.setGradientFill (juce::ColourGradient (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtZero), 0.0f, yOf (0.0, area, half),
+                                                 staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtMiddle), 0.0f, middle, false));
         g.fillPath (outputArea);
     }
 
@@ -355,7 +356,7 @@ void PeakHistoryGraph::paintHalf (juce::Graphics& g, juce::Rectangle<float> area
     // The output peak's edge, over both.
     if (! deltaOn)
     {
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.strokePath (output, juce::PathStrokeType (edgeLineWidth));
     }
 }
@@ -401,10 +402,10 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         outputArea.lineTo (oldestX, area.getBottom());
         outputArea.lineTo (newestX, area.getBottom());
         outputArea.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (fillAlphaAtZero), 0.0f, yOfCombined (0.0, area),
-                                                 colour::curveMain.withAlpha (fillAlphaAtMiddle), 0.0f, area.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtZero), 0.0f, yOfCombined (0.0, area),
+                                                 staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtMiddle), 0.0f, area.getBottom(), false));
         g.fillPath (outputArea);
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.strokePath (output, juce::PathStrokeType (edgeLineWidth));
     }
 
@@ -450,7 +451,7 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         const juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
         g.setColour (colour::menu.withAlpha (bypassFade.dim (0.85f)));
         g.fillRoundedRectangle (box, tagHeight / 2.0f);
-        g.setColour (colour::curveMain.withAlpha (bypassFade.dim (1.0f)));
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (bypassFade.dim (1.0f)));
         g.drawText (text, box, juce::Justification::centred, false);
     }
 }
@@ -617,7 +618,7 @@ void CeilingLine::paint (juce::Graphics& g)
     const bool lit = isLit();
     const auto area = plot();
     // The line across each half, brighter while it is lit.
-    g.setColour (colour::curveMain.withMultipliedAlpha (lit ? 0.95f : 0.7f));
+    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withMultipliedAlpha (lit ? 0.95f : 0.7f));
     const float thickness = lit ? 2.0f : 1.0f;
     for (const float y : { *top, *bottom })
         g.fillRect (juce::Rectangle<float> (area.getX(), y - thickness / 2.0f, area.getWidth(), thickness));
@@ -627,12 +628,12 @@ void CeilingLine::paint (juce::Graphics& g)
         const auto pill = pillBounds();
         g.setColour (colour::menu.withAlpha (0.92f));
         g.fillRoundedRectangle (pill, pill.getHeight() / 2.0f);
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() / 2.0f, 1.0f);
         g.setFont (pillFont());
         g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
     }
-    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f });
+    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f, staple::LookAndFeel::accent (*this, colour::curveMain) });
 }
 
 bool CeilingLine::hitTest (int x, int y)

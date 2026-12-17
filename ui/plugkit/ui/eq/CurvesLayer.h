@@ -57,7 +57,7 @@ public:
     void update (const DisplayGeometry& geometry, const EqFrame& frame);
     // Paints the curves (update first): each Band's fill and line, the selected ones on top with the
     // wash, then the sum with its halo.
-    void paint (juce::Graphics& g, const EqFrame& frame) const;
+    void paint (juce::Graphics& g, const EqFrame& frame, juce::Colour accent = {}) const;
 
     // How many times a Band's curve, and the sum, have been built: what a test of a frame's work reads.
     int builds (int slot) const { return bands[static_cast<size_t> (slot - 1)].builds; }

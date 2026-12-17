@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "SlideOutPanel.h"
 
 #include "../../ValueText.h"
@@ -349,12 +350,12 @@ void SlideOutPanel::paint (juce::Graphics& g)
     if (card)
     {
         // Opaque over the display, with a hairline round it.
-        g.setColour (colour::menu);
+        g.setColour (staple::LookAndFeel::surface (*this, colour::menu));
         g.fillRoundedRectangle (shape, tokens::size::r3);
         g.setColour (colour::line2);
         g.drawRoundedRectangle (shape.reduced (0.5f), tokens::size::r3, 1.0f);
     }
-    g.setColour (colour::surface1);
+    g.setColour (staple::LookAndFeel::surface (*this, colour::surface1));
     g.fillRoundedRectangle (shape, tokens::size::r3);
 }
 

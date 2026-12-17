@@ -2,12 +2,12 @@
 
 The bottom bar shared by every plugin, holding the global settings.
 
-It is `layout::footerHeight` (44 px) tall, in every plugin: eq1, comp1, gate1, delay1, reverb1 and limiter1.
+Use one radial highlight across the 44 px footer slot and the helper strip. Fade the highlight to transparent at every edge. Keep the controls and help text crisp over the window. Leave the space below bypass clear. Set the hint under the first setting with a shallow shadow that fades out at both ends. Align the collapse chevron with UI Scale. The icon targets remain 28 px square.
 - **Far left: Global Bypass.** Every footer starts with plugkit-ui's `FooterBypass`: the power button, 28 px square, attached to the Global Bypass parameter, with the tooltip "Global Bypass (Cmd/Ctrl+B)". While Global Bypass is on, the button shows its Off look (`state-off` on `state-off-bg`) and "Bypassed" fades in 8 px to its right in `state-off`, over 180 ms.
-- **Left: the selectors.** The plugin's selectors follow Global Bypass, 18 px after it, or after "Bypassed" while it shows, so they move over to make room for it.
+- **Left: the selectors.** The plugin's selectors follow Global Bypass, 12 px after it, or after "Bypassed" while it shows, so they move over to make room for it.
 - **Right: Advanced, then the readouts.** A plugin with advanced controls starts its right-hand side with plugkit-ui's `FooterAdvanced`: "Advanced" as a plain text button in `text-2` (`text-1` on hover), padded as a selector is, with eq1's 10 px chevron 8 px after it, pointing up while closed and down while open, and its text in `text-1` on `fill-2` while open. It opens and closes the advanced row above the control row, as editor state, not a parameter; a screen reader reads it as the toggle "Advanced controls". `footer::gap` after it come the plugin's readouts, among them the **Output readout**, which opens the Output popover, then the **UI Scale** menu. eq1 has the Gain Scale (100%) before its Output readout. Every plugin's Output popover is plugkit-ui's `OutputPopover`, eq1's: Output Gain with Pan Mode, Output Pan, then Phase Invert and Auto Gain; a plugin whose output has them adds its optional pieces (`OutputExtras`), a Ceiling knob beside Output Gain with the limiter's Gain Reduction in its ring, Dry and Wet sliders under Output Pan, and the Limiter's "L" after Auto Gain, as comp1 does.
-- **Right, before the UI Scale menu: the Full | Compact switch.** A plugin with a Compact view (`Session::View`) puts plugkit-ui's `ViewSwitch` here: a segmented switch "Full | Compact", the shown view lit, which sets the session's view as the UI Scale menu's View section does and follows it (Pat, Dec 13: in the bottom bar, not the header).
-- **Far right:** a plugin with a window-size switch of another kind (comp1's) puts it here: `Icon::expand` to grow the window or open the larger view, `Icon::collapse` to go back.
+- **View icon.** A session with a Compact view automatically gets one `ViewSwitch` button between Output and UI Scale. Show the small window to enter Compact and the large window to return to Full. The tooltip and accessible title describe the destination. Session restore and the View menu keep the icon in sync.
+- **Far right.** Reserve the diagonal arrows for UI Scale.
 
 ## Selectors
 

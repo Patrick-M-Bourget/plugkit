@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/BandPanel.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/BandPanel.h"
 
 #include "plugkit/ui/eq/BandMenu.h"
@@ -34,8 +35,10 @@ constexpr int contentTop = bell + layout::paddingTop;
 constexpr int labelHeight = 15, labelGap = 2;
 constexpr int contentHeight = static_cast<int> (tokens::knob::gain) + labelGap + labelHeight; // the Gain column
 constexpr int columnHeight = layout::edgeSelectorHeight + 8 + 22;                                 // Shape, Slope
-constexpr int columnGap = 10, knobGap = 8;
-constexpr int frequencyColumn = 64, gainColumn = 98, qColumn = 64;
+using layout::columnGap;
+using layout::knobGap;
+using layout::frequencyColumn;
+constexpr int gainColumn = 98, qColumn = 64;
 constexpr int rowHeight = 22;
 static_assert (BandPanel::height == contentTop + contentHeight + layout::paddingBottom);
 static_assert (BandPanel::width
@@ -45,10 +48,12 @@ static_assert (BandPanel::openWidth == BandPanel::width + tokens::slideOut::widt
 static_assert (BandPanel::openHeight - layout::paddingBottom - tokens::slideOut::height > bell);
 
 // The bell's spread, as a proportion of the width, and the panel's Bypassed opacity.
-constexpr float bellSigma = 0.14f;
+using layout::bellSigma;
 constexpr float bypassedAlpha = tokens::motion::bypassedAlpha;
 // The wash of the Band's colour from the top centre, and the hairline along the top edge.
-constexpr float washTop = 0.14f, washMid = 0.035f, hairlineAlpha = 0.45f;
+using layout::washTop;
+using layout::washMid;
+using layout::hairlineAlpha;
 
 // Each Stereo Placement's icon, the side it leaves alone (drawn under it at 30 %) and its dot.
 struct PlacementLook
@@ -368,6 +373,11 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         repaint();
     };
 
+    iconFade.apply = [this] (float alpha) {
+        for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+            button->setAlpha (alpha);
+    };
+
     slide.apply = [this] (float) {
         placeAtSize();
         if (section != nullptr && slide.value() <= 0.0f && slide.target() <= 0.0f)
@@ -460,15 +470,7 @@ void BandPanel::show (int newSlot)
     if (section != nullptr)
         section->show (slot);
 
-    const auto band = bandColour();
-    shape.setEdgeColour (band);
-    shape.setIconColour (band);
-    placement.setEdgeColour (band);
-    solo.setLitColour (band);
-    for (auto* knob : { &frequency, &gain, &q })
-        knob->setArcColour (band);
-    if (section != nullptr)
-        section->setBandColour (band);
+    updateTheme();
     describe();
     // A Band shown afresh shows its Bypassed state and its dynamics at once.
     const bool bypassed = editing.band (slot).eq.bypass;
@@ -596,10 +598,11 @@ void BandPanel::showDynamics (bool animate)
     if (slot == 0)
         return;
     const bool dynamic = isDynamic (editing.band (slot));
-    if (dynamic && ! dynamicsIcons.isVisible())
-        juce::Desktop::getInstance().getAnimator().fadeIn (&dynamicsIcons, tokens::motion::dur2Ms);
-    else if (! dynamic)
-        dynamicsIcons.setVisible (false);
+    dynamicsIcons.setVisible (dynamic);
+    if (animate && dynamic)
+        iconFade.towards (1.0f);
+    else
+        iconFade.jump (dynamic ? 1.0f : 0.0f);
 
     const bool open = sectionWanted && dynamic && section != nullptr;
     // A section that isn't there has no detection signal to audition.
@@ -737,16 +740,38 @@ void BandPanel::resized()
     }
 }
 
+void BandPanel::lookAndFeelChanged()
+{
+    if (slot != 0)
+        updateTheme();
+}
+
+void BandPanel::updateTheme()
+{
+    const auto band = staple::LookAndFeel::accent (*this, bandColour());
+    shape.setEdgeColour (band);
+    shape.setIconColour (band);
+    placement.setEdgeColour (band);
+    solo.setLitColour (band);
+    for (auto* knob : { &frequency, &gain, &q })
+    {
+        knob->setArcColour (band);
+        knob->setRimColour (band);
+    }
+    if (section != nullptr)
+        section->setBandColour (band);
+}
+
 void BandPanel::paint (juce::Graphics& g)
 {
     if (slot == 0)
         return;
-    const auto band = bandColour();
+    const auto band = staple::LookAndFeel::accent (*this, bandColour());
     const auto bounds = getLocalBounds().toFloat();
 
     // The slab: raised, with a wash of the Band's colour from the top centre (55 % of the width across,
     // 120 % of the height down).
-    g.setColour (colour::raised);
+    g.setColour (staple::LookAndFeel::surface (*this, colour::raised));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);
@@ -780,7 +805,7 @@ void BandPanel::paint (juce::Graphics& g)
     for (int x : dividers)
         g.fillRect (x, contentTop, 1, getHeight() - contentTop - layout::paddingBottom);
     g.setFont (staple::font (tokens::size::fs4, staple::Weight::semiBold));
-    g.setColour (band.withMultipliedAlpha (alpha));
+    g.setColour (bandColour().withMultipliedAlpha (alpha));
     g.drawText (juce::String (slot), numberArea, juce::Justification::centred, false);
 }
 

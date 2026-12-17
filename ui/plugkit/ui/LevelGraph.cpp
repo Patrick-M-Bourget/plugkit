@@ -1,5 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/LevelGraph.cpp (comp1 at 754016a): see LevelGraph.h.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/LevelGraph.h"
 
 #include "plugkit/OutputLevel.h"
@@ -197,7 +198,7 @@ void LevelGraph::paint (juce::Graphics& g)
         g.strokePath (input, juce::PathStrokeType (levelLineWidth));
         g.setColour (colour::dynRange.withMultipliedAlpha (gainReductionLineAlpha()));
         g.strokePath (reduction, juce::PathStrokeType (curveLineWidth));
-        g.setColour (colour::curveMain);
+        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
         g.strokePath (output, juce::PathStrokeType (curveLineWidth));
     }
 

@@ -4,6 +4,10 @@ Where to find a UI piece before building one, with the switch that turns on any 
 
 **Keep it current:** a PR that adds a component, renames one, or adds or removes an opt-in setter updates this page in the same PR. The weekly drift check fixes what slips through.
 
+## Designing plugins in the Gallery
+
+The Gallery is the primary place to try a plugin UI before building the plugin. Aim for one playable editor per plugin with its individual components and composite views available separately on the same page. Use the shared controls, keep settings linked, and provide generated input for metering and interaction. Make it possible to evaluate the layout, workflow, themes, tooltips and keyboard controls here. Document any simulation or difference from the shipping plugin. Verify audio processing and host integration in the actual plugin.
+
 ## See them: the Gallery
 
 `gallery/` is a small app that shows every piece below live, on pages by category, each with its header and what it is for, and a switch to show them at rest, hovered or disabled. Open it with one command from a plugkit checkout (the first run fetches JUCE and takes a few minutes):
@@ -22,14 +26,54 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Icons and `IconButton` | ![Icons](gallery/icons.png) |
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
 | Wheel | ![Wheel](gallery/wheel.png) |
-| Timeless set | ![Timeless set](gallery/timeless.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
+| Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
-| Views and painters | ![Views and painters](gallery/views.png) |
+| Complete editor | ![Complete editor](gallery/editor.png) |
+| eq1 | ![eq1](gallery/eq1.png) |
+| reverb1 | ![reverb1](gallery/reverb1.png) |
+| limiter1 | ![limiter1](gallery/limiter1.png) |
+| gate1 | ![gate1](gallery/gate1.png) |
+| comp1 | ![comp1](gallery/comp1.png) |
+| delay1 | ![delay1](gallery/delay1.png) |
 
-Not in the Gallery yet (each needs a fuller host than a specimen): the Level, Transfer Curve and Peak History graphs, `TimeEffectView` and its layers, `SlideOutPanel` and `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header. Add them as they are next touched.
+### Importing a plugin composite
+
+1. Show the working combination on its plugin page in `gallery/Pages.cpp`. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
+2. Resolve colours through `staple::LookAndFeel` at paint time or refresh them in `lookAndFeelChanged()`. Use `surface (*this, fallback)` for faces and panels, `accent` for rims, rings, handles, highlights and their fades, and `ink` for knob icons and values. Pass resolved colours to standalone painters. Check overlays as well as their openers.
+3. Preserve meaningful signal, warning and band identity tokens. Avoid hardcoded colours or using a default decorative token directly in a painter.
+4. Run `bash scripts/gallery-theme.test.sh` and `scripts/check.sh focus 'Gallery composites'`. The render test checks page-level palette changes and leftover default colours. Inspect the new control at rest, hovered and disabled for contrast and spacing. Include a targeted test for any special colour behaviour.
+
+The Gallery prototypes persistent values on EQ1 Gain, Gate1 Threshold and Delay1 Time. On EQ1 the Frequency peak moves with tuning and the Q curve narrows as Q increases. These studies use the existing refined knob's optional `paintFaceContent` callback. The primary value stays on the face during a ring drag. Hover still reveals the editable readout over the name. Delay1 follows Sync and the selected channel in Dual mode.
+
+Each product page opens with a playable study inside the production editor shell. The studies use simulated signals. Bundled examples change only the settings they demonstrate. Saved presets restore the full set of preset parameters. Bypass, Comp1 view, EQ1 input sweep, Delay1 time channel and simulated host tempo stay independent of presets. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Tone renderer. Choose Single, Dual or Ping-pong and a style in the footer. In Dual, use the footer to choose which channel the Time knob edits. Sync switches both between notes and milliseconds. Use the ripple at the right of the visualizer toolbar to tap a tempo for both channels. The bars beside Freeze open Taps on Trail for up to eight early echoes. The Gallery supplies synthetic key levels and calculates the loop response at 48 kHz with resonance off. The production adapter supplies the real loop gain and key status.
+
+On limiter1, switch between Full and Compact using the footer. The compact scale menu switches the horizontal meters to loudness. The editor and the separate loudness study share the same feed and pause state. The Quality study and both strips use the editor’s undo history. A bit depth and shaping selection takes one undo step. The silent stereo loop uses a 10 Hz DC blocker before limiting and applies dither and noise shaping after the output stage. Bypass sends the delayed dry signal to the meters. Zoom in to check scrolling in a narrow window.
+
+To compare two complete sets of scale-1 captures, run `python3 scripts/gallery-review.py before after review.html`. The portable report shows all three interaction states side by side. The script rejects missing or damaged captures. Use `--strict-size` to reject dimension changes too. Animated signal differences need visual inspection.
+
+The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer uses generated signals. The gate1 graph feeds generated drum hits, vocal bursts, guitar plucks or sustained bass through GateStage. Output trim shifts the processed trace. Bypass shows the input at the output and clears the reduction reading. On reverb1, switch between Post EQ and Decay EQ to compare filter edits with the tail length at each frequency. The shelves share their multipliers with Space and the tail follows the Decay wheel.
+
+On limiter1, `FaderColumn` drives the same Gain and Ceiling as the strip. Click LUFS or the graph tab to open a `DisplayTray` containing a horizontal `LoudnessPanel`. It shares the standing panel's pause and restart state. The meter measures the stereo samples from the preview limiter, or the latency-aligned dry loop during bypass. Reading and scale menus are independent for comparison. Meter colours indicate the level relative to −14 LUFS.
+
+Delay1 and Gate1 use a floating `ControlSlab` with a `HeroRow` in their playable editors. In Delay1, open the chevron beside Mix for Duck and Gate Release. The panel and toolbar share Gate and its threshold. Drive and Diffuse approximate feedback saturation and smearing on peak envelopes. Wow animates the visualizer. Both previews show one simulated output envelope on both meter channels. In Gate1, drag the timing inset for individual edits, or turn Character for a coordinated change.
+
+Open **Advanced** in either footer to expand the panel above its main controls. The standalone Advanced examples share the same parameters. Closing the row preserves edits.
+
+- In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. The Start selector moves back to the footer when the panel closes. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. Lower Tone from Off to enable Resonance and see the result in the loop response.
+- In Gate1, adjust Attack, Hold and Release alongside the timing inset. Power each key filter independently and choose their shared slope. The headphones show the filtered detector peaks on the output trace and meter. Turn Ratio to its upper limit for a hard gate, use its ring for Knee and enable Lookahead to set the detector lead.
+
+The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Source and Character use `plugkit::gateSource::timingAt` from `plugkit/GateSource.h` to set Attack, Hold and Release for Drums, Vocals, Guitar or Bass. Character preserves relative timing edits between one quarter and four times the base value. Changing Source resets the trims, sets Character to 50% and applies the source hysteresis, ratio, knee and detector filters. Threshold and Depth stay where they were. Comp1's Comp knob uses the selected style's compression curve. Editing Threshold or Ratio manually turns off Follow. Click Follow to restore the curve or move Comp to resume following it. The outer rings on Ratio and Release edit Knee and Hold.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
+
+## Tooltips and bottom help bar
+
+Open **Tooltips** in the Gallery. Use **Rest** for normal pointer timing or **Hover** to keep a short label and a value readout visible together. The example help bar collapses independently of the one below the Gallery viewport.
+
+- Use `staple::setHelp (control, description, title)` for the explanation shown immediately in `plugkit::ui::HelpStrip`. A child inherits the nearest parent's help. The Gallery uses a specimen note when the control has no help of its own.
+- Use `setTooltip` for a short icon label. The editor's `staple::TooltipWindow` positions it after the pointer rests. Keep the help strip clear with `placeWithin`.
+- For a `LabelledKnob`, use `setHint` for the explanation. Its `KnobTooltip` shows the current value and supports double-click editing.
 
 ## Knobs
 
@@ -53,7 +97,7 @@ hero.addRing (*ring);
 hero.setTopIcons ({ &syncIcon });
 staple::setHelp (*ring, "Hysteresis, on Threshold's ring: ...", "Hysteresis");
 
-// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined: small, medium, large, wheel.
+// The refined look (Pro-R 2 proportions); sizes in tokens::knob::refined: small, medium, large, wheelCompact, wheel.
 knob.setLook (staple::Knob::Look::refined, staple::Icon::tone);
 ring->setStyle (staple::ParameterRing::Style::hairline);
 
@@ -65,6 +109,14 @@ gain.setFaceCaption ("Gain");
 
 Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it fits; toggles such as Sync or Auto are icons above the knob, never text pills on the panel.
 
+### Outer ring interaction and metering
+
+Use `Knob::isLit()` for the face and `Knob::isRingLit()` for the editable ring. Hover and drag should highlight only the target being edited. Keep the wider hit area even when drawing a hairline.
+
+- Use `ParameterRing` for an independent second parameter. The track brightens and the end dot grows when the pointer enters the lane.
+- Use `RangeRing` for a span relative to the knob. Supply the current absolute value through `liveValue`, or return `std::nullopt` when there is no signal. A refined ring with at least the standard refined offset draws live movement inside the editable range. The eq1 Gallery page demonstrates signed cuts and boosts with a swept or manually adjusted input level. Each band responds to its own detector settings. The Gallery uses generated tones and approximates detector filtering. Active bands shape the post-EQ spectrum.
+- Use `LevelRing` for a read-only meter. Create it before adding the knob to the editor, call `knob.setRing (&meter, width, offset)`, and detach it before destruction if the knob outlives it. The meter ignores pointer input. In the comp1 Gallery example, the threshold ring reads input level and the ratio ring reads positive gain reduction from the top of a 24 dB scale. Both follow the same simulated signal as the transfer curve.
+
 ## Sections, panels and switches
 
 | Piece | Header | Purpose | Opt-in |
@@ -72,7 +124,8 @@ Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it 
 | `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `setKnobIcon` (an icon over the ringed knob, the panel taller for it), `showAsCard (above, within, toggle)` |
 | `SectionIcons` | `staple/controls/SectionIcons.h` | X, power and » over the knob heading a section, fading in while it does something; » opens a `SlideOutPanel` card. | `attachBypass`, `setCard` |
 | `SectionTab` | `staple/controls/SectionTab.h` | Refined look's tab over a group of knobs: a toggle, or a section with power and ». | `setToggle (param)`, `setIcon`, `setOpener`, `setPower (bypass)`, `setCard` |
-| `ViewSelector` | `staple/controls/ViewSelector.h` | Refined look's dropdown, clear until hovered: the editor's own display views, or a choice parameter (limiter1's Style on its strip). | `setChoices`, `setCurrent`; `attach (AudioParameterChoice&)`, `setCaption`, `setChoiceHelp` |
+| `CyclingRow` | `staple/controls/CyclingRow.h` | Label and value row from eq1. Add choices in descending order. Click, Space or Return steps to the next larger choice and wraps. |
+| `ViewSelector` | `staple/controls/ViewSelector.h` | Dropdown with optional previous and next arrows via `setNavigationEnabled` for the editor's own display views, or a choice parameter (limiter1's Style on its strip). | `setChoices`, `setCurrent`; `attach (AudioParameterChoice&)`, `setCaption`, `setChoiceHelp` |
 | `PillButton` | `staple/controls/PillButton.h` | Text pill toggle. | `setCompact (Icon)` for an icon-only pill on a display's top bar |
 | `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | A few choices in view at once. | |
 | `ChoiceChip`, `TextChip`, `IconButton`, `EdgeSelector`, `Popover` | `staple/controls/*.h` | Small controls and floating cards. | |
@@ -147,19 +200,84 @@ panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
 panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 ```
 
+## Compressor preview
+
+**comp1** opens in Quick inside the shared EditorShell. The top preset browser offers Light touch and Firm control as starting thresholds. The Source dropdown in the footer loads timing, detector EQ, ratio and knee for Vocals, Bass, Guitar, Drums or Mix Bus while preserving Threshold. Pull the fader down for more compression and up for less. The fader covers −60 to 0 dB.
+
+Quick and Detail use the same `EqDisplay` as eq1. Drag the outer nodes horizontally to roll off bass or treble in the detector. The middle node controls the bell. All three bands are active when selecting a source. The spectrum shows simulated input before detector filtering.
+
+Use the footer power button to bypass processing. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from 21 reference levels with timing corrections for the selected style. Mode switches between Quick and Detail. The footer icon toggles Compact.
+
+Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
+
+In Detail, open Advanced in the footer to keep the detector graph and meters visible while adjusting the gate. Use the power icon beside Gate to enable it. The face sets Threshold and its outer ring sets Gate Range. Attack, Hold and Release affect the gate only. Comp Range independently caps compressor gain reduction. Close Advanced to return to the main row.
+
+Select Internal to follow the track or External for a simulated kick at 120 BPM. The three filter toggles share state with the Detection EQ study. Use its Slope knobs for 6–96 dB/oct cuts in 6 dB/oct steps. The Advanced study shares the same gate, detector and range settings as the editor.
+
+In Detail, turn on Saturation and raise Drive to compare Before and After. Before affects the internal detector. After applies the same compensated soft clip to the compressed signal. Stereo Link blends the two envelopes toward a common key. Mid and Side process the selected component and preserve the other before output gain and pan. In Compact, click SAT to open the same controls or drag its readout to change Drive.
+
+A silent stereo signal drives the output stage, per-channel peak and RMS taps and latched clip lights in every view. The model uses PlugKit’s saturation curve on generated samples. It approximates the detector and omits oversampling and antialiasing.
+
+Each source generates a distinct envelope and a simulated spectrum. Detection sums the energy after applying the filter response to each logarithmic bin. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Vocals enables a pre-compression PlugKit gate driven by the simulated envelope. Colour demonstrates UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
+
+## Compressor timing
+
+`TimingResponseInset.h` draws attack and release on separate logarithmic axes. Call `setResponse (rise, recovery, holdMs)` on the message thread with two vectors of `TimingResponseInset::Sample`. Each sample is a positive time in milliseconds and a nonnegative reduction in dB. Order each vector by increasing time, measured from the corresponding burst edge. Both curves use the same peak scale. Include the hold portion in the recovery samples. The optional `holdMs` defaults to zero and offsets the Release handle by the hold time. Dragging the handle changes Release alone.
+
+Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their ranges and use `onDragStart`, `onValueChange` and `onDragEnd`. Destroy attachments before the inset. The Gallery supplies deterministic exponential curves. The plugin owns its response worker and sends completed samples to the inset.
+
 ## Time-effect views (delay1, reverb1)
+
+Delay1 and Reverb1 use the snowflake beside the view selector for Freeze. Loading a preset releases Freeze. Lock Mix in the header keeps the current wet/dry balance when browsing presets.
+
+In the Gallery, open Duck & Gate on Delay1 or Reverb1 and switch Input to Sidechain. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
+
+In EQ1, click the footer output value and toggle Output Meter. The graph reclaims the space when the meter is hidden. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
+
+On Delay1 and Reverb1, the music note toggles Sync. Delay1 groups Gate and its threshold beside the timing controls on the visualizer toolbar. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
+
+In Single, use the Time ring for Spread. Its 25 ms maximum shifts each side by 25 ms in opposite directions. In Ping-pong, choose the first side with Start. The Feedback ring sets Cross. At 100% the echoes alternate, at 50% each repeat splits equally and at 0% they stay on the starting side. Switching modes preserves these settings. In all modes the Tone ring sets Low Cut, the Mix ring sets Width and Duck stays available. Feedback goes up to 200%. The loop applies PlugKit’s soft limiter to the feedback path.
+
+The delay1 Gallery preview tracks left and right peaks at 30 Hz. Use Field to see echo energy, Dual to split the timing and Freeze to recirculate stored peaks. Gate blocks quiet input. Bypass clears the delayed signal. Tone and the isolated loop study share Low Cut and Tone. The simulation rounds delays to display frames and estimates per-pass loss at 1 kHz. It does not model audio phase, stereo tap panning or the sound of each delay style.
 
 | Piece | Header | Purpose |
 |---|---|---|
 | `TimeEffectView` | `TimeEffectView.h` | The frame with View Switch, State Light, Freeze tint, Handles and Value Pills; `addControl` lets a child take presses; `hintAlpha()` for hover hints. |
+| `DelayVisualizer` | `DelayVisualizer.h` | Trail, Field and Tone. Supply `DelayVisualizer::Bindings` with a snapshot reader, a loop gain callback, tap parameters and the note, time, feedback, width and cutoff parameters. Use `DelayVisualizer::notes()` for the 24 note values. Call `update (levels, elapsedSeconds)` on the editor tick. |
 | `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
 | `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
 | `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |
 
 ## Meters, graphs, footer and shell
 
-Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and opts into the output popover and the Full | Compact switch in its `Config`; then its pieces `FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
+Every plugin keeps the 44 px footer layout slot. EditorShell draws one soft radial highlight across the footer and HelpStrip, fading into the window on every edge. HelpStrip draws its content directly over that background. Its text eases in when entering or leaving a control and updates immediately between controls. A soft inset shadow gives help text depth. Leave the bypass column clear, start the text under the first setting and keep the collapse chevron under UI Scale. A session with a Compact view gets one `ViewSwitch` icon between Output and UI Scale. Its glyph, tooltip and accessible title describe the destination. The same button remains focused after a change. Keep bypass at the left and Output and UI Scale at the right. Use `PluginFooter::addLeft` and `addRight` for plugin-specific settings. Footer dropdowns use EQ1’s label and upward chevron. They share the row background until hovered, like the Output readout. Standalone footer studies reuse `EditorShell::paintFooterBackground`.
+
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and configures the output popover in its `Config`; then its pieces `FooterBypass`, `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with opt-in `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
 
 ## Not on main yet
 
 None: every piece above is on main (2026-12-15). Add a row here for a piece in an open PR, and move it up when it merges.
+
+## Analyzer footer
+
+Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.h`. Supply a reader returning the session's `AnalyzerSettings` and a writer accepting the updated settings. Use `analyzerButtonText` to refresh the chip. Call `openFrom (button, alignmentComponent)` on open and `close()` on a second press. The popover follows restored settings on the editor tick without writing them back or creating undo gestures. Keep the settings and opener alive until the popover is destroyed.
+
+## EQ detector controls
+
+Install `eq::DynamicsSection` with `BandPanel::setDynamicsSection` before showing a band. Pass the panel's `BandParameters`, edit history and detector callbacks. The level reader takes a slot and returns dB. The audition callback receives the held slot and zero on release. The section binds attack and release (percent), threshold (-60 to 0 dB), threshold_auto, detection_source and detection_range through the band's field mapping. Fixed bands without those fields have no controls.
+
+Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters and panel, and call `setDisplayBounds` in their parent's coordinates on resize. Destroy the bar before the panel. It follows detection_low and detection_high in Hz while the selected dynamic band is active in Free mode. The Gallery's eq1 page simulates level and audition without audio.
+
+## Reverb time and space views
+
+The [playable layout audit](GALLERY-LAYOUTS.md) tracks the six editors. Reverb1 uses the 144 px `wheelCompact` size with the same 50 px satellite as the 168 px wheel. Turn Decay on the curved strip, adjust Size on its satellite or drag between the four Space dots. The isolated Decay study shares all three parameters. Shimmer’s ring selects pitch and the Mix ring sets Duck. Open Duck & Gate for the threshold and timing controls. The output meter estimates the mix from the generated hit and tail.
+
+`plugkit::ui::ReverbVisualizer` in `ReverbVisualizer.h` takes nine parameter references. Pass pre-delay in milliseconds, decay in seconds (0.2–20, with 20 held indefinitely), tone in Hz, Character, Size, Distance and Width as percentages, then Low and High Decay as multipliers. The editor owns the parameters. Use `setOptions` for space, Freeze, gate, shimmer and duck. Select `View::room` with `Space::plate` for the plate geometry. Use `update ({ inputDb, keyDb, tailDb }, elapsedSeconds)` on the editor tick. The handles write to the same parameters as the knobs. For synced pre-delay pass the host-owned note choice in `Options::preDelayNote` and refresh `Options::bpm` with the host tempo. Note indices follow `plugkit/NoteValue.h`. The handle snaps to the closest duration on a logarithmic scale. The display caps pre-delay at two seconds. Clear the pointer to resume milliseconds. The Gallery uses 120 BPM and generates a hit every three seconds. Pre-delay sets the onset of the simulated tail. Decay sets the time to fall by 60 dB. Freeze holds the current tail level and bypass clears it. Hosts that own a frequency EQ can pass `true` as the second constructor argument and implement `layoutFrequency` to position their two EQ layers under the fourth tab.
+
+## Limiter controls
+
+- `QualityPopover.h` supplies `QualityPopover` and `qualityText`. Pass the True Peak, oversampling, depth, shaping and DC parameters with the editor's `EditHistory`. Depth choices must be Off, 16, 24 and shaping choices Flat, Light, Strong. A menu pick writes depth and shaping as one edit. Off leaves shaping untouched. Wire a `FooterReadout` with `attachTo` and update its label when the settings change.
+- `LimiterDisplay.h` takes the editor's `PeakHistoryGraph`, ceiling parameter in dB and monitoring callbacks. The graph and its source must outlive the display. Pass gain reduction magnitude to `setGainReduction` in dB. Set a loudness reader on the graph if available. The processor owns Unity, Delta, channel layout and bypass.
+- `LimiterStrip.h` supplies the Full (1200 px) and Compact (960 px) variants. Pass `LimiterStrip::Parameters` in the order declared and a style callback. The callback applies the chosen style and timing as one history edit. Both strips can share the same Gain, Ceiling, timing, linking, Inflate, Clip, Auto Release, True Peak and style parameters. Option-drag Gain to move Ceiling inversely.
+
+See the Gallery's reverb1 and limiter1 pages for the wiring. The limiter1 preview feeds generated stereo bursts into TwoStageLimiter. Both history graphs share its records, and all loudness panels measure the same stereo output. The preview runs silently and omits host I/O, DC filtering and dither.

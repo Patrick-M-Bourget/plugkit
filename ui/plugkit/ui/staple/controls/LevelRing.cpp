@@ -3,6 +3,7 @@
 #include "LevelRing.h"
 
 #include "../Tokens.h"
+#include "../LookAndFeel.h"
 
 #include <algorithm>
 
@@ -88,8 +89,17 @@ void LevelRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> centre, 
 
     juce::Path lane;
     lane.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, angleAt (0.0), angleAt (1.0), true);
-    g.setColour (tokens::colour::knobRingLane.withMultipliedAlpha (alpha));
-    g.strokePath (lane, stroke);
+    if (knob.getLook() == Knob::Look::refined)
+    {
+        namespace style = tokens::knob::refined;
+        g.setColour (LookAndFeel::accent (knob, tokens::colour::structureLine).withAlpha (style::ringTrackAlpha * alpha));
+        g.strokePath (lane, juce::PathStrokeType (style::ringTrack));
+    }
+    else
+    {
+        g.setColour (tokens::colour::knobRingLane.withMultipliedAlpha (alpha));
+        g.strokePath (lane, stroke);
+    }
 
     if (shown <= floor)
         return;

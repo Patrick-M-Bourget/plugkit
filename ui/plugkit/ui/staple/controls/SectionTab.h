@@ -3,6 +3,7 @@
 // New in plugkit for the refined look (after FabFilter Pro-R 2's Modern and Auto Gate tabs, 2026-12-14): reverb1's Sync
 // over Pre-delay and its Duck & Gate over Mix.
 
+#include "../Tokens.h"
 #include "IconButton.h"
 #include "SlideOutPanel.h"
 
@@ -18,7 +19,7 @@ namespace staple
 
 // The curved underline under a section tab or the view selector: along the bottom of pill, curving up into its corners,
 // in colour::structureLit with a soft glow, at alpha.
-void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float alpha);
+void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float alpha, juce::Colour light = tokens::colour::structureLit);
 
 // A small tab over a group of knobs on a refined strip: a dark pill with a curved underline that lights while the tab is
 // on, open or hovered. Its face is a label or an icon. As a toggle (setToggle) a click on the face turns a bool

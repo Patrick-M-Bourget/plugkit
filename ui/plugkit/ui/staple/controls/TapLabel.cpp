@@ -1,5 +1,6 @@
 // New in plugkit (plugkit#370): a knob's name line that is also its Tap button.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "TapLabel.h"
 
 #include "../Tokens.h"
@@ -100,7 +101,7 @@ void TapLabel::paint (juce::Graphics& g)
     const float y = static_cast<float> (getHeight()) - dotSize - 1.0f;
     for (int i = 0; i < dotCount; ++i, x += dotSize + dotGap)
     {
-        g.setColour (i < litDots() ? accent : tokens::colour::text3.withMultipliedAlpha (0.5f));
+        g.setColour (i < litDots() ? staple::LookAndFeel::accent (*this, accent) : tokens::colour::text3.withMultipliedAlpha (0.5f));
         g.fillEllipse (x, y, dotSize, dotSize);
     }
 }

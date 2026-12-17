@@ -5,10 +5,12 @@
 
 #include "EditorShell.h"
 #include "staple/Help.h"
+#include "staple/Painting.h"
 
 #include "Session.h"
 #include "SetTogether.h"
 #include "staple/Tokens.h"
+#include "staple/controls/TextChip.h"
 #include "staple/WindowBackground.h"
 #include "staple/controls/Overlay.h"
 
@@ -46,6 +48,7 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
 void EditorShell::open (juce::Component& plugins)
 {
     footer = &plugins;
+    staple::TextChip::markFooter (plugins);
     // After every component of the plugin's in Tab's order.
     int last = 0;
     for (auto* child : contentComponent.getChildren())
@@ -154,11 +157,25 @@ void EditorShell::tick (double)
         applyUiScale();
 }
 
+void EditorShell::paintFooterBackground (juce::Graphics& g, const juce::Component& theme, juce::Rectangle<int> bounds)
+{
+    if (bounds.isEmpty()) return;
+    // EQ1's window and band panel use this same light falloff. Leave the
+    // perimeter transparent so the real window remains visible on every side.
+    const auto area = bounds.toFloat();
+    const auto tint = staple::LookAndFeel::surface (theme, staple::tokens::colour::refinedFaceTop);
+    staple::fillSquashedRadial (g, area, area.getCentre(), area.getWidth() * 0.5f,
+                                area.getHeight() / area.getWidth(), tint.withAlpha (0.26f));
+}
+
 void EditorShell::paint (juce::Graphics& g)
 {
     g.addTransform (juce::AffineTransform::scale (scale));
     const auto window = contentComponent.getLocalBounds().toFloat();
     background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
+    // The footer can move when the help strip changes, independently of the cached window.
+    if (footer != nullptr && footer->isVisible())
+        paintFooterBackground (g, *footer, footer->getBounds().withBottom (help.isVisible() ? help.getBottom() : footer->getBottom()));
 }
 
 void EditorShell::resized()

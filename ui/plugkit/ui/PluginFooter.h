@@ -24,7 +24,7 @@ namespace plugkit::ui
 
 // The footer along a plugin editor's bottom, laid out with staple::tokens::footer: Global Bypass (FooterBypass) at the
 // far left, then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
-// menu, the Full | Compact switch (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
+// menu, the view icon (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
 // draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
 // plugin's right items (FooterAdvanced first), left to right. Tab goes left to right. Left items take their ideal
 // width, or what is left of the row; the right ones are laid out first. Named "Footer".
@@ -41,6 +41,7 @@ public:
     {
         double outputDb = 0.0;
         bool notApplied = false;
+        bool parallel = false;
     };
     struct Config
     {
@@ -51,8 +52,8 @@ public:
         double outputSilentDb = outputGainSilentDb;
         // The output popover the Output readout opens; none opens nothing.
         std::optional<OutputPopover::Options> popover;
-        // The Full | Compact switch, between the Output readout and the UI Scale menu.
-        bool viewSwitch = false;
+        // The view icon, between the Output readout and the UI Scale menu.
+        bool viewSwitch = true;
     };
 
     PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config config);
@@ -87,7 +88,7 @@ public:
         return *popover;
     }
     UiScaleMenu& uiScaleMenu() { return uiScale; }
-    // Only with Config::viewSwitch.
+    // Available when the session offers Compact and Config::viewSwitch is enabled.
     ViewSwitch& viewSwitch()
     {
         jassert (views != nullptr);
@@ -95,6 +96,9 @@ public:
     }
 
 protected:
+    // Adaptive plugin controls may collapse within this space. The outer controls stay fixed.
+    virtual void layoutItems (juce::Rectangle<int> row);
+
     // On the tick, after the Output readout: updates the plugin's own items from reading, and returns whether any
     // changed its width (the footer lays itself out again).
     virtual bool tickItems (const Reading&) { return false; }

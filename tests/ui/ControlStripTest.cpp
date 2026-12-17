@@ -49,6 +49,19 @@ TEST_CASE ("A control strip spans its area, reaches up over the display by its b
     CHECK (s.bulgeHeight() == 0.0f);
 }
 
+TEST_CASE ("A flat control strip leaves the window visible on every edge")
+{
+    staple::ControlStrip strip;
+    strip.setSize (600, 150);
+    strip.setBulge (0, 0);
+    const auto image = strip.createComponentSnapshot (strip.getLocalBounds());
+    CHECK (image.getPixelAt (300, 75).getAlpha() > 0);
+    CHECK (image.getPixelAt (0, 75).getAlpha() < 3);
+    CHECK (image.getPixelAt (599, 75).getAlpha() < 3);
+    CHECK (image.getPixelAt (300, 0).getAlpha() < 3);
+    CHECK (image.getPixelAt (300, 149).getAlpha() < 3);
+}
+
 TEST_CASE ("A control strip paints its bulge brighter than the strip beside it")
 {
     staple::ControlStrip s;

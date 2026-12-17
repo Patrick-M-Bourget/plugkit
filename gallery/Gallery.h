@@ -8,6 +8,8 @@
 #include "GalleryProcessor.h"
 
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -31,7 +33,8 @@ const char* nameOf (State state);
 
 // One piece on a page: a card with the piece's name, its header and a line on what it is for, over a stage where the
 // piece lives. The page's builder makes the piece with make (the specimen owns it), puts it on the stage with place, and
-// keeps whatever else it needs alive (an attachment, a lambda's state) with keep.
+// makes attachments with make after the controls they reference. These are destroyed in reverse order.
+// Use keep only for backing data that must outlive the controls (a lambda's state, for example).
 class Specimen final : public juce::Component
 {
 public:
@@ -41,9 +44,9 @@ public:
     template <typename T, typename... Args>
     T& make (Args&&... args)
     {
-        auto owned = std::make_unique<T> (std::forward<Args> (args)...);
+        auto owned = std::make_shared<T> (std::forward<Args> (args)...);
         auto& made = *owned;
-        components.push_back (std::move (owned));
+        pieces.push_back (std::move (owned));
         return made;
     }
     template <typename T>
@@ -57,7 +60,8 @@ public:
     juce::Rectangle<int> stageBounds() const { return stageArea.getLocalBounds(); }
 
     // What the hovered state hovers; the first piece placed unless set.
-    void setHoverTarget (juce::Component& target) { hoverTarget = &target; }
+    void setHoverTarget (juce::Component& target, juce::Point<int> offset = {}) { hoverTarget = &target; hoverOffset = offset; }
+    juce::Point<int> getHoverOffset() const { return hoverOffset; }
     juce::Component* getHoverTarget() const { return hoverTarget; }
     // A state the specimen can't show (a meter has no hover): it shows at rest then, saying so.
     void setFixed (bool fixed) { isFixed = fixed; }
@@ -83,9 +87,10 @@ public:
 private:
     juce::String name, header, note;
     juce::Component stageArea;
-    std::vector<std::unique_ptr<juce::Component>> components;
+    std::vector<std::shared_ptr<void>> pieces;
     std::vector<std::shared_ptr<void>> kept;
     juce::Component* hoverTarget = nullptr;
+    juce::Point<int> hoverOffset;
     bool isFixed = false;
     std::function<void()> onShown;
     int noteHeight() const;
@@ -95,6 +100,8 @@ private:
 struct PageContext
 {
     GalleryProcessor& processor;
+    int availableWidth;
+    State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
@@ -103,6 +110,7 @@ struct PageInfo
 {
     juce::String name, slug, description;
     std::function<void (PageContext&)> build;
+    bool plugin = false;
 };
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();
@@ -147,8 +155,12 @@ private:
     staple::LookAndFeel lookAndFeel;
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
     std::unique_ptr<juce::Component> stateSwitch;
+    juce::ComboBox accents;
+    juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
+    plugkit::ui::HelpStrip help { *this };
+    staple::TooltipWindow tips { this };
     int current = 0;
     State state = State::rest;
 };

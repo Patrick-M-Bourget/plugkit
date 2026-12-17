@@ -3,6 +3,7 @@
 #include "DisplayTray.h"
 
 #include "../Fonts.h"
+#include "../LookAndFeel.h"
 #include "../Help.h"
 #include "../Painting.h"
 #include "../Tokens.h"
@@ -28,10 +29,10 @@ public:
         const auto area = getLocalBounds().toFloat();
         if (onPill)
         {
-            g.setColour (colour::menu.withAlpha (0.9f));
+            g.setColour (LookAndFeel::surface (*this, colour::menu).withAlpha (0.9f));
             g.fillRoundedRectangle (area, area.getHeight() / 2.0f);
         }
-        g.setColour (highlighted || down || hasKeyboardFocus (false) ? colour::text1 : colour::text2);
+        g.setColour (highlighted || down || hasKeyboardFocus (false) ? LookAndFeel::accent (*this, colour::text1) : colour::text2);
         g.setFont (font (tokens::size::fs4, Weight::semiBold));
         g.drawText (text, getLocalBounds().translated (0, -1), juce::Justification::centred, false);
     }
@@ -148,9 +149,9 @@ void DisplayTray::paint (juce::Graphics& g)
     juce::Graphics::ScopedSaveState state (g);
     g.beginTransparencyLayer (out);
     drawSoftShadow (g, shown, tokens::size::r3, tokens::shadow::shadow1);
-    g.setColour (colour::menu.withAlpha (0.94f));
+    g.setColour (LookAndFeel::surface (*this, colour::menu).withAlpha (0.94f));
     g.fillRoundedRectangle (shown, tokens::size::r3);
-    g.setColour (colour::surface1);
+    g.setColour (LookAndFeel::surface (*this, colour::surface1));
     g.fillRoundedRectangle (shown, tokens::size::r3);
     g.endTransparencyLayer();
 }

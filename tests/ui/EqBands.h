@@ -19,7 +19,9 @@ constexpr int slots = 6;
 class BandsProcessor : public juce::AudioProcessor
 {
 public:
-    BandsProcessor() : state (*this, nullptr, "bands", layout()) {}
+    BandsProcessor() : BandsProcessor (layout()) {}
+    explicit BandsProcessor (juce::AudioProcessorValueTreeState::ParameterLayout fields)
+        : state (*this, nullptr, "bands", std::move (fields)) {}
 
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {

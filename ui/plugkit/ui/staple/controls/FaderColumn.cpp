@@ -5,6 +5,7 @@
 #include "LabelledKnob.h"
 
 #include "../Fonts.h"
+#include "../LookAndFeel.h"
 #include "../Help.h"
 #include "../Tokens.h"
 
@@ -99,25 +100,25 @@ void FaderColumn::paint (juce::Graphics& g)
     {
         // The tag beside the thumb: the value on a menu-coloured pill.
         const auto tag = tagArea();
-        g.setColour (tokens::colour::menu.withAlpha (0.92f));
+        g.setColour (LookAndFeel::surface (*this, tokens::colour::menu).withAlpha (0.92f));
         g.fillRoundedRectangle (tag, tagHeight / 2.0f);
-        g.setColour (tokens::colour::line2);
+        g.setColour (LookAndFeel::accent (*this, tokens::colour::line2).withMultipliedAlpha (0.45f));
         g.drawRoundedRectangle (tag.reduced (0.5f), tagHeight / 2.0f, 1.0f);
         g.setFont (font (tokens::size::fs2, Weight::semiBold));
-        g.setColour (isEnabled() ? tokens::colour::text1 : tokens::colour::text3);
+        g.setColour (isEnabled() ? LookAndFeel::ink (*this, tokens::colour::text1) : tokens::colour::text3);
         g.drawText (valueText(), tag, juce::Justification::centred, false);
     }
     else
     {
         g.setFont (readoutValueFont());
-        g.setColour (isEnabled() ? tokens::colour::text1 : tokens::colour::text3);
+        g.setColour (isEnabled() ? LookAndFeel::ink (*this, tokens::colour::text1) : tokens::colour::text3);
         g.drawText (valueText(), valueArea(), juce::Justification::centred, false);
     }
     // Riding, the name sits under the fader, as the fader does at the column's left.
     auto name = nameArea();
     if (riding)
         name = name.withWidth (faderWidth + 2 * gap + 12).withX (std::max (0, slider.getX() - gap - 6));
-    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero }, name);
+    paintKnobName (g, { title, isEnabled(), KnobName::Size::hero, LookAndFeel::usesRefinedSurfaces (*this) }, name);
 }
 
 } // namespace staple
