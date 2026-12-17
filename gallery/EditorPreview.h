@@ -240,7 +240,6 @@ public:
     static PluginFooter::Config footerConfig (GalleryProcessor& p)
     {
         PluginFooter::Config c;
-        c.globalBypassId = "bypass";
         c.outputGainId = "output_gain";
         c.read = [&p] {
             auto& gain = p.parameter ("output_gain");

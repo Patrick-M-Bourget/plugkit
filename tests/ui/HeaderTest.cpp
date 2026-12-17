@@ -123,6 +123,12 @@ TEST_CASE ("A narrow header leaves room for undo and redo beside the preset cont
     Header host;
     auto& header = *harness::findChild<plugkit::ui::HeaderBar> (*host.editor);
     header.setSize (572, header.getHeight());
+    const bool bypassed = GENERATE (false, true);
+    host.set (TestProcessor::globalBypassId, bypassed ? 1.0f : 0.0f);
+    auto& power = header.globalBypass();
+    CHECK (power.getRight() == header.getWidth() - 6);
+    CHECK (power.getWidth() == power.buttonSize);
+    CHECK (host.inEditor (host.copy()).getRight() < host.inEditor (power.button()).getX());
     CHECK (host.inEditor (host.titled ("Lock Mix")).getRight() < host.inEditor (host.titled ("Undo")).getX());
     CHECK (host.inEditor (host.titled ("Undo")).getRight() <= host.inEditor (host.titled ("Redo")).getX());
     CHECK (host.inEditor (host.titled ("Redo")).getRight() <= host.inEditor (host.compare()).getX());
@@ -167,17 +173,17 @@ TEST_CASE ("The Modified dot sits 14 px after the Preset name")
     CHECK_THAT (dot.getStart() - name.getEnd(), Catch::Matchers::WithinAbs (14.0, 1.0));
 }
 
-TEST_CASE ("Copy and Copied both end at the prototype's x, and nothing in the header moves between them")
+TEST_CASE ("Copy and Copied both end before Global Bypass, and nothing in the header moves between them")
 {
     Header host;
     host.settle (300);
     const auto copyBounds = host.copy().getBounds(), compareBounds = host.compare().getBounds();
-    CHECK_THAT (host.inkRight (host.copy()), Catch::Matchers::WithinAbs (1170.0, 1.0));
+    CHECK_THAT (host.inkRight (host.copy()), Catch::Matchers::WithinAbs (1136.0, 1.0));
 
     host.copy().onClick();
     host.settle (100);
     REQUIRE (host.copy().getButtonText() == "Copied");
-    CHECK_THAT (host.inkRight (host.copy()), Catch::Matchers::WithinAbs (1170.0, 1.0));
+    CHECK_THAT (host.inkRight (host.copy()), Catch::Matchers::WithinAbs (1136.0, 1.0));
     CHECK (host.copy().getBounds() == copyBounds);
     CHECK (host.compare().getBounds() == compareBounds);
 }

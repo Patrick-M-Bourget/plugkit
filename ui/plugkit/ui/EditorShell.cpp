@@ -1,7 +1,7 @@
 // Copied from eq1's plugin/PluginEditor.cpp (eq1 at dbb1127), in namespace plugkit::ui: its construction, UI Scale,
 // keys, tick, background and layout, without eq1's EQ display, Band panel, Detection Range bar, Display Range, Output
 // Meter and footer, which the plugin adds and lays out (layOutBody, open). The window's limits are the Session's, and
-// Cmd-B sets the Global Bypass parameter (setTogether), where eq1's toggles its footer's button.
+// Cmd-B sets the Global Bypass parameter (setTogether).
 
 #include "EditorShell.h"
 #include "staple/Help.h"
@@ -23,7 +23,7 @@ namespace layout = staple::tokens::layout;
 
 EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     : AudioProcessorEditor (p), EditorTick::Client (static_cast<juce::Component&> (*this)), session (s), config (std::move (c)), ticker (p),
-      headerBar (s, config.wordmark), keyboard (s.editHistory())
+      headerBar (s, config.wordmark, config.globalBypassId), keyboard (s.editHistory())
 {
     // Popovers and knob tooltips float in it, scaled with everything else.
     staple::markOverlayLayer (contentComponent);

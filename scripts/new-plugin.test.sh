@@ -82,6 +82,12 @@ hash=0123456789abcdef0123456789abcdef01234567
     fail "a full commit hash for the plugkit tag: refused"
 grep -qx "PLUGKIT_TAG=$hash" "$tmp/hashed/plugkit.conf" 2> /dev/null || fail "a full commit hash: plugkit.conf doesn't pin it"
 
+# A default project must fetch a kit with header bypass even before the next release.
+"$script" "$tmp/default" --name df --plugin-code Dfxx --no-commit > /dev/null 2>&1 || fail "default generation"
+pin=$(sed -n 's/^PLUGKIT_TAG=//p' "$tmp/default/plugkit.conf")
+git -C "$here" cat-file -e "$pin:ui/plugkit/ui/HeaderBypass.h" 2>/dev/null || fail "default pin lacks header bypass"
+grep -q 'editor.header().globalBypass()' "$tmp/default/tests/plugin/EditorTest.cpp" || fail "missing header bypass test"
+
 nocommit=$tmp/nocommit
 "$script" "$nocommit" --name nc --plugin-code Ncxx --no-commit --plugkit-tag v1.0.0 > /dev/null 2>&1 || fail "--no-commit failed"
 git -C "$nocommit" rev-parse -q --verify HEAD > /dev/null && fail "--no-commit committed"

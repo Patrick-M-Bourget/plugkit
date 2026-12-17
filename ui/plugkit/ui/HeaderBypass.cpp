@@ -1,6 +1,6 @@
-// New in plugkit, lifted from eq1's plugin/FooterBar.cpp (eq1 at 87399bc); see FooterBypass.h.
+// New in plugkit, lifted from eq1's plugin/FooterBar.cpp (eq1 at 87399bc); see HeaderBypass.h.
 
-#include "FooterBypass.h"
+#include "HeaderBypass.h"
 #include "staple/Help.h"
 
 #include "staple/Fonts.h"
@@ -14,7 +14,7 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-// The label starts labelGap px after the button.
+// The label ends labelGap px before the button.
 constexpr int labelGap = 8;
 const juce::String labelText { "Bypassed" };
 
@@ -22,7 +22,7 @@ juce::Font labelFont() { return staple::font (size::fs3, staple::Weight::medium)
 int labelWidth() { return staple::textWidth (labelFont(), labelText); }
 } // namespace
 
-FooterBypass::FooterBypass (juce::AudioProcessorValueTreeState& state, const juce::String& globalBypassId)
+HeaderBypass::HeaderBypass (juce::AudioProcessorValueTreeState& state, const juce::String& globalBypassId)
     : labelFade (staple::tokens::motion::dur2Ms, 0.0f)
 {
     setName ("Global Bypass");
@@ -40,11 +40,11 @@ FooterBypass::FooterBypass (juce::AudioProcessorValueTreeState& state, const juc
     show();
 }
 
-FooterBypass::~FooterBypass() { power.onStateChange = nullptr; }
+HeaderBypass::~HeaderBypass() { power.onStateChange = nullptr; }
 
-int FooterBypass::getIdealWidth() const { return buttonSize + (labelShown ? labelGap + labelWidth() : 0); }
+int HeaderBypass::getIdealWidth() const { return buttonSize + (labelShown ? labelGap + labelWidth() : 0); }
 
-void FooterBypass::show()
+void HeaderBypass::show()
 {
     const bool on = power.getToggleState();
     if (on == labelShown)
@@ -58,18 +58,18 @@ void FooterBypass::show()
         onChange (on);
 }
 
-void FooterBypass::paint (juce::Graphics& g)
+void HeaderBypass::paint (juce::Graphics& g)
 {
-    if (! labelShown)
+    if (! labelShown || getWidth() < getIdealWidth())
         return;
     g.setFont (labelFont());
     g.setColour (colour::stateOff.withMultipliedAlpha (labelFade.value()));
-    g.drawText (labelText, power.getRight() + labelGap, 0, labelWidth(), getHeight(), juce::Justification::centredLeft, false);
+    g.drawText (labelText, 0, 0, labelWidth(), getHeight(), juce::Justification::centredLeft, false);
 }
 
-void FooterBypass::resized()
+void HeaderBypass::resized()
 {
-    power.setBounds (getLocalBounds().removeFromLeft (buttonSize).withSizeKeepingCentre (buttonSize, buttonSize));
+    power.setBounds (getLocalBounds().removeFromRight (buttonSize).withSizeKeepingCentre (buttonSize, buttonSize));
 }
 
 } // namespace plugkit::ui

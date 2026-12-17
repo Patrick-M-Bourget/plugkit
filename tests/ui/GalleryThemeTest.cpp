@@ -963,7 +963,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         }
         const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
         CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
-        // The area under bypass is quiet. The inset is strongest near the top
+        // The hint begins at the first setting. The inset is strongest near the top
         // and transparent at the join with the footer.
         const int mid = isolated.getWidth() / 2;
         CHECK (isolated.getPixelAt (mid, 5).getAlpha() > 60);
@@ -972,7 +972,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         for (int y = 3; y < 18; ++y)
             for (int x = 17; x <= 31; ++x)
                 peakAlpha = std::max (peakAlpha, static_cast<int> (isolated.getPixelAt (x, y).getAlpha()));
-        CHECK (peakAlpha < 25);
+        CHECK (peakAlpha > 60);
         ++compared;
         page.setLookAndFeel (nullptr);
     }
@@ -1419,7 +1419,7 @@ TEST_CASE ("Gallery limiter processes DC filtering, bit depth and noise shaping 
     CHECK (flat != render (0, 2, 0));
 }
 
-TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help interactions")
+TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale and help interactions")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1434,14 +1434,20 @@ TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help in
         page.applyState();
         auto* footer = harness::findChild<PluginFooter> (page);
         REQUIRE (footer != nullptr);
-        auto& power = footer->globalBypass().button();
+        auto* header = harness::findChild<HeaderBar> (page);
+        REQUIRE (header != nullptr);
+        CHECK (harness::findChild<HeaderBypass> (*footer) == nullptr);
+        auto& power = header->globalBypass().button();
+        const auto position = header->getLocalArea (&power, power.getLocalBounds());
+        CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
         processor.set ("bypass", 1);
-        CHECK (footer->globalBypass().isBypassedLabelShown());
+        CHECK (header->globalBypass().isBypassedLabelShown());
+        CHECK (header->getLocalArea (&power, power.getLocalBounds()) == position);
         processor.set ("bypass", 0);
-        CHECK_FALSE (footer->globalBypass().isBypassedLabelShown());
+        CHECK_FALSE (header->globalBypass().isBypassedLabelShown());
         processor.set ("output_gain", -4);
         REQUIRE (std::abs (output.outputGain().getValue() + 4) < 0.01);
         const auto centre = output.getLocalBounds().getCentre().toFloat();

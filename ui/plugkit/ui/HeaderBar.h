@@ -6,6 +6,8 @@
 // and its Undo, Redo, A/B Compare and Copy.
 
 #include "CompareGroup.h"
+#include "HeaderBypass.h"
+#include "PresetSettings.h"
 #include "PresetBar.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -18,11 +20,12 @@ class Session;
 // The window's header (HANDOFF.md §4, §5.6, §9B): the wordmark, the plugin's own name, on the left; ‹, the Presets
 // button and ›, with Lock Mix after them when the plugin offers it, in the centre (PresetBar); Undo, Redo, A/B Compare and Copy on the right (CompareGroup). The side
 // groups share space equally when possible. Narrow editors shift Presets toward the wordmark. Tab reaches the Preset
-// group, then the right group.
+// group, then the right group and finally Global Bypass.
 class HeaderBar final : public juce::Component
 {
 public:
-    HeaderBar (Session& session, juce::String wordmark);
+    HeaderBar (Session& session, juce::String wordmark, const juce::String& bypassId = globalBypassId);
+    HeaderBypass& globalBypass() { return bypass; }
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -39,6 +42,7 @@ private:
     const juce::String name;
     PresetBar presetBar;
     CompareGroup compareGroup;
+    HeaderBypass bypass;
     juce::Rectangle<int> wordmarkBounds;
 };
 
