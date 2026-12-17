@@ -277,7 +277,7 @@ void iconsPage (PageContext& page)
     auto& buttons = page.add ("IconButton", controls + "IconButton.h",
                               "An icon toggle: plain, lit in an accent, and the Off look (stateOff) for a bypass.", 330, 44);
     int x = 0;
-    for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::sync, true, false },
+    for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::note, true, false },
                                    std::tuple { staple::Icon::tap, false, false }, std::tuple { staple::Icon::automatic, true, false },
                                    std::tuple { staple::Icon::freeze, true, false }, std::tuple { staple::Icon::power, false, true },
                                    std::tuple { staple::Icon::mirror, false, false } })
@@ -392,7 +392,7 @@ void knobsPage (PageContext& page)
         refine (hero.knob(), staple::Icon::duck);
         hero.setValueText ("-32.0 dB");
         hero.setEnds ("Tight", "Natural");
-        auto& sync = s.make<staple::IconButton> ("Sync", staple::Icon::sync);
+        auto& sync = s.make<staple::IconButton> ("Sync", staple::Icon::note);
         auto& tap = s.make<staple::IconButton> ("Tap", staple::Icon::tap);
         sync.setLitColour (colour::curveMain);
         sync.setToggleState (true, juce::dontSendNotification);
@@ -490,7 +490,7 @@ void wheelPage (PageContext& page)
         auto& wheel = s.make<staple::Wheel> (page.parameter ("predelay"), "Delay", refined::wheel);
         wheel.setLook (staple::Knob::Look::refined);
         int corner = 0;
-        for (auto [name, icon] : { std::pair { "Freeze", staple::Icon::freeze }, std::pair { "Sync", staple::Icon::sync },
+        for (auto [name, icon] : { std::pair { "Freeze", staple::Icon::freeze }, std::pair { "Sync", staple::Icon::note },
                                    std::pair { "Ping-Pong", staple::Icon::next }, std::pair { "Mode", staple::Icon::restart } })
         {
             auto& b = s.make<staple::IconButton> (name, icon);
@@ -663,7 +663,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. Try Dual for separate times, Taps on Trail, and Tone for both filter handles. The input and filter response are simulated.", shellWidth (670), shellHeight (466));
+                            "Drag the first echo for time and the tail for feedback. Try Dual for separate times, Taps on Trail, and Tone for both filter handles. The input and filter response are simulated.", shellWidth (670), shellHeight (435));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("tone", 20000);
@@ -680,27 +680,31 @@ void delayPage (PageContext& page)
         taps.onClick = [&view, &taps] {
             if (taps.getToggleState()) view.setView (DelayVisualizer::View::trail);
         };
-        effectToggle (page, s, "Sync", "delay_sync", Icon::sync, 26, 331, "Switch between tempo divisions and milliseconds.");
-        effectToggle (page, s, "Gate", "gate_on", Icon::power, 399, 331, "Keep quiet input out of the delay while existing echoes repeat.");
+        // Keep the controls on the display toolbar, clear of the centred Freeze caption.
+        const int tapX = view.getWidth() - TimeEffectView::cornerRight - 13;
+        const int syncX = tapX - 112;
+        const int gateX = syncX - 152;
+        effectToggle (page, s, "Gate", "gate_on", Icon::power, gateX, row, "Keep quiet input out of the delay while existing echoes repeat.");
         auto& threshold = s.make<FooterReadout> ("Gate threshold", "Gate", "");
         threshold.makeDraggable ("Gate threshold", "Drag to set the level that opens the delay gate.");
         s.make<Attachment> (page.parameter ("gate_threshold"), threshold.setting());
         threshold.setting().onValueChange = [&threshold] { threshold.setButtonText ("Gate  " + valueText::signedDb (threshold.setting().getValue())); };
         threshold.setting().onValueChange();
-        s.place (threshold, { 414, 317, 116, 28 });
+        s.place (threshold, { gateX + 13, row - 13, 110, 26 });
         s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&threshold] (float on) { threshold.setEnabled (on > 0.5f); }).sendInitialUpdate();
+        effectToggle (page, s, "Sync", "delay_sync", Icon::note, syncX, row, "Switch between tempo divisions and milliseconds.");
         auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
         tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
         s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
         tempo.setting().onValueChange = [&tempo] { tempo.setButtonText (juce::String (juce::roundToInt (tempo.setting().getValue())) + " BPM"); };
         tempo.setting().onValueChange();
-        s.place (tempo, { 42, 317, 82, 28 });
+        s.place (tempo, { syncX + 15, row - 13, 82, 26 });
         auto& tap = s.make<staple::IconButton> ("Tap Tempo", Icon::tap);
         tap.setTitle ("Tap Tempo");
         tap.setTooltip ("Tap Tempo");
         tap.setIconSize (15.0f);
         staple::setHelp (tap, "Tap twice or more to set both times. Sync chooses the nearest note.", "Tap Tempo");
-        s.place (tap, { 127, 318, 26, 26 });
+        s.place (tap, { tapX - 13, row - 13, 26, 26 });
         s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
         for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "gate_threshold", "delay_duck",
                          "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
@@ -730,7 +734,7 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        effectDials (page, s, 357, true);
+        effectDials (page, s, 326, true);
         auto& frame = mountStudy (page, s, "delay1");
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
@@ -1736,7 +1740,7 @@ void tooltipsPage (PageContext& page)
         int x = 52;
         for (auto [name, icon, description] : {
                  std::tuple { "Freeze", staple::Icon::freeze, "Hold the current reverb tail." },
-                 std::tuple { "Sync", staple::Icon::sync, "Follow the host tempo." },
+                 std::tuple { "Sync", staple::Icon::note, "Follow the host tempo." },
                  std::tuple { "Audition", staple::Icon::headphones, "Listen to the detector signal." } })
         {
             auto& button = s.make<staple::IconButton> (name, icon);

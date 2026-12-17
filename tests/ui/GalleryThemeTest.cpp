@@ -1243,6 +1243,28 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         gate->setToggleState (true, juce::sendNotificationSync);
         CHECK (threshold->isEnabled());
         threshold->setting().setValue (-24, juce::sendNotificationSync);
+        auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
+        REQUIRE (tempo != nullptr);
+        auto* tap = button ("Tap Tempo");
+        p.set ("delay_mode", 1);
+        p.set ("delay_tempo", 300);
+        p.set ("delay_freeze", 1);
+        REQUIRE (view->isFrozen());
+        const auto views = view->getLocalArea (&view->viewSwitch(), view->viewSwitch().getLocalBounds());
+        int previousRight = views.getRight();
+        for (auto* control : std::array<juce::Component*, 7> { freeze, taps, gate, threshold, sync, tempo, tap })
+        {
+            const auto bounds = view->getLocalArea (control, control->getLocalBounds());
+            CHECK (bounds.getX() >= previousRight);
+            CHECK (bounds.getCentreY() == views.getCentreY());
+            CHECK (view->getLocalBounds().contains (bounds));
+            previousRight = bounds.getRight();
+        }
+        CHECK (tempo->isEnabled());
+        p.set ("delay_freeze", 0);
+        p.set ("delay_sync", 0);
+        CHECK_FALSE (tempo->isEnabled());
+        CHECK (threshold->isEnabled());
         auto bindings = p.delayBindings();
         CHECK (std::abs (bindings.read().gateThresholdDb + 24) < 0.01);
         auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
