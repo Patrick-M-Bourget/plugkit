@@ -3,7 +3,7 @@
 #include "staple/Help.h"
 
 #include "staple/Fonts.h"
-#include "staple/LookAndFeel.h"
+#include "staple/Painting.h"
 #include "staple/Tokens.h"
 
 namespace plugkit::ui
@@ -121,20 +121,25 @@ void HelpStrip::paint (juce::Graphics& g)
 
     const auto& line = outgoing.isEmpty() ? help : outgoing;
     const float alpha = reveal.value();
-    // A small information mark sits directly beneath the bypass glyph.
-    const auto accent = staple::LookAndFeel::accent (*this, colour::text1);
-    const float x = footer::inset + footer::itemHeight * 0.5f;
-    const float y = bounds.getCentreY() - 1.0f;
-    g.setColour (line.isEmpty() ? colour::text3.withMultipliedAlpha (0.8f) : accent.withMultipliedAlpha (0.8f * alpha));
-    g.drawEllipse (x - 5.0f, y - 5.0f, 10.0f, 10.0f, 1.0f);
-    g.fillEllipse (x - 0.75f, y - 3.0f, 1.5f, 1.5f);
-    g.fillRoundedRectangle (x - 0.6f, y - 0.5f, 1.2f, 3.5f, 0.6f);
+    // Leave the bypass column clear. A soft shadow high in the row and
+    // a little reflected light below suggest depth without drawing an edge.
+    const auto well = bounds.reduced (static_cast<float> (footer::inset), 0.0f);
+    if (! well.isEmpty())
+    {
+        const auto shade = [&] (float centreY, float height, juce::Colour tint) {
+            const float radius = well.getWidth() * 0.5f;
+            staple::fillSquashedRadial (g, well, { well.getCentreX(), centreY }, radius, height / radius, tint);
+        };
+        shade (5.0f, 5.0f, colour::shadow.withAlpha (0.42f));
+        shade (9.0f, 9.0f, colour::shadow.withAlpha (0.23f));
+        shade (bounds.getBottom() - 2.0f, 2.0f, colour::text1.withAlpha (0.025f));
+    }
     area.removeFromLeft (footer::inset + footer::itemHeight + footer::gap);
     area.translate (0.0f, -1.0f);
     if (line.isEmpty())
     {
         g.setFont (staple::font (size::fs2));
-        g.setColour (colour::text3.withMultipliedAlpha (alpha));
+        g.setColour (colour::text3.withMultipliedAlpha (0.84f * alpha));
         g.drawText (idleText, area, juce::Justification::centredLeft, true);
         return;
     }
@@ -143,7 +148,7 @@ void HelpStrip::paint (juce::Graphics& g)
         const auto titleFont = staple::font (size::fs2, staple::Weight::medium);
         const float titleWidth = std::min (area.getWidth() * 0.36f, static_cast<float> (staple::textWidth (titleFont, line.title)) + 1.0f);
         g.setFont (titleFont);
-        g.setColour (colour::text1.withMultipliedAlpha (alpha));
+        g.setColour (colour::text1.withMultipliedAlpha (0.9f * alpha));
         g.drawText (line.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
         area.removeFromLeft (10.0f);
     }

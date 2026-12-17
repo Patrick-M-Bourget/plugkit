@@ -799,6 +799,16 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         }
         const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
         CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
+        // The area under bypass is quiet. The inset is strongest near the top
+        // and transparent at the join with the footer.
+        const int mid = isolated.getWidth() / 2;
+        CHECK (isolated.getPixelAt (mid, 5).getAlpha() > 60);
+        CHECK (isolated.getPixelAt (mid, 0).getAlpha() < 20);
+        int peakAlpha = 0;
+        for (int y = 3; y < 18; ++y)
+            for (int x = 17; x <= 31; ++x)
+                peakAlpha = std::max (peakAlpha, static_cast<int> (isolated.getPixelAt (x, y).getAlpha()));
+        CHECK (peakAlpha < 25);
         ++compared;
         page.setLookAndFeel (nullptr);
     }
