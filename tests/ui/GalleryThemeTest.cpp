@@ -1,3 +1,4 @@
+#include "../../gallery/DelayPreview.h"
 #include "../../gallery/EqPreview.h"
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
@@ -1003,4 +1004,104 @@ TEST_CASE ("Gallery reverb delays the hit, falls by 60 dB over Decay and holds o
     CHECK (std::abs (tick (20) - held) < 0.01);
     CHECK (tick (2) < held - 0.2);
     CHECK (tick (1, true, true) < -89);
+}
+
+TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    const auto bindings = p.delayBindings();
+    p.set ("delay_sync", 0);
+    p.set ("echo_ms", 100);
+    p.set ("feedback", 50);
+    gallery::preview::DelayPreview signal;
+    const auto tick = [&] (double input = -100, bool bypass = false) { return signal.advance (bindings, input, bypass).echoDb; };
+    SECTION ("Ping-pong loses feedback and loop gain on each repeat")
+    {
+        const auto loss = 20 * std::log10 (bindings.loopGain (1000));
+        CHECK (tick (-6) <= -99);
+        CHECK (tick() <= -99);
+        CHECK (tick() <= -99);
+        CHECK (std::abs (tick() - (-6 + loss)) < 0.01);
+        tick();
+        tick();
+        CHECK (std::abs (tick() - (-12.0206 + 2 * loss)) < 0.01);
+    }
+    SECTION ("Dual and early taps")
+    {
+        p.set ("delay_mode", 1);
+        p.set ("echo_right_ms", 200);
+        p.set ("feedback", 0);
+        p.set ("delay_taps", 1);
+        p.set ("tap_count", 1);
+        p.set ("tap_0_time", 0.333f);
+        tick (-6);
+        CHECK (tick() > -20);
+        tick();
+        CHECK (tick() > -10);
+        tick();
+        tick();
+        CHECK (tick() > -10);
+    }
+    SECTION ("Gate blocks quiet input, Freeze recirculates and bypass flushes")
+    {
+        p.set ("gate_on", 1);
+        p.set ("gate_threshold", -20);
+        tick (-30);
+        tick();
+        tick();
+        CHECK (tick (-6) <= -99);
+        p.set ("delay_freeze", 1);
+        for (int i = 0; i < 3; ++i)
+        {
+            tick (0);
+            tick (0);
+            CHECK (std::abs (tick (0) + 6) < 0.01);
+        }
+        CHECK (tick (0, true) <= -99);
+        for (int i = 0; i < 8; ++i)
+            CHECK (tick() <= -99);
+    }
+    SECTION ("Synced echoes track tempo")
+    {
+        p.set ("delay_sync", 1);
+        p.set ("echo_note", 12);
+        for (float bpm : { 90.0f, 180.0f })
+        {
+            p.set ("delay_tempo", bpm);
+            tick (-100, true);
+            tick (-6);
+            const int frames = juce::roundToInt (plugkit::noteSeconds (bindings.read().noteLeft, bpm) * signal.rate);
+            for (int i = 1; i < frames; ++i)
+                REQUIRE (tick() <= -99);
+            CHECK (tick() > -10);
+        }
+    }
+}
+
+TEST_CASE ("Gallery gate source changes the excitation and the footer controls the output trace")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    using Feed = gallery::preview::GateFeed;
+    std::array<double, 4> levels {};
+    for (size_t i = 0; i < levels.size(); ++i)
+    {
+        processor.set ("gate_source", static_cast<float> (i));
+        processor.set ("output_gain", -4);
+        processor.set ("bypass", 0);
+        Feed feed (processor);
+        std::array<Feed::Record, 901> data {};
+        feed.readLevels (data.data(), static_cast<int> (data.size()));
+        const auto& sample = data.back();
+        levels[i] = sample.inputDb;
+        CHECK (std::abs (sample.outputDb - sample.inputDb + sample.gainReductionDb + 4) < 0.001);
+        processor.set ("bypass", 1);
+        feed.readLevels (data.data(), 1);
+        CHECK (data.front().outputDb == data.front().inputDb);
+        CHECK (data.front().gainReductionDb == 0);
+    }
+    std::sort (levels.begin(), levels.end());
+    for (size_t i = 1; i < levels.size(); ++i)
+        CHECK (levels[i] - levels[i - 1] > 1);
 }
