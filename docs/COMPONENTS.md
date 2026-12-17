@@ -214,7 +214,11 @@ In Detail, open Advanced in the footer to keep the detector graph and meters vis
 
 Select Internal to follow the track or External for a simulated kick at 120 BPM. The three filter toggles share state with the Detection EQ study. Use its Slope knobs for 6–96 dB/oct cuts in 6 dB/oct steps. The Advanced study shares the same gate, detector and range settings as the editor.
 
-Each source generates a distinct envelope and a simulated spectrum. Detection sums the energy after applying the filter response to each logarithmic bin. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Vocals enables a pre-compression PlugKit gate driven by the simulated envelope. Colour and saturation demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
+In Detail, turn on Saturation and raise Drive to compare Before and After. Before affects the internal detector. After applies the same compensated soft clip to the compressed signal. Stereo Link blends the two envelopes toward a common key. Mid and Side process the selected component and preserve the other before output gain and pan. In Compact, click SAT to open the same controls or drag its readout to change Drive.
+
+A silent stereo signal drives the output stage, per-channel peak and RMS taps and latched clip lights in every view. The model uses PlugKit’s saturation curve on generated samples. It approximates the detector and omits oversampling and antialiasing.
+
+Each source generates a distinct envelope and a simulated spectrum. Detection sums the energy after applying the filter response to each logarithmic bin. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Vocals enables a pre-compression PlugKit gate driven by the simulated envelope. Colour demonstrates UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
 
 ## Compressor timing
 

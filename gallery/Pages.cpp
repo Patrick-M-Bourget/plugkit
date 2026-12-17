@@ -1,4 +1,5 @@
 #include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/staple/controls/Popover.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "ReverbPreview.h"
 #include "plugkit/Gate.h"
@@ -621,9 +622,7 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
             if (freeze.isValid()) freeze.setProperty ("value", 0, nullptr);
         };
     }
-    const auto bounds = s.stageBounds();
-    const juce::Point<int> size { bounds.getWidth(), bounds.getHeight() };
-    config.window = { { size.x, size.y }, { size.x, size.y }, { size.x, size.y } };
+    config.window = { { 1200, 760 }, { 960, 600 }, { 2560, 1600 } };
     static constexpr char shortTail[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="decay" value="0.7"/><PARAM id="reverb_sync" value="0"/><PARAM id="pre_delay_ms" value="12"/></plugkit_gallery>)";
     static constexpr char longTail[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="decay" value="5.2"/><PARAM id="reverb_sync" value="0"/><PARAM id="pre_delay_ms" value="95"/></plugkit_gallery>)";
     static constexpr char slap[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="delay_sync" value="1"/><PARAM id="echo_note" value="6"/><PARAM id="feedback" value="15"/></plugkit_gallery>)";
@@ -717,15 +716,14 @@ void heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const 
 
 void fitStudy (PageContext& page, Specimen& s, StudyFrame& frame, int width, int height)
 {
-    const int fullWidth = shellWidth (width);
-    if (page.availableWidth < fullWidth)
-    {
-        const auto scale = static_cast<float> (page.availableWidth - 1) / static_cast<float> (fullWidth);
-        frame.editor.setTransform (juce::AffineTransform::scale (scale));
-        frame.canvas.childBoundsChanged (&frame.editor);
-        s.stage().setSize (page.availableWidth, juce::roundToInt (std::ceil (scale * static_cast<float> (shellHeight (height)))));
-        frame.setBounds (s.stageBounds());
-    }
+    frame.editor.study.setSize (width, height);
+    frame.editor.resized();
+    const int available = std::min (page.availableWidth, 1200);
+    const float scale = available == 1200 ? 1.0f : static_cast<float> (available - 1) / 1200.0f;
+    frame.editor.setTransform (juce::AffineTransform::scale (scale));
+    frame.canvas.childBoundsChanged (&frame.editor);
+    s.stage().setSize (available, juce::roundToInt (std::ceil (scale * 760.0f)));
+    frame.setBounds (s.stageBounds());
 }
 
 // The silent previews have one peak envelope shared by both channels.
@@ -1536,7 +1534,7 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
-    constexpr int width = 680 + t::layout::gap + t::layout::meterWidth;
+    constexpr int width = 900 + t::layout::gap + t::layout::meterWidth;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Sweep off to set input level. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", shellWidth (width), shellHeight (502));
@@ -1551,12 +1549,12 @@ void dynamicPage (PageContext& page)
         p.setValueNotifyingHost (p.convertTo0to1 (slot == 3 ? -8.0f : 7.0f));
     }
     auto& display = s.make<eq::EqDisplay> (live, live.editing);
-    s.place (display, { 0, 0, 680, 182 }); // Leave the frequency axis clear of both detector labels.
+    s.place (display, { 0, 0, 900, 182 }); // Leave the frequency axis clear of both detector labels.
     auto& zoom = s.make<staple::DisplayRangeChip> ([&live] { return live.rangeDb; }, [&live] (int db) { live.rangeDb = db; });
-    s.place (zoom, { 574, 4, 96, 24 });
+    s.place (zoom, { 794, 4, 96, 24 });
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
-    s.place (panel, { 0, 215, 680, 170 });
-    panel.setAnchor ({ 340, 382 });
+    s.place (panel, { 0, 215, 900, 170 });
+    panel.setAnchor ({ 450, 382 });
     eq::DynamicsSection::Detector detector {
         [&live] (int slot) { return slot > 0 && slot <= live.editing.slots() ? live.envelopes[static_cast<size_t> (slot)].level : -80.0; },
         [&live] (int slot) { live.auditionSlot = slot; }
@@ -1576,7 +1574,7 @@ void dynamicPage (PageContext& page)
     staple::setHelp (meter, "Output per channel. Click a clip light to clear it.", "Output Meter");
     s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, 441 });
     auto& readings = s.make<GainReadings> (live, panel);
-    s.place (readings, { 0, 395, 680, 46 });
+    s.place (readings, { 0, 395, 900, 46 });
     footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range, &readings] {
         meter.setVisible (output.shown);
         const int right = output.shown ? meter.getX() - t::layout::gap : meter.getRight();
@@ -1587,11 +1585,11 @@ void dynamicPage (PageContext& page)
         readings.setSize (right, readings.getHeight());
     };
     auto& label = s.make<juce::Label> ("", "Input level");
-    s.place (label, { 45, 455, 86, 38 });
+    s.place (label, { 155, 455, 86, 38 });
     auto& inputDb = s.make<juce::Label>();
     inputDb.setJustificationType (juce::Justification::centredRight);
     inputDb.setFont (staple::font (t::size::fs3, staple::Weight::medium));
-    s.place (inputDb, { 125, 455, 76, 38 });
+    s.place (inputDb, { 235, 455, 76, 38 });
     struct InputLevel final : juce::Slider, private juce::Timer
     {
         InputLevel (LiveEq& eq, preview::EqOutput& out) : live (eq), output (out) { startTimerHz (30); }
@@ -1627,14 +1625,14 @@ void dynamicPage (PageContext& page)
     };
     staple::setHelp (motion, "Set the level of the simulated input to test how each band reacts.", "Input level");
     motion.setValue (-21, juce::sendNotificationSync);
-    s.place (motion, { 205, 455, 335, 38 });
+    s.place (motion, { 315, 455, 335, 38 });
     auto& play = s.make<staple::PillButton> ("Sweep");
     staple::setHelp (play, "Vary the input level automatically. Turn off to hold the current level and adjust it by hand.", "Sweep");
     play.setClickingTogglesState (true);
     s.make<juce::ButtonParameterAttachment> (page.parameter ("eq_sweep"), play);
     play.onClick = [&play, &motion] { motion.animate (play.getToggleState()); };
     play.onClick();
-    s.place (play, { 555, 462, play.idealWidth(), 24 });
+    s.place (play, { 665, 462, play.idealWidth(), 24 });
     for (auto* child : panel.getChildren())
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
@@ -2533,14 +2531,64 @@ juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui
     return row;
 }
 
+juce::Component& compressorStereo (PageContext& page, Specimen& s)
+{
+    auto& row = s.make<juce::Component> ("Saturation and stereo");
+    row.setSize (664, 112);
+    auto& power = s.make<staple::IconButton> ("Saturation", staple::Icon::power);
+    power.setTitle ("Saturation");
+    power.setClickingTogglesState (true);
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("saturation"), power);
+    staple::setHelp (power, "Switch saturation on or off.", "Saturation");
+    row.addAndMakeVisible (power);
+    power.setBounds (4, 32, 24, 24);
+    auto selector = [&] (int x, int width, const char* id, const char* name, const char* hint) -> auto& {
+        auto& choice = s.make<staple::SegmentedSwitch> (page.parameter (id));
+        choice.setRefined (true);
+        staple::setHelp (choice, hint, name);
+        row.addAndMakeVisible (choice);
+        choice.setBounds (juce::Rectangle<int> (std::min (width, choice.idealWidth()), choice.height).withCentre ({ x, 44 }));
+        auto& label = s.make<juce::Label>();
+        label.setText (name, juce::dontSendNotification);
+        label.setFont (staple::font (10, staple::Weight::medium));
+        label.setColour (juce::Label::textColourId, colour::refinedLabel);
+        label.setJustificationType (juce::Justification::centred);
+        row.addAndMakeVisible (label);
+        label.setBounds (x - width / 2, 85, width, 16);
+        return choice;
+    };
+    auto knob = [&] (int x, const char* id, const char* name, staple::Icon glyph, const char* hint) -> auto& {
+        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
+        dial.setLook (staple::Knob::Look::refined, glyph);
+        dial.setHint (hint);
+        row.addAndMakeVisible (dial);
+        dial.setBounds (x - 54, 44 - dial.knob().getIdealSize() / 2, 108, dial.idealHeight());
+        return dial;
+    };
+    auto& position = selector (120, 170, "comp_position", "SATURATION", "Before affects detection. After shapes the compressed signal.");
+    auto& drive = knob (264, "comp_drive", "Drive", staple::Icon::character, "Drive the soft clipper by up to 24 dB.");
+    selector (440, 216, "comp_placement", "PROCESSING", "Process both channels, the centre, or the stereo difference.");
+    auto& link = knob (604, "comp_link", "Stereo Link", staple::Icon::distance, "At 100% both channels follow the louder key.");
+    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive, &position] (float on) {
+        drive.setEnabled (on > 0.5f);
+        position.setEnabled (on > 0.5f);
+    }).sendInitialUpdate();
+    s.make<juce::ParameterAttachment> (page.parameter ("comp_placement"), [&link] (float mode) {
+        link.setEnabled (mode < 0.5f);
+    }).sendInitialUpdate();
+    return row;
+}
+
 void compressorPreview (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
-    constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
+    const int width = std::min (page.availableWidth, preview::CompressorEditor::width);
+    const float scale = width == preview::CompressorEditor::width ? 1.0f : static_cast<float> (width - 1) / preview::CompressorEditor::width;
+    const int height = static_cast<int> (std::ceil (scale * preview::CompressorEditor::height));
     auto& s = page.add ("comp1   /   Prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Pull Threshold down for more compression. Drag the outer nodes to filter the detector. Choose Detail and open Advanced for gate timing, range and key source. Levels are simulated.", width, height);
+                        "Pull Threshold down for more compression. Choose Detail for saturation and stereo processing. Open Advanced for gate timing and key source. Levels are simulated.", width, height);
     s.keep (model);
-    auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
+    auto& frame = s.make<preview::CompressorFrame> (page.processor, scale, *model);
     s.place (frame, { 0, 0, width, height });
     auto& editor = frame.editor;
     auto place = [&editor] (juce::Component& c, juce::Rectangle<int> bounds) {
@@ -2549,19 +2597,22 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     };
     auto& compact = s.make<juce::Component> ("Compact controls");
     auto& expanded = s.make<juce::Component> ("Expanded controls");
-    for (auto* body : { &compact, &expanded })
-        place (*body, { 0, 0, 564, 316 });
+    place (compact, { 0, 0, 564, 316 });
+    place (expanded, { 0, 0, 884, 520 });
+    auto& stereo = compressorStereo (page, s);
+    expanded.addAndMakeVisible (stereo);
+    stereo.setTopLeftPosition (110, 404);
     staple::markOverlayLayer (expanded);
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& eqView = s.make<eq::EqDisplay> (*model, edit);
     expanded.addAndMakeVisible (eqView);
-    eqView.setBounds (0, 0, 564, 164);
+    eqView.setBounds (0, 0, 884, 234);
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
-    fullRow.setBounds (0, 178, 564, fullRow.idealHeight());
+    fullRow.setBounds (160, 252, 564, fullRow.idealHeight());
     auto& details = compressorAdvanced (page, s, frame.session.editHistory());
     expanded.addChildComponent (details);
-    details.setTopLeftPosition (0, 168);
+    details.setTopLeftPosition (160, 242);
     editor.advanced.onToggle = [&details, &fullRow] (bool open) {
         fullRow.setVisible (! open);
         details.setVisible (open);
@@ -2573,7 +2624,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         editor.advanced.onToggle (true);
     }
     auto& layout = page.parameter ("comp_view");
-    const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::detailedWidth, 286 }, 3, 222, 94);
+    const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::compactWidth, 286 }, 3, 222, 94);
     auto& slab = s.make<staple::ControlSlab>();
     auto placeCompact = [&compact] (juce::Component& c, juce::Rectangle<int> bounds) {
         compact.addAndMakeVisible (c);
@@ -2594,65 +2645,76 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         preview::Compressor& compressor;
     };
     auto& meter = s.make<GainReductionMeter> (std::make_unique<Reduction> (*model), "Compact gain reduction", 24.0);
-    auto& output = s.make<StudyOutput>();
+    auto& output = s.make<preview::CompressorOutput> (*model);
     auto& out = s.make<OutputMeter> (output);
     auto& meters = s.make<juce::Component>();
     place (meters, row.meters.reduced (0, 14));
-    auto lane = [&] (juce::Component& bar, const char* name, int x) {
-        auto& label = s.make<MeterLabel> (name);
-        meters.addAndMakeVisible (label);
-        meters.addAndMakeVisible (bar);
-        auto area = juce::Rectangle<int> (x, 0, t::layout::meterWidth, meters.getHeight());
-        label.setBounds (area.removeFromBottom (MeterLabel::lineHeight));
-        bar.setBounds (area);
-    };
-    lane (meter, "GR", 0);
-    lane (out, "Out", meters.getWidth() - t::layout::meterWidth);
+    auto& grLabel = s.make<MeterLabel> ("GR");
+    auto& outLabel = s.make<MeterLabel> ("Out");
+    meters.addAndMakeVisible (meter);
+    meters.addAndMakeVisible (out);
+    meters.addAndMakeVisible (grLabel);
+    meters.addAndMakeVisible (outLabel);
 
     auto& quick = s.make<juce::Component> ("Quick controls");
-    place (quick, { 0, 0, 572, 236 });
+    place (quick, { 0, 0, 884, 520 });
     auto put = [&quick] (juce::Component& c, juce::Rectangle<int> bounds) {
         quick.addAndMakeVisible (c);
         c.setBounds (bounds);
     };
-    using Record = LevelGraph::Levels;
-    auto& feed = s.make<preview::CompressorFeed> (*model);
-    feed.onOutput = [&output, &meters] (double db) { if (meters.isVisible()) output.push (db); };
-    auto& history = s.make<LevelHistory<Record>> (s.stage(), feed);
+    s.make<preview::CompressorFeed> (s.stage(), output);
     staple::markOverlayLayer (quick);
     auto& spectrum = s.make<eq::EqDisplay> (*model, edit);
     spectrum.setDisplayHelp ("Drag the outer nodes to filter bass or treble in the detector. Drag the bell to change sensitivity.", "Detector EQ");
-    put (spectrum, { 94, 0, 358, 236 });
+    put (spectrum, { 106, 0, 778, 520 });
     auto& threshold = page.parameter ("comp_threshold");
     auto& fader = s.make<staple::FaderColumn> ("Threshold", "Pull down for more compression", -60, 0);
-    put (fader, { 0, 0, 88, 236 });
+    put (fader, { 0, 0, 88, 520 });
     fader.fader().describe (threshold);
     fader.fader().readLevel = [model] { return model->input; };
     s.make<staple::ThresholdAttachment> (fader.fader(), threshold, nullptr, nullptr);
     s.make<juce::ParameterAttachment> (threshold, [&fader] (float) { fader.repaint(); });
     s.setHoverTarget (fader.fader());
-    for (bool gr : { true, false })
-    {
-        PeakMeter::Config config;
-        config.kind = gr ? PeakMeter::Kind::reduction : PeakMeter::Kind::level;
-        config.lowDb = gr ? -24 : -60;
-        config.highDb = gr ? 0 : 6;
-        config.scaleStepDb = gr ? 6 : 12;
-        config.barThickness = 10;
-        auto& bar = s.make<PeakMeter> (history, std::vector<double Record::*> {
-            gr ? &Record::gainReductionDb : &Record::outputDb }, gr ? "Gain reduction" : "Output", config);
-        put (bar, { gr ? 456 : 516, 0, 56, 212 });
-    }
-    auto& labels = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
-        g.setFont (staple::font (11, staple::Weight::medium));
-        g.setColour (colour::refinedLabel);
-        g.drawText ("GR", area.removeFromLeft (56), juce::Justification::centred);
-        g.drawText ("OUT", area.removeFromRight (56), juce::Justification::centred);
-    });
-    put (labels, { 456, 212, 116, 24 });
-    editor.showControls = [&compact, &expanded, &quick, &meters] (bool simple, bool small) {
+    // Compact has no processing row. Use the same controls in a footer popover.
+    auto& processing = s.make<FooterReadout> ("Saturation and stereo", "SAT", "");
+    auto& popup = s.make<staple::Popover>();
+    auto& options = compressorStereo (page, s);
+    popup.setCardSize (options.getWidth() + 24, options.getHeight() + 16);
+    popup.addAndMakeVisible (options);
+    options.setTopLeftPosition (popup.getCardBounds().getTopLeft().translated (12, 8));
+    processing.makeDraggable ("Drive", "Click to edit saturation and stereo settings. Drag to adjust Drive.");
+    s.make<Attachment> (page.parameter ("comp_drive"), processing.setting());
+    auto refresh = [&processing, &p = page.processor] (float) {
+        const auto& drive = p.parameter ("comp_drive");
+        const auto db = juce::String (drive.convertFrom0to1 (drive.getValue()), 1);
+        processing.setButtonText (p.parameter ("saturation").getValue() > 0.5f ? "SAT +" + db + " dB" : juce::String ("SAT Off"));
+    };
+    for (auto id : { "comp_drive", "saturation" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), refresh).sendInitialUpdate();
+    processing.onClick = [&popup, &processing] {
+        if (popup.isOpen()) popup.close();
+        else
+        {
+            popup.open (processing, staple::Popover::Placement::above);
+            processing.setOpen (true);
+        }
+    };
+    popup.onClose = [&processing] { processing.setOpen (false); };
+    editor.footer.addRight (processing, [&processing] { return processing.isVisible() ? 108 : 0; });
+    editor.showControls = [&compact, &expanded, &quick, &meters, &processing, &popup, &editor, &meter, &out, &grLabel, &outLabel,
+                           compactMeters = row.meters.reduced (0, 14)] (bool simple, bool small) {
+        if (! small && popup.isOpen()) popup.close();
+        processing.setVisible (small);
+        editor.footer.resized();
         quick.setVisible (simple);
-        meters.setVisible (! simple);
+        meters.setBounds (small ? compactMeters : juce::Rectangle<int> (906, 0, 94, 520));
+        auto lane = [&meters] (juce::Component& bar, MeterLabel& label, int x) {
+            auto area = juce::Rectangle<int> (x, 0, t::layout::meterWidth, meters.getHeight());
+            label.setBounds (area.removeFromBottom (MeterLabel::lineHeight));
+            bar.setBounds (area);
+        };
+        lane (meter, grLabel, 0);
+        lane (out, outLabel, meters.getWidth() - t::layout::meterWidth);
         compact.setVisible (small);
         expanded.setVisible (! simple && ! small);
     };
@@ -2718,7 +2780,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     add (0, false, "gate_on", "Gate", I::duck);
     add (2, true, "release", "Release", I::release);
     add (2, true, "detect_low", "High-Pass", I::tone);
-    add (2, true, "drive", "Drive", I::character);
+    add (2, true, "comp_drive", "Drive", I::character);
     add (2, false, "auto_release", "Auto Release", I::release);
     add (2, false, "hp_on", "On", I::tone);
     add (2, false, "hold", "Hold", I::lookahead);
@@ -2824,6 +2886,12 @@ void compPage (PageContext& page)
         advancedStudy.keep (model);
         auto& detailRow = compressorAdvanced (page, advancedStudy, model->history);
         advancedStudy.place (detailRow, detailRow.getLocalBounds());
+    }
+    {
+        auto& study = page.add ("comp1   /   Saturation and stereo", "SegmentedSwitch + LabelledKnob",
+                                "Enable saturation and raise Drive. Compare Before and After while watching gain reduction. Choose Stereo to unlink the channels, or process only Mid or Side.", 664, 112);
+        auto& row = compressorStereo (page, study);
+        study.place (row, row.getLocalBounds());
     }
     auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
                         "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 530, 350);

@@ -3,14 +3,17 @@
 #include "GalleryProcessor.h"
 #include "CompressorGain.h"
 #include "plugkit/Gate.h"
+#include "plugkit/Saturation.h"
+#include "plugkit/OutputLevelTap.h"
+#include "plugkit/ui/OutputLevelSource.h"
+#include "plugkit/ui/OutputParameters.h"
 #include "plugkit/BandResponse.h"
 #include "plugkit/TransferCurve.h"
 #include "plugkit/ui/eq/EqHost.h"
 #include "plugkit/ui/EditHistory.h"
-#include "plugkit/ui/LevelGraph.h"
+#include "plugkit/ui/EditorTick.h"
 #include <array>
 #include <cmath>
-#include <functional>
 
 namespace gallery::preview
 {
@@ -30,7 +33,7 @@ inline constexpr std::array<CompressorStyle, 8> compressorStyles {{
     { "gate_threshold", "gate_on", "release", "auto_release", 3, -36, 6, 6, 10, 100, true },
     { "attack", "knee", "release", "auto_release", 4, -36, 8, 6, 10, 100, false },
     { "attack", "hp_on", "release", "auto_release", 2, -30, 4, 6, 30, 100, true },
-    { "attack", "hold", "drive", "saturation", 4, -30, 10, 3, 5, 50, false }
+    { "attack", "hold", "comp_drive", "saturation", 4, -30, 10, 3, 5, 50, false }
 }};
 
 struct Compressor final : plugkit::ui::eq::EqHost
@@ -251,31 +254,62 @@ struct Compressor final : plugkit::ui::eq::EqHost
         const double key = external ? std::max (-80.0, -4.0 - 190 * std::fmod (phase + 0.25, 0.5)) : db;
         const double frequency = external ? 90.0 : hz;
         detector = juce::jlimit (-80.0, 0.0, source < 0 && ! external ? db + response (hz) : filteredLevel (key, frequency));
+        const bool before = value ("saturation") > 0.5 && value ("comp_position") < 0.5;
+        const double drive = plugkit::decibelsToGain (value ("comp_drive"));
+        const double peak = plugkit::decibelsToGain (db);
+        const int placement = juce::roundToInt (value ("comp_placement"));
         if (value ("bypass") > 0.5)
         {
-            hold = reduction = gateReduction = 0;
+            rightHold = rightReduction = hold = reduction = gateReduction = 0;
             gateRunning = false;
             output = input;
             return detector;
         }
         gateReduction = gateLoss (seconds);
         detector -= gateReduction;
-        const auto settings = curve();
-        const auto target = plugkit::dynamics::gainReduction (detector, settings);
-        if (target >= reduction)
-            hold = value ("hold") / 1000;
-        else if (hold > 0)
+        // Use the same panned carrier and quadrature component as the stereo meter.
+        const double balance = rightBalance();
+        if (! external)
         {
-            const double held = std::min (hold, seconds);
-            seconds -= held;
-            hold -= held;
+            const double selected = placement == 0 ? 1.0 : std::hypot (1 + (placement == 1 ? balance : -balance), 0.28) * 0.5;
+            detector += plugkit::gainToDecibels (selected);
+            const double driven = peak * selected * drive * plugkit::decibelsToGain (-gateReduction);
+            if (before && driven > 1)
+                detector += plugkit::gainToDecibels (plugkit::saturation::shape (driven) / driven);
         }
-        const auto ms = target >= reduction ? value ("attack") : value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
-        reduction += (target - reduction) * (1 - std::exp (-1000 * seconds / ms));
+        const auto settings = curve();
+        const double attack = value ("attack"), release = value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
+        auto follow = [&] (double level, double& loss, double& remaining) {
+            const auto target = plugkit::dynamics::gainReduction (level, settings);
+            double elapsed = seconds;
+            if (target >= loss)
+                remaining = value ("hold") / 1000;
+            else
+            {
+                const double held = std::min (remaining, elapsed);
+                elapsed -= held;
+                remaining -= held;
+            }
+            loss += (target - loss) * (1 - std::exp (-1000 * elapsed / (target >= loss ? attack : release)));
+        };
+        follow (detector, reduction, hold);
+        if (placement == 0 && ! external && value ("comp_link") < 100)
+        {
+            const double right = std::hypot (balance, 0.28);
+            const double linked = right + (1 - right) * value ("comp_link") / 100;
+            follow (detector + plugkit::gainToDecibels (linked), rightReduction, rightHold);
+        }
+        else
+        {
+            rightReduction = reduction;
+            rightHold = hold;
+        }
         output = input - gateReduction - reduction + outputTrim();
         return detector;
     }
 
+    double rightBalance() const { return 0.62 + 0.24 * std::sin (phase * 2.5); }
+    double rightReduction = 0, rightHold = 0;
     GalleryProcessor& processor;
     plugkit::ui::EditHistory history;
     plugkit::ui::eq::BandParameters bands;
@@ -287,31 +321,101 @@ struct Compressor final : plugkit::ui::eq::EqHost
     double reduction = 0, phase = 3, hold = 0, input = -60, detector = -60, output = -60;
 };
 
-// One clock for the graph, transfer dot, fader and both meters. Generate a
-// sample every 5 ms and hold it over the 16-sample runs the graph consumes.
-struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::LevelGraph::Levels>
+// A silent 5 ms carrier block per envelope step. Use the same waves for all
+// three views so changing view cannot change the compressor or meter clock.
+struct CompressorOutput final : plugkit::ui::OutputLevelSource
 {
-    using Record = plugkit::ui::LevelGraph::Levels;
-    explicit CompressorFeed (Compressor& c) : model (c) {}
-    void skipLevels() override {}
-    int levelHistoryCapacity() const override { return 50; }
-    int readLevels (Record* dest, int capacity) override
+    explicit CompressorOutput (Compressor& c) : model (c), reader (c.processor.parameterState())
     {
-        for (int i = 0; i < capacity; ++i)
-        {
-            if (remaining == 0)
-            {
-                model.advance (0.005);
-                if (onOutput) onOutput (model.output);
-                remaining = 15;
-            }
-            dest[i] = { model.input, model.output, model.reduction };
-            --remaining;
-        }
-        return capacity;
+        stage.prepare (48000, 2);
+        for (auto& tap : taps) tap.prepare (48000);
     }
+
+    void render()
+    {
+        const bool bypass = model.value ("bypass") > 0.5;
+        const bool saturate = ! bypass && model.value ("saturation") > 0.5;
+        const bool before = model.value ("comp_position") < 0.5;
+        const double drive = plugkit::decibelsToGain (model.value ("comp_drive"));
+        const int placement = juce::roundToInt (model.value ("comp_placement"));
+        const double amplitude = plugkit::decibelsToGain (model.input);
+        const double gate = plugkit::decibelsToGain (-model.gateReduction);
+        const double leftGain = plugkit::decibelsToGain (-model.reduction);
+        const double rightGain = plugkit::decibelsToGain (-model.rightReduction);
+        const double balance = model.rightBalance();
+        auto process = [=] (double sample, double gain) {
+            sample *= gate;
+            if (saturate && before) sample = plugkit::saturation::shape (sample * drive) / drive;
+            sample *= gain;
+            return saturate && ! before ? plugkit::saturation::shape (sample * drive) / drive : sample;
+        };
+        constexpr int count = 240;
+        std::array<float, count> left, right;
+        for (int i = 0; i < count; ++i)
+        {
+            const double angle = juce::MathConstants<double>::twoPi * i / count;
+            double l = amplitude * std::sin (angle);
+            double r = balance * l + amplitude * 0.28 * std::cos (angle);
+            if (! bypass && placement == 0)
+            {
+                l = process (l, leftGain);
+                r = process (r, rightGain);
+            }
+            else if (! bypass)
+            {
+                double mid = (l + r) * 0.5, side = (l - r) * 0.5;
+                if (placement == 1) mid = process (mid, leftGain);
+                else side = process (side, leftGain);
+                l = mid + side;
+                r = mid - side;
+            }
+            left[static_cast<size_t> (i)] = static_cast<float> (l);
+            right[static_cast<size_t> (i)] = static_cast<float> (r);
+        }
+        auto settings = reader.read();
+        if (std::isfinite (settings.gainDb)) settings.gainDb = model.outputTrim();
+        stage.setSettings (bypass ? plugkit::OutputSettings {} : settings, 0, true);
+        float* channels[] { left.data(), right.data() };
+        stage.process ({ channels, 2, count });
+        float peak = 0;
+        for (size_t ch = 0; ch < 2; ++ch)
+        {
+            taps[ch].process (channels[ch], count);
+            for (float v : ch == 0 ? left : right)
+            {
+                peak = std::max (peak, std::abs (v));
+                if (std::abs (v) > 1) clips[ch] = true;
+            }
+        }
+        model.output = juce::Decibels::gainToDecibels (peak);
+    }
+    int outputLevelChannels() const override { return 2; }
+    plugkit::OutputLevel readOutputLevel (int ch) override { return taps.at (static_cast<size_t> (ch)).read(); }
+    bool isClipLit (int ch) const override { return clips.at (static_cast<size_t> (ch)); }
+    void clearClipLights() override { clips.fill (false); }
     Compressor& model;
-    std::function<void (double)> onOutput;
-    int remaining = 0;
+    plugkit::ui::OutputParameterReader reader;
+    plugkit::OutputStage stage;
+    std::array<plugkit::OutputLevelTap, 2> taps;
+    std::array<bool, 2> clips {};
+};
+
+// Keep the envelopes and stereo meter on one clock, independent of the view.
+struct CompressorFeed final : plugkit::ui::EditorTick::Client
+{
+    CompressorFeed (juce::Component& owner, CompressorOutput& out) : Client (owner), output (out) {}
+    bool isActive() const override { return true; }
+    void tick (double seconds) override
+    {
+        pending += seconds;
+        while (pending >= 0.005)
+        {
+            output.model.advance (0.005);
+            output.render();
+            pending -= 0.005;
+        }
+    }
+    CompressorOutput& output;
+    double pending = 0;
 };
 }
