@@ -356,6 +356,7 @@ public:
         static constexpr char firm[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
         auto c = Editor::commonConfig (galleryProcessor);
         c.productName = "PlugKit Gallery Comp1";
+        c.compactWindow = { { 540, 388 }, { 540, 388 }, { 540, 388 } };
         c.presetFileExtension = ".comp1gallerypreset";
         c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
         c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
@@ -386,30 +387,29 @@ public:
         : PreviewShell (p, session, { "comp1", "bypass" }), footer (p, p.parameterState(), session, footerConfig (model)),
           source (p.parameter ("comp_source"), session.editHistory(), "Source"),
           style (p.parameter ("comp_style"), session.editHistory(), "Style"),
-          view (p.parameter ("comp_view"), session.editHistory(), "View")
+          view (p.parameter ("comp_view"), session.editHistory(), "Mode")
     {
         content().addAndMakeVisible (body);
         body.setExplicitFocusOrder (firstFocusOrder);
         slot.addAndMakeVisible (source);
         slot.addAndMakeVisible (style);
-        footer.addLeft (slot, [this] { return quick ? source.getIdealWidth() : style.getIdealWidth(); });
-        footer.addRight (view);
+        footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
+        footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
+        footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
         stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
 
-    void showQuick (bool on)
-    {
-        quick = on;
-        source.setVisible (on);
-        style.setVisible (! on);
-        footer.resized();
-        resized();
-    }
-
     void layOutBody (juce::Rectangle<int> area) override
     {
+        const bool compact = showsCompactView();
+        const bool quick = ! compact && quickMode;
+        source.setVisible (quick);
+        style.setVisible (! quick);
+        view.setVisible (! compact);
+        footer.resized();
+        if (showControls) showControls (quick, compact);
         const int w = quick ? width - 28 : 632, h = quick ? 236 : 316;
         body.setSize (w, h);
         body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
@@ -424,7 +424,8 @@ public:
                 child->setBounds (getLocalBounds());
         }
     };
-    bool quick = true;
+    std::function<void (bool, bool)> showControls;
+    bool quickMode = true;
     juce::Component body;
     PluginFooter footer;
     SelectorSlot slot;

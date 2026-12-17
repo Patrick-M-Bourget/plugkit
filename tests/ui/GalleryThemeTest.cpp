@@ -163,12 +163,12 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.source.bypass.load() > 0.5f);
     session.editHistory().undo();
     CHECK (editor.source.bypass.load() < 0.5f);
-    editor.footer.viewSwitch().switcher().segment (1).onClick();
+    editor.footer.viewSwitch().onClick();
     CHECK (editor.compactStrip.isVisible());
     CHECK (editor.compactPeak.isVisible());
     CHECK_FALSE (editor.display.isVisible());
     CHECK (editor.getWidth() == 960);
-    editor.footer.viewSwitch().switcher().segment (0).onClick();
+    editor.footer.viewSwitch().onClick();
     CHECK (editor.strip.isVisible());
     CHECK_FALSE (editor.compactStrip.isVisible());
     session.pickUiScale (150);
@@ -628,7 +628,12 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     p.set ("comp_threshold", -31);
     p.set ("comp_view", 0);
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
-    p.set ("comp_view", 2);
+    editor.footer.viewSwitch().onClick();
+    CHECK_FALSE (editor.view.isVisible());
+    editor.footer.viewSwitch().onClick();
+    CHECK (quick->isVisible());
+    p.set ("comp_view", 1);
+    editor.footer.viewSwitch().onClick();
     for (int i = 0; i < 8; ++i)
     {
         CAPTURE (i);
@@ -645,17 +650,17 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         p.set ("comp", 100);
         CHECK (std::abs (value ("comp_threshold") - style.endThreshold) < 0.001f);
         CHECK (std::abs (value ("ratio") - style.endRatio) < 0.001f);
-        p.set ("comp_view", 1);
+        editor.footer.viewSwitch().onClick();
         CHECK_FALSE (compact->isVisible());
         CHECK (expanded->isVisible());
         p.set ("ratio", 3.5f);
-        p.set ("comp_view", 2);
+        editor.footer.viewSwitch().onClick();
         CHECK (compact->isVisible());
         CHECK_FALSE (expanded->isVisible());
         CHECK (value ("comp_follow") < 0.5f);
         CHECK (std::abs (value ("ratio") - 3.5f) < 0.001f);
     }
-    p.set ("comp_view", 1);
+    editor.footer.viewSwitch().onClick();
     auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*expanded);
     REQUIRE (display != nullptr);
     display->selectBand (2);
@@ -760,8 +765,8 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
         const auto image = capture (page);
         const auto bounds = page.getLocalArea (footer, footer->getLocalBounds());
         REQUIRE (bounds.getHeight() == staple::tokens::layout::footerHeight);
-        // The inset contains no controls. Compare every row including the one-pixel divider.
-        const auto strip = image.getClippedImage (bounds.withWidth (3));
+        // The inset contains no controls. Compare the rail edge above the bypass glyph.
+        const auto strip = image.getClippedImage (bounds.withSizeKeepingCentre (bounds.getWidth(), staple::tokens::footer::surfaceHeight).withWidth (3).translated (17, 0));
         CHECK (strip.getPixelAt (1, 0) != strip.getPixelAt (1, 1));
         if (reference.isValid())
             CHECK (changedPixels (reference, strip) == 0);

@@ -159,13 +159,22 @@ void EditorShell::tick (double)
 void EditorShell::paintFooterBackground (juce::Graphics& g, const juce::Component& theme, juce::Rectangle<int> bounds)
 {
     namespace colour = staple::tokens::colour;
-    const auto area = bounds.toFloat();
+    // Keep the shell's existing clearance and hit targets. Only the narrow
+    // rail behind the controls is filled, with a soft rise at either end.
+    const auto area = bounds.withSizeKeepingCentre (bounds.getWidth(), staple::tokens::footer::surfaceHeight).toFloat();
+    const float x = area.getX(), y = area.getY(), right = area.getRight(), bottom = area.getBottom();
+    const float end = std::min (16.0f, area.getWidth() * 0.25f);
+    juce::Path rail;
+    rail.startNewSubPath (x, bottom);
+    rail.cubicTo (x + end * 0.8f, bottom, x + end * 0.2f, y, x + end, y);
+    rail.lineTo (right - end, y);
+    rail.cubicTo (right - end * 0.2f, y, right - end * 0.8f, bottom, right, bottom);
     const auto top = staple::LookAndFeel::surface (theme, colour::refinedFaceMid);
-    const auto bottom = staple::LookAndFeel::surface (theme, colour::refinedFaceEdge);
-    g.setGradientFill (juce::ColourGradient::vertical (top, area.getY(), bottom, area.getBottom()));
-    g.fillRect (area);
-    g.setColour (staple::LookAndFeel::accent (theme, colour::structureLit).withAlpha (0.32f));
-    g.drawHorizontalLine (bounds.getY(), area.getX(), area.getRight());
+    const auto base = staple::LookAndFeel::surface (theme, colour::refinedFaceEdge);
+    g.setGradientFill (juce::ColourGradient::vertical (top.darker (0.18f), y, base.darker (0.32f), bottom));
+    g.fillPath (rail);
+    g.setColour (staple::LookAndFeel::accent (theme, colour::structureLit).withAlpha (0.22f));
+    g.strokePath (rail, juce::PathStrokeType (1.0f));
 }
 
 void EditorShell::paint (juce::Graphics& g)

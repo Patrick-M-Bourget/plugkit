@@ -1875,13 +1875,15 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         g.drawText ("OUT", area.removeFromRight (56), juce::Justification::centred);
     });
     put (labels, { 456, 212, 116, 24 });
-    s.make<juce::ParameterAttachment> (layout, [&compact, &expanded, &quick, &editor, &meter] (float selected) {
-        const int index = juce::roundToInt (selected);
-        editor.showQuick (index == 0);
-        quick.setVisible (index == 0);
-        meter.setVisible (index != 0);
-        compact.setVisible (index == 2);
-        expanded.setVisible (index == 1);
+    editor.showControls = [&compact, &expanded, &quick, &meter] (bool simple, bool small) {
+        quick.setVisible (simple);
+        meter.setVisible (! simple);
+        compact.setVisible (small);
+        expanded.setVisible (! simple && ! small);
+    };
+    s.make<juce::ParameterAttachment> (layout, [&editor] (float selected) {
+        editor.quickMode = selected < 0.5f;
+        editor.resized();
     }).sendInitialUpdate();
 
     // Create each control once. A style change never destroys a focused slider or its attachment.

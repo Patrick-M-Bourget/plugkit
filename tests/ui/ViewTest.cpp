@@ -279,10 +279,12 @@ TEST_CASE ("The footer's Full | Compact switch picks the view as the UI Scale me
     footer->addAndMakeVisible (views);
     views.onPicked = [&] { shell (*editor).applyUiScale(); };
     CHECK (views.shownView() == View::full);
-    CHECK (views.getTitle() == "View");
+    CHECK (views.getTitle() == "Switch to Compact view");
 
     views.setBounds (0, 0, views.idealWidth(), 24);
-    views.switcher().segment (1).onClick();
+    views.onClick();
+    CHECK (views.getIcon() == staple::Icon::fullView);
+    CHECK (views.getTitle() == "Switch to Full view");
     harness::settle (100);
     CHECK (processor.sessionState().view() == View::compact);
     CHECK (views.shownView() == View::compact);
