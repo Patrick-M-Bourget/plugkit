@@ -2652,6 +2652,8 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         {
             auto& dial = s.make<staple::LabelledKnob> (p, name, primary ? refined::medium : refined::small);
             dial.setLook (staple::Knob::Look::refined, glyph);
+            if (juce::String (id) == "comp_colour")
+                dial.setHint ("Turn up Colour for more saturation as gain reduction increases. Watch the Out meters.");
             if (juce::String (id) == "gate_threshold")
             {
                 auto& knob = dial.knob();

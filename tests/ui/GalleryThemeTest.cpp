@@ -2061,6 +2061,41 @@ TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields
     CHECK_FALSE (c.auditioning());
 }
 
+TEST_CASE ("Gallery Comp1 Colour tracks character and reduction independently of saturation")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    c.input = -3;
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 0);
+    p.set ("saturation", 0);
+    p.set ("comp_threshold", -30);
+    auto peak = [&] (int style, float amount, double reduction) {
+        p.set ("comp_style", static_cast<float> (style));
+        p.set ("comp_colour", amount);
+        c.reduction = c.rightReduction = reduction;
+        out.render();
+        return c.output;
+    };
+    const auto dry = peak (0, 100, 12);
+    const auto vca = peak (1, 100, 12);
+    const auto fet = peak (2, 100, 12);
+    const auto opto = peak (3, 100, 12);
+    CHECK (fet < vca);
+    CHECK (vca < opto);
+    CHECK (opto < dry);
+    CHECK (std::abs (peak (4, 100, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (5, 100, 12) - opto) < 0.001);
+    CHECK (std::abs (peak (6, 100, 12) - vca) < 0.001);
+    CHECK (std::abs (peak (7, 100, 12) - fet) < 0.001);
+    CHECK (std::abs (peak (2, 0, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (2, 100, 0) - peak (0, 100, 0)) < 0.001);
+    p.set ("comp_threshold", -6);
+    CHECK (peak (2, 100, 12) > fet);
+}
+
 TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")
 {
     juce::ScopedJuceInitialiser_GUI gui;
