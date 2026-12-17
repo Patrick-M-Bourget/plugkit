@@ -89,6 +89,7 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     for (auto* wheel : { &gainWheel, &ceilingWheel })
     {
         wheel->setLook (staple::Knob::Look::refined);
+        wheel->setFaceCaption (wheel->labelText());
         addAndMakeVisible (*wheel);
     }
 

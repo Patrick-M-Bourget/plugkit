@@ -25,6 +25,9 @@ public:
         Space space = Space::hall;
         bool freeze = false, gateOn = false, gateAuto = false;
         double gateHoldMs = 100, gateReleaseMs = 250, gateThresholdDb = -36, shimmer = 0, duck = 0;
+        // Non-owning. Supply the host choice while synced, otherwise use milliseconds.
+        juce::AudioParameterChoice* preDelayNote = nullptr;
+        double bpm = 120;
     };
     struct Levels { double inputDb, keyDb, tailDb; };
     explicit ReverbVisualizer (Parameters parameters);

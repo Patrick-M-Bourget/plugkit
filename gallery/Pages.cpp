@@ -1,3 +1,4 @@
+#include "plugkit/GateSource.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "CompressorPreview.h"
 #include "plugkit/ui/staple/controls/CompactRow.h"
@@ -1323,7 +1324,7 @@ void reverbPage (PageContext& page)
     using namespace plugkit::ui;
     {
         auto& s = page.add ("reverb1   /   Space", "ui/plugkit/ui/ReverbVisualizer.h",
-                            "Drag the handles to shape the tail, room and stereo field. Select Plate for the plate geometry. Freeze holds the tail.", 670, 368);
+                            "Drag the handles to shape the tail, room and stereo field. Sync snaps Pre-delay to notes at 120 BPM. Freeze holds the tail.", 670, 368);
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
             page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
@@ -1336,9 +1337,19 @@ void reverbPage (PageContext& page)
         auto& freeze = s.make<staple::PillButton> ("Freeze");
         freeze.setClickingTogglesState (true);
         s.place (freeze, { 578, 329, freeze.idealWidth(), 24 });
-        auto update = [&view, &spaceChoice, &freeze] {
-            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(), .shimmer = 0.25 });
+        auto& sync = s.make<staple::PillButton> ("Sync");
+        sync.setClickingTogglesState (true);
+        s.place (sync, { 192, 329, sync.idealWidth(), 24 });
+        auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
+        auto& division = s.make<staple::ViewSelector> ("Pre-delay");
+        division.attach (note);
+        s.place (division, { 276, 326, 146, 30 });
+        auto update = [&view, &spaceChoice, &freeze, &sync, &note, &division] {
+            division.setVisible (sync.getToggleState());
+            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(),
+                               .shimmer = 0.25, .preDelayNote = sync.getToggleState() ? &note : nullptr });
         };
+        sync.onClick = update;
         s.make<juce::ParameterAttachment> (spaceChoice, [update, &view] (float) {
             update();
             view.setView (ReverbVisualizer::View::room);
@@ -1514,26 +1525,6 @@ void heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const 
     hero.addRing (ring);
 }
 
-// Gate1's vocal source, interpolated in log time. In this study a macro
-// move writes the three times directly so the graph and inset stay linked.
-void vocalTiming (GalleryProcessor& processor, double amount)
-{
-    struct Point { double percent, attack, hold, release; };
-    constexpr Point path[] { { 0, 0.5, 20, 100 }, { 40, 2, 50, 250 }, { 55, 2, 80, 300 },
-                             { 80, 10, 200, 500 }, { 100, 20, 400, 1200 } };
-    for (size_t i = 1; i < std::size (path); ++i)
-    {
-        const auto a = path[i - 1], b = path[i];
-        if (amount > b.percent) continue;
-        const double fraction = (amount - a.percent) / (b.percent - a.percent);
-        auto time = [fraction] (double low, double high) { return static_cast<float> (low * std::pow (high / low, fraction)); };
-        processor.set ("attack", time (a.attack, b.attack));
-        processor.set ("hold", time (a.hold, b.hold));
-        processor.set ("release", time (a.release, b.release));
-        return;
-    }
-}
-
 void gatePage (PageContext& page)
 {
     {
@@ -1585,7 +1576,7 @@ void gatePage (PageContext& page)
     }
     {
         auto& s = page.add ("gate1   /   Main controls", controls + "HeroRow.h",
-                            "Threshold carries hysteresis on its ring. Character sets attack, hold and release along Gate1's vocal timing curve.", 326, 168);
+                            "Threshold carries hysteresis on its ring. Choose a source, then turn Character to move the three envelope times together.", 326, 208);
         auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
         heroRing (page, s, threshold, "hysteresis");
         auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance);
@@ -1594,9 +1585,21 @@ void gatePage (PageContext& page)
         auto& row = s.make<staple::HeroRow>();
         for (auto* hero : { &threshold, &depth, &character }) row.add (*hero);
         s.place (row, { 0, 12, 326, row.idealHeight() });
-        s.make<juce::ParameterAttachment> (page.parameter ("character"), [&p = page.processor] (float amount) {
-            vocalTiming (p, amount);
-        }).sendInitialUpdate();
+        auto& source = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("gate_source"));
+        auto& selector = s.make<staple::ViewSelector> ("Source");
+        selector.attach (source);
+        s.place (selector, { 71, 174, 184, 30 });
+        auto updateTiming = [&p = page.processor, &source] (float) {
+            using namespace plugkit::gateSource;
+            auto& characterParam = p.parameter ("character");
+            const auto amount = characterParam.convertFrom0to1 (characterParam.getValue());
+            const auto t = timingAt (static_cast<Source> (source.getIndex()), amount / 100.0);
+            p.set ("attack", static_cast<float> (t.attackMs));
+            p.set ("hold", static_cast<float> (t.holdMs));
+            p.set ("release", static_cast<float> (t.releaseMs));
+        };
+        s.make<juce::ParameterAttachment> (source, updateTiming);
+        s.make<juce::ParameterAttachment> (page.parameter ("character"), updateTiming).sendInitialUpdate();
         s.setHoverTarget (character.knob());
     }
     {

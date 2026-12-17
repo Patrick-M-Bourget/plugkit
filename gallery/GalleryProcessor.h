@@ -6,6 +6,7 @@
 
 #include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/DelayVisualizer.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
 
@@ -164,6 +165,10 @@ private:
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
         l.add (number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_source", 1 }, "Gate Source",
+                                                            juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 1),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "pre_delay_note", 1 }, "Pre-delay Note",
+                                                            plugkit::ui::valueText::noteValueNames (18), 9),
                number ("character", "Character", { 0, 100 }, 45, 0, "%"),
                number ("distance", "Distance", { 0, 100 }, 60, 0, "%"),
                number ("low_decay", "Low Decay", { 0.25f, 2.0f }, 1.25f, 2, "x"),
@@ -198,7 +203,7 @@ private:
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),
                number ("pitch", "Pitch", { -12.0f, 12.0f }, 0.0f, 1, "st"),
-               number ("attack", "Attack", skewed (0.1f, 100.0f, 10.0f), 5.0f, 1, "ms"),
+               number ("attack", "Attack", skewed (0.02f, 100.0f, 10.0f), 5.0f, 2, "ms"),
                number ("hold", "Hold", skewed (0.0f, 500.0f, 50.0f), 40.0f, 0, "ms"),
                number ("release", "Release", skewed (5.0f, 2000.0f, 150.0f), 120.0f, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "space", 1 }, "Space",

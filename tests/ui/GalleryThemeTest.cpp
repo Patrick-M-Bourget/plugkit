@@ -1,3 +1,4 @@
+#include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 #include "../../gallery/CompressorPreview.h"
 #include "plugkit/ui/staple/controls/ViewSelector.h"
@@ -257,6 +258,28 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
 }
 
+TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwriting the free time")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "reverb1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* view = harness::findChild<ReverbVisualizer> (page);
+    auto* sync = harness::findChild<staple::PillButton> (page, [] (auto& b) { return b.getButtonText() == "Sync"; });
+    REQUIRE (view != nullptr);
+    REQUIRE (sync != nullptr);
+    const auto original = view->preDelayReadout();
+    sync->setToggleState (true, juce::sendNotificationSync);
+    processor.set ("pre_delay_note", 10);
+    CHECK (view->preDelayReadout() != original);
+    sync->setToggleState (false, juce::sendNotificationSync);
+    CHECK (view->preDelayReadout() == original);
+}
+
 TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay shelves")
 {
     using namespace plugkit::ui;
@@ -439,6 +462,14 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);
             CHECK (std::abs (read ("release") - 500) < 0.01);
+            processor.set ("character", 50);
+            processor.set ("gate_source", 0);
+            CHECK (std::abs (read ("attack") - 0.05) < 0.001);
+            processor.set ("gate_source", 3);
+            CHECK (std::abs (read ("hold") - 60) < 0.01);
+            processor.set ("gate_source", 2);
+            processor.set ("character", 25);
+            CHECK (std::abs (read ("release") - 40) < 0.01);
             continue;
         }
         auto* follow = harness::findChild<staple::PillButton> (*row, [] (auto& b) { return b.getTitle() == "Follow"; });

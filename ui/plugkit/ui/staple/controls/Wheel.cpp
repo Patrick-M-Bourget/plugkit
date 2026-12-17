@@ -551,7 +551,8 @@ void Wheel::resized()
 
 void Wheel::paint (juce::Graphics& g)
 {
-    if (nameLine != nullptr)
+    // Keep the label bounds for alignment and editing even when the face already names the wheel.
+    if (nameLine != nullptr || (dots == nullptr && caption.isNotEmpty() && caption.equalsIgnoreCase (label)))
         return;
     const bool live = isEnabled() && dial.isEnabled();
     KnobName name { label, live };

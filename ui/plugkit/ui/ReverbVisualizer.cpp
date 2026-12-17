@@ -1,3 +1,4 @@
+#include "plugkit/NoteValue.h"
 // Extracted from reverb1/plugin/Visualizer.cpp. Frequency EQ stays with the editor.
 #include "ReverbVisualizer.h"
 #include "plugkit/Gate.h"
@@ -294,7 +295,13 @@ ReverbVisualizer::ReverbVisualizer (Parameters p)
 
 void ReverbVisualizer::setOptions (Options options)
 {
+    if (! std::isfinite (options.bpm) || options.bpm <= 0)
+        options.bpm = 120;
     static_cast<Options&> (settings) = options;
+    if (options.preDelayNote != nullptr)
+        preDelayHandle.attachTo (*options.preDelayNote);
+    else
+        preDelayHandle.attachTo (preDelayMs);
     layOut();
     repaint();
 }
@@ -394,10 +401,37 @@ void ReverbVisualizer::resized()
     layOut();
 }
 
-double ReverbVisualizer::preDelaySecondsAt (double ms) const { return ms * 0.001; }
-double ReverbVisualizer::preDelaySeconds() const { return preDelaySecondsAt (settings.preDelayMs); }
+double ReverbVisualizer::preDelaySecondsAt (double value) const
+{
+    if (auto* note = settings.preDelayNote)
+        return std::min (2.0, noteSeconds (noteValueAt (juce::roundToInt (value), note->choices.size()), settings.bpm));
+    return value * 0.001;
+}
+
+double ReverbVisualizer::preDelaySeconds() const
+{
+    return preDelaySecondsAt (settings.preDelayNote ? settings.preDelayNote->getIndex() : settings.preDelayMs);
+}
+
 double ReverbVisualizer::preDelayValueFor (double seconds) const
 {
+    if (auto* note = settings.preDelayNote)
+    {
+        // Match Reverb1's logarithmic snapping. Dotted and triplet indices are not in time order.
+        int nearest = 0;
+        double best = std::numeric_limits<double>::infinity();
+        for (int i = 0; i < note->choices.size(); ++i)
+        {
+            const double duration = noteSeconds (noteValueAt (i, note->choices.size()), settings.bpm);
+            const double distanceToNote = std::abs (std::log (duration / std::max (1.0e-4, seconds)));
+            if (distanceToNote < best)
+            {
+                nearest = i;
+                best = distanceToNote;
+            }
+        }
+        return nearest;
+    }
     const auto& range = preDelayMs.getNormalisableRange();
     return std::clamp (seconds * 1000.0, double (range.start), double (range.end));
 }
@@ -744,7 +778,11 @@ juce::Point<float> ReverbVisualizer::swirlPoint() const { return swirlCentre().t
 
 juce::Point<float> ReverbVisualizer::widthArrow (bool right) const { return floor.widthArrow (right); }
 juce::String ReverbVisualizer::characterReadout() const { return "Character" + middleDot + valueText::percent (settings.character * percent); }
-juce::String ReverbVisualizer::preDelayReadout() const { return "Pre-delay" + middleDot + valueText::time (settings.preDelayMs); }
+juce::String ReverbVisualizer::preDelayReadout() const
+{
+    return "Pre-delay" + middleDot + (settings.preDelayNote ? settings.preDelayNote->getCurrentChoiceName()
+                                                           : valueText::time (settings.preDelayMs));
+}
 juce::String ReverbVisualizer::toneReadout() const { return "Tone" + middleDot + valueText::frequency (settings.toneHz); }
 juce::String ReverbVisualizer::decayReadout() const { return "Decay" + middleDot + valueText::decay (settings.decaySeconds, 20.0); }
 juce::String ReverbVisualizer::lowDecayReadout() const { return "Low Decay" + middleDot + juce::String (settings.lowDecay, 2) + "x"; }
