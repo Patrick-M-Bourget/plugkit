@@ -71,13 +71,18 @@ struct DelayPreview
     static constexpr int capacity = 8 * rate + 1;
     std::array<std::array<double, capacity>, 2> lines {};
     int cursor = 0;
+    double gateEnvelope = 0;
+    std::array<double, 2> smear {};
 
-    Display::Levels advance (const Display::Bindings& bindings, double inputDb, bool bypass)
+    Display::Levels advance (const Display::Bindings& bindings, double inputDb, bool bypass,
+                             double driveDb = 0, double diffuse = 0, double releaseMs = 150)
     {
         const auto s = bindings.read();
         if (bypass)
         {
             lines = {};
+            gateEnvelope = 0;
+            smear = {};
             return { inputDb, inputDb, -100 };
         }
         const bool single = s.delayMode == Display::DelayMode::single;
@@ -94,14 +99,24 @@ struct DelayPreview
         };
         const bool bounce = s.delayMode == Display::DelayMode::pingPong;
         const int left = frames (false), right = frames (true);
-        const auto input = s.freeze || (s.gateOn && inputDb < s.gateThresholdDb) ? 0.0 : std::pow (10.0, inputDb / 20);
+        if (! s.gateOn) gateEnvelope = 0;
+        else if (inputDb >= s.gateThresholdDb) gateEnvelope = 1;
+        else gateEnvelope *= std::exp (-1000.0 / (rate * releaseMs));
+        const auto input = s.freeze ? 0.0 : std::pow (10.0, inputDb / 20) * (s.gateOn ? gateEnvelope : 1.0);
         // Approximate broadband loss with a mid-band probe on each pass.
         const double gain = s.freeze ? 1.0 : bindings.loopGain (1000.0);
         // The first echo reaches the meter before the loop stage. Filter and
         // soft-limit only the feedback, bypassing both while frozen.
-        const auto stage = [&] (double sample) { return s.freeze ? sample : plugkit::saturation::shape (sample * gain); };
+        // Approximate Drive and Diffuse on the feedback envelope only.
+        const double drive = std::pow (10.0, driveDb / 20);
+        const auto stage = [&] (double sample, double& tail) {
+            if (s.freeze) return sample;
+            const double shaped = plugkit::saturation::shape (sample * gain * drive) / drive;
+            tail = std::lerp (shaped, tail, diffuse * 0.8);
+            return tail;
+        };
         const double rawLeft = read (0, left), rawRight = read (1, right);
-        const double l = stage (rawLeft), r = stage (rawRight);
+        const double l = stage (rawLeft, smear[0]), r = stage (rawRight, smear[1]);
         const auto feedback = s.freeze ? 1.0 : s.feedback;
         const auto at = static_cast<size_t> (cursor);
         const double cross = bounce ? s.cross : 0.0;

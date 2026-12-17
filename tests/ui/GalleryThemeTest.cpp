@@ -4,6 +4,8 @@
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
@@ -1435,7 +1437,23 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     const auto settings = p.delayBindings().read();
     CHECK (std::abs (settings.timeLeftMs - 375) < 0.01);
     CHECK (std::abs (settings.timeRightMs - 640) < 0.01);
-    REQUIRE (harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Duck" && c.getParentComponent()->isVisible(); }) != nullptr);
+    auto* row = harness::findChild<staple::HeroRow> (page);
+    REQUIRE (row != nullptr);
+    auto* mix = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Mix"; });
+    REQUIRE (mix != nullptr);
+    REQUIRE (row->opener (*mix) != nullptr);
+    row->showPanel (*mix, true, false);
+    REQUIRE (row->isPanelOpen (*mix));
+    auto* slab = harness::findChild<staple::ControlSlab> (page);
+    REQUIRE (slab != nullptr);
+    CHECK (slab->getBounds().contains (row->getBounds()));
+    CHECK (slab->getBounds().contains (tone->getBounds()));
+    auto* duck = harness::findChild<staple::Knob> (*row, [] (auto& c) { return c.getTitle() == "Duck"; });
+    REQUIRE (duck != nullptr);
+    REQUIRE (duck->getParentComponent()->isVisible());
+    duck->setValue (35, juce::sendNotificationSync);
+    row->showPanel (*mix, false, false);
+    CHECK (std::abs (p.delayBindings().read().duck - 0.35) < 0.001);
     REQUIRE (ring ("Low Cut") != nullptr);
     REQUIRE (ring ("Width") != nullptr);
     ring ("Width")->setValue (35, juce::sendNotificationSync);
@@ -1445,4 +1463,26 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     selector ("Style")->chip().pick (1);
     CHECK (tone->valueText() == valueText::frequency (6000));
     CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
+}
+
+TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters inside the editor")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "gate1" && info.slug != "delay1") continue;
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 760);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        REQUIRE (harness::findChild<OutputMeter> (*frame) != nullptr);
+        auto* row = harness::findChild<staple::HeroRow> (*frame);
+        auto* slab = harness::findChild<staple::ControlSlab> (*frame);
+        REQUIRE (row != nullptr);
+        REQUIRE (slab != nullptr);
+        CHECK (slab->getBounds().contains (row->getBounds()));
+        CHECK (frame->getWidth() <= 760);
+    }
 }

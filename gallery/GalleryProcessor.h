@@ -59,6 +59,7 @@ public:
             s.taps = value ("delay_taps") > 0.5;
             s.gateOn = value ("gate_on") > 0.5;
             s.gateThresholdDb = value ("delay_gate_threshold");
+            s.wow = value ("delay_wow") / 100;
             s.duck = value ("delay_duck") / 100;
             s.tempo = value ("delay_tempo");
             s.feedback = value ("feedback") / 100;
@@ -207,6 +208,10 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+        l.add (number ("delay_drive", "Drive", { 0, 24 }, 0, 1, "dB"),
+               number ("delay_wow", "Wow", { 0, 100 }, 0, 0, "%"),
+               number ("delay_diffuse", "Diffuse", { 0, 100 }, 0, 0, "%"),
+               number ("delay_release", "Gate Release", skewed (10, 1000, 150), 150, 0, "ms"));
         l.add (number ("delay_tone", "Tone", skewed (1000, 20000, 6000), 20000, 0, "Hz"),
                number ("delay_gate_threshold", "Gate Threshold", { -60, 0 }, -45, 1, "dB"),
                number ("delay_spread", "Spread", { 0, 25 }, 0, 1, "ms"),

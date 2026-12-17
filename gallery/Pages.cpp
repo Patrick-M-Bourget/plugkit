@@ -615,11 +615,69 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     return frame;
 }
 
-void delayDials (PageContext& page, Specimen& s, int top)
+staple::HeroControl& heroDial (PageContext& page, Specimen& s, const char* id, const char* name, staple::Icon icon)
+{
+    auto& hero = s.make<staple::HeroControl> (name, name, t::knob::gain);
+    refine (hero.knob(), icon);
+    hero.knob().setTitle (name);
+    s.make<Attachment> (page.parameter (id), hero.knob());
+    return hero;
+}
+
+void heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const char* id)
+{
+    auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter (id));
+    ring.setStyle (staple::ParameterRing::Style::hairline);
+    hero.addRing (ring);
+}
+
+void fitStudy (PageContext& page, Specimen& s, StudyFrame& frame, int width, int height)
+{
+    const int fullWidth = shellWidth (width);
+    if (page.availableWidth < fullWidth)
+    {
+        const auto scale = static_cast<float> (page.availableWidth - 1) / static_cast<float> (fullWidth);
+        frame.editor.setTransform (juce::AffineTransform::scale (scale));
+        frame.canvas.childBoundsChanged (&frame.editor);
+        s.stage().setSize (page.availableWidth, juce::roundToInt (std::ceil (scale * static_cast<float> (shellHeight (height)))));
+        frame.setBounds (s.stageBounds());
+    }
+}
+
+// The silent previews have one peak envelope shared by both channels.
+struct StudyOutput final : plugkit::ui::OutputLevelSource
+{
+    double peak = -90;
+    bool clipped = false;
+    void push (double db) { peak = std::max (peak, db); clipped |= db > 0; }
+    int outputLevelChannels() const override { return 2; }
+    plugkit::OutputLevel readOutputLevel (int ch) override
+    {
+        const auto db = peak;
+        if (ch == 1) peak = -90;
+        return { db, db - 4 };
+    }
+    bool isClipLit (int) const override { return clipped; }
+    void clearClipLights() override { clipped = false; }
+};
+
+StudyOutput& studyMeter (Specimen& s, int width, int bottom)
+{
+    using namespace plugkit::ui;
+    auto& output = s.make<StudyOutput>();
+    auto area = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom);
+    s.place (s.make<MeterLabel> ("Out"), area.removeFromBottom (MeterLabel::lineHeight));
+    s.place (s.make<OutputMeter> (output), area);
+    return output;
+}
+
+void delayDials (PageContext& page, Specimen& s, int width, int height)
 {
     using Icon = staple::Icon;
     auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
         namespace text = plugkit::ui::valueText;
+        if (id == "delay_drive")
+            return [] (double db) { return juce::String (db, 1) + " dB"; };
         if (id == "delay_tone")
             return [] (double hz) { return hz >= 20000 ? juce::String ("Off") : text::frequency (hz); };
         if (id == "lowcut")
@@ -630,64 +688,106 @@ void delayDials (PageContext& page, Specimen& s, int top)
             return [] (double ms) { return text::time (ms); };
         return [] (double value) { return text::percent (value); };
     };
-    auto dial = [&] (int x, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small,
-                                                    reading (id));
-        knob.setLook (staple::Knob::Look::refined, icon);
-        s.place (knob, { x, top, 116, knob.idealHeight() });
-        return knob;
-    };
     using Ring = staple::ParameterRing;
-    auto outer = [&] (staple::LabelledKnob& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
-        auto& knob = control.knob();
-        auto& ring = s.make<Ring> (knob, page.parameter (id), fill);
+    auto& slab = s.make<staple::ControlSlab>();
+    auto& time = s.make<staple::HeroControl> ("Time", "Set the echo interval. In Dual, choose the channel in the footer.", t::knob::gain);
+    refine (time.knob(), Icon::lookahead);
+    auto& feedback = heroDial (page, s, "feedback", "Feedback", Icon::restart);
+    auto& mix = heroDial (page, s, "mix", "Mix", Icon::mix);
+    feedback.setHint ("Set repeat strength. Above 100% repeats build up.");
+    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
+    auto outer = [&] (auto& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
+        auto& ring = s.make<Ring> (control.knob(), page.parameter (id), fill);
         ring.setStyle (Ring::Style::hairline);
         ring.spokenValue = reading (id);
         staple::setHelp (ring, help, page.parameter (id).getName (64));
-        s.place (ring, knob.getBounds() + control.getPosition());
         return ring;
     };
-    auto& note = dial (25, "echo_note", "Time", Icon::lookahead);
-    auto& ms = dial (25, "echo_ms", "Time", Icon::lookahead);
-    auto& right = dial (25, "echo_right", "Right", Icon::lookahead);
-    auto& rightMs = dial (25, "echo_right_ms", "Right", Icon::lookahead);
-    for (auto* timing : { &note, &ms, &right, &rightMs })
-        timing->setHint ("Set the echo interval. In Dual, choose the channel in the footer. In Single, drag the ring for Spread.");
-    const auto* spreadHelp = "Offset the two echo times in opposite directions in Single mode.";
-    auto& beatSpread = outer (note, "delay_spread", spreadHelp);
-    auto& freeSpread = outer (ms, "delay_spread", spreadHelp);
-    auto& feedback = dial (151, "feedback", "Feedback", Icon::restart);
-    feedback.setHint ("Set repeat strength. Above 100% repeats build up. In Ping-pong, the ring sets Cross.");
+    auto& spread = outer (time, "delay_spread", "Offset the two echo times in Single mode.");
     auto& cross = outer (feedback, "delay_cross", "Set how much of each Ping-pong repeat crosses to the other side.");
-    auto& tone = dial (277, "delay_tone", "Tone", Icon::tone);
+    time.addRing (spread);
+    feedback.addRing (cross);
+    mix.addRing (outer (mix, "width", "Narrow the stereo echoes or spread them across the field."));
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
+    panel.threshold().describe (page.parameter ("delay_gate_threshold"));
+    s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("delay_gate_threshold"), nullptr, nullptr);
+    panel.firstKnob().setTitle ("Duck");
+    panel.secondKnob().setTitle ("Gate Release");
+    refine (panel.firstKnob(), Icon::duck);
+    refine (panel.secondKnob(), Icon::release);
+    s.make<Attachment> (page.parameter ("delay_duck"), panel.firstKnob());
+    s.make<Attachment> (page.parameter ("delay_release"), panel.secondKnob());
+    auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
+    power.setClickingTogglesState (true);
+    staple::setHelp (power, "Gate the input to the echoes.", "Gate");
+    panel.setIcons (&power, nullptr);
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_on"), power);
+    s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&panel] (float on) {
+        panel.threshold().setEnabled (on > 0.5f);
+        panel.secondKnob().setEnabled (on > 0.5f);
+    }).sendInitialUpdate();
+    auto& row = s.make<staple::HeroRow>();
+    row.add (time);
+    row.add (feedback);
+    row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
+    std::array<staple::LabelledKnob*, 4> effects {};
+    auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small, reading (id));
+        knob.setLook (staple::Knob::Look::refined, icon);
+        effects[static_cast<size_t> (index)] = &knob;
+        return knob;
+    };
+    auto& tone = dial (0, "delay_tone", "Tone", Icon::tone);
     tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
     auto& low = outer (tone, "lowcut", "Remove bass from the echoes on each repeat.", Ring::Fill::band);
     low.setBandScale ({ 20.0, 20000.0,
                         [] (double a, double b, double x) { return a * std::pow (b / a, x); },
                         [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
-    dial (403, "delay_duck", "Duck", Icon::duck).setHint ("Reduce the echoes while the input plays.");
-    auto& mix = dial (529, "mix", "Mix", Icon::mix);
-    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
-    outer (mix, "width", "Narrow the stereo echoes or spread them across the field.");
-    auto update = [&p = page.processor, &note, &ms, &right, &rightMs, &beatSpread, &freeSpread, &cross, &feedback] (float) {
+    dial (1, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
+    dial (2, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
+    dial (3, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
+    s.place (slab, {});
+    s.place (row, {});
+    for (auto* k : effects) s.place (*k, {});
+    s.place (low, {});
+    row.onWidthChange = [&row, &slab, effects, &low, width, height] {
+        constexpr int column = 86, gap = 24;
+        auto bounds = staple::ControlSlab::floatingBounds ({ 0, 0, width, height }, row.idealWidth() + 4 * column + gap, row.idealHeight());
+        slab.setBounds (bounds);
+        const int x = bounds.getX() + staple::ControlSlab::paddingSide;
+        const int bottom = bounds.getBottom() - staple::ControlSlab::paddingBottom;
+        row.setBounds (x, bottom - row.idealHeight(), row.idealWidth(), row.idealHeight());
+        int next = row.getRight() + gap;
+        slab.setDividers ({ { next - gap / 2 - bounds.getX(), 48, 1, row.idealHeight() - 24 } });
+        for (auto* k : effects)
+        {
+            k->setBounds (next, bottom - k->idealHeight(), column, k->idealHeight());
+            next += column;
+        }
+        low.setBounds (effects[0]->knob().getBounds() + effects[0]->getPosition());
+    };
+    row.onWidthChange();
+    if (page.state == State::hover) row.showPanel (mix, true, false);
+    row.setSectionOn (mix, [&p = page.processor] {
+        return p.parameter ("gate_on").getValue() > 0.5f || p.parameter ("delay_duck").getValue() > 0;
+    }, staple::LookAndFeel::accent (row, colour::curveMain));
+    auto& binding = s.make<std::unique_ptr<Attachment>>();
+    auto update = [reading, &p = page.processor, &time, &binding, &spread, &cross, &feedback] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
-        const bool editRight = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
-        note.setVisible (! editRight && synced);
-        ms.setVisible (! editRight && ! synced);
-        right.setVisible (editRight && synced);
-        rightMs.setVisible (editRight && ! synced);
-        // Knob paints and hit-tests its ring even if the slider itself is hidden.
-        auto route = [] (staple::LabelledKnob& control, Ring& ring, bool active) {
-            if (active == ring.isVisible()) return;
+        const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
+        const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
+        auto& param = p.parameter (id);
+        time.knob().spokenValue = reading (id);
+        binding.reset();
+        binding = std::make_unique<Attachment> (param, time.knob());
+        time.knob().setTitle (param.getName (64));
+        auto route = [] (auto& control, Ring& ring, bool active) {
             ring.setVisible (active);
-            if (active)
-                ring.setStyle (Ring::Style::hairline);
-            else
-                control.knob().setRing (nullptr);
+            if (active) ring.setStyle (Ring::Style::hairline);
+            else control.knob().setRing (nullptr);
         };
-        route (note, beatSpread, synced && mode == 0);
-        route (ms, freeSpread, ! synced && mode == 0);
+        route (time, spread, mode == 0);
         route (feedback, cross, mode == 2);
     };
     for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
@@ -714,12 +814,14 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Trail, Field and Tone", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (670), shellHeight (435));
+                            "Drag the first echo for time and the tail for feedback. In Dual, choose the Time channel below. Open » beside Mix for Duck and Gate. Use the outer rings for Spread in Single, Cross in Ping-pong, Low Cut on Tone and Width on Mix. The input is simulated.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
-        s.place (view, { 0, 0, 670, 310 });
+        s.place (view, { 0, 0, 876, 368 });
+        view.setCoveredBottom (staple::ControlSlab::coveredDisplay);
+        auto& output = studyMeter (s, 930, 310);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
         const int start = TimeEffectView::afterSwitch (views.getRight()) + 13;
@@ -758,12 +860,12 @@ void delayPage (PageContext& page)
         s.place (tap, { tapX - 13, row - 13, 26, 26 });
         s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
         for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_duck",
-                         "delay_start", "delay_cross", "delay_spread", "lowcut", "delay_tone", "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
+                         "delay_start", "delay_cross", "delay_spread", "delay_wow", "lowcut", "delay_tone", "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
-            History (DelayVisualizer& target, GalleryProcessor& processor)
-                : view (target), bindings (processor.delayBindings()), bypass (*processor.parameterState().getRawParameterValue ("bypass"))
+            History (DelayVisualizer& target, GalleryProcessor& processor, StudyOutput& out)
+                : output (out), p (processor), view (target), bindings (processor.delayBindings()), bypass (*processor.parameterState().getRawParameterValue ("bypass"))
             {
                 for (int i = 0; i < 120; ++i) timerCallback();
                 startTimerHz (preview::DelayPreview::rate);
@@ -772,21 +874,36 @@ void delayPage (PageContext& page)
             void timerCallback() override
             {
                 const double input = std::max (-85.0, -4.0 - (step % 15) * 5.5 - (step % 60) / 15 * 6);
-                view.update (signal.advance (bindings, input, bypass.load() > 0.5f), 1.0 / preview::DelayPreview::rate);
+                const bool off = bypass.load() > 0.5f;
+                auto read = [this] (const char* id) {
+                    auto& param = p.parameter (id);
+                    return param.convertFrom0to1 (param.getValue());
+                };
+                const auto levels = signal.advance (bindings, input, off, read ("delay_drive"),
+                                                    read ("delay_diffuse") / 100.0, read ("delay_release"));
+                view.update (levels, 1.0 / preview::DelayPreview::rate);
+                const double mix = p.parameter ("mix").getValue();
+                auto& gain = p.parameter ("output_gain");
+                output.push (off ? input : gain.convertFrom0to1 (gain.getValue()) + std::max (
+                    input + juce::Decibels::gainToDecibels (1.0 - mix),
+                    levels.echoDb + juce::Decibels::gainToDecibels (mix) - 24 * bindings.read().duck));
                 step = (step + 1) % 120;
             }
+            StudyOutput& output;
+            GalleryProcessor& p;
             DelayVisualizer& view;
             DelayVisualizer::Bindings bindings;
             std::atomic<float>& bypass;
             preview::DelayPreview signal;
             int step = 0;
         };
-        s.make<History> (view, page.processor);
+        s.make<History> (view, page.processor, output);
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        delayDials (page, s, 326);
+        delayDials (page, s, 930, 510);
         auto& frame = mountStudy (page, s, "delay1");
+        fitStudy (page, s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
                          p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
@@ -1661,15 +1778,7 @@ void reverbPage (PageContext& page)
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
         };
-        const int fullWidth = shellWidth (width);
-        if (page.availableWidth < fullWidth)
-        {
-            const auto scale = static_cast<float> (page.availableWidth - 1) / fullWidth;
-            frame.editor.setTransform (juce::AffineTransform::scale (scale));
-            frame.canvas.childBoundsChanged (&frame.editor);
-            s.stage().setSize (page.availableWidth, juce::roundToInt (std::ceil (scale * shellHeight (height))));
-            frame.setBounds (s.stageBounds());
-        }
+        fitStudy (page, s, frame, width, height);
     }
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
@@ -1822,20 +1931,16 @@ staple::EnvelopeInset& gateEnvelope (Specimen& s, PageContext& page)
         logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
 }
 
-staple::HeroControl& heroDial (PageContext& page, Specimen& s, const char* id, const char* name, staple::Icon icon)
+staple::HeroRow& gateRow (PageContext& page, Specimen& s)
 {
-    auto& hero = s.make<staple::HeroControl> (name, name, t::knob::gain);
-    refine (hero.knob(), icon);
-    hero.knob().setTitle (name);
-    s.make<Attachment> (page.parameter (id), hero.knob());
-    return hero;
-}
-
-void heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const char* id)
-{
-    auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter (id));
-    ring.setStyle (staple::ParameterRing::Style::hairline);
-    hero.addRing (ring);
+    auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
+    heroRing (page, s, threshold, "hysteresis");
+    auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance);
+    auto& character = heroDial (page, s, "character", "Character", staple::Icon::character);
+    character.setEnds ("Tight", "Natural");
+    auto& row = s.make<staple::HeroRow>();
+    for (auto* hero : { &threshold, &depth, &character }) row.add (*hero);
+    return row;
 }
 
 void gatePage (PageContext& page)
@@ -1844,15 +1949,18 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Choose Source for drum hits, vocal bursts, guitar plucks or sustained bass. Output trims the processed trace.", shellWidth (648), shellHeight (442));
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose Source for drum hits, vocal bursts, guitar plucks or sustained bass. Output trims the processed trace.", shellWidth (736), shellHeight (478));
+        auto& output = studyMeter (s, 736, 304);
         auto& source = s.make<preview::GateFeed> (page.processor);
+        source.onPeak = [&output] (double db) { output.push (db); };
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
                                          page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
-        const juce::Rectangle<int> plot { 0, 4, 594, 300 };
+        const juce::Rectangle<int> plot { 0, 4, 624, 300 };
         s.place (graph, plot);
         auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", 40.0);
-        s.place (meter, { 606, 4, 40, 300 });
+        s.place (meter, { 636, 4, 40, 300 - MeterLabel::lineHeight });
+        s.place (s.make<MeterLabel> ("GR"), { 636, 304 - MeterLabel::lineHeight, 40, MeterLabel::lineHeight });
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
         s.place (depth, plot);
@@ -1866,38 +1974,22 @@ void gatePage (PageContext& page)
         auto& inset = gateEnvelope (s, page);
         s.place (inset, { 12, mode.getBottom() + 8, inset.idealWidth(), inset.height });
         line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-        int x = 14;
-        for (auto [id, name, icon] : { std::tuple { "threshold", "Threshold", staple::Icon::duck },
-                                       std::tuple { "range", "Depth", staple::Icon::distance },
-                                       std::tuple { "attack", "Attack", staple::Icon::attack },
-                                       std::tuple { "hold", "Hold", staple::Icon::lookahead },
-                                       std::tuple { "release", "Release", staple::Icon::release } })
-        {
-            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
-            k.setLook (staple::Knob::Look::refined, icon);
-            if (x == 14)
-            {
-                auto& ring = s.make<staple::ParameterRing> (k.knob(), page.parameter ("hysteresis"));
-                ring.setStyle (staple::ParameterRing::Style::hairline);
-                s.place (ring, { x, 320, 124, 84 });
-                s.setHoverTarget (k.knob(), { 0, -juce::roundToInt (k.knob().getFaceRadius() + refined::ringOffset) });
-            }
-            s.place (k, { x, 362 - k.knob().getIdealSize() / 2, 124, k.idealHeight() });
-            x += 124;
-        }
+        auto& slab = s.make<staple::ControlSlab>();
+        auto& heroes = gateRow (page, s);
+        const auto bounds = staple::ControlSlab::floatingBounds ({ 0, 0, 736, 478 }, heroes.idealWidth(), heroes.idealHeight());
+        s.place (slab, bounds);
+        s.place (heroes, { bounds.getX() + staple::ControlSlab::paddingSide,
+                           bounds.getBottom() - staple::ControlSlab::paddingBottom - heroes.idealHeight(),
+                           heroes.idealWidth(), heroes.idealHeight() });
+        s.setHoverTarget (heroes);
         history.tick (0);
-        mountStudy (page, s, "gate1");
+        auto& frame = mountStudy (page, s, "gate1");
+        fitStudy (page, s, frame, 736, 478);
     }
     {
         auto& s = page.add ("gate1   /   Main controls", controls + "HeroRow.h",
                             "Threshold carries hysteresis on its ring. Choose a source, then turn Character to move the three envelope times together.", 326, 208);
-        auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
-        heroRing (page, s, threshold, "hysteresis");
-        auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance);
-        auto& character = heroDial (page, s, "character", "Character", staple::Icon::character);
-        character.setEnds ("Tight", "Natural");
-        auto& row = s.make<staple::HeroRow>();
-        for (auto* hero : { &threshold, &depth, &character }) row.add (*hero);
+        auto& row = gateRow (page, s);
         s.place (row, { 0, 12, 326, row.idealHeight() });
         auto& source = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("gate_source"));
         auto& selector = s.make<staple::ViewSelector> ("Source");
@@ -1906,7 +1998,7 @@ void gatePage (PageContext& page)
         auto& timing = s.make<preview::GateTiming> (page.processor);
         s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
         s.make<juce::ParameterAttachment> (page.parameter ("character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
-        s.setHoverTarget (character.knob());
+        s.setHoverTarget (row);
     }
     {
         auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
