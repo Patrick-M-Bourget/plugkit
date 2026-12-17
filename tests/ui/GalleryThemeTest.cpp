@@ -286,7 +286,7 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
     auto* view = harness::findChild<ReverbVisualizer> (page);
-    auto* sync = harness::findChild<staple::PillButton> (page, [] (auto& b) { return b.getButtonText() == "Sync"; });
+    auto* sync = harness::findChild<staple::IconButton> (page, [] (auto& b) { return b.getTitle() == "Sync"; });
     REQUIRE (view != nullptr);
     REQUIRE (sync != nullptr);
     const auto original = view->preDelayReadout();
@@ -1192,4 +1192,123 @@ TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help in
         footer->uiScaleMenu().pick (100);
         CHECK (footer->uiScaleMenu().shownPercent() == 100);
     }
+}
+
+TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release Freeze on preset load")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto* slug : { "delay1", "reverb1" })
+    {
+        CAPTURE (slug);
+        gallery::GalleryProcessor p;
+        const auto& pages = gallery::pages();
+        const auto info = std::find_if (pages.begin(), pages.end(), [slug] (const auto& item) { return item.slug == slug; });
+        REQUIRE (info != pages.end());
+        gallery::Page page (*info, p, gallery::State::rest, 1080);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        auto& session = frame->session;
+        REQUIRE (session.offersLockMix());
+        auto button = [&] (const char* name) {
+            auto* item = harness::findChild<staple::IconButton> (*frame, [name] (auto& b) { return b.getTitle() == name; });
+            REQUIRE (item != nullptr);
+            CHECK (item->getWidth() == 26);
+            CHECK_FALSE (staple::helpAt (item).isEmpty());
+            return item;
+        };
+        auto* freeze = button ("Freeze");
+        auto* sync = button ("Sync");
+        const bool delay = info->slug == "delay1";
+        sync->setToggleState (! sync->getToggleState(), juce::sendNotificationSync);
+        CHECK (sync->isLit() == (p.parameter (delay ? "delay_sync" : "reverb_sync").getValue() > 0.5f));
+        freeze->setToggleState (true, juce::sendNotificationSync);
+        REQUIRE (p.parameter (delay ? "delay_freeze" : "reverb_freeze").getValue() > 0.5f);
+        const auto presets = session.presetLibrary().factoryPresets();
+        REQUIRE (session.loadPreset (presets.front().preset, presets.front().name));
+        CHECK_FALSE (freeze->isLit());
+        if (! delay) continue;
+        auto* view = harness::findChild<DelayVisualizer> (*frame);
+        REQUIRE (view != nullptr);
+        auto* taps = button ("Taps");
+        CHECK_FALSE (freeze->getBounds().intersects (taps->getBounds()));
+        view->setView (DelayVisualizer::View::field);
+        taps->setToggleState (true, juce::sendNotificationSync);
+        CHECK (view->view() == DelayVisualizer::View::trail);
+        auto* gate = button ("Gate");
+        auto* threshold = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; });
+        REQUIRE (threshold != nullptr);
+        CHECK_FALSE (threshold->isEnabled());
+        gate->setToggleState (true, juce::sendNotificationSync);
+        CHECK (threshold->isEnabled());
+        threshold->setting().setValue (-24, juce::sendNotificationSync);
+        auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
+        REQUIRE (tempo != nullptr);
+        auto* tap = button ("Tap Tempo");
+        p.set ("delay_mode", 1);
+        p.set ("delay_tempo", 300);
+        p.set ("delay_freeze", 1);
+        REQUIRE (view->isFrozen());
+        const auto views = view->getLocalArea (&view->viewSwitch(), view->viewSwitch().getLocalBounds());
+        int previousRight = views.getRight();
+        for (auto* control : std::array<juce::Component*, 7> { freeze, taps, gate, threshold, sync, tempo, tap })
+        {
+            const auto bounds = view->getLocalArea (control, control->getLocalBounds());
+            CHECK (bounds.getX() >= previousRight);
+            CHECK (bounds.getCentreY() == views.getCentreY());
+            CHECK (view->getLocalBounds().contains (bounds));
+            previousRight = bounds.getRight();
+        }
+        CHECK (tempo->isEnabled());
+        p.set ("delay_freeze", 0);
+        p.set ("delay_sync", 0);
+        CHECK_FALSE (tempo->isEnabled());
+        CHECK (threshold->isEnabled());
+        auto bindings = p.delayBindings();
+        CHECK (std::abs (bindings.read().gateThresholdDb + 24) < 0.01);
+        auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
+        REQUIRE (style != nullptr);
+        CHECK (bindings.loopGain (1000) == 1);
+        style->chip().pick (1);
+        CHECK (bindings.read().style == DelayVisualizer::Style::tape);
+        CHECK (std::abs (bindings.read().lowCutHz - 80) < 0.1);
+        CHECK (std::abs (bindings.read().toneHz - 6000) < 0.1);
+        session.editHistory().undo();
+        CHECK (bindings.read().style == DelayVisualizer::Style::clean);
+        CHECK (bindings.loopGain (1000) == 1);
+    }
+}
+
+TEST_CASE ("Gallery Tap Tempo averages four intervals, resets after a pause and edits both channels as one")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("delay_sync", 0);
+    p.set ("delay_mode", 1);
+    const auto bindings = p.delayBindings();
+    plugkit::ui::EditHistory history (p);
+    gallery::preview::DelayTapTempo counter;
+    auto tap = [&] (double time) {
+        counter.tap (time, bindings, history, p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
+    };
+    const auto original = bindings.read();
+    tap (0);
+    CHECK (history.undoSteps() == 0);
+    tap (0.4);
+    CHECK (history.undoSteps() == 1);
+    CHECK (std::abs (bindings.read().timeLeftMs - 400) < 0.1);
+    CHECK (std::abs (bindings.read().timeRightMs - 400) < 0.1);
+    history.undo();
+    CHECK (std::abs (bindings.read().timeLeftMs - original.timeLeftMs) < 0.1);
+    CHECK (std::abs (bindings.read().timeRightMs - original.timeRightMs) < 0.1);
+    for (double now : { 1.0, 1.5, 2.0, 2.5 }) tap (now);
+    CHECK (std::abs (bindings.read().timeLeftMs - 525) < 0.1);
+    tap (6);
+    CHECK (std::abs (bindings.read().timeLeftMs - 525) < 0.1);
+    p.set ("delay_sync", 1);
+    tap (6.5);
+    CHECK (std::abs (plugkit::noteSeconds (bindings.read().noteLeft, 120) - 0.5) < 0.001);
+    CHECK (std::abs (plugkit::noteSeconds (bindings.read().noteRight, 120) - 0.5) < 0.001);
+    CHECK (std::abs (bindings.read().timeRightMs - 525) < 0.1);
 }
