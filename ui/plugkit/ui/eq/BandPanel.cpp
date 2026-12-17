@@ -373,10 +373,9 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         repaint();
     };
 
-    iconFade.apply = [this] (float alpha) {
-        for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
-            button->setAlpha (alpha);
-    };
+    // Reveal the group independently of bypass, which dims the individual
+    // controls. Either animation can finish first when a band is restored.
+    iconFade.apply = [this] (float alpha) { dynamicsIcons.setAlpha (alpha); };
 
     slide.apply = [this] (float) {
         placeAtSize();
