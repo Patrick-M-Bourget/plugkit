@@ -249,6 +249,17 @@ private:
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
+        l.add (number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
+               number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
+                                                            juce::StringArray { "-12", "+7", "+12", "+19", "+24" }, 2),
+               number ("reverb_duck", "Duck", { 0, 100 }, 0, 0, "%"),
+               number ("reverb_threshold", "Gate Threshold", { -60, 0 }, -40, 1, "dB"),
+               number ("reverb_release", "Gate Release", skewed (10, 1000, 120), 60, 0, "ms"),
+               number ("reverb_hold", "Gate Hold", skewed (10, 1000, 150), 250, 0, "ms"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_gate_auto", 1 }, "Auto Gate", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_gate", 1 }, "Gate", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_gate_bypass", 1 }, "Duck and Gate Bypass", false));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_sync", 1 }, "Pre-delay Sync", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_freeze", 1 }, "Freeze Tail", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "eq_sweep", 1 }, "Sweep Input", true),

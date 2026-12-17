@@ -3,6 +3,9 @@
 #include "../../gallery/EqPreview.h"
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
+#include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
+#include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 #include "../../gallery/CompressorPreview.h"
 #include "plugkit/ui/staple/controls/ViewSelector.h"
@@ -276,6 +279,40 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
 }
 
+TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor strip")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "reverb1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+    REQUIRE (frame != nullptr);
+    auto* strip = harness::findChild<staple::ControlStrip> (*frame);
+    auto* wheel = harness::findChild<staple::Wheel> (*frame);
+    REQUIRE (strip != nullptr);
+    REQUIRE (wheel != nullptr);
+    REQUIRE (wheel->satellite() != nullptr);
+    REQUIRE (wheel->choiceDots() != nullptr);
+    CHECK (wheel->choiceDots()->count() == 4);
+    CHECK (strip->getBounds().getCentreX() == wheel->getBounds().getCentreX());
+    auto* study = harness::findChild<staple::Wheel> (page, [wheel] (auto& w) { return &w != wheel; });
+    REQUIRE (study != nullptr);
+    REQUIRE (study->choiceDots() != nullptr);
+    processor.set ("reverb_space", 1.25f);
+    CHECK (wheel->choiceDots()->position() == 1.25f);
+    CHECK (study->choiceDots()->position() == 1.25f);
+    auto* tab = harness::findChild<staple::SectionTab> (*frame);
+    auto* card = harness::findChild<staple::SlideOutPanel> (*frame);
+    REQUIRE (tab != nullptr);
+    REQUIRE (card != nullptr);
+    tab->setOpen (true);
+    CHECK (card->isVisible());
+}
+
 TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwriting the free time")
 {
     using namespace plugkit::ui;
@@ -313,7 +350,13 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
-    auto visible = [&] { return harness::findChild<eq::EqDisplay> (page, [] (auto& c) { return c.isVisible(); }); };
+    auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+    REQUIRE (frame != nullptr);
+    auto* view = harness::findChild<ReverbVisualizer> (*frame);
+    REQUIRE (view != nullptr);
+    REQUIRE (view->onViewPicked);
+    view->onViewPicked (3);
+    auto visible = [&] { return harness::findChild<eq::EqDisplay> (*frame, [] (auto& c) { return c.isVisible(); }); };
     auto* post = visible();
     REQUIRE (post != nullptr);
     processor.set ("band3_gain", 7);

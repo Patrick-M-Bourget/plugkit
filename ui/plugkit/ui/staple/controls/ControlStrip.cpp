@@ -76,26 +76,13 @@ void ControlStrip::paint (juce::Graphics& g)
 
     if (bulgeTall > 0.0f)
     {
-        // A soft pool under the bulge, brightest just below the line.
-        const auto pool = juce::Rectangle<float> (bulgeHalfWidth * 2.2f, bulgeTall * 3.9f).withCentre ({ bulgeCentre, bulgeTall * 2.1f });
-        juce::ColourGradient poolFill (colour::bulgeFill.withAlpha (0.85f), bulgeCentre, pool.getY() + pool.getHeight() * 0.3f,
-                                       colour::bg0.withAlpha (0.0f), bulgeCentre, pool.getBottom(), true);
-        poolFill.addColour (0.6, colour::bulgeFill.darker (0.4f).withAlpha (0.45f));
-        {
-            juce::Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (ground);
-            g.setGradientFill (poolFill);
-            g.fillEllipse (pool);
-        }
-        // The bulge's own fill, between its edge and the line.
-        juce::Path hump;
-        hump.startNewSubPath (bulgeCentre - bulgeHalfWidth, bulgeTall);
-        const float pull = bulgeHalfWidth * 0.484f, tuck = bulgeHalfWidth * 0.445f;
-        hump.cubicTo (bulgeCentre - bulgeHalfWidth + pull, bulgeTall, bulgeCentre - tuck, 0.0f, bulgeCentre, 0.0f);
-        hump.cubicTo (bulgeCentre + tuck, 0.0f, bulgeCentre + bulgeHalfWidth - pull, bulgeTall, bulgeCentre + bulgeHalfWidth, bulgeTall);
-        hump.closeSubPath();
-        g.setColour (colour::bulgeFill.withAlpha (0.85f));
-        g.fillPath (hump);
+        // A single wash crosses the baseline. A second fill ending there
+        // would leave a horizontal seam across the wheel.
+        const auto surface = LookAndFeel::surface (*this, colour::refinedFaceTop);
+        const juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (ground);
+        fillSquashedRadial (g, bounds, { bulgeCentre, bulgeTall * 0.62f }, bulgeHalfWidth,
+                            (bounds.getHeight() - bulgeTall * 0.62f) / bulgeHalfWidth, surface.withAlpha (0.86f));
     }
 
     // Only the wheel needs an edge. Its highlight dies away on both sides.
