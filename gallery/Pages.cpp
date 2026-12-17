@@ -1567,7 +1567,7 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Both use the same simulated input.", shellWidth (648), shellHeight (442));
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Choose Source for drum hits, vocal bursts, guitar plucks or sustained bass. Output trims the processed trace.", shellWidth (648), shellHeight (442));
         auto& source = s.make<preview::GateFeed> (page.processor);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,

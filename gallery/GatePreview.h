@@ -73,7 +73,11 @@ public:
         settings.attackMs = plain ("attack");
         settings.holdMs = plain ("hold");
         settings.releaseMs = plain ("release");
-        const auto& source = plugkit::gateSource::settingsOf (static_cast<plugkit::gateSource::Source> (juce::roundToInt (plain ("gate_source"))));
+        using plugkit::gateSource::Source;
+        const auto selected = static_cast<Source> (juce::roundToInt (plain ("gate_source")));
+        const auto& source = plugkit::gateSource::settingsOf (selected);
+        const bool bypass = plain ("bypass") > 0.5f;
+        const double trim = plain ("output_gain");
         settings.inverseRatio = 1.0 / source.ratio;
         settings.kneeDb = source.kneeDb;
         DetectionEq eq;
@@ -85,15 +89,37 @@ public:
         for (int i = 0; i < capacity; ++i, ++frame)
         {
             const double time = (frame % 18000) / 3000.0;
-            const double input = -48.0 + 3.0 * std::sin (37.0 * time)
+            double input = -48.0 + 3.0 * std::sin (37.0 * time)
                                  + (35.0 + 7.0 * std::cos (9.0 * time)) * std::exp (-4.0 * std::fmod (time, 0.75));
+            double pitch = 440.0;
+            switch (selected)
+            {
+                case Source::drums:
+                {
+                    const double age = std::fmod (time, 0.5);
+                    input = -57 + 54 * std::exp (-13 * age);
+                    pitch = 135 + 490 * std::exp (-55 * age);
+                    break;
+                }
+                case Source::vocals:
+                    pitch = 215 + 18 * std::sin (time * 14);
+                    break;
+                case Source::guitar:
+                    input = -54 + 46 * std::exp (-2.2 * std::fmod (time, 1.5));
+                    pitch = 330;
+                    break;
+                case Source::bass:
+                    input = -52 + 41 * std::exp (-5 * std::max (0.0, std::fmod (time, 1.0) - 0.46));
+                    pitch = std::fmod (time, 2.0) < 1 ? 82.4 : 110;
+                    break;
+            }
             std::array<float, plugkit::runSamples> samples;
             // A pitched burst keeps the detector meaningful when a source enables a high-pass filter.
             const auto amplitude = static_cast<float> (plugkit::decibelsToGain (input));
             for (auto& sample : samples)
             {
                 sample = amplitude * static_cast<float> (std::sin (phase));
-                phase += juce::MathConstants<double>::twoPi * 440.0 / 48000.0;
+                phase += juce::MathConstants<double>::twoPi * pitch / 48000.0;
                 if (phase >= juce::MathConstants<double>::twoPi) phase -= juce::MathConstants<double>::twoPi;
             }
             float* channel = samples.data();
@@ -101,7 +127,7 @@ public:
             gate.startRun();
             gate.process ({ &channel, 1, plugkit::runSamples }, nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
-            dest[i] = { input, input - reduction, reduction };
+            dest[i] = { input, bypass ? input : input + trim - reduction, bypass ? 0.0 : reduction };
         }
         return capacity;
     }

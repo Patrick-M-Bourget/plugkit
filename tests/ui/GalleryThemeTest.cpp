@@ -1078,3 +1078,30 @@ TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
         }
     }
 }
+
+TEST_CASE ("Gallery gate source changes the excitation and the footer controls the output trace")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    using Feed = gallery::preview::GateFeed;
+    std::array<double, 4> levels {};
+    for (size_t i = 0; i < levels.size(); ++i)
+    {
+        processor.set ("gate_source", static_cast<float> (i));
+        processor.set ("output_gain", -4);
+        processor.set ("bypass", 0);
+        Feed feed (processor);
+        std::array<Feed::Record, 901> data {};
+        feed.readLevels (data.data(), static_cast<int> (data.size()));
+        const auto& sample = data.back();
+        levels[i] = sample.inputDb;
+        CHECK (std::abs (sample.outputDb - sample.inputDb + sample.gainReductionDb + 4) < 0.001);
+        processor.set ("bypass", 1);
+        feed.readLevels (data.data(), 1);
+        CHECK (data.front().outputDb == data.front().inputDb);
+        CHECK (data.front().gainReductionDb == 0);
+    }
+    std::sort (levels.begin(), levels.end());
+    for (size_t i = 1; i < levels.size(); ++i)
+        CHECK (levels[i] - levels[i - 1] > 1);
+}
