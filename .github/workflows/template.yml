@@ -6,8 +6,9 @@ name: Template
 on:
   push:
     branches: [main]
-  # Every pull request, whatever its base branch.
+  # Every pull request, whatever its base branch, but not while it is a draft: CI runs when it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,15 +18,16 @@ concurrency:
 jobs:
   template:
     name: New-plugin template (${{ matrix.name }})
+    # Not on drafts. A pull request makes the template on Windows alone, and main on both: GitHub's free plan runs only a
+    # few macOS jobs at once for the whole account, and this job isn't one merge-on-green waits for.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: macOS
-            os: macos-latest
-          - name: Windows
-            os: windows-latest
+        include: ${{ fromJSON(github.event_name == 'push'
+          && '[{"name":"macOS","os":"macos-latest"},{"name":"Windows","os":"windows-latest"}]'
+          || '[{"name":"Windows","os":"windows-latest"}]') }}
     defaults:
       run:
         shell: bash
