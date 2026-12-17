@@ -4,6 +4,7 @@
 // to attach to, plugkit's Output section (addOutputParameters), and an Output Level that moves by itself, so the
 // meters have something to show. It processes no audio; the gallery never runs it in a host.
 
+#include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
 
@@ -23,6 +24,7 @@ public:
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
           state (*this, nullptr, "plugkit_gallery", layout())
     {
+        setRateAndBufferSizeDetails (48000.0, 512);
     }
 
     juce::AudioProcessorValueTreeState& parameterState() { return state; }
@@ -67,6 +69,45 @@ public:
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
+    static void addBands (juce::AudioProcessorValueTreeState::ParameterLayout& l, int lastSlot, bool dynamic)
+    {
+        namespace eq = plugkit::ui::eq;
+        const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
+        for (int slot = 2; slot <= lastSlot; ++slot)
+        {
+            const auto id = [slot] (const char* name) { return juce::ParameterID { "band" + juce::String (slot) + "_" + name, 1 }; };
+            const auto name = "Band " + juce::String (slot);
+            if (dynamic)
+            {
+                const auto scalar = [&] (const char* field, const char* title, float low, float high, float initial) {
+                    return std::make_unique<juce::AudioParameterFloat> (id (field), name + " " + title, low, high, initial);
+                };
+                l.add (scalar ("attack", "Attack", 0, 100, 35), scalar ("release", "Release", 0, 100, 65),
+                       scalar ("threshold", "Threshold", -60, 0, -24),
+                       std::make_unique<juce::AudioParameterBool> (id ("threshold_auto"), name + " Auto", false),
+                       std::make_unique<juce::AudioParameterBool> (id ("detection_source"), name + " Sidechain", false),
+                       std::make_unique<juce::AudioParameterBool> (id ("detection_range"), name + " Detection Range", slot == 3),
+                       std::make_unique<juce::AudioParameterFloat> (id ("detection_low"), name + " Low", frequency, 100.0f),
+                       std::make_unique<juce::AudioParameterFloat> (id ("detection_high"), name + " High", frequency, 2000.0f),
+                       std::make_unique<juce::AudioParameterFloat> (id ("dynamic_range"), name + " Dynamic Range",
+                           juce::NormalisableRange<float> (-30.0f, 30.0f), 0.0f,
+                           juce::AudioParameterFloatAttributes().withStringFromValueFunction (
+                               [] (float db, int) { return juce::String (db, 2) + " dB"; })),
+                       std::make_unique<juce::AudioParameterBool> (id ("dynamics_bypass"), name + " Dynamics Bypass", false));
+            }
+            l.add (std::make_unique<juce::AudioParameterBool> (id ("in_use"), name + " In Use", slot == 3 || slot == 5),
+                   std::make_unique<juce::AudioParameterBool> (id ("bypass"), name + " Bypass", false),
+                   std::make_unique<juce::AudioParameterChoice> (id ("shape"), name + " Shape", eq::shapeNames(), 0),
+                   std::make_unique<juce::AudioParameterFloat> (id ("frequency"), name + " Frequency", frequency, slot == 3 ? 400.0f : 3000.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("gain"), name + " Gain", juce::NormalisableRange<float> (-30.0f, 30.0f),
+                                                                slot == 3 ? 4.0f : -5.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("q"), name + " Q", juce::NormalisableRange<float> (0.025f, 40.0f, 0.0f, 0.3f), 1.2f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("slope"), name + " Slope", juce::NormalisableRange<float> (6.0f, 96.0f), 12.0f),
+                   std::make_unique<juce::AudioParameterBool> (id ("brickwall"), name + " Brickwall", false),
+                   std::make_unique<juce::AudioParameterChoice> (id ("placement"), name + " Placement", eq::placementNames(), 0));
+        }
+    }
+
 private:
     static juce::AudioParameterFloatAttributes text (int decimals, const juce::String& unit)
     {
@@ -92,6 +133,14 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout l;
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
+                                                            juce::StringArray { "Gate", "Duck" }, 0));
+        addBands (l, 5, false);
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
+                                                            juce::StringArray { "Post EQ", "Decay EQ" }, 0),
+               number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),
+               number ("high_decay_hz", "High Decay Frequency", skewed (1500, 18000, 4000), 4000, 0, "Hz"));
+        l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));

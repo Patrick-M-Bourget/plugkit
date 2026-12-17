@@ -7,7 +7,7 @@ fixed='\.setColour *\( *([a-zA-Z]+::)*colour::(curveMain|structureLit|structureL
 # The token catalogue deliberately demonstrates the unmodified palette.
 matches=$(
     {
-        git grep -nE "$raw|$fixed" -- ui/plugkit/ui ':!ui/plugkit/ui/staple/Tokens.h' || test "$?" = 1
+        git grep -nE "$raw|$fixed" -- ui/plugkit/ui "gallery/*Preview.h" ':!ui/plugkit/ui/staple/Tokens.h' || test "$?" = 1
         sed '/^\/\/ Tokens /,/^void iconsPage /s/.*//' gallery/Pages.cpp |
             grep -nE "$raw|$fixed" | sed 's|^|gallery/Pages.cpp:|'
     } | grep -v 'Colours::transparentBlack' || true

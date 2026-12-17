@@ -25,6 +25,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
+| Complete editor | ![Complete editor](gallery/editor.png) |
 | eq1 | ![eq1](gallery/eq1.png) |
 | reverb1 | ![reverb1](gallery/reverb1.png) |
 | limiter1 | ![limiter1](gallery/limiter1.png) |
@@ -39,7 +40,11 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 3. Preserve meaningful signal, warning and band identity tokens. Avoid hardcoded colours or using a default decorative token directly in a painter.
 4. Run `bash scripts/gallery-theme.test.sh` and `scripts/check.sh focus 'Gallery composites'`. The render test checks page-level palette changes and leftover default colours. Inspect the new control at rest, hovered and disabled for contrast and spacing. Include a targeted test for any special colour behaviour.
 
-Still without dedicated examples are the Level graph, `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header.
+The editor page combines the shell, header, limiter display and strip, Quality and Output popovers and help bar. It uses separate Gallery presets and simulated metering. Zoom in to check scrolling in a narrow window.
+
+The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer uses generated signals. The gate1 graph feeds test bursts through GateStage, so the timing handles, trace and meter respond together. On reverb1, switch between Post EQ and Decay EQ to compare filter edits with the tail length at each frequency. The shelves share their multipliers with Space and the tail follows the Decay wheel.
+
+Still without dedicated examples are `HeroRow`, `DisplayTray`, `FaderColumn` and `LoudnessPanel`.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 

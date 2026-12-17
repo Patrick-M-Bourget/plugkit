@@ -3,6 +3,11 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "EditorPreview.h"
+#include "GatePreview.h"
+#include "plugkit/ui/staple/controls/DisplayRangeChip.h"
+#include "plugkit/ui/staple/controls/Overlay.h"
+#include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/TransferCurveGraph.h"
 #include "plugkit/TwoStageLimiter.h"
@@ -753,40 +758,10 @@ public:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
-        namespace eq = plugkit::ui::eq;
         juce::AudioProcessorValueTreeState::ParameterLayout l;
         const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
         l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "low_cut", 1 }, "Low Cut", frequency, 80.0f));
-        for (int slot = 2; slot <= 6; ++slot)
-        {
-            const auto id = [slot] (const char* name) { return juce::ParameterID { "band" + juce::String (slot) + "_" + name, 1 }; };
-            const auto name = "Band " + juce::String (slot);
-            const auto scalar = [&] (const char* field, const char* title, float low, float high, float initial) {
-                return std::make_unique<juce::AudioParameterFloat> (id (field), name + " " + title, low, high, initial);
-            };
-            l.add (scalar ("attack", "Attack", 0, 100, 35), scalar ("release", "Release", 0, 100, 65),
-                   scalar ("threshold", "Threshold", -60, 0, -24),
-                   std::make_unique<juce::AudioParameterBool> (id ("threshold_auto"), name + " Auto", false),
-                   std::make_unique<juce::AudioParameterBool> (id ("detection_source"), name + " Sidechain", false),
-                   std::make_unique<juce::AudioParameterBool> (id ("detection_range"), name + " Detection Range", slot == 3),
-                   std::make_unique<juce::AudioParameterFloat> (id ("detection_low"), name + " Low", frequency, 100.0f),
-                   std::make_unique<juce::AudioParameterFloat> (id ("detection_high"), name + " High", frequency, 2000.0f));
-            l.add (std::make_unique<juce::AudioParameterBool> (id ("in_use"), name + " In Use", slot == 3 || slot == 5),
-                   std::make_unique<juce::AudioParameterBool> (id ("bypass"), name + " Bypass", false),
-                   std::make_unique<juce::AudioParameterChoice> (id ("shape"), name + " Shape", eq::shapeNames(), 0),
-                   std::make_unique<juce::AudioParameterFloat> (id ("frequency"), name + " Frequency", frequency, slot == 3 ? 400.0f : 3000.0f),
-                   std::make_unique<juce::AudioParameterFloat> (id ("gain"), name + " Gain", juce::NormalisableRange<float> (-30.0f, 30.0f),
-                                                                slot == 3 ? 4.0f : -5.0f),
-                   std::make_unique<juce::AudioParameterFloat> (id ("dynamic_range"), name + " Dynamic Range",
-                       juce::NormalisableRange<float> (-30.0f, 30.0f), 0.0f,
-                       juce::AudioParameterFloatAttributes().withStringFromValueFunction (
-                           [] (float db, int) { return juce::String (db, 2) + " dB"; })),
-                   std::make_unique<juce::AudioParameterBool> (id ("dynamics_bypass"), name + " Dynamics Bypass", false),
-                   std::make_unique<juce::AudioParameterFloat> (id ("q"), name + " Q", juce::NormalisableRange<float> (0.025f, 40.0f, 0.0f, 0.3f), 1.2f),
-                   std::make_unique<juce::AudioParameterFloat> (id ("slope"), name + " Slope", juce::NormalisableRange<float> (6.0f, 96.0f), 12.0f),
-                   std::make_unique<juce::AudioParameterBool> (id ("brickwall"), name + " Brickwall", false),
-                   std::make_unique<juce::AudioParameterChoice> (id ("placement"), name + " Placement", eq::placementNames(), 0));
-        }
+        GalleryProcessor::addBands (l, 6, true);
         return l;
     }
 
@@ -821,15 +796,42 @@ struct LiveEq final : plugkit::ui::eq::EqHost
 
     // Movement is the detector output for this illustration, never a threshold or a second gain.
     double movement = 0.5;
+    int rangeDb = 12;
+    const std::atomic<float>* bypass = nullptr;
+    const std::atomic<float>* globalBypass() const override { return bypass; }
+    int displayRangeDb() const override { return rangeDb; }
+    bool bypassed() const { return bypass != nullptr && bypass->load() > 0.5f; }
+
+    // The footer example feeds the real Analyzer with generated taps. The other EQ studies stay quiet.
+    const plugkit::ui::AnalyzerSettings* analyzer = nullptr;
+    std::array<unsigned, 3> samples {};
+    plugkit::ui::AnalyzerSettings analyzerSettings() const override { return analyzer != nullptr ? *analyzer : EqHost::analyzerSettings(); }
+    int analysisCapacity() const override { return analyzer != nullptr ? 800 : 0; }
+    int readAnalysis (plugkit::ui::eq::Tap tap, float* data, int count) override
+    {
+        using Tap = plugkit::ui::eq::Tap;
+        if (count == 0)
+            return 0;
+        auto& sample = samples[static_cast<size_t> (tap)];
+        const double amplitude = tap == Tap::postEq ? plugkit::decibelsToGain (liveGainDb (3)) : 1.0;
+        for (int i = 0; i < count; ++i)
+        {
+            const double t = juce::MathConstants<double>::twoPi * (sample++ % 48000) / sampleRate();
+            data[i] = static_cast<float> (tap == Tap::sidechain ? 0.09 * std::sin (110 * t)
+                : 0.04 * amplitude * std::sin (400 * t) + 0.008 * std::sin (3000 * t) + 0.03 * std::sin (180 * t));
+        }
+        return count;
+    }
     bool hasProcessedAudio() const override { return movement > 0.0; }
     double liveGainDb (int slot) const override
     {
         if (slot < 1 || slot > editing.slots())
             return 0.0;
         const auto band = editing.band (slot);
-        if (band.eq.bypass || band.dynamicsBypass || ! isDynamic (band))
-            return band.eq.gain;
-        return juce::jlimit (-30.0, 30.0, band.eq.gain + movement * band.dynamicRange);
+        if (bypassed() || band.eq.bypass)
+            return 0.0;
+        const double delta = band.dynamicsBypass || ! isDynamic (band) ? 0.0 : movement * band.dynamicRange;
+        return juce::jlimit (-30.0, 30.0, (band.eq.gain + delta) * parameters.gainScale());
     }
 
     EqBandsProcessor processor;
@@ -870,10 +872,10 @@ public:
             g.setColour (ink);
             g.drawText ((value > 0 ? "+" : "") + juce::String (value, 2) + " dB", box, juce::Justification::centred);
         };
-        column (live.auditionSlot != 0 ? "AUDITION" : "GAIN", b.eq.gain, colour::text1);
+        column (live.auditionSlot != 0 ? "AUDITION" : "STORED GAIN", b.eq.gain, colour::text1);
         column ("DYNAMIC RANGE", b.dynamicRange, staple::LookAndFeel::accent (*this, colour::dynRange));
-        column ("FULL MOVEMENT", juce::jlimit (-30.0, 30.0, b.eq.gain + b.dynamicRange), colour::text1);
-        column (b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
+        column ("SCALED GAIN", b.eq.gain * live.parameters.gainScale(), colour::text1);
+        column (live.bypassed() || b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
     }
 
 private:
@@ -882,13 +884,69 @@ private:
     plugkit::ui::eq::BandPanel& panel;
 };
 
+const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectangle<int> bounds, bool startOpen)
+{
+    using namespace plugkit::ui;
+    auto& state = s.keep (std::make_shared<AnalyzerSettings>());
+    auto& button = s.make<AnalyzerButton>();
+    button.setButtonText (analyzerButtonText (state));
+    s.place (button, bounds);
+    auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
+        state = next;
+        button.setButtonText (analyzerButtonText (state));
+    });
+    if (startOpen)
+        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
+    button.onClick = [&button, &popover] {
+        if (popover.isOpen())
+            popover.close();
+        else
+            popover.openFrom (button, button);
+    };
+    return state;
+}
+
+void eqFooter (PageContext& page, Specimen& s, LiveEq& live)
+{
+    using namespace plugkit::ui;
+    auto& processor = page.processor;
+    auto& state = processor.parameterState();
+    live.bypass = state.getRawParameterValue ("bypass");
+    live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
+    auto& bypass = s.make<FooterBypass> (state, "bypass");
+    s.place (bypass, { 4, 508, 102, 28 });
+    live.analyzer = &analyzerControl (s, { 112, 508, 166, 28 }, false);
+    auto& scale = s.make<FooterReadout> ("Gain Scale", "Scale", "");
+    scale.makeDraggable ("Gain Scale", "Scale band gain and dynamic range. Double-click for 100%.");
+    s.make<Attachment> (processor.parameter ("gain_scale"), scale.setting());
+    scale.setting().setArrowSteps (5.0, 1.0);
+    scale.setting().onValueChange = [&scale] { scale.setButtonText (percent (scale.setting().getValue())); };
+    scale.setting().onValueChange();
+    s.place (scale, { 480, 508, 78, 28 });
+    auto& output = s.make<OutputReadout>();
+    output.makeDraggable();
+    s.make<Attachment> (processor.parameter ("output_gain"), output.outputGain());
+    output.outputGain().onValueChange = [&output] { output.setButtonText (outputReadoutText (output.outputGain().getValue(), outputGainSilentDb)); };
+    output.outputGain().onValueChange();
+    s.place (output, { 564, 508, 112, 28 });
+    auto& popup = s.make<OutputPopover> (processor, state, OutputPopover::Options {});
+    popup.attachTo (output, s.stage());
+    refineChildren (popup);
+    bypass.onChange = [&output, &scale] (bool on) {
+        output.setNotApplied (on);
+        scale.setNotApplied (on);
+    };
+}
+
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. The moving arc shows live gain. Turn Auto off to set the simulated detector.", 680, 520);
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Auto off to set detector depth. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", 680, 546);
     auto& live = s.keep (std::make_shared<LiveEq>());
+    staple::markOverlayLayer (s.stage());
+    eqFooter (page, s, live);
     for (int slot : { 3, 5 })
     {
         auto& p = *live.parameters.find (slot, eq::field::dynamicRange);
@@ -896,6 +954,8 @@ void dynamicPage (PageContext& page)
     }
     auto& display = s.make<eq::EqDisplay> (live, live.editing);
     s.place (display, { 0, 0, 680, 182 }); // Leave the frequency axis clear of both detector labels.
+    auto& zoom = s.make<staple::DisplayRangeChip> ([&live] { return live.rangeDb; }, [&live] (int db) { live.rangeDb = db; });
+    s.place (zoom, { 574, 4, 96, 24 });
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
     s.place (panel, { 0, 215, 680, 170 });
     panel.setAnchor ({ 340, 382 });
@@ -953,47 +1013,20 @@ void dynamicPage (PageContext& page)
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
 }
 
-struct PreviewPeak
+void editorPage (PageContext& page)
 {
-    double output, input;
-};
+    const int width = std::min (page.availableWidth, preview::Editor::width);
+    const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
+    const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
+    auto& s = page.add ("Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
+                        "Try the presets, A/B, undo and bypass. Drag Ceiling in the graph or adjust it below. Click Output for pan and gain. UI Scale zooms inside the preview. Levels are simulated.", width, height);
+    auto& editor = s.make<preview::Frame> (page.processor, scale);
+    s.place (editor, { 0, 0, width, height });
+    s.setHoverTarget (editor.editor.strip.gain().knob());
+}
 
-// Synthetic sample runs at 48 kHz. Start with five seconds of peaks and advance on editor ticks.
-struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
-{
-    explicit PreviewHistory (GalleryProcessor& p) : processor (p) {}
-    int levelHistoryCapacity() const override { return initial ? 15000 : 128; }
-    void skipLevels() override {}
-    int readLevels (PreviewPeak* dest, int capacity) override
-    {
-        const int count = initial ? capacity : std::min (50, capacity);
-        initial = false;
-        const auto plain = [this] (const char* id) {
-            auto& p = processor.parameter (id);
-            return p.convertFrom0to1 (p.getValue());
-        };
-        const double gain = plain ("limiter_gain"), ceiling = plain ("ceiling");
-        reduction = 0;
-        for (int i = 0; i < count; ++i)
-        {
-            const double seconds = (frame++ % 18000) / 3000.0;
-            const double input = gain - 21.0 + 4.0 * std::sin (seconds * 7.0) + 2.0 * std::sin (seconds * 69.0)
-                                 + 22.0 * std::exp (-10.0 * std::fmod (seconds, 0.375));
-            const double output = bypass.load() > 0.5f ? input : std::min (ceiling, input);
-            dest[i] = { output, input };
-            reduction = std::max (reduction, input - output);
-        }
-        if (display != nullptr)
-            display->setGainReduction (reduction);
-        return count;
-    }
-    juce::Component::SafePointer<plugkit::ui::LimiterDisplay> display;
-    GalleryProcessor& processor;
-    bool initial = true, unity = false, delta = false;
-    double reduction = 0;
-    unsigned frame = 0;
-    std::atomic<float> bypass { 0.0f };
-};
+using preview::PreviewPeak;
+using preview::PreviewHistory;
 
 void limiterPage (PageContext& page)
 {
@@ -1068,20 +1101,8 @@ void limiterPage (PageContext& page)
                             "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
                             shownWidth, juce::roundToInt ((compact ? 232.0f : 184.0f) * scale) + 2);
         auto& history = s.keep (edits);
-        auto& style = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("limiter_style"));
-        LimiterStrip::Parameters params {
-            page.parameter ("limiter_gain"), page.parameter ("ceiling"), page.parameter ("lookahead"),
-            page.parameter ("limiter_attack"), page.parameter ("limiter_release"), page.parameter ("transient_link"),
-            page.parameter ("release_link"), page.parameter ("inflate_effect"), page.parameter ("inflate_curve"),
-            page.parameter ("clip"), page.parameter ("auto_release"), page.parameter ("true_peak"), style };
-        auto& strip = s.make<LimiterStrip> (params, variant, [params, &history] (int index) {
-            const auto& timing = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (index));
-            const auto value = [] (juce::RangedAudioParameter& p, double plain) {
-                return NewValue { &p, p.convertTo0to1 (static_cast<float> (plain)) };
-            };
-            history.setAsOneEdit ({ value (params.style, index), value (params.attack, timing.attackMs),
-                                    value (params.release, timing.releaseMs) });
-        });
+        const auto params = preview::parameters (page.processor);
+        auto& strip = s.make<LimiterStrip> (params, variant, preview::chooseStyle (params, history));
         auto& holder = s.make<juce::Component>();
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
@@ -1112,6 +1133,78 @@ private:
     unsigned frame = 0;
 };
 
+void frequencyPreview (PageContext& page)
+{
+    using namespace plugkit::ui;
+    struct Host final : eq::EqHost
+    {
+        explicit Host (GalleryProcessor& processor) : history (processor) {}
+        EditHistory& editHistory() override { return history; }
+        double sampleRate() const override { return 48000.0; }
+        EditHistory history;
+    };
+
+    auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
+                        "Double-click to add a Post EQ band. In Decay EQ, drag the shelves to change bass and treble decay. The shaded tail follows the Decay wheel.", 670, 310);
+    staple::markOverlayLayer (s.stage());
+    auto& host = s.make<Host> (page.processor);
+    auto& state = page.processor.parameterState();
+    auto& filters = s.make<eq::BandParameters> (state, 6, [] (int slot, const juce::String& field) -> juce::String {
+        if (slot == 1 || slot == 6)
+            return field == eq::field::frequency ? (slot == 1 ? "lowcut" : "tone") : "";
+        return "band" + juce::String (slot) + "_" + field;
+    });
+    filters.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowCut, .frequency = 80, .q = 0.7071, .slope = 6 });
+    filters.setFixed (6, { .inUse = true, .shape = plugkit::Shape::HighCut, .frequency = 7000, .q = 0.7071, .slope = 6 });
+    auto& shelves = s.make<eq::BandParameters> (state, 2, [] (int slot, const juce::String& field) -> juce::String {
+        if (field == eq::field::frequency)
+            return slot == 1 ? "low_decay_hz" : "high_decay_hz";
+        return field == eq::field::gain ? (slot == 1 ? "low_decay" : "high_decay") : "";
+    });
+    shelves.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowShelf, .frequency = 250, .q = 0.7071, .slope = 6 });
+    shelves.setFixed (2, { .inUse = true, .shape = plugkit::Shape::HighShelf, .frequency = 4000, .q = 0.7071, .slope = 6 });
+    const eq::BandParameters::GainMapping multiplier {
+        [] (double times) { return 20.0 * std::log10 (std::max (times, 1.0e-6)); },
+        [] (double db) { return std::pow (10.0, db / 20.0); }
+    };
+    auto& curve = s.make<DecayResponse>();
+    for (int slot : { 1, 2 })
+        shelves.setGainMapping (slot, multiplier);
+    auto& post = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (filters, host.history));
+    auto& decay = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (shelves, host.history));
+    const display::DisplayGeometry shape { .width = 670, .height = 268, .rangeDb = host.displayRangeDb() };
+    const int left = juce::roundToInt (shape.xOf (DecayResponse::lowestHz));
+    curve.setSize (juce::roundToInt (shape.xOf (DecayResponse::highestHz)) - left, shape.height);
+    for (auto* view : { &post, &decay })
+    {
+        s.place (*view, { 0, 42, shape.width, shape.height });
+        view->paintUnder = [&curve, view, &post, left] (juce::Graphics& g, const auto&) {
+            juce::Graphics::ScopedSaveState saved (g);
+            g.setOrigin (left, 0);
+            curve.paint (g, staple::LookAndFeel::accent (*view, colour::curveMain).withMultipliedAlpha (view == &post ? 0.45f : 1.0f));
+        };
+    }
+    auto refresh = [&state, &curve, &post, &decay] {
+        auto read = [&state] (const char* id) { return state.getRawParameterValue (id)->load(); };
+        const auto seconds = read ("decay"), low = read ("low_decay"), high = read ("high_decay");
+        const auto lf = read ("low_decay_hz"), hf = read ("high_decay_hz");
+        curve.setDecay ([=] (double hz) { return DecayResponse::tankDecaySeconds (hz, seconds, low, high, lf, hf); });
+        post.repaint();
+        decay.repaint();
+    };
+    for (auto id : { "decay", "low_decay", "high_decay", "low_decay_hz", "high_decay_hz" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), [refresh] (float) { refresh(); });
+    refresh();
+    auto& layer = page.parameter ("eq_layer");
+    auto& picker = s.make<staple::SegmentedSwitch> (layer);
+    picker.setRefined (true);
+    s.place (picker, { 0, 4, picker.idealWidth(), picker.height });
+    s.make<juce::ParameterAttachment> (layer, [&post, &decay] (float index) {
+        post.setVisible (index < 0.5f);
+        decay.setVisible (index >= 0.5f);
+    }).sendInitialUpdate();
+}
+
 void reverbPage (PageContext& page)
 {
     using namespace plugkit::ui;
@@ -1141,6 +1234,7 @@ void reverbPage (PageContext& page)
         update();
         s.make<ReverbPreview> (view);
     }
+    frequencyPreview (page);
     {
         auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",
                             "Turn Decay to its 20 second endpoint for Infinite. Change the space using the dots.", 286, 260);
@@ -1187,21 +1281,7 @@ void eqPage (PageContext& page)
     {
         auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
                             "Click a row or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
-        using namespace plugkit::ui;
-        auto& state = s.keep (std::make_shared<AnalyzerSettings>());
-        auto& button = s.make<AnalyzerButton>();
-        s.place (button, { 13, 270, 132, 28 });
-        auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
-            state = next;
-            button.setButtonText (analyzerButtonText (state));
-        });
-        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
-        button.onClick = [&button, &popover] {
-            if (popover.isOpen())
-                popover.close();
-            else
-                popover.openFrom (button, button);
-        };
+        analyzerControl (s, { 13, 270, 132, 28 }, true);
     }
     {
         auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
@@ -1291,8 +1371,69 @@ void eqPage (PageContext& page)
     }
 }
 
+staple::EnvelopeInset& gateEnvelope (Specimen& s, PageContext& page)
+{
+    using Part = staple::EnvelopeInset::Part;
+    const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
+        return Part { name, &page.parameter (id), kind,
+                      [low, high] (double time) { return static_cast<float> (std::log1p (time - low) / std::log1p (high - low)); },
+                      [low, high] (float position) { return low + std::expm1 (position * std::log1p (high - low)); } };
+    };
+    return s.make<staple::EnvelopeInset> (std::vector<Part> {
+        logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
+        logPart ("hold", "Hold", Part::Kind::hold, 0.0, 500.0),
+        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
+}
+
 void gatePage (PageContext& page)
 {
+    {
+        using namespace plugkit::ui;
+        using Record = LevelGraph::Levels;
+        auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Both use the same simulated input.", 648, 442);
+        auto& source = s.make<preview::GateFeed> (page.processor);
+        auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
+        auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
+                                         page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
+        const juce::Rectangle<int> plot { 0, 4, 594, 300 };
+        s.place (graph, plot);
+        auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", 40.0);
+        s.place (meter, { 606, 4, 40, 300 });
+        auto& threshold = page.parameter ("threshold");
+        auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
+        s.place (depth, plot);
+        auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
+        s.place (close, plot);
+        auto& line = s.make<ThresholdLine> (threshold);
+        s.place (line, plot);
+        auto& mode = s.make<staple::SegmentedSwitch> (page.parameter ("gate_mode"));
+        mode.setRefined (true);
+        s.place (mode, { 12, 12, mode.idealWidth(), mode.height });
+        auto& inset = gateEnvelope (s, page);
+        s.place (inset, { 12, mode.getBottom() + 8, inset.idealWidth(), inset.height });
+        line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
+        int x = 14;
+        for (auto [id, name, icon] : { std::tuple { "threshold", "Threshold", staple::Icon::duck },
+                                       std::tuple { "range", "Depth", staple::Icon::distance },
+                                       std::tuple { "attack", "Attack", staple::Icon::attack },
+                                       std::tuple { "hold", "Hold", staple::Icon::lookahead },
+                                       std::tuple { "release", "Release", staple::Icon::release } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
+            k.setLook (staple::Knob::Look::refined, icon);
+            if (x == 14)
+            {
+                auto& ring = s.make<staple::ParameterRing> (k.knob(), page.parameter ("hysteresis"));
+                ring.setStyle (staple::ParameterRing::Style::hairline);
+                s.place (ring, { x, 320, 124, 84 });
+                s.setHoverTarget (k.knob(), { 0, -juce::roundToInt (k.knob().getFaceRadius() + refined::ringOffset) });
+            }
+            s.place (k, { x, 362 - k.knob().getIdealSize() / 2, 124, k.idealHeight() });
+            x += 124;
+        }
+        history.tick (0);
+    }
     {
         auto& s = page.add ("Threshold and hysteresis", controls + "HeroControl.h + ParameterRing.h",
                             "Set the opening threshold on the face and the closing offset on the outer ring.", 238, 210);
@@ -1308,15 +1449,7 @@ void gatePage (PageContext& page)
     {
         auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
                             "An envelope's rise, hold and fall in a display corner, a handle per part (gate1's Timing inset).", 260, 130);
-        using Part = staple::EnvelopeInset::Part;
-        const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
-            return Part { name, &page.parameter (id), kind,
-                          [low, high] (double time) { return static_cast<float> (std::log (std::max (time, low) / low) / std::log (high / low)); },
-                          [low, high] (float position) { return low * std::pow (high / low, static_cast<double> (position)); } };
-        };
-        auto& inset = s.make<staple::EnvelopeInset> (std::vector<Part> { logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
-                                                                        logPart ("hold", "Hold", Part::Kind::hold, 1.0, 500.0),
-                                                                        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
+        auto& inset = gateEnvelope (s, page);
         s.place (inset, { 0, 6, inset.idealWidth(), staple::EnvelopeInset::height });
         s.fitStage();
     }
@@ -1474,9 +1607,10 @@ const std::vector<PageInfo>& pages()
         { "eq1", "eq1", "Band editing, dynamics, detection and analyzer settings.", eqPage, true },
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
         { "limiter1", "limiter1", "Combined history, quality settings and linked strips.", limiterPage, true },
-        { "gate1", "gate1", "Opening threshold, hysteresis and timing.", gatePage, true },
+        { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
         { "comp1", "comp1", "Transfer curve and compressor controls.", compPage, true },
         { "delay1", "delay1", "Loop response, stereo width and tap controls.", delayPage, true },
+        { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", editorPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Hover labels, editable values and the help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
