@@ -1177,35 +1177,37 @@ void dynamicPage (PageContext& page)
     s.place (frame, s.stageBounds());
 }
 
-std::shared_ptr<preview::LoudnessFeed> editorPage (PageContext& page)
+std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false)
 {
     const int width = std::min (page.availableWidth, preview::Editor::width);
     const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
     const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
     auto& s = page.add ("Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
-                        "Switch between Full and Compact. Drag Ceiling or try presets, A/B, undo and bypass. Click Output for pan and gain. UI Scale zooms inside the preview. Levels are simulated.", width, height);
-    auto& editor = s.make<preview::Frame> (page.processor, scale);
+                        "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
+    auto frame = std::make_shared<preview::Frame> (page.processor, scale);
+    auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
     s.setHoverTarget (editor.editor.strip.gain().knob());
-    return editor.editor.feed;
+    if (! withStudy) editor.editor.history.tick (0);
+    return frame;
 }
 
 using preview::PreviewPeak;
-using preview::PreviewHistory;
 
 void limiterPage (PageContext& page)
 {
-    auto sharedFeed = editorPage (page);
+    auto frame = editorPage (page, true);
     using namespace plugkit::ui;
     auto edits = std::make_shared<EditHistory> (page.processor);
     {
         auto& s = page.add ("limiter1   /   History, ceiling and loudness", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
-                            "Adjust gain and ceiling. Open LUFS for a horizontal meter. Both meters measure the same generated signal against a -14 LUFS target. Pause holds both readings.", 846, 326);
-        auto& feed = s.keep (sharedFeed);
-        auto& source = s.make<PreviewHistory> (page.processor);
-        auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
-        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::output,
-                                                &PreviewPeak::input, &PreviewPeak::input, page.processor, source.bypass);
+                            "Drag Gain and Ceiling here or in the editor. Open LUFS for a horizontal meter. Pause holds the shared loudness reading while the signal keeps running.", 846, 326);
+        auto& editor = s.keep (frame).editor;
+        auto& feed = *editor.feed;
+        auto& source = editor.source;
+        auto& history = editor.history;
+        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::rightOutput,
+                                                &PreviewPeak::input, &PreviewPeak::rightInput, page.processor, source.bypass);
         graph.setLoudnessLine ([&feed] { return feed.readLoudness().shortTerm; });
         auto& display = s.make<LimiterDisplay> (graph, page.parameter ("ceiling"), LimiterDisplay::Monitor {
             [&source] { return source.unity; }, [&source] { return source.delta; }, [] { return false; },
@@ -1240,9 +1242,9 @@ void limiterPage (PageContext& page)
         s.setHoverTarget (*ceiling.trayButton());
         auto& bypass = s.make<staple::PillButton> ("Bypass");
         bypass.setClickingTogglesState (true);
-        bypass.onClick = [&source, &bypass] { source.bypass.store (bypass.getToggleState() ? 1.0f : 0.0f); };
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("bypass"), bypass);
         s.place (bypass, { 116, 296, bypass.idealWidth(), 24 });
-        source.display = &display;
+        source.study = &display;
         history.tick (0);
     }
     {
@@ -2134,7 +2136,7 @@ const std::vector<PageInfo>& pages()
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
         { "comp1", "comp1", "Prototype with shared controls, detector EQ, timing and transfer curve.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
-        { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", editorPage },
+        { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Hover labels, editable values and the help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },

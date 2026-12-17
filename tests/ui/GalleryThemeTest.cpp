@@ -449,8 +449,20 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
     auto* frame = harness::findChild<gallery::preview::Frame> (page);
     REQUIRE (frame != nullptr);
+    auto& editor = frame->editor;
+    auto* study = editor.source.study.getComponent();
+    REQUIRE (study != nullptr);
+    study->deltaButton().setToggleState (true, juce::dontSendNotification);
+    study->deltaButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    const int wide = editor.display.getWidth();
+    editor.showLoudness.setToggleState (true, juce::dontSendNotification);
+    editor.showLoudness.onClick();
+    CHECK (editor.standing.isVisible());
+    CHECK (editor.display.getWidth() < wide);
+    CHECK (editor.standing.getX() > editor.outputMeter.getRight());
     auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
-        return &c != horizontal && &c != &frame->editor.loudnessPanel;
+        return &c != horizontal && &c != &frame->editor.loudnessPanel && &c != &frame->editor.standing;
     });
     REQUIRE (horizontal != nullptr);
     REQUIRE (vertical != nullptr);
@@ -795,4 +807,40 @@ TEST_CASE ("Gallery product studies load example presets and release overlays wh
         REQUIRE (footer->outputPopover().isOpen());
         // Destruction with the popover still open must be safe.
     }
+}
+
+TEST_CASE ("Gallery limiter recovery follows Release and bypass returns the delayed dry signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    processor.set ("auto_release", 0);
+    processor.set ("limiter_gain", 12);
+    processor.set ("ceiling", -4);
+    const auto recovery = [&] (float release) {
+        processor.set ("limiter_release", release);
+        gallery::preview::PreviewHistory source (processor);
+        std::vector<gallery::preview::PreviewPeak> records (1000);
+        REQUIRE (source.readLevels (records.data(), 1000) == 1000);
+        double sum = 0, peak = -100;
+        for (const auto& record : records)
+        {
+            peak = std::max ({ peak, record.output, record.rightOutput });
+            sum += record.reduction;
+        }
+        CHECK (peak <= -3.9);
+        CHECK (peak > -7);
+        source.bypass.store (1);
+        const int count = source.readLevels (records.data(), 1000);
+        REQUIRE (count > 0);
+        for (int i = 0; i < count; ++i)
+        {
+            const auto& record = records[static_cast<size_t> (i)];
+            CHECK (std::abs (record.input - record.output) < 0.001);
+            CHECK (std::abs (record.rightInput - record.rightOutput) < 0.001);
+            CHECK (record.reduction < 0.001);
+        }
+        return sum;
+    };
+    const double fast = recovery (5);
+    CHECK (recovery (800) > fast + 100);
 }
