@@ -65,6 +65,7 @@ public:
             s.feedback = value ("feedback") / 100;
             s.width = value ("width") / 100;
             s.cross = value ("delay_cross") / 100;
+            s.feelMs = value ("delay_feel");
             s.spreadMs = value ("delay_spread");
             s.startRight = value ("delay_start") > 0.5;
             s.lowCutHz = value ("lowcut");
@@ -77,14 +78,14 @@ public:
             s.timeRightMs = value ("echo_right_ms");
             return s;
         };
-        // Delay1's loop-filter magnitude at the Gallery sample rate, with resonance off.
+        // Delay1's loop-filter magnitude at the Gallery sample rate.
         const auto gain = [value] (double hz) {
             constexpr double rate = 48000.0;
             const double low = value ("lowcut"), high = value ("delay_tone");
             const double w = plugkit::prewarpedGain (hz, rate);
             auto highPass = [w] (double corner) { return w / std::hypot (w, plugkit::prewarpedGain (corner, rate)); };
             return highPass (plugkit::DcBlocker::defaultCorner) * (low <= 20 ? 1.0 : highPass (low))
-                   * plugkit::LoopStage::highCutMagnitude (hz, high >= 20000 ? 0 : high, 0, rate);
+                   * plugkit::LoopStage::highCutMagnitude (hz, high >= 20000 ? 0 : high, value ("delay_resonance") / 100, rate);
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
                  parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain };
@@ -208,6 +209,30 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+        l.add (number ("delay_feel", "Feel", { -20, 20 }, 0, 1, "ms"),
+               number ("delay_pitch", "Pitch", { -12, 12 }, 0, 1, "st"),
+               number ("delay_resonance", "Resonance", { 0, 100 }, 0, 1, "%"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_change", 1 }, "Time Change",
+                                                            juce::StringArray { "By Style", "Glide", "Jump" }, 0),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_mirror", 1 }, "Pitch Mirror", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_loop", 1 }, "Pitch In Loop", true));
+        // Gate1 uses linear travel in 1 - 1/ratio. Keep infinity out of preset data.
+        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gate_strength", 1 }, "Gate Ratio",
+                   juce::NormalisableRange<float> (1.0f / 3, 1), 0.5f, juce::AudioParameterFloatAttributes()
+                       .withStringFromValueFunction ([] (float v, int) { return v >= 1 ? juce::String ("∞:1") : juce::String (1.0 / (1.0 - v), 2) + ":1"; })
+                       .withValueFromStringFunction ([] (const juce::String& t) {
+                           return t.contains ("∞") || t.startsWithIgnoreCase ("inf") ? 1.0f : 1.0f - 1.0f / std::max (1.5f, t.getFloatValue());
+                       })),
+               number ("gate_knee", "Gate Knee", { 0, 24 }, 6, 1, "dB"),
+               number ("gate_ahead", "Gate Lookahead", { 0, 10 }, 2, 2, "ms"),
+               number ("gate_hp", "Key Low Cut", skewed (20, 4000, 200), 100, 0, "Hz"),
+               number ("gate_lp", "Key High Cut", skewed (250, 20000, 4000), 10000, 0, "Hz"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_slope", 1 }, "Key Filter Slope",
+                                                            juce::StringArray { "12", "24", "48" }, 0),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_hp_on", 1 }, "Low Cut On", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_lp_on", 1 }, "High Cut On", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_ahead_on", 1 }, "Lookahead On", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_listen", 1 }, "Key Listen", false));
         l.add (number ("delay_drive", "Drive", { 0, 24 }, 0, 1, "dB"),
                number ("delay_wow", "Wow", { 0, 100 }, 0, 0, "%"),
                number ("delay_diffuse", "Diffuse", { 0, 100 }, 0, 0, "%"),
