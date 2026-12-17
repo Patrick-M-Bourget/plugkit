@@ -253,6 +253,108 @@ TEST_CASE ("A Bypassed handle, and every handle under Global Bypass, is in the b
     CHECK (handleStyle ({ .slot = 2, .bypassed = true }).ring == tokens::colour::handleRing);
 }
 
+TEST_CASE ("Range handle edges: the Band's own Gain past the Display Range, 14 px inside the bottom, two selected, alone under Dynamics Bypass, alpha while hovering")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    Frame f;
+    f.add (1, 1000.0, 20.0, -10.0);
+    f.add (2, 200.0, -11.0);
+    f.add (4, 300.0, 20.0);
+    f.add (5, 2000.0, 0.0, 6.0);
+    f.band (5).dynamicsBypass = true;
+    f.add (6, 500.0, 0.0, 6.0);
+    f.band (6).eq.inUse = false;
+    f.add (7, 700.0, 0.0, 6.0);
+    f.band (7).eq.shape = plugkit::Shape::LowCut;
+    f.add (8, 4000.0, 0.0, 3.0);
+    f.hover[7] = 0.5f;
+
+    SECTION ("a Band selected alone")
+    {
+        f.selected = { 2 };
+        const auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+        REQUIRE (handles.size() == 3);
+        const auto slot1 = dynamicRangeHandleOf (handles, 1);
+        const auto slot2 = dynamicRangeHandleOf (handles, 2);
+        const auto slot8 = dynamicRangeHandleOf (handles, 8);
+        REQUIRE (slot1);
+        REQUIRE (slot2);
+        REQUIRE (slot8);
+        // Slot 1 sits on its own Heard Gain + Dynamic Range, past the Display Range, not the clamped handle.
+        CHECK_THAT (slot1->centre.x, WithinAbs (geometry.xOf (1000.0), 0.01));
+        CHECK_THAT (slot1->centre.y, WithinAbs (58.5, 0.01));
+        CHECK_THAT (slot1->alpha, WithinAbs (0.55, 1.0e-6));
+        // Slot 2: its handle, 26 px below, kept 14 px inside the bottom.
+        CHECK_THAT (slot2->centre.y, WithinAbs (598.0, 0.01));
+        CHECK_THAT (slot2->alpha, WithinAbs (1.0, 1.0e-6));
+        // Slot 8, part way through its hover fade.
+        CHECK_THAT (slot8->alpha, WithinAbs (0.775, 1.0e-6));
+        CHECK_FALSE (dynamicRangeHandleOf (handles, 4));
+        CHECK_FALSE (dynamicRangeHandleOf (handles, 5));
+        CHECK_FALSE (dynamicRangeHandleOf (handles, 6));
+        CHECK_FALSE (dynamicRangeHandleOf (handles, 7));
+    }
+
+    SECTION ("a Band selected alone past the Display Range")
+    {
+        f.selected = { 4 };
+        const auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+        const auto slot4 = dynamicRangeHandleOf (handles, 4);
+        REQUIRE (slot4);
+        // Its clamped handle (at 9), 26 px below.
+        CHECK_THAT (slot4->centre.y, WithinAbs (35.0, 0.01));
+    }
+
+    SECTION ("two Bands selected")
+    {
+        f.selected = { 1, 2 };
+        const auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+        const auto slot1 = dynamicRangeHandleOf (handles, 1);
+        REQUIRE (slot1);
+        // Slot 1 follows the Dynamic rule, not the alone rule.
+        CHECK_THAT (slot1->alpha, WithinAbs (0.55, 1.0e-6));
+        CHECK_FALSE (dynamicRangeHandleOf (handles, 2));
+    }
+
+    SECTION ("a Band selected alone under Dynamics Bypass")
+    {
+        f.selected = { 5 };
+        const auto handles = eq::dynamicRangeHandles (geometry, f.frame);
+        const auto slot5 = dynamicRangeHandleOf (handles, 5);
+        REQUIRE (slot5);
+        CHECK_THAT (slot5->centre.y, WithinAbs (157.5, 0.01));
+        CHECK_THAT (slot5->alpha, WithinAbs (1.0, 1.0e-6));
+    }
+}
+
+TEST_CASE ("Range handle edges: a handle's style is the point handle's in its slot's colours, and its hit area 18 x 26")
+{
+    const auto checkStyle = [&] (const eq::HandleState& state)
+    {
+        const auto style = eq::handleStyle (state);
+        const auto expected = staple::handles::pointStyle ({ .selected = state.selected,
+                                                             .bypassed = state.bypassed,
+                                                             .hover = state.hover,
+                                                             .dragged = state.dragged,
+                                                             .globalBypass = state.globalBypass },
+                                                           eq::bandColour (state.slot),
+                                                           eq::bandBypassedColour (state.slot));
+        CAPTURE (state.slot);
+        CHECK_THAT (style.diameter, WithinAbs (expected.diameter, 1.0e-6));
+        CHECK (style.fill == expected.fill);
+        CHECK (style.ring == expected.ring);
+        CHECK_THAT (style.ringWidth, WithinAbs (expected.ringWidth, 1.0e-6));
+        CHECK_THAT (style.glowAlpha, WithinAbs (expected.glowAlpha, 1.0e-6));
+    };
+    checkStyle ({ .slot = 3, .selected = true });
+    checkStyle ({ .slot = 7, .bypassed = true, .hover = 1.0f });
+    checkStyle ({ .slot = 5, .selected = true, .dragged = true });
+    checkStyle ({ .slot = 9, .globalBypass = 0.5f });
+    checkStyle ({ .slot = 2, .hover = 0.5f });
+    CHECK (eq::dynamicRangeHandleArea ({ 100.0f, 200.0f }) == juce::Rectangle<float> (91.0f, 187.0f, 18.0f, 26.0f));
+}
+
+
 TEST_CASE ("The drag readout reads \"Band n\" over Frequency, Gain and Q, Gain left out on Shapes without it")
 {
     plugkit::BandSettings band;
