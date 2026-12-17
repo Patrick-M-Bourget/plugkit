@@ -369,6 +369,11 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         repaint();
     };
 
+    iconFade.apply = [this] (float alpha) {
+        for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+            button->setAlpha (alpha);
+    };
+
     slide.apply = [this] (float) {
         placeAtSize();
         if (section != nullptr && slide.value() <= 0.0f && slide.target() <= 0.0f)
@@ -589,10 +594,11 @@ void BandPanel::showDynamics (bool animate)
     if (slot == 0)
         return;
     const bool dynamic = isDynamic (editing.band (slot));
-    if (dynamic && ! dynamicsIcons.isVisible())
-        juce::Desktop::getInstance().getAnimator().fadeIn (&dynamicsIcons, tokens::motion::dur2Ms);
-    else if (! dynamic)
-        dynamicsIcons.setVisible (false);
+    dynamicsIcons.setVisible (dynamic);
+    if (animate && dynamic)
+        iconFade.towards (1.0f);
+    else
+        iconFade.jump (dynamic ? 1.0f : 0.0f);
 
     const bool open = sectionWanted && dynamic && section != nullptr;
     // A section that isn't there has no detection signal to audition.

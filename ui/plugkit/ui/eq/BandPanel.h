@@ -158,7 +158,8 @@ private:
     bool sectionWanted = true; // open unless closed by », while the editor is open
     std::optional<juce::Point<int>> anchor;
 
-    // The Bypassed fade and the section's slide.
+    // Fade the buttons without letting an animator restore the row's previous bounds.
+    staple::Tween iconFade { staple::tokens::motion::dur2Ms, 0.0f };
     staple::Tween fade { staple::tokens::motion::dur2Ms, 1.0f }, slide { staple::tokens::motion::dur3Ms, 1.0f };
 
     juce::Path slab; // the body and its bell, in the panel's coordinates
