@@ -1,6 +1,7 @@
 // New in plugkit: gate1's TimingInset (gate1 main e443ce5), made general. See EnvelopeInset.h.
 
 #include "EnvelopeInset.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Help.h"
@@ -94,7 +95,11 @@ void EnvelopeInset::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
     // A raised card floating on the display, with no outline (no rectangular outlines on a visualizer).
-    g.setColour (colour::raised.withAlpha (0.9f));
+    const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
+    if (refined)
+        g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, bounds.getY(), colour::refinedFaceEdge, bounds.getBottom()));
+    else
+        g.setColour (colour::raised.withAlpha (0.9f));
     g.fillRoundedRectangle (bounds, size::r3);
 
     const auto plot = plotArea();
@@ -125,7 +130,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
     filled.lineTo (shape.getCurrentPosition().withY (plot.getBottom()));
     filled.lineTo (plot.getX(), plot.getBottom());
     filled.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (0.32f), 0.0f, plot.getY(), colour::curveMain.withAlpha (0.04f), 0.0f,
+    g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (refined ? 0.19f : 0.32f), 0.0f, plot.getY(), colour::curveMain.withAlpha (0.04f), 0.0f,
                                              plot.getBottom(), false));
     g.fillPath (filled);
     g.setColour (colour::curveMain);
@@ -136,9 +141,10 @@ void EnvelopeInset::paint (juce::Graphics& g)
     {
         const juce::Rectangle<float> caption { plot.getX() + static_cast<float> (i) * part, plot.getBottom() + 6.0f, part, 13.0f };
         const bool lit = hovered == i || dragging == i;
-        g.setFont (readoutLabelFont());
-        g.setColour (lit ? colour::text1 : tokens::readout::label);
-        g.drawText (parts[i].name, caption, juce::Justification::centred, false);
+        namespace style = tokens::knob::refined;
+        g.setFont (refined ? font (style::labelSize, Weight::bold).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
+        g.setColour (lit ? colour::text1 : refined ? colour::refinedLabel : tokens::readout::label);
+        g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)
             continue;
         g.setFont (readoutValueFont());

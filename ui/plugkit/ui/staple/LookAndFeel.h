@@ -21,6 +21,14 @@ class LookAndFeel final : public juce::LookAndFeel_V4
 public:
     LookAndFeel();
 
+    // Set before installing this look on a window. Detached controls retain the standard surfaces.
+    void setRefinedSurfaces (bool enabled) { refinedSurfaces = enabled; }
+    static bool usesRefinedSurfaces (const juce::Component& component)
+    {
+        const auto* look = dynamic_cast<const LookAndFeel*> (&component.getLookAndFeel());
+        return look != nullptr && look->refinedSurfaces;
+    }
+
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font& font) override;
 
     juce::Font getLabelFont (juce::Label& label) override;
@@ -87,6 +95,7 @@ public:
     static void keyUsed (juce::Component& component);
 
 private:
+    bool refinedSurfaces = false;
     bool focusRingShown = false;
     // Keeps the typefaces loaded while the editor is open, so staple::font doesn't load them again.
     juce::SharedResourcePointer<Typefaces> typefaces;

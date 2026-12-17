@@ -271,6 +271,7 @@ public:
 
 GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
 {
+    lookAndFeel.setRefinedSurfaces (true);
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
     for (int i = 0; i < static_cast<int> (pages().size()); ++i)
@@ -355,6 +356,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     folder.createDirectory();
     staple::LookAndFeel lookAndFeel;
     juce::Component root;
+    lookAndFeel.setRefinedSurfaces (true);
     root.setLookAndFeel (&lookAndFeel);
     root.addToDesktop (0);
     root.setVisible (true);

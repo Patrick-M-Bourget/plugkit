@@ -1,6 +1,7 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at bb30112) and delay1's plugin/Controls.cpp (delay1 at
 // 7ada278).
 #include "PillButton.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 
@@ -77,11 +78,22 @@ void PillButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto r = getLocalBounds().toFloat().reduced (0.5f);
     const bool on = getToggleState();
-    g.setColour (on ? litColour.withAlpha (0.16f) : (highlighted || down ? colour::fill2 : colour::fill1));
+    const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
+    const float alpha = refined && ! isEnabled() ? tokens::motion::disabledAlpha : 1.0f;
+    if (refined)
+    {
+        const auto tint = on ? litColour : colour::structureLit;
+        const auto top = colour::refinedFaceTop.interpolatedWith (tint, down ? 0.22f : highlighted ? 0.14f : on ? 0.09f : 0.0f);
+        g.setGradientFill (juce::ColourGradient::vertical (top, r.getY(), colour::refinedFaceEdge, r.getBottom()));
+    }
+    else
+        g.setColour (on ? litColour.withAlpha (0.16f) : (highlighted || down ? colour::fill2 : colour::fill1));
+    if (alpha < 1.0f) g.setOpacity (alpha);
     g.fillRoundedRectangle (r, r.getHeight() / 2.0f);
-    g.setColour (on ? litColour.withAlpha (0.65f) : (hasKeyboardFocus (false) ? colour::focus : colour::line3));
+    const auto rim = refined ? colour::structure : colour::line3;
+    g.setColour ((on ? litColour.withAlpha (0.65f) : hasKeyboardFocus (false) ? colour::focus : rim).withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (r, r.getHeight() / 2.0f, 1.0f);
-    const auto ink = on ? litColour : (compact ? (highlighted || down ? colour::text1 : colour::text2) : colour::text1);
+    const auto ink = (on ? litColour : (compact ? (highlighted || down ? colour::text1 : colour::text2) : colour::text1)).withMultipliedAlpha (alpha);
     if (compact)
     {
         auto area = getLocalBounds().toFloat().reduced (static_cast<float> (compactPadding), 0.0f);

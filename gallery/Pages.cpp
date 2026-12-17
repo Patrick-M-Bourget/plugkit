@@ -538,6 +538,8 @@ void switchesPage (PageContext& page)
         auto& syncOn = s.make<staple::SectionTab> ("Sync");
         syncOff.setIcon (staple::Icon::note);
         syncOn.setIcon (staple::Icon::note);
+        syncOff.face().setClickingTogglesState (true);
+        syncOn.face().setClickingTogglesState (true);
         syncOn.face().setToggleState (true, juce::dontSendNotification);
         auto& closed = s.make<staple::SectionTab> ("Duck & Gate");
         auto& open = s.make<staple::SectionTab> ("Duck & Gate");
@@ -576,6 +578,8 @@ void switchesPage (PageContext& page)
         on.setToggleState (true, juce::dontSendNotification);
         auto& compact = s.make<staple::PillButton> ("Peak Hold");
         compact.setCompact (staple::Icon::peakHold);
+        for (auto* pill : { &off, &on, &compact })
+            pill->setClickingTogglesState (true);
         s.place (off, { 0, 10, off.idealWidth(), 24 });
         s.place (on, { off.idealWidth() + 12, 10, on.idealWidth(), 24 });
         s.place (compact, { off.idealWidth() + on.idealWidth() + 24, 10, compact.idealWidth(), 24 });
@@ -618,27 +622,49 @@ struct Swell final : plugkit::ui::LevelReading
 
 void metersPage (PageContext& page)
 {
+    for (bool output : { true, false })
     {
-        auto& s = page.add ("OutputMeter", "ui/plugkit/ui/OutputMeter.h",
-                            "Peak and RMS per channel, Clip Lights on top; follows an OutputLevelSource on the editor's tick.", 232, 280);
-        auto& meter = s.make<plugkit::ui::OutputMeter> (page.processor);
-        s.place (meter, { 96, 0, t::layout::meterWidth, 280 });
-        s.setFixed (true);
-    }
-    {
-        auto& s = page.add ("GainReductionMeter", "ui/plugkit/ui/GainReductionMeter.h",
-                            "Gain Reduction hanging from 0 dB on a 24 dB scale.", 232, 280);
-        auto& meter = s.make<plugkit::ui::GainReductionMeter> (std::make_unique<Swell>(), "Gain Reduction", 24.0);
-        s.place (meter, { 102, 0, 28, 280 });
+        auto& s = page.add (output ? "OutputMeter" : "GainReductionMeter",
+                            output ? "ui/plugkit/ui/OutputMeter.h" : "ui/plugkit/ui/GainReductionMeter.h",
+                            output ? "Stereo peak and RMS. Compare the scale with a held peak readout in dBFS."
+                                   : "Reduction on a 24 dB scale. Compare the scale with a live dB readout.", 216, 320);
+        auto& rail = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
+            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceEdge, 0, colour::bg0, 320));
+            g.fillRoundedRectangle (bounds.toFloat(), t::size::r3);
+            g.setColour (colour::line2);
+            g.drawVerticalLine (108, 20, 300);
+            g.setColour (colour::refinedLabel);
+            g.setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
+            g.drawText ("SCALE", 0, 288, 108, 20, juce::Justification::centred);
+            g.drawText ("VALUE", 108, 288, 108, 20, juce::Justification::centred);
+        });
+        s.place (rail, s.stageBounds());
+        for (bool numeric : { false, true })
+        {
+            const int width = t::layout::meterWidth;
+            const juce::Rectangle<int> bounds { (numeric ? 162 : 54) - width / 2, 16, width, 260 };
+            if (output)
+            {
+                auto& meter = s.make<plugkit::ui::OutputMeter> (page.processor);
+                meter.showNumberAbove (numeric);
+                s.place (meter, bounds);
+            }
+            else
+            {
+                auto& meter = s.make<plugkit::ui::GainReductionMeter> (std::make_unique<Swell>(), "Gain Reduction", 24.0);
+                meter.showNumberAbove (numeric);
+                s.place (meter, bounds);
+            }
+        }
         s.setFixed (true);
     }
     {
         auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
                             "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
         auto& footer = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setColour (colour::surface1);
+            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceMid, 0, colour::refinedFaceEdge, static_cast<float> (area.getHeight())));
             g.fillRect (area);
-            g.setColour (colour::line1);
+            g.setColour (colour::structure);
             g.drawHorizontalLine (0, 0.0f, static_cast<float> (area.getWidth()));
         });
         footer.setInterceptsMouseClicks (false, true);
@@ -841,7 +867,8 @@ void viewsPage (PageContext& page)
         auto& inset = s.make<staple::EnvelopeInset> (std::vector<Part> { logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
                                                                         logPart ("hold", "Hold", Part::Kind::hold, 1.0, 500.0),
                                                                         logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
-        s.place (inset, juce::Rectangle<int> (inset.idealWidth(), staple::EnvelopeInset::height).withCentre ({ 130, 65 }));
+        s.place (inset, { 0, 6, inset.idealWidth(), staple::EnvelopeInset::height });
+        s.fitStage();
     }
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
@@ -856,8 +883,11 @@ void viewsPage (PageContext& page)
             4);
         response.setSize (460, 200);
         auto& painted = s.make<Painted> ([&response] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setColour (colour::fill1);
-            g.fillRoundedRectangle (area.toFloat(), t::size::r2);
+            g.setGradientFill (juce::ColourGradient::vertical (colour::refinedFaceEdge, 0, colour::bg0, static_cast<float> (area.getHeight())));
+            g.fillRoundedRectangle (area.toFloat(), t::size::r3);
+            g.setColour (colour::line1);
+            for (int x = 46; x < area.getWidth(); x += 46)
+                g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
             response.paint (g, colour::curveMain);
         });
         s.place (painted, s.stageBounds());
@@ -930,14 +960,14 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
+        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
+        { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Dynamic EQ", "dynamic-eq", "The eq1 Band panel with simulated detector movement at 100% Gain Scale.", dynamicPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
         { "Wheel", "wheel", "A strip's centre knob, with its satellite, choice dots, corner icons and split name.", wheelPage },
         { "Timeless set", "timeless", "Arc slider, power in the face, end labels, side buttons and the Tap Label.", timelessPage },
-        { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
-        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Views and painters", "views", "Display insets and pictures a view paints.", viewsPage },
     };
     return all;

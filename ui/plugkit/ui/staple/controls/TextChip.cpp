@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/staple/controls/TextChip.cpp (eq1 at dbb1127); listed in eq1#231.
 
 #include "TextChip.h"
+#include "../LookAndFeel.h"
 
 #include "../Accessibility.h"
 #include "../Light.h"
@@ -83,8 +84,14 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const auto bounds = getLocalBounds().toFloat();
     if (look == Look::filled)
     {
-        g.setColour (lit (colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
+        const auto refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
+        g.setColour (lit (refined ? colour::refinedFaceMid : colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (bounds, tokens::size::r2);
+        if (refined)
+        {
+            g.setColour (colour::structure.withMultipliedAlpha (alpha));
+            g.drawRoundedRectangle (bounds.reduced (0.5f), tokens::size::r2, 1.0f);
+        }
     }
     else if (highlighted || down)
     {
