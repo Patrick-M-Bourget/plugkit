@@ -533,14 +533,14 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     const auto bounds = s.stageBounds();
     const juce::Point<int> size { bounds.getWidth(), bounds.getHeight() };
     config.window = { { size.x, size.y }, { size.x, size.y }, { size.x, size.y } };
-    static constexpr char shortTail[] = R"(<plugkit_gallery version="1"><PARAM id="decay" value="0.7"/><PARAM id="pre_delay_ms" value="12"/></plugkit_gallery>)";
-    static constexpr char longTail[] = R"(<plugkit_gallery version="1"><PARAM id="decay" value="5.2"/><PARAM id="pre_delay_ms" value="95"/></plugkit_gallery>)";
-    static constexpr char slap[] = R"(<plugkit_gallery version="1"><PARAM id="echo_note" value="6"/><PARAM id="feedback" value="15"/></plugkit_gallery>)";
-    static constexpr char repeats[] = R"(<plugkit_gallery version="1"><PARAM id="echo_note" value="10"/><PARAM id="feedback" value="76"/></plugkit_gallery>)";
-    static constexpr char gentle[] = R"(<plugkit_gallery version="1"><PARAM id="gain_scale" value="50"/></plugkit_gallery>)";
-    static constexpr char strong[] = R"(<plugkit_gallery version="1"><PARAM id="gain_scale" value="150"/></plugkit_gallery>)";
-    static constexpr char tight[] = R"(<plugkit_gallery version="1"><PARAM id="threshold" value="-26"/><PARAM id="range" value="48"/></plugkit_gallery>)";
-    static constexpr char soft[] = R"(<plugkit_gallery version="1"><PARAM id="threshold" value="-44"/><PARAM id="range" value="14"/></plugkit_gallery>)";
+    static constexpr char shortTail[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="decay" value="0.7"/><PARAM id="reverb_sync" value="0"/><PARAM id="pre_delay_ms" value="12"/></plugkit_gallery>)";
+    static constexpr char longTail[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="decay" value="5.2"/><PARAM id="reverb_sync" value="0"/><PARAM id="pre_delay_ms" value="95"/></plugkit_gallery>)";
+    static constexpr char slap[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="delay_sync" value="1"/><PARAM id="echo_note" value="6"/><PARAM id="feedback" value="15"/></plugkit_gallery>)";
+    static constexpr char repeats[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="delay_sync" value="1"/><PARAM id="echo_note" value="10"/><PARAM id="feedback" value="76"/></plugkit_gallery>)";
+    static constexpr char gentle[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="gain_scale" value="50"/></plugkit_gallery>)";
+    static constexpr char strong[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="gain_scale" value="150"/></plugkit_gallery>)";
+    static constexpr char tight[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="threshold" value="-26"/><PARAM id="range" value="48"/></plugkit_gallery>)";
+    static constexpr char soft[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="threshold" value="-44"/><PARAM id="range" value="14"/></plugkit_gallery>)";
     if (name == "reverb1")
         config.factoryPresets = { { "Short room", shortTail, sizeof (shortTail) - 1 }, { "Long tail", longTail, sizeof (longTail) - 1 } };
     else if (name == "delay1")
@@ -558,12 +558,17 @@ void mountStudy (PageContext& page, Specimen& s, const juce::String& name)
     auto& frame = studyFrame (page, s, name);
     auto& p = page.processor;
     auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, preview::Editor::footerConfig (p));
+    auto choice = [&] (const char* id, const char* label, const char* help) {
+        auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label);
+        staple::setHelp (item, help, label);
+        footer.addLeft (item);
+    };
     if (name == "gate1")
-        footer.addLeft (s.make<FooterSelector> (p.parameter ("gate_source"), frame.session.editHistory(), "Source"));
+        choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.");
     if (name == "delay1")
     {
-        footer.addLeft (s.make<FooterSelector> (p.parameter ("delay_mode"), frame.session.editHistory(), "Mode"));
-        footer.addLeft (s.make<FooterSelector> (p.parameter ("delay_style"), frame.session.editHistory(), "Style"));
+        choice ("delay_mode", "Mode", "Use one time, split left and right times or alternate echoes between sides.");
+        choice ("delay_style", "Style", "Choose the delay character shown in the visualizer.");
     }
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
@@ -619,16 +624,17 @@ void delayPage (PageContext& page)
         page.processor.set ("feedback", 72);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
         s.place (view, { 0, 0, 670, 310 });
-        auto toggle = [&] (const char* name, const char* id, int x) {
+        auto toggle = [&] (const char* name, const char* id, int x, const char* help) {
             auto& button = s.make<staple::PillButton> (name);
             button.setClickingTogglesState (true);
+            staple::setHelp (button, help, name);
             s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
             s.place (button, { x, 320, button.idealWidth(), 24 });
         };
-        toggle ("Sync", "delay_sync", 12);
-        toggle ("Taps", "delay_taps", 92);
-        toggle ("Gate", "gate_on", 172);
-        toggle ("Freeze", "delay_freeze", 578);
+        toggle ("Sync", "delay_sync", 12, "Switch between tempo divisions and milliseconds without losing either time.");
+        toggle ("Taps", "delay_taps", 92, "Edit early echoes in Trail. Drag each tap to set its time and level.");
+        toggle ("Gate", "gate_on", 172, "Keep quiet input out of the delay while existing echoes repeat.");
+        toggle ("Freeze", "delay_freeze", 578, "Repeat the current echoes without adding new input.");
         auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
         tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
         s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
@@ -1085,7 +1091,7 @@ void dynamicPage (PageContext& page)
     auto& play = s.make<staple::PillButton> ("Sweep");
     staple::setHelp (play, "Vary the input level automatically. Turn off to hold the current level and adjust it by hand.", "Sweep");
     play.setClickingTogglesState (true);
-    play.setToggleState (true, juce::dontSendNotification);
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("eq_sweep"), play);
     play.onClick = [&play, &motion] { motion.animate (play.getToggleState()); };
     play.onClick();
     s.place (play, { 555, 462, play.idealWidth(), 24 });
@@ -1120,7 +1126,7 @@ void limiterPage (PageContext& page)
 {
     auto frame = editorPage (page, true);
     using namespace plugkit::ui;
-    auto edits = std::make_shared<EditHistory> (page.processor);
+
     {
         auto& s = page.add ("limiter1   /   History, ceiling and loudness", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
                             "Drag Gain and Ceiling here or in the editor. Open LUFS for a horizontal meter. Pause holds the shared loudness reading while the signal keeps running.", 846, 326);
@@ -1171,10 +1177,10 @@ void limiterPage (PageContext& page)
     }
     {
         auto& s = page.add ("limiter1   /   Quality", "ui/plugkit/ui/QualityPopover.h",
-                            "Choose bit depth and shaping together. Off preserves shaping. Undo restores both settings.", 292, 256);
+                            "Choose bit depth and shaping together. Off preserves shaping. Undo shares the editor history.", 292, 256);
         QualityPopover::Parameters p { page.parameter ("true_peak"), page.parameter ("oversampling"), page.parameter ("dither"),
                                        page.parameter ("shaping"), page.parameter ("dc_filter") };
-        auto& history = s.keep (edits);
+        auto& history = s.keep (frame).session.editHistory();
         auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
         button.setButtonText (qualityText (p));
         s.place (button, { 80, 216, 202, 28 });
@@ -1183,6 +1189,7 @@ void limiterPage (PageContext& page)
         s.setOnShown ([&popup, &button] { popup.openFrom (button); });
         auto& undo = s.make<staple::PillButton> ("Undo");
         s.place (undo, { 8, 218, 66, 24 });
+        staple::setHelp (undo, "Undo the last edit in the limiter preview or its studies.", "Undo");
         undo.onClick = [&history] { history.undo(); };
         for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
             s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
@@ -1218,7 +1225,7 @@ void limiterPage (PageContext& page)
         auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
                             "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
                             shownWidth, juce::roundToInt ((compact ? 232.0f : 184.0f) * scale) + 2);
-        auto& history = s.keep (edits);
+        auto& history = s.keep (frame).session.editHistory();
         const auto params = preview::parameters (page.processor);
         auto& strip = s.make<LimiterStrip> (params, variant, preview::chooseStyle (params, history));
         auto& holder = s.make<juce::Component>();
@@ -1383,6 +1390,12 @@ void reverbPage (PageContext& page)
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(),
                                .shimmer = 0.25, .preDelayNote = sync.getToggleState() ? &note : nullptr });
         };
+        staple::setHelp (sync, "Switch pre-delay between milliseconds and note lengths at 120 BPM.", "Sync");
+        staple::setHelp (freeze, "Hold the current tail level. Turn off to let it decay again.", "Freeze");
+        staple::setHelp (division, "Choose a note length for the gap before the reverb starts.", "Pre-delay");
+        staple::setHelp (space, "Choose the room geometry and open the Room view.", "Space");
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_sync"), sync);
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_freeze"), freeze);
         sync.onClick = update;
         s.make<juce::ParameterAttachment> (spaceChoice, [update, &view] (float) {
             update();

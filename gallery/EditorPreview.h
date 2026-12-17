@@ -1,5 +1,9 @@
 #pragma once
 
+#include "plugkit/Dither.h"
+#include "plugkit/OnePole.h"
+#include "plugkit/Smoother.h"
+
 #include "LoudnessPreview.h"
 #include "CompressorPreview.h"
 #include "plugkit/ui/FooterSelector.h"
@@ -60,6 +64,9 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
     explicit PreviewHistory (GalleryProcessor& p) : processor (p), output (p.parameterState())
     {
+        dc.prepare (2, 48000, 10.0);
+        dcShare.configure (plugkit::glideTimeConstantSeconds * 48000, 1.0e-6);
+        dither.prepare (48000, 2);
         delay.prepare (2, plugkit::dynamics::TwoStageLimiter::latencySamples (48000, plugkit::Oversampling::x8, 5, true));
     }
     int levelHistoryCapacity() const override { return initial ? 15000 : 128; }
@@ -88,6 +95,11 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
         if (initial) limiter.prepare (48000, 2, 16, config);
         else limiter.set (config, false);
         limiter.setOutput (output.read(), 0, initial);
+        const double filter = processor.parameter ("dc_filter").getValue();
+        if (initial) dcShare.reset (filter);
+        else dcShare.setTarget (filter);
+        dither.set (static_cast<plugkit::Dither::Depth> (staple::choiceOf (processor.parameter ("dither"))),
+                    static_cast<plugkit::Dither::Shaping> (staple::choiceOf (processor.parameter ("shaping"))));
         initial = false;
         const bool dry = bypass.load() > 0.5f;
         const auto gain = plugkit::decibelsToGain (config.gainDb);
@@ -107,7 +119,19 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                 right[j] = static_cast<float> (amplitude * (0.6 * std::sin (angle * 120) + 0.3 * std::sin (angle * 730)));
             }
             delay.process ({ wet, 2, 16 }, { reference, 2, 16 }, limiter.latencySamples());
+            // Keep the dry reference untouched. Match limiter1's DC stage before
+            // limiting and quantize only after the output stage.
+            for (int j = 0; j < 16; ++j)
+            {
+                const auto share = dcShare.next();
+                for (int ch = 0; ch < 2; ++ch)
+                {
+                    auto& sample = wet[ch][j];
+                    sample = static_cast<float> (sample + share * (static_cast<double> (dc.process (ch, sample)) - sample));
+                }
+            }
             limiter.process ({ wet, 2, 16 });
+            dither.process (wet, 2, 16);
             auto** samples = dry ? reference : wet;
             const auto peakDb = [] (const float* block, double scale) {
                 const auto peak = juce::FloatVectorOperations::findMinAndMax (block, 16);
@@ -130,6 +154,9 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
     GalleryProcessor& processor;
     OutputParameterReader output;
     plugkit::dynamics::TwoStageLimiter limiter;
+    plugkit::DcBlocker dc;
+    plugkit::Smoother dcShare;
+    plugkit::Dither dither;
     plugkit::DelayLine delay;
     LoudnessFeed* loudness = nullptr;
     bool initial = true, unity = false, delta = false;
@@ -175,14 +202,29 @@ class Editor final : public PreviewShell
 public:
     static constexpr int width = 1000, height = 618;
 
-    static Session::Config commonConfig (GalleryProcessor&)
+    static Session::Config commonConfig (GalleryProcessor& galleryProcessor)
     {
-        static constexpr char gentle[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="2"/><PARAM id="ceiling" value="-1"/></plugkit_gallery>)";
-        static constexpr char drive[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="10"/><PARAM id="ceiling" value="-3"/></plugkit_gallery>)";
+        static constexpr char gentle[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="limiter_gain" value="2"/><PARAM id="ceiling" value="-1"/></plugkit_gallery>)";
+        static constexpr char drive[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="limiter_gain" value="10"/><PARAM id="ceiling" value="-3"/></plugkit_gallery>)";
         Session::Config c;
         c.productName = "PlugKit Gallery";
         c.presetFileExtension = ".gallerypreset";
-        c.isPresetSetting = [] (const juce::RangedAudioParameter& p) { return p.getParameterID() != "bypass"; };
+        c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
+            const auto id = p.getParameterID();
+            return id != "bypass" && id != "comp_view" && id != "eq_sweep" && id != "delay_tempo";
+        };
+        // Only the bundled examples are partial. A saved preset is a complete snapshot.
+        c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
+            if (tree["partial"].toString() != "1") return;
+            auto settings = capturePresetSettings (galleryProcessor.parameterState(), include, tree.getType());
+            for (const auto& change : tree)
+            {
+                auto target = settings.getChildWithProperty ("id", change["id"]);
+                if (target.isValid())
+                    target.setProperty ("value", change["value"], nullptr);
+            }
+            tree = settings;
+        };
         c.factoryPresets = { { "Gentle", gentle, sizeof (gentle) - 1 }, { "Driven", drive, sizeof (drive) - 1 } };
         c.window = { { width, height }, { width, height }, { width, height } };
         return c;
@@ -352,26 +394,13 @@ public:
 
     static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
     {
-        static constexpr char light[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-14"/></plugkit_gallery>)";
-        static constexpr char firm[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
+        static constexpr char light[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="comp_follow" value="0"/><PARAM id="comp_threshold" value="-14"/></plugkit_gallery>)";
+        static constexpr char firm[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="comp_follow" value="0"/><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
         auto c = Editor::commonConfig (galleryProcessor);
         c.productName = "PlugKit Gallery Comp1";
         c.compactWindow = { { 540, 388 }, { 540, 388 }, { 540, 388 } };
         c.presetFileExtension = ".comp1gallerypreset";
         c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
-        c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
-            return p.getParameterID() != "bypass" && p.getParameterID() != "comp_view";
-        };
-        // The two one-setting factory presets change only Threshold. A sparse
-        // preset would otherwise reset every omitted parameter to its default.
-        c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
-            if (tree.getNumChildren() != 1 || tree.getChild (0)["id"].toString() != "comp_threshold")
-                return;
-            auto settings = capturePresetSettings (galleryProcessor.parameterState(), include, tree.getType());
-            settings.getChildWithProperty ("id", "comp_threshold").setProperty ("value", tree.getChild (0)["value"], nullptr);
-            settings.getChildWithProperty ("id", "comp_follow").setProperty ("value", 0, nullptr);
-            tree = settings;
-        };
         c.window = { { width, height }, { width, height }, { width, height } };
         return c;
     }
@@ -391,6 +420,9 @@ public:
     {
         content().addAndMakeVisible (body);
         body.setExplicitFocusOrder (firstFocusOrder);
+        staple::setHelp (source, "Load timing and detector settings for the source while keeping Threshold.");
+        staple::setHelp (style, "Choose how the compressor responds to peaks and recovers.");
+        staple::setHelp (view, "Switch between the Quick fader and detailed compressor controls.");
         slot.addAndMakeVisible (source);
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });

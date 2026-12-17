@@ -230,7 +230,10 @@ private:
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
-        l.add (number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_sync", 1 }, "Pre-delay Sync", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_freeze", 1 }, "Freeze Tail", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "eq_sweep", 1 }, "Sweep Input", true),
+               number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_source", 1 }, "Gate Source",
                                                             juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 1),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "pre_delay_note", 1 }, "Pre-delay Note",

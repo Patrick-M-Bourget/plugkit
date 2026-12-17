@@ -242,6 +242,12 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
     CHECK (scale->getButtonText() == "100%");
+    auto* motion = harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; });
+    REQUIRE (motion != nullptr);
+    processor.set ("eq_sweep", 0);
+    CHECK (motion->isEnabled());
+    processor.set ("eq_sweep", 1);
+    CHECK_FALSE (motion->isEnabled());
     auto* button = harness::findChild<AnalyzerButton> (page);
     auto* output = harness::findChild<OutputReadout> (page);
     REQUIRE (button != nullptr);
@@ -284,6 +290,11 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     REQUIRE (view != nullptr);
     REQUIRE (sync != nullptr);
     const auto original = view->preDelayReadout();
+    processor.set ("reverb_sync", 1);
+    REQUIRE (sync->getToggleState());
+    processor.set ("reverb_sync", 0);
+    REQUIRE_FALSE (sync->getToggleState());
+    CHECK (view->preDelayReadout() == original);
     sync->setToggleState (true, juce::sendNotificationSync);
     processor.set ("pre_delay_note", 10);
     CHECK (view->preDelayReadout() != original);
@@ -436,6 +447,16 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
+    auto* frame = harness::findChild<gallery::preview::Frame> (page);
+    auto* undo = harness::findChild<staple::PillButton> (page, [] (auto& button) { return button.getButtonText() == "Undo"; });
+    REQUIRE (frame != nullptr);
+    REQUIRE (undo != nullptr);
+    frame->editor.qualityCard.ditherSelector().chip().pick (2);
+    CHECK (staple::choiceOf (processor.parameter ("dither")) == 2);
+    CHECK (staple::choiceOf (processor.parameter ("shaping")) == 2);
+    undo->onClick();
+    CHECK (staple::choiceOf (processor.parameter ("dither")) == 0);
+    CHECK (staple::choiceOf (processor.parameter ("shaping")) == 1);
     auto* tray = harness::findChild<staple::DisplayTray> (page);
     auto* ceiling = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.hasTray(); });
     auto* gain = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.valueRides(); });
@@ -450,8 +471,6 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     tray->openTab().onClick();
     CHECK (ceiling->isTrayOpen());
     auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
-    auto* frame = harness::findChild<gallery::preview::Frame> (page);
-    REQUIRE (frame != nullptr);
     auto& editor = frame->editor;
     auto* study = editor.source.study.getComponent();
     REQUIRE (study != nullptr);
@@ -840,8 +859,12 @@ TEST_CASE ("Gallery product studies load example presets and release overlays wh
                      : info.slug == "delay1" ? "feedback" : "gain_scale";
         REQUIRE (session.loadPreset (presets[0].preset, presets[0].name));
         const auto first = processor.parameter (id).getValue();
+        processor.set ("output_gain", -5);
+        processor.set ("delay_tempo", 150);
         REQUIRE (session.loadPreset (presets[1].preset, presets[1].name));
         CHECK (std::abs (processor.parameter (id).getValue() - first) > 0.01f);
+        CHECK (std::abs (processor.parameterState().getRawParameterValue ("output_gain")->load() + 5) < 0.01f);
+        CHECK (processor.parameterState().getRawParameterValue ("delay_tempo")->load() == 150);
         frame->editor.toggleGlobalBypass();
         CHECK (processor.parameter ("bypass").getValue() > 0.5f);
         session.editHistory().undo();
@@ -1104,4 +1127,69 @@ TEST_CASE ("Gallery gate source changes the excitation and the footer controls t
     std::sort (levels.begin(), levels.end());
     for (size_t i = 1; i < levels.size(); ++i)
         CHECK (levels[i] - levels[i - 1] > 1);
+}
+
+TEST_CASE ("Gallery limiter processes DC filtering, bit depth and noise shaping before metering")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto render = [&] (float filter, float depth, float shaping) {
+        processor.set ("dc_filter", filter);
+        processor.set ("dither", depth);
+        processor.set ("shaping", shaping);
+        gallery::preview::PreviewHistory source (processor);
+        std::vector<gallery::preview::PreviewPeak> records (600);
+        source.readLevels (records.data(), static_cast<int> (records.size()));
+        std::vector<double> peaks;
+        for (const auto& record : records)
+            peaks.push_back (record.output);
+        return peaks;
+    };
+    const auto clean = render (0, 0, 0);
+    CHECK (clean == render (0, 0, 2));
+    CHECK (clean != render (1, 0, 0));
+    const auto flat = render (0, 1, 0);
+    CHECK (flat != clean);
+    CHECK (flat != render (0, 1, 2));
+    CHECK (flat != render (0, 2, 0));
+}
+
+TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help interactions")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto* slug : { "eq1", "comp1", "gate1", "delay1", "reverb1", "limiter1" })
+    {
+        CAPTURE (slug);
+        gallery::GalleryProcessor processor;
+        const auto& pages = gallery::pages();
+        const auto info = std::find_if (pages.begin(), pages.end(), [slug] (const auto& item) { return item.slug == slug; });
+        REQUIRE (info != pages.end());
+        gallery::Page page (*info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* footer = harness::findChild<PluginFooter> (page);
+        REQUIRE (footer != nullptr);
+        auto& power = footer->globalBypass().button();
+        auto& output = footer->outputReadout();
+        for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
+            CHECK_FALSE (staple::helpAt (item).isEmpty());
+        processor.set ("bypass", 1);
+        CHECK (footer->globalBypass().isBypassedLabelShown());
+        processor.set ("bypass", 0);
+        CHECK_FALSE (footer->globalBypass().isBypassedLabelShown());
+        processor.set ("output_gain", -4);
+        REQUIRE (std::abs (output.outputGain().getValue() + 4) < 0.01);
+        const auto centre = output.getLocalBounds().getCentre().toFloat();
+        output.mouseDown (harness::mouseEvent (output, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
+        output.mouseUp (harness::mouseEvent (output, centre, {}, centre, 2));
+        CHECK (std::abs (processor.parameterState().getRawParameterValue ("output_gain")->load()) < 0.01f);
+        CHECK_FALSE (footer->outputPopover().isOpen());
+        output.onClick();
+        CHECK (footer->outputPopover().isOpen());
+        footer->outputPopover().close();
+        footer->uiScaleMenu().pick (125);
+        CHECK (footer->uiScaleMenu().shownPercent() == 125);
+        footer->uiScaleMenu().pick (100);
+        CHECK (footer->uiScaleMenu().shownPercent() == 100);
+    }
 }
