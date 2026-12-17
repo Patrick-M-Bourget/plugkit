@@ -89,6 +89,50 @@ TEST_CASE ("Band plays as the Band model does, bit for bit, steady and through a
         }
 }
 
+TEST_CASE ("Band Live Gain reads a snapped Gain at once and is held to 30 dB either way, with its dynamic offset")
+{
+    Band band;
+    band.prepare (sampleRate, 2);
+    band.setSettings (bell (1000.0, 6.0, 1.0), true);
+    CHECK (band.liveGainDb() == 6.0);
+
+    band.setSettings (bell (1000.0, 40.0, 1.0), true);
+    CHECK (band.liveGainDb() == 30.0);
+    band.setSettings (bell (1000.0, -40.0, 1.0), true);
+    CHECK (band.liveGainDb() == -30.0);
+
+    band.setSettings (bell (1000.0, 20.0, 1.0), true);
+    band.setDynamicOffset (15.0);
+    auto signal = test::noise (2, runSamples, 1);
+    auto channels = pointers (signal);
+    band.process (channels.data(), 2, 0, 0, runSamples);
+    CHECK (band.liveGainDb() == 30.0);
+
+    band.setDynamicOffset (-60.0);
+    band.process (channels.data(), 2, 1, 0, runSamples);
+    CHECK (band.liveGainDb() == -30.0);
+}
+
+TEST_CASE ("Band Live Gain moves linearly over the run after a dynamic offset, and prepare() drops the offset")
+{
+    Band band;
+    band.prepare (sampleRate, 2);
+    band.setSettings (bell (1000.0, 6.0, 1.0), true);
+    band.setDynamicOffset (-4.0);
+    auto signal = test::noise (2, runSamples, 1);
+    auto channels = pointers (signal);
+    band.process (channels.data(), 2, 0, 0, 8);
+    CHECK (band.liveGainDb() == 4.0);
+    band.process (channels.data(), 2, 0, 8, 8);
+    CHECK (band.liveGainDb() == 2.0);
+    band.process (channels.data(), 2, 1, 0, runSamples);
+    CHECK (band.liveGainDb() == 2.0);
+
+    band.prepare (sampleRate, 2);
+    band.setSettings (bell (1000.0, 6.0, 1.0), true);
+    CHECK (band.liveGainDb() == 6.0);
+}
+
 TEST_CASE ("BandEq runs its Bands in series on the run grid: the same output whatever the block sizes")
 {
     const auto play = [] (int blockSize) {
