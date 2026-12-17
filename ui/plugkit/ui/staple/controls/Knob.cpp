@@ -326,9 +326,9 @@ void Knob::paintRefined (juce::Graphics& g)
     const float r = getFaceRadius();
     const bool lit = isEnabled() && isLit();
 
-    const auto ink = rimColour ? arcColour : staple::LookAndFeel::ink (*this, arcColour);
+    const auto ink = staple::LookAndFeel::ink (*this, arcColour);
     // The end dots, each side of the sweep.
-    const auto light = rimColour.value_or (staple::LookAndFeel::accent (*this, tokens::colour::structureLit));
+    const auto light = staple::LookAndFeel::accent (*this, rimColour.value_or (tokens::colour::structureLit));
     const auto rim = rimColour || light != tokens::colour::structureLit
                          ? staple::LookAndFeel::surface (*this, tokens::colour::refinedFaceEdge).interpolatedWith (light, 0.40f)
                          : tokens::colour::structure;

@@ -54,17 +54,13 @@ bool CyclingRow::keyPressed (const juce::KeyPress& key)
 void CyclingRow::paint (juce::Graphics& g)
 {
     const float alpha = staple::enabledAlpha (*this);
-    if (isMouseOver (true))
-    {
-        g.setColour (staple::LookAndFeel::accent (*this, colour::text1).withAlpha (0.09f * alpha));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r2);
-    }
+    const bool hover = isEnabled() && isMouseOver (true);
     auto area = getLocalBounds().reduced (8, 0);
     const auto left = area.removeFromLeft (area.getWidth() / 2);
     g.setFont (staple::font (size::fs3));
-    g.setColour (colour::text3.withMultipliedAlpha (alpha));
+    g.setColour ((hover ? colour::text2 : colour::text3).withMultipliedAlpha (alpha));
     g.drawText (label, left, juce::Justification::centredLeft, true);
-    g.setColour (colour::text1.withMultipliedAlpha (alpha));
+    g.setColour ((hover ? staple::LookAndFeel::accent (*this, colour::text1) : colour::text1).withMultipliedAlpha (alpha));
     g.drawText (getText(), area, juce::Justification::centredRight, true);
 }
 

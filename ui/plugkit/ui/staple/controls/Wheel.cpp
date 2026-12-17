@@ -179,21 +179,22 @@ bool WheelDots::keyPressed (const juce::KeyPress& key)
 
 void WheelDots::paint (juce::Graphics& g)
 {
+    const auto dotInk = refined ? staple::LookAndFeel::accent (*this, accent) : accent;
     const auto mouse = isMouseOver() ? dotAt (getMouseXYRelative().toFloat()) : -1;
     for (std::size_t i = 0; i < centres.size(); ++i)
     {
-        const auto rest = refined ? colour::structureLine : tokens::readout::hint;
+        const auto rest = refined ? dotInk.withAlpha (0.40f) : tokens::readout::hint;
         const auto off = static_cast<int> (i) == mouse ? colour::text2 : rest;
         // How lit: 1 at the value, falling to 0 a stop away; a choice's is all or nothing.
         const float lit = stepless ? std::max (0.0f, 1.0f - std::abs (at - static_cast<float> (i))) : (static_cast<int> (i) == choice ? 1.0f : 0.0f);
         const float d = knobTokens::wheelDot + lit * (knobTokens::wheelDotChosen - knobTokens::wheelDot);
-        g.setColour (lit >= 1.0f ? accent : off.interpolatedWith (accent, lit));
+        g.setColour (lit >= 1.0f ? dotInk : off.interpolatedWith (dotInk, lit));
         g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (centres[i]));
     }
     if (hasKeyboardFocus (false) && ! centres.empty())
     {
         const float d = knobTokens::wheelDotChosen + 2.0f * (size::focusOffset + size::focusWidth / 2.0f);
-        g.setColour (accent.withAlpha (0.6f));
+        g.setColour (dotInk.withAlpha (0.6f));
         g.drawEllipse (juce::Rectangle<float> (d, d).withCentre (centres[static_cast<std::size_t> (choice)]), size::focusWidth / 2.0f);
     }
 }

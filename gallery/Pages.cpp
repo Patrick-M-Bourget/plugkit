@@ -3,6 +3,11 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/FieldFloor.h"
+#include "plugkit/ui/DecayResponse.h"
+#include "plugkit/ui/PeakHistoryGraph.h"
+#include "plugkit/ui/eq/HoverCard.h"
+
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/CyclingRow.h"
 #include "plugkit/ui/staple/controls/LinkedDrag.h"
@@ -413,10 +418,10 @@ void knobsPage (PageContext& page)
             using Placement = staple::RangeRing::Placement;
             auto& values = s.make<Painted> ([&k, &ring, placement] (juce::Graphics& g, juce::Rectangle<int> area) {
                 const auto name = placement == Placement::fromValue ? "ABOVE" : placement == Placement::belowValue ? "BELOW" : "CENTRED";
-                g.setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
+                g.setFont (staple::font (refined::labelSize - 1.0f, staple::Weight::medium).withExtraKerningFactor (refined::labelTracking));
                 g.setColour (colour::refinedLabel);
                 g.drawText (name, area.removeFromTop (18), juce::Justification::centred);
-                g.setFont (staple::font (13, staple::Weight::semiBold));
+                g.setFont (staple::readoutLabelFont());
                 g.setColour (staple::LookAndFeel::ink (k, colour::curveMain));
                 g.drawText ("Threshold  " + juce::String (k.getValue(), 1) + " dB", area.removeFromTop (18), juce::Justification::centred);
                 g.setColour (staple::LookAndFeel::accent (k, colour::dynRange).interpolatedWith (colour::text1, 0.35f));
@@ -929,6 +934,94 @@ void dynamicPage (PageContext& page)
     s.setHoverTarget (panel);
 }
 
+struct PreviewPeak
+{
+    double output, input;
+};
+
+// A repeatable five-second snapshot. Feed the real history graph once, without a running audio device.
+struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
+{
+    int levelHistoryCapacity() const override { return ready ? 15000 : 1; }
+    void skipLevels() override {}
+    int readLevels (PreviewPeak* dest, int capacity) override
+    {
+        if (! ready)
+            return 0;
+        ready = false;
+        for (int i = 0; i < capacity; ++i)
+        {
+            const double seconds = i / 3000.0;
+            const double input = -17.0 + 4.0 * std::sin (seconds * 7.0) + 2.0 * std::sin (seconds * 69.0)
+                                 + 22.0 * std::exp (-10.0 * std::fmod (seconds, 0.375));
+            dest[i] = { std::min (-1.0, input), input };
+        }
+        return capacity;
+    }
+    bool ready = true;
+    std::atomic<float> bypass { 0.0f };
+};
+
+void visualizersPage (PageContext& page)
+{
+    using namespace plugkit::ui;
+    {
+        auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
+                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display in Views and painters.", 410, 220);
+        auto& live = s.keep (std::make_shared<LiveEq>());
+        const juce::Point<float> node { 205.0f, 178.0f };
+        auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setColour (t::band[2].withAlpha (0.3f));
+            g.drawHorizontalLine (178, 0.0f, static_cast<float> (area.getWidth()));
+            g.setColour (t::band[2]);
+            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (node));
+        });
+        s.place (marker, s.stageBounds());
+        auto& card = s.make<eq::HoverCard> (live, live.editing);
+        s.place (card, s.stageBounds());
+        card.show (3, node, s.stageBounds());
+        s.setHoverTarget (card);
+    }
+    {
+        auto& s = page.add ("reverb1   /   Field floor", "ui/plugkit/ui/FieldFloor.h",
+                            "The perspective grid, time marks, input and width guides beneath the reflections.", 440, 220);
+        auto& view = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
+            FieldFloor floor;
+            floor.setArea (area.toFloat());
+            floor.setTimeScale (4.0, 8.0);
+            floor.paintGrid (g);
+            floor.paintDepthMarks (g, { { 1.0, "500 ms" }, { 2.0, "1 s" }, { 4.0, "2 s" }, { 8.0, "4 s" } });
+            floor.paintInput (g, -12.0);
+            floor.paintWidth (g, "Width 100%", false, false, staple::LookAndFeel::accent (s, colour::curveMain));
+        });
+        s.place (view, s.stageBounds());
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("reverb1   /   Decay response", "ui/plugkit/ui/DecayResponse.h",
+                            "A 2.4 second tail with longer bass decay and shorter treble decay.", 440, 220);
+        auto& response = s.make<DecayResponse>();
+        response.setDecay ([] (double hz) { return DecayResponse::tankDecaySeconds (hz, 2.4, 1.5, 0.55); });
+        response.setSize (440, 220);
+        auto& view = s.make<Painted> ([&s, &response] (juce::Graphics& g, juce::Rectangle<int>) {
+            response.paint (g, staple::LookAndFeel::accent (s, colour::curveMain));
+        });
+        s.place (view, s.stageBounds());
+        s.setFixed (true);
+    }
+    {
+        auto& s = page.add ("limiter1   /   Peak history", "ui/plugkit/ui/PeakHistoryGraph.h",
+                            "Combined input and output peaks from simulated transients with a ceiling at -1 dB.", 520, 220);
+        auto& source = s.make<PreviewHistory>();
+        auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
+        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::output,
+                                                &PreviewPeak::input, &PreviewPeak::input, page.processor, source.bypass);
+        graph.setLayout (PeakHistoryGraph::Layout::combined);
+        s.place (graph, s.stageBounds());
+        history.tick (0.0);
+    }
+}
+
 void viewsPage (PageContext& page)
 {
     {
@@ -1036,6 +1129,7 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
+        { "Visualizers", "visualizers", "EQ node details, reverb geometry and limiter history.", visualizersPage },
         { "Plugin controls", "plugin-controls", "Isolated controls from the suite. Parameters are local to the Gallery. No audio is processed.", pluginPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },

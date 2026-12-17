@@ -312,6 +312,8 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
         lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
         lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, fills[fill]);
         lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
+        if (page != nullptr)
+            page->sendLookAndFeelChange();
         repaint();
     };
     for (auto* choice : { &fillChoice, &accents, &inkChoice })
