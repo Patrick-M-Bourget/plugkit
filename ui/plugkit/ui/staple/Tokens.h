@@ -194,6 +194,8 @@ namespace knob
         // and a caption in its face, at the ends of a strip (limiter1's Gain and Ceiling); largeCompact in a 960 wide
         // Compact view.
         constexpr float large = 120.0f, largeCompact = 116.0f;
+        // Intermediate wheel for a centre control with a full-size satellite and Space dots.
+        constexpr float wheelCompact = 144.0f;
         constexpr float rim = 1.2f, arcInset = 3.5f;
         constexpr float arc = 2.0f, arcMedium = 2.5f, arcWheel = 4.0f;
         constexpr float glyph = 0.34f, glyphAlpha = 0.92f, glyphStroke = 1.6f;

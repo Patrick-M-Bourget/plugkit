@@ -22,7 +22,14 @@ struct GateTiming
         if (reset)
         {
             processor.set ("character", 50);
-            processor.set ("hysteresis", static_cast<float> (settingsOf (source).hysteresisDb));
+            const auto& defaults = settingsOf (source);
+            processor.set ("hysteresis", static_cast<float> (defaults.hysteresisDb));
+            processor.set ("gate_strength", static_cast<float> (1.0 - 1.0 / defaults.ratio));
+            processor.set ("gate_knee", static_cast<float> (defaults.kneeDb));
+            processor.set ("gate_hp", static_cast<float> (defaults.keyHighPassHz));
+            processor.set ("gate_lp", static_cast<float> (defaults.keyLowPassHz));
+            processor.set ("gate_hp_on", defaults.keyHighPassOn ? 1 : 0);
+            processor.set ("gate_lp_on", defaults.keyLowPassOn ? 1 : 0);
         }
         const auto base = timingAt (source, read ("character") / 100.0);
         const double next[] { base.attackMs, base.holdMs, base.releaseMs };
@@ -57,7 +64,7 @@ class GateFeed final : public plugkit::ui::LevelHistorySource<plugkit::ui::Level
 public:
     using Record = plugkit::ui::LevelGraph::Levels;
     std::function<void (double)> onPeak;
-    explicit GateFeed (GalleryProcessor& p) : processor (p) { gate.prepare (48000, 1); }
+    explicit GateFeed (GalleryProcessor& p) : processor (p) { gate.prepare (48000, 1, plugkit::dynamics::GateSettings {}.levelHoldMs, 10); }
     void skipLevels() override {}
     int levelHistoryCapacity() const override { return frame == 0 ? 15000 : 50; }
 
@@ -76,16 +83,19 @@ public:
         settings.releaseMs = plain ("release");
         using plugkit::gateSource::Source;
         const auto selected = static_cast<Source> (juce::roundToInt (plain ("gate_source")));
-        const auto& source = plugkit::gateSource::settingsOf (selected);
+        const bool listen = plain ("gate_listen") > 0.5f;
         const bool bypass = plain ("bypass") > 0.5f;
         const double trim = plain ("output_gain");
-        settings.inverseRatio = 1.0 / source.ratio;
-        settings.kneeDb = source.kneeDb;
+        settings.inverseRatio = 1.0 - plain ("gate_strength");
+        settings.kneeDb = plain ("gate_knee");
+        settings.lookaheadOn = plain ("gate_ahead_on") > 0.5f;
+        settings.lookaheadMs = plain ("gate_ahead");
         DetectionEq eq;
-        eq.highPass.on = source.keyHighPassOn;
-        eq.highPass.filter.frequency = source.keyHighPassHz;
-        eq.lowPass.on = source.keyLowPassOn;
-        eq.lowPass.filter.frequency = source.keyLowPassHz;
+        eq.highPass.on = plain ("gate_hp_on") > 0.5f;
+        eq.highPass.filter.frequency = plain ("gate_hp");
+        eq.lowPass.on = plain ("gate_lp_on") > 0.5f;
+        eq.lowPass.filter.frequency = plain ("gate_lp");
+        eq.highPass.filter.slope = eq.lowPass.filter.slope = 12.0 * std::exp2 (plain ("gate_slope"));
         gate.setSettings (settings, DetectionSource::Internal, eq, frame == 0);
         for (int i = 0; i < capacity; ++i, ++frame)
         {
@@ -129,6 +139,15 @@ public:
             gate.process ({ &channel, 1, plugkit::runSamples }, nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
             dest[i] = { input, bypass ? input : input + trim - reduction, bypass ? 0.0 : reduction };
+            if (listen && ! bypass)
+            {
+                const auto& key = gate.detectionSignal();
+                float peak = 0;
+                if (key.numChannels > 0)
+                    for (int n = 0; n < key.numSamples; ++n)
+                        peak = std::max (peak, std::abs (key.channels[0][n]));
+                dest[i].outputDb = juce::Decibels::gainToDecibels (peak, -90.0f);
+            }
             if (onPeak) onPeak (dest[i].outputDb);
         }
         return capacity;

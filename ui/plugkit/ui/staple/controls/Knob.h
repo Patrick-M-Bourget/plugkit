@@ -61,6 +61,9 @@ public:
     void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
+    // Optional content inside the refined arc, in place of the glyph. Uses the face ink
+    // and the same disabled opacity. Hit testing and the editable readout stay on the knob.
+    std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> paintFaceContent;
     // The face and outer lane are separate targets. A drag owns its target until release.
     bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
     bool isRingLit() const { return ringDragging || ringHovered; }

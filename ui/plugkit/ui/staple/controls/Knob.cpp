@@ -386,7 +386,12 @@ void Knob::paintRefined (juce::Graphics& g)
     }
 
     // The glyph, in the arc's colour; a power toggle's (its own glyph unless one is set) in text3 while off.
-    if (glyph.has_value() || hasPowerToggle())
+    if (paintFaceContent && ! hasPowerToggle())
+    {
+        const juce::Graphics::ScopedSaveState saved (g);
+        paintFaceContent (g, face.reduced (refined::arcInset + arcWidth + 2.0f), ink);
+    }
+    else if (glyph.has_value() || hasPowerToggle())
     {
         const auto icon = glyph.value_or (Icon::power);
         const float side = diameter * refined::glyph;

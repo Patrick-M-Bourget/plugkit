@@ -1,3 +1,4 @@
+#include "plugkit/ui/FooterAdvanced.h"
 #include "../../gallery/DelayPreview.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "../../gallery/EqPreview.h"
@@ -304,6 +305,15 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     auto* study = harness::findChild<staple::Wheel> (page, [wheel] (auto& w) { return &w != wheel; });
     REQUIRE (study != nullptr);
     REQUIRE (study->choiceDots() != nullptr);
+    namespace sizes = staple::tokens::knob::refined;
+    for (auto* decay : { wheel, study })
+    {
+        REQUIRE (decay->satellite() != nullptr);
+        CHECK (juce::approximatelyEqual (decay->knob().getDiameter(), sizes::wheelCompact));
+        CHECK (juce::approximatelyEqual (decay->satellite()->getDiameter(), sizes::satellite));
+        CHECK (decay->getLocalBounds().contains (decay->satellite()->getBounds()));
+    }
+    CHECK (juce::roundToInt (strip->bulgeHeight()) == staple::ControlStrip::bulgeHeightFor (wheel->knob().getDiameter()));
     processor.set ("reverb_space", 1.25f);
     CHECK (wheel->choiceDots()->position() == 1.25f);
     CHECK (study->choiceDots()->position() == 1.25f);
@@ -1506,5 +1516,178 @@ TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters in
         REQUIRE (slab != nullptr);
         CHECK (slab->getBounds().contains (row->getBounds()));
         CHECK (frame->getWidth() <= 760);
+    }
+}
+
+TEST_CASE ("Gallery Advanced expands above the main row and shares edits across studies")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "gate1" && info.slug != "delay1") continue;
+        const bool gate = info.slug == "gate1";
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 760);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        auto* toggle = harness::findChild<FooterAdvanced> (*frame);
+        auto* row = harness::findChild<staple::HeroRow> (*frame);
+        auto* panel = harness::findChild<staple::ControlSlab> (*frame);
+        REQUIRE (toggle != nullptr);
+        REQUIRE (row != nullptr);
+        REQUIRE (panel != nullptr);
+        auto* controls = harness::findChild<juce::Component> (*frame, [gate] (auto& c) {
+            return c.getName() == (gate ? "Gate advanced" : "Delay advanced");
+        });
+        REQUIRE (controls != nullptr);
+        CHECK_FALSE (controls->isVisible());
+        const auto closed = panel->getBounds();
+        const auto original = row->getBounds();
+        toggle->setToggleState (true, juce::sendNotificationSync);
+        REQUIRE (controls->isVisible());
+        CHECK (panel->getBounds().contains (controls->getBounds()));
+        CHECK (row->getBounds() == original);
+        CHECK (panel->getY() < closed.getY());
+        auto matches = [gate] (auto& k) { return k.getName() == (gate ? "Attack" : "Feel"); };
+        auto* knob = harness::findChild<staple::LabelledKnob> (*controls, matches);
+        REQUIRE (knob != nullptr);
+        auto* copy = harness::findChild<staple::LabelledKnob> (page, [&] (auto& k) { return &k != knob && matches (k); });
+        REQUIRE (copy != nullptr);
+        knob->knob().setValue (12, juce::sendNotificationSync);
+        CHECK (std::abs (copy->knob().getValue() - 12) < 0.01);
+        toggle->setToggleState (false, juce::sendNotificationSync);
+        CHECK_FALSE (controls->isVisible());
+        CHECK (panel->getBounds() == closed);
+        copy->knob().setValue (7, juce::sendNotificationSync);
+        toggle->setToggleState (true, juce::sendNotificationSync);
+        CHECK (std::abs (knob->knob().getValue() - 7) < 0.01);
+    }
+}
+
+TEST_CASE ("Gallery Delay motion, pitch and resonance shape the simulated repeats")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    processor.set ("delay_sync", 0);
+    processor.set ("echo_ms", 100);
+    processor.set ("delay_feel", 20);
+    processor.set ("delay_tone", 2000);
+    auto bindings = processor.delayBindings();
+    gallery::preview::DelayPreview signal;
+    signal.advance (bindings, -6, false);
+    CHECK (std::abs (signal.travel[0] - 3.6) < 0.01);
+    signal.change = 1;
+    processor.set ("echo_ms", 400);
+    signal.advance (bindings, -60, false);
+    CHECK (signal.travel[0] > 3.6);
+    CHECK (signal.travel[0] < 12.6);
+    signal.change = 2;
+    signal.advance (bindings, -60, false);
+    CHECK (std::abs (signal.travel[0] - 12.6) < 0.01);
+    const double flat = bindings.loopGain (2000);
+    processor.set ("delay_resonance", 90);
+    CHECK (bindings.loopGain (2000) > flat);
+    processor.set ("delay_feel", 0);
+    processor.set ("echo_ms", 100);
+    processor.set ("delay_mode", 0);
+    signal = {};
+    signal.pitch = 12;
+    signal.mirror = true;
+    signal.advance (bindings, -12, false);
+    for (int i = 0; i < 3; ++i) signal.advance (bindings, -100, false);
+    CHECK (signal.frequencies[0][3] == 2000);
+    CHECK (signal.frequencies[1][3] == 500);
+}
+
+TEST_CASE ("Gallery Gate key listen follows detector filters and bypass restores dry input")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("gate_listen", 1);
+    p.set ("gate_hp_on", 1);
+    p.set ("gate_slope", 2);
+    p.set ("gate_ahead_on", 1);
+    p.set ("gate_ahead", 5);
+    auto key = [&] (float hz) {
+        p.set ("gate_hp", hz);
+        gallery::preview::GateFeed feed (p);
+        std::array<gallery::preview::GateFeed::Record, 512> samples {};
+        feed.readLevels (samples.data(), static_cast<int> (samples.size()));
+        return samples.back();
+    };
+    CHECK (key (20).outputDb > key (4000).outputDb + 10);
+    p.set ("bypass", 1);
+    auto dry = key (4000);
+    CHECK (dry.inputDb == dry.outputDb);
+}
+
+TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the active delay time")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "eq1" && info.slug != "gate1" && info.slug != "delay1") continue;
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        const auto centre = [] (staple::Knob& k) {
+            return k.createComponentSnapshot (k.getLocalBounds().withSizeKeepingCentre (26, 26));
+        };
+        if (info.slug == "eq1")
+        {
+            auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*frame);
+            REQUIRE (display != nullptr);
+            for (const auto* name : { "Gain", "Frequency", "Q" })
+            {
+                auto* knob = harness::findChild<staple::Knob> (*frame, [name] (auto& k) { return k.getName() == name; });
+                REQUIRE (knob != nullptr);
+                REQUIRE (knob->paintFaceContent != nullptr);
+                const auto before = centre (*knob);
+                knob->setValue (knob->getMaximum(), juce::sendNotificationSync);
+                CHECK (changedPixels (before, centre (*knob)) > 5);
+            }
+            auto* gain = harness::findChild<staple::Knob> (*frame, [] (auto& k) { return k.getName() == "Gain"; });
+            REQUIRE (gain != nullptr);
+            const auto band3 = centre (*gain);
+            display->selectBand (5);
+            CHECK (changedPixels (band3, centre (*gain)) > 5);
+            display->selectBand (3);
+            CHECK (changedPixels (band3, centre (*gain)) == 0);
+            continue;
+        }
+        const bool gate = info.slug == "gate1";
+        auto* hero = harness::findChild<staple::HeroControl> (*frame, [gate] (auto& k) {
+            return k.getTitle() == (gate ? "Threshold" : "Time");
+        });
+        REQUIRE (hero != nullptr);
+        auto& knob = hero->knob();
+        REQUIRE (knob.paintFaceContent != nullptr);
+        auto before = centre (knob);
+        if (gate)
+        {
+            processor.set ("hysteresis", 3);
+            CHECK (changedPixels (before, centre (knob)) == 0);
+            processor.set ("threshold", -64);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+        }
+        else
+        {
+            processor.set ("echo_note", 22);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (knob.tooltipValue().contains ("dotted"));
+            before = centre (knob);
+            processor.set ("delay_sync", 0);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            processor.set ("delay_mode", 1);
+            processor.set ("echo_right_ms", 640);
+            before = centre (knob);
+            processor.set ("delay_channel", 1);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (knob.tooltipValue().contains ("640"));
+        }
     }
 }
