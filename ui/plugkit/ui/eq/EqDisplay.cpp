@@ -642,7 +642,7 @@ void EqDisplay::paint (juce::Graphics& g)
     if (paintUnder)
         paintUnder (g, shape);
     curves.update (shape, frame);
-    curves.paint (g, frame);
+    curves.paint (g, frame, staple::LookAndFeel::accent (*this, staple::tokens::colour::curveMain));
     if (paintOver)
         paintOver (g, shape);
     const auto shownGhost = ghostFade > 0.0f ? ghost() : std::nullopt;

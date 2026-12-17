@@ -258,7 +258,7 @@ public:
         }
         if (getToggleState())
         {
-            g.setColour (colour::curveMain);
+            g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
             g.fillRoundedRectangle (area.withWidth (3.0f).reduced (0.0f, 7.0f), 1.5f);
         }
         g.setColour (getToggleState() ? colour::text1 : colour::text2);
@@ -371,6 +371,9 @@ void GalleryView::paint (juce::Graphics& g)
     g.drawHorizontalLine (topBarHeight - 1, static_cast<float> (sidebarWidth), static_cast<float> (getWidth()));
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
+    for (size_t i = 0; i < pageButtons.size(); ++i)
+        if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
+            g.drawText (pages()[i].plugin ? "PLUGIN COMPOSITES" : "SHARED COMPONENTS", 20, pageButtons[i]->getY() - 21, 170, 20, juce::Justification::centredLeft);
     g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
     g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
@@ -381,8 +384,13 @@ void GalleryView::resized()
 {
     auto area = getLocalBounds();
     auto side = area.removeFromLeft (sidebarWidth).withTrimmedTop (topBarHeight + 8);
-    for (auto& button : pageButtons)
-        button->setBounds (side.removeFromTop (34));
+    const int row = std::min (34, (side.getHeight() - 186) / static_cast<int> (pageButtons.size()));
+    for (size_t i = 0; i < pageButtons.size(); ++i)
+    {
+        if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
+            side.removeFromTop (22);
+        pageButtons[i]->setBounds (side.removeFromTop (row));
+    }
     fillChoice.setBounds (18, side.getY() + 36, sidebarWidth - 36, 30);
     inkChoice.setBounds (18, side.getY() + 102, sidebarWidth - 36, 30);
     auto top = area.removeFromTop (topBarHeight);

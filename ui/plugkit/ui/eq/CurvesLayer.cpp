@@ -256,7 +256,7 @@ void CurveCache::update (const DisplayGeometry& geometry, const EqFrame& frame)
         ++changes;
 }
 
-void CurveCache::paint (juce::Graphics& g, const EqFrame& frame) const
+void CurveCache::paint (juce::Graphics& g, const EqFrame& frame, juce::Colour accent) const
 {
     // The selected Band is drawn last, on top of the others, and alone has the Dynamic Range wash.
     const int washed = frame.selected.size() == 1 ? *frame.selected.begin() : 0;
@@ -294,9 +294,11 @@ void CurveCache::paint (juce::Graphics& g, const EqFrame& frame) const
         g.setColour (colour.withMultipliedAlpha (alpha));
         g.strokePath (sum.path, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     };
-    stroke (tokens::colour::curveMainHalo.withMultipliedAlpha (mainCurve::mainOuterHaloAlpha), mainCurve::mainOuterHalo);
-    stroke (tokens::colour::curveMainHalo, mainCurve::mainHalo);
-    stroke (tokens::colour::curveMain, mainCurve::mainLine);
+    const auto ink = accent.isTransparent() ? tokens::colour::curveMain : accent;
+    const auto halo = ink.withAlpha (tokens::colour::curveMainHalo.getFloatAlpha());
+    stroke (halo.withMultipliedAlpha (mainCurve::mainOuterHaloAlpha), mainCurve::mainOuterHalo);
+    stroke (halo, mainCurve::mainHalo);
+    stroke (ink, mainCurve::mainLine);
 }
 
 } // namespace plugkit::ui::eq

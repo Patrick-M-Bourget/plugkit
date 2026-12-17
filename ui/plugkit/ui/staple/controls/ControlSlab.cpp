@@ -1,5 +1,6 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at bb30112) and delay1's plugin/Controls.cpp (delay1 at
 // 7ada278).
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "ControlSlab.h"
 
 #include "../Painting.h"
@@ -72,21 +73,21 @@ void ControlSlab::resized()
 void ControlSlab::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    const auto amber = colour::curveMain;
-    g.setColour (colour::dialog);
+    const auto tint = LookAndFeel::accent (*this, colour::curveMain);
+    g.setColour (LookAndFeel::surface (*this, colour::dialog));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);
         g.reduceClipRegion (slab);
         const juce::Point<float> top { bounds.getCentreX(), 0.0f };
         const float rx = 0.55f * bounds.getWidth(), ry = 1.2f * bounds.getHeight();
-        fillSquashedRadial (g, { top.x - rx, 0.0f, 2.0f * rx, ry }, top, rx, ry / rx, amber.withAlpha (tokens::controls::slabWashTop),
-                            std::pair { 0.55, amber.withAlpha (tokens::controls::slabWashMid) });
+        fillSquashedRadial (g, { top.x - rx, 0.0f, 2.0f * rx, ry }, top, rx, ry / rx, tint.withAlpha (tokens::controls::slabWashTop),
+                            std::pair { 0.55, tint.withAlpha (tokens::controls::slabWashMid) });
     }
     // The hairline along the top edge (and its bell), 0 at both ends and brightest at the centre.
     const float w = bounds.getWidth();
-    juce::ColourGradient line (amber.withAlpha (0.0f), 0.0f, 0.0f, amber.withAlpha (0.0f), w, 0.0f, false);
-    line.addColour (0.5, amber.withAlpha (tokens::controls::slabHairline));
+    juce::ColourGradient line (tint.withAlpha (0.0f), 0.0f, 0.0f, tint.withAlpha (0.0f), w, 0.0f, false);
+    line.addColour (0.5, tint.withAlpha (tokens::controls::slabHairline));
     if (shape == Shape::bell)
     {
         juce::Path edge;

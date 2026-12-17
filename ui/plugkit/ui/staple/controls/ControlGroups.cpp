@@ -1,5 +1,6 @@
 // New in plugkit: the captioned control groups (ControlGroups.h).
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "ControlGroups.h"
 
 #include "../Fonts.h"
@@ -102,7 +103,7 @@ void ControlGroups::paint (juce::Graphics& g)
     for (int i = 0; i < numGroups(); ++i)
     {
         // The suite's group caption (captionFont): delay1's and reverb1's "DELAY", comp1's "COMPRESSOR".
-        g.setColour (tokens::colour::curveMain);
+        g.setColour (LookAndFeel::accent (*this, tokens::colour::curveMain));
         g.drawText (groups[static_cast<size_t> (i)].caption.toUpperCase(), captionArea (i), juce::Justification::centred, false);
     }
     g.setColour (tokens::colour::line2);

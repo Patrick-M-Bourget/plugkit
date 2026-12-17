@@ -98,6 +98,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
     // A raised card floating on the display, with no outline (no rectangular outlines on a visualizer).
+    const auto accent = staple::LookAndFeel::accent (*this, colour::curveMain);
     const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
     if (refined)
         g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (*this, colour::refinedFaceMid), bounds.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), bounds.getBottom()));
@@ -133,10 +134,10 @@ void EnvelopeInset::paint (juce::Graphics& g)
     filled.lineTo (shape.getCurrentPosition().withY (plot.getBottom()));
     filled.lineTo (plot.getX(), plot.getBottom());
     filled.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (refined ? 0.19f : 0.32f), 0.0f, plot.getY(), colour::curveMain.withAlpha (0.04f), 0.0f,
+    g.setGradientFill (juce::ColourGradient (accent.withAlpha (refined ? 0.19f : 0.32f), 0.0f, plot.getY(), accent.withAlpha (0.04f), 0.0f,
                                              plot.getBottom(), false));
     g.fillPath (filled);
-    g.setColour (colour::curveMain);
+    g.setColour (accent);
     g.strokePath (shape, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     // Each part's name under it, and its time under that while its handle is hovered or dragged.
@@ -157,7 +158,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
     }
 
     for (size_t i = 0; i < parts.size(); ++i)
-        handles::paint (g, handleCentre (i), { handleRadius, dragging == i, hovered == i, 1.0f });
+        handles::paint (g, handleCentre (i), { handleRadius, dragging == i, hovered == i, 1.0f, accent });
 }
 
 std::optional<size_t> EnvelopeInset::handleAt (juce::Point<float> p) const

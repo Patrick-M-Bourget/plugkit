@@ -3,6 +3,7 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/TransferCurveGraph.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
@@ -350,7 +351,7 @@ void knobsPage (PageContext& page)
     }
     {
         auto& s = page.add ("Refined look", controls + "Knob.h  setLook (Knob::Look::refined, glyph)",
-                            "Pro-R 2 proportions: navy rim, end dots, a glyph in the face, UPPERCASE name. Small 56, medium 92.", 330, 150);
+                            "Refined proportions: accent rim, end dots, a glyph in the face, UPPERCASE name. Small 56, medium 92.", 330, 150);
         int x = 0;
         for (auto [id, name, icon, d] : { std::tuple { "predelay", "Pre-delay", staple::Icon::predelay, refined::small },
                                           std::tuple { "tone", "Tone", staple::Icon::tone, refined::small },
@@ -492,8 +493,31 @@ void wheelPage (PageContext& page)
 
 // Timeless set -----------------------------------------------------------------------------------------------------
 
-void timelessPage (PageContext& page)
+void delayPage (PageContext& page)
 {
+    {
+        auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
+                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Low Cut 120 Hz, Tone 6 kHz, 4 passes.",
+                            460, 200);
+        auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
+        response.setResponse (
+            [] (double hz) {
+                const double low = hz / 120.0, high = 6000.0 / hz;
+                return (low * low / (1.0 + low * low)) * (high * high / (1.0 + high * high));
+            },
+            4);
+        response.setSize (460, 200);
+        auto& painted = s.make<Painted> ([&response, &s] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceEdge), 0, colour::bg0, static_cast<float> (area.getHeight())));
+            g.fillRoundedRectangle (area.toFloat(), t::size::r3);
+            g.setColour (colour::line1);
+            for (int x = 46; x < area.getWidth(); x += 46)
+                g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
+            response.paint (g, staple::LookAndFeel::accent (s, colour::curveMain));
+        });
+        s.place (painted, s.stageBounds());
+        s.setFixed (true);
+    }
     {
         auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  Width",
                             "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 180);
@@ -552,72 +576,6 @@ void timelessPage (PageContext& page)
 }
 
 // Switches and tabs ------------------------------------------------------------------------------------------------
-
-void pluginPage (PageContext& page)
-{
-    namespace valueText = plugkit::ui::valueText;
-    {
-        auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
-                            "Click a row or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
-        using namespace plugkit::ui;
-        auto& state = s.keep (std::make_shared<AnalyzerSettings>());
-        auto& button = s.make<AnalyzerButton>();
-        s.place (button, { 13, 270, 132, 28 });
-        auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
-            state = next;
-            button.setButtonText (analyzerButtonText (state));
-        });
-        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
-        button.onClick = [&button, &popover] {
-            if (popover.isOpen())
-                popover.close();
-            else
-                popover.openFrom (button, button);
-        };
-    }
-    {
-        auto& s = page.add ("limiter1   /   Gain and Ceiling", controls + "LinkedDrag.h + Wheel.h",
-                            "Option-drag Gain to move Ceiling in the opposite direction. True Peak switches the ceiling unit.", 414, 220);
-        auto& peak = s.make<staple::PillButton> ("True Peak");
-        peak.setClickingTogglesState (true);
-        peak.setToggleState (true, juce::dontSendNotification);
-        auto& gain = s.make<staple::Wheel> (page.parameter ("limiter_gain"), "Gain", refined::large,
-                                            [] (double db) { return valueText::signedDb (db); });
-        auto& ceiling = s.make<staple::Wheel> (page.parameter ("ceiling"), "Ceiling", refined::large,
-                                               [&peak] (double db) { return valueText::ceiling (db, peak.getToggleState()); });
-        for (auto* wheel : { &gain, &ceiling })
-        {
-            wheel->setLook (staple::Knob::Look::refined);
-            s.place (*wheel, juce::Rectangle<int> (wheel->idealWidth(), wheel->idealHeight()).withCentre ({ wheel == &gain ? 100 : 314, 88 }));
-        }
-        s.make<staple::LinkedDrag> (gain.knob(), ceiling.knob(), page.parameter ("ceiling"));
-        peak.onClick = [&ceiling] { ceiling.repaint(); };
-        s.place (peak, juce::Rectangle<int> (peak.idealWidth(), 24).withCentre ({ 314, 196 }));
-        auto& style = s.make<staple::ViewSelector> ("Style");
-        style.setChoices ({ "Transparent", "Punchy", "Dynamic", "Loud", "Safe" });
-        s.place (style, { 26, 181, 148, 30 });
-    }
-    {
-        auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",
-                            "Turn Decay to its 20 second endpoint for Infinite. Change the space using the dots.", 286, 260);
-        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
-                                             [] (double v) { return valueText::decay (v, 20.0); });
-        wheel.setLook (staple::Knob::Look::refined);
-        wheel.setSatellite (page.parameter ("size"), "Size", percent);
-        wheel.setChoiceDots (page.parameter ("space"));
-        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 143, 130 }));
-        s.setHoverTarget (wheel.knob());
-    }
-    {
-        auto& s = page.add ("eq1   /   Detection range", controls + "RangeBar.h",
-                            "Drag either limit or move the whole interval. The minimum frequency ratio is 1.25.", 414, 228);
-        auto& bar = s.make<staple::RangeBar> ("Detection Low", "Detection High", "Detection Range");
-        bar.setRangeColour (t::band[2]);
-        s.make<Attachment> (page.parameter ("detect_low"), bar.lowHandle());
-        s.make<Attachment> (page.parameter ("detect_high"), bar.highHandle());
-        s.place (bar, staple::RangeBar::boundsAbove (s.stageBounds(), 198));
-    }
-}
 
 void switchesPage (PageContext& page)
 {
@@ -1047,6 +1005,28 @@ void limiterPage (PageContext& page)
         for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
             s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
     }
+    {
+        auto& s = page.add ("limiter1   /   Gain and Ceiling", controls + "LinkedDrag.h + Wheel.h",
+                            "Option-drag Gain to move Ceiling in the opposite direction. True Peak switches the ceiling unit.", 414, 220);
+        auto& peak = s.make<staple::PillButton> ("True Peak");
+        peak.setClickingTogglesState (true);
+        peak.setToggleState (true, juce::dontSendNotification);
+        auto& gain = s.make<staple::Wheel> (page.parameter ("limiter_gain"), "Gain", refined::large,
+                                            [] (double db) { return valueText::signedDb (db); });
+        auto& ceiling = s.make<staple::Wheel> (page.parameter ("ceiling"), "Ceiling", refined::large,
+                                               [&peak] (double db) { return valueText::ceiling (db, peak.getToggleState()); });
+        for (auto* wheel : { &gain, &ceiling })
+        {
+            wheel->setLook (staple::Knob::Look::refined);
+            s.place (*wheel, juce::Rectangle<int> (wheel->idealWidth(), wheel->idealHeight()).withCentre ({ wheel == &gain ? 100 : 314, 88 }));
+        }
+        s.make<staple::LinkedDrag> (gain.knob(), ceiling.knob(), page.parameter ("ceiling"));
+        peak.onClick = [&ceiling] { ceiling.repaint(); };
+        s.place (peak, juce::Rectangle<int> (peak.idealWidth(), 24).withCentre ({ 314, 196 }));
+        auto& style = s.make<staple::ViewSelector> ("Style");
+        style.setChoices ({ "Transparent", "Punchy", "Dynamic", "Loud", "Safe" });
+        s.place (style, { 26, 181, 148, 30 });
+    }
     for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
     {
         const bool compact = variant == LimiterStrip::Variant::compact;
@@ -1101,7 +1081,7 @@ private:
     unsigned frame = 0;
 };
 
-void visualizersPage (PageContext& page)
+void reverbPage (PageContext& page)
 {
     using namespace plugkit::ui;
     {
@@ -1113,36 +1093,33 @@ void visualizersPage (PageContext& page)
             page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") });
         s.place (view, { 0, 0, 670, 318 });
         auto& space = s.make<staple::ViewSelector> ("Space");
-        space.setChoices ({ "Room", "Chamber", "Hall", "Plate" });
-        space.setCurrent (2);
+        auto& spaceChoice = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("space"));
+        space.attach (spaceChoice);
         s.place (space, { 12, 326, 162, 30 });
         auto& freeze = s.make<staple::PillButton> ("Freeze");
         freeze.setClickingTogglesState (true);
         s.place (freeze, { 578, 329, freeze.idealWidth(), 24 });
-        auto update = [&view, &space, &freeze] {
-            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (space.getCurrent()), .freeze = freeze.getToggleState(), .shimmer = 0.25 });
+        auto update = [&view, &spaceChoice, &freeze] {
+            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(), .shimmer = 0.25 });
         };
-        space.onChange = [update, &view] (int) { update(); view.setView (ReverbVisualizer::View::room); };
+        s.make<juce::ParameterAttachment> (spaceChoice, [update, &view] (float) {
+            update();
+            view.setView (ReverbVisualizer::View::room);
+        });
         freeze.onClick = update;
         update();
         s.make<ReverbPreview> (view);
     }
     {
-        auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
-                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display in Views and painters.", 410, 220);
-        auto& live = s.keep (std::make_shared<LiveEq>());
-        const juce::Point<float> node { 205.0f, 178.0f };
-        auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setColour (t::band[2].withAlpha (0.3f));
-            g.drawHorizontalLine (178, 0.0f, static_cast<float> (area.getWidth()));
-            g.setColour (t::band[2]);
-            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (node));
-        });
-        s.place (marker, s.stageBounds());
-        auto& card = s.make<eq::HoverCard> (live, live.editing);
-        s.place (card, s.stageBounds());
-        card.show (3, node, s.stageBounds());
-        s.setHoverTarget (card);
+        auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",
+                            "Turn Decay to its 20 second endpoint for Infinite. Change the space using the dots.", 286, 260);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
+                                             [] (double v) { return valueText::decay (v, 20.0); });
+        wheel.setLook (staple::Knob::Look::refined);
+        wheel.setSatellite (page.parameter ("size"), "Size", percent);
+        wheel.setChoiceDots (page.parameter ("space"));
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 143, 130 }));
+        s.setHoverTarget (wheel.knob());
     }
     {
         auto& s = page.add ("reverb1   /   Field floor", "ui/plugkit/ui/FieldFloor.h",
@@ -1173,45 +1150,53 @@ void visualizersPage (PageContext& page)
     }
 }
 
-void viewsPage (PageContext& page)
+void eqPage (PageContext& page)
 {
+    dynamicPage (page);
     {
-        auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
-                            "An envelope's rise, hold and fall in a display corner, a handle per part (gate1's Timing inset).", 260, 130);
-        using Part = staple::EnvelopeInset::Part;
-        const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
-            return Part { name, &page.parameter (id), kind,
-                          [low, high] (double time) { return static_cast<float> (std::log (std::max (time, low) / low) / std::log (high / low)); },
-                          [low, high] (float position) { return low * std::pow (high / low, static_cast<double> (position)); } };
+        auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
+                            "Click a row or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
+        using namespace plugkit::ui;
+        auto& state = s.keep (std::make_shared<AnalyzerSettings>());
+        auto& button = s.make<AnalyzerButton>();
+        s.place (button, { 13, 270, 132, 28 });
+        auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
+            state = next;
+            button.setButtonText (analyzerButtonText (state));
+        });
+        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
+        button.onClick = [&button, &popover] {
+            if (popover.isOpen())
+                popover.close();
+            else
+                popover.openFrom (button, button);
         };
-        auto& inset = s.make<staple::EnvelopeInset> (std::vector<Part> { logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
-                                                                        logPart ("hold", "Hold", Part::Kind::hold, 1.0, 500.0),
-                                                                        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
-        s.place (inset, { 0, 6, inset.idealWidth(), staple::EnvelopeInset::height });
-        s.fitStage();
     }
     {
-        auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
-                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Low Cut 120 Hz, Tone 6 kHz, 4 passes.",
-                            460, 200);
-        auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
-        response.setResponse (
-            [] (double hz) {
-                const double low = hz / 120.0, high = 6000.0 / hz;
-                return (low * low / (1.0 + low * low)) * (high * high / (1.0 + high * high));
-            },
-            4);
-        response.setSize (460, 200);
-        auto& painted = s.make<Painted> ([&response, &s] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceEdge), 0, colour::bg0, static_cast<float> (area.getHeight())));
-            g.fillRoundedRectangle (area.toFloat(), t::size::r3);
-            g.setColour (colour::line1);
-            for (int x = 46; x < area.getWidth(); x += 46)
-                g.drawVerticalLine (x, 6, static_cast<float> (area.getHeight() - 6));
-            response.paint (g, colour::curveMain);
+        auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
+                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display below.", 410, 220);
+        auto& live = s.keep (std::make_shared<LiveEq>());
+        const juce::Point<float> node { 205.0f, 178.0f };
+        auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setColour (t::band[2].withAlpha (0.3f));
+            g.drawHorizontalLine (178, 0.0f, static_cast<float> (area.getWidth()));
+            g.setColour (t::band[2]);
+            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (node));
         });
-        s.place (painted, s.stageBounds());
-        s.setFixed (true);
+        s.place (marker, s.stageBounds());
+        auto& card = s.make<plugkit::ui::eq::HoverCard> (live, live.editing);
+        s.place (card, s.stageBounds());
+        card.show (3, node, s.stageBounds());
+        s.setHoverTarget (card);
+    }
+    {
+        auto& s = page.add ("eq1   /   Detection range", controls + "RangeBar.h",
+                            "Drag either limit or move the whole interval. The minimum frequency ratio is 1.25.", 414, 228);
+        auto& bar = s.make<staple::RangeBar> ("Detection Low", "Detection High", "Detection Range");
+        bar.setRangeColour (t::band[2]);
+        s.make<Attachment> (page.parameter ("detect_low"), bar.lowHandle());
+        s.make<Attachment> (page.parameter ("detect_high"), bar.highHandle());
+        s.place (bar, staple::RangeBar::boundsAbove (s.stageBounds(), 198));
     }
     {
         auto& s = page.add ("EQ curves, handles and ghost", "ui/plugkit/ui/eq/CurvesLayer.h, HandlesLayer.h, GhostLayer.h  (painters)",
@@ -1236,7 +1221,7 @@ void viewsPage (PageContext& page)
         add (3, plugkit::Shape::Bell, 400.0, 4.0, 1.2);
         add (4, plugkit::Shape::Bell, 2500.0, -5.0, 2.0);
         add (6, plugkit::Shape::HighShelf, 9000.0, -4.0, 0.7);
-        auto& painted = s.make<Painted> ([&state] (juce::Graphics& g, juce::Rectangle<int> area) {
+        auto& painted = s.make<Painted> ([&state, &s] (juce::Graphics& g, juce::Rectangle<int> area) {
             namespace eq = plugkit::ui::eq;
             g.setColour (colour::bg0);
             g.fillRoundedRectangle (area.toFloat(), t::size::r2);
@@ -1244,7 +1229,7 @@ void viewsPage (PageContext& page)
             plugkit::ui::display::paintGrid (g, geometry);
             const eq::EqFrame frame { .bands = state.bands, .drawnGains = state.gains, .selected = state.selected, .hover = state.hover };
             state.curves.update (geometry, frame);
-            state.curves.paint (g, frame);
+            state.curves.paint (g, frame, staple::LookAndFeel::accent (s, colour::curveMain));
             eq::paintGhostCurve (g, geometry, eq::ghostBell (geometry, { geometry.xOf (150.0), geometry.yOf (-6.0) }), 48000.0, 1.0f);
             eq::paintHandles (g, geometry, frame, state.shadows, {});
         });
@@ -1275,23 +1260,106 @@ void viewsPage (PageContext& page)
     }
 }
 
+void gatePage (PageContext& page)
+{
+    {
+        auto& s = page.add ("Threshold and hysteresis", controls + "HeroControl.h + ParameterRing.h",
+                            "Set the opening threshold on the face and the closing offset on the outer ring.", 238, 210);
+        auto& hero = s.make<staple::HeroControl> ("Threshold", "When the gate opens", t::knob::hero);
+        refine (hero.knob(), staple::Icon::duck);
+        s.make<Attachment> (page.parameter ("threshold"), hero.knob());
+        auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter ("hysteresis"));
+        ring.setStyle (staple::ParameterRing::Style::hairline);
+        hero.addRing (ring);
+        s.place (hero, { 19, 8, 200, hero.idealHeight() });
+        s.setHoverTarget (hero.knob());
+    }
+    {
+        auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
+                            "An envelope's rise, hold and fall in a display corner, a handle per part (gate1's Timing inset).", 260, 130);
+        using Part = staple::EnvelopeInset::Part;
+        const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
+            return Part { name, &page.parameter (id), kind,
+                          [low, high] (double time) { return static_cast<float> (std::log (std::max (time, low) / low) / std::log (high / low)); },
+                          [low, high] (float position) { return low * std::pow (high / low, static_cast<double> (position)); } };
+        };
+        auto& inset = s.make<staple::EnvelopeInset> (std::vector<Part> { logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
+                                                                        logPart ("hold", "Hold", Part::Kind::hold, 1.0, 500.0),
+                                                                        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
+        s.place (inset, { 0, 6, inset.idealWidth(), staple::EnvelopeInset::height });
+        s.fitStage();
+    }
+    {
+        auto& s = page.add ("Timing controls", controls + "LabelledKnob.h",
+                            "These controls and the envelope edit the same attack, hold and release times.", 400, 142);
+        int x = 0;
+        for (auto [id, label, icon] : { std::tuple { "attack", "Attack", staple::Icon::attack },
+                                        std::tuple { "hold", "Hold", staple::Icon::lookahead },
+                                        std::tuple { "release", "Release", staple::Icon::release } })
+        {
+            auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::medium);
+            dial.setLook (staple::Knob::Look::refined, icon);
+            s.place (dial, { x, 6, 132, dial.idealHeight() });
+            x += 132;
+        }
+    }
+}
+
+void compPage (PageContext& page)
+{
+    using namespace plugkit::ui;
+    auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
+                        "Adjust threshold, ratio and knee. The dot follows a simulated input level.", 604, 350);
+    struct Detector final : LevelReading
+    {
+        double next (double seconds) override
+        {
+            phase += seconds * 1.6;
+            return -26.0 + 20.0 * std::sin (phase);
+        }
+        double phase = 0.0;
+    };
+    auto& bypass = s.make<std::atomic<float>> (0.0f);
+    auto& graph = s.make<TransferCurveGraph> ([&processor = page.processor] {
+        const auto plain = [&processor] (const char* id) {
+            auto& param = processor.parameter (id);
+            return double (param.convertFrom0to1 (param.getValue()));
+        };
+        return plugkit::dynamics::Curve { plain ("threshold"), 1.0 / plain ("ratio"), plain ("knee"), 60.0 };
+    }, std::make_unique<Detector>(), bypass, [] (const plugkit::dynamics::Curve& curve) {
+        return "Threshold " + juce::String (curve.thresholdDb, 1) + " dB, ratio " + juce::String (1.0 / curve.inverseRatio, 1)
+             + " to 1, knee " + juce::String (curve.kneeDb, 1) + " dB";
+    });
+    s.place (graph, { 0, 0, 344, 344 });
+    int y = 8;
+    for (auto [id, label, icon] : { std::tuple { "threshold", "Threshold", staple::Icon::duck },
+                                    std::tuple { "ratio", "Ratio", staple::Icon::transients },
+                                    std::tuple { "knee", "Knee", staple::Icon::inflate } })
+    {
+        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
+        dial.setLook (staple::Knob::Look::refined, icon);
+        s.place (dial, { 392, y, 150, dial.idealHeight() });
+        y += 112;
+    }
+}
+
 } // namespace
 
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
-        { "Limiter", "limiter", "Combined history, quality settings and linked controls.", limiterPage },
-        { "Visualizers", "visualizers", "Reverb geometry, decay and EQ node details.", visualizersPage },
-        { "Plugin controls", "plugin-controls", "Isolated controls from the suite. Parameters are local to the Gallery. No audio is processed.", pluginPage },
+        { "eq1", "eq1", "Band editing, dynamics, detection and analyzer settings.", eqPage, true },
+        { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
+        { "limiter1", "limiter1", "Combined history, quality settings and linked strips.", limiterPage, true },
+        { "gate1", "gate1", "Opening threshold, hysteresis and timing.", gatePage, true },
+        { "comp1", "comp1", "Transfer curve and compressor controls.", compPage, true },
+        { "delay1", "delay1", "Loop response, stereo width and tap controls.", delayPage, true },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
-        { "Dynamic EQ", "dynamic-eq", "The eq1 Band panel with simulated detector movement at 100% Gain Scale.", dynamicPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
         { "Wheel", "wheel", "A strip's centre knob, with its satellite, choice dots, corner icons and split name.", wheelPage },
-        { "Timeless set", "timeless", "Arc slider, power in the face, end labels, side buttons and the Tap Label.", timelessPage },
-        { "Views and painters", "views", "Display insets and pictures a view paints.", viewsPage },
     };
     return all;
 }

@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/staple/controls/IconButton.cpp (eq1 at dbb1127); listed in eq1#231.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "IconButton.h"
 
 #include "../Light.h"
@@ -81,7 +82,7 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         ink = lit (colour::stateOff, highlighted, down);
     }
     else if (isLit())
-        ink = lit (litColour, highlighted, down);
+        ink = lit (litColour == colour::curveMain ? staple::LookAndFeel::accent (*this, litColour) : litColour, highlighted, down);
     else
         ink = highlighted || down ? colour::text1 : restColour;
     const juce::Graphics::ScopedSaveState saved (g);

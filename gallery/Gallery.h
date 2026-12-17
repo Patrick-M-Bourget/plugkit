@@ -105,6 +105,7 @@ struct PageInfo
 {
     juce::String name, slug, description;
     std::function<void (PageContext&)> build;
+    bool plugin = false;
 };
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();

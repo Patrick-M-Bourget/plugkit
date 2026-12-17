@@ -22,12 +22,23 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Icons and `IconButton` | ![Icons](gallery/icons.png) |
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
 | Wheel | ![Wheel](gallery/wheel.png) |
-| Timeless set | ![Timeless set](gallery/timeless.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
-| Views and painters | ![Views and painters](gallery/views.png) |
+| eq1 | ![eq1](gallery/eq1.png) |
+| reverb1 | ![reverb1](gallery/reverb1.png) |
+| limiter1 | ![limiter1](gallery/limiter1.png) |
+| gate1 | ![gate1](gallery/gate1.png) |
+| comp1 | ![comp1](gallery/comp1.png) |
+| delay1 | ![delay1](gallery/delay1.png) |
 
-Not in the Gallery yet (each needs a fuller host than a specimen): the Level, Transfer Curve and Peak History graphs, `TimeEffectView` and its layers, `SlideOutPanel` and `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header. Add them as they are next touched.
+### Importing a plugin composite
+
+1. Show the working combination on its plugin page in `gallery/Pages.cpp`. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
+2. Resolve colours through `staple::LookAndFeel` at paint time or refresh them in `lookAndFeelChanged()`. Use `surface (*this, fallback)` for faces and panels, `accent` for rims, rings, handles, highlights and their fades, and `ink` for knob icons and values. Pass resolved colours to standalone painters. Check overlays as well as their openers.
+3. Preserve meaningful signal, warning and band identity tokens. Avoid hardcoded colours or using a default decorative token directly in a painter.
+4. Run `bash scripts/gallery-theme.test.sh` and `scripts/check.sh focus 'Gallery composites'`. The render test checks page-level palette changes and leftover default colours. Inspect the new control at rest, hovered and disabled for contrast and spacing. Include a targeted test for any special colour behaviour.
+
+Still without dedicated examples are the Level graph, `HeroRow`, `DisplayTray`, `FaderColumn`, `LoudnessPanel`, the editor shell and header.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 
@@ -173,7 +184,7 @@ Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.
 
 Install `eq::DynamicsSection` with `BandPanel::setDynamicsSection` before showing a band. Pass the panel's `BandParameters`, edit history and detector callbacks. The level reader takes a slot and returns dB. The audition callback receives the held slot and zero on release. The section binds attack and release (percent), threshold (-60 to 0 dB), threshold_auto, detection_source and detection_range through the band's field mapping. Fixed bands without those fields have no controls.
 
-Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters and panel, and call `setDisplayBounds` in their parent's coordinates on resize. Destroy the bar before the panel. It follows detection_low and detection_high in Hz while the selected dynamic band is active in Free mode. The Gallery's Dynamic EQ page simulates level and audition without audio.
+Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters and panel, and call `setDisplayBounds` in their parent's coordinates on resize. Destroy the bar before the panel. It follows detection_low and detection_high in Hz while the selected dynamic band is active in Free mode. The Gallery's eq1 page simulates level and audition without audio.
 
 ## Reverb time and space views
 
@@ -185,4 +196,4 @@ Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters 
 - `LimiterDisplay.h` takes the editor's `PeakHistoryGraph`, ceiling parameter in dB and monitoring callbacks. The graph and its source must outlive the display. Pass gain reduction magnitude to `setGainReduction` in dB. Set a loudness reader on the graph if available. The processor owns Unity, Delta, channel layout and bypass.
 - `LimiterStrip.h` supplies the Full (1200 px) and Compact (960 px) variants. Pass `LimiterStrip::Parameters` in the order declared and a style callback. The callback applies the chosen style and timing as one history edit. Both strips can share the same Gain, Ceiling, timing, linking, Inflate, Clip, Auto Release, True Peak and style parameters. Option-drag Gain to move Ceiling inversely.
 
-See the Gallery's Visualizers and Limiter pages for the wiring. Meter samples and monitoring callbacks are simulated. These components do not process audio.
+See the Gallery's reverb1 and limiter1 pages for the wiring. Meter samples and monitoring callbacks are simulated. These components do not process audio.

@@ -89,6 +89,9 @@ add_test(NAME dsp_has_no_juce
 add_executable(plugkit_plugin_tests
     ui/ABCompareTest.cpp
     ui/AccessibilityTest.cpp
+    ../gallery/Gallery.cpp
+    ../gallery/Pages.cpp
+    ui/GalleryThemeTest.cpp
     ui/PluginControlsTest.cpp
     ui/DynamicsSectionTest.cpp
     ui/AnalyzerPopoverTest.cpp
