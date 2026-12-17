@@ -419,3 +419,34 @@ TEST_CASE ("SpectralDenoiseStage: invalid settings are rejected")
     s.floorDb = -1.0;
     CHECK_THROWS_AS (stage.setSettings (s, true), std::invalid_argument);
 }
+
+TEST_CASE ("SpectralDenoiseStage: an impulse at the first sample reconstructs at full amplitude")
+{
+    // Regression: the first analysis frame was not zero-padded, so the first window covered only its
+    // own half-window — an impulse at sample 0 reconstructed as 0.000, one at sample W/4 as 0.500 and
+    // one at the half window as 1.000 (the positions whose covering weights sum to 1 only once the
+    // pre-window is zero-padded). After the fix the first window covers the zero-padded preceding half
+    // window, and the first sample — and the first half of the window of the input — reconstructs
+    // at full amplitude. The output is one window behind the input, so the impulse at position p lands
+    // at audio index windowSize + p.
+    const double sampleRate = 48000.0;
+    const int windowSize = 1024;
+    const int numSamples = 2 * windowSize;
+
+    auto impulseAt = [&] (int position)
+    {
+        std::vector<float> source (static_cast<std::size_t> (numSamples), 0.0f);
+        source[static_cast<std::size_t> (position)] = 1.0f;
+        auto s = settings (windowSize, 512, -100.0);
+        const auto audio = played (s, source, 1, sampleRate);
+        return static_cast<double> (audio[0][static_cast<std::size_t> (windowSize + position)]);
+    };
+
+    const double at0 = impulseAt (0);
+    const double at256 = impulseAt (256);
+    const double at512 = impulseAt (512);
+    INFO ("impulse at 0: " << at0 << "  at 256: " << at256 << "  at 512: " << at512);
+    CHECK (at0 > 0.95);
+    CHECK (at256 > 0.95);
+    CHECK (at512 > 0.95);
+}

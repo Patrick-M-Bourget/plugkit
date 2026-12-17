@@ -71,10 +71,32 @@ inline constexpr int maxAdaptiveDeHumSlots = 32;
 // 60 Hz bin, short enough to follow a moving signal.
 inline constexpr int adaptiveDeHumWindowSamples = 256;
 
-// The scan window: long enough to resolve the band at ~12 Hz — a 4,096-sample window at 48 kHz is 85 ms,
-// and Rayleigh resolution is fs/N. A 256-sample window cannot separate 1 Hz bins (187 Hz resolution), so
-// the scan does not use one.
-inline constexpr int adaptiveDeHumScanWindowSamples = 4096;
+// The scan window: fixed by DURATION, not by a sample count, so the frequency resolution (fs/N, Rayleigh)
+// is identical at every sample rate — ~85 ms, the observation time the original 4,096-sample window implied
+// at 48 kHz. A fixed sample count would halve the resolution at 96 kHz and quarter it at 192 kHz, smearing
+// the tone across more bins, collapsing the confidence and leaving the tracker stuck on its starting
+// centre. A 256-sample window cannot separate 1 Hz bins (187 Hz resolution), so the scan does not use one.
+inline constexpr double adaptiveDeHumScanWindowSeconds = 0.085;
+
+// The narrow-band guard: a scan band from which the extension of the winning peak's main lobe leaves fewer
+// than this many bins cannot establish a reliable background. The defined behaviour for such a band is to
+// hold the track and report zero confidence — the track must not jump onto a stale peak on a scan with no
+// honest background behind it.
+inline constexpr int adaptiveDeHumMinBackgroundBins = 6;
+
+// The main lobe of the winning peak spans well past its own bin — a 50 Hz tone's peak measured against a
+// band of 1 Hz bins at 85 ms resolution covers roughly ±12 Hz (at the 2 % level) — so the background is
+// taken from bins whose frequency is outside the winner's main lobe, not from bins whose energy is low.
+// Energy-based exclusion backfires: a strong peak also excludes the clean band's moderate bins, leaving
+// only the near-zero tail — a false hundreds-x prominence. The lobe is a frequency-domain fact (the
+// window's Rayleigh resolution and multiples of it), so the exclusion is frequency-based too.
+inline constexpr double adaptiveDeHumMainLobeResolutions = 1.5;
+
+// The scan-side silence hold: the same effectively-silent level the gate holds on (-80 dBFS), measured on
+// the scan window's mean square instead of the per-slot readout. A silent scan must not report a confident
+// peak — the prominence model is ratio-based, so a pure sine at -120 dBFS reads the same prominence as a
+// full-scale one. A genuinely silent scan is ambiguous: confidence zero, the track holds.
+inline constexpr double adaptiveDeHumScanSilentDb = -80.0;
 
 // The scan's bin spacing, in Hz. The notch centres re-centre on the tracked fundamental, so the scan needs
 // sub-bin accuracy: parabolic interpolation on the three-bin peak gives it, bounded to within a fraction
@@ -309,10 +331,11 @@ public:
                     hopCount_ = 0;
                     closeHop ();
                 }
-                if (scanWindowCount_ >= adaptiveDeHumScanWindowSamples)
+                if (scanWindowCount_ >= scanWindowSamples_)
                 {
+                    const int windowSamples = scanWindowCount_;
                     scanWindowCount_ = 0;
-                    closeScan ();
+                    closeScan (windowSamples);
                 }
             }
         }
@@ -385,6 +408,7 @@ public:
 private:
     void configureScanBand ()
     {
+        scanWindowSamples_ = std::max (256, static_cast<int> (std::round (adaptiveDeHumScanWindowSeconds * sampleRate_)));
         scanBinCount_ = 0;
         const double from = std::max (settings_.trackMinHz, 1.0);
         const double to = std::min (settings_.trackMaxHz, sampleRate_ * 0.45);
@@ -489,7 +513,7 @@ private:
     // Close this scan window's band scan: find the peak, its prominence and sub-bin position, then move the
     // tracked fundamental — but only when the peak is confident. Below the floor the track holds the previous
     // centre.
-    void closeScan ()
+    void closeScan (int windowSamples)
     {
         if (scanBinCount_ < 3)
             return;
@@ -515,46 +539,66 @@ private:
 
         double confidence = 0.0;
         double peakHz = 0.0;
-        if (winnerEnergy > 0.0 && totalPower > 0.0)
+
+        // The scan-side silence hold: an effectively silent window reports zero confidence, not a
+        // ratio-based 1.0 — the prominence model cannot tell a full-scale tone from a -120 dBFS one.
+        const double meanPower = totalPower / std::max (windowSamples, 1);
+        const double rmsDb = 10.0 * std::log10 (std::max (meanPower, 1.0e-30));
+        const bool scanSilent = rmsDb <= adaptiveDeHumScanSilentDb;
+
+        if (winnerEnergy > 0.0 && totalPower > 0.0 && ! scanSilent)
         {
-            // The broadband noise floor: the median of the non-winning bins' energies, robust to the
-            // winner itself. The prominence is how far the peak rises above it — a clean isolated tone
-            // dominates the band (hundreds of times), broadband noise spreads its energy (a few times).
-            // Confidence is 0 at the low prominence and 1 at the full prominence.
-            std::size_t otherCount = 0;
+            // The broadband noise floor: the median of the bins whose energy is NOT inside the winner's
+            // main lobe (a 50 Hz tone's peak spans ~±12 Hz at the 2 % level), robust to the winner and to
+            // its halo. The prominence is how far the peak rises above the lobe-free background — a clean
+            // isolated tone dominates the band (hundreds of times), broadband noise spreads its energy (a
+            // few times). Confidence is 0 at the low prominence and 1 at the full prominence.
+            // Exclude the winner's main lobe: the winner and every bin within a few windows' Rayleigh
+            // resolutions of the peak (~11.7 Hz at the ~85 ms scan window). The winner and its halo are
+            // not background; everything outside the lobe is.
+            const double winnerHz = scanBinHz_[static_cast<std::size_t> (winner)];
+            const double resolutionHz = sampleRate_ / std::max (scanWindowSamples_, 1);
+            const double lobeHalfWidthHz = adaptiveDeHumMainLobeResolutions * resolutionHz;
+            std::size_t backgroundCount = 0;
             for (int bin = 0; bin < scanBinCount_; ++bin)
             {
                 if (bin == winner)
                     continue;
-                scratch_[otherCount++] = energies[static_cast<std::size_t> (bin)];
+                if (std::abs (scanBinHz_[static_cast<std::size_t> (bin)] - winnerHz) <= lobeHalfWidthHz)
+                    continue;  // inside the winner's main lobe
+                scratch_[backgroundCount++] = energies[static_cast<std::size_t> (bin)];
             }
-            double medianOthers = 0.0;
-            if (otherCount > 0)
+
+            // The narrow-band guard: too few honest background bins cannot establish a reliable floor.
+            // The defined behaviour is to hold the track and report zero confidence — no honest peak
+            // position is claimed either.
+            if (backgroundCount >= adaptiveDeHumMinBackgroundBins)
             {
+                double medianBackground = 0.0;
                 // The median over a fixed scratch buffer — no allocation in process().
                 auto* others = scratch_.data();
-                std::sort (others, others + otherCount);
-                medianOthers = others[otherCount / 2];
-            }
-            const double prominence = winnerEnergy / std::max (medianOthers, 1.0e-30);
-            confidence = std::clamp (
-                (prominence - adaptiveDeHumConfidenceLowProminence)
-                    / (adaptiveDeHumConfidenceFullProminence - adaptiveDeHumConfidenceLowProminence),
-                0.0, 1.0);
+                std::sort (others, others + backgroundCount);
+                medianBackground = others[backgroundCount / 2];
+                const double prominence = winnerEnergy / std::max (medianBackground, 1.0e-30);
+                confidence = std::clamp (
+                    (prominence - adaptiveDeHumConfidenceLowProminence)
+                        / (adaptiveDeHumConfidenceFullProminence - adaptiveDeHumConfidenceLowProminence),
+                    0.0, 1.0);
 
-            // Sub-bin position: the parabola through the peak and its neighbours, bounded to half a bin.
-            peakHz = scanBinHz_[static_cast<std::size_t> (winner)];
-            if (winner > 0 && winner < scanBinCount_ - 1)
-            {
-                const double left = energies[static_cast<std::size_t> (winner - 1)];
-                const double here = energies[static_cast<std::size_t> (winner)];
-                const double right = energies[static_cast<std::size_t> (winner + 1)];
-                const double denominator = left - 2.0 * here + right;
-                if (std::abs (denominator) > 1.0e-12)
+                // Sub-bin position: the parabola through the peak and its neighbours, bounded to half a bin.
+                peakHz = scanBinHz_[static_cast<std::size_t> (winner)];
+                if (winner > 0 && winner < scanBinCount_ - 1)
                 {
-                    const double delta = 0.5 * (left - right) / denominator;
-                    if (std::abs (delta) <= 0.5)
-                        peakHz += delta * adaptiveDeHumScanStepHz;
+                    const double left = energies[static_cast<std::size_t> (winner - 1)];
+                    const double here = energies[static_cast<std::size_t> (winner)];
+                    const double right = energies[static_cast<std::size_t> (winner + 1)];
+                    const double denominator = left - 2.0 * here + right;
+                    if (std::abs (denominator) > 1.0e-12)
+                    {
+                        const double delta = 0.5 * (left - right) / denominator;
+                        if (std::abs (delta) <= 0.5)
+                            peakHz += delta * adaptiveDeHumScanStepHz;
+                    }
                 }
             }
         }
@@ -665,6 +709,7 @@ private:
     int slotCount_ = 0;
     int engagedCount_ = 0;
     int hopCount_ = 0;
+    int scanWindowSamples_ = 0;
     int scanWindowCount_ = 0;
     double scanTotalPower_ = 0.0;
     double trackedFundamental_ = 0.0;

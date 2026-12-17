@@ -226,7 +226,15 @@ public:
 private:
     void resetState()
     {
-        totalIn_ = 0;
+        // The first window covers a zero-padded preceding half-window: the ring is primed so the first
+        // half of the window holding position 0 is zeros, not the audio itself. Without this, the first
+        // window's positions are covered by the window only at the ramp of the Hann weight (sin^2(0) == 0),
+        // and every impulse in the first half of the window reconstructs at a fraction of its amplitude.
+        // The priming shifts the position model by one hop: audio position j sits at ring position
+        // j + hopSize_, so window 0 covers [0, windowSize_) = the virtual zeros + the first half window of
+        // audio, and the output keeps the same one-window latency (the first half of the output is the
+        // first window's positions, one window behind the input).
+        totalIn_ = hopSize_;
         windowsCompleted_ = 0;
         for (auto& ring : inRing_)
             std::fill (ring.begin(), ring.end(), 0.0f);

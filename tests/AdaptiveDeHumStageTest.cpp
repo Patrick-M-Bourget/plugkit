@@ -364,3 +364,119 @@ TEST_CASE ("AdaptiveDeHum: process allocates nothing")
         stage.process (block);
     }
 }
+
+TEST_CASE ("AdaptiveDeHum: the scan window tracks a 50 Hz tone at every sample rate")
+{
+    // Regression: the scan window was a fixed 4,096 samples — 85 ms at 48 kHz but 43 ms at 96 kHz and
+    // 21 ms at 192 kHz (a fixed sample count the review flagged as lost tracking). The window is now
+    // fixed by DURATION (~85 ms), so the Rayleigh resolution is ~11.7 Hz at every rate and the track
+    // converges the same way everywhere. The wide band asserts the track converges in the tail of the
+    // delayed audio; the narrow band asserts the same thing with the main-lobe guard active.
+    const double latencySec = 0.05;
+    const int numSamples = 4 * 44100; // 4 s at 44.1 kHz, scaled per rate below
+
+    auto trackAt = [&] (double sampleRate, double bandFrom, double bandTo)
+    {
+        const int count = static_cast<int> (4.0 * sampleRate);
+        auto settings = profile (60.0, 4);
+        settings.trackMinHz = bandFrom;
+        settings.trackMaxHz = bandTo;
+        AdaptiveDeHumStage stage (latencySec);
+        stage.prepare (sampleRate, 1);
+        stage.setSettings (settings, true);
+        std::vector<float> audio (static_cast<std::size_t> (count));
+        for (auto& x : audio)
+            x = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 50.0 * (static_cast<double> (0) / sampleRate)));
+        // Re-generate the tone at the right frequency and amplitude (the loop above is a placeholder
+        // shape; the tone is what drives the scan).
+        for (int i = 0; i < count; ++i)
+            audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 50.0 * static_cast<double> (i) / sampleRate));
+        for (int start = 0; start < count; start += runSamples)
+        {
+            const int size = std::min (runSamples, count - start);
+            stage.startRun ();
+            std::vector<float*> channels { audio.data() + start };
+            AudioBlock block { channels.data(), 1, size };
+            stage.process (block);
+        }
+        return stage.bankReadout ();
+    };
+
+    for (const double sampleRate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+    {
+        const auto rWide = trackAt (sampleRate, 30.0, 120.0);
+        INFO ("44.1-192 kHz, wide band "
+            << 30.0 << "-" << 120.0 << ", " << sampleRate << " Hz, track=" << rWide.trackedFundamentalHz
+            << ", confidence=" << rWide.confidence);
+        CHECK (std::abs (rWide.trackedFundamentalHz - 50.0) < 3.0);
+        CHECK (rWide.confidence > 0.5);
+
+        const auto rNarrow = trackAt (sampleRate, 45.0, 75.0);
+        INFO ("44.1-192 kHz, narrow band "
+            << 45.0 << "-" << 75.0 << ", " << sampleRate << " Hz, track=" << rNarrow.trackedFundamentalHz
+            << ", confidence=" << rNarrow.confidence);
+        CHECK (std::abs (rNarrow.trackedFundamentalHz - 50.0) < 3.0);
+        CHECK (rNarrow.confidence > 0.5);
+    }
+}
+
+TEST_CASE ("AdaptiveDeHum: a too-narrow scan band holds the track instead of a stale peak")
+{
+    // The narrow-band guard: a band in which the winning peak's main lobe leaves fewer than the
+    // minimum number of honest background bins cannot establish a reliable background — the defined
+    // behaviour is to hold the track and report zero confidence, never move onto a stale peak.
+    // The track is deliberately started OFF the tone (55 Hz) so the test discriminates "hold"
+    // from "converge" — a healthy scanner would move 55 -> 60 in a band with any honest background.
+    const double sampleRate = 48000.0;
+    const int numSamples = 4 * 48000;
+    auto settings = profile (55.0, 4);
+    settings.trackMinHz = 50.0;
+    settings.trackMaxHz = 70.0; // the lobe of a 60 Hz peak excludes everything but 6-7 bins
+    AdaptiveDeHumStage stage (0.05);
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (settings, true);
+    std::vector<float> audio (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+        audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 60.0 * static_cast<double> (i) / sampleRate));
+    for (int start = 0; start < numSamples; start += runSamples)
+    {
+        const int size = std::min (runSamples, numSamples - start);
+        stage.startRun ();
+        std::vector<float*> channels { audio.data() + start };
+        AudioBlock block { channels.data(), 1, size };
+        stage.process (block);
+    }
+    const auto r = stage.bankReadout ();
+    INFO ("narrow-band guard: track=" << r.trackedFundamentalHz << ", confidence=" << r.confidence);
+    CHECK (r.confidence < 0.5);
+    CHECK (std::abs (r.trackedFundamentalHz - 55.0) < 0.5);
+}
+
+TEST_CASE ("AdaptiveDeHum: an effectively silent scan holds the track and reports no confidence")
+{
+    // Regression: the scan-side silence had no threshold — a -120 dBFS sine reads the same prominence
+    // as a full-scale tone (the prominence model is ratio-based), so the tracker moved 60 -> 50.04 Hz
+    // and confidence reads 1.0. The scan now reports zero confidence and holds the track on a silent
+    // window — the same hold the gate applies downstream.
+    const double sampleRate = 48000.0;
+    const int numSamples = 4 * 48000;
+    auto settings = profile (60.0, 4);
+    AdaptiveDeHumStage stage (0.05);
+    stage.prepare (sampleRate, 1);
+    stage.setSettings (settings, true);
+    std::vector<float> audio (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+        audio[static_cast<std::size_t> (i)] = static_cast<float> (1.0e-6 * std::sin (2.0 * std::numbers::pi * 50.0 * static_cast<double> (i) / sampleRate));
+    for (int start = 0; start < numSamples; start += runSamples)
+    {
+        const int size = std::min (runSamples, numSamples - start);
+        stage.startRun ();
+        std::vector<float*> channels { audio.data() + start };
+        AudioBlock block { channels.data(), 1, size };
+        stage.process (block);
+    }
+    const auto r = stage.bankReadout ();
+    INFO ("silent scan: track=" << r.trackedFundamentalHz << ", confidence=" << r.confidence);
+    CHECK (r.confidence < 0.5);
+    CHECK (std::abs (r.trackedFundamentalHz - 60.0) < 0.5);
+}
