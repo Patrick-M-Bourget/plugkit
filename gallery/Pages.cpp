@@ -71,6 +71,8 @@
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/controls/RangeRing.h"
+#include "plugkit/ui/GateControls.h"
+#include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/SectionIcons.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -306,75 +308,6 @@ void refine (staple::Knob& knob, staple::Icon icon)
     knob.setArcColour (colour::curveMain);
 }
 
-// Compact readings use the primary parameter even while the outer lane is lit.
-void numericFace (staple::Knob& knob, staple::LabelledKnob::Reading format)
-{
-    knob.setGlyph (std::nullopt);
-    knob.paintFaceContent = [&knob, formatValue = std::move (format)] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
-        const auto reading = formatValue (knob.getValue());
-        // Keep a bar count together above "dotted" or "triplet".
-        const int split = reading.lastIndexOfChar (' ');
-        const auto number = split < 0 ? reading : reading.substring (0, split);
-        const auto unit = split < 0 ? juce::String() : reading.substring (split + 1);
-        const float size = area.getWidth() < 40 ? 13.0f : 15.0f;
-        const auto centre = area.getCentre();
-        // dB shares the number's centre axis. Allow five clear pixels between
-        // the visible digits and unit, accounting for their different ascents.
-        const bool db = unit == "dB";
-        const float shift = unit.isEmpty() ? 0.0f : (db ? 6.5f : 5.0f);
-        g.setColour (ink);
-        auto faceFont = staple::font (size, staple::Weight::semiBold);
-        const auto width = juce::GlyphArrangement::getStringWidth (faceFont, number);
-        if (width > area.getWidth() - 2)
-            faceFont.setHorizontalScale ((area.getWidth() - 2) / width);
-        g.setFont (faceFont);
-        g.drawText (number, area.withHeight (size + 2).withCentre (centre.translated (0, -shift)), juce::Justification::centred, false);
-        if (unit.isNotEmpty())
-        {
-            const float unitOffset = db ? 9.0f : size / 2;
-            g.setColour (ink.withMultipliedAlpha (db ? 0.68f : 0.78f));
-            g.setFont (staple::font (10, staple::Weight::medium).withExtraKerningFactor (db ? 0.04f : 0.0f));
-            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, unitOffset)), juce::Justification::centred, false);
-        }
-    };
-}
-
-void decibelFace (staple::Knob& knob)
-{
-    numericFace (knob, [] (double db) { return plugkit::ui::valueText::signedDb (db); });
-}
-
-void bandGlyph (staple::Knob& knob, bool frequency)
-{
-    knob.paintFaceContent = [&knob, frequency] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
-        const float position = static_cast<float> (knob.valueToProportionOfLength (knob.getValue()));
-        const auto centre = area.getCentre();
-        const float x = centre.x + (frequency ? (position - 0.5f) * 11.0f : 0.0f);
-        const float y = centre.y + (frequency ? 1.0f : 5.0f);
-        auto curve = [&] (float width, float alpha) {
-            juce::Path path;
-            path.startNewSubPath (centre.x - 12, y);
-            path.lineTo (x - width, y);
-            path.cubicTo (x - width * 0.4f, y, x - width * 0.5f, y - 10, x, y - 10);
-            path.cubicTo (x + width * 0.5f, y - 10, x + width * 0.4f, y, x + width, y);
-            path.lineTo (centre.x + 12, y);
-            g.setColour (ink.withMultipliedAlpha (alpha));
-            g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        };
-        if (frequency)
-        {
-            curve (6.0f, 1.0f);
-            for (float direction : { -1.0f, 1.0f })
-                g.drawArrow ({ centre.x, y + 6, centre.x + direction * 10, y + 6 }, 1.2f, 5, 3);
-        }
-        else
-        {
-            curve (12, 0.32f);
-            curve (10.5f - 8 * position, 1.0f);
-        }
-    };
-}
-
 // Only the Gallery opts composite controls into this study. Their owners retain their layout and bindings.
 void refineChildren (juce::Component& parent)
 {
@@ -383,12 +316,6 @@ void refineChildren (juce::Component& parent)
         if (auto* dial = dynamic_cast<staple::Knob*> (child))
         {
             dial->setLook (staple::Knob::Look::refined);
-            if (dynamic_cast<plugkit::ui::eq::BandPanel*> (&parent) != nullptr)
-            {
-                if (dial->getName() == "Gain") decibelFace (*dial);
-                if (dial->getName() == "Frequency") bandGlyph (*dial, true);
-                if (dial->getName() == "Q") bandGlyph (*dial, false);
-            }
             if (auto* label = dynamic_cast<juce::Label*> (dial->getLabel()))
             {
                 label->setText (label->getText().toUpperCase(), juce::dontSendNotification);
@@ -662,7 +589,10 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
         footer.addLeft (item);
     };
     if (name == "gate1")
+    {
         choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.");
+        choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.");
+    }
     if (name == "delay1")
     {
         choice ("delay_mode", "Mode", "Use one time, split left and right times or alternate echoes between sides.");
@@ -1040,7 +970,7 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
         const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
         auto& param = p.parameter (id);
         time.knob().spokenValue = reading (id);
-        numericFace (time.knob(), time.knob().spokenValue);
+        time.knob().setNumericFace (time.knob().spokenValue);
         binding.reset();
         binding = std::make_unique<Attachment> (param, time.knob());
         time.knob().setTitle (param.getName (64));
@@ -1491,12 +1421,13 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
-    constexpr int width = 1200 - shellWidth (0), height = 760 - shellHeight (0);
+    // EQ1 extends its display through the shell's left padding.
+    constexpr int width = 1200 - t::layout::outerPadding, height = 760 - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     constexpr int panelBottom = height - 36; // eq1's bandPanelAboveBottom
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", shellWidth (width), shellHeight (height));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", 1200, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
@@ -1528,7 +1459,6 @@ void dynamicPage (PageContext& page)
     };
     panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
     display.selectBand (3);
-    refineChildren (panel);
     auto& meter = s.make<plugkit::ui::OutputMeter> (output);
     staple::setHelp (meter, "Output per channel. Click a clip light to clear it.", "Output Meter");
     s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, height });
@@ -1545,7 +1475,7 @@ void dynamicPage (PageContext& page)
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
 
-    frame.editor.mount (s.stage(), footer);
+    frame.editor.mount (s.stage(), footer, true);
     s.place (frame, s.stageBounds());
     fitStudy (page, s, frame, width, height);
 }
@@ -2144,34 +2074,40 @@ void eqPage (PageContext& page)
         s.place (panel, s.stageBounds());
         panel.setAnchor ({ s.stageBounds().getCentreX(), s.stageBounds().getBottom() - 8 });
         panel.show (3);
-        refineChildren (panel);
     }
 }
 
 staple::EnvelopeInset& gateEnvelope (Specimen& s, PageContext& page)
 {
     using Part = staple::EnvelopeInset::Part;
-    const auto logPart = [&page] (const char* id, const char* name, Part::Kind kind, double low, double high) {
+    const auto& attack = page.parameter ("attack").getNormalisableRange();
+    const auto& release = page.parameter ("release").getNormalisableRange();
+    const auto travel = plugkit::ui::gate::timingTravel (attack.start, attack.end, page.parameter ("hold").getNormalisableRange().end,
+                                                        release.start, release.end);
+    const auto part = [&page] (const char* id, const char* name, Part::Kind kind, juce::NormalisableRange<double> range) {
         return Part { name, &page.parameter (id), kind,
-                      [low, high] (double time) { return static_cast<float> (std::log1p (time - low) / std::log1p (high - low)); },
-                      [low, high] (float position) { return low + std::expm1 (position * std::log1p (high - low)); } };
+                      [range] (double time) { return static_cast<float> (range.convertTo0to1 (time)); },
+                      [range] (float position) { return range.convertFrom0to1 (position); } };
     };
     return s.make<staple::EnvelopeInset> (std::vector<Part> {
-        logPart ("attack", "Attack", Part::Kind::rise, 0.1, 100.0),
-        logPart ("hold", "Hold", Part::Kind::hold, 0.0, 500.0),
-        logPart ("release", "Release", Part::Kind::fall, 5.0, 2000.0) });
+        part ("attack", "Attack", Part::Kind::rise, travel[0]),
+        part ("hold", "Hold", Part::Kind::hold, travel[1]),
+        part ("release", "Release", Part::Kind::fall, travel[2]) });
 }
 
-staple::HeroRow& gateRow (PageContext& page, Specimen& s)
+staple::HeroRow& gateRow (PageContext& page, Specimen& s, plugkit::ui::ThresholdLine* open = nullptr,
+                          plugkit::ui::CloseLine* close = nullptr, plugkit::ui::DepthLine* floor = nullptr)
 {
     auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
-    heroRing (page, s, threshold, "hysteresis");
-    decibelFace (threshold.knob());
+    auto& offset = page.parameter ("hysteresis");
+    auto& ring = s.make<staple::RangeRing> (threshold.knob(), "Hysteresis");
+    s.make<Attachment> (offset, ring);
     auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance, t::knob::frequency);
-    auto& character = heroDial (page, s, "character", "Character", staple::Icon::character, t::knob::q);
-    character.setEnds ("Tight", "Natural");
+    auto& character = heroDial (page, s, "gate_character", "Character", staple::Icon::character, t::knob::q);
     auto& row = s.make<staple::HeroRow>();
-    for (auto* hero : { &character, &threshold, &depth }) row.add (*hero);
+    plugkit::ui::gate::configureRow (row, character, threshold, depth, ring, offset);
+    if (open && close && floor)
+        plugkit::ui::gate::linkGuides (threshold.knob(), depth.knob(), *open, *close, *floor);
     return row;
 }
 
@@ -2181,37 +2117,48 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose Source for drum hits, vocal bursts, guitar plucks or sustained bass. Output trims the processed trace.", shellWidth (736), shellHeight (478));
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Output trims the processed trace.", shellWidth (736), shellHeight (478));
         auto& slab = s.make<staple::ControlSlab>();
-        auto& heroes = gateRow (page, s);
-        const auto panelBounds = placePanel (slab, heroes, { 0, 0, 736, 478 });
-        const int bottom = panelBounds.getY();
+        auto& threshold = page.parameter ("threshold");
+        auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
+        auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
+        auto& line = s.make<ThresholdLine> (threshold);
+        auto& heroes = gateRow (page, s, &line, &close, &depth);
+        constexpr int width = 1200 - shellWidth (0), height = 760 - shellHeight (0);
+        constexpr int gap = t::layout::gap, meterWidth = t::layout::meterWidth;
+        constexpr int graphWidth = width - 2 * (meterWidth + gap);
+        const int bottom = height - heroes.idealHeight();
         auto& source = s.make<preview::GateFeed> (page.processor);
-        auto& output = studyMeter (s, 736, bottom, source.output);
+        auto& output = studyMeter (s, width, bottom, source.output);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
                                          page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
-        const juce::Rectangle<int> plot { 0, 4, 624, bottom - 4 };
+        const juce::Rectangle<int> plot { 0, 0, graphWidth, bottom };
         s.place (graph, plot);
-        auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", 40.0);
-        s.place (meter, { 636, 4, 40, plot.getHeight() - MeterLabel::lineHeight });
+        auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", depth.getMaximum());
+        s.place (meter, { graphWidth + gap, 0, meterWidth, bottom - MeterLabel::lineHeight });
         auto& grLabel = s.make<MeterLabel> ("GR");
-        s.place (grLabel, { 636, bottom - MeterLabel::lineHeight, 40, MeterLabel::lineHeight });
-        auto& threshold = page.parameter ("threshold");
-        auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
+        s.place (grLabel, { graphWidth + gap, bottom - MeterLabel::lineHeight, meterWidth, MeterLabel::lineHeight });
         s.place (depth, plot);
-        auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
         s.place (close, plot);
-        auto& line = s.make<ThresholdLine> (threshold);
         s.place (line, plot);
+        depth.keepFloorAbove (44.0f);
+        for (auto* guide : std::initializer_list<KeyboardSlider*> { &line, &close, &depth })
+        {
+            guide->setAccessible (false);
+            guide->setWantsKeyboardFocus (false);
+        }
+        staple::setHelp (line, "Drag to set the opening level.", "Threshold");
+        staple::setHelp (close, "Drag down to lower the closing level without moving Threshold.", "Hysteresis");
+        staple::setHelp (depth, "Drag down to increase attenuation.", "Depth");
         auto& mode = s.make<staple::SegmentedSwitch> (page.parameter ("gate_mode"));
         mode.setRefined (true);
-        s.place (mode, { 12, 12, mode.idealWidth(), mode.height });
+        s.place (mode, { TimeEffectView::switchLeft, TimeEffectView::switchTop, mode.idealWidth(), mode.height });
         auto& inset = gateEnvelope (s, page);
-        s.place (inset, { 12, mode.getBottom() + 8, inset.idealWidth(), inset.height });
+        s.place (inset, { mode.getX(), mode.getBottom() + 10, inset.idealWidth(), inset.height });
         line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-        s.place (slab, panelBounds);
-        s.place (heroes, heroes.getBounds());
+        s.place (slab, {});
+        s.place (heroes, {});
         s.setHoverTarget (heroes);
         history.tick (0);
         auto& advanced = advancedRow (page, s, true);
@@ -2219,25 +2166,32 @@ void gatePage (PageContext& page)
         auto& toggle = s.make<FooterAdvanced>();
         toggle.onToggle = [&advanced, &slab, &heroes, &output, &graph, &depth, &close, &line, &inset, &meter, &grLabel, plot] (bool open) {
             advanced.setVisible (open);
-            const auto bounds = placePanel (slab, heroes, { 0, 0, 736, 478 }, 0, &advanced);
+            using Slab = staple::ControlSlab;
+            const int rowWidth = staple::mainPanel::slabWidth (0, heroes.idealWidth(), 0) - 2 * Slab::paddingSide;
+            const auto bounds = Slab::floatingBounds ({ 0, 0, width, height }, open ? std::max (rowWidth, advanced.getWidth()) : rowWidth,
+                                                      heroes.idealHeight() + (open ? advancedHeight : 0));
+            slab.setBounds (bounds);
+            auto content = Slab::contentArea (bounds);
+            if (open) advanced.setBounds (content.removeFromTop (advancedHeight).withSizeKeepingCentre (advanced.getWidth(), advancedHeight));
+            heroes.setBounds (content.withSizeKeepingCentre (heroes.idealWidth(), heroes.idealHeight()));
             if (open)
                 slab.setDividers ({ { 218, 32, 1, 78 }, { 523, 32, 1, 78 } });
             else
                 slab.setDividers ({});
-            const auto area = plot.withBottom (bounds.getY());
+            const auto area = plot.withBottom (Slab::displayBottom (bounds));
             graph.setBounds (area);
             depth.setBounds (area);
             close.setBounds (area);
             line.setBounds (area);
             line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-            grLabel.setTopLeftPosition (grLabel.getX(), area.getBottom() - grLabel.getHeight());
-            meter.setSize (meter.getWidth(), area.getHeight() - grLabel.getHeight());
-            output.resize (area.getBottom());
+            grLabel.setTopLeftPosition (grLabel.getX(), bounds.getY() - grLabel.getHeight());
+            meter.setSize (meter.getWidth(), bounds.getY() - grLabel.getHeight());
+            output.resize (bounds.getY());
         };
         toggle.setOpen (page.state == State::hover);
         toggle.onToggle (toggle.isOpen());
         auto& frame = mountStudy (page, s, "gate1", &toggle, &source.output);
-        fitStudy (page, s, frame, 736, 478);
+        fitStudy (page, s, frame, width, height);
     }
     advancedStudy (page, true);
     {
@@ -2251,7 +2205,7 @@ void gatePage (PageContext& page)
         s.place (selector, { 71, 174, 184, 30 });
         auto& timing = s.make<preview::GateTiming> (page.processor);
         s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
-        s.make<juce::ParameterAttachment> (page.parameter ("character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
+        s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
         s.setHoverTarget (row);
     }
     {

@@ -22,7 +22,7 @@ struct GateTiming
         const auto source = static_cast<Source> (juce::roundToInt (read ("gate_source")));
         if (reset)
         {
-            processor.set ("character", 50);
+            processor.set ("gate_character", 0.5f);
             const auto& defaults = settingsOf (source);
             processor.set ("hysteresis", static_cast<float> (defaults.hysteresisDb));
             processor.set ("gate_strength", static_cast<float> (1.0 - 1.0 / defaults.ratio));
@@ -32,7 +32,7 @@ struct GateTiming
             processor.set ("gate_hp_on", defaults.keyHighPassOn ? 1 : 0);
             processor.set ("gate_lp_on", defaults.keyLowPassOn ? 1 : 0);
         }
-        const auto base = timingAt (source, read ("character") / 100.0);
+        const auto base = timingAt (source, read ("gate_character"));
         const double next[] { base.attackMs, base.holdMs, base.releaseMs };
         constexpr const char* ids[] { "attack", "hold", "release" };
         for (size_t i = 0; i < last.size(); ++i)
@@ -103,12 +103,12 @@ public:
         eq.lowPass.on = plain ("gate_lp_on") > 0.5f;
         eq.lowPass.filter.frequency = plain ("gate_lp");
         eq.highPass.filter.slope = eq.lowPass.filter.slope = 12.0 * std::exp2 (plain ("gate_slope"));
-        gate.setSettings (settings, DetectionSource::Internal, eq, frame == 0);
+        const bool external = plain ("gate_key") > 0.5f;
+        gate.setSettings (settings, external ? DetectionSource::External : DetectionSource::Internal, eq, frame == 0);
         for (int i = 0; i < capacity; ++i, ++frame)
         {
             const double time = (frame % 18000) / 3000.0;
-            double input = -48.0 + 3.0 * std::sin (37.0 * time)
-                                 + (35.0 + 7.0 * std::cos (9.0 * time)) * std::exp (-4.0 * std::fmod (time, 0.75));
+            double input = -90.0;
             double pitch = 440.0;
             switch (selected)
             {
@@ -120,8 +120,14 @@ public:
                     break;
                 }
                 case Source::vocals:
+                {
+                    // A sustained vowel, then a short tail below the default -46 dB closing level.
+                    const double age = std::fmod (time, 0.75);
+                    const double envelope = std::exp (-4.0 * age - 8.0 * std::max (0.0, age - 0.25));
+                    input = -56.0 + 3.0 * std::sin (37.0 * time) + (43.0 + 7.0 * std::cos (9.0 * time)) * envelope;
                     pitch = 215 + 18 * std::sin (time * 14);
                     break;
+                }
                 case Source::guitar:
                     input = -54 + 46 * std::exp (-2.2 * std::fmod (time, 1.5));
                     pitch = 330;
@@ -135,11 +141,16 @@ public:
             // react to a stereo source and keeps the two meter lanes distinct.
             using Block = std::array<std::array<float, plugkit::runSamples>, 2>;
             Block dry, main, heard;
+            std::array<float, plugkit::runSamples> sidechain;
+            // An offbeat mono pulse makes the key distinct from the stereo input.
+            const double pulse = 0.55 * std::exp (-23.0 * std::fmod (time + 0.25, 0.5));
             const double amplitude = plugkit::decibelsToGain (input);
             const double balance = 0.68 + 0.22 * std::sin (time * 3.0);
             float inputPeak = 0;
             for (size_t n = 0; n < plugkit::runSamples; ++n)
             {
+                if (external)
+                    sidechain[n] = static_cast<float> (pulse * std::sin (juce::MathConstants<double>::twoPi * 120.0 * (time + static_cast<double> (n) / 48000.0)));
                 dry[0][n] = static_cast<float> (amplitude * std::sin (phase));
                 dry[1][n] = static_cast<float> (amplitude * balance * std::sin (phase + 0.65));
                 inputPeak = std::max ({ inputPeak, std::abs (dry[0][n]), std::abs (dry[1][n]) });
@@ -155,7 +166,9 @@ public:
             constexpr int count = plugkit::runSamples;
             double reduction = 0;
             gate.startRun();
-            gate.process ({ channels, 2, count }, nullptr,
+            const float* mono = sidechain.data();
+            const plugkit::ConstAudioBlock keyInput { &mono, 1, count };
+            gate.process ({ channels, 2, count }, external ? &keyInput : nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
             const auto& key = gate.detectionSignal();
             for (int ch = 0; ch < 2; ++ch)

@@ -275,22 +275,22 @@ TEST_CASE ("State Light words: the running word alone decides, and words cleared
     // (c) A running word with no frozen word still lights the dot and shows its word.
     view.setStateWords ("Ringing", {});
     CHECK (view.hasStateLight());
-    CHECK (near (render (view).getPixelAt (dot.x, dot.y), colour::curveMain));
+    CHECK (near (render (view).getPixelAt (dot.x, dot.y), colour::text1));
     CHECK (litPixels (render (view), light) > 10);
     CHECK (litPixels (render (view), word) > 10);
 }
 
-TEST_CASE ("The State Light reads its running word in curve-main, and the frozen one in ice blue under an icy tint and a caption while Freeze holds")
+TEST_CASE ("The State Light reads its running word in the Graphite accent, and the frozen one in ice blue under an icy tint and a caption while Freeze holds")
 {
     Editor host;
     auto& view = host.add ({ "Tail", "Room", "Field" });
     host.settle();
     CHECK (view.stateText() == "Ringing");
-    CHECK (view.accent() == colour::curveMain);
+    CHECK (view.accent() == colour::text1);
     const auto dot = juce::Point<int> (view.viewSwitch().getRight() + TimeEffectView::lightGap + 3,
                                        TimeEffectView::switchTop + staple::SegmentedSwitch::height / 2);
     const auto running = render (view);
-    CHECK (near (running.getPixelAt (dot.x, dot.y), colour::curveMain));
+    CHECK (near (running.getPixelAt (dot.x, dot.y), colour::text1));
     // The word, right of the dot.
     const juce::Rectangle<int> word { dot.x + 12, TimeEffectView::switchTop, 80, staple::SegmentedSwitch::height };
     CHECK (litPixels (running, word) > 10);
