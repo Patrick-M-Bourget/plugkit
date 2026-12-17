@@ -1771,92 +1771,60 @@ void limiterPage (PageContext& page)
 }
 
 // Repeat a short burst every three seconds, with a deterministic starting frame for captures.
-class ReverbPreview final : public plugkit::ui::OutputLevelSource, private juce::Timer
+class ReverbPreview final : private juce::Timer
 {
 public:
-    ReverbPreview (plugkit::ui::ReverbVisualizer& v, GalleryProcessor& p, juce::Component& frequency)
-        : view (v), processor (p), layers (frequency),
-          note (dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("pre_delay_note")))
+    ReverbPreview (plugkit::ui::ReverbVisualizer& v, GalleryProcessor& p, juce::Component& frequency,
+                   plugkit::ui::eq::BandParameters& post, const std::shared_ptr<preview::ReverbAnalysis>& analysis)
+        : field (p, analysis, &post), view (v), layers (frequency)
     {
-        for (int i = 0; i < 38; ++i)
-            timerCallback();
+        for (int i = 0; i < 12; ++i) timerCallback();
         startTimerHz (30);
     }
     ~ReverbPreview() override { stopTimer(); }
-    int outputLevelChannels() const override { return 2; }
-    plugkit::OutputLevel readOutputLevel (int ch) override { return levels[ch]; }
-    bool isClipLit (int ch) const override { return clips[ch]; }
-    void clearClipLights() override { clips[0] = clips[1] = false; }
-    double keyDb = -90.0;
+    preview::ReverbField field;
+    double keyDb = -90;
 private:
     void timerCallback() override
     {
-        const auto read = [this] (const char* id) {
-            auto& param = processor.parameter (id);
-            return param.convertFrom0to1 (param.getValue());
-        };
         layers.setVisible (view.view() == plugkit::ui::ReverbVisualizer::View::frequency);
-        const double delay = read ("reverb_sync") > 0.5f
-            ? std::min (2.0, plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), 120))
-            : read ("pre_delay_ms") * 0.001;
-        constexpr double step = 1.0 / 30;
-        const bool bypass = read ("bypass") > 0.5f;
-        auto signal = tail.advance (step, delay, read ("decay"), read ("reverb_freeze") > 0.5f, bypass);
-        if (! bypass && read ("reverb_key") > 0.5f)
-            signal.keyDb = sidechainLevel (tick);
+        const auto signal = field.advance (sidechainLevel (tick));
         tick = (tick + 1) % 15;
-        view.update (signal, step);
+        view.update (signal, 1.0 / 30);
         keyDb = signal.keyDb;
-        quietMs = keyDb >= read ("reverb_threshold") ? 0.0 : quietMs + step * 1000;
-
-        // Approximate the silent preview's wet/dry peaks from the same hit and tail.
-        const double wet = read ("mix") / 100.0;
-        if (! bypass && read ("reverb_freeze") < 0.5f)
-            dryAge = tail.age - step;
-        const double inputDb = std::max (-90.0, -6.0 - dryAge * 95);
-        dryAge = std::fmod (dryAge + step, 3.0);
-        const double dryDb = inputDb + juce::Decibels::gainToDecibels (1.0 - wet);
-        double tailDb = signal.tailDb + juce::Decibels::gainToDecibels (wet);
-        if (read ("reverb_gate_bypass") < 0.5f)
-        {
-            tailDb -= 24.0 * read ("reverb_duck") / 100.0 * std::clamp ((keyDb + 60.0) / 60.0, 0.0, 1.0);
-            if (read ("reverb_gate") > 0.5f && keyDb < read ("reverb_threshold"))
-            {
-                const double hold = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
-                                                         juce::roundToInt (read ("reverb_hold_note")), 120);
-                const double release = read ("reverb_gate_auto") > 0.5f
-                    ? plugkit::dynamics::autoGateReleaseMs (hold) : read ("reverb_release");
-                tailDb -= 60.0 * std::max (0.0, quietMs - hold) / release;
-            }
-        }
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            const double db = bypass ? inputDb : std::max (dryDb, tailDb - ch * read ("width") * 0.02) + read ("output_gain");
-            levels[ch] = { db, db - 4.0 };
-            clips[ch] = clips[ch] || db > 0;
-        }
     }
     plugkit::ui::ReverbVisualizer& view;
-    GalleryProcessor& processor;
     juce::Component& layers;
-    plugkit::OutputLevel levels[2] {};
-    bool clips[2] {};
-    juce::AudioParameterChoice& note;
     int tick = 0;
-    double quietMs = 0;
-    double dryAge = 0;
-    preview::ReverbTail tail;
 };
 
-void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, int pickerX)
+plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, int pickerX,
+                                               const std::shared_ptr<preview::ReverbAnalysis>& analysis)
 {
     using namespace plugkit::ui;
     struct Host final : eq::EqHost
     {
-        explicit Host (GalleryProcessor& processor) : history (processor) {}
+        Host (EditHistory& edits, std::shared_ptr<preview::ReverbAnalysis> source)
+            : history (edits), audio (std::move (source)) {}
         EditHistory& editHistory() override { return history; }
-        double sampleRate() const override { return 48000.0; }
-        EditHistory history;
+        double sampleRate() const override { return preview::ReverbAnalysis::rate; }
+        AnalyzerSettings analyzerSettings() const override { return {}; }
+        int analysisCapacity() const override { return preview::ReverbAnalysis::frame; }
+        int readAnalysis (eq::Tap tap, float* destination, int maxSamples) override
+        {
+            if (tap == eq::Tap::sidechain) return 0;
+            const bool dry = tap == eq::Tap::preEq;
+            auto& cursor = dry ? lastDry : lastWet;
+            if (cursor == audio->sequence) return 0;
+            cursor = audio->sequence;
+            const auto& input = dry ? audio->input : audio->wet;
+            const int count = std::min (maxSamples, analysisCapacity());
+            std::copy_n (input.data(), count, destination);
+            return count;
+        }
+        EditHistory& history;
+        std::shared_ptr<preview::ReverbAnalysis> audio;
+        uint64_t lastDry = 0, lastWet = 0;
     };
 
     staple::markOverlayLayer (parent);
@@ -1864,11 +1832,13 @@ void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, i
         parent.addAndMakeVisible (c);
         c.setBounds (bounds);
     };
-    auto& host = s.make<Host> (page.processor);
+    auto& edits = s.make<EditHistory> (page.processor);
+    auto& host = s.make<Host> (edits, analysis);
+    auto& decayHost = s.make<Host> (edits, analysis);
     auto& state = page.processor.parameterState();
     auto& filters = s.make<eq::BandParameters> (state, 6, [] (int slot, const juce::String& field) -> juce::String {
         if (slot == 1 || slot == 6)
-            return field == eq::field::frequency ? (slot == 1 ? "lowcut" : "tone") : "";
+            return field == eq::field::frequency ? (slot == 1 ? "reverb_lowcut" : "reverb_tone") : "";
         return "band" + juce::String (slot) + "_" + field;
     });
     filters.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowCut, .frequency = 80, .q = 0.7071, .slope = 6 });
@@ -1888,7 +1858,7 @@ void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, i
     for (int slot : { 1, 2 })
         shelves.setGainMapping (slot, multiplier);
     auto& post = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (filters, host.history));
-    auto& decay = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (shelves, host.history));
+    auto& decay = s.make<eq::EqDisplay> (decayHost, s.make<eq::BandEditing> (shelves, edits));
     const display::DisplayGeometry shape { .width = parent.getWidth(), .height = parent.getHeight() - 42, .rangeDb = host.displayRangeDb() };
     const int left = juce::roundToInt (shape.xOf (DecayResponse::lowestHz));
     curve.setSize (juce::roundToInt (shape.xOf (DecayResponse::highestHz)) - left, shape.height);
@@ -1906,13 +1876,15 @@ void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, i
             auto& param = *state.getParameter (id);
             return param.convertFrom0to1 (param.getValue());
         };
-        const auto seconds = read ("decay"), low = read ("low_decay"), high = read ("high_decay");
-        const auto lf = read ("low_decay_hz"), hf = read ("high_decay_hz");
-        curve.setDecay ([=] (double hz) { return DecayResponse::tankDecaySeconds (hz, seconds, low, high, lf, hf); });
+        const auto seconds = read ("decay"), low = read ("low_decay");
+        const auto high = preview::trebleDecay (read ("high_decay"), read ("reverb_tone"));
+        const auto lf = read ("low_decay_hz"), hf = std::max (lf * 1.25f, read ("high_decay_hz"));
+        const bool held = seconds >= 20 || read ("reverb_freeze") > 0;
+        curve.setDecay ([=] (double hz) { return held ? 50.0 : DecayResponse::tankDecaySeconds (hz, seconds, low, high, lf, hf); });
         post.repaint();
         decay.repaint();
     };
-    for (auto id : { "decay", "low_decay", "high_decay", "low_decay_hz", "high_decay_hz" })
+    for (auto id : { "decay", "reverb_freeze", "reverb_tone", "low_decay", "high_decay", "low_decay_hz", "high_decay_hz" })
         s.make<juce::ParameterAttachment> (page.parameter (id), [refresh] (float) { refresh(); });
     refresh();
     auto& layer = page.parameter ("eq_layer");
@@ -1923,6 +1895,7 @@ void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, i
         post.setVisible (index < 0.5f);
         decay.setVisible (index >= 0.5f);
     }).sendInitialUpdate();
+    return filters;
 }
 
 staple::Wheel& decayWheel (PageContext& page, Specimen& s)
@@ -1940,12 +1913,13 @@ void reverbPage (PageContext& page)
 {
     using namespace plugkit::ui;
     namespace strip = staple::tokens::strip;
+    auto analysis = std::make_shared<preview::ReverbAnalysis>();
     using Knob = staple::LabelledKnob;
     using Icon = staple::Icon;
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Turn Decay, drag the Size satellite or move between the Space dots. The rings control Shimmer Pitch and Duck. Frequency shares the EQ layers below. Hits are simulated at 120 BPM.",
+                            "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Generated stereo hits feed the meters and Frequency view at 120 BPM.",
                             shellWidth (width), shellHeight (height));
         constexpr int centre = width / 2;
         constexpr int reach = strip::mediumToWheel + strip::toMedium + 2 * strip::smallPitch;
@@ -1960,9 +1934,9 @@ void reverbPage (PageContext& page)
         const int line = staple::ControlStrip::displayBottom (bounds, refined::wheelCompact);
         const int displayWidth = width - t::layout::meterWidth - t::layout::gap;
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
-            page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
+            page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("reverb_tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
-            page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") }, true);
+            page.parameter ("reverb_width"), page.parameter ("low_decay"), page.parameter ("high_decay") }, true);
         s.place (view, { 0, 0, displayWidth, line });
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         const auto& views = view.viewSwitch();
@@ -1972,7 +1946,7 @@ void reverbPage (PageContext& page)
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
         s.place (layers, { 0, 0, displayWidth, bounds.getY() });
-        frequencyLayers (page, s, layers, freeze.getRight() + 50);
+        auto& post = frequencyLayers (page, s, layers, freeze.getRight() + 50, analysis);
         layers.setVisible (false);
         view.onViewPicked = [&view, &layers] (int index) {
             const auto next = static_cast<ReverbVisualizer::View> (index);
@@ -1981,8 +1955,8 @@ void reverbPage (PageContext& page)
         };
         auto meters = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bounds.getY());
         s.place (s.make<MeterLabel> ("Out"), meters.removeFromBottom (MeterLabel::lineHeight));
-        auto& feed = s.make<ReverbPreview> (view, page.processor, layers);
-        s.place (s.make<OutputMeter> (feed), meters);
+        auto& feed = s.make<ReverbPreview> (view, page.processor, layers, post, analysis);
+        s.place (s.make<OutputMeter> (feed.field.output), meters);
         auto& panel = s.make<staple::ControlStrip>();
         s.place (panel, bounds);
         panel.setBulge (centre, refined::wheelCompact);
@@ -2002,9 +1976,9 @@ void reverbPage (PageContext& page)
         dial (-s2, "character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
         auto& shimmer = dial (-s1, "reverb_shimmer", "Shimmer", Icon::shimmer, "Set the amount of pitch-shifted reverb.", percent);
         dial (-m, "distance", "Distance", Icon::distance, "Move the source nearer or farther away.", percent, refined::medium);
-        dial (m, "tone", "Brightness", Icon::tone, "Set the brightness of the tail.", [] (double x) { return valueText::frequency (x); }, refined::medium);
-        dial (s1, "lowcut", "Low Cut", Icon::lowCut, "Remove bass from the reverb.", [] (double x) { return x <= 20 ? juce::String ("Off") : valueText::frequency (x); });
-        dial (s2, "width", "Width", Icon::width, "Set the stereo width.", percent);
+        dial (m, "reverb_tone", "Brightness", Icon::tone, "Set the brightness of the tail.", [] (double x) { return valueText::frequency (x); }, refined::medium);
+        dial (s1, "reverb_lowcut", "Low Cut", Icon::lowCut, "Remove bass from the reverb.", [] (double x) { return x <= 20 ? juce::String ("Off") : valueText::frequency (x); });
+        dial (s2, "reverb_width", "Width", Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
         auto& mix = dial (reach, "mix", "Mix", Icon::mix, "Balance the original and reverberated signal.", percent);
         auto ring = [&] (Knob& k, const char* id, const char* help) -> staple::ParameterRing& {
             auto& r = s.make<staple::ParameterRing> (k.knob(), page.parameter (id));
@@ -2103,7 +2077,7 @@ void reverbPage (PageContext& page)
         staple::setHelp (*tab.powerButton(), "Bypass Duck and Gate without losing their settings.", "Bypass");
         const int tabWidth = tab.idealWidth();
         s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
-        auto& frame = mountStudy (page, s, "reverb1");
+        auto& frame = mountStudy (page, s, "reverb1", nullptr, &feed.field.output);
         auto& history = frame.session.editHistory();
         keySelector (page, s, "reverb_key", card, history);
         if (page.state == State::hover)
@@ -2120,7 +2094,7 @@ void reverbPage (PageContext& page)
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
                         "Double-click to add a Post EQ band. In Decay EQ, drag the shelves to change bass and treble decay. The shaded tail follows the Decay wheel.", 670, 310);
-        frequencyLayers (page, s, s.stage(), 0);
+        frequencyLayers (page, s, s.stage(), 0, analysis);
     }
     {
         auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",

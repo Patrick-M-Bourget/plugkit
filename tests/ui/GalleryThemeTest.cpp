@@ -1155,23 +1155,125 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     CHECK (c.gateReduction < 0.01);
 }
 
-TEST_CASE ("Gallery reverb delays the hit, falls by 60 dB over Decay and holds on Freeze and Infinite")
+TEST_CASE ("Gallery Reverb measures pre-delay, hold, bypass and decay on the same stereo tank")
 {
-    gallery::preview::ReverbTail tail;
-    const auto tick = [&] (double decay, bool frozen = false, bool bypass = false) {
-        return tail.advance (0.01, 0.1, decay, frozen, bypass).tailDb;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    p.set ("reverb_shimmer", 0);
+    p.set ("mix", 100);
+    p.set ("decay", 2);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 3; ++i)
+        CHECK (field.advance (-90).tailDb <= -89);
+    for (int i = 0; i < 13; ++i) field.advance (-90);
+    auto power = [&] {
+        double sum = 0;
+        for (int i = 0; i < 6; ++i)
+        {
+            field.advance (-90, false);
+            sum += field.midPower + field.sidePower;
+        }
+        return sum;
     };
-    for (int i = 0; i < 10; ++i)
-        REQUIRE (tick (1) < -89);
-    const double peak = tick (1);
-    REQUIRE (peak > -11);
-    for (int i = 0; i < 99; ++i) tick (1);
-    CHECK (std::abs (tick (1) - peak + 60) < 0.01);
-    const double held = tick (20);
-    for (int i = 0; i < 50; ++i) tick (1, true);
-    CHECK (std::abs (tick (20) - held) < 0.01);
-    CHECK (tick (2) < held - 0.2);
-    CHECK (tick (1, true, true) < -89);
+    const auto initial = power();
+    REQUIRE (initial > 1.0e-8);
+    SECTION ("Bypass preserves the existing tail and ignores output gain")
+    {
+        p.set ("bypass", 1);
+        p.set ("output_gain", -60);
+        field.output.readOutputLevel (0);
+        CHECK (power() > initial * 0.01);
+        CHECK (field.output.readOutputLevel (0).peakDb > -70);
+    }
+    SECTION ("Freeze and Infinite retain energy until a finite decay resumes")
+    {
+        p.set ("reverb_freeze", 1);
+        const double frozen = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > frozen * 0.25);
+        p.set ("decay", 20);
+        p.set ("reverb_freeze", 0);
+        const double infinite = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > infinite * 0.25);
+        p.set ("decay", 0.3f);
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() < infinite * 0.001);
+    }
+    SECTION ("A one second decay loses about 60 dB in one second with flat damping")
+    {
+        p.set ("decay", 1);
+        p.set ("low_decay", 1);
+        p.set ("high_decay", 1);
+        p.set ("reverb_tone", 20000);
+        power();
+        const double start = power();
+        for (int i = 0; i < 4; ++i) power();
+        const double loss = 10 * std::log10 (start / power());
+        CHECK (loss > 50);
+        CHECK (loss < 72);
+    }
+}
+
+TEST_CASE ("Gallery Reverb width controls the wet side and output meters follow pan and clip reset")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("mix", 100);
+    p.set ("reverb_width", 0);
+    p.set ("auto_gain", 0);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 15; ++i) field.advance (-90);
+    const auto left = field.output.readOutputLevel (0), right = field.output.readOutputLevel (1);
+    REQUIRE (left.peakDb > -80);
+    CHECK (std::abs (left.peakDb - right.peakDb) < 0.001);
+    CHECK (std::abs (left.rmsDb - right.rmsDb) < 0.001);
+    CHECK (field.sidePower == 0);
+    p.set ("reverb_width", 150);
+    p.set ("output_pan", -100);
+    field.advance (-90);
+    CHECK (field.sidePower > 0);
+    CHECK (field.output.readOutputLevel (1).peakDb < -80);
+    CHECK (field.output.readOutputLevel (0).peakDb > -80);
+    p.set ("mix", 0);
+    p.set ("output_gain", 24);
+    for (int i = 0; i < 80; ++i) field.advance (-90);
+    CHECK (field.output.isClipLit (0));
+    CHECK_FALSE (field.output.isClipLit (1));
+    field.output.clearClipLights();
+    CHECK_FALSE (field.output.isClipLit (0));
+}
+
+TEST_CASE ("Gallery Reverb input and wet spectra share a clock and width preserves the mid signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    gallery::preview::ReverbField normal (p), wide (p);
+    const auto energy = [] (const auto& samples) {
+        double sum = 0;
+        for (double x : samples) sum += x * x;
+        return sum;
+    };
+    for (int i = 0; i < 20; ++i)
+    {
+        p.set ("reverb_width", 100);
+        normal.advance (-90);
+        p.set ("reverb_width", 150);
+        wide.advance (-90);
+        if (i == 0)
+        {
+            CHECK (energy (normal.analysis->input) > 0);
+            CHECK (energy (normal.analysis->wet) == 0);
+        }
+    }
+    CHECK (normal.analysis->sequence == 20);
+    CHECK (energy (normal.analysis->input) == 0);
+    CHECK (energy (normal.analysis->wet) > 0);
+    CHECK (normal.sidePower > 0);
+    CHECK (std::abs (normal.midPower - wide.midPower) < 1.0e-8);
+    CHECK (std::abs (wide.sidePower / normal.sidePower - 2.25) < 0.001);
 }
 
 TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")

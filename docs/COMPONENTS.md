@@ -230,6 +230,12 @@ Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their
 
 Delay1 and Reverb1 use the snowflake beside the view selector for Freeze. Loading a preset releases Freeze. Lock Mix in the header keeps the current wet/dry balance when browsing presets.
 
+In Reverb1, set Mix to 100% to isolate the wet field. Drag the Field handles or turn Width. At 0% the wet signal is mono, at 100% the stereo image is unchanged and at 150% the side component is amplified by half. The centre stays unchanged. Size covers 50–200%. Drag between Space dots to blend reflection patterns, tank lengths and modulation.
+
+The Gallery sends a generated hit into a silent 48 kHz stereo tank every three seconds. Decay sets the time for the mid band to fall by 60 dB. Low and High Decay change the slopes at the shelf frequencies, and Brightness also shortens the treble decay. Freeze holds the current field and stops new sends. At the 20 s Infinite endpoint, hits keep entering until the energy ceiling is reached. Bypass plays the dry signal at unity while the tail rings out at the selected wet level.
+
+The Frequency view and its isolated study share the input and post-EQ wet spectra before Width, Duck, Gate and Mix. Both EQ layers show the held decay curve at the top during Freeze or Infinite. The output meter follows the mixed signal through measured Auto Gain, output trim and pan, with independent stereo peak, RMS and clip readings.
+
 In the Gallery, open Duck & Gate on Delay1 or Reverb1 and switch Input to Sidechain. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
 In EQ1, click the footer output value and toggle Output Meter. The graph reclaims the space when the meter is hidden. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
