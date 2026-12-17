@@ -240,6 +240,10 @@ TEST_CASE ("AdaptiveDeHum: a flat band holds confidence low over many windows, a
     const double latencySec = 0.05;
     const int numSamples = 8 * 48000;
 
+    // Read once per scan window — the window the stage actually applies, fixed by duration, not by
+    // a sample count. (At 48 kHz the 85 ms window is 4,080 samples, not 4,096.)
+    const int scanWindowSamples = std::max (256, static_cast<int> (std::round (adaptiveDeHumScanWindowSeconds * sampleRate)));
+
     auto runMany = [&] (const std::vector<float>& source)
     {
         AdaptiveDeHumSettings settings = profile (60.0, 4);
@@ -255,10 +259,10 @@ TEST_CASE ("AdaptiveDeHum: a flat band holds confidence low over many windows, a
             std::vector<float*> channels { audio.data() + start };
             AudioBlock block { channels.data(), 1, size };
             stage.process (block);
-            // Read once per scan window (4,096 samples) once the (tiny) delay fill has passed.
+            // Read once per scan window once the (tiny) delay fill has passed.
             if (start >= static_cast<int> (latencySec * sampleRate) + 10000 && start >= nextRead)
             {
-                nextRead = start + 4096;
+                nextRead = start + scanWindowSamples;
                 ++windows;
                 if (stage.bankReadout().confidence >= 0.5) ++confident;
             }
@@ -425,19 +429,22 @@ TEST_CASE ("AdaptiveDeHum: a too-narrow scan band holds the track instead of a s
     // The narrow-band guard: a band in which the winning peak's main lobe leaves fewer than the
     // minimum number of honest background bins cannot establish a reliable background — the defined
     // behaviour is to hold the track and report zero confidence, never move onto a stale peak.
-    // The track is deliberately started OFF the tone (55 Hz) so the test discriminates "hold"
-    // from "converge" — a healthy scanner would move 55 -> 60 in a band with any honest background.
+    // The background is estimated beyond the band (one lobe width past each edge, so the bins right
+    // outside the band are never inside the lobe) — the guard exists for bands so narrow that even
+    // that extension cannot supply an honest floor. Two hertz wide (a 51 Hz tone): the lobe of the
+    // peak excludes everything but ~3 bins, and the track is deliberately started OFF the tone
+    // so the test discriminates "hold" from "converge".
     const double sampleRate = 48000.0;
     const int numSamples = 4 * 48000;
-    auto settings = profile (55.0, 4);
+    auto settings = profile (50.0, 4);
     settings.trackMinHz = 50.0;
-    settings.trackMaxHz = 70.0; // the lobe of a 60 Hz peak excludes everything but 6-7 bins
+    settings.trackMaxHz = 52.0;
     AdaptiveDeHumStage stage (0.05);
     stage.prepare (sampleRate, 1);
     stage.setSettings (settings, true);
     std::vector<float> audio (static_cast<std::size_t> (numSamples));
     for (int i = 0; i < numSamples; ++i)
-        audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 60.0 * static_cast<double> (i) / sampleRate));
+        audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 51.0 * static_cast<double> (i) / sampleRate));
     for (int start = 0; start < numSamples; start += runSamples)
     {
         const int size = std::min (runSamples, numSamples - start);
@@ -449,7 +456,49 @@ TEST_CASE ("AdaptiveDeHum: a too-narrow scan band holds the track instead of a s
     const auto r = stage.bankReadout ();
     INFO ("narrow-band guard: track=" << r.trackedFundamentalHz << ", confidence=" << r.confidence);
     CHECK (r.confidence < 0.5);
-    CHECK (std::abs (r.trackedFundamentalHz - 55.0) < 0.5);
+    CHECK (std::abs (r.trackedFundamentalHz - 50.0) < 0.5);
+}
+
+TEST_CASE ("AdaptiveDeHum: the narrow band tracks tones around its centre")
+{
+    // The review's narrow-band blind spot: with the background estimated only inside the band, a
+    // peak near the centre of a 45-75 Hz band excluded every bin for the background — a 58 Hz tone
+    // scored zero confidence and the notches never tracked. The background now extends one lobe
+    // width past each band edge (peak selection stays inside the band), so the centre cases track.
+    const double sampleRate = 48000.0;
+    const double latencySec = 0.05;
+
+    auto trackAt = [&] (double toneHz)
+    {
+        const int count = static_cast<int> (4.0 * sampleRate);
+        auto settings = profile (60.0, 4);
+        settings.trackMinHz = 45.0;
+        settings.trackMaxHz = 75.0;
+        AdaptiveDeHumStage stage (latencySec);
+        stage.prepare (sampleRate, 1);
+        stage.setSettings (settings, true);
+        std::vector<float> audio (static_cast<std::size_t> (count));
+        for (int i = 0; i < count; ++i)
+            audio[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * toneHz * static_cast<double> (i) / sampleRate));
+        for (int start = 0; start < count; start += runSamples)
+        {
+            const int size = std::min (runSamples, count - start);
+            stage.startRun ();
+            std::vector<float*> channels { audio.data() + start };
+            AudioBlock block { channels.data(), 1, size };
+            stage.process (block);
+        }
+        return stage.bankReadout ();
+    };
+
+    for (const double toneHz : { 58.0, 62.0 })
+    {
+        const auto r = trackAt (toneHz);
+        INFO ("narrow band, " << toneHz << " Hz tone: track=" << r.trackedFundamentalHz
+            << ", confidence=" << r.confidence);
+        CHECK (std::abs (r.trackedFundamentalHz - toneHz) < 3.0);
+        CHECK (r.confidence > 0.5);
+    }
 }
 
 TEST_CASE ("AdaptiveDeHum: an effectively silent scan holds the track and reports no confidence")

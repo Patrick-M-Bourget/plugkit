@@ -450,3 +450,27 @@ TEST_CASE ("SpectralDenoiseStage: an impulse at the first sample reconstructs at
     CHECK (at256 > 0.95);
     CHECK (at512 > 0.95);
 }
+
+TEST_CASE ("SpectralDenoiseStage: the startup ramp is exactly zero with an active noise profile")
+{
+    // Regression for the pre-latency emission artefact: the first window covers the primed virtual
+    // zeros [0, hopSize_), and the window's spectral processing spreads the reconstruction beyond
+    // the window's true extent — a nonzero peak appeared before the declared latency (up to
+    // -32.2 dBFS at 1 kHz / 48 kHz, measured at 64-sample blocks by the review). The virtual
+    // positions are now suppressed at emission, so every sample before latencySamples() is exactly zero.
+    const double sampleRate = 48000.0;
+    const int windowSize = 1024;
+    const int numSamples = 2 * windowSize;
+    std::vector<float> source (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+        source[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * 1000.0 * static_cast<double> (i) / sampleRate));
+
+    auto s = settings (windowSize, 512, -40.0); // an active profile, not the effectively-inactive one
+    const auto audio = played (s, source, 1, sampleRate);
+    CHECK (audio.front().size() == static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < windowSize; ++i)
+    {
+        INFO ("pre-latency sample " << i << ": " << audio[0][static_cast<std::size_t> (i)]);
+        CHECK (audio[0][static_cast<std::size_t> (i)] == 0.0f);
+    }
+}

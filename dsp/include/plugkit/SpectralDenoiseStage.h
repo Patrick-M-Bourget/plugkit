@@ -210,7 +210,13 @@ public:
                     const int slot = static_cast<int> (p % static_cast<long long> (slots));
                     for (int ch = 0; ch < channels; ++ch)
                     {
-                        block.channels[ch][chunkStart + i] = outRing_[static_cast<std::size_t> (ch)][static_cast<std::size_t> (slot)];
+                        // The first window covers the virtual zeros [0, hopSize_) — those positions are not
+                        // real audio, and the window's reconstruction spreads the spectral processing
+                        // beyond the window's true extent. They are suppressed at emission (and still
+                        // cleared from the ring) so the startup ramp is honestly silent, never nonzero
+                        // samples ahead of the first input.
+                        block.channels[ch][chunkStart + i] =
+                            p < hopSize_ ? 0.0f : outRing_[static_cast<std::size_t> (ch)][static_cast<std::size_t> (slot)];
                         outRing_[static_cast<std::size_t> (ch)][static_cast<std::size_t> (slot)] = 0.0f;
                     }
                 }

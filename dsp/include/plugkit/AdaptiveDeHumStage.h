@@ -89,8 +89,10 @@ inline constexpr int adaptiveDeHumMinBackgroundBins = 6;
 // taken from bins whose frequency is outside the winner's main lobe, not from bins whose energy is low.
 // Energy-based exclusion backfires: a strong peak also excludes the clean band's moderate bins, leaving
 // only the near-zero tail — a false hundreds-x prominence. The lobe is a frequency-domain fact (the
-// window's Rayleigh resolution and multiples of it), so the exclusion is frequency-based too.
-inline constexpr double adaptiveDeHumMainLobeResolutions = 1.5;
+// window's Rayleigh resolution and multiples of it), so the exclusion is frequency-based too. Two
+// resolutions (not 1.5) so the excluded region is comfortably past the 2 % level — bins at 1.5
+// resolutions still carry 3-5 % of the winner, which the median would faithfully report as floor.
+inline constexpr double adaptiveDeHumMainLobeResolutions = 2.0;
 
 // The scan-side silence hold: the same effectively-silent level the gate holds on (-80 dBFS), measured on
 // the scan window's mean square instead of the per-slot readout. A silent scan must not report a confident
@@ -412,9 +414,24 @@ private:
         scanBinCount_ = 0;
         const double from = std::max (settings_.trackMinHz, 1.0);
         const double to = std::min (settings_.trackMaxHz, sampleRate_ * 0.45);
+        scanBandFrom_ = from;
+        scanBandTo_ = to;
         if (to <= from)
             return;
-        for (double frequency = from; frequency <= to + 1.0e-9; frequency += adaptiveDeHumScanStepHz)
+        // The peak is selected INSIDE the band — the permitted tracking range. The background, however,
+        // may be estimated beyond it: the bins a full lobe width past each edge are guaranteed not to
+        // sit inside the winner's main lobe, so a narrow band can still establish a reliable floor.
+        // A band with no honest background even with the extension (a few hertz wide) leaves the guard
+        // its defined behaviour — hold the track, report zero confidence. For a band near the bin
+        // cap the extension shrinks to fit — a wide band keeps its own bins, just less extension.
+        const double resolutionHz = sampleRate_ / std::max (scanWindowSamples_, 1);
+        const double fullMarginHz = adaptiveDeHumMainLobeResolutions * resolutionHz;
+        const int bandBins = std::max (1, static_cast<int> (std::round (to - from)) + 1);
+        const double extensionBins = std::max (0, maxAdaptiveDeHumScanBins - bandBins) / 2.0;
+        const double marginHz = std::min (fullMarginHz, extensionBins);
+        const double backgroundFrom = std::max (from - marginHz, 1.0);
+        const double backgroundTo = std::min (to + marginHz, sampleRate_ * 0.45);
+        for (double frequency = backgroundFrom; frequency <= backgroundTo + 1.0e-9; frequency += adaptiveDeHumScanStepHz)
         {
             if (scanBinCount_ >= maxAdaptiveDeHumScanBins)
                 break;
@@ -518,7 +535,7 @@ private:
         if (scanBinCount_ < 3)
             return;
         std::array<double, maxAdaptiveDeHumScanBins> energies {};
-        int winner = 0;
+        int winner = -1;
         double winnerEnergy = 0.0;
         for (int bin = 0; bin < scanBinCount_; ++bin)
         {
@@ -528,12 +545,19 @@ private:
             energies[static_cast<std::size_t> (bin)] = energy;
             scanState_[bin][0] = 0.0;
             scanState_[bin][1] = 0.0;
+            // Peak selection stays inside the permitted tracking band; bins beyond the band exist only
+            // to establish the background.
+            const double binHz = scanBinHz_[static_cast<std::size_t> (bin)];
+            if (binHz < scanBandFrom_ - 1.0e-9 || binHz > scanBandTo_ + 1.0e-9)
+                continue;
             if (energy > winnerEnergy)
             {
                 winnerEnergy = energy;
                 winner = bin;
             }
         }
+        if (winner < 0)
+            return;  // no bin inside the band — a zero-confidence scan, the track holds
         const double totalPower = scanTotalPower_;
         scanTotalPower_ = 0.0;
 
@@ -695,6 +719,8 @@ private:
     std::array<double, maxAdaptiveDeHumScanBins> scanBinHz_ {};
     std::array<std::array<double, 2>, maxAdaptiveDeHumScanBins> scanState_ {};
     int scanBinCount_ = 0;
+    double scanBandFrom_ = 0.0;
+    double scanBandTo_ = 0.0;
 
     // The sliding window of smoothed reads, per slot, capped at 512 hops (~2.7 s at 48 kHz).
     std::array<std::vector<double>, maxAdaptiveDeHumSlots> profileRings_ {};
