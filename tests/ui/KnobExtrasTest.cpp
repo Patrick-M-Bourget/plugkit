@@ -138,6 +138,28 @@ TEST_CASE ("An Arc Slider takes presses only on its band, drags its value up its
     CHECK (arc.tooltipTitle() == "Width");
 }
 
+TEST_CASE ("An Arc Slider's band is exactly its hit width across, and its ideal size holds its glow or, on a short arc, its end marks")
+{
+    ArcEditor host;
+    auto& arc = *host.arc;
+    // On the 9 o'clock line, the band is exactly hitWidth / 2 (7 px) either side of the radius.
+    CHECK (arc.isOnArc (juce::Point<float> (0.0f, 43.0f)));
+    CHECK (arc.isOnArc (juce::Point<float> (14.0f, 43.0f)));
+    CHECK_FALSE (arc.isOnArc (juce::Point<float> (-0.5f, 43.0f)));
+    CHECK_FALSE (arc.isOnArc (juce::Point<float> (14.5f, 43.0f)));
+    // The glow (36 + 7 = 43) beats the marks (|x| 6.947 + 20; |y| 35.323 + 5).
+    CHECK (arc.idealSize() == 86);
+    const auto low = arc.endMarkCentre (true), high = arc.endMarkCentre (false);
+    CHECK_THAT (low.x, WithinAbs (36.0527f, 1.0e-3));
+    CHECK_THAT (low.y, WithinAbs (78.3233f, 1.0e-3));
+    CHECK_THAT (high.x, WithinAbs (36.0527f, 1.0e-3));
+    CHECK_THAT (high.y, WithinAbs (7.6767f, 1.0e-3));
+    // A short arc: the marks' half width (25.9515 + 20 = 45.95) beats the glow, so 92.
+    staple::ArcSlider shortArc (36.0f, 70.0f, 110.0f, "Width");
+    shortArc.setEndMarks ({ "Mono" }, { "Stereo" });
+    CHECK (shortArc.idealSize() == 92);
+}
+
 TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks beyond its ends, inside its ideal size")
 {
     ArcEditor host;
@@ -157,6 +179,53 @@ TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks 
     // MONO under STEREO: the low end below the high one, on the left.
     CHECK (arc.endMarkCentre (true).y > arc.endMarkCentre (false).y);
     CHECK (arc.endMarkCentre (true).x < arc.getFaceCentre().x);
+}
+
+TEST_CASE ("An Arc Slider takes presses along an arc that starts at or before 12 o'clock, and a band's half width past its ends")
+{
+    auto onArc = [] (staple::ArcSlider& arc, float degrees) {
+        return arc.isOnArc (arc.getFaceCentre().getPointOnCircumference (arc.getRadius(), juce::degreesToRadians (degrees)));
+    };
+
+    // An arc of -60 to 60: the slack past each end, below 0 and above 0.
+    staple::ArcSlider arc60 (36.0f, -60.0f, 60.0f);
+    arc60.setBounds (0, 0, arc60.idealSize(), arc60.idealSize());
+    CHECK (onArc (arc60, -30.0f));
+    CHECK (onArc (arc60, -59.0f));
+    CHECK (onArc (arc60, 0.0f));
+    CHECK (onArc (arc60, 30.0f));
+    CHECK (onArc (arc60, 59.0f));
+    CHECK_FALSE (onArc (arc60, -75.0f));
+    CHECK_FALSE (onArc (arc60, 90.0f));
+    CHECK_FALSE (onArc (arc60, 180.0f));
+
+    // An arc of 0 to 90: the slack past the low end, a touch left of 12 o'clock.
+    staple::ArcSlider arc0 (36.0f, 0.0f, 90.0f);
+    arc0.setBounds (0, 0, arc0.idealSize(), arc0.idealSize());
+    CHECK (onArc (arc0, -5.0f));
+    CHECK (onArc (arc0, -10.0f));
+    CHECK_FALSE (onArc (arc0, -12.0f));
+    CHECK (onArc (arc0, 45.0f));
+    CHECK (onArc (arc0, 95.0f));
+
+    // An arc of 300 to 420 (past 360): past its low end, at its middle, and past its high end.
+    staple::ArcSlider arc300 (36.0f, 300.0f, 420.0f);
+    arc300.setBounds (0, 0, arc300.idealSize(), arc300.idealSize());
+    CHECK (onArc (arc300, 30.0f));
+    CHECK (onArc (arc300, 59.0f));
+    CHECK (onArc (arc300, 70.0f));
+    CHECK (onArc (arc300, 350.0f));
+    CHECK_FALSE (onArc (arc300, 180.0f));
+
+    // The shipped arc of 215 to 325: false/true/true/true/false/false at 200/204/270/336/337/0.
+    staple::ArcSlider arc215 (36.0f, 215.0f, 325.0f);
+    arc215.setBounds (0, 0, arc215.idealSize(), arc215.idealSize());
+    CHECK_FALSE (onArc (arc215, 200.0f));
+    CHECK (onArc (arc215, 204.0f));
+    CHECK (onArc (arc215, 270.0f));
+    CHECK (onArc (arc215, 336.0f));
+    CHECK_FALSE (onArc (arc215, 337.0f));
+    CHECK_FALSE (onArc (arc215, 0.0f));
 }
 
 TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, and a double-click leaves it as it was")
@@ -207,6 +276,92 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     host.processor.removeListener (&log);
 }
 
+TEST_CASE ("A knob's power toggle takes a press moved exactly its slop, and not one released past it, ended disabled, pressed right or across a new toggle")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob knob (40.0f, "Drive");
+    host.editor->addAndMakeVisible (knob);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    bool on = false;
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    const auto centre = knob.getFaceCentre();
+
+    // A press moved exactly its slop is a click.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.mouseDrag (harness::mouseEvent (knob, centre.translated (3.0f, 0.0f), held, centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre.translated (3.0f, 0.0f), {}, centre, 1));
+    CHECK (on);
+
+    // A release past the slop, with no drag between, is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre.translated (3.5f, 0.0f), {}, centre, 1));
+    CHECK (on);
+
+    // A press that ends with the knob disabled is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.setEnabled (false);
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+    knob.setEnabled (true);
+
+    // A press by the right button is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, juce::ModifierKeys().withFlags (juce::ModifierKeys::rightButtonModifier), centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+
+    // A press across a new toggle is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+}
+
+TEST_CASE ("A knob's power toggle answers Return, not a disabled knob, needs both its functions, and its attachment makes one gesture a toggle")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob knob (40.0f, "Drive");
+    host.editor->addAndMakeVisible (knob);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    bool on = false;
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    const auto centre = knob.getFaceCentre();
+
+    // Return toggles it, as Space does.
+    CHECK (knob.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (on);
+
+    // A disabled knob answers neither Space nor Return.
+    knob.setEnabled (false);
+    click (knob, centre);
+    CHECK (on);
+    knob.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+    CHECK (on);
+    knob.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    CHECK (on);
+    knob.setEnabled (true);
+
+    // A half toggle is none: both functions are needed.
+    knob.setPowerToggle ([] { return false; }, {});
+    CHECK_FALSE (knob.hasPowerToggle());
+    CHECK (knob.isPowerOn());
+    click (knob, centre);
+    CHECK (on);
+    knob.togglePower();
+    CHECK (on);
+
+    // The attachment ties it to a bool parameter: one gesture per toggle.
+    Gestures log;
+    host.processor.addListener (&log);
+    auto attachment = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    CHECK (knob.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    CHECK (host.parameter (TestProcessor::invertId).getValue() > 0.5f);
+    attachment.reset();
+    CHECK_FALSE (knob.hasPowerToggle());
+    host.processor.removeListener (&log);
+}
+
 TEST_CASE ("A knob's power glyph is amber while on and grey while off, and its arc dims while off")
 {
     harness::OpenEditor<TestProcessor> host;
@@ -252,6 +407,37 @@ TEST_CASE ("A knob's end labels sit past its sweep's ends, outside its face, ins
     CHECK (drawn);
 }
 
+TEST_CASE ("A knob's end labels set its ideal size exactly: held in a standard knob's shadow, widening a tiny knob, deepening a refined one, at one end too")
+{
+    // Standard 40 px: the shadow (20 px margin) beats the labels (y 11 px, x 8.6 px).
+    staple::Knob standard (40.0f, "Pitch");
+    CHECK (standard.getIdealSize() == 80);
+    standard.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (standard.getIdealSize() == 80);
+    // Standard 10 px: the labels (x 0.78 * 5 + 13 - 5 = 11.9 px) beat the small shadow (11 px).
+    staple::Knob tiny (10.0f, "Pitch");
+    CHECK (tiny.getIdealSize() == 32);
+    tiny.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (tiny.getIdealSize() == 34);
+    // Refined 56 px: nothing marks (7.8 px) before, the labels (y 6 + 5 = 11 px) after.
+    staple::Knob refined (56.0f, "Pitch");
+    refined.setLook (staple::Knob::Look::refined);
+    CHECK (refined.getIdealSize() == 72);
+    refined.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (refined.getIdealSize() == 78);
+    refined.setBounds (0, 0, 78, 78);
+    const auto low = refined.endLabelCentre (true), high = refined.endLabelCentre (false);
+    CHECK_THAT (low.x, WithinAbs (17.16f, 1.0e-3));
+    CHECK_THAT (low.y, WithinAbs (73.0f, 1.0e-3));
+    CHECK_THAT (high.x, WithinAbs (60.84f, 1.0e-3));
+    CHECK_THAT (high.y, WithinAbs (73.0f, 1.0e-3));
+    // One end alone deepens it the same way; no labels leaves it at its look's own margin.
+    refined.setEndLabels ({ "0%" }, {});
+    CHECK (refined.getIdealSize() == 78);
+    refined.setEndLabels ({}, {});
+    CHECK (refined.getIdealSize() == 72);
+}
+
 TEST_CASE ("Side buttons sit at a knob's base, left and right, below its centre, and set their parameters")
 {
     harness::OpenEditor<TestProcessor> host;
@@ -277,6 +463,78 @@ TEST_CASE ("Side buttons sit at a knob's base, left and right, below its centre,
     CHECK (host.parameter (TestProcessor::invertId).getValue() > 0.5f);
     CHECK (host.parameter (TestProcessor::bypassId).getValue() < 0.5f);
     CHECK (sides.left().isLit());
+}
+
+TEST_CASE ("Side buttons sit at exact places round a knob's face, wherever the knob is")
+{
+    juce::Component parent;
+    parent.setBounds (0, 0, 400, 300);
+    staple::Knob knob (50.0f, "Feedback");
+    parent.addAndMakeVisible (knob);
+    knob.setBounds (10, 20, 60, 60);
+
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right");
+
+    // Face centre (30, 30), r 25: across = 25 * 0.85 + 9 + 2 = 32.25, down = 25 * 0.75 = 18.75.
+    const auto leftCentre = sides.centreFor (knob, true);
+    CHECK_THAT (leftCentre.x, WithinAbs (-2.25f, 1.0e-4));
+    CHECK_THAT (leftCentre.y, WithinAbs (48.75f, 1.0e-4));
+    const auto rightCentre = sides.centreFor (knob, false);
+    CHECK_THAT (rightCentre.x, WithinAbs (62.25f, 1.0e-4));
+    CHECK_THAT (rightCentre.y, WithinAbs (48.75f, 1.0e-4));
+
+    sides.place (knob);
+    CHECK (sides.left().getBounds() == juce::Rectangle<int> (-1, 60, 18, 18));
+    CHECK (sides.right().getBounds() == juce::Rectangle<int> (63, 60, 18, 18));
+
+    // A bigger knob further along: face centre (40, 40), r 36: across = 41.6, down = 27.
+    staple::Knob big (72.0f);
+    parent.addAndMakeVisible (big);
+    big.setBounds (100, 50, 80, 80);
+
+    const auto bigLeft = sides.centreFor (big, true);
+    CHECK_THAT (bigLeft.x, WithinAbs (-1.6f, 1.0e-4));
+    CHECK_THAT (bigLeft.y, WithinAbs (67.0f, 1.0e-4));
+    const auto bigRight = sides.centreFor (big, false);
+    CHECK_THAT (bigRight.x, WithinAbs (81.6f, 1.0e-4));
+    CHECK_THAT (bigRight.y, WithinAbs (67.0f, 1.0e-4));
+
+    sides.place (big);
+    CHECK (sides.left().getBounds() == juce::Rectangle<int> (89, 108, 18, 18));
+    CHECK (sides.right().getBounds() == juce::Rectangle<int> (173, 108, 18, 18));
+}
+
+TEST_CASE ("Side buttons toggle on a click, show a 12 px icon, and each sets and follows its own parameter")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right", staple::Icon::phaseInvert, staple::Icon::power);
+    sides.attach (host.parameter (TestProcessor::invertId), host.parameter (TestProcessor::bypassId));
+
+    CHECK (sides.left().getName() == "Invert Left");
+    CHECK (sides.right().getName() == "Invert Right");
+    CHECK (sides.left().getIcon() == staple::Icon::phaseInvert);
+    CHECK (sides.right().getIcon() == staple::Icon::power);
+    // A pair built with no icon of its own has phaseInvert on both.
+    staple::KnobSideButtons defaultSides ("A", "B");
+    CHECK (defaultSides.left().getIcon() == staple::Icon::phaseInvert);
+    CHECK (defaultSides.right().getIcon() == staple::Icon::phaseInvert);
+
+    CHECK_THAT (sides.left().getIconSide(), WithinAbs (12.0f, 1.0e-4));
+    CHECK_THAT (sides.right().getIconSide(), WithinAbs (12.0f, 1.0e-4));
+    CHECK (sides.left().getClickingTogglesState());
+    CHECK (sides.right().getClickingTogglesState());
+
+    // A click on the right button turns its own parameter on; the left button stays off.
+    sides.right().setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.parameter (TestProcessor::bypassId).getValue() > 0.5f);
+    CHECK (host.parameter (TestProcessor::invertId).getValue() < 0.5f);
+    CHECK (sides.right().isLit());
+    CHECK (! sides.left().isLit());
+
+    // Set the invert parameter from outside, and the left button follows it.
+    host.set (TestProcessor::invertId, 1.0f);
+    host.settle();
+    CHECK (sides.left().getToggleState());
 }
 
 TEST_CASE ("A Tap Label reads TAP while hovered, lights a dot per tap and reports the average time between taps")
@@ -336,6 +594,117 @@ TEST_CASE ("A Tap Label on a wheel's name line takes the line, and a click on it
     CHECK (taps == 1);
     CHECK (label.getHeight() == 24);
     wheel.setNameComponent (nullptr);
+}
+
+TEST_CASE ("A Tap Label keeps a run through a pause of exactly its timeout, averages its last four intervals, and wraps its dots at eight")
+{
+    staple::TapLabel label ("Delay");
+    label.setSize (100, 24);
+    std::vector<double> reported;
+    label.onTapped = [&reported] (double seconds) { reported.push_back (seconds); };
+
+    label.tapAt (0.0);
+    label.tapAt (1.0);
+    label.tapAt (1.5);
+    label.tapAt (2.0);
+    label.tapAt (2.5);
+    REQUIRE (reported.size() == 4);
+    CHECK_THAT (reported[0], WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (reported[1], WithinAbs (0.75, 1.0e-9));
+    CHECK_THAT (reported[2], WithinAbs (2.0 / 3.0, 1.0e-9));
+    CHECK_THAT (reported[3], WithinAbs (0.625, 1.0e-9));
+
+    // The sixth tap averages the last four intervals, letting the oldest tap go.
+    label.tapAt (3.0);
+    CHECK_THAT (reported.back(), WithinAbs (0.5, 1.0e-9));
+    CHECK (label.tapsInRun() == 6);
+
+    // A gap of exactly the timeout keeps the run.
+    label.tapAt (5.0);
+    CHECK (label.tapsInRun() == 7);
+    CHECK_THAT (reported.back(), WithinAbs (0.875, 1.0e-9));
+
+    // A gap past the timeout starts a new run, with no report for its single tap.
+    label.tapAt (7.001);
+    CHECK (label.tapsInRun() == 1);
+    CHECK (reported.size() == 6);
+
+    // Eight dots wrap round.
+    staple::TapLabel dots ("Delay");
+    dots.setSize (100, 24);
+    for (int i = 0; i < 8; ++i)
+        dots.tapAt (i * 0.1);
+    CHECK (dots.litDots() == 8);
+    dots.tapAt (0.8);
+    CHECK (dots.litDots() == 1);
+    for (int i = 9; i < 16; ++i)
+        dots.tapAt (i * 0.1);
+    CHECK (dots.litDots() == 8);
+    dots.tapAt (1.6);
+    CHECK (dots.litDots() == 1);
+}
+
+TEST_CASE ("A Tap Label shows TAP through a run, starts afresh when tapping comes back on, and taps only on a left click, Space or a press while enabled")
+{
+    staple::TapLabel label ("Delay");
+    label.setSize (100, 24);
+    std::vector<double> reported;
+    label.onTapped = [&reported] (double seconds) { reported.push_back (seconds); };
+    label.mouseEnter (harness::mouseEvent (label, { 50.0f, 8.0f }));
+    label.tapAt (1.0);
+    label.mouseExit (harness::mouseEvent (label, { 50.0f, 8.0f }));
+    CHECK (label.shownText() == "Tap");
+
+    // Tapping off clears the run: the plain name, no intercepts, and a tap on return starts afresh.
+    label.setTapEnabled (false);
+    CHECK (label.shownText() == "Delay");
+    bool clicksSelf = true, clicksChildren = true;
+    label.getInterceptsMouseClicks (clicksSelf, clicksChildren);
+    CHECK_FALSE (clicksSelf);
+    const auto count = reported.size();
+    label.setTapEnabled (true);
+    label.tapAt (1.5);
+    CHECK (reported.size() == count);
+    CHECK (label.tapsInRun() == 1);
+
+    // A fresh label: only a left button taps.
+    staple::TapLabel fresh ("Delay");
+    fresh.setSize (100, 24);
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f },
+                                          juce::ModifierKeys().withFlags (juce::ModifierKeys::rightButtonModifier),
+                                          juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == 0);
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f }, held, juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == 1);
+
+    // Disabled: no press, no Space, no accessibility press.
+    fresh.setEnabled (false);
+    const auto disabledTaps = fresh.tapsInRun();
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f }, held, juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == disabledTaps);
+    CHECK (! fresh.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (fresh.tapsInRun() == disabledTaps);
+    fresh.createAccessibilityHandler()->getActions().invoke (juce::AccessibilityActionType::press);
+    CHECK (fresh.tapsInRun() == disabledTaps);
+
+    fresh.setEnabled (true);
+    CHECK (fresh.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (fresh.tapsInRun() == disabledTaps + 1);
+    CHECK (! fresh.keyPressed (juce::KeyPress ('a')));
+    CHECK (fresh.tapsInRun() == disabledTaps + 1);
+    auto handler = fresh.createAccessibilityHandler();
+    CHECK (handler->getRole() == juce::AccessibilityRole::button);
+    handler->getActions().invoke (juce::AccessibilityActionType::press);
+    CHECK (fresh.tapsInRun() == disabledTaps + 2);
+
+    // The name follows setNameText, in title and name, and shows as the text with no run and no hover.
+    label.setNameText ("Time");
+    CHECK (label.getTitle() == "Tap Time");
+    CHECK (label.getName() == "Tap Time");
+    staple::TapLabel plain ("Delay");
+    plain.setSize (100, 24);
+    plain.setNameText ("Time");
+    CHECK (plain.shownText() == "Time");
 }
 
 TEST_CASE ("A Split Readout shows a value chip either side of the name, follows its parameters, and types into a side")
@@ -452,4 +821,108 @@ TEST_CASE ("Timeless-style controls snapshot: an arc beside a knob, power toggle
 
     harness::writeSnapshot (board, "timeless-controls");
     host.editor->removeChildComponent (&board);
+}
+
+TEST_CASE ("A Split Readout's cleared side shows and takes nothing, and typed values past the range land at its ends")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SplitReadout readout ("Delay");
+    host.editor->addAndMakeVisible (readout);
+    readout.setBounds (40, 200, 200, 18);
+    readout.setSide (true, &host.parameter (TestProcessor::gainId), [] (double plain) { return juce::String (plain, 1); });
+    readout.setSide (false, &host.parameter (TestProcessor::mixId), {}, [] (const juce::String& text) -> std::optional<double> {
+        if (text == "less")
+            return -5.0;
+        if (text == "lots")
+            return 500.0;
+        return std::nullopt;
+    });
+    const auto l = readout.chipBounds (true), r = readout.chipBounds (false);
+    CHECK (l.getWidth() == 44.0f);
+    CHECK (l.getHeight() == 15.0f);
+    CHECK (l.getY() == 0.0f);
+    CHECK (r.getWidth() == 44.0f);
+    CHECK (r.getHeight() == 15.0f);
+    CHECK (r.getY() == 0.0f);
+
+    CHECK (readout.typeInto (true, "99"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (30.0f, 1.0e-3));
+    CHECK (readout.typeInto (true, "-99"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-30.0f, 1.0e-3));
+    CHECK (readout.typeInto (false, "less"));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (0.0f, 1.0e-3));
+    CHECK (readout.typeInto (false, "lots"));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (1.0f, 1.0e-3));
+
+    readout.setSide (true, nullptr);
+    CHECK (readout.sideText (true) == "");
+    CHECK (readout.chipBounds (true).isEmpty());
+    CHECK_FALSE (readout.typeInto (true, "3"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-30.0f, 1.0e-3));
+    CHECK (readout.sideText (false) == host.parameter (TestProcessor::mixId).getCurrentValueAsText());
+}
+
+TEST_CASE ("A Split Readout's field opens only on a chip, shows the side's own reading, and Enter, Esc and a resize close it")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SplitReadout readout ("Delay");
+    host.editor->addAndMakeVisible (readout);
+    readout.setBounds (40, 200, 200, 18);
+    readout.setSide (true, &host.parameter (TestProcessor::gainId), [] (double plain) { return juce::String (plain, 1); });
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle();
+    const auto l = readout.chipBounds (true);
+
+    // A double-click on the name or on where a right chip would be opens nothing.
+    const auto nameAt = juce::Point<float> { 100.0f, 7.0f };
+    readout.mouseDoubleClick (harness::mouseEvent (readout, nameAt, held, nameAt, 2));
+    CHECK (! readout.isTyping());
+    const auto pastRight = 200.0f - l.getCentreX();
+    const auto rightAt = juce::Point<float> { pastRight, l.getCentreY() };
+    readout.mouseDoubleClick (harness::mouseEvent (readout, rightAt, held, rightAt, 2));
+    CHECK (! readout.isTyping());
+
+    // A double-click on the chip opens the field over it, holding the reading.
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    auto* field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    CHECK (field->getText() == "6.0");
+    CHECK (field->getTitle() == "Gain");
+    CHECK (field->getBounds() == l.expanded (4.0f, 1.0f).toNearestInt());
+
+    field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0f, 1.0e-3));
+
+    // Reopen and type a new value, committed with Enter as one gesture.
+    Gestures log;
+    host.processor.addListener (&log);
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    field->setText ("-12", false);
+    field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-12.0f, 1.0e-3));
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    host.processor.removeListener (&log);
+
+    // Reopen and resize: the field closes and the value stands.
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    REQUIRE (readout.isTyping());
+    readout.setSize (220, 18);
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-12.0f, 1.0e-3));
+
+    // A side without a reading shows its own text; Esc leaves it alone.
+    auto& mix = host.parameter (TestProcessor::mixId);
+    readout.setSide (false, &mix);
+    const auto r = readout.chipBounds (false);
+    readout.mouseDoubleClick (harness::mouseEvent (readout, r.getCentre(), held, r.getCentre(), 2));
+    field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    CHECK (field->getText() == mix.getCurrentValueAsText());
+    field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK (! readout.isTyping());
 }

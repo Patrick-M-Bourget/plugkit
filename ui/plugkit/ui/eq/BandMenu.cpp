@@ -35,14 +35,14 @@ juce::PopupMenu slopeMenu (BandEditing& edit, const std::vector<int>& slots)
     const auto shared = [&] (auto&& appliesTo, auto&& hasValue) {
         return any (appliesTo) && std::all_of (bands.begin(), bands.end(), [&] (const DisplayBand& b) { return ! appliesTo (b) || hasValue (b); });
     };
-    // The Slope parameter is continuous: a listed value is ticked only where every Band exactly equals it.
+    // The Slope parameter is continuous: a listed value is ticked where every Band holds it, within its parameter's round trip.
     const auto withSlope = [] (const DisplayBand& b) { return hasSlope (b.eq.shape); };
     const auto cut = [] (const DisplayBand& b) { return isCut (b.eq.shape); };
     juce::PopupMenu slopes;
     for (double slope : listedSlopes)
         slopes.addItem (valueText::slope (slope),
                         true,
-                        shared (withSlope, [slope] (const DisplayBand& b) { return ! isBrickwall (b) && juce::exactlyEqual (b.eq.slope, slope); }),
+                        shared (withSlope, [slope] (const DisplayBand& b) { return ! isBrickwall (b) && ! differs (b.eq.slope, slope); }),
                         [&edit, slots, slope] { edit.setSlope (slots, slope); });
     slopes.addItem ("Brickwall", any (cut), shared (cut, isBrickwall), [&edit, slots] { edit.setBrickwall (slots); });
     return slopes;

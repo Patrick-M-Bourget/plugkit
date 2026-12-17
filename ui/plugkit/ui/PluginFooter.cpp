@@ -104,8 +104,7 @@ void PluginFooter::resized()
         row.removeFromRight (footer::gap);
         item->component->setBounds (row.removeFromRight (item->idealWidth()));
     }
-    if (! right.empty())
-        row.removeFromRight (footer::gap);
+    row.removeFromRight (footer::gap);
     // The left items in what is left.
     for (auto& item : left)
     {

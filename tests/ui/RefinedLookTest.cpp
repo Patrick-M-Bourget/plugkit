@@ -107,6 +107,34 @@ TEST_CASE ("A hairline ring takes the refined lane, defaults to refinedRing, and
     CHECK (dial.getIdealSize() <= laneSize);
 }
 
+TEST_CASE ("A refined knob has an exact ideal size round its end dots, outside a hairline or lane ring, and a ring's colour follows its style until set")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob standard (refined::small, "Gain");
+    CHECK (standard.getIdealSize() == 96);
+    staple::Knob dial (refined::small, "Gain");
+    dial.setLook (staple::Knob::Look::refined);
+    CHECK (dial.getIdealSize() == 72);
+    staple::Knob medium (refined::medium, "Gain");
+    medium.setLook (staple::Knob::Look::refined);
+    CHECK (medium.getIdealSize() == 108);
+    staple::Knob wheel (refined::wheel, "Gain");
+    wheel.setLook (staple::Knob::Look::refined);
+    CHECK (wheel.getIdealSize() == 184);
+    {
+        staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+        ring.setStyle (staple::ParameterRing::Style::hairline);
+        CHECK (dial.getIdealSize() == 88);
+        CHECK (ring.getColour() == colour::refinedRing);
+        ring.setStyle (staple::ParameterRing::Style::lane);
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+    }
+    CHECK (dial.getIdealSize() == 72);
+}
+
 TEST_CASE ("The light Knob Readout is a light chip with dark text; the standard one stays dark")
 {
     const auto card = [] (bool light) {
@@ -254,4 +282,74 @@ TEST_CASE ("Refined look snapshots: knobs, a hairline ring, a wheel and the ligh
     });
     harness::writeSnapshot (readouts, "refined-readout");
     host.editor->removeChildComponent (&strip);
+}
+
+TEST_CASE ("A standard knob never tells onLitChange; a refined one tells it only as it lights or goes out, a ring press included")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob dial (refined::small, "Gain");
+    host.editor->addAndMakeVisible (dial);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    int changes = 0;
+    dial.onLitChange = [&changes] { ++changes; };
+    auto source = juce::Desktop::getInstance().getMainMouseSource();
+    auto mouseEvent = [&] (juce::Point<float> at, juce::ModifierKeys mods) {
+        return juce::MouseEvent (source, at, mods, {}, {}, {}, {}, {}, &dial, &dial, juce::Time::getCurrentTime(), at,
+                                 juce::Time::getCurrentTime(), 0, false);
+    };
+
+    // Standard: the pointer over the face lights it, but the owner hears nothing.
+    auto face = dial.getFaceCentre();
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 0);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (! dial.isLit());
+    CHECK (changes == 0);
+
+    // Refined: it tells the owner as it lights and as it goes out, and only on that change.
+    dial.setLook (staple::Knob::Look::refined);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    face = dial.getFaceCentre();
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 1);
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (changes == 1);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (! dial.isLit());
+    CHECK (changes == 2);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (changes == 2);
+
+    // A press on the ring (not the face) lights it; the release puts it out.
+    staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setStyle (staple::ParameterRing::Style::hairline);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    face = dial.getFaceCentre();
+    const auto onRing = face.translated (0.0f, -(refined::small / 2.0f + refined::ringOffset));
+    dial.mouseDown (mouseEvent (onRing, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+    CHECK (dial.isLit());
+    CHECK (changes == 3);
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 3);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 3);
+    dial.mouseUp (mouseEvent (onRing, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+    CHECK (! dial.isLit());
+    CHECK (changes == 4);
+
+    // Back to standard while lit: the pointer leaving says nothing.
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 5);
+    dial.setLook (staple::Knob::Look::standard);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    face = dial.getFaceCentre();
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (! dial.isLit());
+    CHECK (changes == 5);
+    host.editor->removeChildComponent (&dial);
 }
