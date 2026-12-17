@@ -465,6 +465,78 @@ TEST_CASE ("Side buttons sit at a knob's base, left and right, below its centre,
     CHECK (sides.left().isLit());
 }
 
+TEST_CASE ("Side buttons sit at exact places round a knob's face, wherever the knob is")
+{
+    juce::Component parent;
+    parent.setBounds (0, 0, 400, 300);
+    staple::Knob knob (50.0f, "Feedback");
+    parent.addAndMakeVisible (knob);
+    knob.setBounds (10, 20, 60, 60);
+
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right");
+
+    // Face centre (30, 30), r 25: across = 25 * 0.85 + 9 + 2 = 32.25, down = 25 * 0.75 = 18.75.
+    const auto leftCentre = sides.centreFor (knob, true);
+    CHECK_THAT (leftCentre.x, WithinAbs (-2.25f, 1.0e-4));
+    CHECK_THAT (leftCentre.y, WithinAbs (48.75f, 1.0e-4));
+    const auto rightCentre = sides.centreFor (knob, false);
+    CHECK_THAT (rightCentre.x, WithinAbs (62.25f, 1.0e-4));
+    CHECK_THAT (rightCentre.y, WithinAbs (48.75f, 1.0e-4));
+
+    sides.place (knob);
+    CHECK (sides.left().getBounds() == juce::Rectangle<int> (-1, 60, 18, 18));
+    CHECK (sides.right().getBounds() == juce::Rectangle<int> (63, 60, 18, 18));
+
+    // A bigger knob further along: face centre (40, 40), r 36: across = 41.6, down = 27.
+    staple::Knob big (72.0f);
+    parent.addAndMakeVisible (big);
+    big.setBounds (100, 50, 80, 80);
+
+    const auto bigLeft = sides.centreFor (big, true);
+    CHECK_THAT (bigLeft.x, WithinAbs (-1.6f, 1.0e-4));
+    CHECK_THAT (bigLeft.y, WithinAbs (67.0f, 1.0e-4));
+    const auto bigRight = sides.centreFor (big, false);
+    CHECK_THAT (bigRight.x, WithinAbs (81.6f, 1.0e-4));
+    CHECK_THAT (bigRight.y, WithinAbs (67.0f, 1.0e-4));
+
+    sides.place (big);
+    CHECK (sides.left().getBounds() == juce::Rectangle<int> (89, 108, 18, 18));
+    CHECK (sides.right().getBounds() == juce::Rectangle<int> (173, 108, 18, 18));
+}
+
+TEST_CASE ("Side buttons toggle on a click, show a 12 px icon, and each sets and follows its own parameter")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::KnobSideButtons sides ("Invert Left", "Invert Right", staple::Icon::phaseInvert, staple::Icon::power);
+    sides.attach (host.parameter (TestProcessor::invertId), host.parameter (TestProcessor::bypassId));
+
+    CHECK (sides.left().getName() == "Invert Left");
+    CHECK (sides.right().getName() == "Invert Right");
+    CHECK (sides.left().getIcon() == staple::Icon::phaseInvert);
+    CHECK (sides.right().getIcon() == staple::Icon::power);
+    // A pair built with no icon of its own has phaseInvert on both.
+    staple::KnobSideButtons defaultSides ("A", "B");
+    CHECK (defaultSides.left().getIcon() == staple::Icon::phaseInvert);
+    CHECK (defaultSides.right().getIcon() == staple::Icon::phaseInvert);
+
+    CHECK_THAT (sides.left().getIconSide(), WithinAbs (12.0f, 1.0e-4));
+    CHECK_THAT (sides.right().getIconSide(), WithinAbs (12.0f, 1.0e-4));
+    CHECK (sides.left().getClickingTogglesState());
+    CHECK (sides.right().getClickingTogglesState());
+
+    // A click on the right button turns its own parameter on; the left button stays off.
+    sides.right().setToggleState (true, juce::sendNotificationSync);
+    CHECK (host.parameter (TestProcessor::bypassId).getValue() > 0.5f);
+    CHECK (host.parameter (TestProcessor::invertId).getValue() < 0.5f);
+    CHECK (sides.right().isLit());
+    CHECK (! sides.left().isLit());
+
+    // Set the invert parameter from outside, and the left button follows it.
+    host.set (TestProcessor::invertId, 1.0f);
+    host.settle();
+    CHECK (sides.left().getToggleState());
+}
+
 TEST_CASE ("A Tap Label reads TAP while hovered, lights a dot per tap and reports the average time between taps")
 {
     staple::TapLabel label ("Delay");
