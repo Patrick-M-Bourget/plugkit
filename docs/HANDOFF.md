@@ -68,6 +68,14 @@ For plugkit itself, from the plugkit folder: `scripts/check.sh build && scripts/
 - **Parameter IDs, ranges and defaults** don't change unless the issue says so: saved sessions, presets and automation depend on them.
 - **Stay in your repository.** Change another plugin, or plugkit, only through an issue there.
 
+## Releases and tags
+
+- Plugkit tags use `vMAJOR.MINOR.PATCH`.
+- When a PR merges, add one short, user-facing line under `Unreleased` in `CHANGELOG.md`, in `Added`, `Changed` or `Fixed`, and include its PR number.
+- When Pat prepares a release, the current `Unreleased` entries become that release's notes. Move them under a `vMAJOR.MINOR.PATCH` heading with the release date, then start a fresh `Unreleased` section with the three headings.
+- The commit Pat tags updates `CMakeLists.txt`'s `project(plugkit VERSION ...)` to that tag's version. Do not bump the project version in a feature PR or create a tag yourself.
+- Plugins pin a plugkit tag. If a plugin needs a merged change before it is tagged, it may pin that full commit on `main`; move the pin to the next plugkit tag when it is available. Never pin a branch (ADR 0002).
+
 ## Handing back
 
 - Leave the PR green and say on the issue that it's ready, with what you checked and anything you couldn't.

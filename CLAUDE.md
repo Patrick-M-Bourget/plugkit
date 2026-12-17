@@ -42,6 +42,7 @@ PLUGKIT_GALLERY_BUILD=build scripts/gallery.sh render-all /tmp/gallery   # with 
 ## Conventions
 
 - Plugins pin plugkit by tag or full 40-char commit on `main` in their `plugkit.conf` (`PLUGKIT_TAG=`), never a branch (ADR 0002). A plugkit change reaches a plugin only through that plugin's own pin-bump PR.
+- Release notes and version tags: `docs/HANDOFF.md`, "Releases and tags"; record merged PRs in `CHANGELOG.md` under `Unreleased`.
 - PR bodies follow `docs/HANDOFF.md`: Before, After, How, `Closes #N`. Attach screenshots for anything visible (project files under `plugkit/screenshots/<branch>/`).
 - `check.sh docs` fails on code (not Markdown) citing a closed ticket or one the PR closes, and on a non-ASCII `TEST_CASE` title. Drop the `#N` when the ticket closes.
 - pluginval picks a new random seed each run; replay with `--random-seed 0x...` (not `--seed`, which is ignored).
