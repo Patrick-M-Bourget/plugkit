@@ -333,7 +333,9 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
                    juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
-        l.add (number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
+                   juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
+               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("comp_lp_slope", "Low-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),

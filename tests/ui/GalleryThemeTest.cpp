@@ -592,6 +592,28 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
     CHECK (vertical->reading().seconds == horizontal->reading().seconds);
     CHECK (frame->editor.feed->loudnessPaused());
+    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical);
+    REQUIRE (studyTarget != nullptr);
+    studyTarget->pick (5);
+    CHECK_FALSE (editor.fullTargets.match.isEnabled());
+    CHECK_FALSE (editor.compactTargets.match.isEnabled());
+    CHECK_FALSE (std::isfinite (editor.feed->loudnessTargetLufs()));
+    editor.compactTargets.target.pick (3);
+    CHECK (editor.fullTargets.match.isEnabled());
+    REQUIRE (harness::settleUntil ([&] {
+        return editor.fullTargets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
+    }));
+    CHECK (std::abs (editor.feed->loudnessTargetLufs() + 23) < 0.001);
+    const auto measured = editor.feed->loudest;
+    REQUIRE (std::isfinite (measured));
+    const auto previous = gain->fader().getValue();
+    editor.fullTargets.match.onClick();
+    const auto expectedGain = juce::jlimit (0.0, 24.0, previous - 23 - measured);
+    CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
+    CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
+    CHECK_FALSE (std::isfinite (editor.feed->loudest));
+    editor.sessionRef.editHistory().undo();
+    CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);

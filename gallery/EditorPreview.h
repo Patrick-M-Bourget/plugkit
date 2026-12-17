@@ -264,7 +264,7 @@ public:
         return c;
     }
     Editor (GalleryProcessor& p, Session& session)
-        : PreviewShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
+        : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
@@ -274,13 +274,14 @@ public:
                       { .lowDb = -48, .highDb = 0, .showsNumber = false, .barNames = { "Left", "Right" } }),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        { .lowDb = -48, .highDb = 0, .barNames = { "Left", "Right" } }),
-          standing (*feed, LoudnessPanel::Config {}),
+          standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
           strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
           sessionRef (session),
           compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", { .orientation = PeakMeter::Orientation::lying, .lowDb = -32.0, .scaleStepDb = 4.0 }),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
-          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying }),
+          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
+          fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
           scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
               scaleIndex = index;
               compactPeak.setScale (scales.at (static_cast<size_t> (index)));
@@ -370,7 +371,7 @@ public:
         display.setBounds (area);
     }
 
-    std::shared_ptr<LoudnessFeed> feed = std::make_shared<LoudnessFeed>();
+    std::shared_ptr<LoudnessFeed> feed;
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
@@ -384,6 +385,7 @@ public:
     LimiterStrip compactStrip;
     PeakMeter compactPeak, compactReduction;
     LoudnessPanel loudnessPanel;
+    LoudnessBindings fullTargets, compactTargets;
     const std::vector<PeakMeter::Scale> scales = PeakMeter::standardScales();
     int scaleIndex = 1;
     staple::MenuChip scaleChip;

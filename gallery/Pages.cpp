@@ -1576,7 +1576,7 @@ void limiterPage (PageContext& page)
 
     {
         auto& s = page.add ("limiter1   /   History, ceiling and loudness", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
-                            "Drag Gain and Ceiling here or in the editor. Open LUFS for a horizontal meter. Pause holds the shared loudness reading while the signal keeps running.", 846, 326);
+                            "Drag Gain and Ceiling here or in the editor. Open LUFS for a horizontal meter. Choose a target and click Match to adjust Gain from the loudest short-term reading.", 846, 326);
         auto& editor = s.keep (frame).editor;
         auto& feed = *editor.feed;
         auto& source = editor.source;
@@ -1603,8 +1603,11 @@ void limiterPage (PageContext& page)
         ceiling.setTray ("LUFS");
         s.place (gain, { 0, 0, 106, 284 });
         s.place (ceiling, { 631, 0, 84, 320 });
-        auto& standing = s.make<LoudnessPanel> (feed, LoudnessPanel::Config {});
-        auto& lying = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .orientation = LoudnessPanel::Orientation::lying });
+        auto& standing = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .targetShortName = [&feed] { return feed.shortName(); } });
+        auto& lying = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .orientation = LoudnessPanel::Orientation::lying,
+                                                                                               .targetShortName = [&feed] { return feed.shortName(); } });
+        for (auto* panel : { &standing, &lying })
+            s.make<preview::LoudnessBindings> (*panel, feed, editor.sessionRef.editHistory());
         s.place (standing, { 733, 0, LoudnessPanel::standingWidth, 320 });
         auto& tray = s.make<staple::DisplayTray> ("Horizontal loudness");
         s.place (tray, plot);
