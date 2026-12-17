@@ -468,6 +468,55 @@ TEST_CASE ("Clear Dynamics resets the extra dynamics fields; each menu edit is o
     CHECK_THAT (host.editing.band (2).dynamicRange, WithinAbs (6.0, 1.0e-3));
 }
 
+TEST_CASE ("Gain mapping edges: Bands dragged together stop at the mapped Band's range in dB")
+{
+    Host host;
+    auto& p = host.parameters;
+    // Band 3's Gain parameter reads as half the dB drawn.
+    p.setGainMapping (3, { .toDb = [] (double plain) { return plain / 2.0; }, .fromDb = [] (double db) { return db * 2.0; } });
+    const auto plainGain = [&p] { return static_cast<double> (p.find (3, eq::field::gain)->convertFrom0to1 (p.find (3, eq::field::gain)->getValue())); };
+    const auto slot2 = host.editing.add (1000.0, 0.0);
+    REQUIRE (slot2 == 2);
+    const auto slot3 = host.editing.add (2000.0, 0.0);
+    REQUIRE (slot3 == 3);
+    host.editing.beginDrag ({ 2, 3 });
+    host.editing.dragBy (1.0, 100.0);
+    host.editing.endDrag();
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (15.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (15.0, 1.0e-3));
+    CHECK_THAT (plainGain(), WithinAbs (30.0, 1.0e-3));
+    host.editing.beginDrag ({ 2, 3 });
+    host.editing.dragBy (1.0, -100.0);
+    host.editing.endDrag();
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (-15.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (-15.0, 1.0e-3));
+    CHECK_THAT (plainGain(), WithinAbs (-30.0, 1.0e-3));
+}
+
+TEST_CASE ("Gain mapping edges: Paste's default Gain and Add go through the mapping; a Band with no Gain parameter reads its own")
+{
+    Host host;
+    auto& p = host.parameters;
+    const auto mapping = [] { return eq::BandParameters::GainMapping { .toDb = [] (double plain) { return plain - 6.0; }, .fromDb = [] (double db) { return db + 6.0; } }; };
+    p.setGainMapping (1, mapping());
+    p.setGainMapping (2, mapping());
+    p.setGainMapping (3, mapping());
+    const auto plainGain = [&p] (int slot) {
+        const auto* gain = p.find (slot, eq::field::gain);
+        return static_cast<double> (gain->convertFrom0to1 (gain->getValue()));
+    };
+    CHECK_THAT (host.editing.band (1).eq.gain, WithinAbs (0.0, 1.0e-3)); // Band 1 has no Gain parameter
+    const auto pasted = host.editing.paste ({ eq::CopiedBand { { "frequency", 2000.0 } } });
+    CHECK (pasted == std::vector<int> { 2 });
+    CHECK_THAT (plainGain (2), WithinAbs (6.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (0.0, 1.0e-3));
+    p.gainScale = [] { return 0.5; };
+    const auto added = host.editing.add (1000.0, 4.0);
+    REQUIRE (added == 3);
+    CHECK_THAT (plainGain (3), WithinAbs (14.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (8.0, 1.0e-3));
+}
+
 TEST_CASE ("The Band menu on a fixed Band offers no Shape, Placement, Cut, Bypass without a parameter, or Delete")
 {
     Host host;
