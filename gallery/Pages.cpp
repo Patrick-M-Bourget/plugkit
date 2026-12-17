@@ -1,3 +1,5 @@
+#include "ReverbPreview.h"
+#include "EqPreview.h"
 #include "plugkit/GateSource.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "CompressorPreview.h"
@@ -900,103 +902,7 @@ void metersPage (PageContext& page)
 
 // Views and painters -----------------------------------------------------------------------------------------------
 
-// A plugin of 6 Bands for the live EQ display: Band 1 a fixed Low Cut on a "low_cut" of its own (reverb1's), Bands 2 to 6
-// with signed Dynamic Range. The Gallery supplies simulated movement without running audio.
-class EqBandsProcessor final : public juce::AudioProcessor
-{
-public:
-    EqBandsProcessor() : state (*this, nullptr, "bands", layout()) {}
-
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
-    {
-        juce::AudioProcessorValueTreeState::ParameterLayout l;
-        const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
-        l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "low_cut", 1 }, "Low Cut", frequency, 80.0f));
-        GalleryProcessor::addBands (l, 6, true);
-        return l;
-    }
-
-    const juce::String getName() const override { return "Bands"; }
-    void prepareToPlay (double, int) override {}
-    void releaseResources() override {}
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
-    double getTailLengthSeconds() const override { return 0.0; }
-    bool acceptsMidi() const override { return false; }
-    bool producesMidi() const override { return false; }
-    juce::AudioProcessorEditor* createEditor() override { return nullptr; }
-    bool hasEditor() const override { return false; }
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
-    void changeProgramName (int, const juce::String&) override {}
-    void getStateInformation (juce::MemoryBlock&) override {}
-    void setStateInformation (const void*, int) override {}
-
-    juce::AudioProcessorValueTreeState state;
-};
-
-struct LiveEq final : plugkit::ui::eq::EqHost
-{
-    LiveEq()
-    {
-        parameters.setFixed (1, { .shape = plugkit::Shape::LowCut, .frequency = 80.0, .q = 0.7, .slope = 12.0 });
-    }
-    plugkit::ui::EditHistory& editHistory() override { return history; }
-    double sampleRate() const override { return 48000.0; }
-
-    // Movement is the detector output for this illustration, never a threshold or a second gain.
-    double movement = 0.5;
-    int rangeDb = 12;
-    const std::atomic<float>* bypass = nullptr;
-    const std::atomic<float>* globalBypass() const override { return bypass; }
-    int displayRangeDb() const override { return rangeDb; }
-    bool bypassed() const { return bypass != nullptr && bypass->load() > 0.5f; }
-
-    // The footer example feeds the real Analyzer with generated taps. The other EQ studies stay quiet.
-    const plugkit::ui::AnalyzerSettings* analyzer = nullptr;
-    std::array<unsigned, 3> samples {};
-    plugkit::ui::AnalyzerSettings analyzerSettings() const override { return analyzer != nullptr ? *analyzer : EqHost::analyzerSettings(); }
-    int analysisCapacity() const override { return analyzer != nullptr ? 800 : 0; }
-    int readAnalysis (plugkit::ui::eq::Tap tap, float* data, int count) override
-    {
-        using Tap = plugkit::ui::eq::Tap;
-        if (count == 0)
-            return 0;
-        auto& sample = samples[static_cast<size_t> (tap)];
-        const double amplitude = tap == Tap::postEq ? plugkit::decibelsToGain (liveGainDb (3)) : 1.0;
-        for (int i = 0; i < count; ++i)
-        {
-            const double t = juce::MathConstants<double>::twoPi * (sample++ % 48000) / sampleRate();
-            data[i] = static_cast<float> (tap == Tap::sidechain ? 0.09 * std::sin (110 * t)
-                : 0.04 * amplitude * std::sin (400 * t) + 0.008 * std::sin (3000 * t) + 0.03 * std::sin (180 * t));
-        }
-        return count;
-    }
-    bool hasProcessedAudio() const override { return movement > 0.0; }
-    double liveGainDb (int slot) const override
-    {
-        if (slot < 1 || slot > editing.slots())
-            return 0.0;
-        const auto band = editing.band (slot);
-        if (bypassed() || band.eq.bypass)
-            return 0.0;
-        const double delta = band.dynamicsBypass || ! isDynamic (band) ? 0.0 : movement * band.dynamicRange;
-        return juce::jlimit (-30.0, 30.0, (band.eq.gain + delta) * parameters.gainScale());
-    }
-
-    EqBandsProcessor processor;
-    plugkit::ui::EditHistory history { processor };
-    plugkit::ui::eq::BandParameters parameters { processor.state, 6, [] (int slot, const juce::String& name) -> juce::String {
-                                                    if (slot == 1)
-                                                        return name == plugkit::ui::eq::field::frequency ? "low_cut" : "";
-                                                    return "band" + juce::String (slot) + "_" + name;
-                                                }, { { "threshold", -24 }, { "threshold_auto", 0 }, { "attack", 35 }, { "release", 65 },
-                                                     { "detection_source", 0 }, { "detection_range", 0 },
-                                                     { "detection_low", 100 }, { "detection_high", 2000 } } };
-    int auditionSlot = 0;
-    plugkit::ui::eq::BandEditing editing { parameters, history };
-};
+using preview::LiveEq;
 
 class GainReadings final : public juce::Component, private juce::Timer
 {
@@ -1026,7 +932,7 @@ public:
         column (live.auditionSlot != 0 ? "AUDITION" : "STORED GAIN", b.eq.gain, colour::text1);
         column ("DYNAMIC RANGE", b.dynamicRange, staple::LookAndFeel::accent (*this, colour::dynRange));
         column ("SCALED GAIN", b.eq.gain * live.parameters.gainScale(), colour::text1);
-        column (live.bypassed() || b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
+        column (live.bypassed() || b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), staple::LookAndFeel::ink (*this, colour::dynLive));
     }
 
 private:
@@ -1103,7 +1009,7 @@ void dynamicPage (PageContext& page)
     namespace eq = plugkit::ui::eq;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Auto off to set detector depth. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", shellWidth (680), shellHeight (502));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Sweep off to set input level. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", shellWidth (680), shellHeight (502));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
@@ -1121,7 +1027,7 @@ void dynamicPage (PageContext& page)
     s.place (panel, { 0, 215, 680, 170 });
     panel.setAnchor ({ 340, 382 });
     eq::DynamicsSection::Detector detector {
-        [&live] (int) { return -60.0 + 60.0 * live.movement; },
+        [&live] (int slot) { return slot > 0 && slot <= live.editing.slots() ? live.envelopes[static_cast<size_t> (slot)].level : -80.0; },
         [&live] (int slot) { live.auditionSlot = slot; }
     };
     panel.setDynamicsSection (std::make_unique<eq::DynamicsSection> (live.parameters, live.history, std::move (detector)));
@@ -1136,34 +1042,47 @@ void dynamicPage (PageContext& page)
     display.selectBand (3);
     refineChildren (panel);
     s.place (s.make<GainReadings> (live, panel), { 0, 395, 680, 46 });
-    auto& label = s.make<juce::Label> ("", "Detector depth");
-    s.place (label, { 45, 455, 168, 38 });
-    struct DetectorDepth final : juce::Slider, private juce::Timer
+    auto& label = s.make<juce::Label> ("", "Input level");
+    s.place (label, { 45, 455, 86, 38 });
+    auto& inputDb = s.make<juce::Label>();
+    inputDb.setJustificationType (juce::Justification::centredRight);
+    inputDb.setFont (staple::font (t::size::fs3, staple::Weight::medium));
+    s.place (inputDb, { 125, 455, 76, 38 });
+    struct InputLevel final : juce::Slider, private juce::Timer
     {
+        explicit InputLevel (LiveEq& eq) : live (eq) { startTimerHz (30); }
         void animate (bool running)
         {
-            setEnabled (! running);
-            if (running)
-                startTimerHz (30);
-            else
-                stopTimer();
+            sweep = running;
+            setEnabled (! sweep);
         }
+        bool sweep = true;
         void timerCallback() override
         {
-            phase += 0.06;
-            setValue (50.0 + 48.0 * std::sin (phase), juce::sendNotificationSync);
+            if (sweep)
+            {
+                phase += 0.06;
+                setValue (-21.0 + 16.0 * std::sin (phase), juce::sendNotificationSync);
+            }
+            live.advance (1.0 / 30);
         }
+        LiveEq& live;
         double phase = 0.0;
     };
-    auto& motion = s.make<DetectorDepth>();
-    motion.setName ("Simulated detector movement");
-    motion.setRange (0, 100, 1);
-    motion.setTextValueSuffix (" %");
+    auto& motion = s.make<InputLevel> (live);
+    motion.setName ("Simulated input level");
+    motion.setRange (-60, 0, 0.1);
+    motion.setTextValueSuffix (" dB");
     motion.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    motion.onValueChange = [&live, &motion] { live.movement = motion.getValue() / 100.0; };
-    motion.setValue (50, juce::sendNotificationSync);
-    s.place (motion, { 185, 455, 355, 38 });
-    auto& play = s.make<staple::PillButton> ("Auto");
+    motion.onValueChange = [&live, &motion, &inputDb] {
+        live.drive = motion.getValue();
+        inputDb.setText (plugkit::ui::valueText::signedDb (live.drive), juce::dontSendNotification);
+    };
+    staple::setHelp (motion, "Set the level of the simulated input to test how each band reacts.", "Input level");
+    motion.setValue (-21, juce::sendNotificationSync);
+    s.place (motion, { 205, 455, 335, 38 });
+    auto& play = s.make<staple::PillButton> ("Sweep");
+    staple::setHelp (play, "Vary the input level automatically. Turn off to hold the current level and adjust it by hand.", "Sweep");
     play.setClickingTogglesState (true);
     play.setToggleState (true, juce::dontSendNotification);
     play.onClick = [&play, &motion] { motion.animate (play.getToggleState()); };
@@ -1314,9 +1233,11 @@ void limiterPage (PageContext& page)
 class ReverbPreview final : private juce::Timer
 {
 public:
-    explicit ReverbPreview (plugkit::ui::ReverbVisualizer& v) : view (v)
+    ReverbPreview (plugkit::ui::ReverbVisualizer& v, GalleryProcessor& p, juce::Button& synced, juce::Button& held,
+                   juce::AudioParameterChoice& division)
+        : view (v), processor (p), sync (synced), freeze (held), note (division)
     {
-        for (int i = 0; i < 76; ++i)
+        for (int i = 0; i < 38; ++i)
             timerCallback();
         startTimerHz (30);
     }
@@ -1324,11 +1245,22 @@ public:
 private:
     void timerCallback() override
     {
-        const double age = (frame++ % 60) / 30.0;
-        view.update ({ -6.0 - age * 95, -36.0, -10.0 - age * 24 }, 1.0 / 30);
+        const auto read = [this] (const char* id) {
+            auto& param = processor.parameter (id);
+            return param.convertFrom0to1 (param.getValue());
+        };
+        const double delay = sync.getToggleState()
+            ? std::min (2.0, plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), 120))
+            : read ("pre_delay_ms") * 0.001;
+        constexpr double step = 1.0 / 30;
+        view.update (tail.advance (step, delay, read ("decay"), freeze.getToggleState(), read ("bypass") > 0.5f), step);
     }
     plugkit::ui::ReverbVisualizer& view;
-    unsigned frame = 0;
+    GalleryProcessor& processor;
+    juce::Button& sync;
+    juce::Button& freeze;
+    juce::AudioParameterChoice& note;
+    preview::ReverbTail tail;
 };
 
 void frequencyPreview (PageContext& page)
@@ -1408,7 +1340,7 @@ void reverbPage (PageContext& page)
     using namespace plugkit::ui;
     {
         auto& s = page.add ("reverb1   /   Space", "ui/plugkit/ui/ReverbVisualizer.h",
-                            "Drag the handles to shape the tail, room and stereo field. Sync snaps Pre-delay to notes at 120 BPM. Freeze holds the tail.", shellWidth (670), shellHeight (474));
+                            "A simulated hit arrives every three seconds. Drag Pre-delay and Decay to change the tail. Sync follows 120 BPM. Freeze holds the current level.", shellWidth (670), shellHeight (474));
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
             page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
@@ -1428,7 +1360,24 @@ void reverbPage (PageContext& page)
         auto& division = s.make<staple::ViewSelector> ("Pre-delay");
         division.attach (note);
         s.place (division, { 276, 326, 146, 30 });
-        auto update = [&view, &spaceChoice, &freeze, &sync, &note, &division] {
+        auto& time = s.make<juce::Label>();
+        auto& duration = s.make<juce::Label>();
+        for (auto* readout : { &time, &duration })
+        {
+            readout->setJustificationType (juce::Justification::centred);
+            readout->setFont (staple::font (t::size::fs3));
+            readout->setColour (juce::Label::textColourId, colour::text2);
+        }
+        s.place (time, { 265, 326, 163, 30 });
+        s.place (duration, { 430, 326, 137, 30 });
+        s.make<juce::ParameterAttachment> (page.parameter ("pre_delay_ms"), [&time] (float ms) {
+            time.setText ("Pre-delay  " + valueText::time (ms), juce::dontSendNotification);
+        }).sendInitialUpdate();
+        s.make<juce::ParameterAttachment> (page.parameter ("decay"), [&duration] (float seconds) {
+            duration.setText ("Decay  " + valueText::decay (seconds, 20.0), juce::dontSendNotification);
+        }).sendInitialUpdate();
+        auto update = [&view, &spaceChoice, &freeze, &sync, &note, &division, &time] {
+            time.setVisible (! sync.getToggleState());
             division.setVisible (sync.getToggleState());
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (spaceChoice.getIndex()), .freeze = freeze.getToggleState(),
                                .shimmer = 0.25, .preDelayNote = sync.getToggleState() ? &note : nullptr });
@@ -1440,7 +1389,7 @@ void reverbPage (PageContext& page)
         });
         freeze.onClick = update;
         update();
-        s.make<ReverbPreview> (view);
+        s.make<ReverbPreview> (view, page.processor, sync, freeze, note);
         effectDials (page, s, 365, false);
         mountStudy (page, s, "reverb1");
     }
@@ -1914,6 +1863,15 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         {
             auto& dial = s.make<staple::LabelledKnob> (p, name, primary ? refined::medium : refined::small);
             dial.setLook (staple::Knob::Look::refined, glyph);
+            if (juce::String (id) == "gate_threshold")
+            {
+                auto& knob = dial.knob();
+                auto& ring = s.make<staple::LevelRing> (knob, page.parameter ("reduction_scale"),
+                    [model] (double) { return model->gateReduction; }, staple::LevelRing::Reading { true, colour::dynLive });
+                knob.setEndDotsVisible (false);
+                knob.setRing (&ring, refined::ringLane + 1.0f, refined::ringOffset);
+                staple::setHelp (knob, "Turn to set the gate threshold. The outer ring shows how much the gate takes away.", "Gate Threshold");
+            }
             placeCompact (dial, { area.getX(), area.getY() + (primary ? 0 : 132), area.getWidth(), dial.idealHeight() });
             control = &dial;
         }

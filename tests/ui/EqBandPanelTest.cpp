@@ -156,3 +156,23 @@ TEST_CASE ("A plugin's dynamics section opens between Gain and Q on a Dynamic Ba
     CHECK (host.control ("Hide Band 2 dynamics").isVisible());
     CHECK (host.panel().getWidth() == eq::BandPanel::openWidth);
 }
+
+TEST_CASE ("The dynamics buttons stay above Gain when switching from a static Band")
+{
+    Host host;
+    host.addBell (2, 1000.0f);
+    host.set ("band2_dynamic_range", -6.0f);
+    host.panel().setDynamicsSection (std::make_unique<Section>());
+    host.panel().show (2);
+    host.settleAnimations (400);
+    auto& row = *host.control ("Band 2 Clear Dynamics").getParentComponent();
+    const auto expected = row.getBounds();
+    REQUIRE (row.isShowing());
+    host.panel().show (1);
+    REQUIRE_FALSE (row.isVisible());
+    host.panel().show (2);
+    CHECK (row.getBounds() == expected);
+    host.settleAnimations (400);
+    CHECK (row.isShowing());
+    CHECK (row.getBounds() == expected);
+}

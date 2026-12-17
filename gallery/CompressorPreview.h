@@ -1,6 +1,8 @@
 #pragma once
 
 #include "GalleryProcessor.h"
+#include "CompressorGain.h"
+#include "plugkit/Gate.h"
 #include "plugkit/BandResponse.h"
 #include "plugkit/TransferCurve.h"
 #include "plugkit/ui/eq/EqHost.h"
@@ -34,6 +36,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
 {
     explicit Compressor (GalleryProcessor& p) : processor (p), history (p), bands (p.parameterState(), 3, idFor)
     {
+        gate.prepare (48000, 1);
         bands.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowCut, .q = 0.7071 });
         bands.setFixed (2, { .inUse = true, .shape = plugkit::Shape::Bell });
         bands.setFixed (3, { .inUse = true, .shape = plugkit::Shape::HighCut, .q = 0.7071 });
@@ -78,6 +81,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         processor.set ("comp_range", 60);
         processor.set ("comp_colour", 100);
         processor.set ("gate_on", index == 4 ? 1 : 0);
+        processor.set ("gate_threshold", -40);
         processor.set ("comp", 50);
     }
     // Starting points for auditioning the UI. Keep the user's threshold and
@@ -100,6 +104,9 @@ struct Compressor final : plugkit::ui::eq::EqHost
         const juce::ScopedValueSetter<bool> changing (loadingSource, true);
         processor.set ("comp_style", static_cast<float> (p.style));
         processor.set ("comp_follow", 0);
+        processor.set ("gate_on", p.style == 4 ? 1 : 0);
+        processor.set ("gate_threshold", -40);
+        gateRunning = false;
         processor.set ("ratio", p.ratio);
         processor.set ("knee", p.knee);
         processor.set ("attack", p.attack);
@@ -195,8 +202,38 @@ struct Compressor final : plugkit::ui::eq::EqHost
     }
     double outputTrim() const
     {
-        const double makeup = value ("auto_gain") > 0.5 ? std::min (12.0, 0.73 * plugkit::dynamics::gainReduction (-10, curve())) : 0.0;
-        return value ("output_gain") + makeup;
+        const auto gain = value ("output_gain");
+        if (value ("auto_gain") < 0.5) return gain;
+        return gain + makeup::estimateDb (curve(), { value ("attack"), value ("release"), value ("hold"),
+                                                     value ("auto_release") > 0.5, static_cast<size_t> (juce::roundToInt (value ("comp_style"))) });
+    }
+
+    // Comp1 defaults to Pre. The simulated detection level already includes
+    // the detector EQ, so feed it through GateStage with a flat key filter.
+    double gateLoss (double seconds)
+    {
+        using namespace plugkit::dynamics;
+        if (value ("gate_on") < 0.5)
+        {
+            gateRunning = false;
+            return 0;
+        }
+        GateSettings settings;
+        settings.on = true;
+        settings.thresholdDb = value ("gate_threshold");
+        gate.setSettings (settings, DetectionSource::Internal, {}, ! gateRunning);
+        gateRunning = true;
+        std::array<float, plugkit::runSamples> block;
+        float* channel = block.data();
+        const float key = static_cast<float> (plugkit::decibelsToGain (detector));
+        const int runs = std::max (1, juce::roundToInt (seconds * 48000 / plugkit::runSamples));
+        for (int i = 0; i < runs; ++i)
+        {
+            block.fill (key);
+            gate.startRun();
+            gate.process ({ &channel, 1, plugkit::runSamples }, nullptr, [] (double) {});
+        }
+        return -plugkit::gainToDecibels (block.back() / key);
     }
     double advance (double seconds)
     {
@@ -206,10 +243,13 @@ struct Compressor final : plugkit::ui::eq::EqHost
         detector = juce::jlimit (-80.0, 0.0, source < 0 ? db + response (hz) : filteredLevel (db, hz));
         if (value ("bypass") > 0.5)
         {
-            hold = reduction = 0;
+            hold = reduction = gateReduction = 0;
+            gateRunning = false;
             output = input;
             return detector;
         }
+        gateReduction = gateLoss (seconds);
+        detector -= gateReduction;
         const auto settings = curve();
         const auto target = plugkit::dynamics::gainReduction (detector, settings);
         if (target >= reduction)
@@ -222,13 +262,16 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         const auto ms = target >= reduction ? value ("attack") : value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
         reduction += (target - reduction) * (1 - std::exp (-1000 * seconds / ms));
-        output = input - reduction + outputTrim();
+        output = input - gateReduction - reduction + outputTrim();
         return detector;
     }
 
     GalleryProcessor& processor;
     plugkit::ui::EditHistory history;
     plugkit::ui::eq::BandParameters bands;
+    plugkit::dynamics::GateStage gate;
+    bool gateRunning = false;
+    double gateReduction = 0;
     bool loadingSource = false;
     int source = -1;
     double reduction = 0, phase = 3, hold = 0, input = -60, detector = -60, output = -60;
