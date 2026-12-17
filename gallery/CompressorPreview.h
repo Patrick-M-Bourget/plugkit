@@ -109,11 +109,12 @@ struct Compressor final : plugkit::ui::eq::EqHost
         processor.set ("comp_range", 60);
         processor.set ("hp_bypass", 0);
         processor.set ("detect_low", p.highPass);
-        processor.set ("lp_bypass", 1);
+        processor.set ("detect_high", 14000);
+        processor.set ("lp_bypass", 0);
         processor.set ("band3_frequency", p.bell);
         processor.set ("band3_gain", p.boost);
         processor.set ("band3_q", 1.2f);
-        processor.set ("band3_bypass", p.boost > 0 ? 0 : 1);
+        processor.set ("band3_bypass", 0);
         hold = reduction = 0;
         source = static_cast<int> (index);
     }
@@ -143,6 +144,55 @@ struct Compressor final : plugkit::ui::eq::EqHost
             default: return { -21 + 15 * std::sin (phase * 4.7), 50 * std::pow (240, phase / 8) };
         }
     }
+    static constexpr int bins = 48;
+    static double frequencyAt (int i) { return 20 * std::pow (1000.0, static_cast<double> (i) / bins); }
+    std::array<double, bins + 1> levels {};
+    plugkit::ui::AnalyzerSettings analyzerSettings() const override
+    {
+        plugkit::ui::AnalyzerSettings settings;
+        settings.showPostEq = settings.peakHold = false;
+        return settings;
+    }
+    int analysisCapacity() const override { return 800; }
+    int readAnalysis (plugkit::ui::eq::Tap tap, float* data, int count) override
+    {
+        if (tap != plugkit::ui::eq::Tap::preEq || source < 0)
+            return 0;
+        // Feed each Gallery EQ display the same pre-filter preview at the current frame.
+        std::fill_n (data, count, 0.0f);
+        for (int i = 0; i <= bins; ++i)
+        {
+            const double step = juce::MathConstants<double>::twoPi * frequencyAt (i) / sampleRate();
+            const double amplitude = std::pow (10, levels[static_cast<size_t> (i)] / 20);
+            double angle = phase * sampleRate() * step;
+            for (int j = 0; j < count; ++j, angle += step)
+                data[j] += static_cast<float> (amplitude * std::sin (angle));
+        }
+        return count;
+    }
+    // A simulated source spread over logarithmic bands. Sum the energy after
+    // detector filtering, keeping the audible input independent of the cuts.
+    double filteredLevel (double db, double hz)
+    {
+        const std::array filters { bands.read (1).eq, bands.read (2).eq, bands.read (3).eq };
+        double dry = 0, wet = 0;
+        for (int i = 0; i <= bins; ++i)
+        {
+            const auto n = static_cast<size_t> (i);
+            const double f = frequencyAt (i);
+            const double distance = std::log2 (f / hz);
+            const double ripple = 4 * std::sin (i * 1.6 + phase * 4) + 3 * std::sin (i * 5.2 - phase * 8);
+            const double shape = ripple - std::abs (distance) * (source == 1 ? 9 : 5) - 9;
+            levels[n] = db + shape;
+            double gain = 0;
+            for (const auto& band : filters)
+                if (! band.bypass)
+                    gain += plugkit::bandResponseDb (band, f, sampleRate());
+            dry += std::pow (10, shape / 10);
+            wet += std::pow (10, (shape + gain) / 10);
+        }
+        return db + 10 * std::log10 (wet / dry);
+    }
     double outputTrim() const
     {
         const double makeup = value ("auto_gain") > 0.5 ? std::min (12.0, 0.73 * plugkit::dynamics::gainReduction (-10, curve())) : 0.0;
@@ -153,7 +203,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         phase = std::fmod (phase + seconds, 24.0);
         const auto [db, hz] = signal();
         input = db;
-        detector = juce::jlimit (-80.0, 0.0, db + response (hz));
+        detector = juce::jlimit (-80.0, 0.0, source < 0 ? db + response (hz) : filteredLevel (db, hz));
         if (value ("bypass") > 0.5)
         {
             hold = reduction = 0;
@@ -191,10 +241,9 @@ struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::Level
     using Record = plugkit::ui::LevelGraph::Levels;
     explicit CompressorFeed (Compressor& c) : model (c) {}
     void skipLevels() override {}
-    int levelHistoryCapacity() const override { return initial ? 15000 : 50; }
+    int levelHistoryCapacity() const override { return 50; }
     int readLevels (Record* dest, int capacity) override
     {
-        initial = false;
         for (int i = 0; i < capacity; ++i)
         {
             if (remaining == 0)
@@ -208,7 +257,6 @@ struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::Level
         return capacity;
     }
     Compressor& model;
-    bool initial = true;
     int remaining = 0;
 };
 }

@@ -1676,8 +1676,8 @@ void compressorPreview (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
     constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
-    auto& s = page.add ("comp1   /   Playable preview", "EditorShell + LevelGraph + FaderColumn + PluginFooter",
-                        "Choose a source below. Pull Threshold down for more compression or up for less. Open Output for Auto Gain. Levels are simulated.", width, height);
+    auto& s = page.add ("comp1   /   Prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
+                        "Pull Threshold down for more compression. Drag the left node right to ignore bass or the right node left to ignore highs. The cuts affect detection only. Levels are simulated.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
     s.place (frame, { 0, 0, width, height });
@@ -1731,23 +1731,17 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     using Record = LevelGraph::Levels;
     auto& feed = s.make<preview::CompressorFeed> (*model);
     auto& history = s.make<LevelHistory<Record>> (s.stage(), feed);
-    auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
-                                     page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
+    staple::markOverlayLayer (quick);
+    auto& spectrum = s.make<eq::EqDisplay> (*model, edit);
+    spectrum.setDisplayHelp ("Drag the outer nodes to filter bass or treble in the detector. Drag the bell to change sensitivity.", "Detector EQ");
+    put (spectrum, { 94, 0, 358, 236 });
     auto& threshold = page.parameter ("comp_threshold");
     auto& fader = s.make<staple::FaderColumn> ("Threshold", "Pull down for more compression", -60, 0);
-    put (fader, { 340, 0, 116, 236 });
-    fader.setValueRides (true);
+    put (fader, { 0, 0, 88, 236 });
     fader.fader().describe (threshold);
     fader.fader().readLevel = [model] { return model->input; };
     s.make<staple::ThresholdAttachment> (fader.fader(), threshold, nullptr, nullptr);
     s.make<juce::ParameterAttachment> (threshold, [&fader] (float) { fader.repaint(); });
-    // Align the plot endpoints with the actual thumb travel, including its end padding.
-    auto& slider = fader.fader();
-    const int top = slider.getY() + juce::roundToInt (slider.thumbCentreY (0));
-    const int bottom = slider.getY() + juce::roundToInt (slider.thumbCentreY (-60));
-    const juce::Rectangle<int> plot { 0, top, 336, bottom - top };
-    put (graph, plot);
-    put (s.make<ThresholdLine> (threshold), plot);
     s.setHoverTarget (fader.fader());
     for (bool gr : { true, false })
     {
@@ -2027,7 +2021,7 @@ const std::vector<PageInfo>& pages()
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
         { "limiter1", "limiter1", "History, loudness, quality settings and linked strips.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
-        { "comp1", "comp1", "Quick compression by source, detailed timing and interactive detection EQ.", compPage, true },
+        { "comp1", "comp1", "Prototype with shared controls, detector EQ, timing and transfer curve.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", editorPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },

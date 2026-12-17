@@ -484,6 +484,27 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     auto* column = harness::findChild<staple::FaderColumn> (*quick);
     REQUIRE (column != nullptr);
     CHECK (harness::findChild<staple::Wheel> (*quick) == nullptr);
+    auto* detector = harness::findChild<plugkit::ui::eq::EqDisplay> (*quick);
+    REQUIRE (detector != nullptr);
+    const auto low = value ("detect_low"), high = value ("detect_high");
+    detector->selectBand (1);
+    REQUIRE (detector->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    detector->keyStateChanged (false);
+    detector->selectBand (3);
+    REQUIRE (detector->keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
+    detector->keyStateChanged (false);
+    editor.view.chip().pick (1);
+    CHECK (value ("detect_low") > low);
+    CHECK (value ("detect_high") < high);
+    CHECK (value ("lp_bypass") < 0.5f);
+    CHECK (value ("hp_bypass") < 0.5f);
+    editor.view.chip().pick (0);
+    auto& output = editor.footer.outputPopover();
+    output.openFrom (editor.footer.outputReadout());
+    REQUIRE (output.isOpen());
+    CHECK_FALSE (editor.getLocalArea (&output, output.getLocalBounds()).intersects (
+        editor.getLocalArea (column, column->getLocalBounds())));
+    REQUIRE (output.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
     const auto presets = frame->session.presetLibrary().factoryPresets();
     REQUIRE (presets.size() == 2);
     editor.source.chip().pick (1);
@@ -589,5 +610,30 @@ TEST_CASE ("Gallery Quick sources drive gain reduction, makeup and bypass")
         c.advance (0.005);
         CHECK (std::abs (c.output - c.input) < 0.001);
         CHECK (c.reduction < 0.001);
+    }
+}
+
+TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the input")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    for (bool bass : { true, false })
+    {
+        c.chooseSource (bass ? 1 : 3);
+        p.set ("comp_threshold", -40);
+        p.set ("hp_bypass", 1);
+        c.phase = bass ? 1.5 : 1.6;
+        c.reduction = 0;
+        c.advance (0.04);
+        const auto input = c.input, before = c.reduction;
+        p.set (bass ? "detect_low" : "detect_high", bass ? 600 : 200);
+        p.set (bass ? "hp_bypass" : "lp_bypass", 0);
+        c.phase -= 0.04;
+        c.reduction = 0;
+        c.advance (0.04);
+        CHECK (std::abs (c.input - input) < 0.001);
+        CHECK (c.detector < input - 6);
+        CHECK (c.reduction < before);
     }
 }

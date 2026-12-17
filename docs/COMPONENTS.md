@@ -189,13 +189,15 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 ## Compressor preview
 
-**comp1** opens in Quick inside the shared EditorShell. The top preset browser offers Light touch and Firm control as starting thresholds. The Source dropdown in the footer loads timing, detector EQ, ratio and knee for Vocals, Bass, Guitar, Drums or Mix Bus while preserving Threshold. Pull the fader down for more compression and up for less. The graph line tracks the same −60 to 0 dB range.
+**comp1** opens in Quick inside the shared EditorShell. The top preset browser offers Light touch and Firm control as starting thresholds. The Source dropdown in the footer loads timing, detector EQ, ratio and knee for Vocals, Bass, Guitar, Drums or Mix Bus while preserving Threshold. Pull the fader down for more compression and up for less. The fader covers −60 to 0 dB.
 
-Use the footer power button to bypass processing. Drag the output level to trim gain or click it to open the Output popover. Auto Gain estimates makeup from the curve at −10 dB. The View dropdown switches layouts.
+Quick and Detail use the same `EqDisplay` as eq1. Drag the outer nodes horizontally to roll off bass or treble in the detector. The middle node controls the bell. All three bands are active when selecting a source. The spectrum shows simulated input before detector filtering.
+
+Use the footer power button to bypass processing. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from the curve at −10 dB. The View dropdown switches layouts.
 
 Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
 
-Each source generates a distinct level envelope and detector frequency. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Colour, saturation and gate settings demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
+Each source generates a distinct envelope and a simulated spectrum. Detection sums the energy after applying the filter response to each logarithmic bin. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Colour, saturation and gate settings demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
 
 ## Compressor timing
 
