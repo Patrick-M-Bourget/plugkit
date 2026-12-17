@@ -255,7 +255,8 @@ PATH=$(fake_mac "$repo"):$PATH expect pass "" "screens runs the TEST_TARGETS' sc
 expect_built "screens builds every TEST_TARGETS target" "$repo/build" demo_dsp_tests demo_ui_tests
 expect_ran "screens renders from the TEST_TARGETS target holding [.screens]" "$repo" demo_ui_tests "[.screens] $repo/shots"
 expect_not_ran "screens leaves a TEST_TARGETS target without [.screens] tests" "$repo" demo_dsp_tests
-GITHUB_ACTIONS=1 PATH=$(fake_mac "$repo"):$PATH expect pass "" "paint runs the TEST_TARGETS' paint test" "$repo" paint
+# Simulate hosted CI so a busy self-hosted Mac cannot skip the fake paint test.
+GITHUB_ACTIONS=1 RUNNER_ENVIRONMENT=github-hosted PATH=$(fake_mac "$repo"):$PATH expect pass "" "paint runs the TEST_TARGETS' paint test" "$repo" paint
 expect_ran "paint times the TEST_TARGETS target holding [paint]" "$repo" demo_ui_tests "[paint]"
 
 repo=$(plugin "${base[@]}" 'TEST_TARGETS="demo_dsp_tests demo_ui_tests"')
