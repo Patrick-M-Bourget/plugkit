@@ -575,6 +575,14 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         CHECK (count == 3);
         if (info.slug == "gate1")
         {
+            auto centre = [row] (const juce::String& title) {
+                auto* hero = harness::findChild<staple::HeroControl> (*row, [&] (auto& c) { return c.getTitle() == title; });
+                REQUIRE (hero != nullptr);
+                return hero->getBounds().getCentreX();
+            };
+            CHECK (centre ("Character") < centre ("Threshold"));
+            CHECK (centre ("Threshold") == row->getWidth() / 2);
+            CHECK (centre ("Threshold") < centre ("Depth"));
             processor.set ("character", 80);
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);

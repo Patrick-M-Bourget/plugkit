@@ -1963,7 +1963,7 @@ staple::HeroRow& gateRow (PageContext& page, Specimen& s)
     auto& character = heroDial (page, s, "character", "Character", staple::Icon::character, t::knob::q);
     character.setEnds ("Tight", "Natural");
     auto& row = s.make<staple::HeroRow>();
-    for (auto* hero : { &threshold, &depth, &character }) row.add (*hero);
+    for (auto* hero : { &character, &threshold, &depth }) row.add (*hero);
     return row;
 }
 
