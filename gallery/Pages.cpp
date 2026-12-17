@@ -926,7 +926,7 @@ void dynamicPage (PageContext& page)
         p.setValueNotifyingHost (p.convertTo0to1 (slot == 3 ? -8.0f : 7.0f));
     }
     auto& display = s.make<eq::EqDisplay> (live, live.editing);
-    s.place (display, { 0, 0, 680, 215 });
+    s.place (display, { 0, 0, 680, 182 }); // Leave the frequency axis clear of both detector labels.
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
     s.place (panel, { 0, 215, 680, 170 });
     panel.setAnchor ({ 340, 382 });
