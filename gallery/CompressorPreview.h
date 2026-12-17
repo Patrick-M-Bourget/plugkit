@@ -205,10 +205,17 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         return db + 10 * std::log10 (wet / dry);
     }
+    juce::Component::SafePointer<juce::Button> listen;
+    bool auditioning() const
+    {
+        auto* button = listen.getComponent();
+        return button && button->isShowing() && button->getState() == juce::Button::buttonDown && value ("bypass") < 0.5;
+    }
+
     double outputTrim() const
     {
         const auto gain = value ("output_gain");
-        if (value ("auto_gain") < 0.5) return gain;
+        if (auditioning() || value ("auto_gain") < 0.5) return gain;
         return gain + makeup::estimateDb (curve(), { value ("attack"), value ("release"), value ("hold"),
                                                      value ("auto_release") > 0.5, static_cast<size_t> (juce::roundToInt (value ("comp_style"))) });
     }
@@ -338,7 +345,8 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         const bool before = model.value ("comp_position") < 0.5;
         const double drive = plugkit::decibelsToGain (model.value ("comp_drive"));
         const int placement = juce::roundToInt (model.value ("comp_placement"));
-        const double amplitude = plugkit::decibelsToGain (model.input);
+        const bool audition = model.auditioning();
+        const double amplitude = plugkit::decibelsToGain (audition ? model.detector : model.input);
         const double gate = plugkit::decibelsToGain (-model.gateReduction);
         const double leftGain = plugkit::decibelsToGain (-model.reduction);
         const double rightGain = plugkit::decibelsToGain (-model.rightReduction);
@@ -356,7 +364,11 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
             const double angle = juce::MathConstants<double>::twoPi * i / count;
             double l = amplitude * std::sin (angle);
             double r = balance * l + amplitude * 0.28 * std::cos (angle);
-            if (! bypass && placement == 0)
+            if (audition)
+            {
+                if (placement != 0) r = placement == 1 ? l : -l;
+            }
+            else if (! bypass && placement == 0)
             {
                 l = process (l, leftGain);
                 r = process (r, rightGain);

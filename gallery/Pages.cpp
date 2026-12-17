@@ -2371,16 +2371,36 @@ void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, 
     }
 }
 
-juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history)
+void detectorListen (Specimen& s, juce::Component& parent, CompressorState model, int x, int y)
+{
+    auto& listen = s.make<staple::IconButton> ("Detection Audition", staple::Icon::headphones);
+    listen.setTitle ("Detection Audition");
+    listen.setClickingTogglesState (false);
+    listen.setWantsKeyboardFocus (true);
+    listen.onStateChange = [&listen, model] {
+        const bool held = listen.getState() == juce::Button::buttonDown;
+        if (held == listen.getToggleState()) return;
+        if (held) model->listen = &listen;
+        else if (model->listen.getComponent() == &listen) model->listen = nullptr;
+        listen.setToggleState (held, juce::dontSendNotification);
+    };
+    parent.addAndMakeVisible (listen);
+    listen.setBounds (x, y, 28, 24);
+    staple::setHelp (listen, "Hold to see the filtered detector on the output meters. Gallery audio is silent.", "Detection Audition");
+}
+
+constexpr int advancedWidth = 764;
+juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history, CompressorState model)
 {
     using I = staple::Icon;
     auto& row = s.make<juce::Component> ("Compressor advanced");
-    row.setSize (564, 148);
+    row.setSize (advancedWidth, 148);
     auto& key = s.make<staple::ChoiceChip> (page.parameter ("comp_key"), history, staple::ChoiceChip::Config {});
     row.addAndMakeVisible (key);
     key.setBounds (12, 2, 120, 24);
     staple::setHelp (key, "Listen to the track or a simulated external kick at 120 BPM.", "Detection Source");
-    detectionButtons (page, s, row, 202, 14, 134);
+    detectionButtons (page, s, row, 234, 14, 190);
+    detectorListen (s, row, model, 720, 2);
     auto& power = s.make<staple::IconButton> ("Gate", I::power);
     power.setTitle ("Gate");
     power.setClickingTogglesState (true);
@@ -2409,6 +2429,8 @@ juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui
     knob (280, "comp_gate_hold", "Hold", I::lookahead, "Keep the gate open after the key falls.");
     knob (380, "comp_gate_release", "Release", I::release, "Set how quickly the gate closes.");
     knob (504, "comp_range", "Comp Range", I::distance, "Limit compressor gain reduction independently of the gate.");
+    knob (604, "comp_hp_slope", "HP Slope", I::lowCut, "Set detector roll-off below the high-pass cut.");
+    knob (704, "comp_lp_slope", "LP Slope", I::highCut, "Set detector roll-off above the low-pass cut.");
     return row;
 }
 
@@ -2491,9 +2513,9 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
     fullRow.setBounds (160, 252, 564, fullRow.idealHeight());
-    auto& details = compressorAdvanced (page, s, frame.session.editHistory());
+    auto& details = compressorAdvanced (page, s, frame.session.editHistory(), model);
     expanded.addChildComponent (details);
-    details.setTopLeftPosition (160, 242);
+    details.setTopLeftPosition ((884 - advancedWidth) / 2, 242);
     editor.advanced.onToggle = [&details, &fullRow] (bool open) {
         fullRow.setVisible (! open);
         details.setVisible (open);
@@ -2689,6 +2711,7 @@ void compressorDetection (PageContext& page, const CompressorState& model)
         x += 90;
     }
     detectionButtons (page, s, s.stage(), 91, 244, 225);
+    detectorListen (s, s.stage(), model, 602, 232);
 }
 
 staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const CompressorState& model)
@@ -2763,9 +2786,9 @@ void compPage (PageContext& page)
     compressorPreview (page, model);
     {
         auto& advancedStudy = page.add ("comp1   /   Advanced", "FooterAdvanced + ParameterRing + ChoiceChip",
-                                "In Detail, open Advanced. Switch the detector source or toggle filters. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", 564, 148);
+                                "In Detail, open Advanced. Adjust both slopes and hold headphones to meter the key. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", advancedWidth, 148);
         advancedStudy.keep (model);
-        auto& detailRow = compressorAdvanced (page, advancedStudy, model->history);
+        auto& detailRow = compressorAdvanced (page, advancedStudy, model->history, model);
         advancedStudy.place (detailRow, detailRow.getLocalBounds());
     }
     {

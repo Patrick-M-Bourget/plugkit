@@ -762,6 +762,19 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     REQUIRE (key != nullptr);
     key->pick (1);
     CHECK (value ("comp_key") == 1);
+    auto* listen = harness::findChild<staple::IconButton> (*details, [] (auto& c) { return c.getTitle() == "Detection Audition"; });
+    REQUIRE (listen != nullptr);
+    listen->setState (juce::Button::buttonDown);
+    CHECK (listen->getToggleState());
+    listen->setState (juce::Button::buttonNormal);
+    CHECK_FALSE (listen->getToggleState());
+    for (auto [id, name] : { std::pair { "comp_hp_slope", "High-Pass Slope" }, { "comp_lp_slope", "Low-Pass Slope" } })
+    {
+        auto* slope = harness::findChild<staple::LabelledKnob> (*details, [name] (auto& c) { return c.getName() == name; });
+        REQUIRE (slope != nullptr);
+        slope->knob().setValue (36, juce::sendNotificationSync);
+        CHECK (value (id) == 36);
+    }
     auto* gateHold = harness::findChild<staple::LabelledKnob> (*details, [] (auto& c) { return c.getName() == "Gate Hold"; });
     REQUIRE (gateHold != nullptr);
     auto* copy = harness::findChild<staple::LabelledKnob> (page, [gateHold] (auto& c) {
@@ -2013,6 +2026,39 @@ TEST_CASE ("Gallery stereo output uses separate taps, pan, clipping and bypass")
     out.render();
     CHECK_FALSE (out.isClipLit (0));
     CHECK (std::abs (out.readOutputLevel (1).peakDb - r.peakDb) < 0.01);
+}
+
+TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields to bypass")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    staple::IconButton button ("Detection Audition", staple::Icon::headphones);
+    button.setSize (28, 24);
+    button.addToDesktop (juce::ComponentPeer::windowIsTemporary);
+    button.setVisible (true);
+    c.listen = &button;
+    c.input = -6;
+    c.detector = -36;
+    p.set ("output_gain", 3);
+    p.set ("auto_gain", 1);
+    p.set ("comp_placement", 1);
+    out.render();
+    const auto normal = c.output;
+    button.setState (juce::Button::buttonDown);
+    out.render();
+    CHECK (std::abs (c.output + 33) < 0.01);
+    p.set ("bypass", 1);
+    out.render();
+    CHECK (std::abs (c.output + 6) < 0.01);
+    p.set ("bypass", 0);
+    button.setState (juce::Button::buttonNormal);
+    out.render();
+    CHECK (std::abs (c.output - normal) < 0.01);
+    button.setState (juce::Button::buttonDown);
+    button.setVisible (false);
+    CHECK_FALSE (c.auditioning());
 }
 
 TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")
