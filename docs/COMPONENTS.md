@@ -76,6 +76,14 @@ gain.setFaceCaption ("Gain");
 
 Placement rules (Pat, Dec 2026): pair a centre value with a ring value where it fits; toggles such as Sync or Auto are icons above the knob, never text pills on the panel.
 
+### Outer ring interaction and metering
+
+Use `Knob::isLit()` for the face and `Knob::isRingLit()` for the editable ring. Hover and drag should highlight only the target being edited. Keep the wider hit area even when drawing a hairline.
+
+- Use `ParameterRing` for an independent second parameter. The track brightens and the end dot grows when the pointer enters the lane.
+- Use `RangeRing` for a span relative to the knob. Supply the current absolute value through `liveValue`, or return `std::nullopt` when there is no signal. A refined ring with at least the standard refined offset draws live movement inside the editable range. The eq1 Gallery page demonstrates signed cuts and boosts with automatic or manual detector movement.
+- Use `LevelRing` for a read-only meter. Create it before adding the knob to the editor, call `knob.setRing (&meter, width, offset)`, and detach it before destruction if the knob outlives it. The meter ignores pointer input. In the comp1 Gallery example, the threshold ring reads input level and the ratio ring reads positive gain reduction from the top of a 24 dB scale. Both follow the same simulated signal as the transfer curve.
+
 ## Sections, panels and switches
 
 | Piece | Header | Purpose | Opt-in |

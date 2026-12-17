@@ -240,7 +240,7 @@ juce::Point<float> Knob::getFaceCentre() const { return getLocalBounds().toFloat
 
 bool Knob::isOnRing (juce::Point<float> position) const
 {
-    if (ring == nullptr)
+    if (ring == nullptr || ! ring->isInteractive())
         return false;
     const float distance = position.getDistanceFrom (getFaceCentre());
     return distance > getFaceRadius() + 1.0f && distance <= hitRadius();
@@ -408,8 +408,8 @@ bool Knob::hitTest (int x, int y)
 //==============================================================================
 void Knob::mouseEnter (const juce::MouseEvent& e)
 {
+    mouseMove (e); // Resolve the lane before lighting the face or opening a readout.
     setHovered (true);
-    mouseMove (e); // first, so the Readout shows what is under the pointer
     if (isEnabled())
         showTooltip();
 }
@@ -421,6 +421,7 @@ void Knob::mouseMove (const juce::MouseEvent& e)
     {
         ringHovered = over;
         ring->ringHover (*this, over);
+        litChanged();
     }
     // Only here, on the face or ring: off them, the Readout keeps the content (and so the size, and the way to it) it had
     // as the pointer left.
@@ -440,6 +441,7 @@ void Knob::mouseExit (const juce::MouseEvent& e)
         ringHovered = false;
         if (ring != nullptr)
             ring->ringHover (*this, false);
+        litChanged();
     }
     if (! isMouseDragging() && ! ringDragging)
         hideTooltipUnlessHovered (e.getScreenPosition());
@@ -453,6 +455,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
     if (isOnRingAsHit (e) || (ring != nullptr && e.mods.isAltDown() && ring->ringTakesAltDrag()))
     {
         ringDragging = true;
+        readoutOnRing = true;
         ring->ringMouseDown (*this, e);
         showTooltip();
         litChanged();
@@ -501,6 +504,8 @@ void Knob::mouseUp (const juce::MouseEvent& e)
             tooltip->refresh();
     }
     endMouseDrag();
+    if (ring != nullptr && hovered)
+        mouseMove (e);
     // A click that stayed put: the first click of a double-click turns it on or off, and its second turns it back, as the
     // double-click resets the amount.
     if (powerPress.has_value() && hasPowerToggle() && isEnabled() && e.position.getDistanceFrom (*powerPress) <= powerClickSlop)

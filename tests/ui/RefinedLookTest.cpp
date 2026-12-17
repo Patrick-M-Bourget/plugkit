@@ -255,3 +255,30 @@ TEST_CASE ("Refined look snapshots: knobs, a hairline ring, a wheel and the ligh
     harness::writeSnapshot (readouts, "refined-readout");
     host.editor->removeChildComponent (&strip);
 }
+
+TEST_CASE ("Outer ring hover highlights the hairline without changing the knob face or its glow")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob dial (refined::small, "Gain");
+    dial.setLook (staple::Knob::Look::refined);
+    staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setStyle (staple::ParameterRing::Style::hairline);
+    dial.setSize (dial.getIdealSize(), dial.getIdealSize());
+    const auto centre = dial.getFaceCentre();
+    const auto edge = centre.translated (0.0f, -dial.getFaceRadius() - refined::ringOffset);
+    const auto before = dial.createComponentSnapshot (dial.getLocalBounds());
+    dial.mouseEnter (harness::mouseEvent (dial, edge, {}, edge));
+    const auto after = dial.createComponentSnapshot (dial.getLocalBounds());
+    int changedFace = 0, changedLane = 0;
+    for (int y = 0; y < after.getHeight(); ++y)
+        for (int x = 0; x < after.getWidth(); ++x)
+            if (before.getPixelAt (x, y) != after.getPixelAt (x, y))
+            {
+                if (centre.getDistanceFrom (juce::Point<int> (x, y).toFloat().translated (0.5f, 0.5f)) < dial.getFaceRadius() + 3.0f)
+                    ++changedFace;
+                else
+                    ++changedLane;
+            }
+    CHECK (changedFace == 0);
+    CHECK (changedLane > 20);
+}

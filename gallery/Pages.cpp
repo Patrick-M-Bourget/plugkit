@@ -46,6 +46,7 @@
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/controls/RangeRing.h"
+#include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/SectionIcons.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
@@ -399,6 +400,8 @@ void knobsPage (PageContext& page)
             k.setLook (staple::Knob::Look::refined, icon);
             auto& ring = s.make<staple::ParameterRing> (k.knob(), page.parameter (outer), fill);
             ring.setStyle (staple::ParameterRing::Style::hairline);
+            if (x == 0)
+                s.setHoverTarget (k.knob(), { 0, -juce::roundToInt (k.knob().getFaceRadius() + refined::ringOffset) });
             constexpr int w = 140;
             s.place (k, { x, 125 - k.idealHeight(), w, k.idealHeight() });
             s.place (ring, k.getBounds().withSize (k.knob().getWidth(), k.knob().getHeight()) + k.knob().getPosition());
@@ -407,7 +410,7 @@ void knobsPage (PageContext& page)
     }
     {
         auto& s = page.add ("RangeRing placements (generic)", controls + "RangeRing.h  setPlacement",
-                            "For signed Gain changes, see Dynamic EQ. Here the face moves a threshold. Drag the outer ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
+                            "See eq1 for signed ranges and comp1 for meter rings. Here the face moves a threshold. Drag the outer ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
         int x = 0;
         for (auto placement : { staple::RangeRing::Placement::fromValue, staple::RangeRing::Placement::belowValue,
                                 staple::RangeRing::Placement::centredOnValue })
@@ -424,6 +427,8 @@ void knobsPage (PageContext& page)
             const int size = k.getIdealSize();
             s.place (k, { x + 85 - size / 2, 56 - size / 2, size, size });
             s.place (ring, k.getBounds());
+            if (x == 0)
+                s.setHoverTarget (k, { 0, -juce::roundToInt (k.getFaceRadius() + t::knob::ringOffset) });
             using Placement = staple::RangeRing::Placement;
             auto& values = s.make<Painted> ([&k, &ring, placement] (juce::Graphics& g, juce::Rectangle<int> area) {
                 const auto name = placement == Placement::fromValue ? "ABOVE" : placement == Placement::belowValue ? "BELOW" : "CENTRED";
@@ -814,7 +819,7 @@ struct LiveEq final : plugkit::ui::eq::EqHost
     double sampleRate() const override { return 48000.0; }
 
     // Movement is the detector output for this illustration, never a threshold or a second gain.
-    double movement = 0.0;
+    double movement = 0.5;
     bool hasProcessedAudio() const override { return movement > 0.0; }
     double liveGainDb (int slot) const override
     {
@@ -865,7 +870,7 @@ public:
             g.drawText ((value > 0 ? "+" : "") + juce::String (value, 2) + " dB", box, juce::Justification::centred);
         };
         column (live.auditionSlot != 0 ? "AUDITION" : "GAIN", b.eq.gain, colour::text1);
-        column ("DYNAMIC RANGE", b.dynamicRange, colour::dynRange.brighter (0.35f));
+        column ("DYNAMIC RANGE", b.dynamicRange, staple::LookAndFeel::accent (*this, colour::dynRange));
         column ("FULL MOVEMENT", juce::jlimit (-30.0, 30.0, b.eq.gain + b.dynamicRange), colour::text1);
         column (b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
     }
@@ -881,7 +886,7 @@ void dynamicPage (PageContext& page)
     namespace eq = plugkit::ui::eq;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. The slider drives the detector.", 680, 520);
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. The moving arc shows live gain. Turn Auto off to set the simulated detector.", 680, 520);
     auto& live = s.keep (std::make_shared<LiveEq>());
     for (int slot : { 3, 5 })
     {
@@ -909,17 +914,42 @@ void dynamicPage (PageContext& page)
     display.selectBand (3);
     refineChildren (panel);
     s.place (s.make<GainReadings> (live, panel), { 0, 395, 680, 46 });
-    auto& label = s.make<juce::Label> ("", "Simulated movement");
+    auto& label = s.make<juce::Label> ("", "Detector depth");
     s.place (label, { 45, 455, 168, 38 });
-    auto& motion = s.make<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    struct DetectorDepth final : juce::Slider, private juce::Timer
+    {
+        void animate (bool running)
+        {
+            setEnabled (! running);
+            if (running)
+                startTimerHz (30);
+            else
+                stopTimer();
+        }
+        void timerCallback() override
+        {
+            phase += 0.06;
+            setValue (50.0 + 48.0 * std::sin (phase), juce::sendNotificationSync);
+        }
+        double phase = 0.0;
+    };
+    auto& motion = s.make<DetectorDepth>();
     motion.setName ("Simulated detector movement");
     motion.setRange (0, 100, 1);
     motion.setTextValueSuffix (" %");
     motion.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     motion.onValueChange = [&live, &motion] { live.movement = motion.getValue() / 100.0; };
     motion.setValue (50, juce::sendNotificationSync);
-    s.place (motion, { 210, 455, 430, 38 });
-    s.setHoverTarget (panel);
+    s.place (motion, { 185, 455, 355, 38 });
+    auto& play = s.make<staple::PillButton> ("Auto");
+    play.setClickingTogglesState (true);
+    play.setToggleState (true, juce::dontSendNotification);
+    play.onClick = [&play, &motion] { motion.animate (play.getToggleState()); };
+    play.onClick();
+    s.place (play, { 555, 462, play.idealWidth(), 24 });
+    for (auto* child : panel.getChildren())
+        if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
+            s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
 }
 
 struct PreviewPeak
@@ -1309,7 +1339,7 @@ void compPage (PageContext& page)
 {
     using namespace plugkit::ui;
     auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
-                        "Adjust threshold, ratio and knee. The dot follows a simulated input level.", 604, 350);
+                        "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 604, 350);
     struct Detector final : LevelReading
     {
         double next (double seconds) override
@@ -1338,6 +1368,19 @@ void compPage (PageContext& page)
     {
         auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
         dial.setLook (staple::Knob::Look::refined, icon);
+        if (juce::String (id) != "knee")
+        {
+            const bool reduction = juce::String (id) == "ratio";
+            auto& knob = dial.knob();
+            auto& meter = s.make<staple::LevelRing> (knob, page.parameter (reduction ? "reduction_scale" : "threshold"),
+                [&graph, reduction] (double) {
+                    if (const auto dot = graph.dot())
+                        return reduction ? dot->x - dot->y : dot->x;
+                    return reduction ? 0.0 : -80.0;
+                }, staple::LevelRing::Reading { reduction, reduction ? colour::dynLive : colour::anSc });
+            knob.setEndDotsVisible (false);
+            knob.setRing (&meter, refined::ringLane + 1.0f, refined::ringOffset);
+        }
         s.place (dial, { 392, y, 150, dial.idealHeight() });
         y += 112;
     }

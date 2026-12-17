@@ -55,6 +55,7 @@ public:
     // Where on the knob's sweep the fill ends, 0 to 1.
     double filledTo() const;
 
+    bool isInteractive() const override { return false; }
     void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) override;
 
 private:

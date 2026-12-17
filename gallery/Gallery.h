@@ -58,7 +58,8 @@ public:
     juce::Rectangle<int> stageBounds() const { return stageArea.getLocalBounds(); }
 
     // What the hovered state hovers; the first piece placed unless set.
-    void setHoverTarget (juce::Component& target) { hoverTarget = &target; }
+    void setHoverTarget (juce::Component& target, juce::Point<int> offset = {}) { hoverTarget = &target; hoverOffset = offset; }
+    juce::Point<int> getHoverOffset() const { return hoverOffset; }
     juce::Component* getHoverTarget() const { return hoverTarget; }
     // A state the specimen can't show (a meter has no hover): it shows at rest then, saying so.
     void setFixed (bool fixed) { isFixed = fixed; }
@@ -87,6 +88,7 @@ private:
     std::vector<std::shared_ptr<void>> pieces;
     std::vector<std::shared_ptr<void>> kept;
     juce::Component* hoverTarget = nullptr;
+    juce::Point<int> hoverOffset;
     bool isFixed = false;
     std::function<void()> onShown;
     int noteHeight() const;

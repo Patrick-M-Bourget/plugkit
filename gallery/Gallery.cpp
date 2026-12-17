@@ -206,7 +206,7 @@ void Page::applyState()
             auto* target = specimen->getHoverTarget();
             if (target == nullptr)
                 continue;
-            const auto centre = target->getLocalBounds().getCentre();
+            const auto centre = target->getLocalBounds().getCentre() + specimen->getHoverOffset();
             auto* under = target->getComponentAt (centre);
             if (under == nullptr)
                 under = target;

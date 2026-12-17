@@ -92,7 +92,8 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout l;
-        l.add (number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
+        l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
+               number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
         l.add (number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
                number ("character", "Character", { 0, 100 }, 45, 0, "%"),

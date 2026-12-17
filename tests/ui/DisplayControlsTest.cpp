@@ -331,6 +331,38 @@ struct Ring : harness::OpenEditor<TestProcessor>
 };
 } // namespace
 
+TEST_CASE ("Outer ring hover and Option drag light only the range until release")
+{
+    Ring r;
+    auto& k = r.gain;
+    k.setLook (staple::Knob::Look::refined);
+    const auto face = k.getFaceCentre(), lane = r.onRing();
+    const auto centre = harness::mouseEvent (k, face, {}, face);
+    const auto edge = harness::mouseEvent (k, lane, {}, lane);
+    k.mouseEnter (centre);
+    CHECK (k.isLit());
+    CHECK_FALSE (k.isRingLit());
+    k.mouseMove (edge);
+    CHECK_FALSE (k.isLit());
+    CHECK (k.isRingLit());
+    k.mouseMove (centre);
+    CHECK (k.isLit());
+    CHECK_FALSE (k.isRingLit());
+    k.mouseDown (harness::mouseEvent (k, face, juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier, face));
+    CHECK_FALSE (k.isLit());
+    CHECK (k.isRingLit());
+    k.mouseUp (centre);
+    CHECK_FALSE (k.isRingLit());
+    CHECK (k.isLit());
+    k.mouseEnter (edge);
+    k.mouseDown (harness::mouseEvent (k, lane, juce::ModifierKeys::leftButtonModifier, lane));
+    k.mouseExit (edge);
+    CHECK (k.isRingLit());
+    k.mouseUp (centre);
+    CHECK_FALSE (k.isRingLit());
+    CHECK_FALSE (k.isLit());
+}
+
 TEST_CASE ("Dragging a knob's range ring sets the range, 60 per 200 px, and a double-click on it sets 0; the knob is untouched")
 {
     Ring r;
