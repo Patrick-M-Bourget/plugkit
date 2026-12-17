@@ -99,6 +99,32 @@ TEST_CASE ("AdaptiveDeHum: a slow-drifting hum is tracked and kept down, the met
     CHECK (rms (tailOf (audio.front(), tail)) < rms (tailOf (source, tail)) * 0.35);
 }
 
+TEST_CASE ("AdaptiveDeHum: a sweep within the scan band is tracked")
+{
+    const double sampleRate = 48000.0;
+    const double latencySec = 2.0;
+    const int numSamples = 4 * 48000;
+
+    // A sweep from 55 Hz to 100 Hz over 4 s — slow enough to stay in the scan band, fast enough to
+    // exercise the tracker's ramp lag.
+    std::vector<float> source (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double t = static_cast<double> (i) / sampleRate;
+        const double freq = 55.0 + (100.0 - 55.0) * (t / 4.0);
+        // Phase must stay the integral of the instantaneous frequency: integrate to keep the sine honest.
+        const double phase = 2.0 * std::numbers::pi
+            * (55.0 * t + (100.0 - 55.0) / 2.0 * (t * t) / 4.0);
+        source[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (phase));
+    }
+
+    AdaptiveDeHumStage stage (latencySec);
+    const auto audio = played (profile (60.0, 4), source, 2, sampleRate, latencySec, &stage);
+
+    // By the end of the sweep the track sits within 2 Hz of the true 100 Hz.
+    CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 100.0) < 2.0);
+}
+
 TEST_CASE ("AdaptiveDeHum: a wanted tone at a harmonic passes while the buzz stays attenuated")
 {
     const double sampleRate = 48000.0;
