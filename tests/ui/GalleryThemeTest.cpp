@@ -1,3 +1,5 @@
+#include "../../gallery/EqPreview.h"
+#include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 #include "../../gallery/CompressorPreview.h"
@@ -885,4 +887,120 @@ TEST_CASE ("Gallery limiter recovery follows Release and bypass returns the dela
     };
     const double fast = recovery (5);
     CHECK (recovery (800) > fast + 100);
+}
+
+TEST_CASE ("Gallery EQ post spectrum follows each band at the frequency it processes")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::preview::LiveEq live;
+    const auto set = [&] (const char* field, float value) {
+        auto& p = *live.parameters.find (5, field);
+        p.setValueNotifyingHost (p.convertTo0to1 (value));
+    };
+    const auto tone = [&] (plugkit::ui::eq::Tap tap, double hz) {
+        std::array<float, 2400> data {};
+        live.readAnalysis (tap, data.data(), static_cast<int> (data.size()));
+        double sine = 0, cosine = 0;
+        for (size_t i = 0; i < data.size(); ++i)
+        {
+            const double a = juce::MathConstants<double>::twoPi * hz * static_cast<double> (i) / live.sampleRate();
+            sine += data[i] * std::sin (a);
+            cosine += data[i] * std::cos (a);
+        }
+        return 20 * std::log10 (std::hypot (sine, cosine));
+    };
+    using Tap = plugkit::ui::eq::Tap;
+    const double pre = tone (Tap::preEq, 3000);
+    set ("gain", 12);
+    CHECK (tone (Tap::postEq, 3000) > pre + 11);
+    CHECK (std::abs (tone (Tap::preEq, 3000) - pre) < 0.01);
+    set ("frequency", 180);
+    CHECK (tone (Tap::postEq, 3000) < pre + 1);
+    CHECK (tone (Tap::postEq, 180) > tone (Tap::preEq, 180) + 11);
+    set ("bypass", 1);
+    CHECK (tone (Tap::postEq, 180) < tone (Tap::preEq, 180) + 3);
+    std::atomic<float> bypass { 1 };
+    live.bypass = &bypass;
+    CHECK (std::abs (tone (Tap::postEq, 400) - tone (Tap::preEq, 400)) < 0.01);
+}
+
+TEST_CASE ("Gallery EQ thresholds and detection limits move each signed range independently")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::preview::LiveEq live;
+    const auto set = [&] (int slot, const char* field, float value) {
+        auto& p = *live.parameters.find (slot, field);
+        p.setValueNotifyingHost (p.convertTo0to1 (value));
+    };
+    set (3, "dynamic_range", -8);
+    set (5, "dynamic_range", 7);
+    set (5, "threshold", 0);
+    live.drive = -12;
+    live.advance (1);
+    CHECK (live.liveGainDb (3) < -3);
+    CHECK (live.liveGainDb (5) < -4.9);
+    set (5, "threshold", -40);
+    set (3, "detection_low", 800);
+    set (3, "release", 0);
+    live.advance (1);
+    CHECK (live.liveGainDb (5) > 1.9);
+    CHECK (live.liveGainDb (3) > 3.9);
+    set (3, "detection_source", 1);
+    set (3, "detection_low", 60);
+    set (3, "attack", 100);
+    live.advance (0.001);
+    CHECK (live.liveGainDb (3) > 3);
+    live.advance (1);
+    CHECK (live.liveGainDb (3) < -3);
+    set (3, "dynamics_bypass", 1);
+    CHECK (std::abs (live.liveGainDb (3) - 4) < 0.01);
+}
+
+TEST_CASE ("Gallery compressor gates before compression and uses timing for makeup")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    c.chooseSource (0);
+    p.set ("gate_threshold", 0);
+    p.set ("auto_gain", 0);
+    p.set ("ratio", 1);
+    c.advance (1);
+    CHECK (c.gateReduction > 19);
+    CHECK (std::abs (c.input - c.output - c.gateReduction) < 0.01);
+    p.set ("gate_on", 0);
+    c.advance (0.1);
+    CHECK (std::abs (c.output - c.input) < 0.01);
+    p.set ("auto_gain", 1);
+    CHECK (std::abs (c.outputTrim()) < 0.01);
+    p.set ("ratio", 4);
+    p.set ("comp_threshold", -28);
+    p.set ("attack", 1);
+    const auto fast = c.outputTrim();
+    p.set ("attack", 30);
+    CHECK (fast > c.outputTrim() + 1);
+    p.set ("gate_on", 1);
+    p.set ("bypass", 1);
+    c.advance (0.2);
+    CHECK (std::abs (c.output - c.input) < 0.01);
+    CHECK (c.gateReduction < 0.01);
+}
+
+TEST_CASE ("Gallery reverb delays the hit, falls by 60 dB over Decay and holds on Freeze and Infinite")
+{
+    gallery::preview::ReverbTail tail;
+    const auto tick = [&] (double decay, bool frozen = false, bool bypass = false) {
+        return tail.advance (0.01, 0.1, decay, frozen, bypass).tailDb;
+    };
+    for (int i = 0; i < 10; ++i)
+        REQUIRE (tick (1) < -89);
+    const double peak = tick (1);
+    REQUIRE (peak > -11);
+    for (int i = 0; i < 99; ++i) tick (1);
+    CHECK (std::abs (tick (1) - peak + 60) < 0.01);
+    const double held = tick (20);
+    for (int i = 0; i < 50; ++i) tick (1, true);
+    CHECK (std::abs (tick (20) - held) < 0.01);
+    CHECK (tick (2) < held - 0.2);
+    CHECK (tick (1, true, true) < -89);
 }
