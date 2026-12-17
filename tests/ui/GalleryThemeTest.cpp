@@ -305,6 +305,15 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     auto* study = harness::findChild<staple::Wheel> (page, [wheel] (auto& w) { return &w != wheel; });
     REQUIRE (study != nullptr);
     REQUIRE (study->choiceDots() != nullptr);
+    namespace sizes = staple::tokens::knob::refined;
+    for (auto* decay : { wheel, study })
+    {
+        REQUIRE (decay->satellite() != nullptr);
+        CHECK (juce::approximatelyEqual (decay->knob().getDiameter(), sizes::wheelCompact));
+        CHECK (juce::approximatelyEqual (decay->satellite()->getDiameter(), sizes::satellite));
+        CHECK (decay->getLocalBounds().contains (decay->satellite()->getBounds()));
+    }
+    CHECK (juce::roundToInt (strip->bulgeHeight()) == staple::ControlStrip::bulgeHeightFor (wheel->knob().getDiameter()));
     processor.set ("reverb_space", 1.25f);
     CHECK (wheel->choiceDots()->position() == 1.25f);
     CHECK (study->choiceDots()->position() == 1.25f);

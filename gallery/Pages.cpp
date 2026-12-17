@@ -1806,7 +1806,7 @@ void frequencyLayers (PageContext& page, Specimen& s, juce::Component& parent, i
 
 staple::Wheel& decayWheel (PageContext& page, Specimen& s)
 {
-    auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
+    auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheelCompact,
         [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); }, "How long the reverb rings. Turn fully clockwise for Infinite.");
     wheel.setSatellite (page.parameter ("size"), "Size", percent, "Change the size of the space.");
     wheel.setStopDots (page.parameter ("reverb_space"), { "Room", "Chamber", "Hall", "Plate" },
@@ -1835,15 +1835,15 @@ void reverbPage (PageContext& page)
         constexpr int nameTop = height - 12 - Knob::labelHeight;
         const int rowHeight = staple::SectionTab::idealHeight() + 4 + juce::roundToInt (refined::medium)
                               + 2 * juce::roundToInt (refined::hoverGlow) + Knob::gap + Knob::labelHeight + 12;
-        const auto bounds = staple::ControlStrip::bounds ({ 0, 0, width, height }, rowHeight, refined::wheel);
-        const int line = staple::ControlStrip::displayBottom (bounds, refined::wheel);
+        const auto bounds = staple::ControlStrip::bounds ({ 0, 0, width, height }, rowHeight, refined::wheelCompact);
+        const int line = staple::ControlStrip::displayBottom (bounds, refined::wheelCompact);
         const int displayWidth = width - t::layout::meterWidth - t::layout::gap;
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
             page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
             page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") }, true);
         s.place (view, { 0, 0, displayWidth, line });
-        view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheel));
+        view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         const auto& views = view.viewSwitch();
         auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze,
                                      TimeEffectView::afterSwitch (views.getRight()) + 13, views.getBounds().getCentreY(),
@@ -1864,7 +1864,7 @@ void reverbPage (PageContext& page)
         s.place (s.make<OutputMeter> (feed), meters);
         auto& panel = s.make<staple::ControlStrip>();
         s.place (panel, bounds);
-        panel.setBulge (centre, refined::wheel);
+        panel.setBulge (centre, refined::wheelCompact);
         auto& wheel = decayWheel (page, s);
         s.place (wheel, { centre - wheel.idealWidth() / 2, nameTop - wheel.labelTop(), wheel.idealWidth(), wheel.idealHeight() });
         s.setHoverTarget (wheel.knob());
