@@ -1,6 +1,7 @@
 #include "ControlStrip.h"
 
 #include "../Tokens.h"
+#include "../LookAndFeel.h"
 
 #include <cmath>
 
@@ -61,7 +62,7 @@ void ControlStrip::paint (juce::Graphics& g)
     ground.lineTo (bounds.getRight(), bounds.getBottom());
     ground.lineTo (0.0f, bounds.getBottom());
     ground.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colour::stripTop, 0.0f, bulgeTall, colour::stripBottom, 0.0f, bounds.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (LookAndFeel::surface (*this, colour::stripTop), 0.0f, bulgeTall, LookAndFeel::surface (*this, colour::stripBottom), 0.0f, bounds.getBottom(), false));
     g.fillPath (ground);
 
     if (bulgeTall > 0.0f)

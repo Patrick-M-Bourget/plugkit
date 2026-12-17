@@ -92,6 +92,22 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout l;
+        l.add (number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
+               number ("character", "Character", { 0, 100 }, 45, 0, "%"),
+               number ("distance", "Distance", { 0, 100 }, 60, 0, "%"),
+               number ("low_decay", "Low Decay", { 0.25f, 2.0f }, 1.25f, 2, "x"),
+               number ("high_decay", "High Decay", { 0.25f, 2.0f }, 0.85f, 2, "x"));
+        l.add (number ("lookahead", "Lookahead", { 0, 5 }, 1, 2, "ms"),
+               number ("limiter_attack", "Attack", { 0, 10 }, 2, 2, "ms"),
+               number ("limiter_release", "Release", skewed (1, 1000, 100), 200, 1, "ms"),
+               number ("transient_link", "Transient Link", { 0, 100 }, 60, 0, "%"),
+               number ("release_link", "Release Link", { 0, 100 }, 85, 0, "%"),
+               number ("inflate_effect", "Inflate Effect", { 0, 100 }, 15, 0, "%"),
+               number ("inflate_curve", "Inflate Curve", { -50, 50 }, 12, 0, ""),
+               number ("clip", "Clip", { 0, 6 }, 0, 1, "dB"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
+                   juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
         l.add (number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
                number ("detect_low", "Detection Low", skewed (20, 20000, 1000), 120, 0, "Hz"),
@@ -120,6 +136,14 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "sync", 1 }, "Sync", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_left", 1 }, "Invert Left", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_right", 1 }, "Invert Right", true));
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "true_peak", 1 }, "True Peak", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "dc_filter", 1 }, "DC Filter", false),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "oversampling", 1 }, "Oversampling",
+                                                            juce::StringArray { "No OS", "2x", "4x", "8x" }, 1),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "dither", 1 }, "Dither",
+                                                            juce::StringArray { "Off", "16 bit", "24 bit" }, 0),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shaping", 1 }, "Noise Shaping",
+                                                            juce::StringArray { "Flat", "Light", "Strong" }, 1));
         plugkit::ui::addOutputParameters (l);
         return l;
     }

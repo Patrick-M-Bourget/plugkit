@@ -31,6 +31,7 @@ struct Look
     bool selected = false; // focused or dragged: a white ring and a glow
     bool hovered = false;  // the pointer over it: grown x1.15
     float alpha = 1.0f;    // 1 while what it sets is on; down to offAlpha (callers' dimmed look) it turns to the off look
+    juce::Colour accent {}; // Transparent uses the default control colour.
 };
 
 // The alpha at and below which a control handle is wholly in its off look.

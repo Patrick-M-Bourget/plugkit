@@ -2,6 +2,7 @@
 // switch, state light, value pills and handles.
 
 #include "TimeEffectView.h"
+#include "staple/LookAndFeel.h"
 
 #include "staple/Fonts.h"
 #include "staple/Painting.h"
@@ -217,7 +218,7 @@ void TimeEffectView::setFrozen (bool now)
     repaint();
 }
 
-juce::Colour TimeEffectView::accent() const { return frozen ? colour::freeze : colour::curveMain; }
+juce::Colour TimeEffectView::accent() const { return frozen ? colour::freeze : staple::LookAndFeel::accent (*this, colour::curveMain); }
 
 void TimeEffectView::setCornerName (const juce::String& name)
 {
@@ -434,7 +435,7 @@ void TimeEffectView::paintPill (juce::Graphics& g, juce::Point<float> anchor, co
 
 void TimeEffectView::paintHandle (juce::Graphics& g, const Handle& handle)
 {
-    staple::handles::paint (g, handle.centre(), { handleRadius, handle.isDragged() || handle.hasKeyboardFocus (false), handle.isHovered(), 1.0f });
+    staple::handles::paint (g, handle.centre(), { handleRadius, handle.isDragged() || handle.hasKeyboardFocus (false), handle.isHovered(), 1.0f, staple::LookAndFeel::accent (handle, colour::curveMain) });
 }
 
 void TimeEffectView::paintRing (juce::Graphics& g, juce::Point<float> centre, bool lit, bool filled) const

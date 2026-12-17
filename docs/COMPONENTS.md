@@ -174,3 +174,15 @@ Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.
 Install `eq::DynamicsSection` with `BandPanel::setDynamicsSection` before showing a band. Pass the panel's `BandParameters`, edit history and detector callbacks. The level reader takes a slot and returns dB. The audition callback receives the held slot and zero on release. The section binds attack and release (percent), threshold (-60 to 0 dB), threshold_auto, detection_source and detection_range through the band's field mapping. Fixed bands without those fields have no controls.
 
 Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters and panel, and call `setDisplayBounds` in their parent's coordinates on resize. Destroy the bar before the panel. It follows detection_low and detection_high in Hz while the selected dynamic band is active in Free mode. The Gallery's Dynamic EQ page simulates level and audition without audio.
+
+## Reverb time and space views
+
+`plugkit::ui::ReverbVisualizer` in `ReverbVisualizer.h` takes nine parameter references. Pass pre-delay in milliseconds, decay in seconds (0.2–20, with 20 held indefinitely), tone in Hz, Character, Size, Distance and Width as percentages, then Low and High Decay as multipliers. The editor owns the parameters. Use `setOptions` for space, Freeze, gate, shimmer and duck. Select `View::room` with `Space::plate` for the plate geometry. Use `update ({ inputDb, keyDb, tailDb }, elapsedSeconds)` on the editor tick. The handles write to the same parameters as the knobs. The host owns tempo conversion and the frequency EQ.
+
+## Limiter controls
+
+- `QualityPopover.h` supplies `QualityPopover` and `qualityText`. Pass the True Peak, oversampling, depth, shaping and DC parameters with the editor's `EditHistory`. Depth choices must be Off, 16, 24 and shaping choices Flat, Light, Strong. A menu pick writes depth and shaping as one edit. Off leaves shaping untouched. Wire a `FooterReadout` with `attachTo` and update its label when the settings change.
+- `LimiterDisplay.h` takes the editor's `PeakHistoryGraph`, ceiling parameter in dB and monitoring callbacks. The graph and its source must outlive the display. Pass gain reduction magnitude to `setGainReduction` in dB. Set a loudness reader on the graph if available. The processor owns Unity, Delta, channel layout and bypass.
+- `LimiterStrip.h` supplies the Full (1200 px) and Compact (960 px) variants. Pass `LimiterStrip::Parameters` in the order declared and a style callback. The callback applies the chosen style and timing as one history edit. Both strips can share the same Gain, Ceiling, timing, linking, Inflate, Clip, Auto Release, True Peak and style parameters. Option-drag Gain to move Ceiling inversely.
+
+See the Gallery's Visualizers and Limiter pages for the wiring. Meter samples and monitoring callbacks are simulated. These components do not process audio.

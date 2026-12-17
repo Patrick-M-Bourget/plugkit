@@ -3,6 +3,11 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/TwoStageLimiter.h"
+#include "plugkit/ui/LimiterDisplay.h"
+#include "plugkit/ui/LimiterStrip.h"
+#include "plugkit/ui/ReverbVisualizer.h"
+#include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/eq/DetectionRangeBar.h"
 #include "plugkit/ui/eq/DynamicsSection.h"
 #include "plugkit/ui/AnalyzerPopover.h"
@@ -553,7 +558,7 @@ void pluginPage (PageContext& page)
     namespace valueText = plugkit::ui::valueText;
     {
         auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
-                            "Open the footer chip. Click or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
+                            "Click a row or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
         using namespace plugkit::ui;
         auto& state = s.keep (std::make_shared<AnalyzerSettings>());
         auto& button = s.make<AnalyzerButton>();
@@ -562,6 +567,7 @@ void pluginPage (PageContext& page)
             state = next;
             button.setButtonText (analyzerButtonText (state));
         });
+        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
         button.onClick = [&button, &popover] {
             if (popover.isOpen())
                 popover.close();
@@ -582,7 +588,6 @@ void pluginPage (PageContext& page)
         for (auto* wheel : { &gain, &ceiling })
         {
             wheel->setLook (staple::Knob::Look::refined);
-            wheel->setFaceCaption (wheel->labelText());
             s.place (*wheel, juce::Rectangle<int> (wheel->idealWidth(), wheel->idealHeight()).withCentre ({ wheel == &gain ? 100 : 314, 88 }));
         }
         s.make<staple::LinkedDrag> (gain.knob(), ceiling.knob(), page.parameter ("ceiling"));
@@ -952,8 +957,7 @@ void dynamicPage (PageContext& page)
     motion.setName ("Simulated detector movement");
     motion.setRange (0, 100, 1);
     motion.setTextValueSuffix (" %");
-    motion.setColour (juce::Slider::trackColourId, colour::curveMain);
-    motion.setColour (juce::Slider::thumbColourId, colour::refinedRing);
+    motion.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     motion.onValueChange = [&live, &motion] { live.movement = motion.getValue() / 100.0; };
     motion.setValue (50, juce::sendNotificationSync);
     s.place (motion, { 210, 455, 430, 38 });
@@ -965,32 +969,164 @@ struct PreviewPeak
     double output, input;
 };
 
-// A repeatable five-second snapshot. Feed the real history graph once, without a running audio device.
+// Synthetic sample runs at 48 kHz. Start with five seconds of peaks and advance on editor ticks.
 struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
-    int levelHistoryCapacity() const override { return ready ? 15000 : 1; }
+    explicit PreviewHistory (GalleryProcessor& p) : processor (p) {}
+    int levelHistoryCapacity() const override { return initial ? 15000 : 128; }
     void skipLevels() override {}
     int readLevels (PreviewPeak* dest, int capacity) override
     {
-        if (! ready)
-            return 0;
-        ready = false;
-        for (int i = 0; i < capacity; ++i)
+        const int count = initial ? capacity : std::min (50, capacity);
+        initial = false;
+        const auto plain = [this] (const char* id) {
+            auto& p = processor.parameter (id);
+            return p.convertFrom0to1 (p.getValue());
+        };
+        const double gain = plain ("limiter_gain"), ceiling = plain ("ceiling");
+        reduction = 0;
+        for (int i = 0; i < count; ++i)
         {
-            const double seconds = i / 3000.0;
-            const double input = -17.0 + 4.0 * std::sin (seconds * 7.0) + 2.0 * std::sin (seconds * 69.0)
+            const double seconds = (frame++ % 18000) / 3000.0;
+            const double input = gain - 21.0 + 4.0 * std::sin (seconds * 7.0) + 2.0 * std::sin (seconds * 69.0)
                                  + 22.0 * std::exp (-10.0 * std::fmod (seconds, 0.375));
-            dest[i] = { std::min (-1.0, input), input };
+            const double output = bypass.load() > 0.5f ? input : std::min (ceiling, input);
+            dest[i] = { output, input };
+            reduction = std::max (reduction, input - output);
         }
-        return capacity;
+        if (display != nullptr)
+            display->setGainReduction (reduction);
+        return count;
     }
-    bool ready = true;
+    juce::Component::SafePointer<plugkit::ui::LimiterDisplay> display;
+    GalleryProcessor& processor;
+    bool initial = true, unity = false, delta = false;
+    double reduction = 0;
+    unsigned frame = 0;
     std::atomic<float> bypass { 0.0f };
+};
+
+void limiterPage (PageContext& page)
+{
+    using namespace plugkit::ui;
+    auto edits = std::make_shared<EditHistory> (page.processor);
+    {
+        auto& s = page.add ("limiter1   /   History and ceiling", "ui/plugkit/ui/LimiterDisplay.h",
+                            "Drag Ceiling or change the scroll speed. Peaks are simulated. Unity and Delta exercise monitoring state without audio.", 655, 300);
+        auto& source = s.make<PreviewHistory> (page.processor);
+        auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
+        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::output,
+                                                &PreviewPeak::input, &PreviewPeak::input, page.processor, source.bypass);
+        graph.setLoudnessLine ([&source] { return -14.0 + 2.0 * std::sin (source.frame / 3000.0); });
+        auto& display = s.make<LimiterDisplay> (graph, page.parameter ("ceiling"), LimiterDisplay::Monitor {
+            [&source] { return source.unity; }, [&source] { return source.delta; }, [] { return false; },
+            [&source] (bool on) { source.unity = on; }, [&source] (bool on) { source.delta = on; } });
+        s.place (display, { 0, 0, 655, 262 });
+        auto& bypass = s.make<staple::PillButton> ("Bypass");
+        bypass.setClickingTogglesState (true);
+        bypass.onClick = [&source, &bypass] { source.bypass.store (bypass.getToggleState() ? 1.0f : 0.0f); };
+        s.place (bypass, { 12, 270, bypass.idealWidth(), 24 });
+        source.display = &display;
+        history.tick (0);
+    }
+    {
+        auto& s = page.add ("limiter1   /   Quality", "ui/plugkit/ui/QualityPopover.h",
+                            "Choose bit depth and shaping together. Off preserves shaping. Undo restores both settings.", 292, 256);
+        QualityPopover::Parameters p { page.parameter ("true_peak"), page.parameter ("oversampling"), page.parameter ("dither"),
+                                       page.parameter ("shaping"), page.parameter ("dc_filter") };
+        auto& history = s.keep (edits);
+        auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
+        button.setButtonText (qualityText (p));
+        s.place (button, { 80, 216, 202, 28 });
+        auto& popup = s.make<QualityPopover> (p, history);
+        popup.attachTo (button, s.stage());
+        s.setOnShown ([&popup, &button] { popup.openFrom (button); });
+        auto& undo = s.make<staple::PillButton> ("Undo");
+        s.place (undo, { 8, 218, 66, 24 });
+        undo.onClick = [&history] { history.undo(); };
+        for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
+            s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
+    }
+    for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
+    {
+        const bool compact = variant == LimiterStrip::Variant::compact;
+        const int width = compact ? 960 : 1200;
+        const int shownWidth = std::min (width, page.availableWidth);
+        const float scale = static_cast<float> (shownWidth) / static_cast<float> (width);
+        auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
+                            "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
+                            shownWidth, juce::roundToInt ((compact ? 232.0f : 184.0f) * scale) + 2);
+        auto& history = s.keep (edits);
+        auto& style = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("limiter_style"));
+        LimiterStrip::Parameters params {
+            page.parameter ("limiter_gain"), page.parameter ("ceiling"), page.parameter ("lookahead"),
+            page.parameter ("limiter_attack"), page.parameter ("limiter_release"), page.parameter ("transient_link"),
+            page.parameter ("release_link"), page.parameter ("inflate_effect"), page.parameter ("inflate_curve"),
+            page.parameter ("clip"), page.parameter ("auto_release"), page.parameter ("true_peak"), style };
+        auto& strip = s.make<LimiterStrip> (params, variant, [params, &history] (int index) {
+            const auto& timing = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (index));
+            const auto value = [] (juce::RangedAudioParameter& p, double plain) {
+                return NewValue { &p, p.convertTo0to1 (static_cast<float> (plain)) };
+            };
+            history.setAsOneEdit ({ value (params.style, index), value (params.attack, timing.attackMs),
+                                    value (params.release, timing.releaseMs) });
+        });
+        auto& holder = s.make<juce::Component>();
+        s.place (holder, s.stageBounds());
+        holder.addAndMakeVisible (strip);
+        strip.setSize (width, strip.idealHeight());
+        strip.setTransform (juce::AffineTransform::scale (scale));
+        s.setHoverTarget (strip.gain().knob());
+    }
+}
+
+// Repeat a short burst every two seconds, with a deterministic starting frame for captures.
+class ReverbPreview final : private juce::Timer
+{
+public:
+    explicit ReverbPreview (plugkit::ui::ReverbVisualizer& v) : view (v)
+    {
+        for (int i = 0; i < 76; ++i)
+            timerCallback();
+        startTimerHz (30);
+    }
+    ~ReverbPreview() override { stopTimer(); }
+private:
+    void timerCallback() override
+    {
+        const double age = (frame++ % 60) / 30.0;
+        view.update ({ -6.0 - age * 95, -36.0, -10.0 - age * 24 }, 1.0 / 30);
+    }
+    plugkit::ui::ReverbVisualizer& view;
+    unsigned frame = 0;
 };
 
 void visualizersPage (PageContext& page)
 {
     using namespace plugkit::ui;
+    {
+        auto& s = page.add ("reverb1   /   Space", "ui/plugkit/ui/ReverbVisualizer.h",
+                            "Drag the handles to shape the tail, room and stereo field. Select Plate for the plate geometry. Freeze holds the tail.", 670, 368);
+        auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
+            page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
+            page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
+            page.parameter ("width"), page.parameter ("low_decay"), page.parameter ("high_decay") });
+        s.place (view, { 0, 0, 670, 318 });
+        auto& space = s.make<staple::ViewSelector> ("Space");
+        space.setChoices ({ "Room", "Chamber", "Hall", "Plate" });
+        space.setCurrent (2);
+        s.place (space, { 12, 326, 162, 30 });
+        auto& freeze = s.make<staple::PillButton> ("Freeze");
+        freeze.setClickingTogglesState (true);
+        s.place (freeze, { 578, 329, freeze.idealWidth(), 24 });
+        auto update = [&view, &space, &freeze] {
+            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (space.getCurrent()), .freeze = freeze.getToggleState(), .shimmer = 0.25 });
+        };
+        space.onChange = [update, &view] (int) { update(); view.setView (ReverbVisualizer::View::room); };
+        freeze.onClick = update;
+        update();
+        s.make<ReverbPreview> (view);
+    }
     {
         auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
                             "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display in Views and painters.", 410, 220);
@@ -1034,17 +1170,6 @@ void visualizersPage (PageContext& page)
         });
         s.place (view, s.stageBounds());
         s.setFixed (true);
-    }
-    {
-        auto& s = page.add ("limiter1   /   Peak history", "ui/plugkit/ui/PeakHistoryGraph.h",
-                            "Combined input and output peaks from simulated transients with a ceiling at -1 dB.", 520, 220);
-        auto& source = s.make<PreviewHistory>();
-        auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
-        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::output,
-                                                &PreviewPeak::input, &PreviewPeak::input, page.processor, source.bypass);
-        graph.setLayout (PeakHistoryGraph::Layout::combined);
-        s.place (graph, s.stageBounds());
-        history.tick (0.0);
     }
 }
 
@@ -1155,7 +1280,8 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
-        { "Visualizers", "visualizers", "EQ node details, reverb geometry and limiter history.", visualizersPage },
+        { "Limiter", "limiter", "Combined history, quality settings and linked controls.", limiterPage },
+        { "Visualizers", "visualizers", "Reverb geometry, decay and EQ node details.", visualizersPage },
         { "Plugin controls", "plugin-controls", "Isolated controls from the suite. Parameters are local to the Gallery. No audio is processed.", pluginPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },

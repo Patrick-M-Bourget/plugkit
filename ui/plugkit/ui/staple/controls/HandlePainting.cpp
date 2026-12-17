@@ -46,11 +46,12 @@ void paint (juce::Graphics& g, juce::Point<float> centre, const Look& look)
     namespace handle = tokens::handle;
     // Off as far as alpha has fallen from 1 toward offAlpha.
     const float off = juce::jlimit (0.0f, 1.0f, (1.0f - look.alpha) / (1.0f - offAlpha));
-    auto style = pointStyle ({ .selected = look.selected, .hover = look.hovered ? 1.0f : 0.0f, .globalBypass = off }, colour::curveMain,
+    const auto tint = look.accent.isTransparent() ? colour::curveMain : look.accent;
+    auto style = pointStyle ({ .selected = look.selected, .hover = look.hovered ? 1.0f : 0.0f, .globalBypass = off }, tint,
                              colour::curveMainOff);
     // eq1's sizes, scaled from its 16 px handle to this one's radius.
     style.diameter *= 2.0f * look.radius / handle::diameter;
-    paintPointLook (g, centre, style, colour::curveMain,
+    paintPointLook (g, centre, style, tint,
                     [&g, &style] (juce::Rectangle<float> circle, float r) { drawSoftShadow (g, circle, r, style.shadow); });
 }
 

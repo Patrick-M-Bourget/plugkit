@@ -156,7 +156,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width) 
     setOpaque (true);
     staple::markOverlayLayer (*this);
     processor.reset();
-    PageContext context { processor, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
+    PageContext context { processor, width - 2 * (margin + Specimen::pad), [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
                              auto& specimen = *specimens.emplace_back (std::make_unique<Specimen> (name, header, note, w, h));
                              addAndMakeVisible (specimen);
                              return specimen;
@@ -348,6 +348,7 @@ void GalleryView::show (int pageIndex, State newState)
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
                                    std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()));
     viewport.setViewedComponent (page.get(), false);
+    page->sendLookAndFeelChange();
     page->applyState();
 }
 
@@ -419,6 +420,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
             Page page (info, processor, state, 1080);
             root.setSize (page.getWidth(), page.getHeight());
             root.addAndMakeVisible (page);
+            page.sendLookAndFeelChange();
             settle (150);
             page.applyState();
             settle (350);
