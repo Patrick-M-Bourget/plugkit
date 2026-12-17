@@ -11,7 +11,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
+#include <functional>
 #include <memory>
+#include <vector>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -248,6 +251,207 @@ TEST_CASE ("A fixed Band keeps its Shape and Placement and can't be split; Copy 
     CHECK (host.editing.band (4).eq.placement == plugkit::StereoPlacement::Left);
     CHECK (host.editing.band (5).eq.placement == plugkit::StereoPlacement::Right);
     CHECK (host.editing.band (5).eq.shape == plugkit::Shape::HighShelf);
+}
+
+TEST_CASE ("Band menu labels: Remove Bypass, Paste and Split counts, Select All only when given")
+{
+    Host host;
+    REQUIRE (host.editing.add (500.0, 0.0) == 2);
+    REQUIRE (host.editing.add (1000.0, 0.0) == 3);
+    REQUIRE (host.editing.add (2000.0, 0.0) == 4);
+    REQUIRE (host.editing.add (4000.0, 0.0) == 5);
+    // Slot 6 is free.
+
+    const eq::ClipboardFormat format { .type = "testBands", .version = 1 };
+    std::vector<int> selected;
+    auto menuFor = [&] (std::vector<int> selection, const juce::String& clipboard, bool stereoPlacementAvailable,
+                        const std::function<void()>& withSelectAll = {}) {
+        return eq::BandMenu { .editing = host.editing,
+                              .selection = std::move (selection),
+                              .stereoPlacementAvailable = stereoPlacementAvailable,
+                              .deleteSelection = [] {},
+                              .selectAll = withSelectAll,
+                              .select = [&selected] (std::vector<int> slots) { selected = std::move (slots); },
+                              .clipboard = clipboard,
+                              .copyToClipboard = [] (const juce::String&) {},
+                              .format = format }
+            .build();
+    };
+    const auto texts = [] (const juce::PopupMenu& menu) {
+        std::vector<juce::String> out;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (! it.getItem().isSeparator)
+                out.push_back (it.getItem().text);
+        return out;
+    };
+    const auto enabled = [] (const juce::PopupMenu& menu, const juce::String& text) {
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == text)
+                return it.getItem().isEnabled;
+        return false;
+    };
+    const auto hasText = [&texts] (const juce::PopupMenu& menu, const juce::String& text) {
+        const auto all = texts (menu);
+        return std::find (all.begin(), all.end(), text) != all.end();
+    };
+
+    // Every selected Band Bypassed: Remove Bypass, no Bypass. A mixed selection: Bypass.
+    host.editing.setBypass ({ 2, 3 }, true);
+    const auto bothBypassed = menuFor ({ 2, 3 }, "", true);
+    CHECK (enabled (bothBypassed, "Remove Bypass"));
+    CHECK_FALSE (hasText (bothBypassed, "Bypass"));
+    const auto mixed = menuFor ({ 2, 4 }, "", true);
+    CHECK (enabled (mixed, "Bypass"));
+    CHECK_FALSE (hasText (mixed, "Remove Bypass"));
+
+    // Paste counts the Bands on the clipboard that fit the free Slots.
+    const auto threeBands = eq::copiedText (format, host.editing, { 2, 3, 4 });
+    const auto onTwo = menuFor ({ 2 }, threeBands, true);
+    CHECK (enabled (onTwo, "Paste (1 of 3)"));
+    const auto onFour = menuFor ({ 4 }, eq::copiedText (format, host.editing, { 4 }), true);
+    CHECK (enabled (onFour, "Paste"));
+    const auto emptyMenu = menuFor ({}, "", true);
+    CHECK_FALSE (enabled (emptyMenu, "Paste"));
+
+    // The fixed Band is not counted for Split.
+    const auto onFixed = menuFor ({ 1, 2 }, "", true);
+    CHECK (enabled (onFixed, "Split"));
+    CHECK_FALSE (hasText (onFixed, "Split (1 of 2)"));
+
+    // Stereo Placement unavailable: the count reads, the action is off.
+    const auto withoutStereo = menuFor ({ 2, 3 }, "", false);
+    CHECK_FALSE (enabled (withoutStereo, "Split (1 of 2)"));
+
+    // Select All only when given.
+    const auto withSelectAll = menuFor ({}, "", true, [] {});
+    CHECK (texts (withSelectAll) == std::vector<juce::String> { "Paste", "Select All" });
+    const auto withoutSelectAll = menuFor ({}, "", true);
+    CHECK (texts (withoutSelectAll) == std::vector<juce::String> { "Paste" });
+
+    // With Stereo Placement: run the action and check the selection and the slots.
+    const auto withStereo = menuFor ({ 2, 3 }, "", true);
+    CHECK (enabled (withStereo, "Split (1 of 2)"));
+    std::function<void()> splitAction;
+    for (juce::PopupMenu::MenuItemIterator it (withStereo); it.next();)
+        if (it.getItem().text == "Split (1 of 2)")
+            splitAction = it.getItem().action;
+    REQUIRE (splitAction);
+    splitAction();
+    CHECK (selected == std::vector<int> { 2 }); // Band 2 is the lowest-Frequency of the two
+    CHECK (host.editing.isFull());
+    const auto onThree = menuFor ({ 3 }, threeBands, true);
+    CHECK_FALSE (enabled (onThree, "Split"));  // no free Slots
+    CHECK_FALSE (enabled (onThree, "Paste"));  // the 3-Band clipboard cannot fit
+}
+
+TEST_CASE ("Band menu labels: ticks only where every Band agrees; Invert Gain and Clear Dynamics only with something to do")
+{
+    Host host;
+    REQUIRE (host.editing.add (500.0, 0.0) == 2);
+    REQUIRE (host.editing.add (1000.0, 0.0) == 3);
+    host.editing.setShape ({ 3 }, plugkit::Shape::LowCut);
+    // Band 2 is a Bell: its Slope parameter is never drawn.
+    auto* slope = host.parameters.find (2, "slope");
+    REQUIRE (slope != nullptr);
+    slope->setValueNotifyingHost (slope->convertTo0to1 (24.0f));
+
+    const eq::ClipboardFormat format { .type = "testBands", .version = 1 };
+    std::vector<int> selected;
+    auto menuFor = [&] (std::vector<int> selection, const juce::String& clipboard, bool stereoPlacementAvailable,
+                        const std::function<void()>& withSelectAll = {}) {
+        return eq::BandMenu { .editing = host.editing,
+                              .selection = std::move (selection),
+                              .stereoPlacementAvailable = stereoPlacementAvailable,
+                              .deleteSelection = [] {},
+                              .selectAll = withSelectAll,
+                              .select = [&selected] (std::vector<int> slots) { selected = std::move (slots); },
+                              .clipboard = clipboard,
+                              .copyToClipboard = [] (const juce::String&) {},
+                              .format = format }
+            .build();
+    };
+    const auto texts = [] (const juce::PopupMenu& menu) {
+        std::vector<juce::String> out;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (! it.getItem().isSeparator)
+                out.push_back (it.getItem().text);
+        return out;
+    };
+    const auto enabled = [] (const juce::PopupMenu& menu, const juce::String& text) {
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == text)
+                return it.getItem().isEnabled;
+        return false;
+    };
+    const auto ticked = [] (const juce::PopupMenu& menu, const juce::String& subMenuText) {
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (! it.getItem().isSeparator && it.getItem().text == subMenuText && it.getItem().subMenu != nullptr)
+            {
+                std::vector<juce::String> out;
+                for (juce::PopupMenu::MenuItemIterator it2 (*it.getItem().subMenu); it2.next();)
+                    if (it2.getItem().isTicked)
+                        out.push_back (it2.getItem().text);
+                return out;
+            }
+        return std::vector<juce::String> {};
+    };
+    const auto hasText = [&texts] (const juce::PopupMenu& menu, const juce::String& text) {
+        const auto all = texts (menu);
+        return std::find (all.begin(), all.end(), text) != all.end();
+    };
+
+    const auto both = menuFor ({ 2, 3 }, "", true);
+    CHECK (ticked (both, "Shape") == std::vector<juce::String> {});
+    CHECK (ticked (both, "Slope") == std::vector<juce::String> { "12 dB/oct" });
+    CHECK (ticked (both, "Stereo Placement") == std::vector<juce::String> { "Stereo" });
+
+    const auto bellOnly = menuFor ({ 2 }, "", true);
+    CHECK (ticked (bellOnly, "Shape") == std::vector<juce::String> { "Bell" });
+    CHECK_FALSE (enabled (bellOnly, "Slope"));
+    CHECK (enabled (bellOnly, "Invert Gain"));
+
+    // Stereo Placement ticks only where every selected Band agrees.
+    host.editing.setPlacement ({ 2 }, plugkit::StereoPlacement::Left);
+    CHECK (ticked (menuFor ({ 2, 3 }, "", true), "Stereo Placement") == std::vector<juce::String> {});
+    CHECK (ticked (menuFor ({ 2 }, "", true), "Stereo Placement") == std::vector<juce::String> { "Left" });
+
+    // Brickwall ticks only on the Cuts, and only where every one of them is a Brickwall.
+    host.editing.setBrickwall ({ 3 });
+    CHECK (ticked (menuFor ({ 3 }, "", true), "Slope") == std::vector<juce::String> { "Brickwall" });
+    CHECK (ticked (menuFor ({ 2, 3 }, "", true), "Slope") == std::vector<juce::String> { "Brickwall" });
+    const auto bellSlopeMenu = eq::slopeMenu (host.editing, { 2 });
+    bool brickwallSeen = false, brickwallEnabled = false;
+    for (juce::PopupMenu::MenuItemIterator it (bellSlopeMenu); it.next();)
+        if (it.getItem().text == "Brickwall")
+        {
+            brickwallSeen = true;
+            brickwallEnabled = it.getItem().isEnabled;
+        }
+    CHECK (brickwallSeen);
+    CHECK_FALSE (brickwallEnabled);
+
+    // The Low Cut has no Gain: Invert Gain disabled, and Clear Dynamics has nothing to do.
+    const auto cut = menuFor ({ 3 }, "", true);
+    CHECK_FALSE (enabled (cut, "Invert Gain"));
+    host.editing.setDynamicRange (3, 6.0);
+    const auto withRange = menuFor ({ 3 }, "", true);
+    CHECK (hasText (withRange, "Clear Dynamics"));
+    CHECK_FALSE (enabled (withRange, "Clear Dynamics"));
+
+    // The Bell's Clear Dynamics: disabled on defaults, enabled by a Threshold off its default.
+    CHECK_FALSE (enabled (menuFor ({ 2 }, "", true), "Clear Dynamics"));
+    auto* threshold = host.parameters.find (2, "threshold");
+    REQUIRE (threshold != nullptr);
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    CHECK (enabled (menuFor ({ 2 }, "", true), "Clear Dynamics"));
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-30.0f));
+    CHECK_FALSE (enabled (menuFor ({ 2 }, "", true), "Clear Dynamics"));
+
+    // Dynamics Bypass buys it back.
+    auto* dynamicsBypass = host.parameters.find (2, "dynamics_bypass");
+    REQUIRE (dynamicsBypass != nullptr);
+    dynamicsBypass->setValueNotifyingHost (dynamicsBypass->convertTo0to1 (1.0f));
+    CHECK (enabled (menuFor ({ 2 }, "", true), "Clear Dynamics"));
 }
 
 TEST_CASE ("Clear Dynamics resets the extra dynamics fields; each menu edit is one undo step")
