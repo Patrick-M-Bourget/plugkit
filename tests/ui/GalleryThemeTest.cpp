@@ -1622,3 +1622,72 @@ TEST_CASE ("Gallery Gate key listen follows detector filters and bypass restores
     auto dry = key (4000);
     CHECK (dry.inputDb == dry.outputDb);
 }
+
+TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the active delay time")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "eq1" && info.slug != "gate1" && info.slug != "delay1") continue;
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        const auto centre = [] (staple::Knob& k) {
+            return k.createComponentSnapshot (k.getLocalBounds().withSizeKeepingCentre (26, 26));
+        };
+        if (info.slug == "eq1")
+        {
+            auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*frame);
+            REQUIRE (display != nullptr);
+            for (const auto* name : { "Gain", "Frequency", "Q" })
+            {
+                auto* knob = harness::findChild<staple::Knob> (*frame, [name] (auto& k) { return k.getName() == name; });
+                REQUIRE (knob != nullptr);
+                REQUIRE (knob->paintFaceContent != nullptr);
+                const auto before = centre (*knob);
+                knob->setValue (knob->getMaximum(), juce::sendNotificationSync);
+                CHECK (changedPixels (before, centre (*knob)) > 5);
+            }
+            auto* gain = harness::findChild<staple::Knob> (*frame, [] (auto& k) { return k.getName() == "Gain"; });
+            REQUIRE (gain != nullptr);
+            const auto band3 = centre (*gain);
+            display->selectBand (5);
+            CHECK (changedPixels (band3, centre (*gain)) > 5);
+            display->selectBand (3);
+            CHECK (changedPixels (band3, centre (*gain)) == 0);
+            continue;
+        }
+        const bool gate = info.slug == "gate1";
+        auto* hero = harness::findChild<staple::HeroControl> (*frame, [gate] (auto& k) {
+            return k.getTitle() == (gate ? "Threshold" : "Time");
+        });
+        REQUIRE (hero != nullptr);
+        auto& knob = hero->knob();
+        REQUIRE (knob.paintFaceContent != nullptr);
+        auto before = centre (knob);
+        if (gate)
+        {
+            processor.set ("hysteresis", 3);
+            CHECK (changedPixels (before, centre (knob)) == 0);
+            processor.set ("threshold", -64);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+        }
+        else
+        {
+            processor.set ("echo_note", 22);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (knob.tooltipValue().contains ("dotted"));
+            before = centre (knob);
+            processor.set ("delay_sync", 0);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            processor.set ("delay_mode", 1);
+            processor.set ("echo_right_ms", 640);
+            before = centre (knob);
+            processor.set ("delay_channel", 1);
+            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (knob.tooltipValue().contains ("640"));
+        }
+    }
+}

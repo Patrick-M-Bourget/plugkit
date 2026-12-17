@@ -304,6 +304,71 @@ void refine (staple::Knob& knob, staple::Icon icon)
     knob.setArcColour (colour::curveMain);
 }
 
+// Compact readings use the primary parameter even while the outer lane is lit.
+void numericFace (staple::Knob& knob, staple::LabelledKnob::Reading format)
+{
+    knob.setGlyph (std::nullopt);
+    knob.paintFaceContent = [&knob, formatValue = std::move (format)] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+        const auto reading = formatValue (knob.getValue());
+        // Keep a bar count together above "dotted" or "triplet".
+        const int split = reading.lastIndexOfChar (' ');
+        const auto number = split < 0 ? reading : reading.substring (0, split);
+        const auto unit = split < 0 ? juce::String() : reading.substring (split + 1);
+        const float size = area.getWidth() < 40 ? 13.0f : 15.0f;
+        const auto centre = area.getCentre();
+        const float shift = unit.isEmpty() ? 0.0f : 5.0f;
+        g.setColour (ink);
+        auto faceFont = staple::font (size, staple::Weight::semiBold);
+        const auto width = juce::GlyphArrangement::getStringWidth (faceFont, number);
+        if (width > area.getWidth() - 2)
+            faceFont.setHorizontalScale ((area.getWidth() - 2) / width);
+        g.setFont (faceFont);
+        g.drawText (number, area.withHeight (size + 2).withCentre (centre.translated (0, -shift)), juce::Justification::centred, false);
+        if (unit.isNotEmpty())
+        {
+            g.setColour (ink.withMultipliedAlpha (0.78f));
+            g.setFont (staple::font (10, staple::Weight::medium));
+            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, size / 2)), juce::Justification::centred, false);
+        }
+    };
+}
+
+void decibelFace (staple::Knob& knob)
+{
+    numericFace (knob, [] (double db) { return plugkit::ui::valueText::signedDb (db); });
+}
+
+void bandGlyph (staple::Knob& knob, bool frequency)
+{
+    knob.paintFaceContent = [&knob, frequency] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+        const float position = static_cast<float> (knob.valueToProportionOfLength (knob.getValue()));
+        const auto centre = area.getCentre();
+        const float x = centre.x + (frequency ? (position - 0.5f) * 11.0f : 0.0f);
+        const float y = centre.y + (frequency ? 1.0f : 5.0f);
+        auto curve = [&] (float width, float alpha) {
+            juce::Path path;
+            path.startNewSubPath (centre.x - 12, y);
+            path.lineTo (x - width, y);
+            path.cubicTo (x - width * 0.4f, y, x - width * 0.5f, y - 10, x, y - 10);
+            path.cubicTo (x + width * 0.5f, y - 10, x + width * 0.4f, y, x + width, y);
+            path.lineTo (centre.x + 12, y);
+            g.setColour (ink.withMultipliedAlpha (alpha));
+            g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        if (frequency)
+        {
+            curve (6.0f, 1.0f);
+            for (float direction : { -1.0f, 1.0f })
+                g.drawArrow ({ centre.x, y + 6, centre.x + direction * 10, y + 6 }, 1.2f, 5, 3);
+        }
+        else
+        {
+            curve (12, 0.32f);
+            curve (10.5f - 8 * position, 1.0f);
+        }
+    };
+}
+
 // Only the Gallery opts composite controls into this study. Their owners retain their layout and bindings.
 void refineChildren (juce::Component& parent)
 {
@@ -312,6 +377,12 @@ void refineChildren (juce::Component& parent)
         if (auto* dial = dynamic_cast<staple::Knob*> (child))
         {
             dial->setLook (staple::Knob::Look::refined);
+            if (dynamic_cast<plugkit::ui::eq::BandPanel*> (&parent) != nullptr)
+            {
+                if (dial->getName() == "Gain") decibelFace (*dial);
+                if (dial->getName() == "Frequency") bandGlyph (*dial, true);
+                if (dial->getName() == "Q") bandGlyph (*dial, false);
+            }
             if (auto* label = dynamic_cast<juce::Label*> (dial->getLabel()))
             {
                 label->setText (label->getText().toUpperCase(), juce::dontSendNotification);
@@ -955,6 +1026,7 @@ void delayDials (PageContext& page, Specimen& s, int width, int height, plugkit:
         const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
         auto& param = p.parameter (id);
         time.knob().spokenValue = reading (id);
+        numericFace (time.knob(), time.knob().spokenValue);
         binding.reset();
         binding = std::make_unique<Attachment> (param, time.knob());
         time.knob().setTitle (param.getName (64));
@@ -2117,6 +2189,7 @@ staple::HeroRow& gateRow (PageContext& page, Specimen& s)
 {
     auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
     heroRing (page, s, threshold, "hysteresis");
+    decibelFace (threshold.knob());
     auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance, t::knob::frequency);
     auto& character = heroDial (page, s, "character", "Character", staple::Icon::character, t::knob::q);
     character.setEnds ("Tight", "Natural");
