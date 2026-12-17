@@ -72,6 +72,16 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
     host.settle();
     CHECK (host.parameter (TestProcessor::bypassId).getValue() > 0.5f);
     CHECK (section.powerButton()->isOff());
+    on = true;
+    CHECK_FALSE (section.isActive());
+    section.face().onClick();
+    CHECK (section.isOpen());
+    CHECK_FALSE (section.isActive());
+    section.openButton()->onClick();
+    CHECK_FALSE (section.isOpen());
+    section.powerButton()->setToggleState (false, juce::sendNotificationSync);
+    CHECK (section.isActive());
+    CHECK_FALSE (section.isOpen());
     // Power, the face, then », as they read.
     CHECK (section.powerButton()->getExplicitFocusOrder() < section.face().getExplicitFocusOrder());
     CHECK (section.face().getExplicitFocusOrder() < section.openButton()->getExplicitFocusOrder());

@@ -108,7 +108,7 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
     }
 }
 
-TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside the viewport")
+TEST_CASE ("Gallery reserves explanations for plugin help and keeps value readouts")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -119,31 +119,12 @@ TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside t
     view.show (static_cast<int> (example - pages.begin()), gallery::State::hover);
     auto* bar = harness::findChild<plugkit::ui::HelpStrip> (view, [&view] (auto& c) { return c.getParentComponent() == &view; });
     auto* port = harness::findChild<juce::Viewport> (view);
-    auto* window = harness::findChild<staple::TooltipWindow> (view);
-    REQUIRE (bar != nullptr);
+    CHECK (bar == nullptr);
     REQUIRE (port != nullptr);
-    REQUIRE (window != nullptr);
-    CHECK (bar->getBottom() == view.getHeight());
-    CHECK (port->getBottom() == bar->getY());
-    CHECK (window->placeWithin().getBottom() == bar->getY());
-    auto* icon = harness::findChild<juce::Button> (*port, [] (auto& b) { return b.getTooltip() == "Freeze"; });
-    REQUIRE (icon != nullptr);
-    bar->showHelpOf (icon);
-    CHECK (bar->shown().title == "Freeze");
-    CHECK (bar->shown().text == "Hold the current reverb tail.");
-    auto* knob = harness::findChild<staple::Knob> (*port);
-    REQUIRE (knob != nullptr);
-    bar->showHelpOf (knob);
-    CHECK (bar->shown().title == "Mix");
-    CHECK (bar->shown().text == "Blend the dry and processed signals.");
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::closedHeight);
-    CHECK (port->getBottom() == bar->getY());
-    view.show (0, gallery::State::rest);
-    CHECK (bar->shown().isEmpty());
-    CHECK_FALSE (bar->isOpen());
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::openHeight);
+    CHECK (port->getBottom() == view.getHeight());
+    CHECK (harness::findChild<juce::TooltipWindow> (view) == nullptr);
+    CHECK (harness::findChild<staple::Knob> (*port) != nullptr);
+    CHECK (harness::findChild<plugkit::ui::HelpStrip> (*port) != nullptr);
 }
 
 TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays in a narrow window")
@@ -358,6 +339,21 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     processor.set ("reverb_hold_note", 12);
     sync->setToggleState (false, juce::sendNotificationSync);
     CHECK (processor.parameter ("reverb_hold").getValue() == freeHold);
+    tab->openButton()->onClick();
+    CHECK_FALSE (card->isVisible());
+    CHECK (tab->isActive());
+    tab->powerButton()->setToggleState (true, juce::sendNotificationSync);
+    CHECK_FALSE (tab->isActive());
+    CHECK (processor.parameter ("bypass").getValue() < 0.5f);
+    tab->face().onClick();
+    CHECK (card->isVisible());
+    CHECK_FALSE (tab->isActive());
+    CHECK (processor.parameter ("reverb_gate").getValue() > 0.5f);
+    CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
+    card->hideCard();
+    CHECK_FALSE (tab->isOpen());
+    tab->powerButton()->setToggleState (false, juce::sendNotificationSync);
+    CHECK (tab->isActive());
     CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
     CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
 }
@@ -570,6 +566,15 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (true, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    CHECK (editor.inputMeter.getRight() < editor.display.getX());
+    CHECK (editor.display.getRight() < editor.grMeter.getX());
+    CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.deltaButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.speedChip().getParentComponent() == &editor.footer);
+    CHECK (editor.showLoudness.getParentComponent() == &editor.footer);
+    auto* overlay = harness::findChild<juce::TooltipWindow> (editor);
+    REQUIRE (overlay != nullptr);
+    CHECK (overlay->getTipFor (editor.footer.outputReadout()).isEmpty());
     const int wide = editor.display.getWidth();
     editor.showLoudness.setToggleState (true, juce::dontSendNotification);
     editor.showLoudness.onClick();
@@ -2059,6 +2064,41 @@ TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields
     button.setState (juce::Button::buttonDown);
     button.setVisible (false);
     CHECK_FALSE (c.auditioning());
+}
+
+TEST_CASE ("Gallery Comp1 Colour tracks character and reduction independently of saturation")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    c.input = -3;
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 0);
+    p.set ("saturation", 0);
+    p.set ("comp_threshold", -30);
+    auto peak = [&] (int style, float amount, double reduction) {
+        p.set ("comp_style", static_cast<float> (style));
+        p.set ("comp_colour", amount);
+        c.reduction = c.rightReduction = reduction;
+        out.render();
+        return c.output;
+    };
+    const auto dry = peak (0, 100, 12);
+    const auto vca = peak (1, 100, 12);
+    const auto fet = peak (2, 100, 12);
+    const auto opto = peak (3, 100, 12);
+    CHECK (fet < vca);
+    CHECK (vca < opto);
+    CHECK (opto < dry);
+    CHECK (std::abs (peak (4, 100, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (5, 100, 12) - opto) < 0.001);
+    CHECK (std::abs (peak (6, 100, 12) - vca) < 0.001);
+    CHECK (std::abs (peak (7, 100, 12) - fet) < 0.001);
+    CHECK (std::abs (peak (2, 0, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (2, 100, 0) - peak (0, 100, 0)) < 0.001);
+    p.set ("comp_threshold", -6);
+    CHECK (peak (2, 100, 12) > fet);
 }
 
 TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")

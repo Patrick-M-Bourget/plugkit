@@ -1,5 +1,6 @@
 #include "plugkit/ui/EditorShell.h"
 #include "LimiterDisplay.h"
+#include "PluginFooter.h"
 #include "staple/LookAndFeel.h"
 
 #include "plugkit/ui/ValueText.h"
@@ -105,8 +106,24 @@ juce::Rectangle<int> LimiterDisplay::topBar() const
     return { 0, topBarTop, getWidth(), PillButton::compactHeight };
 }
 
+void LimiterDisplay::attachFooter (PluginFooter& footer, staple::PillButton& loudness)
+{
+    footer.addLeft (unity, [this] { return unity.idealWidth(); });
+    footer.addLeft (delta, [this] { return delta.idealWidth(); });
+    speed.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp });
+    footer.addLeft (speed, [] { return 128; });
+    footer.addLeft (loudness, [&loudness] { return loudness.idealWidth(); });
+    resized();
+}
+
 void LimiterDisplay::resized()
 {
+    if (unity.getParentComponent() != this)
+    {
+        peaks.setBounds (getLocalBounds().withTrimmedTop (ceilingRoom + topBarTop));
+        ceiling.setBounds (getLocalBounds().withTrimmedTop (topBarTop));
+        return;
+    }
     const auto bar = topBar().reduced (topBarSide, 0);
     // The pills after the State Light, its gap after the longest word it can show ("24.0 dB"), so they stay put as it
     // changes.
@@ -129,7 +146,8 @@ void LimiterDisplay::resized()
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)
 {
-    if (EditorShell::signalActivity (*this) <= 0) return;
+    // The assembled editor has a dedicated GR meter and peak readout.
+    if (unity.getParentComponent() != this || EditorShell::signalActivity (*this) <= 0) return;
     const auto bar = topBar().reduced (topBarSide, 0).toFloat();
     // The State Light: curve-main with the Gain Reduction as a reading ("2.4 dB", in eq1's readout look) while the limiter
     // takes something off, quiet with the word "Clear" while it takes nothing.

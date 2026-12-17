@@ -86,7 +86,7 @@ public:
     // The plot has no box (Pat, 2026-12-13: smooth faded borders, never a rectangular outline): its grid, fills and
     // edges dissolve into the window at its edges, most at the oldest end, and only a little at the top, the bottom
     // and now, so the peaks near 0 dB and the newest stay clear. The labels round it stay crisp.
-    static constexpr display::EdgeFades edgeFades { .top = 10.0f, .bottom = 10.0f, .left = 40.0f, .right = 8.0f };
+    static constexpr display::EdgeFades edgeFades { .top = 16.0f, .bottom = 32.0f, .left = 56.0f, .right = 12.0f };
 
     enum class Half
     {

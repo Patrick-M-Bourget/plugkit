@@ -122,7 +122,9 @@ private:
     // changes: whatever repaints over it then costs a copy of it.
     staple::CachedLayer<int> background;
     HeaderBar headerBar;
-    staple::TooltipWindow tooltips { &contentComponent };
+    // Only explicit displayTip requests may use this overlay. Hover descriptions
+    // belong to HelpStrip. KnobTooltip manages editable values independently.
+    staple::TooltipWindow tooltips { &contentComponent, [] (juce::Component&) { return juce::String {}; } };
     juce::Component* footer = nullptr; // the plugin's, once open
     HelpStrip help { contentComponent };
     float scale = 1.0f;

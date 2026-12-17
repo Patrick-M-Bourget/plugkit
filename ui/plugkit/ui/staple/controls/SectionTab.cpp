@@ -55,9 +55,9 @@ public:
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
-        auto* tabOwner = getParentComponent();
+        auto* tabOwner = dynamic_cast<SectionTab*> (getParentComponent());
         const bool hover = highlighted || down || (tabOwner != nullptr && tabOwner->isMouseOverOrDragging (true));
-        const auto ink = getToggleState() ? staple::LookAndFeel::accent (*this, colour::curveMain) : (hover ? colour::text1 : colour::refinedLabel);
+        const auto ink = (tabOwner != nullptr && tabOwner->isActive()) ? staple::LookAndFeel::accent (*this, colour::curveMain) : (hover ? colour::text1 : colour::refinedLabel);
         const auto area = getLocalBounds().toFloat();
         if (icon.has_value())
         {
@@ -187,9 +187,15 @@ void SectionTab::showOpen()
     chevron->setRestColour (opened ? colour::text1 : colour::refinedLabel);
 }
 
+bool SectionTab::isActive() const
+{
+    return (power == nullptr || ! power->getToggleState())
+        && (faceButton->getToggleState() || (isOn != nullptr && isOn()));
+}
+
 bool SectionTab::isLit() const
 {
-    return faceButton->getToggleState() || opened || (isOn != nullptr && isOn()) || isMouseOverOrDragging (true);
+    return isActive() || opened || isMouseOverOrDragging (true);
 }
 
 int SectionTab::idealWidth() const
@@ -217,9 +223,14 @@ void SectionTab::resized()
 void SectionTab::paint (juce::Graphics& g)
 {
     const auto pill = getLocalBounds().toFloat().withHeight (tab::height);
-    g.setColour (staple::LookAndFeel::surface (*this, colour::tabFill));
-    g.fillRoundedRectangle (pill, tab::radius);
-    paintTabUnderline (g, pill, isLit() ? 1.0f : tab::restGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
+    // Keep the strip visible at rest. Expansion is independent of bypass.
+    const auto surface = staple::LookAndFeel::surface (*this, colour::tabFill);
+    const auto fill = surface.interpolatedWith (colour::text1, opened ? 0.075f : 0.045f);
+    if (opened || isMouseOverOrDragging (true))
+    {
+        g.setColour (fill.withMultipliedAlpha (0.85f));
+        g.fillRoundedRectangle (pill, tab::radius);
+    }
 }
 
 } // namespace staple
