@@ -71,6 +71,107 @@ TEST_CASE ("BandEditing adds into the lowest free slot, never over a fixed Band,
     CHECK (host.editing.freeSlots() == 1);
 }
 
+
+TEST_CASE ("BandEditing edges: Split takes the lowest Frequencies when slots are short, Right halves in that order, Lefts by slot, one undo step")
+{
+    Host host;
+    REQUIRE (host.editing.add (1500.0, 0.0) == 2);
+    REQUIRE (host.editing.add (500.0, -6.0) == 3);
+    REQUIRE (host.editing.add (4000.0, 0.0) == 4);
+    CHECK_THAT (host.editing.band (2).eq.frequency, WithinRel (1500.0, 1.0e-3));
+    // Slot 5 is untouched and reads the default Frequency.
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (1000.0, 1.0e-3));
+    auto plain = [] (const juce::RangedAudioParameter* p) { return static_cast<double> (p->convertFrom0to1 (p->getValue())); };
+    auto* q = host.parameters.find (3, "q");
+    q->setValueNotifyingHost (q->convertTo0to1 (4.0f));
+    auto* threshold = host.parameters.find (3, "threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    auto* bypass = host.parameters.find (3, "bypass");
+    bypass->setValueNotifyingHost (1.0f);
+    CHECK_THAT (plain (host.parameters.find (3, "q")), WithinAbs (4.0, 1.0e-3));
+    CHECK_THAT (plain (host.parameters.find (3, "threshold")), WithinAbs (-50.0, 1.0e-3));
+    CHECK (plain (host.parameters.find (3, "bypass")) >= 0.5);
+    host.editing.setDynamicRange (3, 6.0);
+    const auto steps = host.history.undoSteps();
+
+    REQUIRE (host.editing.split ({ 5, 4, 3, 2 }) == std::vector<int> { 2, 3 });
+    CHECK (host.editing.band (2).eq.placement == plugkit::StereoPlacement::Left);
+    CHECK (host.editing.band (3).eq.placement == plugkit::StereoPlacement::Left);
+    CHECK (host.editing.band (4).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK (host.editing.band (5).eq.placement == plugkit::StereoPlacement::Right);
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (500.0, 1.0e-3));
+    CHECK (host.editing.band (6).eq.placement == plugkit::StereoPlacement::Right);
+    CHECK_THAT (host.editing.band (6).eq.frequency, WithinRel (1500.0, 1.0e-3));
+    CHECK (host.editing.isFull());
+    CHECK (host.history.undoSteps() == steps + 1);
+    // The Right half copies every field but Placement, by normalised value: exact, not WithinAbs.
+    for (const auto& name : host.parameters.fields())
+    {
+        if (name == "placement")
+            continue;
+        const auto* from = host.parameters.find (3, name);
+        const auto* to = host.parameters.find (5, name);
+        REQUIRE (from != nullptr);
+        REQUIRE (to != nullptr);
+        CHECK (to->getValue() == from->getValue());
+    }
+    // A split of the fixed Band alone splits nothing.
+    REQUIRE (host.editing.split ({ 1 }).empty());
+    host.history.undo();
+    CHECK (host.editing.band (2).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK (host.editing.band (3).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK_FALSE (host.editing.band (5).eq.inUse);
+    CHECK_FALSE (host.editing.band (6).eq.inUse);
+    CHECK (host.editing.freeSlots() == 2);
+}
+
+TEST_CASE ("BandEditing edges: Paste with too few slots keeps the given order and resets a reused slot; Clear Dynamics skips a Cut")
+{
+    Host host;
+    REQUIRE (host.editing.add (100.0, 0.0) == 2);
+    REQUIRE (host.editing.add (200.0, 0.0) == 3);
+    REQUIRE (host.editing.add (300.0, 0.0) == 4);
+    auto plain = [] (const juce::RangedAudioParameter* p) { return static_cast<double> (p->convertFrom0to1 (p->getValue())); };
+    // Slot 6 is free but holds Q 4 and a Threshold of -50.
+    auto* q = host.parameters.find (6, "q");
+    q->setValueNotifyingHost (q->convertTo0to1 (4.0f));
+    auto* threshold = host.parameters.find (6, "threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    const auto steps = host.history.undoSteps();
+
+    const auto pasted = host.editing.paste ({
+        { { "frequency", 800.0 }, { "gain", 3.0 } },
+        { { "frequency", 4000.0 } },
+        { { "frequency", 300.0 }, { "in_use", 0.0 } }
+    });
+    // The lowest-Frequency copies (300 and 800), kept in the order given: the 800-Hz Band first.
+    REQUIRE (pasted == std::vector<int> { 5, 6 });
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (800.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (5).eq.gain, WithinAbs (3.0, 1.0e-3));
+    const auto band6 = host.editing.band (6);
+    CHECK (band6.eq.inUse);
+    CHECK_THAT (band6.eq.frequency, WithinRel (300.0, 1.0e-3));
+    CHECK (band6.eq.shape == plugkit::Shape::Bell);
+    CHECK_THAT (band6.eq.gain, WithinAbs (0.0, 1.0e-3));
+    CHECK_THAT (band6.eq.q, WithinAbs (1.0, 1.0e-3));
+    CHECK_THAT (plain (host.parameters.find (6, "threshold")), WithinAbs (-30.0, 1.0e-3));
+    CHECK (host.history.undoSteps() == steps + 1);
+
+    // Every slot is in use: a paste of one Band returns nothing.
+    REQUIRE (host.editing.paste ({ { { "frequency", 100.0 } } }).empty());
+
+    // Clear Dynamics on a Bell resets its range, Threshold and Dynamics Bypass; a Cut is left alone.
+    host.editing.setDynamicRange (2, 6.0);
+    auto* dynamicsBypass = host.parameters.find (2, "dynamics_bypass");
+    dynamicsBypass->setValueNotifyingHost (1.0f);
+    host.editing.setShape (3, plugkit::Shape::LowCut);
+    host.editing.setDynamicRange (3, 6.0);
+    host.editing.clearDynamics ({ 2, 3 });
+    CHECK_THAT (host.editing.band (2).dynamicRange, WithinAbs (0.0, 1.0e-6));
+    CHECK_FALSE (host.editing.band (2).dynamicsBypass);
+    CHECK_THAT (host.editing.band (3).dynamicRange, WithinAbs (6.0, 1.0e-3));
+}
+
 TEST_CASE ("A drag moves the fixed Band's Frequency on its own parameter, and every dragged Band stops together at a range's edge")
 {
     Host host;
