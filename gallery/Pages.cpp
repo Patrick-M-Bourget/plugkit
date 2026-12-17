@@ -3,6 +3,7 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "Glass.h"
 
 #include "plugkit/ui/GainReductionMeter.h"
 #include "plugkit/ui/LoopFilterResponse.h"
@@ -256,6 +257,15 @@ void iconsPage (PageContext& page)
 
 // Knobs ------------------------------------------------------------------------------------------------------------
 
+void glassPage (PageContext& page)
+{
+    auto& s = page.add ("Glass   /   01", "gallery/Glass.h",
+                        "Drag the node or a dial. Double-click a dial to reset. The spectrum and meters are illustrative.", 920, 450);
+    auto& scene = s.make<glass::Scene>();
+    s.place (scene, s.stageBounds());
+    s.setHoverTarget (*scene.getChildComponent (1));
+}
+
 void knobsPage (PageContext& page)
 {
     {
@@ -321,7 +331,7 @@ void knobsPage (PageContext& page)
         auto& s = page.add ("HeroControl with a ring and top icons", controls + "HeroControl.h  setTopIcons, addRing, setEnds",
                             "The multi-function knob: Threshold in the centre, Hysteresis on its ring, Sync and Tap as icons above it.", 220, 200);
         auto& hero = s.make<staple::HeroControl> ("Threshold", "When it opens", t::knob::hero);
-        s.keep (std::make_shared<Attachment> (page.parameter ("threshold"), hero.knob()));
+        s.make<Attachment> (page.parameter ("threshold"), hero.knob());
         hero.knob().setArcColour (colour::curveMain);
         hero.setValueText ("-32.0 dB");
         hero.setEnds ("Tight", "Natural");
@@ -444,7 +454,7 @@ void timelessPage (PageContext& page)
         s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 80 }));
         auto& width = s.make<staple::ArcSlider> (40.0f, 215.0f, 325.0f, "Width");
         width.setEndMarks ({ "Mono" }, { "Stereo" });
-        s.keep (std::make_shared<Attachment> (page.parameter ("width"), width));
+        s.make<Attachment> (page.parameter ("width"), width);
         s.place (width, juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wet.getPosition() + wet.knob().getBounds().getCentre()));
         s.setHoverTarget (width);
     }
@@ -469,8 +479,7 @@ void timelessPage (PageContext& page)
         auto& feedback = s.make<staple::LabelledKnob> (page.parameter ("feedback"), "Feedback", 50.0f);
         feedback.setAccent (colour::curveMain);
         s.place (feedback, { 40, 10, feedback.knob().getIdealSize() + 40, feedback.idealHeight() });
-        auto& sides = *s.keep (std::make_shared<std::unique_ptr<staple::KnobSideButtons>> (
-            std::make_unique<staple::KnobSideButtons> ("Invert Left", "Invert Right")));
+        auto& sides = s.make<staple::KnobSideButtons> ("Invert Left", "Invert Right");
         sides.attach (page.parameter ("invert_left"), page.parameter ("invert_right"));
         feedback.addAndMakeVisible (sides.left());
         feedback.addAndMakeVisible (sides.right());
@@ -602,7 +611,7 @@ void metersPage (PageContext& page)
         s.place (footer, { 0, 320 - t::layout::footerHeight, 460, t::layout::footerHeight });
         auto& readout = s.make<plugkit::ui::OutputReadout>();
         readout.makeDraggable();
-        s.keep (std::make_shared<Attachment> (page.parameter ("output_gain"), readout.outputGain()));
+        s.make<Attachment> (page.parameter ("output_gain"), readout.outputGain());
         footer.addAndMakeVisible (readout);
         readout.setBounds (footer.getLocalBounds().removeFromRight (100).withSizeKeepingCentre (70, 28));
         plugkit::ui::OutputPopover::Options options;
@@ -789,6 +798,7 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
+        { "Glass", "glass", "Glass material study", glassPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },

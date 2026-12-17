@@ -78,8 +78,8 @@ Specimen::~Specimen()
 {
     // The pieces go before what they attach to (kept), and leave the stage first.
     stageArea.removeAllChildren();
-    while (! components.empty())
-        components.pop_back(); // last made first: a ring goes before its knob
+    while (! pieces.empty())
+        pieces.pop_back(); // Detach listeners before destroying the sliders they reference.
     kept.clear();
 }
 
@@ -304,6 +304,7 @@ void GalleryView::show (int pageIndex, State newState)
         pageButtons[i]->setToggleState (static_cast<int> (i) == current, juce::dontSendNotification);
     static_cast<staple::SegmentedSwitch&> (*stateSwitch).setChosen (static_cast<int> (state));
     viewport.setViewedComponent (nullptr, false);
+    page.reset(); // Disconnect the outgoing page before the next Page resets the processor.
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
                                    std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()));
     viewport.setViewedComponent (page.get(), false);
