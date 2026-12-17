@@ -141,7 +141,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 ### P3 — Dynamic/gated de-hum
 
-**Goal.** The modern approach the research shows works: up to 1,024–4,096 notches, each watching the energy of the signal at its frequency in real time, and stopping when the signal energy exceeds what the noise profile predicts. This is the differentiator and the first real "noise reduction is what a gate is for" step.
+**Goal.** The modern approach the research shows works: up to 1,024–4,096 notches, each watching the energy of the signal at its frequency in real time, and stopping when the signal energy exceeds what the noise profile predicts. This is the differentiator and the first real "noise reduction is what a gate is for" step. **Implemented** (branch `noise-reduction/capabilities`, `GatedDeHumStage.h`, tests `tests/GatedDeHumStageTest.cpp`).
 
 **New capability.** A DSP module — `GatedDeHumStage` in `dsp/include/plugkit/GatedDeHumStage.h` (new header, `namespace plugkit::dynamics`).
 
@@ -150,14 +150,16 @@ Each capability below is written to be *implementable*. It is written so a plugi
 - **The notch bank** is the same as P2's bank.
 - **Per-notch energy detector.** Each slot has a narrow-band energy read at its centre frequency — a Goertzel filter over a fixed window (e.g. 256 samples) with a one-pole smoother on top, so one detector per slot costs ~10–20 flops per sample per slot. The notch bank and the detector both run in the same pass over the audio.
 - **The gating logic.** When the detector reads louder than the noise profile predicts (profile is a per-slot dB level from a quiet section, set by settings), the notch *stops* — the notch's depth fades toward 0 dB (closed), the audio passes. When the detector reads at or below the profile, the notch *engages* (the notch's depth is at its default). This is the same gating envelope as the Gate's (attack/release/hysteresis-ish), but on each slot.
-- **The profile.** A settings struct per slot: `{ frequencyHz, depthDb, floorDb }` — the floor is what the noise profile says is present in a quiet section. The user sets the profile once (a UI control in the plugin: snapshot a quiet section via an `AudioBlock` tap), or lets it auto-record from the start.
-- **The ledger.** A readout for a UI: how many slots are engaged, and the confidence of each (see P4 for the confidence readout).
+- **The profile.** In the implemented stage, the profile is a **shared** `floorDb` (one level in dBFS for every slot, set by the settings, by the user once) and a shared `hysteresisDb` — the roadmap's per-slot `{ frequencyHz, depthDb, floorDb }` struct is a UI-level refinement; the shared profile is the honest base design. The user sets the profile once (a UI control in the plugin: snapshot a quiet section); auto-record is NOT implemented.
+- **The readout.** `engagedCount()` and `slotReadout(slot)` report the slot's frequency, its one-pole read in dBFS, the depth it is now playing and whether it is engaged — the confidence meter is P4's job.
+- **Engagement state.** A slot starts engaged (the hum is the default) and holds its engaged state inside the hold band — the band is `[floor - hysteresis, floor + hysteresis]` — so a flickery read does not chatter the notch.
+- **The failure mode (honest).** A wanted tone weaker than the quiet-section noise at the slot is indistinguishable from the noise: the read lands in the hold band, the slot stays engaged, and the wanted tone is attenuated by the notch — this is NOT a fault, it is the static-profile limit. A strong wanted tone (above `floor + hysteresis`) opens that slot's notch. A drifting hum is never tracked — the centre is fixed; the readout says what is engaged and where.
 - **Latency: zero.** The detector only computes a level ahead of the notch, and the notch runs in place, no delay.
 - **Null check:** at full bypass (every slot at 0 dB, or the stage off), the stage leaves the audio alone bit for bit — it must skip the notch bank entirely, not filter it with unity gains, because a unity-gain notch is not a no-op numerically.
 
 **Reuses:** P2's notch bank, `DetectionStage` / `Detector` / `LevelHold` patterns (the detection pattern generalised to a notch), `Smoother.h`.
 
-**Test:** (a) a 60 Hz + a guitar-ish tone at 400 Hz, gated at the hum's frequency — 400 Hz passes, 60 Hz attenuated; (b) a guitar harmonic at 240 Hz close to a hum harmonic — the guitar passes (the gate stops); (c) a steady 60 Hz buzz with no wanted audio — full reduction; (d) a drifting 30 Hz → 50 Hz hum — the notch centre is fixed, so the notch does NOT track: it attenuates the frequency it is centred on, and the confidence/failure mode is visible in the meter (that tracking is P4's job, not this stage's — do not pretend it here).
+**Test:** (a) a 60 Hz buzz plus a 4 kHz tone, gated at the hum's frequency — 4 kHz passes, 60 Hz attenuated (measured in the last second of a 4 s run); (b) a strong wanted tone at the 4th hum harmonic (240 Hz, -5 dBFS, profile at -20 dBFS) — that slot closes and the tone passes, while the 60 Hz slot stays engaged and the buzz is still attenuated (the same two assertions, in one pass); (c) a steady 60 Hz buzz with no wanted audio — full reduction, and the readout reports the 60 Hz slot engaged with a read near the tone's level; (d) a drifting 30 → 50 Hz hum — the notch centre is fixed, so the notch does NOT track: the tone is not attenuated to the 60 Hz level, and the readout reports the 60 Hz slot engaged at 60 Hz (that tracking is P4's job, not this stage's — do not pretend it here). (Plus: zero depth and the off state leave the audio bit for bit, both channels are filtered identically, no allocations in process(), slots at or above 90 % of Nyquist are skipped, no latency.)
 
 **Risks.** CPU: a 32-slot detector at 48 kHz is ~1–2 Mflops/s, fine. Tuning the attack/release for each notch without the gate \*open the moment the tone is there\* — an important effect of the gating vs the static approach.
 
@@ -267,6 +269,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 | 2 | P2 — Static notch de-hum | `DeHumStage` + notch engine | — | medium | medium |
 | 2a | P2 — Static notch de-hum | **implemented** (branch `noise-reduction/capabilities`) | — | — | — |
 | 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
+| 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | confidence meter still pending (P4) | — | — |
 | 4 | P4 — Adaptive de-hum (ULTIMATE) | `AdaptiveDeHumStage` + latency path | confidence meter (extend) | high (patent blocked) | high |
 | 5 | P5 — Broadband spectral denoise | `SpectralDenoiseStage` + audio-thread FFT | NoiseView (profile overlay) | high (literature + footprint) | high |
 | 6 | P6 — Impulse removal | deferred | — | high | high |
