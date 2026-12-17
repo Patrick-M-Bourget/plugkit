@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/BandPanel.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/BandPanel.h"
 
 #include "plugkit/ui/eq/BandMenu.h"
@@ -460,15 +461,7 @@ void BandPanel::show (int newSlot)
     if (section != nullptr)
         section->show (slot);
 
-    const auto band = bandColour();
-    shape.setEdgeColour (band);
-    shape.setIconColour (band);
-    placement.setEdgeColour (band);
-    solo.setLitColour (band);
-    for (auto* knob : { &frequency, &gain, &q })
-        knob->setArcColour (band);
-    if (section != nullptr)
-        section->setBandColour (band);
+    updateTheme();
     describe();
     // A Band shown afresh shows its Bypassed state and its dynamics at once.
     const bool bypassed = editing.band (slot).eq.bypass;
@@ -737,16 +730,38 @@ void BandPanel::resized()
     }
 }
 
+void BandPanel::lookAndFeelChanged()
+{
+    if (slot != 0)
+        updateTheme();
+}
+
+void BandPanel::updateTheme()
+{
+    const auto band = staple::LookAndFeel::accent (*this, bandColour());
+    shape.setEdgeColour (band);
+    shape.setIconColour (band);
+    placement.setEdgeColour (band);
+    solo.setLitColour (band);
+    for (auto* knob : { &frequency, &gain, &q })
+    {
+        knob->setArcColour (band);
+        knob->setRimColour (band);
+    }
+    if (section != nullptr)
+        section->setBandColour (band);
+}
+
 void BandPanel::paint (juce::Graphics& g)
 {
     if (slot == 0)
         return;
-    const auto band = bandColour();
+    const auto band = staple::LookAndFeel::accent (*this, bandColour());
     const auto bounds = getLocalBounds().toFloat();
 
     // The slab: raised, with a wash of the Band's colour from the top centre (55 % of the width across,
     // 120 % of the height down).
-    g.setColour (colour::raised);
+    g.setColour (staple::LookAndFeel::surface (*this, colour::raised));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);
@@ -780,7 +795,7 @@ void BandPanel::paint (juce::Graphics& g)
     for (int x : dividers)
         g.fillRect (x, contentTop, 1, getHeight() - contentTop - layout::paddingBottom);
     g.setFont (staple::font (tokens::size::fs4, staple::Weight::semiBold));
-    g.setColour (band.withMultipliedAlpha (alpha));
+    g.setColour (bandColour().withMultipliedAlpha (alpha));
     g.drawText (juce::String (slot), numberArea, juce::Justification::centred, false);
 }
 

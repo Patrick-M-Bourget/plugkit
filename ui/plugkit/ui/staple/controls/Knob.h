@@ -58,6 +58,7 @@ public:
     void setLook (Look look);
     Look getLook() const { return look; }
     // An icon drawn in the face in the arc's colour (refined only): what the knob does, as Pro-R 2's knobs show it.
+    void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
     // Whether it is lit as hovered: the pointer over its face or ring, or a drag on it.
@@ -66,6 +67,12 @@ public:
     std::function<void()> onLitChange;
 
     void setArcColour (juce::Colour colour);
+    // Optional context colour for the refined rim, end dots and hover light.
+    void setRimColour (std::optional<juce::Colour> colour)
+    {
+        rimColour = colour;
+        repaint();
+    }
     juce::Colour getArcColour() const { return arcColour; }
     // The arc starts from 12 o'clock.
     void setBipolar (bool bipolar);
@@ -206,9 +213,11 @@ private:
     void litChanged();
 
     float diameter;
+    bool endDots = true;
     Look look = Look::standard;
     std::optional<Icon> glyph;
     bool hovered = false;
+    std::optional<juce::Colour> rimColour;
     juce::Colour arcColour = tokens::colour::text1;
     bool bipolar = false;
     std::optional<double> arcOrigin;

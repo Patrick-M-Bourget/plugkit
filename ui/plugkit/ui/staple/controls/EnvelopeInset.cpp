@@ -1,6 +1,7 @@
 // New in plugkit: gate1's TimingInset (gate1 main e443ce5), made general. See EnvelopeInset.h.
 
 #include "EnvelopeInset.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Help.h"
@@ -40,7 +41,10 @@ juce::String EnvelopeInset::millisecondsText (double ms)
 {
     if (ms >= 1000.0)
         return juce::String (ms / 1000.0, 2) + " s";
-    return juce::String (ms, ms < 10.0 ? 1 : 0) + " ms";
+    const double tenths = std::round (ms * 10.0) / 10.0;
+    if (ms >= 10.0 && (ms >= 100.0 || juce::exactlyEqual (tenths, std::round (tenths))))
+        return juce::String (juce::roundToInt (ms)) + " ms";
+    return juce::String (tenths, 1) + " ms";
 }
 
 double EnvelopeInset::timeNow (size_t index) const
@@ -94,7 +98,11 @@ void EnvelopeInset::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat().reduced (0.5f);
     // A raised card floating on the display, with no outline (no rectangular outlines on a visualizer).
-    g.setColour (colour::raised.withAlpha (0.9f));
+    const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
+    if (refined)
+        g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (*this, colour::refinedFaceMid), bounds.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), bounds.getBottom()));
+    else
+        g.setColour (colour::raised.withAlpha (0.9f));
     g.fillRoundedRectangle (bounds, size::r3);
 
     const auto plot = plotArea();
@@ -125,7 +133,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
     filled.lineTo (shape.getCurrentPosition().withY (plot.getBottom()));
     filled.lineTo (plot.getX(), plot.getBottom());
     filled.closeSubPath();
-    g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (0.32f), 0.0f, plot.getY(), colour::curveMain.withAlpha (0.04f), 0.0f,
+    g.setGradientFill (juce::ColourGradient (colour::curveMain.withAlpha (refined ? 0.19f : 0.32f), 0.0f, plot.getY(), colour::curveMain.withAlpha (0.04f), 0.0f,
                                              plot.getBottom(), false));
     g.fillPath (filled);
     g.setColour (colour::curveMain);
@@ -136,15 +144,16 @@ void EnvelopeInset::paint (juce::Graphics& g)
     {
         const juce::Rectangle<float> caption { plot.getX() + static_cast<float> (i) * part, plot.getBottom() + 6.0f, part, 13.0f };
         const bool lit = hovered == i || dragging == i;
-        g.setFont (readoutLabelFont());
-        g.setColour (lit ? colour::text1 : tokens::readout::label);
-        g.drawText (parts[i].name, caption, juce::Justification::centred, false);
+        namespace style = tokens::knob::refined;
+        g.setFont (refined ? font (style::labelSize - 1.0f, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
+        g.setColour (refined ? colour::refinedLabel : lit ? colour::text1 : tokens::readout::label);
+        g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)
             continue;
-        g.setFont (readoutValueFont());
-        g.setColour (tokens::readout::value);
+        g.setFont (refined ? font (tokens::size::fs2, Weight::regular) : readoutValueFont());
+        g.setColour (refined ? colour::text1 : tokens::readout::value);
         const auto text = parts[i].text ? parts[i].text (shownTimes[i]) : millisecondsText (shownTimes[i]);
-        g.drawText (text, caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
+        g.drawText (text, refined ? caption.translated (0.0f, 14.0f).withHeight (14.0f) : caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
     }
 
     for (size_t i = 0; i < parts.size(); ++i)

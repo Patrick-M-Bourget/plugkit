@@ -127,9 +127,13 @@ void Popover::paint (juce::Graphics& g)
     const auto card = getCardBounds().toFloat();
     const float r = tokens::size::r3;
     drawSoftShadow (g, card, r, tokens::shadow::shadow1);
-    g.setColour (colour::menu);
+    const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
+    if (refined)
+        g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (*this, colour::refinedFaceMid), card.getY(), staple::LookAndFeel::surface (*this, colour::refinedFaceEdge), card.getBottom()));
+    else
+        g.setColour (colour::menu);
     g.fillRoundedRectangle (card, r);
-    g.setColour (colour::line2);
+    g.setColour (refined ? staple::LookAndFeel::accent (*this, colour::structureLit).withAlpha (0.42f) : colour::line2);
     const auto edge = static_cast<float> (tokens::popover::edge);
     g.drawRoundedRectangle (card.reduced (edge * 0.5f), r, edge);
 }

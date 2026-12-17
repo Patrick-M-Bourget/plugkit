@@ -208,3 +208,12 @@ TEST_CASE ("A loudness reads in LUFS with a true minus, silence as minus infinit
     CHECK (valueText::lu (6.26) == "6.3 LU");
     CHECK (valueText::lu (0.0) == "0.0 LU");
 }
+
+TEST_CASE ("Decay marks its infinite endpoint and ceiling follows the peak standard")
+{
+    CHECK (valueText::decay (2.4, 20.0) == "2.40 s");
+    CHECK (valueText::decay (20.0, 20.0) == "Infinite");
+    CHECK (valueText::decay (std::numeric_limits<double>::infinity(), 20.0) == "Infinite");
+    CHECK (valueText::ceiling (0.0, true) == "0.0 dBTP");
+    CHECK (valueText::ceiling (0.0, false) == "0.0 dBFS");
+}

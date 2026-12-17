@@ -64,7 +64,7 @@ void LabelledKnob::resized()
     auto area = getLocalBounds();
     const int side = dial.getIdealSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
-    area.removeFromTop (gap);
+    area.removeFromTop (labelGap);
     nameSpot.setBounds (area.removeFromTop (labelHeight));
 }
 

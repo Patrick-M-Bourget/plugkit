@@ -78,8 +78,8 @@ Specimen::~Specimen()
 {
     // The pieces go before what they attach to (kept), and leave the stage first.
     stageArea.removeAllChildren();
-    while (! components.empty())
-        components.pop_back(); // last made first: a ring goes before its knob
+    while (! pieces.empty())
+        pieces.pop_back(); // Detach listeners before destroying the sliders they reference.
     kept.clear();
 }
 
@@ -271,6 +271,8 @@ public:
 
 GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
 {
+    lookAndFeel.setRefinedSurfaces (true);
+
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
     for (int i = 0; i < static_cast<int> (pages().size()); ++i)
@@ -281,8 +283,46 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     }
     auto states = std::make_unique<staple::SegmentedSwitch> ("State", juce::StringArray { "Rest", "Hover", "Disabled" },
                                                              [this] (int picked) { show (current, static_cast<State> (picked)); });
+    states->setRefined (true);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
+    fillChoice.setName ("Surface fill");
+    accents.setName ("Accent");
+    inkChoice.setName ("Knob icons and values");
+    fillChoice.addItemList ({ "Graphite", "Navy", "Warm charcoal", "Forest", "Plum" }, 1);
+    const juce::StringArray colours { "Match fill", "Ivory", "Blue", "Amber", "Green", "Rose", "Mint" };
+    accents.addItemList (colours, 1);
+    inkChoice.addItemList (colours, 1);
+    inkChoice.addItem ("Follow accent", colours.size() + 1);
+    const auto applyTheme = [this] {
+        using Look = staple::LookAndFeel;
+        const juce::Colour fills[] { colour::graphite, colour::refinedFaceMid, juce::Colour (0xff28221e),
+                                     juce::Colour (0xff162621), juce::Colour (0xff291e2b) };
+        const juce::Colour coloursByFill[] { colour::text1, colour::structureLit, colour::curveMain,
+                                             colour::greenAccent, colour::dynRange.brighter (0.4f), colour::anSc };
+        const int fill = juce::jlimit (0, 4, fillChoice.getSelectedItemIndex());
+        const auto resolve = [&] (int id) { return coloursByFill[id < 2 ? fill : id - 2]; };
+        const auto accent = resolve (accents.getSelectedId());
+        const auto ink = inkChoice.getSelectedId() == 8 ? accent : resolve (inkChoice.getSelectedId());
+        lookAndFeel.setColour (Look::fillId, fills[fill]);
+        lookAndFeel.setColour (Look::accentId, accent);
+        lookAndFeel.setColour (Look::inkId, ink);
+        lookAndFeel.setColour (juce::PopupMenu::backgroundColourId, fills[fill]);
+        lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
+        lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
+        lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, fills[fill]);
+        lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
+        if (page != nullptr)
+            page->sendLookAndFeelChange();
+        repaint();
+    };
+    for (auto* choice : { &fillChoice, &accents, &inkChoice })
+    {
+        choice->setSelectedId (1, juce::dontSendNotification);
+        choice->onChange = applyTheme;
+        addAndMakeVisible (*choice);
+    }
+    applyTheme();
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
@@ -304,6 +344,7 @@ void GalleryView::show (int pageIndex, State newState)
         pageButtons[i]->setToggleState (static_cast<int> (i) == current, juce::dontSendNotification);
     static_cast<staple::SegmentedSwitch&> (*stateSwitch).setChosen (static_cast<int> (state));
     viewport.setViewedComponent (nullptr, false);
+    page.reset(); // Disconnect the outgoing page before the next Page resets the processor.
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
                                    std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()));
     viewport.setViewedComponent (page.get(), false);
@@ -329,7 +370,10 @@ void GalleryView::paint (juce::Graphics& g)
     g.drawHorizontalLine (topBarHeight - 1, static_cast<float> (sidebarWidth), static_cast<float> (getWidth()));
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
-    g.drawText ("Show every piece", top.reduced (20, 0), juce::Justification::centredLeft);
+    g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
+    g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
+    g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
+    g.drawText ("Accent", accents.getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);
 }
 
 void GalleryView::resized()
@@ -338,9 +382,12 @@ void GalleryView::resized()
     auto side = area.removeFromLeft (sidebarWidth).withTrimmedTop (topBarHeight + 8);
     for (auto& button : pageButtons)
         button->setBounds (side.removeFromTop (34));
+    fillChoice.setBounds (18, side.getY() + 36, sidebarWidth - 36, 30);
+    inkChoice.setBounds (18, side.getY() + 102, sidebarWidth - 36, 30);
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
-    stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (120).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
+    stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
+    accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
     viewport.setBounds (area);
     if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
         show (current, state);
@@ -353,6 +400,10 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     folder.createDirectory();
     staple::LookAndFeel lookAndFeel;
     juce::Component root;
+    lookAndFeel.setRefinedSurfaces (true);
+    lookAndFeel.setColour (staple::LookAndFeel::fillId, colour::graphite);
+    lookAndFeel.setColour (staple::LookAndFeel::accentId, colour::text1);
+    lookAndFeel.setColour (staple::LookAndFeel::inkId, colour::text1);
     root.setLookAndFeel (&lookAndFeel);
     root.addToDesktop (0);
     root.setVisible (true);
