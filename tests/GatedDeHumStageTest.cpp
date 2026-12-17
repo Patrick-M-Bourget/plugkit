@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <vector>
 
 using namespace plugkit;
@@ -146,7 +147,7 @@ TEST_CASE ("GatedDeHum: a drifting hum is not tracked, and the readout says so")
     {
         const double t = static_cast<double> (i) / sampleRate;
         const double drift = 30.0 + 20.0 * (t / 4.0); // 30 Hz at t = 0, 50 Hz at t = 4 s
-        source[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * M_PI * drift * t));
+        source[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (2.0 * std::numbers::pi * drift * t));
     }
 
     GatedDeHumStage stage;
