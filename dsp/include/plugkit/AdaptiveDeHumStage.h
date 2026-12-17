@@ -3,9 +3,11 @@
 // New in plugkit: the adaptive de-hum, P4 of docs/noise-reduction.md — the dynamic profile, the tracking, the
 // confidence meter and the 2 s latency the research shows RX 10's Adaptive mode requires. Where the gated
 // de-hum (P3) watches a fixed set of slots and gates them against a static profile, this stage removes the
-// need to learn a profile: the profile is learned from the incoming audio itself, the notches re-centre as
-// they follow the hum's drift, and the whole bank runs behind a 2-second lookahead so the detector sees
-// the hum before it arrives.
+// need to learn a profile: the profile is learned from the audio itself, the notches re-centre as they
+// follow the hum's drift, and the whole bank runs behind a 2-second delay so the host's latency report is
+// honest either way. The detector and the notches always work on that same delayed audio — the track, the
+// gate and the coefficients describe exactly the samples the output contains, never audio that has not
+// arrived yet.
 //
 // What it does is a deliberately honest, bounded heuristic, not a re-statement of RX 10's proprietary
 // algorithm:
@@ -15,21 +17,24 @@
 //   section drags the learned floor up while a genuine quiet section drops it. The gate is the P3 gate —
 //   engage when the read is at or under the learned profile, hold in the hysteresis band, close when it
 //   rises above it — with the learned floor in place of the static one. The first few hops after a
-//   settings change are the detector's zero-init ramp and are excluded from the learned profile.
+//   settings change are the detector's zero-init ramp and are excluded from the learned profile, and a
+//   read that is effectively silence is skipped entirely: the gate holds its previous state, so an empty
+//   delay-line fill or genuinely quiet material never teaches the profile silence or disengages the notches.
 // - The frequency track is a band scan over a long window: every 85 ms the stage accumulates one Goertzel
 //   per 1 Hz bin across a fixed band (the starting fundamental's neighbourhood, by default [30, 120] Hz),
 //   keeps the peak, and re-centres the notches at its sub-bin position (parabolic interpolation). A 256-sample
 //   window cannot separate 1 Hz bins (5.3 ms at 48 kHz is a 187 Hz Rayleigh resolution), so the scan runs
 //   on a 4,096-sample window (85 ms, ~12 Hz resolution) with 1 Hz spacing — over-dense bins whose peak
-//   location the parabola corrects. The track updates at most once per scan window, is never moved below a
-//   confidence floor, and is independent of the engagement gates.
-// - The confidence meter — a 0..1 fraction, the peak's prominence in the scan band — is the honesty
-//   check: high means a clean isolated tone in the band, low means the scan is ambiguous and the notches
-//   may be stale. The stage reports it, so the UI can say "do not trust the tracking right now" without
-//   guessing.
+//   location the parabola corrects. The track updates at most once per scan window, moves only after a run
+//   of consecutive confident windows (never on a single ambiguous scan), disengages the track below the
+//   confidence floor and is independent of the engagement gates.
+// - The confidence meter — a 0..1 fraction, the peak's prominence above the broadband median of the
+//   non-winning bins — is the honesty check: high means a clean isolated tone in the band, low means the
+//   scan is ambiguous and the notches may be stale. The stage reports it, so the UI can say "do not trust
+//   the tracking right now" without guessing.
 // - The audio is delayed by the full latency (default 2.0 s), kept through bypass, so the host's latency
 //   report is honest either way; the notches are applied to the delayed audio with the depth driven by
-//   the audio the detector has already seen.
+//   the detector reading that same audio.
 //
 // What it does not do: it does not track the hum with a phase-locked loop, does not carve a spectrogram,
 // does not learn per-slot levels from a fixed quiet-section recording (that mode is the P3 stage), and it
@@ -84,6 +89,24 @@ inline constexpr int maxAdaptiveDeHumScanBins = 256;
 // must not jump onto a stale peak.
 inline constexpr double adaptiveDeHumConfidenceFloor = 0.5;
 
+// The confidence model: zero at adaptiveDeHumConfidenceLowProminence times the broadband median of the
+// non-winning bins, one at adaptiveDeHumConfidenceFullProminence times or more. A clean isolated tone
+// lifts the winning bin far above the rest of the band (~90x the median, measured); broadband noise
+// spreads its energy so the winner sits only a few times above the median (~5x, never more than ~11x in
+// the 2 seeds x 40 windows calibration). Calibrated against deterministic white noise (fraction of
+// windows above the 0.5 floor well under one in ten) and clean tones (confident every window).
+inline constexpr double adaptiveDeHumConfidenceLowProminence = 15.0;
+inline constexpr double adaptiveDeHumConfidenceFullProminence = 50.0;
+
+// The minimum number of consecutive confident windows before the track is allowed to move: a single
+// ambiguous scan must not fling the notches onto a stale peak.
+inline constexpr int adaptiveDeHumMinConsecutiveWindows = 3;
+
+// A read at or below this is effectively silence: no honest read to learn from or gate on — the gate holds
+// its previous state and the profile ring is not written. Covers the delay line's fill (the detector sees
+// the delayed audio) and genuinely quiet material.
+inline constexpr double adaptiveDeHumSilentReadDb = -80.0;
+
 // The one-pole on the tracked fundamental: this arrives per scan window, so it damps a peak that jumps a bin
 // between windows over about four windows (~0.34 s).
 inline constexpr double adaptiveDeHumTrackAlpha = 0.25;
@@ -97,7 +120,7 @@ inline constexpr int adaptiveDeHumWarmupHops = 8;
 
 // What an adaptive de-hum plays. Unlike the gated stage, the profile is not a setting — the slots learn
 // their own floors from the audio — so the settings carry the starting fundamental, the scan band, the
-// window and the lookahead.
+// window and the latency.
 struct AdaptiveDeHumSettings
 {
     bool enabled = false;
@@ -132,7 +155,7 @@ class AdaptiveDeHumStage
 {
 public:
     // The latency is fixed at prepare() — the audio cannot be delayed by a different amount later, so a
-    // change is a re-prepare. The default is 2.0 s: the lookahead the research shows required at this
+    // change is a re-prepare. The default is 2.0 s: the latency the research shows required at this
     // fidelity.
     explicit AdaptiveDeHumStage (double latencySec = 2.0)
         : latencySec_ (std::max (latencySec, 0.0))
@@ -173,6 +196,7 @@ public:
         head_.fill (0);
         trackedFundamental_ = 0.0;
         confidence_ = 0.0;
+        consecutiveConfident_ = 0;
         coefficients_.fill (BiquadCoefficients{});
         goertzelRc_.fill (0.0);
         for (auto& pair : goertzels_)
@@ -216,6 +240,7 @@ public:
         }
         trackedFundamental_ = settings.fundamentalHz;
         confidence_ = 0.0;
+        consecutiveConfident_ = 0;
         head_.fill (0);
         hopCount_ = 0;
         scanWindowCount_ = 0;
@@ -233,15 +258,21 @@ public:
         recomputeSlots ();
     }
 
-    // Feeds the audio, the detectors and the delayed output in one pass. In order: (1) the detectors listen
-    // to the current block, (2) the audio is delayed through the lookahead line, (3) the notches are applied
-    // to the delayed audio. A disabled stage skips the detectors and the notches but keeps the delay — the
-    // latency is the stage's, bypassed or not.
+    // Feeds the audio, the detectors and the delayed output in one pass, in order: (1) the audio is
+    // delayed through the 2 s delay line, (2) the detectors listen to that same delayed audio, (3) the
+    // notches are applied to it. The detector and the notches always work on the same audio: the track,
+    // the gate and the coefficients all describe the samples the output actually contains. A disabled
+    // stage skips the detectors and the notches but keeps the delay — the latency is the stage's, bypassed
+    // or not.
     void process (AudioBlock main)
     {
         if (! prepared_)
             return;
         const int channels = std::min (main.numChannels, numChannels_);
+
+        // The audio through the delay line — bit for bit, delayed by the full latency, bypassed or not.
+        if (delaySamples_ > 0)
+            delayLine_.process (main);
 
         if (settings_.enabled && slotCount_ > 0)
         {
@@ -285,10 +316,6 @@ public:
                 }
             }
         }
-
-        // The audio through the lookahead line — bit for bit, delayed by the full latency, bypassed or not.
-        if (delaySamples_ > 0)
-            delayLine_.process (main);
 
         if (settings_.enabled && slotCount_ > 0)
         {
@@ -411,6 +438,13 @@ private:
                 state.envelope = adaptiveDeHumReadAlpha * state.envelope + (1.0 - adaptiveDeHumReadAlpha) * read;
             }
 
+            // Effectively silence: no honest read to learn from or gate on. Hold the gate and the depth
+            // target — this covers the delay line's fill, the detector's zero-init ramp, and genuinely
+            // quiet material. A zero-init profile would learn silence as "the floor" and disengage the
+            // notches the moment real audio arrived.
+            if (state.envelope <= adaptiveDeHumSilentReadDb)
+                continue;
+
             // The profile: the typical level the hum reads over the window — the median of the smoothed
             // reads. The first few hops are the detector's zero-init ramp and are not written. A raw minimum
             // over the window would track the deepest oscillation dip rather than the signal's level.
@@ -476,39 +510,69 @@ private:
                 winner = bin;
             }
         }
-        // A window of silence: no track, confidence zero, the track holds what it had.
-        if (winnerEnergy <= 0.0 || scanTotalPower_ <= 0.0)
-        {
-            confidence_ = 0.0;
-            scanTotalPower_ = 0.0;
-            return;
-        }
-
-        // Confidence: is the winning peak genuinely isolated? For a clean tone the Goertzel energy at the
-        // peak bin is about N/2 times the window's total power; for noise it is about the window's total
-        // power. Confidence = 1 - 1/r, so 1 is an isolated tone and 0 is indistinguishable from noise.
-        const double ratio = winnerEnergy / scanTotalPower_;
-        confidence_ = std::clamp (1.0 - 1.0 / ratio, 0.0, 1.0);
+        const double totalPower = scanTotalPower_;
         scanTotalPower_ = 0.0;
 
-        // Sub-bin position: the parabola through the peak and its neighbours, bounded to half a bin.
-        double peakHz = scanBinHz_[static_cast<std::size_t> (winner)];
-        if (winner > 0 && winner < scanBinCount_ - 1)
+        double confidence = 0.0;
+        double peakHz = 0.0;
+        if (winnerEnergy > 0.0 && totalPower > 0.0)
         {
-            const double left = energies[static_cast<std::size_t> (winner - 1)];
-            const double here = energies[static_cast<std::size_t> (winner)];
-            const double right = energies[static_cast<std::size_t> (winner + 1)];
-            const double denominator = left - 2.0 * here + right;
-            if (std::abs (denominator) > 1.0e-12)
+            // The broadband noise floor: the median of the non-winning bins' energies, robust to the
+            // winner itself. The prominence is how far the peak rises above it — a clean isolated tone
+            // dominates the band (hundreds of times), broadband noise spreads its energy (a few times).
+            // Confidence is 0 at the low prominence and 1 at the full prominence.
+            std::size_t otherCount = 0;
+            for (int bin = 0; bin < scanBinCount_; ++bin)
             {
-                const double delta = 0.5 * (left - right) / denominator;
-                if (std::abs (delta) <= 0.5)
-                    peakHz += delta * adaptiveDeHumScanStepHz;
+                if (bin == winner)
+                    continue;
+                scratch_[otherCount++] = energies[static_cast<std::size_t> (bin)];
+            }
+            double medianOthers = 0.0;
+            if (otherCount > 0)
+            {
+                // The median over a fixed scratch buffer — no allocation in process().
+                auto* others = scratch_.data();
+                std::sort (others, others + otherCount);
+                medianOthers = others[otherCount / 2];
+            }
+            const double prominence = winnerEnergy / std::max (medianOthers, 1.0e-30);
+            confidence = std::clamp (
+                (prominence - adaptiveDeHumConfidenceLowProminence)
+                    / (adaptiveDeHumConfidenceFullProminence - adaptiveDeHumConfidenceLowProminence),
+                0.0, 1.0);
+
+            // Sub-bin position: the parabola through the peak and its neighbours, bounded to half a bin.
+            peakHz = scanBinHz_[static_cast<std::size_t> (winner)];
+            if (winner > 0 && winner < scanBinCount_ - 1)
+            {
+                const double left = energies[static_cast<std::size_t> (winner - 1)];
+                const double here = energies[static_cast<std::size_t> (winner)];
+                const double right = energies[static_cast<std::size_t> (winner + 1)];
+                const double denominator = left - 2.0 * here + right;
+                if (std::abs (denominator) > 1.0e-12)
+                {
+                    const double delta = 0.5 * (left - right) / denominator;
+                    if (std::abs (delta) <= 0.5)
+                        peakHz += delta * adaptiveDeHumScanStepHz;
+                }
             }
         }
+        // A window of silence: confidence zero, the track holds what it had.
 
-        if (confidence_ < adaptiveDeHumConfidenceFloor)
+        confidence_ = confidence;
+
+        // Temporal persistence: a single ambiguous scan must not fling the track onto a stale peak —
+        // the track only moves after this window and its predecessors are all confident.
+        if (confidence >= adaptiveDeHumConfidenceFloor)
+            ++consecutiveConfident_;
+        else
+            consecutiveConfident_ = 0;
+
+        if (confidence < adaptiveDeHumConfidenceFloor)
             return; // ambiguous: the track holds the previous centre
+        if (consecutiveConfident_ < adaptiveDeHumMinConsecutiveWindows)
+            return; // not established yet: the track holds the previous centre
 
         trackedFundamental_ = adaptiveDeHumTrackAlpha * trackedFundamental_ + (1.0 - adaptiveDeHumTrackAlpha) * peakHz;
     }
@@ -605,6 +669,7 @@ private:
     double scanTotalPower_ = 0.0;
     double trackedFundamental_ = 0.0;
     double confidence_ = 0.0;
+    int consecutiveConfident_ = 0;
     bool prepared_ = false;
     AdaptiveDeHumSettings settings_ {};
 };

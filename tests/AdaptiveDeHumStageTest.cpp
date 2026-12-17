@@ -1,7 +1,8 @@
 // The adaptive de-hum: the profile is learned from the incoming audio, the notches follow a slow drift, and
-// the whole bank runs behind a lookahead delay — the detector hears the hum before it arrives. The stage is
-// honest about the depth of that: the track is a bounded heuristic, and the confidence meter reports how
-// certain the scan is in its peak.
+// the whole bank runs behind a delay line — the detector, the track and the notches all work on the delayed
+// audio, so the track describes exactly the samples the output contains. The stage is honest about the depth
+// of that: the track is a bounded heuristic, and the confidence meter reports how certain the scan is in its
+// peak.
 
 #include "plugkit/AdaptiveDeHumStage.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 using namespace plugkit;
@@ -90,9 +92,10 @@ TEST_CASE ("AdaptiveDeHum: a slow-drifting hum is tracked and kept down, the met
     AdaptiveDeHumStage stage (latencySec);
     const auto audio = played (profile (60.0, 4), source, 2, sampleRate, latencySec, &stage);
 
-    // The track follows the drift: by the end the tracker is within 1.5 Hz of the true 62 Hz, and the
-    // meter reports a confident peak.
-    CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 62.0) < 1.5);
+    // The track follows the drift: the detector runs on the delayed audio, so by the end of the 4 s
+    // input the track sits on the delayed input's position — the sweep at t = 2 s is 61 Hz (60 + 0.5*2).
+    // The meter reports a confident peak.
+    CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 61.0) < 2.0);
     CHECK (stage.bankReadout().confidence > 0.3);
 
     // The output tail — the notched version of input [1 s, 2 s] — is far below the source.
@@ -106,7 +109,8 @@ TEST_CASE ("AdaptiveDeHum: a sweep within the scan band is tracked")
     const int numSamples = 4 * 48000;
 
     // A sweep from 55 Hz to 100 Hz over 4 s — slow enough to stay in the scan band, fast enough to
-    // exercise the tracker's ramp lag.
+    // exercise the tracker's ramp lag. The detector runs on the delayed audio, so the track follows
+    // the sweep position 2 s behind the global input clock.
     std::vector<float> source (static_cast<std::size_t> (numSamples));
     for (int i = 0; i < numSamples; ++i)
     {
@@ -121,8 +125,9 @@ TEST_CASE ("AdaptiveDeHum: a sweep within the scan band is tracked")
     AdaptiveDeHumStage stage (latencySec);
     const auto audio = played (profile (60.0, 4), source, 2, sampleRate, latencySec, &stage);
 
-    // By the end of the sweep the track sits within 2 Hz of the true 100 Hz.
-    CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 100.0) < 2.0);
+    // The detector runs on the delayed audio, so by the end of the 4 s input the track sits on the
+    // delayed input's sweep position — at t = 2 s (4 s - 2 s latency) the sweep is 77.5 Hz (55 + 45/2).
+    CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 77.5) < 3.0);
 }
 
 TEST_CASE ("AdaptiveDeHum: a wanted tone at a harmonic passes while the buzz stays attenuated")
@@ -183,6 +188,97 @@ TEST_CASE ("AdaptiveDeHum: an ambiguous scan band holds the start centre, the ga
     CHECK (std::abs (stage.bankReadout().trackedFundamentalHz - 60.0) < 0.5);
     CHECK (stage.bankReadout().confidence < 0.5);
     CHECK (rms (tailOf (audio.front(), tail)) < rms (tailOf (buzz, tail)) * 0.35);
+}
+
+TEST_CASE ("AdaptiveDeHum: a sweep within the scan band is attenuated in the tail of the delayed audio")
+{
+    // Regression: the detector ran on the live input while the notches were applied to the delayed audio,
+    // so the track followed the sweep position 2 s ahead of the audio being processed — the notches sat
+    // on a stale frequency and the sweep was attenuated by only 0.11 dB. After the fix the detector runs
+    // on the delayed audio, the track follows the delayed sweep position (~77.5 Hz at t = 2 s), and the
+    // notches cut the tail substantially.
+    const double sampleRate = 48000.0;
+    const double latencySec = 2.0;
+    const int numSamples = 4 * 48000;
+    const int tail = 48000;
+
+    std::vector<float> source (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double t = static_cast<double> (i) / sampleRate;
+        const double phase = 2.0 * std::numbers::pi
+            * (55.0 * t + (100.0 - 55.0) / 2.0 * (t * t) / 4.0);
+        source[static_cast<std::size_t> (i)] = static_cast<float> (0.1 * std::sin (phase));
+    }
+
+    AdaptiveDeHumStage stage (latencySec);
+    const auto audio = played (profile (60.0, 4), source, 2, sampleRate, latencySec, &stage);
+
+    const auto r = stage.bankReadout();
+    CHECK (std::abs (r.trackedFundamentalHz - 77.5) < 3.0);
+    CHECK (r.confidence > 0.5);
+
+    const auto inputTail = tailOf (source, tail);
+    const auto outputTail = tailOf (audio.front(), tail);
+    const double inRms = rms (inputTail);
+    const double outRms = rms (outputTail);
+    INFO ("sweep tail: in=" << inRms << " out=" << outRms << " ratio=" << inRms / outRms);
+    // Fixed behavior measured 2.48 (7.9 dB) in the tail; the buggy behavior measured 1.01.
+    CHECK (inRms / outRms >= 1.6);
+}
+
+TEST_CASE ("AdaptiveDeHum: a flat band holds confidence low over many windows, a clean tone is confident")
+{
+    // Regression: the confidence was a raw ratio between the winner and the total power, so broadband
+    // noise scored 0.5-0.9 in the majority of windows (76/100 in the review's measurement) and the
+    // track moved onto stale peaks. After the fix the confidence is the winner's prominence over the
+    // broadband median of the other bins, gated by three consecutive confident windows, so white noise
+    // scores well under 10 % of windows at or above the 0.5 floor while a clean tone clears it every
+    // window. Both sides are asserted over the same number of windows for a fair comparison.
+    const double sampleRate = 48000.0;
+    // Short latency so the readable window covers the audio almost entirely.
+    const double latencySec = 0.05;
+    const int numSamples = 8 * 48000;
+
+    auto runMany = [&] (const std::vector<float>& source)
+    {
+        AdaptiveDeHumSettings settings = profile (60.0, 4);
+        AdaptiveDeHumStage stage (latencySec);
+        stage.prepare (sampleRate, 1);
+        stage.setSettings (settings, true);
+        std::vector<float> audio (source.begin(), source.end());
+        int windows = 0, confident = 0, nextRead = 0;
+        for (int start = 0; start < numSamples; start += runSamples)
+        {
+            const int size = std::min (runSamples, numSamples - start);
+            stage.startRun ();
+            std::vector<float*> channels { audio.data() + start };
+            AudioBlock block { channels.data(), 1, size };
+            stage.process (block);
+            // Read once per scan window (4,096 samples) once the (tiny) delay fill has passed.
+            if (start >= static_cast<int> (latencySec * sampleRate) + 10000 && start >= nextRead)
+            {
+                nextRead = start + 4096;
+                ++windows;
+                if (stage.bankReadout().confidence >= 0.5) ++confident;
+            }
+        }
+        return std::pair<int, int> (windows, confident);
+    };
+
+    // Seeded white noise: the false-positive rate is the honest flip side of the drift test's.
+    const auto noise = test::noise (1, numSamples, 42);
+    auto [noiseWindows, noiseConfident] = runMany (noise[0]);
+    INFO ("white noise: " << noiseWindows << " windows, " << noiseConfident << " confident");
+    CHECK (noiseWindows > 50);
+    CHECK (static_cast<double> (noiseConfident) / noiseWindows < 0.10);
+
+    // A clean 60 Hz tone in the same band: every window is confident.
+    const auto tone = test::sine (60.0, -20.0, sampleRate, numSamples);
+    auto [toneWindows, toneConfident] = runMany (tone);
+    INFO ("clean tone: " << toneWindows << " windows, " << toneConfident << " confident");
+    CHECK (toneWindows > 50);
+    CHECK (toneConfident == toneWindows);
 }
 
 TEST_CASE ("AdaptiveDeHum: disabled bypass passes the audio bit for bit, delayed and reported")

@@ -21,14 +21,18 @@
 //   0 dB. The stage removes up to the profile, then floors (see floorDb_). An empty
 //   profile removes nothing — the settings carry the honesty that the stage never invents a noise floor
 //   out of the audio it is processing (snapshotting is a UI concern, not the stage's).
-// - The gain computer. Two selectable algorithms, both applied to the spectrum and phase-preserving:
+// - The gain computer. Two selectable algorithms, both applied per bin to the positive-frequency
+//   half of the spectrum — the positive bins are scaled by a real gain factor (phase preserved), and the
+//   negative-frequency bins are then restored as the exact conjugates of the scaled positive bins, so
+//   the spectrum stays Hermitian and the inverse FFT gives a real, phase-preserving output.
 //   - Wiener (spectral MMSE): gain = max(1 - profile_power / |X|^2, 0). A bin at or under the floor is
 //     silenced; a bin far above it passes nearly untouched.
 //   - Spectral subtraction (Boll): clean_magnitude = sqrt(max(|X|^2 - subtraction_factor * profile_power,
 //     0)). Subtracts a fixed multiple of the floor from the observed power before the clamp, keeping phase.
 //   Both then clamp the output magnitude so the stage never removes more than floorDb_ below the profile
 //   floor — the roadmap's "raising the floor at audio depth" mitigation — which keeps the artefact small
-//   at the cost of leaving a little noise behind.
+//   at the cost of leaving a little noise behind. The clamped magnitude is also never above the input
+//   magnitude: a bin already below (or within) the floor passes through, never amplified.
 // - The streaming. The audio lags the detector by exactly one window: the stage writes the block into an
 //   internal ring and, after each completed window, reads the block back one window later. The reported
 //   latency is that window (4096 samples at 44.1 kHz is 93 ms, 1024 is 23 ms) — never the hop. A block
@@ -72,8 +76,8 @@ enum class SpectralDenoiseMode : std::uint8_t
 // What a spectral denoise plays. The profile is per bin from DC to Nyquist, in dBFS, at windowSize_/2 + 1
 // values — the quiet-section floor. `floorDb` is the mitigation: how far below the profile the stage may
 // remove the noise, in dB (0 = full removal; 12 = the roadmap's "raise the floor at audio depth").
-// `hopSize` must divide `windowSize`; 50 % overlap is the default and the only configuration with exact
-// reconstruction.
+// `hopSize` must be exactly `windowSize / 2` — 50 % overlap is the only configuration with exact
+// reconstruction (the Hann weights of the two covering windows sum to exactly 1 only at that hop).
 struct SpectralDenoiseSettings
 {
     bool enabled = false;
@@ -127,9 +131,8 @@ public:
         if (settings.windowSize < 2 || (settings.windowSize & (settings.windowSize - 1)) != 0
             || settings.windowSize > maxSpectralDenoiseWindow)
             throw std::invalid_argument ("SpectralDenoiseStage: windowSize must be a power of two at or under maxSpectralDenoiseWindow");
-        if (settings.hopSize < 1 || settings.hopSize > settings.windowSize
-            || settings.windowSize % settings.hopSize != 0)
-            throw std::invalid_argument ("SpectralDenoiseStage: hopSize must divide windowSize");
+        if (settings.hopSize < 1 || settings.hopSize != settings.windowSize / 2)
+            throw std::invalid_argument ("SpectralDenoiseStage: hopSize must be exactly windowSize / 2 (50 % overlap) — the only configuration with exact reconstruction");
         const std::size_t numBins = static_cast<std::size_t> (settings.windowSize / 2 + 1);
         if (! settings.profileDb.empty() && settings.profileDb.size() != numBins)
             throw std::invalid_argument ("SpectralDenoiseStage: profileDb must hold windowSize/2 + 1 values");
@@ -257,23 +260,37 @@ private:
                 const auto& mag = spectrum_[static_cast<std::size_t> (bin)];
                 const float power = static_cast<float> (mag.real() * mag.real() + mag.imag() * mag.imag());
                 const float profile = profilePower_[static_cast<std::size_t> (bin)];
-                const float floorMag = std::sqrt (profile) * std::pow (10.0f, static_cast<float> (-settings_.floorDb / 20.0));
+                const float inputMag = std::sqrt (power);
 
                 float magnitude;
                 if (mode == SpectralDenoiseMode::wiener)
                 {
                     const float gain = std::max (1.0f - profile / std::max (power, 1.0e-12f), 0.0f);
-                    magnitude = std::sqrt (power) * gain;
+                    magnitude = inputMag * gain;
                 }
                 else
                 {
                     magnitude = std::sqrt (std::max (power - static_cast<float> (settings_.subtractionFactor) * profile, 0.0f));
                 }
+
+                // The floor: the stage may remove at most floorDb below the profile — never more — but it
+                // may never make the bin LOUDER than the input, so the floor is clamped to the input
+                // magnitude (a quiet bin is already below the floor; it passes through, never amplified).
+                const float floorMag = std::min (std::sqrt (profile) * std::pow (10.0f, static_cast<float> (-settings_.floorDb / 20.0)), inputMag);
                 magnitude = std::max (magnitude, floorMag);
 
-                const float scale = magnitude / std::max (std::sqrt (power), 1.0e-12f);
+                const float scale = magnitude / std::max (inputMag, 1.0e-12f);
                 spectrum_[static_cast<std::size_t> (bin)] = { mag.real() * scale, mag.imag() * scale };
             }
+
+            // Restore conjugate symmetry: a real input's spectrum is Hermitian, and the mirroring above
+            // covered only the positive-frequency bins — without this, the inverse FFT would mix the
+            // original (unmodified) negative-frequency bins back in, so the denoised output would carry a
+            // corrupt real/imaginary mix instead of a real, phase-preserving signal.
+            spectrum_[0] = { spectrum_[0].real(), 0.0f };
+            spectrum_[static_cast<std::size_t> (numBins - 1)] = { spectrum_[static_cast<std::size_t> (numBins - 1)].real(), 0.0f };
+            for (int bin = numBins; bin < W; ++bin)
+                spectrum_[static_cast<std::size_t> (bin)] = std::conj (spectrum_[static_cast<std::size_t> (W - bin)]);
 
             analyzer_.inverse (spectrum_.data(), denoised_.data());
 

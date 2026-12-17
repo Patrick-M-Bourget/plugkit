@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numeric>
+#include <numbers>
 #include <vector>
 
 using namespace plugkit;
@@ -292,6 +293,101 @@ TEST_CASE ("SpectralDenoiseStage: a block larger than the window is processed in
         sum += error * error;
     }
     CHECK (std::sqrt (sum / (numSamples - start)) < 5.0e-5);
+}
+
+TEST_CASE ("SpectralDenoiseStage: a bin-centred tone is attenuated far beyond the broken-symmetry bound")
+{
+    // Regression: the gain computer scaled only the positive-frequency half of the spectrum and left the
+    // real, phase-preserving negative half unscaled, so the inverse FFT mixed the two and the stage could
+    // not attenuate a bin-centred tone past ~6.02 dB — it even amplified it. After the fix the negative
+    // bins are restored as exact conjugates of the scaled positive bins, and a bin-centred tone is cut far
+    // deeper. Both modes are measured; the floorDb of 12 keeps the mitigation in place.
+    const double sampleRate = 48000.0;
+    const int windowSize = 1024;
+    const int hopSize = 512;
+    const int numSamples = 48000;
+
+    // Bin 10 -> 468.75 Hz at -10 dBFS amplitude: the stage's own "bin-centred" convention.
+    const double freq = 468.75;
+    std::vector<float> source (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+        source[static_cast<std::size_t> (i)] = static_cast<float> (0.3162 * std::sin (2.0 * std::numbers::pi * freq * i / sampleRate));
+
+    // The profile (-12 dBFS) sits 2 dB above the tone, so the gain computer actually cuts the tone.
+    auto s = settings (windowSize, hopSize, -12.0);
+    s.floorDb = 12.0;
+
+    for (auto mode : { SpectralDenoiseMode::wiener, SpectralDenoiseMode::subtraction })
+    {
+        SpectralDenoiseSettings modeSettings = s;
+        modeSettings.mode = mode;
+        const auto audio = played (modeSettings, source, 1, sampleRate);
+        const int start = 3 * windowSize;
+        const double rmsIn = rmsOf ({ source.begin() + start, source.end() });
+        const double rmsOut = rmsOf ({ audio[0].begin() + start, audio[0].end() });
+        const double ratio = rmsIn / rmsOut;
+        const auto label = mode == SpectralDenoiseMode::wiener ? "wiener" : "subtraction";
+        INFO ("mode=" << label << " ratio observed: " << ratio);
+        // Fixed behavior measured 2.71 (wiener) and 1.65 (subtraction); the broken behavior amplified.
+        // Asserted with margin, not as an equality.
+        CHECK (ratio > (mode == SpectralDenoiseMode::wiener ? 1.8 : 1.35));
+    }
+}
+
+TEST_CASE ("SpectralDenoiseStage: a signal quieter than the profile is never amplified")
+{
+    // Regression: the floor magnitude was applied without being clamped to the input magnitude, so a
+    // quiet bin was floored to the (louder) profile and amplified by up to +10 dB. After the fix the
+    // floor is clamped to the input magnitude, so a signal below the floor passes through untouched.
+    const double sampleRate = 48000.0;
+    const int windowSize = 1024;
+    const int hopSize = 512;
+    const int numSamples = 48000;
+
+    // Seeded white noise scaled to -85 dBFS RMS — well below the -60 dBFS profile.
+    const auto noise = test::noise (1, numSamples, 7);
+    const auto& source = noise[0];
+    const double rmsIn = rmsOf (source);
+    const double gain = 10.0 / rmsIn * std::pow (10.0, -85.0 / 20.0);
+    std::vector<float> scaled (static_cast<std::size_t> (numSamples));
+    for (int i = 0; i < numSamples; ++i)
+        scaled[static_cast<std::size_t> (i)] = static_cast<float> (source[static_cast<std::size_t> (i)] * gain);
+
+    for (auto mode : { SpectralDenoiseMode::wiener, SpectralDenoiseMode::subtraction })
+    {
+        SpectralDenoiseSettings s;
+        s.enabled = true;
+        s.windowSize = windowSize;
+        s.hopSize = hopSize;
+        s.mode = mode;
+        s.profileDb.assign (static_cast<std::size_t> (windowSize / 2 + 1), -60.0);
+        s.floorDb = 12.0;
+        const auto audio = played (s, scaled, 1, sampleRate);
+        const int start = 3 * windowSize;
+        const double rmsInSteady = rmsOf ({ scaled.begin() + start, scaled.end() });
+        const double rmsOut = rmsOf ({ audio[0].begin() + start, audio[0].end() });
+        const auto label = mode == SpectralDenoiseMode::wiener ? "wiener" : "subtraction";
+        INFO ("mode=" << label << " ratio observed: " << rmsOut / rmsInSteady);
+        // Fixed behavior passes through untouched (1.000); asserted with OLA margin.
+        CHECK (rmsOut <= rmsInSteady * 1.05);
+    }
+}
+
+TEST_CASE ("SpectralDenoiseStage: a hop that is not exactly windowSize / 2 is rejected")
+{
+    // Regression: any hop dividing the window was accepted (75 % overlap, 25 % overlap) — only 50 %
+    // overlap has exact reconstruction, so anything else is rejected at settings time.
+    SpectralDenoiseStage stage;
+    stage.prepare (48000.0, 1);
+
+    auto s = settings (1024, 256); // window / 4 — 75 % overlap
+    CHECK_THROWS_AS (stage.setSettings (s, true), std::invalid_argument);
+
+    s = settings (1024, 1024); // a full-window hop — 0 % overlap
+    CHECK_THROWS_AS (stage.setSettings (s, true), std::invalid_argument);
+
+    s = settings (1024, 512); // the only valid configuration
+    CHECK_NOTHROW (stage.setSettings (s, true));
 }
 
 TEST_CASE ("SpectralDenoiseStage: invalid settings are rejected")
