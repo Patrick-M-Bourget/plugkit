@@ -453,3 +453,107 @@ TEST_CASE ("Timeless-style controls snapshot: an arc beside a knob, power toggle
     harness::writeSnapshot (board, "timeless-controls");
     host.editor->removeChildComponent (&board);
 }
+
+TEST_CASE ("A Split Readout's cleared side shows and takes nothing, and typed values past the range land at its ends")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SplitReadout readout ("Delay");
+    host.editor->addAndMakeVisible (readout);
+    readout.setBounds (40, 200, 200, 18);
+    readout.setSide (true, &host.parameter (TestProcessor::gainId), [] (double plain) { return juce::String (plain, 1); });
+    readout.setSide (false, &host.parameter (TestProcessor::mixId), {}, [] (const juce::String& text) -> std::optional<double> {
+        if (text == "less")
+            return -5.0;
+        if (text == "lots")
+            return 500.0;
+        return std::nullopt;
+    });
+    const auto l = readout.chipBounds (true), r = readout.chipBounds (false);
+    CHECK (l.getWidth() == 44.0f);
+    CHECK (l.getHeight() == 15.0f);
+    CHECK (l.getY() == 0.0f);
+    CHECK (r.getWidth() == 44.0f);
+    CHECK (r.getHeight() == 15.0f);
+    CHECK (r.getY() == 0.0f);
+
+    CHECK (readout.typeInto (true, "99"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (30.0f, 1.0e-3));
+    CHECK (readout.typeInto (true, "-99"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-30.0f, 1.0e-3));
+    CHECK (readout.typeInto (false, "less"));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (0.0f, 1.0e-3));
+    CHECK (readout.typeInto (false, "lots"));
+    CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (1.0f, 1.0e-3));
+
+    readout.setSide (true, nullptr);
+    CHECK (readout.sideText (true) == "");
+    CHECK (readout.chipBounds (true).isEmpty());
+    CHECK_FALSE (readout.typeInto (true, "3"));
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-30.0f, 1.0e-3));
+    CHECK (readout.sideText (false) == host.parameter (TestProcessor::mixId).getCurrentValueAsText());
+}
+
+TEST_CASE ("A Split Readout's field opens only on a chip, shows the side's own reading, and Enter, Esc and a resize close it")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::SplitReadout readout ("Delay");
+    host.editor->addAndMakeVisible (readout);
+    readout.setBounds (40, 200, 200, 18);
+    readout.setSide (true, &host.parameter (TestProcessor::gainId), [] (double plain) { return juce::String (plain, 1); });
+    host.set (TestProcessor::gainId, 6.0f);
+    host.settle();
+    const auto l = readout.chipBounds (true);
+
+    // A double-click on the name or on where a right chip would be opens nothing.
+    const auto nameAt = juce::Point<float> { 100.0f, 7.0f };
+    readout.mouseDoubleClick (harness::mouseEvent (readout, nameAt, held, nameAt, 2));
+    CHECK (! readout.isTyping());
+    const auto pastRight = 200.0f - l.getCentreX();
+    const auto rightAt = juce::Point<float> { pastRight, l.getCentreY() };
+    readout.mouseDoubleClick (harness::mouseEvent (readout, rightAt, held, rightAt, 2));
+    CHECK (! readout.isTyping());
+
+    // A double-click on the chip opens the field over it, holding the reading.
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    auto* field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    CHECK (field->getText() == "6.0");
+    CHECK (field->getTitle() == "Gain");
+    CHECK (field->getBounds() == l.expanded (4.0f, 1.0f).toNearestInt());
+
+    field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0f, 1.0e-3));
+
+    // Reopen and type a new value, committed with Enter as one gesture.
+    Gestures log;
+    host.processor.addListener (&log);
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    field->setText ("-12", false);
+    field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-12.0f, 1.0e-3));
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    host.processor.removeListener (&log);
+
+    // Reopen and resize: the field closes and the value stands.
+    readout.mouseDoubleClick (harness::mouseEvent (readout, l.getCentre(), held, l.getCentre(), 2));
+    REQUIRE (readout.isTyping());
+    readout.setSize (220, 18);
+    CHECK (! readout.isTyping());
+    CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (-12.0f, 1.0e-3));
+
+    // A side without a reading shows its own text; Esc leaves it alone.
+    auto& mix = host.parameter (TestProcessor::mixId);
+    readout.setSide (false, &mix);
+    const auto r = readout.chipBounds (false);
+    readout.mouseDoubleClick (harness::mouseEvent (readout, r.getCentre(), held, r.getCentre(), 2));
+    field = dynamic_cast<juce::TextEditor*> (readout.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    CHECK (field->getText() == mix.getCurrentValueAsText());
+    field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    CHECK (! readout.isTyping());
+}
