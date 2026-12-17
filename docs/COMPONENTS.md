@@ -210,6 +210,10 @@ Use the footer power button to bypass processing. Drag the output level to trim 
 
 Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
 
+In Detail, open Advanced in the footer to keep the detector graph and meters visible while adjusting the gate. Use the power icon beside Gate to enable it. The face sets Threshold and its outer ring sets Gate Range. Attack, Hold and Release affect the gate only. Comp Range independently caps compressor gain reduction. Close Advanced to return to the main row.
+
+Select Internal to follow the track or External for a simulated kick at 120 BPM. The three filter toggles share state with the Detection EQ study. Use its Slope knobs for 6–96 dB/oct cuts in 6 dB/oct steps. The Advanced study shares the same gate, detector and range settings as the editor.
+
 Each source generates a distinct envelope and a simulated spectrum. Detection sums the energy after applying the filter response to each logarithmic bin. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Vocals enables a pre-compression PlugKit gate driven by the simulated envelope. Colour and saturation demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
 
 ## Compressor timing

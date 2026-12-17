@@ -2475,12 +2475,70 @@ using CompressorState = std::shared_ptr<preview::Compressor>;
 
 staple::HeroRow& compressorRow (PageContext&, Specimen&, const CompressorState&);
 
+void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, int centre, int y, int gap)
+{
+    for (auto [id, name] : { std::pair { "hp_bypass", "High-Pass" }, { "band3_bypass", "Bell" }, { "lp_bypass", "Low-Pass" } })
+    {
+        auto& button = s.make<staple::PillButton> (name);
+        button.setClickingTogglesState (true);
+        auto& attachment = s.make<juce::ParameterAttachment> (page.parameter (id), [&button] (float bypass) {
+            button.setToggleState (bypass < 0.5f, juce::dontSendNotification);
+        });
+        attachment.sendInitialUpdate();
+        button.onClick = [&button, &attachment] { attachment.setValueAsCompleteGesture (button.getToggleState() ? 0 : 1); };
+        parent.addAndMakeVisible (button);
+        button.setBounds (juce::Rectangle<int> (button.idealWidth(), 24).withCentre ({ centre, y }));
+        centre += gap;
+    }
+}
+
+juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history)
+{
+    using I = staple::Icon;
+    auto& row = s.make<juce::Component> ("Compressor advanced");
+    row.setSize (564, 148);
+    auto& key = s.make<staple::ChoiceChip> (page.parameter ("comp_key"), history, staple::ChoiceChip::Config {});
+    row.addAndMakeVisible (key);
+    key.setBounds (12, 2, 120, 24);
+    staple::setHelp (key, "Listen to the track or a simulated external kick at 120 BPM.", "Detection Source");
+    detectionButtons (page, s, row, 202, 14, 134);
+    auto& power = s.make<staple::IconButton> ("Gate", I::power);
+    power.setTitle ("Gate");
+    power.setClickingTogglesState (true);
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_on"), power);
+    row.addAndMakeVisible (power);
+    power.setBounds (6, 67, 24, 24);
+    staple::setHelp (power, "Enable the gate before compression.", "Gate");
+    auto knob = [&] (int x, const char* id, const char* label, I icon, const char* hint) {
+        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
+        dial.setLook (staple::Knob::Look::refined, icon);
+        dial.setHint (hint);
+        row.addAndMakeVisible (dial);
+        if (juce::String (id) == "gate_threshold")
+        {
+            auto& range = s.make<staple::ParameterRing> (dial.knob(), page.parameter ("comp_gate_range"));
+            range.setStyle (staple::ParameterRing::Style::hairline);
+            dial.knob().setEndDotsVisible (false);
+            staple::setHelp (range, "Limit how far the gate closes.", "Gate Range");
+        }
+        const int offset = (86 - dial.knob().getIdealSize()) / 2;
+        dial.setLabelGap (offset + 4);
+        dial.setBounds (x - 50, 36 + offset, 100, dial.idealHeight());
+    };
+    knob (80, "gate_threshold", "Gate", I::duck, "Set gate threshold. Drag the outer ring for gate range.");
+    knob (180, "comp_gate_attack", "Attack", I::attack, "Set how quickly the gate opens.");
+    knob (280, "comp_gate_hold", "Hold", I::lookahead, "Keep the gate open after the key falls.");
+    knob (380, "comp_gate_release", "Release", I::release, "Set how quickly the gate closes.");
+    knob (504, "comp_range", "Comp Range", I::distance, "Limit compressor gain reduction independently of the gate.");
+    return row;
+}
+
 void compressorPreview (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
     constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
     auto& s = page.add ("comp1   /   Prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Pull Threshold down for more compression. Drag the left node right to ignore bass or the right node left to ignore highs. The cuts affect detection only. Levels are simulated.", width, height);
+                        "Pull Threshold down for more compression. Drag the outer nodes to filter the detector. Choose Detail and open Advanced for gate timing, range and key source. Levels are simulated.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
     s.place (frame, { 0, 0, width, height });
@@ -2501,7 +2559,19 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
     fullRow.setBounds (0, 178, 564, fullRow.idealHeight());
-    if (page.state == State::hover) page.processor.set ("comp_view", 1);
+    auto& details = compressorAdvanced (page, s, frame.session.editHistory());
+    expanded.addChildComponent (details);
+    details.setTopLeftPosition (0, 168);
+    editor.advanced.onToggle = [&details, &fullRow] (bool open) {
+        fullRow.setVisible (! open);
+        details.setVisible (open);
+    };
+    if (page.state == State::hover)
+    {
+        page.processor.set ("comp_view", 1);
+        editor.advanced.setOpen (true);
+        editor.advanced.onToggle (true);
+    }
     auto& layout = page.parameter ("comp_view");
     const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::detailedWidth, 286 }, 3, 222, 94);
     auto& slab = s.make<staple::ControlSlab>();
@@ -2665,28 +2735,17 @@ void compressorDetection (PageContext& page, const CompressorState& model)
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& display = s.make<eq::EqDisplay> (*model, edit);
     s.place (display, { 0, 0, 632, 222 });
-    int x = 6;
-    for (auto [id, label] : { std::pair { "detect_low", "High-Pass" }, { "band3_frequency", "Frequency" },
-                              { "band3_gain", "Gain" }, { "band3_q", "Q" }, { "detect_high", "Low-Pass" } })
+    int x = 1;
+    for (auto [id, label] : { std::pair { "detect_low", "High-Pass" }, { "comp_hp_slope", "Slope" },
+                              { "band3_frequency", "Frequency" }, { "band3_gain", "Gain" }, { "band3_q", "Q" },
+                              { "comp_lp_slope", "Slope" }, { "detect_high", "Low-Pass" } })
     {
         auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
         dial.setLook (staple::Knob::Look::refined, juce::String (id) == "band3_gain" ? staple::Icon::inflate : staple::Icon::tone);
-        s.place (dial, { x, 272, 124, dial.idealHeight() });
-        x += 124;
+        s.place (dial, { x, 272, 90, dial.idealHeight() });
+        x += 90;
     }
-    int centre = 68;
-    for (auto [id, name] : { std::pair { "hp_bypass", "High-Pass" }, { "band3_bypass", "Bell" }, { "lp_bypass", "Low-Pass" } })
-    {
-        auto& button = s.make<staple::PillButton> (name);
-        button.setClickingTogglesState (true);
-        auto& attachment = s.make<juce::ParameterAttachment> (page.parameter (id), [&button] (float bypass) {
-            button.setToggleState (bypass < 0.5f, juce::dontSendNotification);
-        });
-        attachment.sendInitialUpdate();
-        button.onClick = [&button, &attachment] { attachment.setValueAsCompleteGesture (button.getToggleState() ? 0 : 1); };
-        s.place (button, juce::Rectangle<int> (button.idealWidth(), 24).withCentre ({ centre, 244 }));
-        centre += 248;
-    }
+    detectionButtons (page, s, s.stage(), 91, 244, 225);
 }
 
 staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const CompressorState& model)
@@ -2759,6 +2818,13 @@ void compPage (PageContext& page)
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);
+    {
+        auto& advancedStudy = page.add ("comp1   /   Advanced", "FooterAdvanced + ParameterRing + ChoiceChip",
+                                "In Detail, open Advanced. Switch the detector source or toggle filters. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", 564, 148);
+        advancedStudy.keep (model);
+        auto& detailRow = compressorAdvanced (page, advancedStudy, model->history);
+        advancedStudy.place (detailRow, detailRow.getLocalBounds());
+    }
     auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
                         "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 530, 350);
     struct Detector final : LevelReading

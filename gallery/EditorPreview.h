@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plugkit/ui/FooterAdvanced.h"
+
 #include "plugkit/Dither.h"
 #include "plugkit/OnePole.h"
 #include "plugkit/Smoother.h"
@@ -426,6 +428,7 @@ public:
         slot.addAndMakeVisible (source);
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
+        footer.addRight (advanced, [this] { return advanced.isVisible() ? advanced.getIdealWidth() : 0; });
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
         footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
@@ -439,6 +442,7 @@ public:
         const bool quick = ! compact && quickMode;
         source.setVisible (quick);
         style.setVisible (! quick);
+        advanced.setVisible (! quick && ! compact);
         view.setVisible (! compact);
         footer.resized();
         if (showControls) showControls (quick, compact);
@@ -460,6 +464,7 @@ public:
     bool quickMode = true;
     juce::Component body;
     PluginFooter footer;
+    FooterAdvanced advanced;
     SelectorSlot slot;
     FooterSelector source, style, view;
 };
