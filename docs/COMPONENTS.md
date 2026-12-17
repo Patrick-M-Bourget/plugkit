@@ -4,6 +4,10 @@ Where to find a UI piece before building one, with the switch that turns on any 
 
 **Keep it current:** a PR that adds a component, renames one, or adds or removes an opt-in setter updates this page in the same PR. The weekly drift check fixes what slips through.
 
+## Designing plugins in the Gallery
+
+The Gallery is the primary place to try a plugin UI before building the plugin. Aim for one playable editor per plugin with its individual components and composite views available separately on the same page. Use the shared controls, keep settings linked, and provide generated input for metering and interaction. Make it possible to evaluate the layout, workflow, themes, tooltips and keyboard controls here. Document any simulation or difference from the shipping plugin. Verify audio processing and host integration in the actual plugin.
+
 ## See them: the Gallery
 
 `gallery/` is a small app that shows every piece below live, on pages by category, each with its header and what it is for, and a switch to show them at rest, hovered or disabled. Open it with one command from a plugkit checkout (the first run fetches JUCE and takes a few minutes):
@@ -46,7 +50,7 @@ The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer u
 
 On limiter1, `FaderColumn` drives the same Gain and Ceiling as the strip. Click LUFS or the graph tab to open a `DisplayTray` containing a horizontal `LoudnessPanel`. It shares the standing panel's pause and restart state. The meter measures a generated 1 kHz mono tone whose amplitude follows the simulated output peaks. Reading and scale menus are independent for comparison. Meter colours indicate the level relative to −14 LUFS.
 
-The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Character writes the vocal curve's timing values directly to the Gallery controls. Comp1's Comp knob uses the Clean curve. Editing Threshold or Ratio manually turns off Follow. Click Follow to restore the curve or move Comp to resume following it. The outer rings on Ratio and Release edit Knee and Hold.
+The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Character writes the vocal curve's timing values directly to the Gallery controls. Comp1's Comp knob uses the selected style's compression curve. Editing Threshold or Ratio manually turns off Follow. Click Follow to restore the curve or move Comp to resume following it. The outer rings on Ratio and Release edit Knee and Hold.
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 
@@ -182,6 +186,12 @@ display.onSelectionChanged = [&panel] (int slot) { panel.show (slot); };
 panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
 panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 ```
+
+## Compressor preview
+
+In **comp1**, choose a style in Compact and switch to Expanded to edit detection, Threshold, Ratio and Knee. The main controls, timing response, transfer curve and detection studies below share parameters with both layouts. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
+
+A simulated tone sweeps through the three detector bands. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Colour, saturation and gate settings demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
 
 ## Compressor timing
 

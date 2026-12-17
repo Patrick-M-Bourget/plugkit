@@ -137,6 +137,18 @@ private:
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
                                                             juce::StringArray { "Gate", "Duck" }, 0));
         addBands (l, 5, false);
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_follow", 1 }, "Follow", true),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_view", 1 }, "Compressor view",
+                   juce::StringArray { "Compact", "Expanded" }, 0),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_style", 1 }, "Compressor style",
+                   juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, 0),
+               number ("comp_range", "Range", { 0, 60 }, 60, 1, "dB"),
+               number ("comp_colour", "Colour", { 0, 100 }, 100, 0, "%"),
+               number ("gate_threshold", "Gate Threshold", { -80, 0 }, -45, 1, "dB"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hp_bypass", 1 }, "High-Pass bypass", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lp_bypass", 1 }, "Low-Pass bypass", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
                                                             plugkit::ui::DelayVisualizer::notes(), 1));

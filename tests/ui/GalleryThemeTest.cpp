@@ -1,3 +1,5 @@
+#include "../../gallery/CompressorPreview.h"
+#include "plugkit/ui/staple/controls/ViewSelector.h"
 #include "../../gallery/Gallery.h"
 #include "../../gallery/EditorPreview.h"
 #include "../../gallery/GatePreview.h"
@@ -438,6 +440,7 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         follow->setToggleState (true, juce::dontSendNotification);
         follow->onClick();
         CHECK (std::abs (read ("ratio") - 8) < 0.01);
+        CHECK (follow->getToggleState());
         auto* timing = harness::findChild<plugkit::ui::TimingResponseInset> (page);
         REQUIRE (timing != nullptr);
         const int start = timing->release.getX();
@@ -447,4 +450,77 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         processor.set ("attack", 48);
         CHECK (timing->attack.getX() > attackX);
     }
+}
+
+TEST_CASE ("Gallery compressor shares all eight styles and manual edits across compact and expanded views")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "comp1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, p, gallery::State::rest, 960);
+    page.applyState();
+    auto* picker = harness::findChild<staple::ViewSelector> (page);
+    REQUIRE (picker != nullptr);
+    auto* compact = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Compact controls"; });
+    auto* expanded = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Expanded controls"; });
+    REQUIRE (compact != nullptr);
+    REQUIRE (expanded != nullptr);
+    auto value = [&] (const char* id) { return p.parameterState().getRawParameterValue (id)->load(); };
+    for (int i = 0; i < 8; ++i)
+    {
+        CAPTURE (i);
+        p.set ("comp_style", static_cast<float> (i));
+        CHECK (picker->getCurrent() == i);
+        const auto& style = gallery::preview::compressorStyles[static_cast<size_t> (i)];
+        CHECK (std::abs (value ("ratio") - style.midRatio) < 0.001f);
+        CHECK (std::abs (value ("attack") - style.attack) < 0.001f);
+        int visible = 0;
+        for (auto* child : compact->getChildren())
+            if (child->isVisible()) ++visible;
+        CHECK (visible == 6); // slab, wheel and two controls per side
+        p.set ("comp", 100);
+        CHECK (std::abs (value ("threshold") - style.endThreshold) < 0.001f);
+        CHECK (std::abs (value ("ratio") - style.endRatio) < 0.001f);
+        p.set ("comp_view", 1);
+        CHECK_FALSE (compact->isVisible());
+        CHECK (expanded->isVisible());
+        p.set ("ratio", 3.5f);
+        p.set ("comp_view", 0);
+        CHECK (compact->isVisible());
+        CHECK_FALSE (expanded->isVisible());
+        CHECK (value ("comp_follow") < 0.5f);
+        CHECK (std::abs (value ("ratio") - 3.5f) < 0.001f);
+    }
+    p.set ("comp_view", 1);
+    auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*expanded);
+    REQUIRE (display != nullptr);
+    display->selectBand (2);
+    const auto gain = value ("band3_gain");
+    REQUIRE (display->keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    display->keyStateChanged (false);
+    CHECK (value ("band3_gain") > gain);
+}
+
+TEST_CASE ("Gallery compressor detection edits shape the sweep and the gain reduction meter")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    p.set ("band3_frequency", 500);
+    p.set ("band3_gain", 12);
+    const auto boosted = c.response (500);
+    p.set ("band3_bypass", 1);
+    CHECK (boosted - c.response (500) > 11.9);
+    p.set ("detect_low", 2000);
+    CHECK (c.response (500) < -20);
+    p.set ("hp_bypass", 1);
+    CHECK (c.response (500) > -1);
+    c.follow (100);
+    c.advance (0.1);
+    CHECK (c.reduction > 1);
+    c.follow (0);
+    c.advance (3);
+    CHECK (c.reduction < 0.01);
 }
