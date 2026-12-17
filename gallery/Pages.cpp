@@ -1188,6 +1188,8 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
     s.setHoverTarget (editor.editor.strip.gain().knob());
+    if (page.state == State::hover)
+        s.setOnShown ([&editor] { editor.editor.helpStrip().showHelpOf (&editor.editor.strip.gain().knob()); });
     if (! withStudy) editor.editor.history.tick (0);
     return frame;
 }

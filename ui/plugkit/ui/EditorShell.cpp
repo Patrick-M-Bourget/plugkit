@@ -184,7 +184,22 @@ void EditorShell::paint (juce::Graphics& g)
     background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
     // The footer can move when the help strip changes, independently of the cached window.
     if (footer != nullptr && footer->isVisible())
+    {
         paintFooterBackground (g, *footer, footer->getBounds());
+        if (help.isVisible())
+        {
+            // Continue the lower edge through the layout clearance. Keep the
+            // shell's hit targets, popup anchors and collapsed size unchanged.
+            const auto row = footer->getBounds().withSizeKeepingCentre (footer->getWidth(), staple::tokens::footer::surfaceHeight);
+            const auto join = row.withBottom (help.getY()).withTop (row.getBottom());
+            const auto base = staple::LookAndFeel::surface (help, staple::tokens::colour::refinedFaceEdge).darker (0.32f);
+            g.setColour (base);
+            g.fillRect (join);
+            const auto divider = join.reduced (staple::tokens::footer::inset + 4, 0);
+            g.setColour (staple::tokens::colour::text1.withAlpha (0.075f));
+            g.drawHorizontalLine (divider.getCentreY() - 1, static_cast<float> (divider.getX()), static_cast<float> (divider.getRight()));
+        }
+    }
 }
 
 void EditorShell::resized()

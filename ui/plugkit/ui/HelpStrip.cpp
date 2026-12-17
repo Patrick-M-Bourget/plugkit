@@ -71,8 +71,8 @@ void HelpStrip::follow (const juce::MouseEvent& e)
 
 void HelpStrip::resized()
 {
-    const int side = getHeight();
-    toggle.setBounds (getLocalBounds().removeFromRight (side + 4));
+    // Both states line up with the UI Scale icon above.
+    toggle.setBounds (getLocalBounds().removeFromRight (2 * staple::tokens::footer::inset + staple::tokens::footer::itemHeight));
 }
 
 void HelpStrip::mouseUp (const juce::MouseEvent& e)
@@ -84,17 +84,33 @@ void HelpStrip::mouseUp (const juce::MouseEvent& e)
 
 void HelpStrip::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds().withTrimmedRight (toggle.getWidth()).toFloat();
-    g.setColour (staple::LookAndFeel::themed (*this, staple::LookAndFeel::fillId, colour::fill1));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 4.0f);
+    namespace footer = staple::tokens::footer;
+    const auto bounds = getLocalBounds().toFloat();
+    auto area = bounds.withTrimmedRight (static_cast<float> (toggle.getWidth()));
+    const auto base = staple::LookAndFeel::surface (*this, colour::refinedFaceEdge).darker (0.32f);
+    juce::Path lower;
+    lower.addRoundedRectangle (bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
+                               5.0f, 5.0f, false, false, true, true);
+    g.setGradientFill (juce::ColourGradient::vertical (base, 0.0f, base.darker (0.14f), bounds.getBottom()));
+    g.fillPath (lower);
     if (! open)
     {
         g.setFont (staple::font (size::fs1));
         g.setColour (colour::text3);
-        g.drawText ("Help", area.withTrimmedRight (2.0f), juce::Justification::centredRight, false);
+        g.drawText ("Help", area.withRight (area.getRight() + 8.0f), juce::Justification::centredRight, false);
         return;
     }
-    area.removeFromLeft (10.0f);
+
+    // A small information mark sits directly beneath the bypass glyph.
+    const auto accent = staple::LookAndFeel::accent (*this, colour::text1);
+    const float x = footer::inset + footer::itemHeight * 0.5f;
+    const float y = bounds.getCentreY() - 1.0f;
+    g.setColour (help.isEmpty() ? colour::text3 : accent.withMultipliedAlpha (0.8f));
+    g.drawEllipse (x - 5.0f, y - 5.0f, 10.0f, 10.0f, 1.0f);
+    g.fillEllipse (x - 0.75f, y - 3.0f, 1.5f, 1.5f);
+    g.fillRoundedRectangle (x - 0.6f, y - 0.5f, 1.2f, 3.5f, 0.6f);
+    area.removeFromLeft (footer::inset + footer::itemHeight + footer::gap);
+    area.translate (0.0f, -1.0f);
     if (help.isEmpty())
     {
         g.setFont (staple::font (size::fs2));
@@ -102,12 +118,15 @@ void HelpStrip::paint (juce::Graphics& g)
         g.drawText (idleText, area, juce::Justification::centredLeft, true);
         return;
     }
-    const auto titleFont = staple::font (size::fs2, staple::Weight::medium);
-    const float titleWidth = static_cast<float> (staple::textWidth (titleFont, help.title));
-    g.setFont (titleFont);
-    g.setColour (staple::LookAndFeel::accent (*this, colour::text1));
-    g.drawText (help.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, false);
-    area.removeFromLeft (10.0f);
+    if (help.title.isNotEmpty())
+    {
+        const auto titleFont = staple::font (size::fs2, staple::Weight::medium);
+        const float titleWidth = std::min (area.getWidth() * 0.36f, static_cast<float> (staple::textWidth (titleFont, help.title)) + 1.0f);
+        g.setFont (titleFont);
+        g.setColour (colour::text1);
+        g.drawText (help.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
+        area.removeFromLeft (10.0f);
+    }
     g.setFont (staple::font (size::fs2));
     g.setColour (colour::text2);
     g.drawText (help.text, area, juce::Justification::centredLeft, true);

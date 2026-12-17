@@ -742,7 +742,7 @@ TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the inpu
     }
 }
 
-TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and divider")
+TEST_CASE ("Gallery editors share one themed surface across the footer and help strip")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -765,8 +765,17 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
         const auto image = capture (page);
         const auto bounds = page.getLocalArea (footer, footer->getLocalBounds());
         REQUIRE (bounds.getHeight() == staple::tokens::layout::footerHeight);
-        // The inset contains no controls. Compare the rail edge above the bypass glyph.
-        const auto strip = image.getClippedImage (bounds.withSizeKeepingCentre (bounds.getWidth(), staple::tokens::footer::surfaceHeight).withWidth (3).translated (17, 0));
+        auto* help = harness::findChild<plugkit::ui::HelpStrip> (page);
+        REQUIRE (help != nullptr);
+        const auto lower = page.getLocalArea (help, help->getLocalBounds());
+        CHECK (lower.getX() == bounds.getX());
+        CHECK (lower.getRight() == bounds.getRight());
+        const auto rail = bounds.withSizeKeepingCentre (bounds.getWidth(), staple::tokens::footer::surfaceHeight);
+        // A narrow slice just left of the icons includes both rows and their join.
+        const auto strip = image.getClippedImage (rail.withBottom (lower.getBottom()).withWidth (2).translated (17, 0));
+        const int seam = lower.getY() - rail.getY();
+        CHECK (strip.getPixelAt (1, seam - 1) == strip.getPixelAt (1, seam));
+        CHECK (strip.getPixelAt (1, seam - 1) != strip.getPixelAt (1, (seam + rail.getHeight()) / 2 - 1));
         CHECK (strip.getPixelAt (1, 0) != strip.getPixelAt (1, 1));
         if (reference.isValid())
             CHECK (changedPixels (reference, strip) == 0);
