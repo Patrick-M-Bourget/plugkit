@@ -742,7 +742,7 @@ TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the inpu
     }
 }
 
-TEST_CASE ("Gallery editors share one themed surface across the footer and help strip")
+TEST_CASE ("Gallery footer and help fade into the window without enclosing edges")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -750,7 +750,20 @@ TEST_CASE ("Gallery editors share one themed surface across the footer and help 
     look.setRefinedSurfaces (true);
     look.setColour (Look::fillId, colour::graphite);
     look.setColour (Look::accentId, colour::greenAccent);
-    juce::Image reference;
+    juce::Component theme;
+    theme.setLookAndFeel (&look);
+    const auto light = harness::paintImage (600, 72, [&theme] (juce::Graphics& g) {
+        plugkit::ui::EditorShell::paintFooterBackground (g, theme, { 0, 0, 600, 72 });
+    });
+    theme.setLookAndFeel (nullptr);
+    const auto alpha = [&] (int x, int y) { return light.getPixelAt (x, y).getAlpha(); };
+    CHECK (alpha (300, 36) > alpha (150, 36));
+    CHECK (alpha (150, 36) > alpha (0, 36));
+    CHECK (alpha (300, 36) < 90);
+    CHECK (alpha (0, 36) < 3);
+    CHECK (alpha (599, 36) < 3);
+    CHECK (alpha (300, 0) < 3);
+    CHECK (alpha (300, 71) < 3);
     int compared = 0;
     for (const auto& info : gallery::pages())
     {
@@ -770,17 +783,22 @@ TEST_CASE ("Gallery editors share one themed surface across the footer and help 
         const auto lower = page.getLocalArea (help, help->getLocalBounds());
         CHECK (lower.getX() == bounds.getX());
         CHECK (lower.getRight() == bounds.getRight());
-        const auto rail = bounds.withSizeKeepingCentre (bounds.getWidth(), staple::tokens::footer::surfaceHeight);
-        // A narrow slice just left of the icons includes both rows and their join.
-        const auto strip = image.getClippedImage (rail.withBottom (lower.getBottom()).withWidth (2).translated (17, 0));
-        const int seam = lower.getY() - rail.getY();
-        CHECK (strip.getPixelAt (1, seam - 1) == strip.getPixelAt (1, seam));
-        CHECK (strip.getPixelAt (1, seam - 1) != strip.getPixelAt (1, (seam + rail.getHeight()) / 2 - 1));
-        CHECK (strip.getPixelAt (1, 0) != strip.getPixelAt (1, 1));
-        if (reference.isValid())
-            CHECK (changedPixels (reference, strip) == 0);
-        else
-            reference = strip;
+        // Check the centre and both shoulders. The radial wash over the
+        // original window can round by a few RGB levels at each gradient step.
+        for (int quarter : { 1, 2, 3 })
+        {
+            const int x = bounds.getX() + quarter * bounds.getWidth() / 4;
+            for (int y = bounds.getBottom() - 7; y <= lower.getY(); ++y)
+            {
+                const auto before = image.getPixelAt (x, y - 1);
+                const auto after = image.getPixelAt (x, y);
+                CHECK (std::abs (before.getRed() - after.getRed()) <= 3);
+                CHECK (std::abs (before.getGreen() - after.getGreen()) <= 3);
+                CHECK (std::abs (before.getBlue() - after.getBlue()) <= 3);
+            }
+        }
+        const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
+        CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
         ++compared;
         page.setLookAndFeel (nullptr);
     }

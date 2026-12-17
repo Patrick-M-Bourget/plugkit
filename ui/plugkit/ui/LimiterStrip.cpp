@@ -244,7 +244,10 @@ void LimiterStrip::paintOverChildren (juce::Graphics& g)
 {
     // Over the strip's ground (a child, so this paints after it): hairlines between the groups, and the captions over Channel Linking and Inflate.
     const float top = 22.0f, bottom = static_cast<float> (getHeight() - bottomPad);
-    g.setColour (staple::LookAndFeel::accent (*this, staple::tokens::colour::structure).withAlpha (0.23f));
+    const auto tint = staple::LookAndFeel::accent (*this, staple::tokens::colour::structure);
+    auto fade = juce::ColourGradient::vertical (tint.withAlpha (0.0f), top, tint.withAlpha (0.0f), bottom);
+    fade.addColour (0.5, tint.withAlpha (0.19f));
+    g.setGradientFill (fade);
     for (int line : lines)
         g.fillRect (juce::Rectangle<float> (static_cast<float> (line), top, 1.0f, bottom - top));
 

@@ -14,6 +14,14 @@ namespace size = staple::tokens::size;
 
 HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", staple::Icon::dropdown)
 {
+    reveal.apply = [this] (float opacity) {
+        if (opacity <= 0.0f && ! outgoing.isEmpty())
+        {
+            outgoing = {};
+            reveal.towards (1.0f);
+        }
+        repaint();
+    };
     setName ("Help strip");
     setTitle ("Help");
     toggle.setIconSize (10.0f);
@@ -43,6 +51,8 @@ void HelpStrip::setOpen (bool isOpen)
 void HelpStrip::showState()
 {
     // Open, its chevron points down, the way it closes; closed, up, the way it opens.
+    outgoing = {};
+    reveal.jump (1.0f);
     toggle.setButtonText (open ? "Hide help" : "Show help");
     toggle.setTitle (open ? "Hide help" : "Show help");
     toggle.setIconRotation (open ? 0.0f : juce::MathConstants<float>::pi);
@@ -56,9 +66,22 @@ void HelpStrip::showHelpOf (const juce::Component* component)
                                                                                                       : staple::Help {};
     if (shownNow == help)
         return;
+    // Keep the old line while crossing a gap. A new control can take over
+    // immediately without flashing the idle prompt or overlapping two labels.
+    const bool animate = open && isShowing();
+    const bool fromIdle = help.isEmpty() && outgoing.isEmpty();
+    outgoing = animate && shownNow.isEmpty() ? std::move (help) : staple::Help {};
     help = std::move (shownNow);
-    if (open)
-        repaint();
+    if (! animate)
+        reveal.jump (1.0f);
+    else if (! outgoing.isEmpty())
+        reveal.towards (0.0f);
+    else
+    {
+        if (fromIdle || reveal.value() < 0.45f) reveal.jump (0.45f);
+        reveal.towards (1.0f);
+    }
+    repaint();
 }
 
 void HelpStrip::follow (const juce::MouseEvent& e)
@@ -87,12 +110,7 @@ void HelpStrip::paint (juce::Graphics& g)
     namespace footer = staple::tokens::footer;
     const auto bounds = getLocalBounds().toFloat();
     auto area = bounds.withTrimmedRight (static_cast<float> (toggle.getWidth()));
-    const auto base = staple::LookAndFeel::surface (*this, colour::refinedFaceEdge).darker (0.32f);
-    juce::Path lower;
-    lower.addRoundedRectangle (bounds.getX(), bounds.getY(), bounds.getWidth(), bounds.getHeight(),
-                               5.0f, 5.0f, false, false, true, true);
-    g.setGradientFill (juce::ColourGradient::vertical (base, 0.0f, base.darker (0.14f), bounds.getBottom()));
-    g.fillPath (lower);
+    // Like the EQ meter, draw only the information over the parent surface.
     if (! open)
     {
         g.setFont (staple::font (size::fs1));
@@ -101,35 +119,37 @@ void HelpStrip::paint (juce::Graphics& g)
         return;
     }
 
+    const auto& line = outgoing.isEmpty() ? help : outgoing;
+    const float alpha = reveal.value();
     // A small information mark sits directly beneath the bypass glyph.
     const auto accent = staple::LookAndFeel::accent (*this, colour::text1);
     const float x = footer::inset + footer::itemHeight * 0.5f;
     const float y = bounds.getCentreY() - 1.0f;
-    g.setColour (help.isEmpty() ? colour::text3 : accent.withMultipliedAlpha (0.8f));
+    g.setColour (line.isEmpty() ? colour::text3.withMultipliedAlpha (0.8f) : accent.withMultipliedAlpha (0.8f * alpha));
     g.drawEllipse (x - 5.0f, y - 5.0f, 10.0f, 10.0f, 1.0f);
     g.fillEllipse (x - 0.75f, y - 3.0f, 1.5f, 1.5f);
     g.fillRoundedRectangle (x - 0.6f, y - 0.5f, 1.2f, 3.5f, 0.6f);
     area.removeFromLeft (footer::inset + footer::itemHeight + footer::gap);
     area.translate (0.0f, -1.0f);
-    if (help.isEmpty())
+    if (line.isEmpty())
     {
         g.setFont (staple::font (size::fs2));
-        g.setColour (colour::text3);
+        g.setColour (colour::text3.withMultipliedAlpha (alpha));
         g.drawText (idleText, area, juce::Justification::centredLeft, true);
         return;
     }
-    if (help.title.isNotEmpty())
+    if (line.title.isNotEmpty())
     {
         const auto titleFont = staple::font (size::fs2, staple::Weight::medium);
-        const float titleWidth = std::min (area.getWidth() * 0.36f, static_cast<float> (staple::textWidth (titleFont, help.title)) + 1.0f);
+        const float titleWidth = std::min (area.getWidth() * 0.36f, static_cast<float> (staple::textWidth (titleFont, line.title)) + 1.0f);
         g.setFont (titleFont);
-        g.setColour (colour::text1);
-        g.drawText (help.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
+        g.setColour (colour::text1.withMultipliedAlpha (alpha));
+        g.drawText (line.title, area.removeFromLeft (titleWidth), juce::Justification::centredLeft, true);
         area.removeFromLeft (10.0f);
     }
     g.setFont (staple::font (size::fs2));
-    g.setColour (colour::text2);
-    g.drawText (help.text, area, juce::Justification::centredLeft, true);
+    g.setColour (colour::text2.withMultipliedAlpha (alpha));
+    g.drawText (line.text, area, juce::Justification::centredLeft, true);
 }
 
 } // namespace plugkit::ui

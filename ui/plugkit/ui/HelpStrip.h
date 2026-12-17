@@ -6,6 +6,7 @@
 
 #include "staple/Help.h"
 #include "staple/controls/IconButton.h"
+#include "staple/controls/Tween.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -64,8 +65,9 @@ private:
     juce::Component& watched;
     Watcher watcher { *this };
     staple::IconButton toggle;
-    staple::Help help;
+    staple::Help help, outgoing;
     bool open = true;
+    staple::Tween reveal { staple::tokens::motion::dur1Ms, 1.0f };
 };
 
 } // namespace plugkit::ui
