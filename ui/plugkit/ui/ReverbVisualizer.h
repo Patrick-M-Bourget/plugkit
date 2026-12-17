@@ -10,10 +10,10 @@
 namespace plugkit::ui
 {
 // Reverb1's time and spatial views. The editor owns parameters and supplies meter samples on its tick.
-class ReverbVisualizer final : public TimeEffectView
+class ReverbVisualizer : public TimeEffectView
 {
 public:
-    enum class View { tail, room, field };
+    enum class View { tail, room, field, frequency };
     enum class Space { room, chamber, hall, plate };
     struct Parameters
     {
@@ -30,7 +30,8 @@ public:
         double bpm = 120;
     };
     struct Levels { double inputDb, keyDb, tailDb; };
-    explicit ReverbVisualizer (Parameters parameters);
+    // Enable the fourth tab only when the host supplies its own Frequency EQ layers.
+    explicit ReverbVisualizer (Parameters parameters, bool withFrequency = false);
     void setOptions (Options options);
     void update (const Levels& levels, double seconds);
     View view() const { return static_cast<View> (TimeEffectView::view()); }
@@ -58,19 +59,23 @@ public:
     double kneeSecondsAt (double character) const;
     juce::Point<float> swirlCentre() const;
     float swirlHalfWidth (double character) const;
-    juce::String characterReadout() const;
-    juce::String preDelayReadout() const;
-    juce::String toneReadout() const;
-    juce::String decayReadout() const;
-    juce::String lowDecayReadout() const;
-    juce::String highDecayReadout() const;
-    juce::String sizeReadout() const;
-    juce::String distanceReadout() const;
-    juce::String widthReadout() const;
-    juce::String gateReadout() const;
+    virtual juce::String characterReadout() const;
+    virtual juce::String preDelayReadout() const;
+    virtual juce::String toneReadout() const;
+    virtual juce::String decayReadout() const;
+    virtual juce::String lowDecayReadout() const;
+    virtual juce::String highDecayReadout() const;
+    virtual juce::String sizeReadout() const;
+    virtual juce::String distanceReadout() const;
+    virtual juce::String widthReadout() const;
+    virtual juce::String gateReadout() const;
     double gateReleaseSeconds() const;
     std::optional<double> gateClosesAt() const;
     void resized() override;
+protected:
+    virtual void layoutFrequency (bool) {}
+    void resetSpan() { shownSpan = wantedSpan(); layOut(); }
+
 private:
     void paintView (juce::Graphics&) override;
     void paintOverFades (juce::Graphics&) override;

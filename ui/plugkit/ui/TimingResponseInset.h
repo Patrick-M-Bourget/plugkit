@@ -5,7 +5,9 @@
 #include "staple/LookAndFeel.h"
 #include "staple/Fonts.h"
 #include "staple/controls/HandlePainting.h"
+#include <algorithm>
 #include <cmath>
+#include <span>
 #include <vector>
 
 namespace plugkit::ui
@@ -15,6 +17,75 @@ namespace plugkit::ui
 class TimingResponseInset final : public juce::Component
 {
 public:
+    // Both the gallery and the processor-backed compressor use this logarithmic plot.
+    // Axis endpoints and scale must be positive. Input points are ordered by ascending time.
+    struct Plot
+    {
+        juce::Rectangle<float> area;
+        juce::Range<double> axis;
+        double scaleDb;
+
+        float xAt (double ms) const
+        {
+            const double share = std::log10 (std::max (ms, 1.0e-9) / axis.getStart()) / std::log10 (axis.getEnd() / axis.getStart());
+            return area.getX() + static_cast<float> (share) * area.getWidth();
+        }
+
+        double timeAt (float x) const
+        {
+            const double share = (x - area.getX()) / std::max (1.0f, area.getWidth());
+            return axis.getStart() * std::pow (axis.getEnd() / axis.getStart(), share);
+        }
+
+        float yAt (double gainReductionDb) const
+        {
+            return area.getY() + static_cast<float> (std::clamp (gainReductionDb / scaleDb, 0.0, 1.0)) * area.getHeight();
+        }
+
+        // A curve's Gain Reduction at ms, from its vertices: straight between them in log time, held past its ends.
+        static double along (const std::vector<juce::Point<double>>& vertices, double ms)
+        {
+            if (vertices.empty()) return 0.0;
+            if (ms <= vertices.front().x)
+                return vertices.front().y;
+            if (ms >= vertices.back().x)
+                return vertices.back().y;
+            const auto after = std::upper_bound (vertices.begin(), vertices.end(), ms, [] (double t, const juce::Point<double>& v) { return t < v.x; });
+            const auto& b = *after;
+            const auto& a = *(after - 1);
+            return a.y + std::log (ms / a.x) / std::log (b.x / a.x) * (b.y - a.y);
+        }
+
+        static juce::Path pathThrough (std::span<const juce::Point<float>> points)
+        {
+            juce::Path path;
+            if (points.empty()) return path;
+            path.startNewSubPath (points.front());
+            for (const auto& p : points.subspan (1))
+                path.lineTo (p);
+            return path;
+        }
+        std::vector<juce::Point<float>> pointsThrough (const std::vector<juce::Point<double>>& vertices) const
+        {
+            std::vector<juce::Point<float>> points;
+            points.reserve (vertices.size() + 2);
+            points.push_back ({ area.getX(), yAt (along (vertices, axis.getStart())) });
+            for (const auto& v : vertices)
+                if (v.x > axis.getStart() && v.x <= axis.getEnd())
+                    points.push_back ({ xAt (v.x), yAt (v.y) });
+            points.push_back ({ area.getRight(), yAt (along (vertices, axis.getEnd())) });
+            return points;
+        }
+
+        static juce::Path shading (juce::Path line, juce::Rectangle<float> bounds)
+        {
+            line.lineTo (bounds.getTopRight());
+            line.lineTo (bounds.getTopLeft());
+            line.closeSubPath();
+            return line;
+        }
+    };
+
     struct Sample { double ms, reductionDb; };
 
     class Handle final : public KeyboardSlider
@@ -140,7 +211,7 @@ private:
     float xAt (int i, double ms) const
     {
         const auto& curve = curves[i];
-        return plot (i).getX() + plot (i).getWidth() * static_cast<float> (std::log (ms / curve.front().ms) / std::log (curve.back().ms / curve.front().ms));
+        return Plot { plot (i), { curve.front().ms, curve.back().ms }, peak }.xAt (ms);
     }
     void layout (int i, Handle& h)
     {
@@ -151,12 +222,13 @@ private:
         h.axisWidth = area.getWidth();
         h.axisRatio = curve.back().ms / curve.front().ms;
         const float x = xAt (i, std::clamp (h.getValue() + h.offsetMs, curve.front().ms, curve.back().ms));
+        const Plot mapping { area, { curve.front().ms, curve.back().ms }, peak };
         auto previous = area.getTopLeft();
         float y = previous.y;
         lines[i].clear();
         for (auto& point : curve)
         {
-            juce::Point<float> at { xAt (i, point.ms), area.getY() + area.getHeight() * static_cast<float> (point.reductionDb / peak) };
+            juce::Point<float> at { xAt (i, point.ms), mapping.yAt (point.reductionDb) };
             if (&point == &curve.front())
                 lines[i].startNewSubPath (at);
             else
@@ -167,10 +239,7 @@ private:
             }
             previous = at;
         }
-        fills[i] = lines[i];
-        fills[i].lineTo (area.getTopRight());
-        fills[i].lineTo (area.getTopLeft());
-        fills[i].closeSubPath();
+        fills[i] = Plot::shading (lines[i], area);
         h.setBounds (juce::Rectangle<int> (24, 24).withCentre ({ juce::roundToInt (x), juce::roundToInt (y) }));
     }
 };

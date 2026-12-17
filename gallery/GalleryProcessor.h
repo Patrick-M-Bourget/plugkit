@@ -155,7 +155,7 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
-                                                            plugkit::ui::DelayVisualizer::notes(), 1));
+                                                            plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
                                                             juce::StringArray { "Post EQ", "Decay EQ" }, 0),
                number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),
@@ -203,9 +203,9 @@ private:
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),
                number ("pitch", "Pitch", { -12.0f, 12.0f }, 0.0f, 1, "st"),
-               number ("attack", "Attack", skewed (0.02f, 100.0f, 10.0f), 5.0f, 2, "ms"),
-               number ("hold", "Hold", skewed (0.0f, 500.0f, 50.0f), 40.0f, 0, "ms"),
-               number ("release", "Release", skewed (5.0f, 2000.0f, 150.0f), 120.0f, 0, "ms"),
+               number ("attack", "Attack", skewed (0.01f, 100.0f, 10.0f), 5.0f, 2, "ms"),
+               number ("hold", "Hold", skewed (0.0f, 2000.0f, 50.0f), 40.0f, 0, "ms"),
+               number ("release", "Release", skewed (5.0f, 4000.0f, 150.0f), 120.0f, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "space", 1 }, "Space",
                                                             juce::StringArray { "Room", "Chamber", "Hall", "Plate" }, 2),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "bypass", 1 }, "Bypass", false),

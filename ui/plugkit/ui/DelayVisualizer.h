@@ -2,6 +2,8 @@
 
 #include "TimeEffectView.h"
 #include "FieldFloor.h"
+#include "ValueText.h"
+#include "plugkit/NoteValue.h"
 #include "InputHistory.h"
 #include "staple/Fonts.h"
 #include <array>
@@ -14,17 +16,20 @@ namespace plugkit::ui
 class DelayVisualizer final : public TimeEffectView
 {
 public:
-    static juce::StringArray notes() { return { "1/16", "1/8", "1/8 dotted", "1/4", "1/4 dotted", "1/2" }; }
+    static constexpr int noteCount = 24;
+    static juce::StringArray notes() { return valueText::noteValueNames (noteCount); }
     enum class View { trail, field };
 
     DelayVisualizer (juce::RangedAudioParameter& note, juce::RangedAudioParameter& feedback, juce::RangedAudioParameter& width)
         : TimeEffectView ("Ping-pong", { "Trail", "Field" }),
           first (addHandle (note, "First echo", Axis::horizontal, [this] (double from, float px, bool fine) {
               const float delta = px * (fine ? 0.25f : 1.0f);
-              const float target = position (beats[index (from)]) + delta;
-              size_t best = 0;
-              for (size_t i = 1; i < beats.size(); ++i)
-                  if (std::abs (position (beats[i]) - target) < std::abs (position (beats[best]) - target))
+              // Keep the original drag scale even if a longer note expands the visible span.
+              const double span = spanFor (duration (from));
+              const float target = positionAt (duration (from), span) + delta;
+              int best = 0;
+              for (int i = 1; i < divisions; ++i)
+                  if (std::abs (positionAt (duration (i), span) - target) < std::abs (positionAt (duration (best), span) - target))
                       best = i;
               return static_cast<double> (best);
           })),
@@ -33,6 +38,9 @@ public:
           })),
           left (widthHandle (width, false)), right (widthHandle (width, true))
     {
+        divisions = note.getNumSteps();
+        jassert (divisions == noteCount || divisions == 6);
+        if (divisions != noteCount) divisions = 6;
         viewSwitch().setRefined (true);
         setStateWords ("Echoing", "Frozen");
         setFrozenCaption ("Holding echoes");
@@ -70,11 +78,17 @@ public:
 
 private:
     using Axis = Handle::Axis;
-    static constexpr std::array<double, 6> beats { 0.25, 0.5, 0.75, 1, 1.5, 2 };
+    int divisions = noteCount;
+    double duration (double value) const
+    {
+        const int i = juce::jlimit (0, divisions - 1, juce::roundToInt (value));
+        // Preserve the original six-choice study for clients that still supply it.
+        constexpr std::array<int, 6> legacy { 6, 9, 10, 12, 13, 15 };
+        return quarterNotes (noteValueAt (divisions == 6 ? legacy[static_cast<size_t> (i)] : i, noteCount));
+    }
     double tempo = 120;
     InputHistory history { 8, 512 };
     FieldFloor floor;
-    static size_t index (double value) { return static_cast<size_t> (juce::jlimit (0, 5, juce::roundToInt (value))); }
     bool field() const { return view() == 1; }
     Handle& widthHandle (juce::RangedAudioParameter& p, bool positive)
     {
@@ -83,17 +97,25 @@ private:
         });
     }
     juce::Rectangle<float> plot() const { return getLocalBounds().toFloat().reduced (30, 40).withTrimmedTop (12); }
-    float position (double beat) const
+    static double spanFor (double step)
     {
-        return field() ? -floor.point (beat, 0).y : plot().getX() + plot().getWidth() * static_cast<float> (beat / 4);
+        double span = 4;
+        while (span < step * 2) span *= 2;
+        return span;
     }
-    double interval() const { return beats[index (first.getValue())]; }
-    int count() const { return static_cast<int> (4 / interval()); }
+    double interval() const { return duration (first.getValue()); }
+    double visibleBeats() const { return spanFor (interval()); }
+    float positionAt (double beat, double span) const
+    {
+        return field() ? -floor.point (4 * beat / span, 0).y : plot().getX() + plot().getWidth() * static_cast<float> (beat / span);
+    }
+    float position (double beat) const { return positionAt (beat, visibleBeats()); }
+    int count() const { return static_cast<int> (visibleBeats() / interval()); }
     juce::Point<float> echo (int n) const
     {
         const double beat = interval() * n;
         const double pan = (n % 2 ? -1 : 1) * left.getValue() / 100;
-        if (field()) return floor.point (beat, pan);
+        if (field()) return floor.point (4 * beat / visibleBeats(), pan);
         const double level = std::pow (tail.getValue() / 100, n - 1);
         return { position (beat), plot().getCentreY() + plot().getHeight() * static_cast<float> (0.44 * (n % 2 ? -1 : 1) * (0.5 + 0.5 * std::abs (pan)) * level) };
     }
@@ -114,7 +136,11 @@ private:
         {
             floor.paintGrid (g);
             floor.paintInput (g, history.shownInputDb(), hintAlpha());
-            floor.paintDepthMarks (g, { { 1, "1 beat" }, { 2, "2 beats" }, { 4, "4 beats" } });
+            const auto mark = [this] (int depth) {
+                const int beats = juce::roundToInt (depth * visibleBeats() / 4);
+                return juce::String (beats) + (beats == 1 ? " beat" : " beats");
+            };
+            floor.paintDepthMarks (g, { { 1, mark (1) }, { 2, mark (2) }, { 4, mark (4) } });
             floor.paintWidth (g, left.parameter().getCurrentValueAsText(), left.isLit(), right.isLit(), accent());
         }
         else
@@ -122,20 +148,20 @@ private:
             g.setFont (staple::font (11, staple::Weight::medium));
             for (int i = 0; i <= 16; ++i)
             {
-                float x = position (i * 0.25);
+                float x = position (i * visibleBeats() / 16);
                 g.setColour (c::refinedLabel.withAlpha (i % 4 ? 0.08f : 0.26f));
                 g.drawLine (x, area.getY(), x, area.getBottom());
                 if (i % 4 == 0)
                 {
                     g.setColour (c::refinedLabel);
-                    g.drawText (i == 0 ? "IN" : juce::String (i / 4), juce::Rectangle<float> (40, 16).withCentre ({ x, area.getBottom() + 14 }), juce::Justification::centred);
+                    g.drawText (i == 0 ? "IN" : juce::String (juce::roundToInt (i * visibleBeats() / 16)), juce::Rectangle<float> (40, 16).withCentre ({ x, area.getBottom() + 14 }), juce::Justification::centred);
                 }
             }
             g.setColour (c::refinedLabel.withAlpha (0.26f));
             g.drawLine (area.getX(), mid, area.getRight(), mid);
             for (auto r : history.readings())
             {
-                if (r.age * tempo > 240) continue;
+                if (r.age * tempo > visibleBeats() * 60) continue;
                 float x = position (r.age * tempo / 60);
                 float h = area.getHeight() * 0.14f * juce::Decibels::decibelsToGain (static_cast<float> (r.inputDb));
                 g.drawLine (x, mid - h, x, mid + h, 2);

@@ -513,12 +513,80 @@ void wheelPage (PageContext& page)
 
 // Timeless set -----------------------------------------------------------------------------------------------------
 
+// All six product studies share the production header, footer, help and scaling.
+constexpr int shellWidth (int width) { return width + 2 * staple::tokens::layout::outerPadding; }
+constexpr int shellHeight (int height)
+{
+    namespace layout = staple::tokens::layout;
+    return height + 2 * (layout::outerPadding + layout::gap) + layout::headerHeight + layout::footerHeight
+           + plugkit::ui::EditorShell::helpGap + plugkit::ui::HelpStrip::openHeight;
+}
+
+using StudyFrame = preview::EditorFrame<preview::PreviewShell>;
+StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name)
+{
+    auto config = preview::Editor::commonConfig (page.processor);
+    config.productName = "PlugKit Gallery " + name;
+    const auto bounds = s.stageBounds();
+    const juce::Point<int> size { bounds.getWidth(), bounds.getHeight() };
+    config.window = { { size.x, size.y }, { size.x, size.y }, { size.x, size.y } };
+    static constexpr char shortTail[] = R"(<plugkit_gallery version="1"><PARAM id="decay" value="0.7"/><PARAM id="pre_delay_ms" value="12"/></plugkit_gallery>)";
+    static constexpr char longTail[] = R"(<plugkit_gallery version="1"><PARAM id="decay" value="5.2"/><PARAM id="pre_delay_ms" value="95"/></plugkit_gallery>)";
+    static constexpr char slap[] = R"(<plugkit_gallery version="1"><PARAM id="echo_note" value="6"/><PARAM id="feedback" value="15"/></plugkit_gallery>)";
+    static constexpr char repeats[] = R"(<plugkit_gallery version="1"><PARAM id="echo_note" value="10"/><PARAM id="feedback" value="76"/></plugkit_gallery>)";
+    static constexpr char gentle[] = R"(<plugkit_gallery version="1"><PARAM id="gain_scale" value="50"/></plugkit_gallery>)";
+    static constexpr char strong[] = R"(<plugkit_gallery version="1"><PARAM id="gain_scale" value="150"/></plugkit_gallery>)";
+    static constexpr char tight[] = R"(<plugkit_gallery version="1"><PARAM id="threshold" value="-26"/><PARAM id="range" value="48"/></plugkit_gallery>)";
+    static constexpr char soft[] = R"(<plugkit_gallery version="1"><PARAM id="threshold" value="-44"/><PARAM id="range" value="14"/></plugkit_gallery>)";
+    if (name == "reverb1")
+        config.factoryPresets = { { "Short room", shortTail, sizeof (shortTail) - 1 }, { "Long tail", longTail, sizeof (longTail) - 1 } };
+    else if (name == "delay1")
+        config.factoryPresets = { { "Slap", slap, sizeof (slap) - 1 }, { "Repeats", repeats, sizeof (repeats) - 1 } };
+    else if (name == "eq1")
+        config.factoryPresets = { { "Subtle", gentle, sizeof (gentle) - 1 }, { "Strong", strong, sizeof (strong) - 1 } };
+    else
+        config.factoryPresets = { { "Tight", tight, sizeof (tight) - 1 }, { "Soft", soft, sizeof (soft) - 1 } };
+    return s.make<StudyFrame> (page.processor, std::move (config), name);
+}
+
+void mountStudy (PageContext& page, Specimen& s, const juce::String& name)
+{
+    using namespace plugkit::ui;
+    auto& frame = studyFrame (page, s, name);
+    auto& p = page.processor;
+    auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, preview::Editor::footerConfig (p));
+    if (name == "gate1")
+        footer.addLeft (s.make<FooterSelector> (p.parameter ("gate_source"), frame.session.editHistory(), "Source"));
+    if (name == "delay1")
+        footer.addLeft (s.make<FooterSelector> (p.parameter ("echo_note"), frame.session.editHistory(), "Time"));
+    frame.editor.mount (s.stage(), footer);
+    s.place (frame, s.stageBounds());
+}
+
+void effectDials (PageContext& page, Specimen& s, int top, bool delay)
+{
+    using Icon = staple::Icon;
+    auto dial = [&] (int x, const char* id, const char* label, Icon icon) {
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
+        knob.setLook (staple::Knob::Look::refined, icon);
+        s.place (knob, { x, top, 116, knob.idealHeight() });
+    };
+    if (delay)
+        dial (25, "echo_note", "Time", Icon::lookahead);
+    else
+        dial (25, "decay", "Decay", Icon::release);
+    dial (151, delay ? "feedback" : "tone", delay ? "Feedback" : "Tone", delay ? Icon::restart : Icon::tone);
+    dial (277, "width", "Width", Icon::distance);
+    dial (403, delay ? "pitch" : "character", delay ? "Pitch" : "Character", Icon::character);
+    dial (529, "mix", "Mix", Icon::mix);
+}
+
 void delayPage (PageContext& page)
 {
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Ping-pong", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo along the beat grid or into the field. Drag the last echo vertically for feedback. Pull the arrows apart for stereo width.", 670, 356);
+                            "Drag the first echo along the beat grid or into the field. Drag the last echo vertically for feedback. Pull the arrows apart for stereo width.", shellWidth (670), shellHeight (466));
         page.processor.set ("feedback", 72);
         auto& view = s.make<DelayVisualizer> (page.parameter ("echo_note"), page.parameter ("feedback"), page.parameter ("width"));
         s.place (view, { 0, 0, 670, 310 });
@@ -557,6 +625,8 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.show (DelayVisualizer::View::field);
         s.setHoverTarget (view.first);
+        effectDials (page, s, 357, true);
+        mountStudy (page, s, "delay1");
     }
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
@@ -961,7 +1031,7 @@ const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectang
     return state;
 }
 
-plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& live)
+plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& live, plugkit::ui::Session& session)
 {
     using namespace plugkit::ui;
     auto& processor = page.processor;
@@ -969,15 +1039,6 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     live.bypass = state.getRawParameterValue ("bypass");
     live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
     namespace footer = staple::tokens::footer;
-    const auto bar = s.stageBounds().removeFromBottom (staple::tokens::layout::footerHeight);
-    auto& surface = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
-        EditorShell::paintFooterBackground (g, s, area);
-    });
-    s.place (surface, bar);
-    auto config = preview::Editor::configForGallery (processor);
-    config.productName = "PlugKit Gallery EQ1";
-    config.factoryPresets.clear();
-    auto& session = s.make<Session> (processor, state, std::move (config));
     auto& strip = s.make<PluginFooter> (processor, state, session, preview::Editor::footerConfig (processor));
     auto& analyzer = s.make<juce::Component> ("Analyzer selector");
     auto& label = s.make<juce::Label> ("", "Analyzer");
@@ -1002,7 +1063,6 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     s.make<juce::ParameterAttachment> (processor.parameter ("bypass"), [&scale] (float bypass) {
         scale.setNotApplied (bypass > 0.5f);
     }).sendInitialUpdate();
-    s.place (strip, bar);
     return strip;
 }
 
@@ -1011,10 +1071,11 @@ void dynamicPage (PageContext& page)
     namespace eq = plugkit::ui::eq;
     auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Auto off to set detector depth. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", 680, 546);
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Auto off to set detector depth. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", shellWidth (680), shellHeight (502));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
-    auto& footer = eqFooter (page, s, live);
+    auto& frame = studyFrame (page, s, "eq1");
+    auto& footer = eqFooter (page, s, live, frame.session);
     for (int slot : { 3, 5 })
     {
         auto& p = *live.parameters.find (slot, eq::field::dynamicRange);
@@ -1080,34 +1141,21 @@ void dynamicPage (PageContext& page)
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
 
-    // UI Scale zooms the entire study inside its card, as in the complete editor previews.
-    auto& content = s.make<juce::Component>();
-    content.setSize (680, 546);
-    staple::markOverlayLayer (content);
-    const auto pieces = s.stage().getChildren();
-    for (auto* control : pieces)
-        content.addChildComponent (control);
-    auto& canvas = s.make<preview::Frame::Canvas>();
-    canvas.addAndMakeVisible (content);
-    canvas.childBoundsChanged (&content);
-    auto& viewport = s.make<juce::Viewport>();
-    viewport.setViewedComponent (&canvas, false);
-    s.place (viewport, s.stageBounds());
-    footer.uiScaleMenu().onPicked = [&content] (int percent) {
-        content.setTransform (juce::AffineTransform::scale (static_cast<float> (percent) / 100.0f));
-    };
+    frame.editor.mount (s.stage(), footer);
+    s.place (frame, s.stageBounds());
 }
 
-void editorPage (PageContext& page)
+std::shared_ptr<preview::LoudnessFeed> editorPage (PageContext& page)
 {
     const int width = std::min (page.availableWidth, preview::Editor::width);
     const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
     const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
     auto& s = page.add ("Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
-                        "Try the presets, A/B, undo and bypass. Drag Ceiling in the graph or adjust it below. Click Output for pan and gain. UI Scale zooms inside the preview. Levels are simulated.", width, height);
+                        "Switch between Full and Compact. Drag Ceiling or try presets, A/B, undo and bypass. Click Output for pan and gain. UI Scale zooms inside the preview. Levels are simulated.", width, height);
     auto& editor = s.make<preview::Frame> (page.processor, scale);
     s.place (editor, { 0, 0, width, height });
     s.setHoverTarget (editor.editor.strip.gain().knob());
+    return editor.editor.feed;
 }
 
 using preview::PreviewPeak;
@@ -1115,14 +1163,14 @@ using preview::PreviewHistory;
 
 void limiterPage (PageContext& page)
 {
+    auto sharedFeed = editorPage (page);
     using namespace plugkit::ui;
     auto edits = std::make_shared<EditHistory> (page.processor);
     {
         auto& s = page.add ("limiter1   /   History, ceiling and loudness", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
                             "Adjust gain and ceiling. Open LUFS for a horizontal meter. Both meters measure the same generated signal against a -14 LUFS target. Pause holds both readings.", 846, 326);
-        auto& feed = s.make<preview::LoudnessFeed>();
+        auto& feed = s.keep (sharedFeed);
         auto& source = s.make<PreviewHistory> (page.processor);
-        source.loudness = &feed;
         auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
         auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::output,
                                                 &PreviewPeak::input, &PreviewPeak::input, page.processor, source.bypass);
@@ -1324,7 +1372,7 @@ void reverbPage (PageContext& page)
     using namespace plugkit::ui;
     {
         auto& s = page.add ("reverb1   /   Space", "ui/plugkit/ui/ReverbVisualizer.h",
-                            "Drag the handles to shape the tail, room and stereo field. Sync snaps Pre-delay to notes at 120 BPM. Freeze holds the tail.", 670, 368);
+                            "Drag the handles to shape the tail, room and stereo field. Sync snaps Pre-delay to notes at 120 BPM. Freeze holds the tail.", shellWidth (670), shellHeight (474));
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
             page.parameter ("pre_delay_ms"), page.parameter ("decay"), page.parameter ("tone"),
             page.parameter ("character"), page.parameter ("size"), page.parameter ("distance"),
@@ -1357,6 +1405,8 @@ void reverbPage (PageContext& page)
         freeze.onClick = update;
         update();
         s.make<ReverbPreview> (view);
+        effectDials (page, s, 365, false);
+        mountStudy (page, s, "reverb1");
     }
     frequencyPreview (page);
     {
@@ -1531,7 +1581,7 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Both use the same simulated input.", 648, 442);
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or on the knobs. Gate attenuates gaps and Duck attenuates bursts. Both use the same simulated input.", shellWidth (648), shellHeight (442));
         auto& source = s.make<preview::GateFeed> (page.processor);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
@@ -1573,6 +1623,7 @@ void gatePage (PageContext& page)
             x += 124;
         }
         history.tick (0);
+        mountStudy (page, s, "gate1");
     }
     {
         auto& s = page.add ("gate1   /   Main controls", controls + "HeroRow.h",
@@ -1589,17 +1640,9 @@ void gatePage (PageContext& page)
         auto& selector = s.make<staple::ViewSelector> ("Source");
         selector.attach (source);
         s.place (selector, { 71, 174, 184, 30 });
-        auto updateTiming = [&p = page.processor, &source] (float) {
-            using namespace plugkit::gateSource;
-            auto& characterParam = p.parameter ("character");
-            const auto amount = characterParam.convertFrom0to1 (characterParam.getValue());
-            const auto t = timingAt (static_cast<Source> (source.getIndex()), amount / 100.0);
-            p.set ("attack", static_cast<float> (t.attackMs));
-            p.set ("hold", static_cast<float> (t.holdMs));
-            p.set ("release", static_cast<float> (t.releaseMs));
-        };
-        s.make<juce::ParameterAttachment> (source, updateTiming);
-        s.make<juce::ParameterAttachment> (page.parameter ("character"), updateTiming).sendInitialUpdate();
+        auto& timing = s.make<preview::GateTiming> (page.processor);
+        s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
+        s.make<juce::ParameterAttachment> (page.parameter ("character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
         s.setHoverTarget (character.knob());
     }
     {
