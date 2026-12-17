@@ -235,15 +235,26 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     REQUIRE (button != nullptr);
     REQUIRE (output != nullptr);
     button->onClick();
-    auto* analyzer = harness::findChild<AnalyzerPopover> (*button->getParentComponent());
+    auto* analyzer = harness::findChild<AnalyzerPopover> (page);
     REQUIRE (analyzer != nullptr);
     CHECK (analyzer->isOpen());
     analyzer->close();
     output->onClick();
-    auto* popup = harness::findChild<OutputPopover> (*output->getParentComponent());
+    auto* popup = harness::findChild<OutputPopover> (page);
     REQUIRE (popup != nullptr);
     CHECK (popup->isOpen());
     popup->close();
+    auto* footer = scale->findParentComponentOfClass<PluginFooter>();
+    REQUIRE (footer != nullptr);
+    CHECK (output == &footer->outputReadout());
+    CHECK (button->findParentComponentOfClass<PluginFooter>() == footer);
+    CHECK (footer->getHeight() == staple::tokens::layout::footerHeight);
+    auto* viewport = footer->findParentComponentOfClass<juce::Viewport>();
+    REQUIRE (viewport != nullptr);
+    footer->uiScaleMenu().pick (150);
+    CHECK (viewport->getHorizontalScrollBar().isVisible());
+    footer->uiScaleMenu().pick (100);
+    CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
 }
 
 TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay shelves")
@@ -636,4 +647,40 @@ TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the inpu
         CHECK (c.detector < input - 6);
         CHECK (c.reduction < before);
     }
+}
+
+TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and divider")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    Look look;
+    look.setRefinedSurfaces (true);
+    look.setColour (Look::fillId, colour::graphite);
+    look.setColour (Look::accentId, colour::greenAccent);
+    juce::Image reference;
+    int compared = 0;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "eq1" && info.slug != "comp1" && info.slug != "editor")
+            continue;
+        CAPTURE (info.slug.toStdString());
+        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        page.setLookAndFeel (&look);
+        page.applyState();
+        auto* footer = harness::findChild<plugkit::ui::PluginFooter> (page);
+        REQUIRE (footer != nullptr);
+        const auto image = capture (page);
+        const auto bounds = page.getLocalArea (footer, footer->getLocalBounds());
+        REQUIRE (bounds.getHeight() == staple::tokens::layout::footerHeight);
+        // The inset contains no controls. Compare every row including the one-pixel divider.
+        const auto strip = image.getClippedImage (bounds.withWidth (3));
+        CHECK (strip.getPixelAt (1, 0) != strip.getPixelAt (1, 1));
+        if (reference.isValid())
+            CHECK (changedPixels (reference, strip) == 0);
+        else
+            reference = strip;
+        ++compared;
+        page.setLookAndFeel (nullptr);
+    }
+    CHECK (compared == 3);
 }

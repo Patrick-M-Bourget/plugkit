@@ -1,6 +1,7 @@
 #include "PluginFooter.h"
 
 #include "staple/Tokens.h"
+#include "staple/controls/TextChip.h"
 #include "staple/controls/SegmentedSwitch.h"
 
 #include <algorithm>
@@ -15,6 +16,7 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
       uiScale (session)
 {
     setName ("Footer");
+    staple::TextChip::markFooter (*this);
     // "Bypassed" fades in beside the power button, moving what follows it.
     bypass.onChange = [this] (bool) {
         tick (0.0);

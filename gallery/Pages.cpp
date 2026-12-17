@@ -15,7 +15,7 @@
 #include "GatePreview.h"
 #include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 #include "plugkit/ui/staple/controls/Overlay.h"
-#include "plugkit/ui/FooterBypass.h"
+#include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/TransferCurveGraph.h"
 #include "plugkit/TwoStageLimiter.h"
@@ -773,10 +773,7 @@ void metersPage (PageContext& page)
         auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
                             "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
         auto& footer = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setGradientFill (juce::ColourGradient::vertical (staple::LookAndFeel::surface (s, colour::refinedFaceMid), 0, staple::LookAndFeel::surface (s, colour::refinedFaceEdge), static_cast<float> (area.getHeight())));
-            g.fillRect (area);
-            g.setColour (staple::LookAndFeel::accent (s, colour::structureLit).withAlpha (0.45f));
-            g.drawHorizontalLine (0, 0.0f, static_cast<float> (area.getWidth()));
+            plugkit::ui::EditorShell::paintFooterBackground (g, s, area);
         });
         footer.setInterceptsMouseClicks (false, true);
         s.place (footer, { 0, 320 - t::layout::footerHeight, 460, t::layout::footerHeight });
@@ -935,13 +932,19 @@ private:
     plugkit::ui::eq::BandPanel& panel;
 };
 
-const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectangle<int> bounds, bool startOpen)
+const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectangle<int> bounds, bool startOpen, juce::Component* parent = nullptr)
 {
     using namespace plugkit::ui;
     auto& state = s.keep (std::make_shared<AnalyzerSettings>());
     auto& button = s.make<AnalyzerButton>();
     button.setButtonText (analyzerButtonText (state));
-    s.place (button, bounds);
+    if (parent != nullptr)
+    {
+        parent->addAndMakeVisible (button);
+        button.setBounds (bounds);
+    }
+    else
+        s.place (button, bounds);
     auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button] (AnalyzerSettings next) {
         state = next;
         button.setButtonText (analyzerButtonText (state));
@@ -957,36 +960,49 @@ const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectang
     return state;
 }
 
-void eqFooter (PageContext& page, Specimen& s, LiveEq& live)
+plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& live)
 {
     using namespace plugkit::ui;
     auto& processor = page.processor;
     auto& state = processor.parameterState();
     live.bypass = state.getRawParameterValue ("bypass");
     live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
-    auto& bypass = s.make<FooterBypass> (state, "bypass");
-    s.place (bypass, { 4, 508, 102, 28 });
-    live.analyzer = &analyzerControl (s, { 112, 508, 166, 28 }, false);
+    namespace footer = staple::tokens::footer;
+    const auto bar = s.stageBounds().removeFromBottom (staple::tokens::layout::footerHeight);
+    auto& surface = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
+        EditorShell::paintFooterBackground (g, s, area);
+    });
+    s.place (surface, bar);
+    auto config = preview::Editor::configForGallery (processor);
+    config.productName = "PlugKit Gallery EQ1";
+    config.factoryPresets.clear();
+    auto& session = s.make<Session> (processor, state, std::move (config));
+    auto& strip = s.make<PluginFooter> (processor, state, session, preview::Editor::footerConfig (processor));
+    auto& analyzer = s.make<juce::Component> ("Analyzer selector");
+    auto& label = s.make<juce::Label> ("", "Analyzer");
+    label.setFont (staple::font (staple::tokens::size::fs3));
+    label.setColour (juce::Label::textColourId, colour::text2);
+    label.setBorderSize ({});
+    label.setInterceptsMouseClicks (false, false);
+    label.setAccessible (false);
+    analyzer.addAndMakeVisible (label);
+    label.setBounds (0, 0, staple::textWidth (label.getFont(), label.getText()), footer::itemHeight);
+    const int x = label.getRight() + footer::labelGap;
+    constexpr int choiceWidth = 130;
+    live.analyzer = &analyzerControl (s, { x, 0, choiceWidth, footer::itemHeight }, false, &analyzer);
+    strip.addLeft (analyzer, [x] { return x + choiceWidth; });
     auto& scale = s.make<FooterReadout> ("Gain Scale", "Scale", "");
     scale.makeDraggable ("Gain Scale", "Scale band gain and dynamic range. Double-click for 100%.");
     s.make<Attachment> (processor.parameter ("gain_scale"), scale.setting());
     scale.setting().setArrowSteps (5.0, 1.0);
     scale.setting().onValueChange = [&scale] { scale.setButtonText (percent (scale.setting().getValue())); };
     scale.setting().onValueChange();
-    s.place (scale, { 480, 508, 78, 28 });
-    auto& output = s.make<OutputReadout>();
-    output.makeDraggable();
-    s.make<Attachment> (processor.parameter ("output_gain"), output.outputGain());
-    output.outputGain().onValueChange = [&output] { output.setButtonText (outputReadoutText (output.outputGain().getValue(), outputGainSilentDb)); };
-    output.outputGain().onValueChange();
-    s.place (output, { 564, 508, 112, 28 });
-    auto& popup = s.make<OutputPopover> (processor, state, OutputPopover::Options {});
-    popup.attachTo (output, s.stage());
-    refineChildren (popup);
-    bypass.onChange = [&output, &scale] (bool on) {
-        output.setNotApplied (on);
-        scale.setNotApplied (on);
-    };
+    strip.addRight (scale, [] { return 78; });
+    s.make<juce::ParameterAttachment> (processor.parameter ("bypass"), [&scale] (float bypass) {
+        scale.setNotApplied (bypass > 0.5f);
+    }).sendInitialUpdate();
+    s.place (strip, bar);
+    return strip;
 }
 
 void dynamicPage (PageContext& page)
@@ -997,7 +1013,7 @@ void dynamicPage (PageContext& page)
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Turn Auto off to set detector depth. Drag the percentage to scale gain and range together. Analyzer taps are simulated.", 680, 546);
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
-    eqFooter (page, s, live);
+    auto& footer = eqFooter (page, s, live);
     for (int slot : { 3, 5 })
     {
         auto& p = *live.parameters.find (slot, eq::field::dynamicRange);
@@ -1062,6 +1078,23 @@ void dynamicPage (PageContext& page)
     for (auto* child : panel.getChildren())
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
             s.setHoverTarget (*knob, { 0, -juce::roundToInt (knob->getFaceRadius() + t::knob::ringOffset) });
+
+    // UI Scale zooms the entire study inside its card, as in the complete editor previews.
+    auto& content = s.make<juce::Component>();
+    content.setSize (680, 546);
+    staple::markOverlayLayer (content);
+    const auto pieces = s.stage().getChildren();
+    for (auto* control : pieces)
+        content.addChildComponent (control);
+    auto& canvas = s.make<preview::Frame::Canvas>();
+    canvas.addAndMakeVisible (content);
+    canvas.childBoundsChanged (&content);
+    auto& viewport = s.make<juce::Viewport>();
+    viewport.setViewedComponent (&canvas, false);
+    s.place (viewport, s.stageBounds());
+    footer.uiScaleMenu().onPicked = [&content] (int percent) {
+        content.setTransform (juce::AffineTransform::scale (static_cast<float> (percent) / 100.0f));
+    };
 }
 
 void editorPage (PageContext& page)
