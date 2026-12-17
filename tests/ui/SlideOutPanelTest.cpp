@@ -394,3 +394,71 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 5);
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
 }
+
+TEST_CASE ("A knob icon leaves the two-knob layout's height, grows the panel again with the ring layout, keeps the column centred, and a second icon replaces the first")
+{
+    Panel host;
+    auto& panel = host.panel;
+    staple::IconButton sync ("Sync", staple::Icon::note);
+
+    panel.setKnobIcon (&sync);
+    CHECK (panel.idealHeight() == slideOut::height);
+    CHECK (panel.getHeight() == slideOut::height);
+    CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
+    CHECK (panel.secondKnob().getBounds().getCentre() == juce::Point<int> (105, 74));
+
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    CHECK (panel.getWidth() == slideOut::width + slideOut::gap + staple::SlideOutPanel::ringColumn);
+    CHECK (panel.getHeight() == slideOut::height + slideOut::icon + slideOut::iconGap);
+    CHECK (sync.getBounds() == juce::Rectangle<int> (155, 6, 22, 22));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 42, 22, 22));
+    CHECK (host.left.getBounds() == juce::Rectangle<int> (76, 42, 22, 22));
+    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 68, 78, 24));
+    CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (166, 74));
+    CHECK (host.left.getExplicitFocusOrder() == 2);
+    CHECK (host.right.getExplicitFocusOrder() == 3);
+    CHECK (host.middle.getExplicitFocusOrder() == 4);
+    CHECK (sync.getExplicitFocusOrder() == 5);
+    CHECK (panel.firstKnob().getExplicitFocusOrder() == 6);
+
+    panel.setKnobs (staple::SlideOutPanel::Knobs::two);
+    CHECK (panel.getHeight() == slideOut::height);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    CHECK (panel.getHeight() == slideOut::height + slideOut::icon + slideOut::iconGap);
+
+    staple::IconButton other ("Other", staple::Icon::note);
+    panel.setKnobIcon (&other);
+    CHECK (sync.getParentComponent() == nullptr);
+    CHECK (other.getParentComponent() == &panel);
+    CHECK (other.getBounds() == juce::Rectangle<int> (155, 6, 22, 22));
+    CHECK (other.getExplicitFocusOrder() == 5);
+
+    panel.setKnobIcon (nullptr);
+}
+
+TEST_CASE ("A card with a knob icon opens at the taller height, over its control or clamped at the top")
+{
+    Panel host;
+    auto& panel = host.panel;
+    staple::IconButton sync ("Sync", staple::Icon::note);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    panel.setKnobIcon (&sync);
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+    juce::Component corner;
+    host.editor->addAndMakeVisible (corner);
+    corner.setBounds (500, 40, 40, 40);
+
+    panel.showAsCard (above, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (216, 156, 208, 134));
+
+    panel.showAsCard (corner, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (312, 20, 208, 134));
+
+    panel.hideCard();
+    host.editor->removeChildComponent (&above);
+    host.editor->removeChildComponent (&corner);
+    panel.setKnobIcon (nullptr);
+}
