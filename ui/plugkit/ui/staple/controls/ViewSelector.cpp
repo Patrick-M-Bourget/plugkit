@@ -1,4 +1,5 @@
 #include "ViewSelector.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Icons.h"
@@ -20,9 +21,74 @@ ViewSelector::ViewSelector (const juce::String& title) : juce::Button (title)
     setTriggeredOnMouseDown (true);
 }
 
+namespace
+{
+class ViewArrow final : public juce::Button
+{
+public:
+    ViewArrow (const juce::String& title, Icon symbol) : juce::Button (title), icon (symbol) { setTitle (title); }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
+        const auto area = getLocalBounds().toFloat();
+        if (over || down || hasKeyboardFocus (false))
+        {
+            g.setColour (tint.withAlpha (down ? 0.22f : 0.12f));
+            g.fillRoundedRectangle (area.reduced (3), 5);
+        }
+        drawIcon (g, icon, area.withSizeKeepingCentre (13, 13),
+                  tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+    }
+private:
+    Icon icon;
+};
+}
+
+void ViewSelector::step (int direction)
+{
+    const int count = choices.size();
+    if (count > 1)
+        pick ((current + direction + count) % count);
+}
+
+void ViewSelector::setNavigationEnabled (bool enabled)
+{
+    if (enabled == (previous != nullptr))
+        return;
+    if (enabled)
+    {
+        previous = std::make_unique<ViewArrow> ("Previous view", Icon::previous);
+        next = std::make_unique<ViewArrow> ("Next view", Icon::next);
+        previous->onClick = [this] { step (-1); };
+        next->onClick = [this] { step (1); };
+        addAndMakeVisible (*previous);
+        addAndMakeVisible (*next);
+    }
+    else
+    {
+        previous.reset();
+        next.reset();
+    }
+    resized();
+    repaint();
+}
+
+void ViewSelector::resized()
+{
+    if (previous == nullptr)
+        return;
+    auto box = boxArea().toNearestInt();
+    const bool show = box.getWidth() >= 184 && choices.size() > 1;
+    previous->setVisible (show);
+    next->setVisible (show);
+    previous->setBounds (box.removeFromLeft (32));
+    next->setBounds (box.removeFromRight (32));
+}
+
 void ViewSelector::setChoices (const juce::StringArray& names)
 {
     choices = names;
+    resized();
     current = juce::jlimit (0, std::max (0, choices.size() - 1), current);
     repaint();
 }
@@ -59,6 +125,7 @@ void ViewSelector::attach (juce::AudioParameterChoice& parameter, juce::UndoMana
 void ViewSelector::setCaption (const juce::String& newCaption)
 {
     caption = newCaption;
+    resized();
     repaint();
 }
 
@@ -94,6 +161,7 @@ void ViewSelector::showMenu()
     if (choices.isEmpty())
         return;
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     for (int i = 0; i < choices.size(); ++i)
         menu.addItem (i + 1, choices[i], true, i == current);
     menuOpen = true;
@@ -101,6 +169,7 @@ void ViewSelector::showMenu()
     juce::Component::SafePointer<ViewSelector> safe (this);
     const auto box = boxArea().toNearestInt();
     menu.showMenuAsync (juce::PopupMenu::Options()
+                            .withTargetComponent (this)
                             .withTargetScreenArea (localAreaToGlobal (box))
                             .withMinimumWidth (tab::menuWidth)
                             .withMaximumNumColumns (1),
@@ -116,6 +185,11 @@ void ViewSelector::showMenu()
 
 bool ViewSelector::keyPressed (const juce::KeyPress& key)
 {
+    if (previous != nullptr && (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey))
+    {
+        step (key == juce::KeyPress::leftKey ? -1 : 1);
+        return true;
+    }
     if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
     {
         showMenu();
@@ -136,12 +210,37 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.drawText (caption.toUpperCase(), getLocalBounds().toFloat().withHeight (static_cast<float> (captionHeight)),
                     juce::Justification::centred, false);
     }
+    if (previous != nullptr || staple::LookAndFeel::usesRefinedSurfaces (*this))
+    {
+        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
+        const auto base = staple::LookAndFeel::surface (*this, colour::refinedFaceMid);
+        const auto frame = box.reduced (0.5f);
+        g.setColour (base.interpolatedWith (tint, lit ? 0.12f : 0.0f));
+        g.fillRoundedRectangle (frame, tab::selectorRadius);
+        g.setColour (tint.withAlpha (lit ? 0.85f : 0.38f));
+        g.drawRoundedRectangle (frame, tab::selectorRadius, 1);
+        auto centre = box;
+        if (previous != nullptr && previous->isVisible())
+        {
+            centre.reduce (32, 0);
+            g.setColour (tint.withAlpha (0.23f));
+            for (float x : { centre.getX(), centre.getRight() })
+                g.drawVerticalLine (juce::roundToInt (x), centre.getY() + 6, centre.getBottom() - 6);
+        }
+        auto label = centre.reduced (10, 0);
+        const auto arrow = label.removeFromRight (14).withSizeKeepingCentre (11, 11);
+        g.setColour (isEnabled() ? colour::text1 : colour::text3);
+        g.setFont (font (14, Weight::semiBold));
+        g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
+        drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+        return;
+    }
     if (lit)
     {
         g.setColour (colour::fill2);
         g.fillRoundedRectangle (box, tab::selectorRadius);
     }
-    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow);
+    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
     const auto ink = lit ? colour::text1 : colour::text2;
     g.setColour (ink);
     g.setFont (font (tokens::size::fs4, Weight::semiBold));

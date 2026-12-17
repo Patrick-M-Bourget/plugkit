@@ -1,6 +1,7 @@
 // New in plugkit, lifted from gate1's plugin/Body.cpp (gate1 at bb30112) and delay1's plugin/Controls.cpp (delay1 at
 // 7ada278).
 #include "SegmentedSwitch.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 
@@ -116,10 +117,11 @@ void SegmentedSwitch::paint (juce::Graphics& g)
         return;
     // The chosen segment raised: a lighter face, a curveMain hairline around it.
     const auto thumb = segments[static_cast<size_t> (choice)]->getBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (colour::knobFaceTop, thumb.getX(), thumb.getY(), colour::knobFaceMid, thumb.getX(),
+    g.setGradientFill (juce::ColourGradient (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop, thumb.getX(), thumb.getY(),
+                                             refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::knobFaceMid, thumb.getX(),
                                              thumb.getBottom(), false));
     g.fillRoundedRectangle (thumb, thumb.getHeight() / 2.0f);
-    g.setColour (colour::curveMain.withAlpha (0.55f));
+    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.75f));
     g.drawRoundedRectangle (thumb.reduced (0.5f), thumb.getHeight() / 2.0f, 1.0f);
 }
 

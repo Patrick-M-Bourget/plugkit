@@ -4,6 +4,8 @@
 #include "KnobTooltip.h"
 
 #include "../Painting.h"
+#include "../Fonts.h"
+#include "../LookAndFeel.h"
 #include "../Tokens.h"
 #include "Knob.h"
 #include "Overlay.h"
@@ -71,7 +73,28 @@ void KnobTooltip::disappear()
 
 void KnobTooltip::paint (juce::Graphics& g)
 {
-    drawReadoutCard (g, getLocalBounds().toFloat(), title, isEditing() ? juce::String() : value, knob.getLook() == Knob::Look::refined);
+    const auto box = getLocalBounds().toFloat();
+    if (knob.getLook() != Knob::Look::refined)
+    {
+        drawReadoutCard (g, box, title, isEditing() ? juce::String() : value);
+        return;
+    }
+    namespace colour = tokens::colour;
+    const auto accent = staple::LookAndFeel::accent (knob, knob.getArcColour());
+    g.setColour (staple::LookAndFeel::surface (knob, colour::refinedFaceMid));
+    g.fillRoundedRectangle (box, tokens::size::r2);
+    g.setColour (accent.withAlpha (0.28f));
+    g.drawRoundedRectangle (box.reduced (0.5f), tokens::size::r2, 1.0f);
+    auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0);
+    g.setFont (font (tokens::size::fs1, Weight::medium));
+    g.setColour (colour::text2);
+    g.drawText (title, text.removeFromTop (readoutCard::titleLine), juce::Justification::centred, false);
+    if (! isEditing())
+    {
+        g.setFont (font (tokens::size::fs3));
+        g.setColour (colour::text1);
+        g.drawText (value, text.removeFromTop (readoutCard::valueLine), juce::Justification::centred, false);
+    }
 }
 
 void KnobTooltip::resized()
@@ -108,12 +131,11 @@ void KnobTooltip::startEditing()
     editor = makeTypeInField (title + " value", text, [this] { stopEditing (true); }, [this] { stopEditing (false); });
     if (knob.getLook() == Knob::Look::refined)
     {
-        // Dark text on the light chip.
-        editor->setColour (juce::TextEditor::backgroundColourId, tokens::colour::onLight.withAlpha (0.08f));
-        editor->setColour (juce::TextEditor::outlineColourId, tokens::colour::onLight.withAlpha (0.25f));
-        editor->setColour (juce::TextEditor::focusedOutlineColourId, tokens::colour::structureLit);
-        editor->setColour (juce::TextEditor::textColourId, tokens::colour::onLight);
-        editor->applyColourToAllText (tokens::colour::onLight);
+        editor->setColour (juce::TextEditor::backgroundColourId, tokens::colour::bg0);
+        editor->setColour (juce::TextEditor::outlineColourId, tokens::colour::line2);
+        editor->setColour (juce::TextEditor::focusedOutlineColourId, staple::LookAndFeel::accent (knob, knob.getArcColour()));
+        editor->setColour (juce::TextEditor::textColourId, tokens::colour::text1);
+        editor->applyColourToAllText (tokens::colour::text1);
     }
     addAndMakeVisible (*editor);
     resized();

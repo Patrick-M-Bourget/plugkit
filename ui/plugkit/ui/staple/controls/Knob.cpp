@@ -5,6 +5,7 @@
 // face or ring, and hiding another knob's as it shows; listed in eq1#231.
 
 #include "Knob.h"
+#include "../LookAndFeel.h"
 
 #include "../Fonts.h"
 #include "../Help.h"
@@ -325,14 +326,22 @@ void Knob::paintRefined (juce::Graphics& g)
     const float r = getFaceRadius();
     const bool lit = isEnabled() && isLit();
 
+    const auto ink = staple::LookAndFeel::ink (*this, arcColour);
     // The end dots, each side of the sweep.
-    g.setColour (tokens::colour::structure);
-    for (const float side : { -1.0f, 1.0f })
+    const auto light = staple::LookAndFeel::accent (*this, rimColour.value_or (tokens::colour::structureLit));
+    const auto rim = rimColour || light != tokens::colour::structureLit
+                         ? staple::LookAndFeel::surface (*this, tokens::colour::refinedFaceEdge).interpolatedWith (light, 0.40f)
+                         : tokens::colour::structure;
+    if (endDots)
     {
-        const float angle = juce::degreesToRadians (side * refined::endDotDegrees);
-        const float distance = endDotRadius();
-        g.fillEllipse (juce::Rectangle<float> (refined::endDot, refined::endDot)
-                           .withCentre (centre.translated (distance * std::sin (angle), -distance * std::cos (angle))));
+        g.setColour (rim);
+        for (const float side : { -1.0f, 1.0f })
+        {
+            const float angle = juce::degreesToRadians (side * refined::endDotDegrees);
+            const float distance = endDotRadius();
+            g.fillEllipse (juce::Rectangle<float> (refined::endDot, refined::endDot)
+                               .withCentre (centre.translated (distance * std::sin (angle), -distance * std::cos (angle))));
+        }
     }
 
     if (ring != nullptr)
@@ -344,15 +353,15 @@ void Knob::paintRefined (juce::Graphics& g)
         for (int i = 3; i >= 1; --i)
         {
             const float spread = refined::hoverGlow * static_cast<float> (i) / 3.0f;
-            g.setColour (tokens::colour::structureLit.withAlpha (refined::hoverGlowAlpha / 4.0f));
+            g.setColour (light.withMultipliedAlpha (refined::hoverGlowAlpha / 4.0f));
             g.fillEllipse (face.expanded (spread));
         }
-    juce::ColourGradient gradient (tokens::colour::refinedFaceTop, face.getCentreX(), face.getY() + 0.15f * face.getHeight(),
-                                   tokens::colour::refinedFaceEdge, face.getCentreX(), face.getY() + 1.1f * face.getHeight(), true);
-    gradient.addColour (0.6, tokens::colour::refinedFaceMid);
+    juce::ColourGradient gradient (staple::LookAndFeel::surface (*this, tokens::colour::refinedFaceTop), face.getCentreX(), face.getY() + 0.15f * face.getHeight(),
+                                   staple::LookAndFeel::surface (*this, tokens::colour::refinedFaceEdge), face.getCentreX(), face.getY() + 1.1f * face.getHeight(), true);
+    gradient.addColour (0.6, staple::LookAndFeel::surface (*this, tokens::colour::refinedFaceMid));
     g.setGradientFill (gradient);
     g.fillEllipse (face);
-    g.setColour (lit ? tokens::colour::structureLit : tokens::colour::structure);
+    g.setColour (lit ? rim.interpolatedWith (light, 0.65f) : rim);
     g.drawEllipse (face.reduced (refined::rim / 2.0f), refined::rim);
 
     // The value arc, thin and inset, with no glow and no track.
@@ -367,7 +376,7 @@ void Knob::paintRefined (juce::Graphics& g)
         const float radius = r - refined::arcInset - arcWidth / 2.0f;
         juce::Path arc;
         arc.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, from, to, true);
-        g.setColour (arcColour.withMultipliedAlpha (isPowerOn() ? 1.0f : powerOffArcAlpha));
+        g.setColour (ink.withMultipliedAlpha (isPowerOn() ? 1.0f : powerOffArcAlpha));
         g.strokePath (arc, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
@@ -380,7 +389,7 @@ void Knob::paintRefined (juce::Graphics& g)
         const auto grid = gridOf (icon);
         const auto area = juce::Rectangle<float> (side, side).withCentre (centre);
         const auto fit = juce::RectanglePlacement (juce::RectanglePlacement::centred).getTransformToFit (grid, area);
-        g.setColour (isPowerOn() ? arcColour.withMultipliedAlpha (refined::glyphAlpha) : tokens::colour::text3);
+        g.setColour (isPowerOn() ? ink.withMultipliedAlpha (refined::glyphAlpha) : tokens::colour::text3);
         g.strokePath (path, juce::PathStrokeType (refined::glyphStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fit);
     }
     if (hasEndLabels())

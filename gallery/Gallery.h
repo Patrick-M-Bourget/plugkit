@@ -31,7 +31,8 @@ const char* nameOf (State state);
 
 // One piece on a page: a card with the piece's name, its header and a line on what it is for, over a stage where the
 // piece lives. The page's builder makes the piece with make (the specimen owns it), puts it on the stage with place, and
-// keeps whatever else it needs alive (an attachment, a lambda's state) with keep.
+// makes attachments with make after the controls they reference. These are destroyed in reverse order.
+// Use keep only for backing data that must outlive the controls (a lambda's state, for example).
 class Specimen final : public juce::Component
 {
 public:
@@ -41,9 +42,9 @@ public:
     template <typename T, typename... Args>
     T& make (Args&&... args)
     {
-        auto owned = std::make_unique<T> (std::forward<Args> (args)...);
+        auto owned = std::make_shared<T> (std::forward<Args> (args)...);
         auto& made = *owned;
-        components.push_back (std::move (owned));
+        pieces.push_back (std::move (owned));
         return made;
     }
     template <typename T>
@@ -83,7 +84,7 @@ public:
 private:
     juce::String name, header, note;
     juce::Component stageArea;
-    std::vector<std::unique_ptr<juce::Component>> components;
+    std::vector<std::shared_ptr<void>> pieces;
     std::vector<std::shared_ptr<void>> kept;
     juce::Component* hoverTarget = nullptr;
     bool isFixed = false;
@@ -147,6 +148,8 @@ private:
     staple::LookAndFeel lookAndFeel;
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
     std::unique_ptr<juce::Component> stateSwitch;
+    juce::ComboBox accents;
+    juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
     int current = 0;

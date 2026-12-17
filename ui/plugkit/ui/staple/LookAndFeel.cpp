@@ -273,7 +273,7 @@ void LookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<in
     if (icon != nullptr)
         icon->drawWithin (g, tick, juce::RectanglePlacement::centred, ink.getFloatAlpha());
     else if (isTicked)
-        drawIcon (g, Icon::check, tick, ink);
+        drawIcon (g, Icon::check, tick, isColourSpecified (accentId) ? findColour (accentId) : ink);
 
     if (hasSubMenu)
         drawIcon (g, Icon::submenu, row.removeFromRight (8.0f).withSizeKeepingCentre (8.0f, 10.0f), ink.withMultipliedAlpha (0.55f));

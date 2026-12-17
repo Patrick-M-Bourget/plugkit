@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/HoverCard.cpp (eq1 at d715e43), over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/HoverCard.h"
 
 #include "plugkit/ui/eq/BandMenu.h"
@@ -496,8 +497,9 @@ void HoverCard::paint (juce::Graphics& g)
 {
     const auto body = bodyArea().toFloat();
     staple::drawSoftShadow (g, body, tokens::size::r3, tokens::shadow::shadow1);
-    const auto border = colour::hoverCardLine;
-    g.setColour (colour::menu);
+    const auto border = staple::LookAndFeel::themed (*this, staple::LookAndFeel::accentId, colour::hoverCardLine)
+                            .withAlpha (colour::hoverCardLine.getFloatAlpha());
+    g.setColour (staple::LookAndFeel::surface (*this, colour::menu));
     g.fillRoundedRectangle (body, tokens::size::r3);
     g.setColour (border);
     g.drawRoundedRectangle (body.reduced (0.5f), tokens::size::r3, 1.0f);
@@ -514,7 +516,7 @@ void HoverCard::paint (juce::Graphics& g)
     tip.lineTo (tipX + reach, edge);
     tip.lineTo (tipX + reach, edge - direction);
     tip.closeSubPath();
-    g.setColour (colour::menu);
+    g.setColour (staple::LookAndFeel::surface (*this, colour::menu));
     g.fillPath (tip);
     juce::Path outline;
     outline.startNewSubPath (tipX - reach, edge);

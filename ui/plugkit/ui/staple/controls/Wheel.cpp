@@ -1,5 +1,6 @@
 // New in plugkit (plugkit#345).
 #include "Wheel.h"
+#include "../LookAndFeel.h"
 
 #include "LabelledKnob.h"
 
@@ -178,21 +179,22 @@ bool WheelDots::keyPressed (const juce::KeyPress& key)
 
 void WheelDots::paint (juce::Graphics& g)
 {
+    const auto dotInk = refined ? staple::LookAndFeel::accent (*this, accent) : accent;
     const auto mouse = isMouseOver() ? dotAt (getMouseXYRelative().toFloat()) : -1;
     for (std::size_t i = 0; i < centres.size(); ++i)
     {
-        const auto rest = refined ? colour::structureLine : tokens::readout::hint;
+        const auto rest = refined ? dotInk.withAlpha (0.40f) : tokens::readout::hint;
         const auto off = static_cast<int> (i) == mouse ? colour::text2 : rest;
         // How lit: 1 at the value, falling to 0 a stop away; a choice's is all or nothing.
         const float lit = stepless ? std::max (0.0f, 1.0f - std::abs (at - static_cast<float> (i))) : (static_cast<int> (i) == choice ? 1.0f : 0.0f);
         const float d = knobTokens::wheelDot + lit * (knobTokens::wheelDotChosen - knobTokens::wheelDot);
-        g.setColour (lit >= 1.0f ? accent : off.interpolatedWith (accent, lit));
+        g.setColour (lit >= 1.0f ? dotInk : off.interpolatedWith (dotInk, lit));
         g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (centres[i]));
     }
     if (hasKeyboardFocus (false) && ! centres.empty())
     {
         const float d = knobTokens::wheelDotChosen + 2.0f * (size::focusOffset + size::focusWidth / 2.0f);
-        g.setColour (accent.withAlpha (0.6f));
+        g.setColour (dotInk.withAlpha (0.6f));
         g.drawEllipse (juce::Rectangle<float> (d, d).withCentre (centres[static_cast<std::size_t> (choice)]), size::focusWidth / 2.0f);
     }
 }
@@ -576,7 +578,8 @@ void Wheel::paintOverChildren (juce::Graphics& g)
                                      : readoutHeroValueFont();
     const float valueHeight = valueFont.getHeight() + 4.0f;
     g.setFont (valueFont);
-    g.setColour (accent);
+    const auto valueInk = isRefined ? staple::LookAndFeel::ink (*this, accent) : accent;
+    g.setColour (valueInk);
     const bool captioned = dots == nullptr && caption.isNotEmpty();
     const float drop = dots != nullptr || captioned ? (isRefined ? 8.0f : 5.0f) : 0.0f;
     const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
@@ -604,7 +607,7 @@ void Wheel::paintOverChildren (juce::Graphics& g)
             const float valueSize = knobTokens::refined::satelliteValue;
             const auto at = satelliteGlyph.has_value() ? face.translated (0.0f, valueSize * 0.75f) : face;
             g.setFont (font (valueSize, Weight::bold));
-            g.setColour (satelliteDial->isEnabled() ? accent : accent.withMultipliedAlpha (tokens::readout::offAlpha));
+            g.setColour (satelliteDial->isEnabled() ? valueInk : valueInk.withMultipliedAlpha (tokens::readout::offAlpha));
             g.drawText (satelliteValueText(), juce::Rectangle<float> (satelliteDial->getDiameter(), valueSize + 2.0f).withCentre (at),
                         juce::Justification::centred, false);
             return;

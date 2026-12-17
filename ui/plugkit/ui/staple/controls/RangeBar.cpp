@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/DetectionRangeBar.cpp (eq1 at 9f171ae), in namespace staple, without what ties it to eq1's
 // Bands; listed in eq1#231.
 
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "RangeBar.h"
 
 #include "../../ValueText.h"
@@ -88,7 +89,7 @@ juce::String RangeBar::Segment::valueText() const
 
 void RangeBar::Segment::paint (juce::Graphics& g)
 {
-    g.setColour (colour);
+    g.setColour (staple::LookAndFeel::accent (bar, colour));
     g.fillRoundedRectangle (getLocalBounds().toFloat().withSizeKeepingCentre (static_cast<float> (getWidth()), bar::segmentHeight), bar::segmentRadius);
 }
 
@@ -245,7 +246,7 @@ void RangeBar::paint (juce::Graphics& g)
 
     // The column of its colour, fading upward from the segment.
     const auto column = juce::Rectangle<float> (left, y - bar::columnHeight, width, static_cast<float> (bar::columnHeight));
-    const auto tint = rangeColour.withAlpha (bar::columnAlpha);
+    const auto tint = staple::LookAndFeel::accent (*this, rangeColour).withAlpha (bar::columnAlpha);
     g.setGradientFill (juce::ColourGradient::vertical (tint.withAlpha (0.0f), column.getY(), tint, column.getBottom()));
     g.fillRect (column);
 
