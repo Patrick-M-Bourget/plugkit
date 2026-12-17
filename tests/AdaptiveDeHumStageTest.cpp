@@ -303,6 +303,41 @@ TEST_CASE ("AdaptiveDeHum: disabled bypass passes the audio bit for bit, delayed
         CHECK (audio[0][static_cast<std::size_t> (i)] == source[static_cast<std::size_t> (i - delaySamples)]);
 }
 
+TEST_CASE ("AdaptiveDeHum: zero latency by default, configurable at construction")
+{
+    // The latency default is zero — the detector, the track and the notches all run on the same
+    // (in-place) audio, and the stage reports nothing to wait for. A consumer that needs the
+    // vendor-documented archival lookahead passes the delay at construction; the stage keeps it
+    // through bypass and the delay line report is honest either way.
+    const double sampleRate = 48000.0;
+
+    AdaptiveDeHumStage zeroLatency;
+    zeroLatency.prepare (sampleRate, 1);
+    zeroLatency.setSettings (profile (60.0, 4), true);
+    CHECK (zeroLatency.latencySamples() == 0);
+
+    AdaptiveDeHumStage delayed (2.0);
+    delayed.prepare (sampleRate, 1);
+    CHECK (delayed.latencySamples() == delaySamplesFor (2.0, sampleRate));
+
+    // A zero-latency stage processes the live audio in place — not bit for bit (the notches shape
+    // the hum), but the latency report is honest and the audio is processed the same pass.
+    const auto source = test::sine (60.0, -20.0, sampleRate, 4800);
+    zeroLatency.prepare (sampleRate, 1);
+    zeroLatency.setSettings (profile (60.0, 4), true);
+    Channels audio { source };
+    for (int start = 0; start < static_cast<int> (source.size()); start += runSamples)
+    {
+        const int size = std::min (runSamples, static_cast<int> (source.size()) - start);
+        zeroLatency.startRun ();
+        std::vector<float*> channels { audio[0].data() + start };
+        AudioBlock block { channels.data(), 1, size };
+        zeroLatency.process (block);
+    }
+    CHECK (zeroLatency.latencySamples() == 0);
+    CHECK (rms (audio.front()) < rms (source)); // the hum is attenuated, the audio is not untouched
+}
+
 TEST_CASE ("AdaptiveDeHum: slots at or above 90 % of Nyquist are skipped, the delay still runs")
 {
     const double sampleRate = 48000.0;

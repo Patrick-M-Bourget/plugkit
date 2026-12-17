@@ -1,13 +1,15 @@
 #pragma once
 
 // New in plugkit: the adaptive de-hum, P4 of docs/noise-reduction.md — the dynamic profile, the tracking, the
-// confidence meter and the 2 s latency the research shows RX 10's Adaptive mode requires. Where the gated
-// de-hum (P3) watches a fixed set of slots and gates them against a static profile, this stage removes the
-// need to learn a profile: the profile is learned from the audio itself, the notches re-centre as they
-// follow the hum's drift, and the whole bank runs behind a 2-second delay so the host's latency report is
-// honest either way. The detector and the notches always work on that same delayed audio — the track, the
-// gate and the coefficients describe exactly the samples the output contains, never audio that has not
-// arrived yet.
+// confidence meter and the configurable delay the research shows RX 10's Adaptive mode requires. Where
+// the gated de-hum (P3) watches a fixed set of slots and gates them against a static profile, this stage
+// removes the need to learn a profile: the profile is learned from the audio itself, the notches re-centre
+// as they follow the hum's drift, and the whole bank runs behind a delay line so the host's latency
+// report is honest either way. The detector and the notches always work on that same delayed audio —
+// the track, the gate and the coefficients describe exactly the samples the output contains, never audio
+// that has not arrived yet. The delay is configurable (0 s by default — the honest default for a stage
+// whose detector and notches both run on the same audio) — a consumer that explicitly needs a
+// multi-second lookahead passes it at construction.
 //
 // What it does is a deliberately honest, bounded heuristic, not a re-statement of RX 10's proprietary
 // algorithm:
@@ -32,9 +34,10 @@
 //   non-winning bins — is the honesty check: high means a clean isolated tone in the band, low means the
 //   scan is ambiguous and the notches may be stale. The stage reports it, so the UI can say "do not trust
 //   the tracking right now" without guessing.
-// - The audio is delayed by the full latency (default 2.0 s), kept through bypass, so the host's latency
-//   report is honest either way; the notches are applied to the delayed audio with the depth driven by
-//   the detector reading that same audio.
+// - The audio is delayed by the configured latency (0 s by default — the delay is a configurable
+//   attribute, not the default), kept through bypass, so the host's latency report is honest either
+//   way; the notches are applied to the delayed audio with the depth driven by the detector reading
+//   that same audio.
 //
 // What it does not do: it does not track the hum with a phase-locked loop, does not carve a spectrogram,
 // does not learn per-slot levels from a fixed quiet-section recording (that mode is the P3 stage), and it
@@ -179,9 +182,10 @@ class AdaptiveDeHumStage
 {
 public:
     // The latency is fixed at prepare() — the audio cannot be delayed by a different amount later, so a
-    // change is a re-prepare. The default is 2.0 s: the latency the research shows required at this
-    // fidelity.
-    explicit AdaptiveDeHumStage (double latencySec = 2.0)
+    // change is a re-prepare. The default is zero — the honest default for a stage whose detector and
+    // notches both run on the same audio. A consumer that explicitly needs a lookahead (the archival
+    // use case the 2 s research figure describes) passes the delay at construction.
+    explicit AdaptiveDeHumStage (double latencySec = 0.0)
         : latencySec_ (std::max (latencySec, 0.0))
     {}
 
@@ -283,7 +287,7 @@ public:
     }
 
     // Feeds the audio, the detectors and the delayed output in one pass, in order: (1) the audio is
-    // delayed through the 2 s delay line, (2) the detectors listen to that same delayed audio, (3) the
+
     // notches are applied to it. The detector and the notches always work on the same audio: the track,
     // the gate and the coefficients all describe the samples the output actually contains. A disabled
     // stage skips the detectors and the notches but keeps the delay — the latency is the stage's, bypassed
@@ -704,7 +708,7 @@ private:
 
     double sampleRate_ = 0.0;
     int numChannels_ = 0;
-    double latencySec_ = 2.0;
+    double latencySec_ = 0.0;
     int delaySamples_ = 0;
     DelayLine delayLine_;
     std::vector<BiquadState> state_;
