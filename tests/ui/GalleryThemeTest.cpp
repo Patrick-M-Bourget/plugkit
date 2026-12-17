@@ -214,7 +214,11 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
     {
         const auto a = gate[static_cast<size_t> (index)], b = duck[static_cast<size_t> (index)];
         CHECK (std::abs (a.inputDb - b.inputDb) < 0.001);
-        CHECK (std::abs (a.outputDb + a.gainReductionDb - a.inputDb) < 0.001);
+        // The input peak and maximum attenuation can fall on different samples
+        // within one run. Bound the output using the two extrema.
+        CHECK (a.outputDb <= a.inputDb + 0.001);
+        CHECK (a.outputDb >= a.inputDb - a.gainReductionDb - 0.001);
+        CHECK (std::abs (a.outputDb + a.gainReductionDb - a.inputDb) < 0.05);
         CHECK ((index == 2400 ? a.gainReductionDb < b.gainReductionDb : a.gainReductionDb > b.gainReductionDb));
     }
 }
@@ -1219,31 +1223,30 @@ TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
         p.set ("tap_count", 1);
         p.set ("tap_0_time", 0.333f);
         tick (-6);
-        CHECK (tick() > -20);
+        CHECK (tick() <= -99);
+        CHECK (signal.echoes[0] > 0.2);
         tick();
         CHECK (tick() > -10);
         tick();
         tick();
         CHECK (tick() > -10);
     }
-    SECTION ("Gate blocks quiet input, Freeze recirculates and bypass flushes")
+    SECTION ("Bypass stops new sends and preserves a frozen tail")
     {
-        p.set ("gate_on", 1);
-        p.set ("delay_gate_threshold", -20);
-        tick (-30);
-        tick();
-        tick();
-        CHECK (tick (-6) <= -99);
+        tick (-6);
         p.set ("delay_freeze", 1);
         for (int i = 0; i < 3; ++i)
         {
-            tick (0);
-            tick (0);
-            CHECK (std::abs (tick (0) + 6) < 0.01);
+            tick (0, true);
+            tick (0, true);
+            CHECK (std::abs (tick (0, true) + 6) < 0.01);
         }
-        CHECK (tick (0, true) <= -99);
-        for (int i = 0; i < 8; ++i)
-            CHECK (tick() <= -99);
+        p.set ("delay_freeze", 0);
+        p.set ("feedback", 0);
+        tick (0, true);
+        tick (0, true);
+        CHECK (std::abs (tick (0, true) + 6) < 0.01);
+        for (int i = 0; i < 8; ++i) CHECK (tick() <= -99);
     }
     SECTION ("Synced echoes track tempo")
     {
@@ -1252,7 +1255,7 @@ TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
         for (float bpm : { 90.0f, 180.0f })
         {
             p.set ("delay_tempo", bpm);
-            tick (-100, true);
+            signal = {};
             tick (-6);
             const int frames = juce::roundToInt (plugkit::noteSeconds (bindings.read().noteLeft, bpm) * signal.rate);
             for (int i = 1; i < frames; ++i)
@@ -1692,12 +1695,16 @@ TEST_CASE ("Gallery Gate key listen follows detector filters and bypass restores
         gallery::preview::GateFeed feed (p);
         std::array<gallery::preview::GateFeed::Record, 512> samples {};
         feed.readLevels (samples.data(), static_cast<int> (samples.size()));
-        return samples.back();
+        return samples;
     };
-    CHECK (key (20).outputDb > key (4000).outputDb + 10);
+    CHECK (key (20).back().outputDb > key (4000).back().outputDb + 10);
     p.set ("bypass", 1);
     auto dry = key (4000);
-    CHECK (dry.inputDb == dry.outputDb);
+    // With lookahead enabled the dry bypass has the same 10 ms latency
+    // as the processed signal, independent of the chosen detection lead.
+    constexpr size_t latency = 480 / plugkit::runSamples;
+    for (size_t i = latency; i < dry.size(); ++i)
+        CHECK (dry[i - latency].inputDb == dry[i].outputDb);
 }
 
 TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the active delay time")
@@ -1776,12 +1783,24 @@ TEST_CASE ("Gallery Delay gate follows the selected key independently of the aud
     processor.set ("gate_on", 1);
     auto bindings = processor.delayBindings();
     gallery::preview::DelayPreview signal;
-    signal.advance (bindings, -6, false, 0, 0, 150, -90);
-    CHECK (signal.gateEnvelope == 0);
-    signal.advance (bindings, -90, false, 0, 0, 150, -6);
-    CHECK (signal.gateEnvelope == 1);
-    signal.advance (bindings, -90, false);
-    CHECK (signal.gateEnvelope < 1);
+    processor.set ("delay_gate_threshold", -20);
+    processor.set ("auto_gain", 0);
+    processor.set ("width", 100);
+    gallery::preview::DelayOutput audio (processor);
+    signal.echoes = { 0.5, 0.0 };
+    auto wet = [&] (double input, double key) {
+        audio.render (signal, bindings, input, key, 1, 30, false);
+        return audio.output.readOutputLevel (0).peakDb;
+    };
+    for (int i = 0; i < 10; ++i) wet (-6, -90);
+    CHECK (wet (-6, -90) < -50);
+    for (int i = 0; i < 3; ++i) wet (-90, -6);
+    CHECK (wet (-90, -6) > -7);
+    CHECK (signal.echoes[0] == 0.5);
+    processor.set ("gate_on", 0);
+    processor.set ("delay_duck", 100);
+    for (int i = 0; i < 6; ++i) wet (-90, -3);
+    CHECK (wet (-90, -3) < -10);
 }
 
 TEST_CASE ("Gallery EQ output clips latch until cleared and bypass ignores trim")
@@ -1925,4 +1944,81 @@ TEST_CASE ("Gallery fits production window sizes inside narrow cards without cha
         CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
         CHECK_FALSE (viewport->getVerticalScrollBar().isVisible());
     }
+}
+
+TEST_CASE ("Gallery Delay stereo taps, width and Ping-Pong reach independent output lanes")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("delay_sync", 0);
+    p.set ("echo_ms", 100);
+    p.set ("feedback", 50);
+    p.set ("width", 100);
+    p.set ("auto_gain", 0);
+    auto bindings = p.delayBindings();
+    gallery::preview::DelayPreview signal;
+    gallery::preview::DelayOutput audio (p);
+    auto levels = [&] {
+        audio.render (signal, bindings, -90, -90, 1, 100, false);
+        return std::array { audio.output.readOutputLevel (0).peakDb, audio.output.readOutputLevel (1).peakDb };
+    };
+    SECTION ("The first bounce moves to the opposite channel on the next repeat")
+    {
+        p.set ("delay_mode", 2);
+        p.set ("delay_start", 0);
+        signal.advance (bindings, -6, false);
+        for (int i = 0; i < 3; ++i) signal.advance (bindings, -100, false);
+        const auto left = levels();
+        CHECK (left[0] > -7);
+        CHECK (left[1] < -80);
+        for (int i = 0; i < 3; ++i) signal.advance (bindings, -100, false);
+        const auto right = levels();
+        CHECK (right[1] > -20);
+        CHECK (right[0] < -80);
+        p.set ("width", 0);
+        const auto mono = levels();
+        CHECK (std::abs (mono[0] - mono[1]) < 0.001);
+    }
+    SECTION ("A hard right early tap leaves the feedback line unchanged")
+    {
+        p.set ("delay_mode", 0);
+        p.set ("delay_spread", 0);
+        p.set ("delay_taps", 1);
+        p.set ("tap_count", 1);
+        p.set ("tap_0_time", 0.333f);
+        p.set ("tap_0_pan", 1);
+        signal.advance (bindings, -6, false);
+        signal.advance (bindings, -100, false);
+        const auto tap = levels();
+        CHECK (tap[0] < -80);
+        CHECK (tap[1] > -15);
+        CHECK (signal.lines[1][1] < 0.001);
+    }
+}
+
+TEST_CASE ("Gallery Gate meters follow stereo output, pan and dry bypass")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("range", 0);
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 24);
+    p.set ("output_pan", -100);
+    gallery::preview::GateFeed feed (p);
+    std::vector<gallery::preview::GateFeed::Record> data (3000);
+    feed.readLevels (data.data(), 3000);
+    const auto left = feed.output.readOutputLevel (0);
+    CHECK (left.peakDb > 0);
+    CHECK (left.rmsDb < left.peakDb - 5);
+    CHECK (feed.output.readOutputLevel (1).peakDb < -80);
+    CHECK (feed.output.isClipLit (0));
+    CHECK_FALSE (feed.output.isClipLit (1));
+    feed.output.clearClipLights();
+    p.set ("bypass", 1);
+    feed.readLevels (data.data(), 3000);
+    const auto dryRight = feed.output.readOutputLevel (1);
+    const auto dryLeft = feed.output.readOutputLevel (0);
+    CHECK (dryLeft.peakDb > dryRight.peakDb);
+    CHECK (dryRight.peakDb > -30);
+    CHECK_FALSE (feed.output.isClipLit (0));
 }

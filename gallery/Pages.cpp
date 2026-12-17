@@ -642,12 +642,20 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     return s.make<StudyFrame> (page.processor, std::move (config), name);
 }
 
-StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, plugkit::ui::FooterAdvanced* advanced = nullptr)
+StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, plugkit::ui::FooterAdvanced* advanced = nullptr,
+                        preview::StereoOutput* levels = nullptr)
 {
     using namespace plugkit::ui;
     auto& frame = studyFrame (page, s, name);
     auto& p = page.processor;
-    auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, preview::Editor::footerConfig (p));
+    auto config = preview::Editor::footerConfig (p);
+    if (levels != nullptr)
+        config.read = [read = config.read, levels] {
+            auto reading = read();
+            reading.outputDb += levels->autoGainDb();
+            return reading;
+        };
+    auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, std::move (config));
     auto choice = [&] (const char* id, const char* label, const char* help) {
         auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label);
         staple::setHelp (item, help, label);
@@ -726,8 +734,7 @@ void fitStudy (PageContext& page, Specimen& s, StudyFrame& frame, int width, int
     frame.setBounds (s.stageBounds());
 }
 
-// The silent previews have one peak envelope shared by both channels.
-struct StudyOutput final : plugkit::ui::OutputLevelSource
+struct StudyOutput
 {
     plugkit::ui::OutputMeter* meter = nullptr;
     plugkit::ui::MeterLabel* label = nullptr;
@@ -736,27 +743,15 @@ struct StudyOutput final : plugkit::ui::OutputLevelSource
         label->setTopLeftPosition (label->getX(), bottom - label->getHeight());
         meter->setSize (meter->getWidth(), label->getY());
     }
-    double peak = -90;
-    bool clipped = false;
-    void push (double db) { peak = std::max (peak, db); clipped |= db > 0; }
-    int outputLevelChannels() const override { return 2; }
-    plugkit::OutputLevel readOutputLevel (int ch) override
-    {
-        const auto db = peak;
-        if (ch == 1) peak = -90;
-        return { db, db - 4 };
-    }
-    bool isClipLit (int) const override { return clipped; }
-    void clearClipLights() override { clipped = false; }
 };
 
-StudyOutput& studyMeter (Specimen& s, int width, int bottom)
+StudyOutput& studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels)
 {
     using namespace plugkit::ui;
     auto& output = s.make<StudyOutput>();
     auto area = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom);
     output.label = &s.make<MeterLabel> ("Out");
-    output.meter = &s.make<OutputMeter> (output);
+    output.meter = &s.make<OutputMeter> (levels);
     s.place (*output.label, area.removeFromBottom (MeterLabel::lineHeight));
     s.place (*output.meter, area);
     return output;
@@ -958,8 +953,11 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     s.make<Attachment> (page.parameter ("delay_release"), panel.secondKnob());
     auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
     power.setClickingTogglesState (true);
-    staple::setHelp (power, "Gate the input to the echoes.", "Gate");
-    panel.setIcons (&power, nullptr);
+    staple::setHelp (power, "Gate the repeats without interrupting feedback.", "Gate");
+    panel.setIcons (nullptr, &power);
+    staple::setHelp (panel.threshold(), "Set the level below which the repeats close. The bar follows the selected key.", "Gate Threshold");
+    staple::setHelp (panel.firstKnob(), "Lower repeats while the key is loud.", "Duck");
+    staple::setHelp (panel.secondKnob(), "Set how fast the gate closes after the key falls.", "Gate Release");
     s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_on"), power);
     s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&panel] (float on) {
         panel.threshold().setEnabled (on > 0.5f);
@@ -1086,7 +1084,8 @@ void delayPage (PageContext& page)
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
         s.place (view, { 0, 0, 876, 368 });
         view.setCoveredBottom (staple::ControlSlab::coveredDisplay);
-        auto& output = studyMeter (s, 930, 310);
+        auto& audio = s.make<preview::DelayOutput> (page.processor);
+        auto& output = studyMeter (s, 930, 310, audio.output);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
         const int start = TimeEffectView::afterSwitch (views.getRight()) + 13;
@@ -1102,7 +1101,7 @@ void delayPage (PageContext& page)
         const int tapX = view.getWidth() - TimeEffectView::cornerRight - 13;
         const int syncX = tapX - 112;
         const int gateX = syncX - 152;
-        effectToggle (page, s, "Gate", "gate_on", Icon::power, gateX, row, "Keep quiet input out of the delay while existing echoes repeat.");
+        effectToggle (page, s, "Gate", "gate_on", Icon::power, gateX, row, "Mute repeats while the key is quiet without interrupting feedback.");
         auto& threshold = s.make<FooterReadout> ("Gate threshold", "Gate", "");
         threshold.makeDraggable ("Gate threshold", "Drag to set the level that opens the delay gate.");
         s.make<Attachment> (page.parameter ("delay_gate_threshold"), threshold.setting());
@@ -1129,7 +1128,7 @@ void delayPage (PageContext& page)
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
         {
-            History (DelayVisualizer& target, GalleryProcessor& processor, StudyOutput& out)
+            History (DelayVisualizer& target, GalleryProcessor& processor, preview::DelayOutput& out)
                 : output (out), p (processor), view (target), bindings (processor.delayBindings()), bypass (*processor.parameterState().getRawParameterValue ("bypass"))
             {
                 for (int i = 0; i < 120; ++i) timerCallback();
@@ -1150,18 +1149,13 @@ void delayPage (PageContext& page)
                 signal.inLoop = read ("delay_loop") > 0.5f;
                 const double key = read ("delay_key") > 0.5f ? sidechainLevel (step) : input;
                 const auto levels = signal.advance (bindings, input, off, read ("delay_drive"),
-                                                    read ("delay_diffuse") / 100.0, read ("delay_release"), key);
+                                                    read ("delay_diffuse") / 100.0, key);
                 keyDb = levels.keyDb;
                 view.update (levels, 1.0 / preview::DelayPreview::rate);
-                const double mix = p.parameter ("mix").getValue();
-                auto& gain = p.parameter ("output_gain");
-                output.push (off ? input : gain.convertFrom0to1 (gain.getValue()) + std::max (
-                    input + juce::Decibels::gainToDecibels (1.0 - mix),
-                    levels.echoDb + juce::Decibels::gainToDecibels (mix)
-                    - 24 * bindings.read().duck * std::clamp ((keyDb + 60.0) / 60.0, 0.0, 1.0)));
+                output.render (signal, bindings, input, keyDb, read ("mix") / 100.0, read ("delay_release"), off);
                 step = (step + 1) % 120;
             }
-            StudyOutput& output;
+            preview::DelayOutput& output;
             GalleryProcessor& p;
             DelayVisualizer& view;
             DelayVisualizer::Bindings bindings;
@@ -1170,14 +1164,14 @@ void delayPage (PageContext& page)
             double keyDb = -90;
             int step = 0;
         };
-        auto& feed = s.make<History> (view, page.processor, output);
+        auto& feed = s.make<History> (view, page.processor, audio);
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
         auto& toggle = s.make<FooterAdvanced>();
         auto& panel = delayDials (page, s, 930, 510, toggle, view, output);
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
-        auto& frame = mountStudy (page, s, "delay1", &toggle);
+        auto& frame = mountStudy (page, s, "delay1", &toggle, &audio.output);
         keySelector (page, s, "delay_key", panel, frame.session.editHistory());
         fitStudy (page, s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
@@ -2298,9 +2292,8 @@ void gatePage (PageContext& page)
         auto& heroes = gateRow (page, s);
         const auto panelBounds = placePanel (slab, heroes, { 0, 0, 736, 478 });
         const int bottom = panelBounds.getY();
-        auto& output = studyMeter (s, 736, bottom);
         auto& source = s.make<preview::GateFeed> (page.processor);
-        source.onPeak = [&output] (double db) { output.push (db); };
+        auto& output = studyMeter (s, 736, bottom, source.output);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
                                          page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
@@ -2349,7 +2342,7 @@ void gatePage (PageContext& page)
         };
         toggle.setOpen (page.state == State::hover);
         toggle.onToggle (toggle.isOpen());
-        auto& frame = mountStudy (page, s, "gate1", &toggle);
+        auto& frame = mountStudy (page, s, "gate1", &toggle, &source.output);
         fitStudy (page, s, frame, 736, 478);
     }
     advancedStudy (page, true);
