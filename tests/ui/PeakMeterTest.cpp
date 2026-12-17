@@ -301,3 +301,63 @@ TEST_CASE ("Peak Meter scale snapshot: a lying pair at each standard scale", "[.
     });
     harness::writeSnapshot (image, "meter-scales");
 }
+
+TEST_CASE ("Peak Meter standard scales exactly, equal ends refused, and a reduction meter keeping its whole config")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    const auto scales = PeakMeter::standardScales();
+    REQUIRE (scales.size() == 5);
+    const double expectedLowDb[] = { -48.0, -32.0, -16.0, -38.0, -48.0 };
+    const double expectedHighDb[] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    const double expectedStepDb[] = { 6.0, 4.0, 2.0, 6.0, 6.0 };
+    const double expectedOffsetDb[] = { 0.0, 0.0, 0.0, 14.0, 0.0 };
+    const bool expectedLoudness[] = { false, false, false, false, true };
+    for (int i = 0; i < 5; ++i)
+    {
+        editor.strip.setScale (scales[static_cast<std::size_t> (i)]);
+        const auto& config = editor.strip.config();
+        CHECK (config.lowDb == expectedLowDb[i]);
+        CHECK (config.highDb == expectedHighDb[i]);
+        CHECK (config.scaleStepDb == expectedStepDb[i]);
+        CHECK (config.labelOffsetDb == expectedOffsetDb[i]);
+        CHECK (scales[static_cast<std::size_t> (i)].loudness == expectedLoudness[i]);
+        if (i == 1)
+            CHECK_THAT (editor.strip.position (-8.0), WithinAbs (0.75, 1.0e-9));
+        if (i == 4)
+            CHECK_THAT (editor.strip.position (-24.0), WithinAbs (0.5, 1.0e-9));
+    }
+    editor.strip.setScale (scales[2]);
+    CHECK (editor.strip.config().labelOffsetDb == 0.0);
+    // A scale with equal ends is refused: the meter keeps its -16 dB scale.
+    editor.strip.setScale ({ "flat", -10.0, -10.0, 2.0 });
+    CHECK (editor.strip.config().lowDb == -16.0);
+    CHECK (editor.strip.config().highDb == 0.0);
+    CHECK (editor.strip.config().scaleStepDb == 2.0);
+    // A reduction meter keeps its whole config.
+    editor.removed.setScale (scales[3]);
+    CHECK (editor.removed.config().lowDb == -32.0);
+    CHECK (editor.removed.config().highDb == 0.0);
+    CHECK (editor.removed.config().scaleStepDb == 0.0);
+    CHECK (editor.removed.config().labelOffsetDb == 0.0);
+}
+
+TEST_CASE ("Peak Meter after a new scale keeps its held peak, and a reset rests at the new low")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    host.processor.play ({ .leftDb = -10.0, .rightDb = -12.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.strip.heldDb() > -10.5; }));
+    CHECK (editor.strip.numberText() == minus + "10.0");
+    editor.strip.setScale (PeakMeter::standardScales()[2]);
+    CHECK_THAT (editor.strip.heldDb(), WithinAbs (-10.0, 0.05));
+    CHECK (editor.strip.numberText() == minus + "10.0");
+    // Straight after, no settle between.
+    editor.strip.reset();
+    CHECK_THAT (editor.strip.heldDb(), WithinAbs (-16.0, 1.0e-12));
+    CHECK_THAT (editor.strip.tickDb (0), WithinAbs (-16.0, 1.0e-12));
+    CHECK_THAT (editor.strip.tickDb (1), WithinAbs (-16.0, 1.0e-12));
+    CHECK (editor.strip.numberText() == minus + "inf");
+}
