@@ -25,30 +25,44 @@ endif()
 
 # Optional sibling checkouts. Compile the product code into the Gallery so
 # reviewing an editor requires neither installed formats nor a running DAW.
-set(PLUGKIT_GALLERY_PLUGIN_ROOT "" CACHE PATH "Folder containing the comp1 and delay1 source checkouts")
+set(PLUGKIT_GALLERY_PLUGIN_ROOT "" CACHE PATH "Sibling plugin checkouts for live Gallery editors")
 if(PLUGKIT_GALLERY_PLUGIN_ROOT)
     target_sources(plugkit_gallery PRIVATE NativeEditors.cpp NativeEditorChecks.cpp)
-    foreach(product IN ITEMS comp1 delay1)
+    # Use the local products that are available. Never fetch or install them.
+    set(registry "")
+    foreach(product IN ITEMS comp1 delay1 eq1 gate1 limiter1 reverb1)
         set(root "${PLUGKIT_GALLERY_PLUGIN_ROOT}/${product}")
         if(NOT EXISTS "${root}/plugin/PluginProcessor.cpp")
-            message(FATAL_ERROR "Missing ${product} in PLUGKIT_GALLERY_PLUGIN_ROOT")
+            continue()
         endif()
+        message(STATUS "Gallery live editor: ${product}")
         add_subdirectory("${root}/engine" "${CMAKE_CURRENT_BINARY_DIR}/${product}-engine")
         file(GLOB presets CONFIGURE_DEPENDS "${root}/presets/factory/*.${product}preset")
         juce_add_binary_data(gallery_${product}_presets
             NAMESPACE ${product}Presets HEADER_NAME ${product}Presets.h SOURCES ${presets})
 
-        # Isolate the factory tables and entry points of the two products.
+        # Isolate the factory tables and entry points of each product.
         set(shims "${CMAKE_CURRENT_BINARY_DIR}/${product}-include")
         file(CONFIGURE OUTPUT "${shims}/FactoryPresets.h"
             CONTENT "#pragma once\n#include \"@product@Presets.h\"\nnamespace FactoryPresets = @product@Presets;\n" @ONLY)
         file(GLOB sources CONFIGURE_DEPENDS "${root}/plugin/*.cpp")
-        list(APPEND sources "${CMAKE_CURRENT_SOURCE_DIR}/${product}Factory.cpp")
+        string(APPEND registry "GALLERY_PRODUCT(${product})\n")
+        if(product STREQUAL "gate1")
+            list(APPEND sources "${CMAKE_CURRENT_SOURCE_DIR}/gate1Factory.cpp")
+        else()
+            configure_file(PluginFactory.cpp.in "${product}Factory.cpp" @ONLY)
+            list(APPEND sources "${CMAKE_CURRENT_BINARY_DIR}/${product}Factory.cpp")
+        endif()
         set_property(SOURCE ${sources} APPEND PROPERTY INCLUDE_DIRECTORIES "${shims}")
         set_property(SOURCE ${sources} APPEND PROPERTY COMPILE_DEFINITIONS "createPluginFilter=createGalleryProcessor_${product}" "JucePlugin_Name=\"${product}\"")
         target_sources(plugkit_gallery PRIVATE ${sources})
         target_link_libraries(plugkit_gallery PRIVATE ${product}::engine gallery_${product}_presets)
     endforeach()
-    target_include_directories(plugkit_gallery PRIVATE "${PLUGKIT_GALLERY_PLUGIN_ROOT}")
+    if(NOT registry)
+        message(FATAL_ERROR "No plugin sources found in PLUGKIT_GALLERY_PLUGIN_ROOT")
+    endif()
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Products.inc" CONTENT "@registry@" @ONLY)
+    target_include_directories(plugkit_gallery PRIVATE "${PLUGKIT_GALLERY_PLUGIN_ROOT}"
+        "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
     target_compile_definitions(plugkit_gallery PRIVATE PLUGKIT_GALLERY_EDITORS=1)
 endif()

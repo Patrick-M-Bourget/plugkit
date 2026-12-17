@@ -1,15 +1,15 @@
 # Playable Gallery layout audit
 
-The first card on the Comp1 and Delay1 pages runs the actual product when built with [the sibling checkouts](COMPONENTS.md#review-the-comp1-and-delay1-production-editors). The comparison below distinguishes those cards from the standalone studies. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and device playback still need host testing.
+With [local plugin checkouts](COMPONENTS.md#review-the-production-editors), the first card on each available plugin page runs its production editor, processor, engine and factory presets against the current PlugKit tree. Use this card for design review. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and audio playback still need host testing.
 
-| Plugin and production reference | Present in the playable preview | Remaining differences |
+| Product | Check in the live editor | How the studies differ |
 | --- | --- | --- |
-| Reverb1 · plugin/Body.cpp | Nine controls on the curved ControlStrip, Decay wheel, Size satellite, continuous Space dots, Shimmer Pitch and Duck rings, Duck & Gate card with key source and synced Hold, four views, shared input and wet spectra, stereo tank, 0–150% wet width and measured stereo output | Silent generated hits and an offbeat sidechain at a fixed 120 BPM. The room drawing follows the nearest space while the DSP blends between spaces. The preview processes 48 kHz samples in 30 Hz batches and simplifies parameter smoothing and Infinite input limiting. |
-| Delay1 · plugin/Body.cpp | Live editor with Trail, Field, Tone, Tap, Sync, Freeze, Taps, stereo routing, Duck & Gate, Advanced and the output meter | The visualizer study has an alternate toolbar and a simplified repeat envelope. The live card uses the native delay engine. |
-| Gate1 · plugin/Body.cpp | LevelGraph, timing inset, draggable lines, shared Character, Threshold and Depth row, hysteresis ring linked to the closing guide, Source and Key selectors, linked stereo gating, 90 dB GR and stereo Out meters and Advanced (Timing, Key filter and Detection) | The preview generates stereo input and an offbeat mono external key. Key Listen displays the filtered detector signal. The Gallery stores timing in milliseconds and recreates the relative trims when Character moves. The Advanced row still has its own layout. |
-| EQ1 · plugin/PluginEditor.cpp | EqDisplay, shared BandPanel with live Frequency, Gain and Q faces, dynamic range controls, range selector and stereo Output Meter toggle in the Output popover | The meter uses three generated analyzer tones through the output stage. Auto Gain estimates compensation from their power. |
-| Comp1 · plugin/PluginEditor.cpp | Live editor with Level, Curve and Spectrum, compressor slide-out, Advanced, detection, saturation, stereo controls, metering and Compact | Quick and its alternate Detail view are Gallery prototypes. The live editor uses the native processor and style changes. |
-| Limiter1 · plugin/Body.h | Peak history, full and compact LimiterStrip, standing and horizontal metering with shared Target, Match, Pause and Restart | Match uses the loudest short-term reading from the generated loop. A host session may have a different loudness history. |
+| Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |
+| Delay1 | Adjust Trail, Field and Tone, switch Sync, edit taps, change routing and try Freeze. | The visualizer study has an alternate toolbar and a simplified repeat envelope. Its tempo sets the live playhead BPM. |
+| Gate1 | Switch Gate and Duck, try the external key, drag timing handles and open Advanced. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
+| EQ1 | Add bands, edit the dynamics and detection range and open the analyzer and Output settings. | The examples keep independent bands and detector signals so their intended cuts and boosts stay visible. Gain Scale, Bypass and output parameters are linked. |
+| Comp1 | Switch between Level, Curve and Spectrum, open the compressor slide-out and try Advanced and Compact. | Quick and its alternate Detail view are prototypes with independent mode and source state. |
+| Limiter1 | Drive Gain, change Ceiling, inspect loudness, then switch to Compact. | The metering study has a separate history, loudness measurement and monitor state. Matching gain, timing, quality and output controls share edits. |
 
 ## Checking a shared interaction
 
@@ -19,8 +19,8 @@ Compare the Gallery and production editor at the same logical size, palette, par
 - **Delay1** starts in Tape and Single. Switch Sync to compare milliseconds and note values. Try each stereo mode and open Duck & Gate beside Mix. In Advanced, Mirror and In Loop should clear the Pitch caption. Check that Freeze follows changes in either the live editor or the study.
 - **Gate1** opens on Drums with Internal key. Set Threshold to −40 dB and hysteresis to 6 dB. The dashed guide should read −46 dB on ring hover. Dragging either the ring or dashed guide should leave Threshold unchanged. Double-click the ring to reset it. Hover the depth handle and check that Depth alone lights. Switch Key to External and use Listen to compare the key with the main input.
 - **EQ1** uses the selected band for all three faces. Switch bands, sweep Frequency and Q, then drag Dynamic Range. The Gain face should keep the static gain while the outer ring and response reflect dynamics. Check that each editable readout clears the dynamics icons and footer.
-
-The Gallery starts with example bands, a generated signal and sample presets. A native session can open with different bands, metering options and audio. Use the native editor to check host automation, preset recall and real sidechain routing.
+- **Reverb1** should keep the same decay time when switching visualizer views. Adjust Size, then freeze the tail from the study and release it in the live editor.
+- **Limiter1** should show different reduction on the alternating peaks. Confirm that Gain and Ceiling survive a Compact round trip and that the footer opens the loudness controls.
 
 ## Window sizes at 100%
 

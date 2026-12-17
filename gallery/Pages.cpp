@@ -1007,9 +1007,6 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
 
 void delayPage (PageContext& page)
 {
-#if defined (PLUGKIT_GALLERY_EDITORS)
-    addNativeEditor (page, "delay1");
-#endif
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
@@ -1431,7 +1428,7 @@ void dynamicPage (PageContext& page)
     constexpr int width = 1200 - t::layout::outerPadding, height = 760 - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     constexpr int panelBottom = height - 36; // eq1's bandPanelAboveBottom
-    auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
+    auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", 1200, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
@@ -1491,7 +1488,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     const int width = std::min (page.availableWidth, preview::Editor::width);
     const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
     const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
-    auto& s = page.add ("Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
+    auto& s = page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
     auto frame = std::make_shared<preview::Frame> (page.processor, scale);
     auto& editor = s.keep (frame);
@@ -1771,7 +1768,7 @@ void reverbPage (PageContext& page)
     using Icon = staple::Icon;
     {
         constexpr int width = 1000, height = 534;
-        auto& s = page.add ("reverb1   /   Space", "ReverbVisualizer + ControlStrip + Wheel",
+        auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
                             "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Generated stereo hits feed the meters and Frequency view at 120 BPM.",
                             shellWidth (width), shellHeight (height));
         constexpr int centre = width / 2;
@@ -2122,7 +2119,7 @@ void gatePage (PageContext& page)
     {
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
-        auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
+        auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
                             "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Output trims the processed trace.", shellWidth (736), shellHeight (478));
         auto& slab = s.make<staple::ControlSlab>();
         auto& threshold = page.parameter ("threshold");
@@ -2209,9 +2206,14 @@ void gatePage (PageContext& page)
         auto& selector = s.make<staple::ViewSelector> ("Source");
         selector.attach (source);
         s.place (selector, { 71, 174, 184, 30 });
-        auto& timing = s.make<preview::GateTiming> (page.processor);
-        s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
-        s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
+#if defined (PLUGKIT_GALLERY_EDITORS)
+        if (! findProduct ("gate1"))
+#endif
+        {
+            auto& timing = s.make<preview::GateTiming> (page.processor);
+            s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
+            s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
+        }
         s.setHoverTarget (row);
     }
     {
@@ -2719,9 +2721,6 @@ void compressorStudy (PageContext& page, const CompressorState& model)
 
 void compPage (PageContext& page)
 {
-#if defined (PLUGKIT_GALLERY_EDITORS)
-    addNativeEditor (page, "comp1");
-#endif
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);

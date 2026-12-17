@@ -3,7 +3,21 @@
 
 namespace gallery
 {
-using Processor = std::unique_ptr<juce::AudioProcessor>;
+#define GALLERY_PRODUCT(name) extern const Product product_##name;
+#include "Products.inc"
+#undef GALLERY_PRODUCT
+
+const Product* findProduct (const juce::String& slug)
+{
+    static const Product* const products[] {
+#define GALLERY_PRODUCT(name) &product_##name,
+#include "Products.inc"
+#undef GALLERY_PRODUCT
+    };
+    for (auto* product : products)
+        if (slug == product->name) return product;
+    return nullptr;
+}
 
 namespace
 {
@@ -33,8 +47,8 @@ struct Link
 class Playback final : private juce::Timer, private juce::AudioPlayHead
 {
 public:
-    Playback (GalleryProcessor& studies, const juce::String& name)
-        : gallery (studies), delay (name == "delay1")
+    Playback (GalleryProcessor& studies, const Product& product)
+        : gallery (studies), factory (product), name (product.name), delay (name == "delay1")
     {
         auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                                 .getChildFile ("PlugKit Gallery").getChildFile (name);
@@ -46,7 +60,8 @@ public:
                           .getNonexistentChildFile ("PlugKit-" + name, "", true);
             folder = scratch;
         }
-        processor = delay ? make_delay1 (folder) : make_comp1 (folder);
+        processor = product.create (folder);
+        momentary = product.momentary (*processor);
         processor->setPlayHead (this);
         processor->setRateAndBufferSizeDetails (rate, block);
         processor->prepareToPlay (rate, block);
@@ -57,6 +72,7 @@ public:
     ~Playback() override
     {
         stopTimer();
+        extra.attachments.clear();
         links.clear();
         editor.reset();
         processor->setPlayHead (nullptr);
@@ -76,11 +92,12 @@ public:
                     links.push_back (std::make_unique<Link> (*param, *target, copying, invert));
                     return;
                 }
-            juce::Logger::writeToLog ("Missing editor binding " + id + " / " + study);
+            juce::Logger::writeToLog (name + " missing editor binding " + id + " / " + study);
             jassertfalse;
         };
         link ("global_bypass", "bypass");
-        for (const auto* id : { "output_gain", "output_pan", "auto_gain", "phase_invert" }) link (id, id);
+        for (const auto* id : { "output_gain", "output_pan", "pan_mode", "phase_invert" }) link (id, id);
+        if (name != "limiter1") link ("auto_gain", "auto_gain");
         if (delay)
         {
             for (const auto* id : { "delay_mode", "feedback", "mix", "width", "tap_count" }) link (id, id);
@@ -103,7 +120,7 @@ public:
                 for (const auto* suffix : { "_time", "_level", "_pan" })
                     link ("tap" + juce::String (i + 1) + suffix, "tap_" + juce::String (i) + suffix);
         }
-        else
+        else if (name == "comp1")
         {
             for (const auto* id : { "style", "threshold", "range", "colour", "drive", "gate_range", "gate_attack", "gate_hold", "gate_release" })
                 link (id, juce::String ("comp_") + id);
@@ -123,7 +140,58 @@ public:
             link ("detection_band_gain", "band3_gain");
             link ("detection_band_q", "band3_q");
         }
+        else if (name == "eq1")
+        {
+            // The fixed band exercises use intentional cuts and boosts. Keep
+            // those independent so the real EQ can open flat and add bands.
+            link ("gain_scale", "gain_scale");
+        }
+        else if (name == "gate1")
+        {
+            for (const auto* id : { "gate_mode", "gate_character", "gate_knee" }) link (id, id);
+            for (const auto* id : { "threshold", "hysteresis", "range" }) link (juce::String ("gate_") + id, id);
+            link ("detection_source", "gate_key");
+            link ("gate_lookahead", "gate_ahead");
+            link ("gate_lookahead_on", "gate_ahead_on");
+            link ("key_filter_slope", "gate_slope");
+            link ("key_high_pass", "gate_hp");
+            link ("key_high_pass_on", "gate_hp_on");
+            link ("key_low_pass", "gate_lp");
+            link ("key_low_pass_on", "gate_lp_on");
+        }
+        else if (name == "limiter1")
+        {
+            for (const auto* id : { "gain", "style", "target", "attack", "release" })
+                link (id, juce::String ("limiter_") + id);
+            for (const auto* id : { "ceiling", "auto_release", "transient_link", "release_link", "lookahead",
+                                    "inflate_effect", "inflate_curve", "clip", "true_peak", "dc_filter", "dither", "oversampling" })
+                link (id, id);
+            link ("noise_shaping", "shaping");
+        }
+        else if (name == "reverb1")
+        {
+            for (const auto* id : { "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
+                                    "shimmer_pitch", "pre_delay_note" }) link (id, id);
+            for (const auto* id : { "space", "tone", "width", "shimmer", "duck", "gate", "gate_auto" })
+                link (id, juce::String ("reverb_") + id);
+            for (const auto* id : { "threshold", "hold", "hold_sync", "hold_note", "release" })
+                link (juce::String ("gate_") + id, juce::String ("reverb_") + id);
+            link ("pre_delay", "pre_delay_ms");
+            link ("pre_delay_sync", "reverb_sync");
+            link ("low_cut", "reverb_lowcut");
+            link ("low_decay_frequency", "low_decay_hz");
+            link ("high_decay_frequency", "high_decay_hz");
+            link ("key_source", "reverb_key");
+            link ("duck_gate_bypass", "reverb_gate_bypass");
+            for (int i = 2; i <= 5; ++i)
+                for (const auto* field : { "in_use", "bypass", "shape", "frequency", "gain", "q", "slope" })
+                {
+                    const auto id = "band" + juce::String (i) + "_" + field;
+                    link (id, id);
+                }
+        }
         for (auto& binding : links) binding->fromProduct.sendInitialUpdate();
+        if (factory.connect) factory.connect (*processor, gallery, extra);
         timerCallback();
         startTimerHz (30);
     }
@@ -143,26 +211,34 @@ private:
     }
     void timerCallback() override
     {
+        if (extra.refresh) extra.refresh();
         if (delay)
-        {
             tempo = gallery.parameterState().getRawParameterValue ("delay_tempo")->load();
-            const bool frozen = delayFrozen (*processor);
-            const bool study = gallery.parameter ("delay_freeze").getValue() > 0.5f;
-            if (frozen != lastFreeze)
-                gallery.set ("delay_freeze", frozen ? 1.0f : 0.0f);
-            else if (study != lastFreeze)
-                setDelayFrozen (*processor, study);
-            lastFreeze = delayFrozen (*processor);
+        if (momentary.read)
+        {
+            const char* id = name == "gate1" ? "gate_listen" : delay ? "delay_freeze" : "reverb_freeze";
+            const bool active = momentary.read();
+            const bool study = gallery.parameter (id).getValue() > 0.5f;
+            if (active != lastMomentary)
+                gallery.set (id, active ? 1.0f : 0.0f);
+            else if (study != lastMomentary)
+                momentary.write (study);
+            lastMomentary = momentary.read();
         }
+        // Short drum hits leave time for Gate to close and for effects to ring
+        // out. Alternate harder and softer peaks to exercise Limiter recovery.
+        const double fall = delay || name == "reverb1" || name == "gate1" ? 24 : 7;
+        const bool limiting = name == "limiter1";
         constexpr auto tau = juce::MathConstants<double>::twoPi;
         for (int run = 0; run < 4; ++run)
         {
+            const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : 1.0;
             buffer.clear();
             for (int i = 0; i < block; ++i)
             {
                 const double t = static_cast<double> (samples + i) / rate;
                 const double beat = std::fmod (t, 0.5);
-                const double env = std::exp (-beat * (delay ? 24 : 7)) * std::min (1.0, beat * 800);
+                const double env = level * std::exp (-beat * fall) * std::min (1.0, beat * 800);
                 const auto tone = [t] (double hz) { return std::sin (tau * hz * t); };
                 const double common = 0.45 * tone (110) + 0.24 * tone (330) + 0.12 * tone (990);
                 buffer.setSample (0, i, static_cast<float> (env * (common + 0.1 * tone (5300))));
@@ -179,7 +255,10 @@ private:
     static constexpr double rate = 48000;
     static constexpr int block = 400;
     GalleryProcessor& gallery;
-    bool delay, copying = false, lastFreeze = false;
+    const Product& factory;
+    const juce::String name;
+    Momentary momentary;
+    bool delay, copying = false, lastMomentary = false;
     double tempo = 120;
     juce::int64 samples = 0;
     juce::File scratch;
@@ -187,18 +266,22 @@ private:
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     std::vector<std::unique_ptr<Link>> links;
+    StudyBindings extra;
 };
 } // namespace
 
 void addNativeEditor (PageContext& page, const juce::String& product)
 {
-    auto playback = std::make_shared<Playback> (page.processor, product);
+    const auto* factory = findProduct (product);
+    if (! factory) return;
+    auto playback = std::make_shared<Playback> (page.processor, *factory);
     auto& editor = *playback->editor;
     const int width = std::min (page.availableWidth, editor.getWidth());
     const float scale = width == editor.getWidth() ? 1.0f : static_cast<float> (width - 1) / static_cast<float> (editor.getWidth());
     const int height = juce::roundToInt (std::ceil (static_cast<float> (editor.getHeight()) * scale));
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
-                           "The plugin processes a silent stereo loop and offbeat sidechain. Presets and settings stay in the Gallery. Related controls below share edits.",
+                           "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
+                               + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            width, height);
     card.keep (playback);
     auto& canvas = card.make<preview::Frame::Canvas>();
