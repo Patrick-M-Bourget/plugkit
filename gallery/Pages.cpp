@@ -316,7 +316,10 @@ void numericFace (staple::Knob& knob, staple::LabelledKnob::Reading format)
         const auto unit = split < 0 ? juce::String() : reading.substring (split + 1);
         const float size = area.getWidth() < 40 ? 13.0f : 15.0f;
         const auto centre = area.getCentre();
-        const float shift = unit.isEmpty() ? 0.0f : 5.0f;
+        // dB shares the number's centre axis. Allow five clear pixels between
+        // the visible digits and unit, accounting for their different ascents.
+        const bool db = unit == "dB";
+        const float shift = unit.isEmpty() ? 0.0f : (db ? 6.5f : 5.0f);
         g.setColour (ink);
         auto faceFont = staple::font (size, staple::Weight::semiBold);
         const auto width = juce::GlyphArrangement::getStringWidth (faceFont, number);
@@ -326,9 +329,10 @@ void numericFace (staple::Knob& knob, staple::LabelledKnob::Reading format)
         g.drawText (number, area.withHeight (size + 2).withCentre (centre.translated (0, -shift)), juce::Justification::centred, false);
         if (unit.isNotEmpty())
         {
-            g.setColour (ink.withMultipliedAlpha (0.78f));
-            g.setFont (staple::font (10, staple::Weight::medium));
-            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, size / 2)), juce::Justification::centred, false);
+            const float unitOffset = db ? 9.0f : size / 2;
+            g.setColour (ink.withMultipliedAlpha (db ? 0.68f : 0.78f));
+            g.setFont (staple::font (10, staple::Weight::medium).withExtraKerningFactor (db ? 0.04f : 0.0f));
+            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, unitOffset)), juce::Justification::centred, false);
         }
     };
 }
