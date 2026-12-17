@@ -53,12 +53,15 @@ bool ArcSlider::isOnArc (juce::Point<float> position) const
     const auto centre = getFaceCentre();
     if (std::abs (position.getDistanceFrom (centre) - getRadius()) > hitWidth / 2.0f)
         return false;
-    // Within the arc's span, and a band's half width past each end.
+    // Within the arc's span, and a band's half width past each end. The angle lands in [lo, lo + 2 pi), so an arc
+    // that starts at or below 0 o'clock (or past 360) is still read in its own frame.
     const float slack = hitWidth / 2.0f / getRadius();
     float angle = clockAngleOf (position, centre);
     const float lo = radiansOf (from) - slack, hi = radiansOf (to) + slack;
     while (angle < lo)
         angle += juce::MathConstants<float>::twoPi;
+    while (angle >= lo + juce::MathConstants<float>::twoPi)
+        angle -= juce::MathConstants<float>::twoPi;
     return angle <= hi;
 }
 
