@@ -52,7 +52,7 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     CHECK (output.isNotApplied());
 }
 
-TEST_CASE ("The header ends with Global Bypass, Bypassed beside it while on")
+TEST_CASE ("The header ends with Global Bypass, fixed in both states")
 {
     Editor host;
     auto& editor = dynamic_cast<@NAME@::PluginEditor&> (*host.editor);
@@ -62,12 +62,12 @@ TEST_CASE ("The header ends with Global Bypass, Bypassed beside it while on")
     CHECK (bypass.button().getTitle() == "Global Bypass");
     CHECK (editor.header().isParentOf (&bypass));
     CHECK (bypass.getRight() == right);
-    CHECK_FALSE (bypass.isBypassedLabelShown());
+    CHECK_FALSE (bypass.isBypassed());
 
     host.set (@NAME@::parameters::globalBypassId, 1.0f);
-    host.settleUntil ([&] { return bypass.isBypassedLabelShown(); });
+    host.settleUntil ([&] { return bypass.isBypassed(); });
     CHECK (bypass.button().getToggleState());
-    CHECK (bypass.getWidth() == bypass.getIdealWidth());
+    CHECK (bypass.getWidth() == bypass.buttonSize);
     CHECK (bypass.getRight() == right);
 }
 

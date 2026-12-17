@@ -1,5 +1,6 @@
 // New in plugkit, for limiter1: see PeakHistoryGraph.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
 
 #include "plugkit/OutputLevel.h"
@@ -206,6 +207,7 @@ void PeakHistoryGraph::take (const Held& record)
 
 void PeakHistoryGraph::tick (double seconds)
 {
+    if (EditorShell::signalActivity (*this) <= 0.0f) held = 0;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     if (bypassFade.step (seconds) && isShowing())
         repaint();
@@ -483,23 +485,25 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (area.getX(), std::round (area.getCentreY()) - 0.5f, area.getWidth(), 1.0f));
     }
 
-    // The columns holding records, from the right edge.
-    const double perColumn = spanRecords() / width;
-    const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
-    if (columns > 0)
-    {
-        g.saveState();
-        g.reduceClipRegion (area.toNearestIntEdges());
-        if (combinedLayout)
-            paintCombined (g, area, columns, width);
-        else
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        // The columns holding records, from the right edge.
+        const double perColumn = spanRecords() / width;
+        const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
+        if (columns > 0)
         {
-            paintHalf (g, area, Half::left, columns, width);
-            paintHalf (g, area, Half::right, columns, width);
+            g.saveState();
+            g.reduceClipRegion (area.toNearestIntEdges());
+            if (combinedLayout)
+                paintCombined (g, area, columns, width);
+            else
+            {
+                paintHalf (g, area, Half::left, columns, width);
+                paintHalf (g, area, Half::right, columns, width);
+            }
+            g.restoreState();
         }
-        g.restoreState();
-    }
-    // The plot's edges dissolve into the window: no box.
+        // The plot's edges dissolve into the window: no box.
+    });
     fades.paint (g, *this, area.toNearestIntEdges());
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.

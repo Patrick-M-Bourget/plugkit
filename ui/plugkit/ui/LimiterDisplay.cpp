@@ -1,3 +1,4 @@
+#include "plugkit/ui/EditorShell.h"
 #include "LimiterDisplay.h"
 #include "staple/LookAndFeel.h"
 
@@ -76,6 +77,7 @@ juce::String LimiterDisplay::stateTextFor (double gainReductionDb)
 
 void LimiterDisplay::setGainReduction (double db)
 {
+    if (EditorShell::signalActivity (*this) <= 0) db = 0;
     const auto text = stateTextFor (db);
     if (text == state)
         return;
@@ -127,6 +129,7 @@ void LimiterDisplay::resized()
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)
 {
+    if (EditorShell::signalActivity (*this) <= 0) return;
     const auto bar = topBar().reduced (topBarSide, 0).toFloat();
     // The State Light: curve-main with the Gain Reduction as a reading ("2.4 dB", in eq1's readout look) while the limiter
     // takes something off, quiet with the word "Clear" while it takes nothing.

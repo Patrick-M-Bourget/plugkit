@@ -30,7 +30,6 @@ HeaderBar::HeaderBar (Session& session, juce::String wordmark, const juce::Strin
     addAndMakeVisible (presetBar);
     addAndMakeVisible (compareGroup);
     addAndMakeVisible (bypass);
-    bypass.onChange = [this] (bool) { resized(); };
     // Left to right.
     int order = 0;
     for (juce::Component* child : std::initializer_list<juce::Component*> { &presetBar, &compareGroup, &bypass })
@@ -50,11 +49,8 @@ void HeaderBar::resized()
     // The Preset group as wide as it wants, short of crowding the side groups.
     const int available = row.getWidth() - 2 * groupGap;
     const int nameWidth = staple::textWidth (wordmarkFont(), name) + 1;
-    // Keep power fixed. Omit the label if it would crowd the preset controls.
-    constexpr int powerGap = 6;
+    constexpr int powerGap = 6, powerWidth = HeaderBypass::buttonSize;
     const int compareWidth = compareGroup.getIdealWidth();
-    const int spare = available - nameWidth - presetBar.getSmallestWidth() - compareWidth - powerGap;
-    const int powerWidth = spare >= bypass.getIdealWidth() ? bypass.getIdealWidth() : HeaderBypass::buttonSize;
     const int rightGroupWidth = compareWidth + powerGap + powerWidth;
     // Narrow editors can borrow the space after the wordmark. Keep Undo and Redo full size.
     const int centred = available - 2 * rightGroupWidth;

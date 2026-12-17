@@ -1,3 +1,4 @@
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "SlideOutPanel.h"
 
@@ -94,7 +95,9 @@ void ThresholdFader::tick (double seconds)
         moving = false;
         return;
     }
-    const double read = ballistics.update (readLevel(), seconds);
+    const double raw = ballistics.update (readLevel(), seconds);
+    const auto activity = plugkit::ui::EditorShell::signalActivity (*this);
+    const double read = activity >= 1 ? raw : std::min (raw, plugkit::levelFloorDb * (1.0 - activity));
     moving = ! juce::exactlyEqual (read, level);
     if (isShowing() && std::abs (levelTopY (read) - levelTopY (level)) > 0.1f)
         repaint();

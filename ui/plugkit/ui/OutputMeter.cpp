@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/OutputMeter.cpp (eq1 at dbb1127), in namespace plugkit::ui, reading an OutputLevelSource
 // where eq1's reads its PluginProcessor.
 
+#include "plugkit/ui/EditorShell.h"
 #include "OutputMeter.h"
 #include "staple/Help.h"
 
@@ -131,7 +132,18 @@ void OutputMeter::tick (double seconds)
     Drawn now { .numChannels = numChannels };
     for (int ch = 0; ch < numChannels; ++ch)
     {
-        channels[static_cast<size_t> (ch)].update (source.readOutputLevel (ch), seconds);
+        auto level = source.readOutputLevel (ch);
+        auto& channel = channels[static_cast<size_t> (ch)];
+        const float activity = EditorShell::signalActivity (*this);
+        if (activity < 1.0f)
+        {
+            // Drain the source without showing stale holds or changing its clip latch.
+            channel = {};
+            level.peakDb = bottomDb + activity * std::max (0.0, level.peakDb - bottomDb);
+            level.rmsDb = bottomDb + activity * std::max (0.0, level.rmsDb - bottomDb);
+            if (activity <= 0) level = {};
+        }
+        channel.update (level, seconds);
         now.channels[static_cast<size_t> (ch)] = channels[static_cast<size_t> (ch)];
         now.clipLit[static_cast<size_t> (ch)] = source.isClipLit (ch);
     }
@@ -199,7 +211,7 @@ void OutputMeter::paint (juce::Graphics& g)
     for (int ch = 0; ch < numChannels; ++ch)
     {
         const auto column = columnOf (ch);
-        g.setColour (source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
+        g.setColour (EditorShell::signalActivity (*this) > 0 && source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
         g.fillRoundedRectangle ({ column.getStart(), numberRoom() + paddingTop, column.getLength(), clipLightHeight }, corner);
     }
 }

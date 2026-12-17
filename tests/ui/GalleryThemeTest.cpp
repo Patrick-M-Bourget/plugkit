@@ -8,6 +8,7 @@
 #include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
@@ -1445,11 +1446,29 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
         auto& output = footer->outputReadout();
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
+        auto* shell = header->findParentComponentOfClass<EditorShell>();
+        REQUIRE (shell != nullptr);
+        const auto snapshot = [&] { return shell->createComponentSnapshot (shell->getLocalBounds()); };
+        harness::settle (120);
+        const auto active = snapshot();
+        const auto headerWidth = header->globalBypass().getWidth();
         processor.set ("bypass", 1);
-        CHECK (header->globalBypass().isBypassedLabelShown());
+        CHECK (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) <= 0; }));
+        harness::settle (350);
+        const auto quiet = snapshot();
+        CHECK (header->globalBypass().getWidth() == headerWidth);
+        CHECK (changedPixels (active, quiet) > 10000);
+        harness::settle (180);
+        CHECK (changedPixels (quiet, snapshot()) == 0);
+        CHECK (output.isEnabled());
+        if (auto* meter = harness::findChild<OutputMeter> (*shell))
+            CHECK (meter->numberText() == meterNumberText (-std::numeric_limits<double>::infinity()));
         CHECK (header->getLocalArea (&power, power.getLocalBounds()) == position);
         processor.set ("bypass", 0);
-        CHECK_FALSE (header->globalBypass().isBypassedLabelShown());
+        CHECK_FALSE (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) >= 1; }));
+        CHECK (changedPixels (quiet, snapshot()) > 10000);
         processor.set ("output_gain", -4);
         REQUIRE (std::abs (output.outputGain().getValue() + 4) < 0.01);
         const auto centre = output.getLocalBounds().getCentre().toFloat();

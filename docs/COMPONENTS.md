@@ -206,7 +206,7 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 Quick and Detail use the same `EqDisplay` as eq1. Drag the outer nodes horizontally to roll off bass or treble in the detector. The middle node controls the bell. All three bands are active when selecting a source. The spectrum shows simulated input before detector filtering.
 
-Use the top-right header power button to bypass processing. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from 21 reference levels with timing corrections for the selected style. Mode switches between Quick and Detail. The footer icon toggles Compact.
+Use the top-right header power button to bypass processing. It stays fixed and turns red. Live traces and meters settle while the shaded controls remain editable. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from 21 reference levels with timing corrections for the selected style. Mode switches between Quick and Detail. The footer icon toggles Compact.
 
 Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
 

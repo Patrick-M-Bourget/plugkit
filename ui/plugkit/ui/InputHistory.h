@@ -43,6 +43,13 @@ public:
         shownInput = input.update (inputDb, seconds);
     }
 
+    void clear()
+    {
+        kept.clear();
+        input.reset();
+        shownInput = levelFloorDb;
+    }
+
     const std::vector<Reading>& readings() const { return kept; }
     // The input's level with the meter ballistics.
     double shownInputDb() const { return shownInput; }

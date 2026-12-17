@@ -1,5 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/TransferCurveGraph.cpp (comp1 at 754016a): see TransferCurveGraph.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "TransferCurveGraph.h"
 
@@ -125,12 +126,14 @@ void TransferCurveGraph::paint (juce::Graphics& g)
     g.setColour (ink.withMultipliedAlpha (alpha));
     g.strokePath (curvePath, juce::PathStrokeType (curveTokens::mainLine));
 
-    if (const auto at = dot())
-    {
-        g.setColour (colour::anSc.withMultipliedAlpha (alpha));
-        g.fillEllipse (juce::Rectangle<float> (2.0f * dotRadius, 2.0f * dotRadius).withCentre ({ xOf (at->x), yOf (at->y) }));
-    }
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        if (const auto at = dot())
+        {
+            g.setColour (colour::anSc.withMultipliedAlpha (alpha));
+            g.fillEllipse (juce::Rectangle<float> (2.0f * dotRadius, 2.0f * dotRadius).withCentre ({ xOf (at->x), yOf (at->y) }));
+        }
 
+    });
     // The dB labels: the output's at the right, the input's along the bottom.
     std::vector<display::Label> scale;
     for (double db = 0.0; db > -scaleDb; db -= gridStepDb)
