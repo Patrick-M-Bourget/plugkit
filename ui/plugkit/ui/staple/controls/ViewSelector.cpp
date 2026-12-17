@@ -21,6 +21,29 @@ ViewSelector::ViewSelector (const juce::String& title) : juce::Button (title)
     setTriggeredOnMouseDown (true);
 }
 
+namespace
+{
+class ViewArrow final : public juce::Button
+{
+public:
+    ViewArrow (const juce::String& title, Icon symbol) : juce::Button (title), icon (symbol) { setTitle (title); }
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
+        const auto area = getLocalBounds().toFloat();
+        if (over || down || hasKeyboardFocus (false))
+        {
+            g.setColour (tint.withAlpha (down ? 0.22f : 0.12f));
+            g.fillRoundedRectangle (area.reduced (3), 5);
+        }
+        drawIcon (g, icon, area.withSizeKeepingCentre (13, 13),
+                  tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+    }
+private:
+    Icon icon;
+};
+}
+
 void ViewSelector::step (int direction)
 {
     const int count = choices.size();
@@ -34,8 +57,8 @@ void ViewSelector::setNavigationEnabled (bool enabled)
         return;
     if (enabled)
     {
-        previous = std::make_unique<IconButton> ("Previous view", Icon::previous);
-        next = std::make_unique<IconButton> ("Next view", Icon::next);
+        previous = std::make_unique<ViewArrow> ("Previous view", Icon::previous);
+        next = std::make_unique<ViewArrow> ("Next view", Icon::next);
         previous->onClick = [this] { step (-1); };
         next->onClick = [this] { step (1); };
         addAndMakeVisible (*previous);
@@ -138,6 +161,7 @@ void ViewSelector::showMenu()
     if (choices.isEmpty())
         return;
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     for (int i = 0; i < choices.size(); ++i)
         menu.addItem (i + 1, choices[i], true, i == current);
     menuOpen = true;
@@ -145,6 +169,7 @@ void ViewSelector::showMenu()
     juce::Component::SafePointer<ViewSelector> safe (this);
     const auto box = boxArea().toNearestInt();
     menu.showMenuAsync (juce::PopupMenu::Options()
+                            .withTargetComponent (this)
                             .withTargetScreenArea (localAreaToGlobal (box))
                             .withMinimumWidth (tab::menuWidth)
                             .withMaximumNumColumns (1),
@@ -198,7 +223,7 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         if (previous != nullptr && previous->isVisible())
         {
             centre.reduce (32, 0);
-            g.setColour (colour::line3);
+            g.setColour (tint.withAlpha (0.23f));
             for (float x : { centre.getX(), centre.getRight() })
                 g.drawVerticalLine (juce::roundToInt (x), centre.getY() + 6, centre.getBottom() - 6);
         }
@@ -207,7 +232,7 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.setColour (isEnabled() ? colour::text1 : colour::text3);
         g.setFont (font (14, Weight::semiBold));
         g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
-        drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.interpolatedWith (colour::text1, 0.35f));
+        drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
         return;
     }
     if (lit)

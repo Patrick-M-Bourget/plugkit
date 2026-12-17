@@ -100,6 +100,16 @@ juce::String time (double ms, TimeDecimals decimals)
     return (ms < 0.0 && ! isZero (magnitude) ? minus() : juce::String()) + magnitude;
 }
 
+juce::String decay (double seconds, double infiniteAt)
+{
+    return std::isinf (seconds) || seconds >= infiniteAt ? juce::String ("Infinite") : time (seconds * 1000.0);
+}
+
+juce::String ceiling (double db, bool truePeak)
+{
+    return signedDb (db, { .unit = false }) + (truePeak ? " dBTP" : " dBFS");
+}
+
 juce::String signedTime (double ms, TimeDecimals decimals)
 {
     const auto magnitude = unsignedTime (std::abs (ms), decimals);

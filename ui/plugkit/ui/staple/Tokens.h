@@ -17,6 +17,7 @@ namespace staple::tokens
 {
 namespace colour
 {
+    inline const juce::Colour graphite { 0xFF202124 }, greenAccent { 0xFF79D58A };
     inline const juce::Colour bg0 { 0xFF0B0C0F };
     inline const juce::Colour surface1 { 0x09FFFFFF };
     inline const juce::Colour fill1 { 0x0FFFFFFF };

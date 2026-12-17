@@ -3,6 +3,10 @@
 // look on, and name its header and what it is for.
 
 #include "Gallery.h"
+#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/controls/CyclingRow.h"
+#include "plugkit/ui/staple/controls/LinkedDrag.h"
+#include "plugkit/ui/staple/controls/RangeBar.h"
 
 #include "plugkit/ui/GainReductionMeter.h"
 #include "plugkit/ui/LoopFilterResponse.h"
@@ -54,7 +58,6 @@ using Attachment = juce::SliderParameterAttachment;
 const juce::String controls = "ui/plugkit/ui/staple/controls/";
 
 juce::String percent (double v) { return juce::String (juce::roundToInt (v)) + "%"; }
-juce::String seconds (double v) { return juce::String (v, 2) + " s"; }
 juce::String milliseconds (double v) { return juce::String (juce::roundToInt (v)) + " ms"; }
 
 // A component that paints with a function: swatches, type samples, a painter (LoopFilterResponse).
@@ -436,7 +439,7 @@ void wheelPage (PageContext& page)
     {
         auto& s = page.add ("Wheel, refined, with satellite and dots", controls + "Wheel.h  setSatellite, setChoiceDots, setLook (refined)",
                             "A strip's centre knob (reverb1's Decay): value in its face, Size on the satellite, Space as choice dots.", 300, 270);
-        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel, seconds);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel, [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); });
         wheel.setSatellite (page.parameter ("size"), "Size", percent);
         wheel.setChoiceDots (page.parameter ("space"));
         wheel.setLook (staple::Knob::Look::refined);
@@ -536,6 +539,70 @@ void timelessPage (PageContext& page)
 }
 
 // Switches and tabs ------------------------------------------------------------------------------------------------
+
+void pluginPage (PageContext& page)
+{
+    namespace valueText = plugkit::ui::valueText;
+    {
+        auto& s = page.add ("eq1   /   Analyzer", controls + "CyclingRow.h",
+                            "Click a value or press Space to cycle. Try the arrow keys to step through the list.", 286, 180);
+        int y = 18;
+        const auto row = [&] (const juce::String& label, const juce::StringArray& options, int selected) {
+            auto& control = s.make<staple::CyclingRow> ("Analyzer " + label, label);
+            control.addItemList (options, 1);
+            control.setSelectedItemIndex (selected, juce::dontSendNotification);
+            s.place (control, { 12, y, 262, 32 });
+            y += 34;
+        };
+        row ("Range", { "120 dB", "90 dB", "60 dB" }, 1);
+        row ("Resolution", { "Maximum", "High", "Medium", "Low" }, 1);
+        row ("Speed", { "Very Fast", "Fast", "Medium", "Slow", "Very Slow" }, 2);
+        row ("Tilt", { "6 dB/oct", "4.5 dB/oct", "3 dB/oct", "Off" }, 2);
+    }
+    {
+        auto& s = page.add ("limiter1   /   Gain and Ceiling", controls + "LinkedDrag.h + Wheel.h",
+                            "Option-drag Gain to move Ceiling in the opposite direction. True Peak switches the ceiling unit.", 414, 220);
+        auto& peak = s.make<staple::PillButton> ("True Peak");
+        peak.setClickingTogglesState (true);
+        peak.setToggleState (true, juce::dontSendNotification);
+        auto& gain = s.make<staple::Wheel> (page.parameter ("limiter_gain"), "Gain", refined::large,
+                                            [] (double db) { return valueText::signedDb (db); });
+        auto& ceiling = s.make<staple::Wheel> (page.parameter ("ceiling"), "Ceiling", refined::large,
+                                               [&peak] (double db) { return valueText::ceiling (db, peak.getToggleState()); });
+        for (auto* wheel : { &gain, &ceiling })
+        {
+            wheel->setLook (staple::Knob::Look::refined);
+            wheel->setFaceCaption (wheel->labelText());
+            s.place (*wheel, juce::Rectangle<int> (wheel->idealWidth(), wheel->idealHeight()).withCentre ({ wheel == &gain ? 100 : 314, 88 }));
+        }
+        s.make<staple::LinkedDrag> (gain.knob(), ceiling.knob(), page.parameter ("ceiling"));
+        peak.onClick = [&ceiling] { ceiling.repaint(); };
+        s.place (peak, juce::Rectangle<int> (peak.idealWidth(), 24).withCentre ({ 314, 196 }));
+        auto& style = s.make<staple::ViewSelector> ("Style");
+        style.setChoices ({ "Transparent", "Punchy", "Dynamic", "Loud", "Safe" });
+        s.place (style, { 26, 181, 148, 30 });
+    }
+    {
+        auto& s = page.add ("reverb1   /   Decay", controls + "Wheel.h + ValueText.h",
+                            "Turn Decay to its 20 second endpoint for Infinite. Change the space using the dots.", 286, 260);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel,
+                                             [] (double v) { return valueText::decay (v, 20.0); });
+        wheel.setLook (staple::Knob::Look::refined);
+        wheel.setSatellite (page.parameter ("size"), "Size", percent);
+        wheel.setChoiceDots (page.parameter ("space"));
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 143, 130 }));
+        s.setHoverTarget (wheel.knob());
+    }
+    {
+        auto& s = page.add ("eq1   /   Detection range", controls + "RangeBar.h",
+                            "Drag either limit or move the whole interval. The minimum frequency ratio is 1.25.", 414, 228);
+        auto& bar = s.make<staple::RangeBar> ("Detection Low", "Detection High", "Detection Range");
+        bar.setRangeColour (t::band[2]);
+        s.make<Attachment> (page.parameter ("detect_low"), bar.lowHandle());
+        s.make<Attachment> (page.parameter ("detect_high"), bar.highHandle());
+        s.place (bar, staple::RangeBar::boundsAbove (s.stageBounds(), 198));
+    }
+}
 
 void switchesPage (PageContext& page)
 {
@@ -969,6 +1036,7 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
+        { "Plugin controls", "plugin-controls", "Isolated controls from the suite. Parameters are local to the Gallery. No audio is processed.", pluginPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Dynamic EQ", "dynamic-eq", "The eq1 Band panel with simulated detector movement at 100% Gain Scale.", dynamicPage },

@@ -148,7 +148,7 @@ private:
     staple::LookAndFeel lookAndFeel;
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
     std::unique_ptr<juce::Component> stateSwitch;
-    std::unique_ptr<juce::Component> accents;
+    juce::ComboBox accents;
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;

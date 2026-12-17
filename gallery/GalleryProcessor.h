@@ -92,7 +92,11 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout l;
-        l.add (number ("gain", "Gain", { -30.0f, 30.0f }, 4.5f, 1, "dB"),
+        l.add (number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
+               number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
+               number ("detect_low", "Detection Low", skewed (20, 20000, 1000), 120, 0, "Hz"),
+               number ("detect_high", "Detection High", skewed (20, 20000, 1000), 6000, 0, "Hz"),
+               number ("gain", "Gain", { -30.0f, 30.0f }, 4.5f, 1, "dB"),
                number ("frequency", "Frequency", skewed (20.0f, 20000.0f, 1000.0f), 2400.0f, 0, "Hz"),
                number ("threshold", "Threshold", { -80.0f, 0.0f }, -32.0f, 1, "dB"),
                number ("hysteresis", "Hysteresis", { 0.0f, 24.0f }, 6.0f, 1, "dB"),
@@ -100,7 +104,7 @@ private:
                number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
                number ("size", "Size", { 0.0f, 100.0f }, 60.0f, 0, "%"),
-               number ("decay", "Decay", skewed (0.1f, 20.0f, 2.0f), 2.4f, 2, "s"),
+               number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
                number ("predelay", "Pre-delay", skewed (0.0f, 500.0f, 60.0f), 20.0f, 0, "ms"),
                number ("feedback", "Feedback", { 0.0f, 100.0f }, 45.0f, 0, "%"),
                number ("tone", "Tone", skewed (200.0f, 20000.0f, 3000.0f), 6000.0f, 0, "Hz"),

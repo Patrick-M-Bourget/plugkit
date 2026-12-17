@@ -150,10 +150,10 @@ void EnvelopeInset::paint (juce::Graphics& g)
         g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)
             continue;
-        g.setFont (refined ? font (15.0f, Weight::semiBold) : readoutValueFont());
+        g.setFont (refined ? font (tokens::size::fs2, Weight::regular) : readoutValueFont());
         g.setColour (refined ? colour::text1 : tokens::readout::value);
         const auto text = parts[i].text ? parts[i].text (shownTimes[i]) : millisecondsText (shownTimes[i]);
-        g.drawText (text, refined ? caption.translated (0.0f, 15.0f).withHeight (17.0f) : caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
+        g.drawText (text, refined ? caption.translated (0.0f, 14.0f).withHeight (14.0f) : caption.translated (0.0f, 13.0f), juce::Justification::centred, false);
     }
 
     for (size_t i = 0; i < parts.size(); ++i)

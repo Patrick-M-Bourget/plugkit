@@ -66,7 +66,7 @@ private:
     void updateHelp();
 
     void step (int direction);
-    std::unique_ptr<IconButton> previous, next;
+    std::unique_ptr<juce::Button> previous, next;
     juce::String caption;
     juce::StringArray choiceHelp;
     std::unique_ptr<juce::ParameterAttachment> attachment;
