@@ -254,6 +254,92 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     host.processor.removeListener (&log);
 }
 
+TEST_CASE ("A knob's power toggle takes a press moved exactly its slop, and not one released past it, ended disabled, pressed right or across a new toggle")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob knob (40.0f, "Drive");
+    host.editor->addAndMakeVisible (knob);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    bool on = false;
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    const auto centre = knob.getFaceCentre();
+
+    // A press moved exactly its slop is a click.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.mouseDrag (harness::mouseEvent (knob, centre.translated (3.0f, 0.0f), held, centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre.translated (3.0f, 0.0f), {}, centre, 1));
+    CHECK (on);
+
+    // A release past the slop, with no drag between, is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre.translated (3.5f, 0.0f), {}, centre, 1));
+    CHECK (on);
+
+    // A press that ends with the knob disabled is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.setEnabled (false);
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+    knob.setEnabled (true);
+
+    // A press by the right button is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, juce::ModifierKeys().withFlags (juce::ModifierKeys::rightButtonModifier), centre, 1));
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+
+    // A press across a new toggle is not one.
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre, 1));
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre, 1));
+    CHECK (on);
+}
+
+TEST_CASE ("A knob's power toggle answers Return, not a disabled knob, needs both its functions, and its attachment makes one gesture a toggle")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob knob (40.0f, "Drive");
+    host.editor->addAndMakeVisible (knob);
+    knob.setBounds (0, 0, knob.getIdealSize(), knob.getIdealSize());
+    bool on = false;
+    knob.setPowerToggle ([&on] { return on; }, [&on] (bool now) { on = now; });
+    const auto centre = knob.getFaceCentre();
+
+    // Return toggles it, as Space does.
+    CHECK (knob.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (on);
+
+    // A disabled knob answers neither Space nor Return.
+    knob.setEnabled (false);
+    click (knob, centre);
+    CHECK (on);
+    knob.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+    CHECK (on);
+    knob.keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    CHECK (on);
+    knob.setEnabled (true);
+
+    // A half toggle is none: both functions are needed.
+    knob.setPowerToggle ([] { return false; }, {});
+    CHECK_FALSE (knob.hasPowerToggle());
+    CHECK (knob.isPowerOn());
+    click (knob, centre);
+    CHECK (on);
+    knob.togglePower();
+    CHECK (on);
+
+    // The attachment ties it to a bool parameter: one gesture per toggle.
+    Gestures log;
+    host.processor.addListener (&log);
+    auto attachment = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    CHECK (knob.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (log.begun == 1);
+    CHECK (log.open == 0);
+    CHECK (host.parameter (TestProcessor::invertId).getValue() > 0.5f);
+    attachment.reset();
+    CHECK_FALSE (knob.hasPowerToggle());
+    host.processor.removeListener (&log);
+}
+
 TEST_CASE ("A knob's power glyph is amber while on and grey while off, and its arc dims while off")
 {
     harness::OpenEditor<TestProcessor> host;
