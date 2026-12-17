@@ -189,9 +189,11 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 ## Compressor preview
 
-In **comp1**, choose a style in Compact and switch to Expanded to edit detection, Threshold, Ratio and Knee. The main controls, timing response, transfer curve and detection studies below share parameters with both layouts. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
+**comp1** opens in Quick. Select Vocals, Bass, Guitar, Drums or Mix Bus to load a starting ratio, knee, timing and detector EQ while preserving Threshold. Drag the graph line, pull the fader down or switch to the knob. All three edit the same −60 to 0 dB threshold. Auto Gain estimates makeup from the curve at −10 dB. Bypass passes the simulated input through unchanged.
 
-A simulated tone sweeps through the three detector bands. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Colour, saturation and gate settings demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
+Switch to Detail to edit detection and open the Comp drawer for Threshold, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
+
+Each source generates a distinct level envelope and detector frequency. Source selection is manual. The transfer curve and reduction meter use PlugKit's filter responses and gain computer. The meter uses a simplified envelope with an approximate Auto Release. Colour, saturation and gate settings demonstrate UI state only. The detection graph uses the shared EQ display's gestures, including wheel adjustment of Q. It does not emulate the plugin's Alt-drag shortcut. No plugin audio engine or host automation runs here.
 
 ## Compressor timing
 

@@ -1,3 +1,4 @@
+#include "plugkit/ui/PeakMeter.h"
 #include "CompressorPreview.h"
 #include "plugkit/ui/staple/controls/CompactRow.h"
 #include "plugkit/ui/LoudnessPanel.h"
@@ -1671,11 +1672,11 @@ using CompressorState = std::shared_ptr<preview::Compressor>;
 
 staple::HeroRow& compressorRow (PageContext&, Specimen&, const CompressorState&);
 
-void compressorCompact (PageContext& page, const CompressorState& model)
+void compressorPreview (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
-    auto& s = page.add ("comp1   /   Playable preview", "CompactRow + EqDisplay + HeroRow + GainReductionMeter",
-                        "Choose a style, then switch layouts to edit detection and compression together. The studies below share your settings. The meter follows a simulated detector sweep.", 632, 366);
+    auto& s = page.add ("comp1   /   Playable preview", "LevelGraph + FaderColumn + Wheel + EqDisplay",
+                        "Choose a source and pull Threshold down. Drag the line or switch to a knob. Detail shares your settings. Levels and Auto Gain are simulated.", 664, 366);
     s.keep (model);
     auto& compact = s.make<juce::Component> ("Compact controls");
     auto& expanded = s.make<juce::Component> ("Expanded controls");
@@ -1692,11 +1693,7 @@ void compressorCompact (PageContext& page, const CompressorState& model)
     auto& layout = page.parameter ("comp_view");
     auto& toggle = s.make<staple::SegmentedSwitch> (layout);
     toggle.setRefined (true);
-    s.place (toggle, { 564 - toggle.idealWidth(), 2, toggle.idealWidth(), toggle.height });
-    s.make<juce::ParameterAttachment> (layout, [&compact, &expanded] (float index) {
-        compact.setVisible (index < 0.5f);
-        expanded.setVisible (index >= 0.5f);
-    }).sendInitialUpdate();
+    s.place (toggle, { 664 - toggle.idealWidth(), 2, toggle.idealWidth(), toggle.height });
     auto& choice = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("comp_style"));
     auto& picker = s.make<staple::ViewSelector> ("Compressor style");
     picker.attach (choice);
@@ -1714,7 +1711,7 @@ void compressorCompact (PageContext& page, const CompressorState& model)
     s.make<juce::ParameterAttachment> (page.parameter ("comp_follow"), [&wheel] (float) { wheel.repaint(); });
     wheel.setLook (staple::Knob::Look::refined);
     placeCompact (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre (row.controls[1].getCentre()));
-    s.setHoverTarget (wheel.knob());
+
 
     struct Reduction final : LevelReading
     {
@@ -1724,6 +1721,79 @@ void compressorCompact (PageContext& page, const CompressorState& model)
     };
     auto& meter = s.make<GainReductionMeter> (std::make_unique<Reduction> (*model), "Compact gain reduction", 24.0);
     s.place (meter, row.meters.translated (0, 42).reduced (0, 14));
+
+    auto& sources = s.make<staple::SegmentedSwitch> (page.parameter ("comp_source"));
+    sources.setRefined (true);
+    s.place (sources, { 0, 2, sources.idealWidth(), sources.height });
+    auto& quick = s.make<juce::Component> ("Quick controls");
+    s.place (quick, { 0, 42, 664, 320 });
+    auto put = [&quick] (juce::Component& c, juce::Rectangle<int> bounds) {
+        quick.addAndMakeVisible (c);
+        c.setBounds (bounds);
+    };
+    using Record = LevelGraph::Levels;
+    auto& feed = s.make<preview::CompressorFeed> (*model);
+    auto& history = s.make<LevelHistory<Record>> (s.stage(), feed);
+    auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
+                                     page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
+    auto& threshold = page.parameter ("comp_threshold");
+    const juce::Rectangle<int> plot { 0, 6, 366, 252 };
+    put (graph, plot);
+    put (s.make<ThresholdLine> (threshold), plot);
+    auto& fader = s.make<staple::FaderColumn> ("Threshold", "Pull down for more compression", -60, 0);
+    put (fader, { 374, 6, 142, 252 });
+    fader.setValueRides (true);
+    fader.fader().describe (threshold);
+    fader.fader().readLevel = [model] { return model->input; };
+    s.make<staple::ThresholdAttachment> (fader.fader(), threshold, nullptr, nullptr);
+    s.make<juce::ParameterAttachment> (threshold, [&fader] (float) { fader.repaint(); });
+    auto& quickDial = s.make<staple::Wheel> (threshold, "Threshold", refined::large,
+        [] (double v) { return juce::String (v, 1) + " dB"; });
+    quickDial.setLook (staple::Knob::Look::refined);
+    put (quickDial, juce::Rectangle<int> (quickDial.idealWidth(), quickDial.idealHeight()).withCentre ({ 445, 132 }));
+    auto& controlMode = page.parameter ("comp_control");
+    auto& mode = s.make<staple::SegmentedSwitch> (controlMode);
+    mode.setRefined (true);
+    put (mode, { 445 - mode.idealWidth() / 2, 280, mode.idealWidth(), mode.height });
+    s.make<juce::ParameterAttachment> (controlMode, [&quickDial, &fader] (float v) {
+        quickDial.setVisible (v > 0.5f);
+        fader.setVisible (v < 0.5f);
+    }).sendInitialUpdate();
+    for (bool gr : { true, false })
+    {
+        PeakMeter::Config config;
+        config.kind = gr ? PeakMeter::Kind::reduction : PeakMeter::Kind::level;
+        config.lowDb = gr ? -24 : -60;
+        config.highDb = gr ? 0 : 6;
+        config.scaleStepDb = gr ? 6 : 12;
+        config.barThickness = 10;
+        auto& bar = s.make<PeakMeter> (history, std::vector<double Record::*> {
+            gr ? &Record::gainReductionDb : &Record::outputDb }, gr ? "Gain reduction" : "Output", config);
+        put (bar, { gr ? 528 : 600, 6, 64, 252 });
+    }
+    auto& labels = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> area) {
+        g.setFont (staple::font (11, staple::Weight::medium));
+        g.setColour (colour::refinedLabel);
+        g.drawText ("GR", area.removeFromLeft (64), juce::Justification::centred);
+        g.drawText ("OUT", area.removeFromRight (64), juce::Justification::centred);
+    });
+    put (labels, { 528, 278, 136, 28 });
+    for (bool gain : { true, false })
+    {
+        auto& button = s.make<staple::PillButton> (gain ? "Auto Gain" : "Bypass");
+        button.setClickingTogglesState (true);
+        put (button, { gain ? 0 : 102, 278, 94, 28 });
+        s.make<juce::ButtonParameterAttachment> (page.parameter (gain ? "comp_makeup" : "bypass"), button);
+    }
+    s.make<juce::ParameterAttachment> (layout, [&compact, &expanded, &quick, &sources, &picker, &meter] (float selected) {
+        const int index = juce::roundToInt (selected);
+        quick.setVisible (index == 0);
+        sources.setVisible (index == 0);
+        picker.setVisible (index != 0);
+        meter.setVisible (index != 0);
+        compact.setVisible (index == 2);
+        expanded.setVisible (index == 1);
+    }).sendInitialUpdate();
 
     // Create each control once. A style change never destroys a focused slider or its attachment.
     auto add = [&] (int column, bool primary, const char* id, const char* name, staple::Icon glyph) {
@@ -1780,8 +1850,8 @@ void compressorCompact (PageContext& page, const CompressorState& model)
     add (2, false, "saturation", "Saturation", I::character);
     if (page.state == State::hover)
     {
-        page.processor.set ("comp_view", 1);
-        s.setHoverTarget (toggle.segment (1));
+        page.processor.set ("comp_control", 1);
+        s.setHoverTarget (quickDial.knob());
     }
 }
 
@@ -1825,11 +1895,11 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     auto& attack = heroDial (page, s, "attack", "Attack", staple::Icon::attack);
     auto& release = heroDial (page, s, "release", "Release", staple::Icon::release);
     heroRing (page, s, release, "hold");
-    auto& panel = s.make<staple::SlideOutPanel> (-80, 0, "Ratio", "Ratio", "", "");
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Ratio", "Ratio", "", "");
     panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     panel.firstKnob().setBipolar (false);
-    panel.threshold().describe (page.parameter ("threshold"));
-    s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("threshold"), nullptr, nullptr);
+    panel.threshold().describe (page.parameter ("comp_threshold"));
+    s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("comp_threshold"), nullptr, nullptr);
     refine (panel.firstKnob(), staple::Icon::transients);
     s.make<Attachment> (page.parameter ("ratio"), panel.firstKnob());
     auto& knee = s.make<staple::ParameterRing> (panel.firstKnob(), page.parameter ("knee"));
@@ -1854,7 +1924,7 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
         comp.setValueText (on > 0.5f ? "" : "Manual");
         follow.setToggleState (on > 0.5f, juce::dontSendNotification);
     }).sendInitialUpdate();
-    auto& threshold = page.parameter ("threshold");
+    auto& threshold = page.parameter ("comp_threshold");
     s.make<juce::ParameterAttachment> (threshold, [&threshold, &label] (float) {
         label.setText (threshold.getCurrentValueAsText(), juce::dontSendNotification);
     }).sendInitialUpdate();
@@ -1874,7 +1944,7 @@ void compressorStudy (PageContext& page, const CompressorState& model)
     auto& row = compressorRow (page, s, model);
     s.place (row, { 0, 20, 530, row.idealHeight() });
     s.setHoverTarget (row);
-    for (auto id : { "threshold", "ratio" })
+    for (auto id : { "comp_threshold", "ratio" })
         s.make<juce::ParameterAttachment> (page.parameter (id), [model] (float) {
             model->processor.set ("comp_follow", 0);
         });
@@ -1888,16 +1958,16 @@ void compPage (PageContext& page)
 {
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
-    compressorCompact (page, model);
+    compressorPreview (page, model);
     auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
                         "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 530, 350);
     struct Detector final : LevelReading
     {
         explicit Detector (CompressorState state) : model (std::move (state)) {}
-        double next (double seconds) override { return model->advance (seconds); }
+        double next (double) override { return model->detector; }
         CompressorState model;
     };
-    auto& bypass = s.make<std::atomic<float>> (0.0f);
+    auto& bypass = *page.processor.parameterState().getRawParameterValue ("bypass");
     auto& graph = s.make<TransferCurveGraph> ([model] { return model->curve(); },
         std::make_unique<Detector> (model), bypass, [] (const plugkit::dynamics::Curve& curve) {
         return "Threshold " + juce::String (curve.thresholdDb, 1) + " dB, ratio " + juce::String (1.0 / curve.inverseRatio, 1)
@@ -1905,7 +1975,7 @@ void compPage (PageContext& page)
     });
     s.place (graph, { 0, 0, 344, 344 });
     int y = 8;
-    for (auto [id, label, icon] : { std::tuple { "threshold", "Threshold", staple::Icon::duck },
+    for (auto [id, label, icon] : { std::tuple { "comp_threshold", "Threshold", staple::Icon::duck },
                                     std::tuple { "ratio", "Ratio", staple::Icon::transients },
                                     std::tuple { "knee", "Knee", staple::Icon::inflate } })
     {
@@ -1915,7 +1985,7 @@ void compPage (PageContext& page)
         {
             const bool reduction = juce::String (id) == "ratio";
             auto& knob = dial.knob();
-            auto& meter = s.make<staple::LevelRing> (knob, page.parameter (reduction ? "reduction_scale" : "threshold"),
+            auto& meter = s.make<staple::LevelRing> (knob, page.parameter (reduction ? "reduction_scale" : "comp_threshold"),
                 [&graph, reduction] (double) {
                     if (const auto dot = graph.dot())
                         return reduction ? dot->x - dot->y : dot->x;
@@ -1963,7 +2033,11 @@ void compPage (PageContext& page)
     compressorStudy (page, model);
     compressorDetection (page, model);
     s.make<juce::ParameterAttachment> (page.parameter ("comp_style"), [model] (float index) {
-        model->select (static_cast<size_t> (juce::roundToInt (index)));
+        if (! model->loadingSource)
+            model->select (static_cast<size_t> (juce::roundToInt (index)));
+    }).sendInitialUpdate();
+    s.make<juce::ParameterAttachment> (page.parameter ("comp_source"), [model] (float index) {
+        model->chooseSource (static_cast<size_t> (juce::roundToInt (index)));
     }).sendInitialUpdate();
 }
 
@@ -1976,7 +2050,7 @@ const std::vector<PageInfo>& pages()
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
         { "limiter1", "limiter1", "History, loudness, quality settings and linked strips.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
-        { "comp1", "comp1", "Compact controls, transfer curve, timing and detection EQ.", compPage, true },
+        { "comp1", "comp1", "Quick compression by source, detailed timing and interactive detection EQ.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", editorPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },

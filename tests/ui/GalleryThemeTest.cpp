@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/controls/Wheel.h"
 #include "../../gallery/CompressorPreview.h"
 #include "plugkit/ui/staple/controls/ViewSelector.h"
 #include "../../gallery/Gallery.h"
@@ -431,8 +432,9 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         }
         auto* follow = harness::findChild<staple::PillButton> (*row, [] (auto& b) { return b.getTitle() == "Follow"; });
         REQUIRE (follow != nullptr);
+        processor.set ("comp_style", 0);
         processor.set ("comp", 100);
-        CHECK (std::abs (read ("threshold") + 36) < 0.01);
+        CHECK (std::abs (read ("comp_threshold") + 36) < 0.01);
         CHECK (std::abs (read ("ratio") - 8) < 0.01);
         CHECK (follow->getToggleState());
         processor.set ("ratio", 3);
@@ -468,6 +470,34 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     REQUIRE (compact != nullptr);
     REQUIRE (expanded != nullptr);
     auto value = [&] (const char* id) { return p.parameterState().getRawParameterValue (id)->load(); };
+    auto* quick = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Quick controls"; });
+    REQUIRE (quick != nullptr);
+    CHECK (quick->isVisible());
+    CHECK_FALSE (compact->isVisible());
+    auto* column = harness::findChild<staple::FaderColumn> (*quick);
+    auto* wheel = harness::findChild<staple::Wheel> (*quick);
+    REQUIRE (column != nullptr);
+    REQUIRE (wheel != nullptr);
+    column->fader().setValue (-27, juce::sendNotificationSync);
+    p.set ("comp_control", 1);
+    CHECK_FALSE (column->isVisible());
+    CHECK (wheel->isVisible());
+    CHECK (wheel->valueText() == "-27.0 dB");
+    for (int source = 0; source < 5; ++source)
+    {
+        p.set ("comp_source", static_cast<float> (source));
+        CHECK (std::abs (value ("comp_threshold") + 27) < 0.001f);
+        CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
+    }
+    wheel->knob().setValue (-29, juce::sendNotificationSync);
+    CHECK (std::abs (column->fader().getValue() + 29) < 0.001);
+    p.set ("comp_view", 1);
+    p.set ("comp_threshold", -31);
+    p.set ("comp_view", 0);
+    p.set ("comp_control", 0);
+    CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
+    CHECK (wheel->valueText() == "-31.0 dB");
+    p.set ("comp_view", 2);
     for (int i = 0; i < 8; ++i)
     {
         CAPTURE (i);
@@ -481,13 +511,13 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
             if (child->isVisible()) ++visible;
         CHECK (visible == 6); // slab, wheel and two controls per side
         p.set ("comp", 100);
-        CHECK (std::abs (value ("threshold") - style.endThreshold) < 0.001f);
+        CHECK (std::abs (value ("comp_threshold") - style.endThreshold) < 0.001f);
         CHECK (std::abs (value ("ratio") - style.endRatio) < 0.001f);
         p.set ("comp_view", 1);
         CHECK_FALSE (compact->isVisible());
         CHECK (expanded->isVisible());
         p.set ("ratio", 3.5f);
-        p.set ("comp_view", 0);
+        p.set ("comp_view", 2);
         CHECK (compact->isVisible());
         CHECK_FALSE (expanded->isVisible());
         CHECK (value ("comp_follow") < 0.5f);
@@ -523,4 +553,29 @@ TEST_CASE ("Gallery compressor detection edits shape the sweep and the gain redu
     c.follow (0);
     c.advance (3);
     CHECK (c.reduction < 0.01);
+}
+
+TEST_CASE ("Gallery Quick sources drive gain reduction, makeup and bypass")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    p.set ("comp_threshold", -42);
+    for (size_t source = 0; source < c.profiles.size(); ++source)
+    {
+        CAPTURE (source);
+        c.chooseSource (source);
+        p.set ("bypass", 0);
+        p.set ("comp_makeup", 0);
+        c.advance (0.25);
+        CHECK (c.reduction > 0);
+        CHECK (std::abs (c.output - (c.input - c.reduction)) < 0.001);
+        p.set ("comp_makeup", 1);
+        c.advance (0.005);
+        CHECK (c.output > c.input - c.reduction);
+        p.set ("bypass", 1);
+        c.advance (0.005);
+        CHECK (std::abs (c.output - c.input) < 0.001);
+        CHECK (c.reduction < 0.001);
+    }
 }

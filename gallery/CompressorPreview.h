@@ -5,6 +5,7 @@
 #include "plugkit/TransferCurve.h"
 #include "plugkit/ui/eq/EqHost.h"
 #include "plugkit/ui/EditHistory.h"
+#include "plugkit/ui/LevelGraph.h"
 #include <array>
 #include <cmath>
 
@@ -56,14 +57,14 @@ struct Compressor final : plugkit::ui::eq::EqHost
     }
     plugkit::dynamics::Curve curve() const
     {
-        return { value ("threshold"), 1 / value ("ratio"), value ("knee"), value ("comp_range") };
+        return { value ("comp_threshold"), 1 / value ("ratio"), value ("knee"), value ("comp_range") };
     }
     void follow (float amount)
     {
         const auto& style = compressorStyles.at (static_cast<size_t> (juce::roundToInt (value ("comp_style"))));
         const float t = (amount - 50) / 50;
         const float middle = 1 / style.midRatio;
-        processor.set ("threshold", -18 + t * (t < 0 ? -18 : style.endThreshold + 18));
+        processor.set ("comp_threshold", -18 + t * (t < 0 ? -18 : style.endThreshold + 18));
         processor.set ("ratio", 1 / (middle + t * (t < 0 ? middle - 1 : 1 / style.endRatio - middle)));
     }
     void select (size_t index)
@@ -79,6 +80,43 @@ struct Compressor final : plugkit::ui::eq::EqHost
         processor.set ("gate_on", index == 4 ? 1 : 0);
         processor.set ("comp", 50);
     }
+    // Starting points for auditioning the UI. Keep the user's threshold and
+    // avoid the style default callback re-linking the macro during the change.
+    struct Profile
+    {
+        int style;
+        float ratio, attack, release, knee, highPass, bell, boost;
+    };
+    static constexpr std::array<Profile, 5> profiles {{
+        { 4, 3, 7, 115, 8, 85, 2200, 1.5f },
+        { 3, 4, 22, 190, 10, 32, 110, 0 },
+        { 5, 3.5f, 14, 105, 6, 100, 1200, 0 },
+        { 7, 5, 24, 65, 3, 65, 900, 0 },
+        { 6, 2, 30, 180, 8, 95, 700, 0 }
+    }};
+    void chooseSource (size_t index)
+    {
+        const auto& p = profiles.at (index);
+        const juce::ScopedValueSetter<bool> changing (loadingSource, true);
+        processor.set ("comp_style", static_cast<float> (p.style));
+        processor.set ("comp_follow", 0);
+        processor.set ("ratio", p.ratio);
+        processor.set ("knee", p.knee);
+        processor.set ("attack", p.attack);
+        processor.set ("hold", 0);
+        processor.set ("release", p.release);
+        processor.set ("auto_release", compressorStyles[static_cast<size_t> (p.style)].automatic ? 1 : 0);
+        processor.set ("comp_range", 60);
+        processor.set ("hp_bypass", 0);
+        processor.set ("detect_low", p.highPass);
+        processor.set ("lp_bypass", 1);
+        processor.set ("band3_frequency", p.bell);
+        processor.set ("band3_gain", p.boost);
+        processor.set ("band3_q", 1.2f);
+        processor.set ("band3_bypass", p.boost > 0 ? 0 : 1);
+        hold = reduction = 0;
+        source = static_cast<int> (index);
+    }
     double response (double hz) const
     {
         double db = 0;
@@ -90,14 +128,35 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         return db;
     }
-    // Sweep a synthetic detector tone through the real band responses.
+    // Generated envelopes and detector frequencies, one for each source.
+    std::pair<double, double> signal() const
+    {
+        const double beat = std::fmod (phase, 0.375);
+        switch (source)
+        {
+            case 0: return { -22 + 7 * std::sin (phase * 4.1) + 5 * std::sin (phase * 11) + 2 * std::cos (phase * 54)
+                             - 12 * std::exp (-std::pow ((std::fmod (phase, 1.5) - 1.32) / 0.105, 2)), 420 + 185 * std::sin (phase * 7) };
+            case 1: return { -19 + 8 * std::exp (-8 * beat) - 16 * beat + 2 * std::sin (phase * 3), 64 + 32 * std::sin (phase * 3) };
+            case 2: return { -26 + 17 * std::exp (-8 * beat) + 4 * std::cos (phase * 7) + std::sin (phase * 87), 540 + 260 * std::sin (phase * 3) };
+            case 3: return { -38 + 34 * std::exp (-22 * beat) + 7 * std::sin (phase * 17), beat < 0.08 ? 100.0 : 2300.0 };
+            case 4: return { -15 + 6 * std::exp (-13 * beat) + 2 * std::cos (phase * 6) + std::sin (phase * 71), 260 };
+            default: return { -21 + 15 * std::sin (phase * 4.7), 50 * std::pow (240, phase / 8) };
+        }
+    }
     double advance (double seconds)
     {
-        phase = std::fmod (phase + seconds, 8.0);
-        const double hz = 50 * std::pow (240, phase / 8);
-        const double db = -21 + 15 * std::sin (phase * 4.7) + response (hz);
-        const double level = juce::jlimit (-80.0, 0.0, db);
-        const auto target = plugkit::dynamics::gainReduction (level, curve());
+        phase = std::fmod (phase + seconds, 24.0);
+        const auto [db, hz] = signal();
+        input = db;
+        detector = juce::jlimit (-80.0, 0.0, db + response (hz));
+        if (value ("bypass") > 0.5)
+        {
+            hold = reduction = 0;
+            output = input;
+            return detector;
+        }
+        const auto settings = curve();
+        const auto target = plugkit::dynamics::gainReduction (detector, settings);
         if (target >= reduction)
             hold = value ("hold") / 1000;
         else if (hold > 0)
@@ -108,12 +167,45 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         const auto ms = target >= reduction ? value ("attack") : value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
         reduction += (target - reduction) * (1 - std::exp (-1000 * seconds / ms));
-        return level;
+        // Same illustrative makeup estimate as the interaction study.
+        const double makeup = value ("comp_makeup") > 0.5 ? std::min (12.0, 0.73 * plugkit::dynamics::gainReduction (-10, settings)) : 0.0;
+        output = input - reduction + makeup;
+        return detector;
     }
 
     GalleryProcessor& processor;
     plugkit::ui::EditHistory history;
     plugkit::ui::eq::BandParameters bands;
-    double reduction = 0, phase = 3, hold = 0;
+    bool loadingSource = false;
+    int source = -1;
+    double reduction = 0, phase = 3, hold = 0, input = -60, detector = -60, output = -60;
+};
+
+// One clock for the graph, transfer dot, fader and both meters. Generate a
+// sample every 5 ms and hold it over the 16-sample runs the graph consumes.
+struct CompressorFeed final : plugkit::ui::LevelHistorySource<plugkit::ui::LevelGraph::Levels>
+{
+    using Record = plugkit::ui::LevelGraph::Levels;
+    explicit CompressorFeed (Compressor& c) : model (c) {}
+    void skipLevels() override {}
+    int levelHistoryCapacity() const override { return initial ? 15000 : 50; }
+    int readLevels (Record* dest, int capacity) override
+    {
+        initial = false;
+        for (int i = 0; i < capacity; ++i)
+        {
+            if (remaining == 0)
+            {
+                model.advance (0.005);
+                remaining = 15;
+            }
+            dest[i] = { model.input, model.output, model.reduction };
+            --remaining;
+        }
+        return capacity;
+    }
+    Compressor& model;
+    bool initial = true;
+    int remaining = 0;
 };
 }
