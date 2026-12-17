@@ -18,9 +18,9 @@
 #   scripts/check.sh hooks      the Claude Code worktree hook's, merge-on-green.sh's, the git pre-push hook's, the
 #                               colours check's, the CPU A/B verdicts', the ticket-citation rule's, the docs ticket
 #                               checks', close-ticket.sh's, the plugin config's, the README's needed keys', the plugkit
-#                               pin check's, the install stage's, install-hooks.sh's, code-by-library.py's and the
-#                               new-plugin script's tests, against fakes and scratch repos, and that README.md lists
-#                               every header (not run by git hooks, which run docs)
+#                               pin check's, the install stage's, install-hooks.sh's, code-by-library.py's, tokens.json
+#                               generation's and the new-plugin script's tests, against fakes and scratch repos, and
+#                               that README.md lists every header (not run by git hooks, which run docs)
 #   scripts/check.sh build      configure and build every format (macOS Universal / Windows x64),
 #                               without link-time optimisation (<prefix>LTO=OFF; shipping builds keep its default, ON)
 #   scripts/check.sh test       the tests (headed TEST_STEP, by default "Engine and Plugin Shell tests")
@@ -334,6 +334,8 @@ hooks() {
     "$PLUGKIT_DIR/scripts/new-plugin.test.sh"
     step "Header index"
     "$PLUGKIT_DIR/scripts/header-index.test.sh"
+    step "Staple tokens JSON"
+    "$PLUGKIT_DIR/scripts/tokens-json.test.sh"
 }
 
 # The suite's one design system (plugkit's design-system/README.md): every plugin's editor takes its colours, fonts,
