@@ -25,6 +25,7 @@ add_executable(plugkit_dsp_tests
     DelayLineTest.cpp
     DelayTimeTest.cpp
     DetectionEqTest.cpp
+    DeHumStageTest.cpp
     DetectionTest.cpp
     DetectorTest.cpp
     DiffuserTest.cpp

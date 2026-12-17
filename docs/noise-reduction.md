@@ -115,22 +115,23 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 ### P2 — Static notch de-hum
 
-**Goal.** Remove a static hum/buzz (60 Hz + harmonics) with N notches — the classic approach the research shows is insufficient for tonal noise, but still useful as a starting point and a baseline.
+**Goal.** Remove a static hum/buzz (60 Hz + harmonics) with N notches — the classic approach the research shows is insufficient for tonal noise, but still useful as a starting point and a baseline. **Implemented** (branch `noise-reduction/capabilities`, `DeHumStage.h`, tests `tests/DeHumStageTest.cpp`).
 
 **New capability.** A DSP module — call it `DeHumStage` — in `dsp/include/plugkit/DeHumStage.h` (new header, `namespace plugkit::dynamics`).
 
 **Implementation:**
 
 - The notch bank holds N slots (default cap 32; RX's cap of 16 is a good start).
-- Each slot is a biquad notch with zeros on the unit circle at its fundamental, matched to the analog via `matchNotch` (`MatchedDesign.h`, which already implements the exact analog notch decomposition).
-- The fundamental + per-harmonic profile is given in settings: the fundamental in Hz, the harmonic count, and per harmonic a depth in dB and a Q. A harmonic's depth is 0 dB by default beyond the last harmonic in the profile — the "tonal hum with harmonics" profile.
+- Each slot is one finite-depth matched notch (see below), at the harmonic's frequency, matched to the analog via `matchMagnitudes`.
+- The profile is given in settings: the fundamental in Hz, the harmonic count, and one depth in dB and one Q shared by every slot — one knob per setting, not per harmonic; "some harmonics deeper than others" is a UI-level refinement for a later change, not the base design.
 - Smoothing: the notch settings glide as plugkit's Time constant; the filter coefficients are re-designed each run as a Band does.
 - **Latency: zero** (all settings are re-designed in place, no delay).
 - **Stereo: the same filters on both channels** (the hum is mono; the audio is stereo). The depth glides once, on the run grid, then applies bit for bit on both channels.
 - **Null check:** at zero depth (every slot at 0 dB, the bypass state), the stage leaves the audio alone bit for bit — it skips the notch bank entirely rather than filtering with unity gains, because a unity-gain notch is not a no-op numerically.
-- Test (in `tests/`): a 60 Hz + harmonic series is passed through and attenuated per the profile; a tone far above the profile (e.g. 4 kHz) passes essentially unattenuated, and stereo channels attenuate identically.
+- **The design** (as implemented): each slot is one finite-depth matched notch — the analog section `(s^2 + 1) / (s^2 + s/Q + 1)`, its poles matched, its numerator fit by `matchMagnitudes` so the squared magnitude equals the target at DC, at the slot and at Nyquist. (`matchNotch` alone cannot give a finite depth — its zeros sit exactly on the unit circle and drive the notch to zero — so the three-point match is the right primitive.) The depth glides on the run grid, the coefficients are re-designed each run, and slots at or above 90% of Nyquist are skipped.
+- **Test (in `tests/`):** a 60 Hz + harmonic series is passed through and attenuated per the profile — measured in the last second of a 4 s run, because a Q 12 notch at 60 Hz settles in about a second, and the startup transient is ignored rather than asserted on; a tone far above the profile (e.g. 4 kHz) passes essentially unattenuated; stereo channels attenuate identically; bit-for-bit bypass at zero depth and at the stage off; no allocations in `process()`.
 
-**Reuses:** `MatchedDesign.h` (`matchNotch`), `Biquad.h`, `Smoother.h`, `RunGrid.h`. `Band.h` / `BandEq.h` are the closest precedent (re-designing biquads per run) but are an EQ, not a notch bank, so the new module is not an EQ; it is a focused notch bank.
+**Reuses:** `MatchedDesign.h` (`matchMagnitudes`), `Biquad.h`, `Smoother.h`, `RunGrid.h`, `AudioBlock.h`. `Band.h` / `BandEq.h` are the closest precedent (re-designing biquads per run) but are an EQ, not a notch bank, so the new module is not an EQ; it is a focused notch bank.
 
 **What it does not do:** the gate. **This is the static approach the research shows fails** (every notch is an EQ step; stacked notches cut wanted audio, ringing at high Q, no cap tuned to buzz). It is still valuable as a baseline, a fallback and a "bypass" that is never worse than the static EQ.
 
@@ -264,6 +265,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 |---|---|---|---|---|---|
 | 1 | P1 — Drum-bleed gate / expander | none | none | low | none |
 | 2 | P2 — Static notch de-hum | `DeHumStage` + notch engine | — | medium | medium |
+| 2a | P2 — Static notch de-hum | **implemented** (branch `noise-reduction/capabilities`) | — | — | — |
 | 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
 | 4 | P4 — Adaptive de-hum (ULTIMATE) | `AdaptiveDeHumStage` + latency path | confidence meter (extend) | high (patent blocked) | high |
 | 5 | P5 — Broadband spectral denoise | `SpectralDenoiseStage` + audio-thread FFT | NoiseView (profile overlay) | high (literature + footprint) | high |
