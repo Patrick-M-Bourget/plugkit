@@ -5,6 +5,7 @@
 // meters have something to show. It processes no audio; the gallery never runs it in a host.
 
 #include "plugkit/ui/eq/BandParameters.h"
+#include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
 
@@ -136,6 +137,8 @@ private:
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
                                                             juce::StringArray { "Gate", "Duck" }, 0));
         addBands (l, 5, false);
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
+                                                            plugkit::ui::DelayVisualizer::notes(), 1));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
                                                             juce::StringArray { "Post EQ", "Decay EQ" }, 0),
                number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),

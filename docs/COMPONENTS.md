@@ -181,11 +181,18 @@ panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
 panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 ```
 
+## Compressor timing
+
+`TimingResponseInset.h` draws attack and release on separate logarithmic axes. Call `setResponse (rise, recovery)` on the message thread with two vectors of `TimingResponseInset::Sample`. Each sample is a positive time in milliseconds and a nonnegative reduction in dB. Order each vector by increasing time, measured from the corresponding burst edge. Both curves use the same peak scale.
+
+Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their ranges and use `onDragStart`, `onValueChange` and `onDragEnd`. Destroy attachments before the inset. The Gallery supplies deterministic exponential curves. The plugin owns its response worker and sends completed samples to the inset.
+
 ## Time-effect views (delay1, reverb1)
 
 | Piece | Header | Purpose |
 |---|---|---|
 | `TimeEffectView` | `TimeEffectView.h` | The frame with View Switch, State Light, Freeze tint, Handles and Value Pills; `addControl` lets a child take presses; `hintAlpha()` for hover hints. |
+| `DelayVisualizer` | `DelayVisualizer.h` | Ping-pong echoes over a four-beat Trail or stereo Field. Bind a choice using `DelayVisualizer::notes()` and Feedback and Width in percent. Call `pushInput (db, elapsedSeconds)` on the message thread, `setTempo (bpm)` for the grid, `setFrozen` to pause history and `show (DelayVisualizer::View::field)` to restore the Field. |
 | `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
 | `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
 | `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |

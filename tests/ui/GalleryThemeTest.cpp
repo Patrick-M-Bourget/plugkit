@@ -265,3 +265,86 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     CHECK_FALSE (decay->isVisible());
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("band3_gain")->load() - 7.0f) < 0.001f);
 }
+
+#include "plugkit/ui/TimingResponseInset.h"
+
+namespace
+{
+void moveGalleryHandle (juce::Component& h, float dx, float dy, bool fine = false)
+{
+    const auto start = h.getLocalBounds().getCentre().toFloat();
+    const auto held = juce::ModifierKeys::leftButtonModifier | (fine ? static_cast<int> (juce::ModifierKeys::shiftModifier) : 0);
+    h.mouseDown (harness::mouseEvent (h, start, held, start));
+    h.mouseDrag (harness::mouseEvent (h, start.translated (dx, dy), held, start));
+    h.mouseUp (harness::mouseEvent (h, start.translated (dx, dy), {}, start));
+}
+}
+
+TEST_CASE ("Gallery timing handles group fine drags and keyboard repeats and finish on removal")
+{
+    using Inset = plugkit::ui::TimingResponseInset;
+    juce::ScopedJuceInitialiser_GUI gui;
+    int starts = 0, ends = 0;
+    {
+        Inset inset;
+        inset.setSize (406, 204);
+        inset.setResponse ({ { 0.1, 0 }, { 1000, 10 } }, { { 1, 10 }, { 10000, 0 } });
+        auto& h = inset.attack;
+        h.onDragStart = [&] { ++starts; };
+        h.onDragEnd = [&] { ++ends; };
+        h.setValue (5, juce::dontSendNotification);
+        moveGalleryHandle (h, 24, 0, true);
+        const auto fine = h.getValue();
+        CHECK (fine > 5);
+        h.setValue (5, juce::dontSendNotification);
+        moveGalleryHandle (h, 24, 0);
+        CHECK (h.getValue() > fine);
+        CHECK (starts == 2);
+        CHECK (ends == 2);
+        const auto before = h.getValue();
+        for (int i = 0; i < 3; ++i)
+            REQUIRE (h.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+        CHECK (h.getValue() > before);
+        CHECK (starts == 3);
+        CHECK (ends == 2);
+        h.keyStateChanged (false);
+        CHECK (ends == 3);
+        h.mouseDown (harness::mouseEvent (h, { 12, 12 }, juce::ModifierKeys::leftButtonModifier));
+    }
+    CHECK (starts == 4);
+    CHECK (ends == starts);
+}
+
+TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    DelayVisualizer v (processor.parameter ("echo_note"), processor.parameter ("feedback"), processor.parameter ("width"));
+    v.setSize (670, 310);
+    moveGalleryHandle (v.first, 76, 0);
+    CHECK (v.first.getValue() == 3);
+    moveGalleryHandle (v.tail, 0, -40);
+    CHECK (v.tail.getValue() > 60);
+    auto feedback = v.tail.getValue();
+    v.onViewPicked (1);
+    CHECK (v.first.getValue() == 3);
+    CHECK (v.tail.getValue() == feedback);
+    CHECK (v.left.isVisible());
+    moveGalleryHandle (v.left, -20, 0);
+    CHECK (v.right.getValue() > 75);
+    moveGalleryHandle (v.right, -40, 0);
+    CHECK (v.left.getValue() < 65);
+    moveGalleryHandle (v.first, 0, 35);
+    CHECK (v.first.getValue() < 3);
+    auto note = v.first.getValue(), width = v.left.getValue();
+    v.onViewPicked (0);
+    CHECK_FALSE (v.right.isVisible());
+    CHECK (v.first.getValue() == note);
+    CHECK (v.left.getValue() == width);
+    CHECK (v.tail.getValue() == feedback);
+    v.setFrozen (true);
+    auto before = v.createComponentSnapshot (v.getLocalBounds());
+    v.pushInput (0, 0.1);
+    CHECK (changedPixels (before, v.createComponentSnapshot (v.getLocalBounds())) == 0);
+}

@@ -1,3 +1,4 @@
+#include "plugkit/ui/TimingResponseInset.h"
 // The gallery's pages (Gallery.h): one builder per category, each adding a specimen per piece. A new UI piece gets a
 // specimen here in the PR that adds it, on the page of its kind (CLAUDE.md): make it as a plugin would, with the opt-in
 // look on, and name its header and what it is for.
@@ -506,6 +507,49 @@ void wheelPage (PageContext& page)
 
 void delayPage (PageContext& page)
 {
+    {
+        using namespace plugkit::ui;
+        auto& s = page.add ("delay1   /   Ping-pong", "ui/plugkit/ui/DelayVisualizer.h",
+                            "Drag the first echo along the beat grid or into the field. Drag the last echo vertically for feedback. Pull the arrows apart for stereo width.", 670, 356);
+        page.processor.set ("feedback", 72);
+        auto& view = s.make<DelayVisualizer> (page.parameter ("echo_note"), page.parameter ("feedback"), page.parameter ("width"));
+        s.place (view, { 0, 0, 670, 310 });
+        auto& freeze = s.make<staple::PillButton> ("Freeze");
+        freeze.setClickingTogglesState (true);
+        freeze.onClick = [&view, &freeze] { view.setFrozen (freeze.getToggleState()); };
+        s.place (freeze, { 578, 320, freeze.idealWidth(), 24 });
+        struct History final : juce::Timer
+        {
+            explicit History (DelayVisualizer& target) : view (target)
+            {
+                for (int i = 0; i < 120; ++i) timerCallback();
+                startTimerHz (30);
+            }
+            ~History() override { stopTimer(); }
+            void timerCallback() override
+            {
+                if (view.isFrozen()) return;
+                view.pushInput (-2 - (step % 15) * 1.6 - 4 * std::sin (step * 2.4), 1.0 / 30);
+                step = (step + 1) % 120;
+            }
+            DelayVisualizer& view;
+            int step = 0;
+        };
+        s.make<History> (view);
+        auto& values = s.make<Painted> ([&view] (juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setFont (staple::font (12, staple::Weight::medium));
+            g.setColour (colour::refinedLabel);
+            g.drawText ("120 BPM      " + view.first.parameter().getCurrentValueAsText()
+                        + "      Feedback " + view.tail.parameter().getCurrentValueAsText()
+                        + "      Width " + view.left.parameter().getCurrentValueAsText(), area, juce::Justification::centredLeft);
+        });
+        s.place (values, { 12, 320, 540, 24 });
+        for (auto id : { "echo_note", "feedback", "width" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), [&values] (float) { values.repaint(); });
+        if (page.state == State::hover)
+            view.show (DelayVisualizer::View::field);
+        s.setHoverTarget (view.first);
+    }
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
                             "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Low Cut 120 Hz, Tone 6 kHz, 4 passes.",
@@ -1552,7 +1596,7 @@ void compPage (PageContext& page)
 {
     using namespace plugkit::ui;
     auto& s = page.add ("Transfer curve", "ui/plugkit/ui/TransferCurveGraph.h",
-                        "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 604, 350);
+                        "The read-only rings follow the graph. Threshold meters the simulated input. Ratio shows gain reduction from 0 to 24 dB, counterclockwise. Drag the faces to edit.", 530, 350);
     struct Detector final : LevelReading
     {
         double next (double seconds) override
@@ -1597,6 +1641,33 @@ void compPage (PageContext& page)
         s.place (dial, { 392, y, 150, dial.idealHeight() });
         y += 112;
     }
+    auto& timing = page.add ("Timing response", "ui/plugkit/ui/TimingResponseInset.h",
+                             "Drag Attack or Release horizontally. Hold Shift for fine control. Each half shows gain reduction on its own logarithmic time axis.", 406, 204);
+    auto& inset = timing.make<TimingResponseInset>();
+    timing.place (inset, timing.stageBounds());
+    timing.setHoverTarget (inset.attack);
+    for (auto* h : { &inset.attack, &inset.release })
+    {
+        auto& param = page.parameter (h == &inset.attack ? "attack" : "release");
+        timing.make<juce::SliderParameterAttachment> (param, *h);
+        h->setDoubleClickReturnValue (true, param.convertFrom0to1 (param.getDefaultValue()));
+        h->setArrowSteps (h == &inset.attack ? 0.5 : 5, h == &inset.attack ? 0.05 : 0.5);
+    }
+    auto refresh = [&inset, &processor = page.processor] {
+        auto read = [&processor] (const char* id) { return processor.parameterState().getRawParameterValue (id)->load(); };
+        std::vector<TimingResponseInset::Sample> rise, recovery;
+        const double attack = read ("attack"), release = read ("release");
+        for (int i = 0; i <= 100; ++i)
+        {
+            const double ms = std::pow (10.0, i * 0.04);
+            rise.push_back ({ ms / 10, 12 * (1 - std::exp (-ms / (10 * attack))) });
+            recovery.push_back ({ ms, 12 * std::exp (-ms / release) });
+        }
+        inset.setResponse (std::move (rise), std::move (recovery));
+    };
+    for (auto id : { "attack", "release" })
+        timing.make<juce::ParameterAttachment> (page.parameter (id), [refresh] (float) { refresh(); });
+    refresh();
 }
 
 } // namespace
@@ -1608,8 +1679,8 @@ const std::vector<PageInfo>& pages()
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
         { "limiter1", "limiter1", "Combined history, quality settings and linked strips.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
-        { "comp1", "comp1", "Transfer curve and compressor controls.", compPage, true },
-        { "delay1", "delay1", "Loop response, stereo width and tap controls.", delayPage, true },
+        { "comp1", "comp1", "Transfer curve, reduction metering and timing response.", compPage, true },
+        { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", editorPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Hover labels, editable values and the help bar below the footer.", tooltipsPage },
