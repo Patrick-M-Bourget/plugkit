@@ -9,6 +9,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <atomic>
+
+using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 namespace eq = plugkit::ui::eq;
 
@@ -211,4 +214,130 @@ TEST_CASE ("A plugin's dynamics section opens between Gain and Q on a Dynamic Ba
     CHECK (section.isVisible());
     CHECK (host.control ("Hide Band 2 dynamics").isVisible());
     CHECK (host.panel().getWidth() == eq::BandPanel::openWidth);
+}
+
+namespace
+{
+// A Live Gain host: the stored Live Gain, whether any audio has played, and the Global Bypass as it is held.
+class LiveHost final : public eq::EqHost
+{
+public:
+    explicit LiveHost (plugkit::ui::EditHistory& history) : history_ (history) {}
+    plugkit::ui::EditHistory& editHistory() override { return history_; }
+    double sampleRate() const override { return 48000.0; }
+    double liveGainDb (int /*slot*/) const override { return live; }
+    bool hasProcessedAudio() const override { return audio; }
+    const std::atomic<float>* globalBypass() const override { return bypass; }
+
+    // The stored Live Gain (as heard), whether any audio has played, and the Global Bypass's raw value, or nullptr.
+    double live = 0.0;
+    bool audio = true;
+    const std::atomic<float>* bypass = nullptr;
+
+private:
+    plugkit::ui::EditHistory& history_;
+};
+} // namespace
+
+TEST_CASE ("Dynamic Range Ring: the Live Gain is drawn unscaled from the knob, only past 0.05 dB and only while heard")
+{
+    Host host;
+    LiveHost liveHost (host.ed().history);
+    staple::Knob gain { staple::tokens::knob::gain, "Gain" };
+    gain.setRange (-30.0, 30.0);
+    gain.setValue (6.0);
+    eq::DynamicRangeRing ring (liveHost, host.ed().editing, gain);
+
+    liveHost.live = 8.0;
+    ring.show (0);
+    CHECK_FALSE (ring.liveValue().has_value());
+    CHECK_FALSE (ring.bypassed());
+
+    host.addBell (2, 1000.0f);
+    ring.show (2);
+
+    // Gain Scale 1: the movement over the stored knob, unscaled, only past 0.05 dB.
+    liveHost.live = 6.06;
+    REQUIRE (ring.liveValue().has_value());
+    CHECK_THAT (*ring.liveValue(), WithinAbs (6.06, 1.0e-9));
+    liveHost.live = 6.04;
+    CHECK_FALSE (ring.liveValue().has_value());
+    liveHost.live = 5.94;
+    REQUIRE (ring.liveValue().has_value());
+    CHECK_THAT (*ring.liveValue(), WithinAbs (5.94, 1.0e-9));
+
+    liveHost.audio = false;
+    CHECK_FALSE (ring.liveValue().has_value());
+    liveHost.audio = true;
+    liveHost.live = 8.0;
+    REQUIRE (ring.liveValue().has_value());
+    CHECK_THAT (*ring.liveValue(), WithinAbs (8.0, 1.0e-9));
+
+    // Gain Scale 0.5: the movement is added to the stored Gain and divided by the scale.
+    host.ed().parameters.gainScale = [] { return 0.5; };
+    liveHost.live = 1.0;
+    REQUIRE (ring.liveValue().has_value());
+    CHECK_THAT (*ring.liveValue(), WithinAbs (2.0, 1.0e-9));
+
+    host.ed().parameters.gainScale = [] { return 0.0; };
+    liveHost.live = 1.0;
+    CHECK_FALSE (ring.liveValue().has_value());
+
+    host.ed().parameters.gainScale = [] { return 1.0; };
+    liveHost.live = 8.0;
+
+    // Global Bypass at 0.5: none; just under, it is drawn.
+    std::atomic<float> global { 0.5f };
+    liveHost.bypass = &global;
+    CHECK_FALSE (ring.liveValue().has_value());
+    global.store (0.49f);
+    REQUIRE (ring.liveValue().has_value());
+    CHECK_THAT (*ring.liveValue(), WithinAbs (8.0, 1.0e-9));
+    liveHost.bypass = nullptr;
+
+    // Band 2's Bypass: none, and the ring is not bypassed.
+    host.set ("band2_bypass", 1.0f);
+    CHECK_FALSE (ring.liveValue().has_value());
+    CHECK_FALSE (ring.bypassed());
+    host.set ("band2_bypass", 0.0f);
+
+    // Dynamics Bypass: none, and the ring is bypassed.
+    host.set ("band2_dynamics_bypass", 1.0f);
+    CHECK_FALSE (ring.liveValue().has_value());
+    CHECK (ring.bypassed());
+}
+
+TEST_CASE ("Dynamic Range Ring: show attaches it to the shown Band's Dynamic Range, and to none without one")
+{
+    Host host;
+    LiveHost liveHost (host.ed().history);
+    staple::Knob gain { staple::tokens::knob::gain, "Gain" };
+    gain.setRange (-30.0, 30.0);
+    gain.setValue (6.0);
+    eq::DynamicRangeRing ring (liveHost, host.ed().editing, gain);
+
+    host.set ("band2_dynamic_range", -6.0f);
+    ring.show (2);
+    CHECK (ring.hasParameter());
+    CHECK (ring.setsRange());
+    CHECK_THAT (ring.getValue(), WithinAbs (-6.0, 1.0e-3));
+    CHECK (ring.getTitle() == "Band 2 Dynamic Range");
+
+    ring.setValue (-12.0, juce::sendNotificationSync);
+    CHECK_THAT (host.value ("band2_dynamic_range"), WithinAbs (-12.0f, 1.0e-3f));
+
+    ring.show (3);
+    CHECK_THAT (ring.getValue(), WithinAbs (0.0, 1.0e-9));
+    CHECK (ring.getTitle() == "Band 3 Dynamic Range");
+    ring.setValue (4.0, juce::sendNotificationSync);
+    CHECK_THAT (host.value ("band3_dynamic_range"), WithinAbs (4.0f, 1.0e-3f));
+    CHECK_THAT (host.value ("band2_dynamic_range"), WithinAbs (-12.0f, 1.0e-3f));
+
+    ring.show (1);
+    CHECK_FALSE (ring.hasParameter());
+    CHECK_FALSE (ring.setsRange());
+
+    ring.show (0);
+    CHECK_FALSE (ring.hasParameter());
+    CHECK_FALSE (ring.setsRange());
 }
