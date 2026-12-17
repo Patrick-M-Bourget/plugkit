@@ -739,7 +739,27 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         CHECK (std::abs (value ("comp_threshold") + 27) < 0.001f);
         CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
     }
+    CHECK_FALSE (editor.advanced.isVisible());
     p.set ("comp_view", 1);
+    REQUIRE (editor.advanced.isVisible());
+    auto* details = harness::findChild<juce::Component> (*expanded, [] (auto& c) { return c.getName() == "Compressor advanced"; });
+    REQUIRE (details != nullptr);
+    CHECK_FALSE (details->isVisible());
+    editor.advanced.setToggleState (true, juce::sendNotificationSync);
+    CHECK (details->isVisible());
+    auto* key = harness::findChild<staple::ChoiceChip> (*details);
+    REQUIRE (key != nullptr);
+    key->pick (1);
+    CHECK (value ("comp_key") == 1);
+    auto* gateHold = harness::findChild<staple::LabelledKnob> (*details, [] (auto& c) { return c.getName() == "Gate Hold"; });
+    REQUIRE (gateHold != nullptr);
+    auto* copy = harness::findChild<staple::LabelledKnob> (page, [gateHold] (auto& c) {
+        return &c != gateHold && c.getName() == "Gate Hold";
+    });
+    REQUIRE (copy != nullptr);
+    gateHold->knob().setValue (87, juce::sendNotificationSync);
+    CHECK (std::abs (copy->knob().getValue() - 87) < 0.01);
+    CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
     auto* outMeter = harness::findChild<plugkit::ui::OutputMeter> (editor);
     REQUIRE (outMeter != nullptr);
     CHECK (outMeter->getParentComponent()->isVisible());
@@ -748,10 +768,15 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
     editor.footer.viewSwitch().onClick();
     CHECK_FALSE (editor.view.isVisible());
+    CHECK_FALSE (editor.advanced.isVisible());
     CHECK (outMeter->getParentComponent()->isVisible());
     editor.footer.viewSwitch().onClick();
     CHECK (quick->isVisible());
     p.set ("comp_view", 1);
+    CHECK (details->isVisible());
+    CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
+    editor.advanced.setToggleState (false, juce::sendNotificationSync);
+    CHECK_FALSE (details->isVisible());
     editor.footer.viewSwitch().onClick();
     for (int i = 0; i < 8; ++i)
     {
@@ -1088,6 +1113,9 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     p.set ("ratio", 1);
     c.advance (1);
     CHECK (c.gateReduction > 19);
+    p.set ("comp_gate_range", 6);
+    c.advance (1);
+    CHECK (std::abs (c.gateReduction - 6) < 0.1);
     CHECK (std::abs (c.input - c.output - c.gateReduction) < 0.01);
     p.set ("gate_on", 0);
     c.advance (0.1);
@@ -1759,4 +1787,40 @@ TEST_CASE ("Gallery EQ output clips latch until cleared and bypass ignores trim"
     output.advance();
     CHECK_FALSE (output.isClipLit (0));
     CHECK_FALSE (output.isClipLit (1));
+}
+
+TEST_CASE ("Gallery Comp1 external detection and cut slopes affect the key independently of input")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    c.chooseSource (0);
+    p.set ("gate_on", 0);
+    c.advance (0.01);
+    const auto input = c.input, internal = c.detector;
+    p.set ("comp_key", 1);
+    c.advance (0);
+    CHECK (std::abs (c.input - input) < 0.001);
+    CHECK (std::abs (c.detector - internal) > 1);
+    p.set ("comp_hp_slope", 47);
+    p.set ("comp_lp_slope", 24);
+    CHECK (c.bands.read (1).eq.slope == 48);
+    CHECK (c.bands.read (3).eq.slope == 24);
+    CHECK (c.response (30) < -50);
+}
+
+TEST_CASE ("Gallery Comp1 gate hold keeps the gate open through a short gap")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    p.set ("gate_on", 1);
+    p.set ("gate_threshold", -30);
+    p.set ("comp_gate_hold", 250);
+    p.set ("comp_gate_release", 5);
+    c.detector = -10;
+    c.gateLoss (0.1);
+    c.detector = -60;
+    CHECK (c.gateLoss (0.1) < 0.1);
+    CHECK (c.gateLoss (0.3) > 19);
 }

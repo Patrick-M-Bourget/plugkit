@@ -47,6 +47,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         namespace f = plugkit::ui::eq::field;
         if (slot == 2 && (field == f::gain || field == f::q || field == f::frequency))
             return "band3_" + field;
+        if (field == f::slope && slot != 2) return slot == 1 ? "comp_hp_slope" : "comp_lp_slope";
         if (field == f::frequency) return slot == 1 ? "detect_low" : "detect_high";
         if (field == f::bypass) return slot == 1 ? "hp_bypass" : slot == 2 ? "band3_bypass" : "lp_bypass";
         return {};
@@ -222,6 +223,10 @@ struct Compressor final : plugkit::ui::eq::EqHost
         GateSettings settings;
         settings.on = true;
         settings.thresholdDb = value ("gate_threshold");
+        settings.rangeDb = value ("comp_gate_range");
+        settings.attackMs = value ("comp_gate_attack");
+        settings.holdMs = value ("comp_gate_hold");
+        settings.releaseMs = value ("comp_gate_release");
         gate.setSettings (settings, DetectionSource::Internal, {}, ! gateRunning);
         gateRunning = true;
         std::array<float, plugkit::runSamples> block;
@@ -241,7 +246,11 @@ struct Compressor final : plugkit::ui::eq::EqHost
         phase = std::fmod (phase + seconds, 24.0);
         const auto [db, hz] = signal();
         input = db;
-        detector = juce::jlimit (-80.0, 0.0, source < 0 ? db + response (hz) : filteredLevel (db, hz));
+        // An independent 120 BPM kick drives the detector without replacing the track.
+        const bool external = value ("comp_key") > 0.5;
+        const double key = external ? std::max (-80.0, -4.0 - 190 * std::fmod (phase + 0.25, 0.5)) : db;
+        const double frequency = external ? 90.0 : hz;
+        detector = juce::jlimit (-80.0, 0.0, source < 0 && ! external ? db + response (hz) : filteredLevel (key, frequency));
         if (value ("bypass") > 0.5)
         {
             hold = reduction = gateReduction = 0;
