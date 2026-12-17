@@ -138,6 +138,28 @@ TEST_CASE ("An Arc Slider takes presses only on its band, drags its value up its
     CHECK (arc.tooltipTitle() == "Width");
 }
 
+TEST_CASE ("An Arc Slider's band is exactly its hit width across, and its ideal size holds its glow or, on a short arc, its end marks")
+{
+    ArcEditor host;
+    auto& arc = *host.arc;
+    // On the 9 o'clock line, the band is exactly hitWidth / 2 (7 px) either side of the radius.
+    CHECK (arc.isOnArc (juce::Point<float> (0.0f, 43.0f)));
+    CHECK (arc.isOnArc (juce::Point<float> (14.0f, 43.0f)));
+    CHECK_FALSE (arc.isOnArc (juce::Point<float> (-0.5f, 43.0f)));
+    CHECK_FALSE (arc.isOnArc (juce::Point<float> (14.5f, 43.0f)));
+    // The glow (36 + 7 = 43) beats the marks (|x| 6.947 + 20; |y| 35.323 + 5).
+    CHECK (arc.idealSize() == 86);
+    const auto low = arc.endMarkCentre (true), high = arc.endMarkCentre (false);
+    CHECK_THAT (low.x, WithinAbs (36.0527f, 1.0e-3));
+    CHECK_THAT (low.y, WithinAbs (78.3233f, 1.0e-3));
+    CHECK_THAT (high.x, WithinAbs (36.0527f, 1.0e-3));
+    CHECK_THAT (high.y, WithinAbs (7.6767f, 1.0e-3));
+    // A short arc: the marks' half width (25.9515 + 20 = 45.95) beats the glow, so 92.
+    staple::ArcSlider shortArc (36.0f, 70.0f, 110.0f, "Width");
+    shortArc.setEndMarks ({ "Mono" }, { "Stereo" });
+    CHECK (shortArc.idealSize() == 92);
+}
+
 TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks beyond its ends, inside its ideal size")
 {
     ArcEditor host;
@@ -383,6 +405,37 @@ TEST_CASE ("A knob's end labels sit past its sweep's ends, outside its face, ins
         for (int x = area.getX(); x < area.getRight(); ++x)
             drawn = drawn || image.getPixelAt (x, y).getBrightness() > 0.3f;
     CHECK (drawn);
+}
+
+TEST_CASE ("A knob's end labels set its ideal size exactly: held in a standard knob's shadow, widening a tiny knob, deepening a refined one, at one end too")
+{
+    // Standard 40 px: the shadow (20 px margin) beats the labels (y 11 px, x 8.6 px).
+    staple::Knob standard (40.0f, "Pitch");
+    CHECK (standard.getIdealSize() == 80);
+    standard.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (standard.getIdealSize() == 80);
+    // Standard 10 px: the labels (x 0.78 * 5 + 13 - 5 = 11.9 px) beat the small shadow (11 px).
+    staple::Knob tiny (10.0f, "Pitch");
+    CHECK (tiny.getIdealSize() == 32);
+    tiny.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (tiny.getIdealSize() == 34);
+    // Refined 56 px: nothing marks (7.8 px) before, the labels (y 6 + 5 = 11 px) after.
+    staple::Knob refined (56.0f, "Pitch");
+    refined.setLook (staple::Knob::Look::refined);
+    CHECK (refined.getIdealSize() == 72);
+    refined.setEndLabels ({ "-12" }, { "+12" });
+    CHECK (refined.getIdealSize() == 78);
+    refined.setBounds (0, 0, 78, 78);
+    const auto low = refined.endLabelCentre (true), high = refined.endLabelCentre (false);
+    CHECK_THAT (low.x, WithinAbs (17.16f, 1.0e-3));
+    CHECK_THAT (low.y, WithinAbs (73.0f, 1.0e-3));
+    CHECK_THAT (high.x, WithinAbs (60.84f, 1.0e-3));
+    CHECK_THAT (high.y, WithinAbs (73.0f, 1.0e-3));
+    // One end alone deepens it the same way; no labels leaves it at its look's own margin.
+    refined.setEndLabels ({ "0%" }, {});
+    CHECK (refined.getIdealSize() == 78);
+    refined.setEndLabels ({}, {});
+    CHECK (refined.getIdealSize() == 72);
 }
 
 TEST_CASE ("Side buttons sit at a knob's base, left and right, below its centre, and set their parameters")
