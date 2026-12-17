@@ -389,8 +389,8 @@ void knobsPage (PageContext& page)
         }
     }
     {
-        auto& s = page.add ("RangeRing placements", controls + "RangeRing.h  setPlacement",
-                            "Drag the face to move the threshold. Drag the red ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
+        auto& s = page.add ("RangeRing placements (generic)", controls + "RangeRing.h  setPlacement",
+                            "For signed Gain changes, see Dynamic EQ. Here the face moves a threshold. Drag the red ring to change the span. Each example starts at -40 dB with a 12 dB span.", 510, 178);
         int x = 0;
         for (auto placement : { staple::RangeRing::Placement::fromValue, staple::RangeRing::Placement::belowValue,
                                 staple::RangeRing::Placement::centredOnValue })
@@ -664,7 +664,7 @@ void metersPage (PageContext& page)
 // Views and painters -----------------------------------------------------------------------------------------------
 
 // A plugin of 6 Bands for the live EQ display: Band 1 a fixed Low Cut on a "low_cut" of its own (reverb1's), Bands 2 to 6
-// with eq1's fields, and the EqHost the display asks for the rest (no Live Gains, Solo or Analyzer).
+// with signed Dynamic Range. The Gallery supplies simulated movement without running audio.
 class EqBandsProcessor final : public juce::AudioProcessor
 {
 public:
@@ -686,6 +686,11 @@ public:
                    std::make_unique<juce::AudioParameterFloat> (id ("frequency"), name + " Frequency", frequency, slot == 3 ? 400.0f : 3000.0f),
                    std::make_unique<juce::AudioParameterFloat> (id ("gain"), name + " Gain", juce::NormalisableRange<float> (-30.0f, 30.0f),
                                                                 slot == 3 ? 4.0f : -5.0f),
+                   std::make_unique<juce::AudioParameterFloat> (id ("dynamic_range"), name + " Dynamic Range",
+                       juce::NormalisableRange<float> (-30.0f, 30.0f), 0.0f,
+                       juce::AudioParameterFloatAttributes().withStringFromValueFunction (
+                           [] (float db, int) { return juce::String (db, 2) + " dB"; })),
+                   std::make_unique<juce::AudioParameterBool> (id ("dynamics_bypass"), name + " Dynamics Bypass", false),
                    std::make_unique<juce::AudioParameterFloat> (id ("q"), name + " Q", juce::NormalisableRange<float> (0.025f, 40.0f, 0.0f, 0.3f), 1.2f),
                    std::make_unique<juce::AudioParameterFloat> (id ("slope"), name + " Slope", juce::NormalisableRange<float> (6.0f, 96.0f), 12.0f),
                    std::make_unique<juce::AudioParameterBool> (id ("brickwall"), name + " Brickwall", false),
@@ -723,6 +728,19 @@ struct LiveEq final : plugkit::ui::eq::EqHost
     plugkit::ui::EditHistory& editHistory() override { return history; }
     double sampleRate() const override { return 48000.0; }
 
+    // Movement is the detector output for this illustration, never a threshold or a second gain.
+    double movement = 0.0;
+    bool hasProcessedAudio() const override { return movement > 0.0; }
+    double liveGainDb (int slot) const override
+    {
+        if (slot < 1 || slot > editing.slots())
+            return 0.0;
+        const auto band = editing.band (slot);
+        if (band.eq.bypass || band.dynamicsBypass || ! isDynamic (band))
+            return band.eq.gain;
+        return juce::jlimit (-30.0, 30.0, band.eq.gain + movement * band.dynamicRange);
+    }
+
     EqBandsProcessor processor;
     plugkit::ui::EditHistory history { processor };
     plugkit::ui::eq::BandParameters parameters { processor.state, 6, [] (int slot, const juce::String& name) -> juce::String {
@@ -732,6 +750,82 @@ struct LiveEq final : plugkit::ui::eq::EqHost
                                                 } };
     plugkit::ui::eq::BandEditing editing { parameters, history };
 };
+
+class GainReadings final : public juce::Component, private juce::Timer
+{
+public:
+    GainReadings (LiveEq& eq, plugkit::ui::eq::BandPanel& owner) : live (eq), panel (owner) { startTimerHz (15); }
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds();
+        const int slot = panel.shownSlot();
+        g.setColour (colour::text2);
+        g.setFont (staple::font (14, staple::Weight::semiBold));
+        if (slot == 0 || ! plugkit::hasDynamics (live.editing.band (slot).eq.shape))
+        {
+            g.drawText ("Select a Bell to edit its Dynamic Range", area, juce::Justification::centred);
+            return;
+        }
+        const auto b = live.editing.band (slot);
+        auto column = [&] (juce::String title, double value, juce::Colour ink) {
+            auto box = area.removeFromLeft (getWidth() / 4);
+            g.setFont (staple::font (11, staple::Weight::bold));
+            g.setColour (colour::refinedLabel);
+            g.drawText (title, box.removeFromTop (18), juce::Justification::centred);
+            g.setFont (staple::font (17, staple::Weight::semiBold));
+            g.setColour (ink);
+            g.drawText ((value > 0 ? "+" : "") + juce::String (value, 2) + " dB", box, juce::Justification::centred);
+        };
+        column ("GAIN", b.eq.gain, colour::text1);
+        column ("DYNAMIC RANGE", b.dynamicRange, colour::dynRange.brighter (0.35f));
+        column ("FULL MOVEMENT", juce::jlimit (-30.0, 30.0, b.eq.gain + b.dynamicRange), colour::text1);
+        column (b.dynamicsBypass || b.eq.bypass ? "BYPASSED" : "LIVE GAIN", live.liveGainDb (slot), colour::dynLive);
+    }
+
+private:
+    void timerCallback() override { repaint(); }
+    LiveEq& live;
+    plugkit::ui::eq::BandPanel& panel;
+};
+
+void dynamicPage (PageContext& page)
+{
+    namespace eq = plugkit::ui::eq;
+    auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
+                        "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
+                        "Band 3 cuts, Band 5 boosts. The slider simulates detector movement without audio.", 680, 520);
+    auto& live = s.keep (std::make_shared<LiveEq>());
+    for (int slot : { 3, 5 })
+    {
+        auto& p = *live.parameters.find (slot, eq::field::dynamicRange);
+        p.setValueNotifyingHost (p.convertTo0to1 (slot == 3 ? -8.0f : 7.0f));
+    }
+    auto& display = s.make<eq::EqDisplay> (live, live.editing);
+    s.place (display, { 0, 0, 680, 215 });
+    auto& panel = s.make<eq::BandPanel> (live, live.editing);
+    s.place (panel, { 0, 215, 680, 170 });
+    panel.setAnchor ({ 340, 382 });
+    display.onSelectionChanged = [target = juce::Component::SafePointer<eq::BandPanel> (&panel)] (int slot) {
+        if (target != nullptr)
+            target->show (slot);
+    };
+    panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
+    display.selectBand (3);
+    refineChildren (panel);
+    s.place (s.make<GainReadings> (live, panel), { 0, 395, 680, 46 });
+    auto& label = s.make<juce::Label> ("", "Simulated movement");
+    s.place (label, { 45, 455, 168, 38 });
+    auto& motion = s.make<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
+    motion.setName ("Simulated detector movement");
+    motion.setRange (0, 100, 1);
+    motion.setTextValueSuffix (" %");
+    motion.setColour (juce::Slider::trackColourId, colour::curveMain);
+    motion.setColour (juce::Slider::thumbColourId, colour::refinedRing);
+    motion.onValueChange = [&live, &motion] { live.movement = motion.getValue() / 100.0; };
+    motion.setValue (50, juce::sendNotificationSync);
+    s.place (motion, { 210, 455, 430, 38 });
+    s.setHoverTarget (panel);
+}
 
 void viewsPage (PageContext& page)
 {
@@ -836,6 +930,7 @@ void viewsPage (PageContext& page)
 const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
+        { "Dynamic EQ", "dynamic-eq", "The eq1 Band panel with simulated detector movement at 100% Gain Scale.", dynamicPage },
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
