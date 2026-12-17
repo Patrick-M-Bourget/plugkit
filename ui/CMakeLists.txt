@@ -41,6 +41,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicsSection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DetectionRangeBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/QualityPopover.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DelayVisualizer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ReverbVisualizer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterStrip.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterDisplay.cpp

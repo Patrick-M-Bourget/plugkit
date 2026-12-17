@@ -163,6 +163,14 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.source.bypass.load() > 0.5f);
     session.editHistory().undo();
     CHECK (editor.source.bypass.load() < 0.5f);
+    editor.footer.viewSwitch().switcher().segment (1).onClick();
+    CHECK (editor.compactStrip.isVisible());
+    CHECK (editor.compactPeak.isVisible());
+    CHECK_FALSE (editor.display.isVisible());
+    CHECK (editor.getWidth() == 960);
+    editor.footer.viewSwitch().switcher().segment (0).onClick();
+    CHECK (editor.strip.isVisible());
+    CHECK_FALSE (editor.compactStrip.isVisible());
     session.pickUiScale (150);
     editor.applyUiScale();
     CHECK (editor.getWidth() == gallery::preview::Editor::width * 3 / 2);
@@ -361,32 +369,56 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
-    DelayVisualizer v (processor.parameter ("echo_note"), processor.parameter ("feedback"), processor.parameter ("width"));
+    DelayVisualizer v (processor.delayBindings());
     v.setSize (670, 310);
-    moveGalleryHandle (v.first, 76, 0);
-    CHECK (v.first.getValue() == 3);
-    moveGalleryHandle (v.tail, 0, -40);
-    CHECK (v.tail.getValue() > 60);
-    auto feedback = v.tail.getValue();
+    REQUIRE (DelayVisualizer::notes().size() == 24);
+    for (int i = 0; i < 24; ++i)
+    {
+        processor.set ("echo_note", static_cast<float> (i));
+        for (auto mode : { DelayVisualizer::View::field, DelayVisualizer::View::trail })
+        {
+            v.setView (mode);
+            CHECK (v.getLocalBounds().toFloat().contains (v.timeControl().centre()));
+            CHECK (v.getLocalBounds().toFloat().contains (v.feedbackControl().centre()));
+        }
+    }
+    processor.set ("echo_note", 9);
+    moveGalleryHandle (v.timeControl(), 76, 0);
+    CHECK (v.timeControl().getValue() == 12);
+    moveGalleryHandle (v.feedbackControl(), 0, -40);
+    CHECK (v.feedbackControl().getValue() > 60);
+    auto feedback = v.feedbackControl().getValue();
     v.onViewPicked (1);
-    CHECK (v.first.getValue() == 3);
-    CHECK (v.tail.getValue() == feedback);
-    CHECK (v.left.isVisible());
-    moveGalleryHandle (v.left, -20, 0);
-    CHECK (v.right.getValue() > 75);
-    moveGalleryHandle (v.right, -40, 0);
-    CHECK (v.left.getValue() < 65);
-    moveGalleryHandle (v.first, 0, 35);
-    CHECK (v.first.getValue() < 3);
-    auto note = v.first.getValue(), width = v.left.getValue();
+    CHECK (v.timeControl().getValue() == 12);
+    CHECK (v.feedbackControl().getValue() == feedback);
+    CHECK (v.widthControl (false).isVisible());
+    moveGalleryHandle (v.widthControl (false), -20, 0);
+    CHECK (v.widthControl (true).getValue() > 75);
+    moveGalleryHandle (v.widthControl (true), -40, 0);
+    CHECK (v.widthControl (false).getValue() < 65);
+    moveGalleryHandle (v.timeControl(), 0, 35);
+    CHECK (v.timeControl().getValue() < 12);
+    auto note = v.timeControl().getValue(), width = v.widthControl (false).getValue();
     v.onViewPicked (0);
-    CHECK_FALSE (v.right.isVisible());
-    CHECK (v.first.getValue() == note);
-    CHECK (v.left.getValue() == width);
-    CHECK (v.tail.getValue() == feedback);
-    v.setFrozen (true);
+    CHECK_FALSE (v.widthControl (true).isVisible());
+    CHECK (v.timeControl().getValue() == note);
+    CHECK (v.widthControl (false).getValue() == width);
+    CHECK (v.feedbackControl().getValue() == feedback);
+    processor.set ("delay_sync", 0);
+    processor.set ("delay_mode", 1);
+    processor.set ("delay_taps", 1);
+    v.refresh();
+    CHECK (&v.timeControl().parameter() == &processor.parameter ("echo_ms"));
+    CHECK (v.tapLane().isVisible());
+    CHECK (v.drawnEchoes().front().seconds == 0.375);
+    v.setView (DelayVisualizer::View::tone);
+    CHECK (v.toneControl().isVisible());
+    CHECK_FALSE (v.tapLane().isVisible());
+    processor.set ("delay_freeze", 1);
+    v.setView (DelayVisualizer::View::trail);
+    REQUIRE (v.isFrozen());
     auto before = v.createComponentSnapshot (v.getLocalBounds());
-    v.pushInput (0, 0.1);
+    v.update ({ -100, -100, -100 }, 0.1);
     CHECK (changedPixels (before, v.createComponentSnapshot (v.getLocalBounds())) == 0);
 }
 
@@ -415,7 +447,11 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     tray->openTab().onClick();
     CHECK (ceiling->isTrayOpen());
     auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
-    auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal] (auto& c) { return &c != horizontal; });
+    auto* frame = harness::findChild<gallery::preview::Frame> (page);
+    REQUIRE (frame != nullptr);
+    auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
+        return &c != horizontal && &c != &frame->editor.loudnessPanel;
+    });
     REQUIRE (horizontal != nullptr);
     REQUIRE (vertical != nullptr);
     REQUIRE (harness::settleUntil ([&] { return std::isfinite (vertical->reading().shortTerm); }));
@@ -423,6 +459,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     vertical->pauseButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
     CHECK (vertical->reading().seconds == horizontal->reading().seconds);
+    CHECK (frame->editor.feed->loudnessPaused());
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
@@ -462,10 +499,18 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);
             CHECK (std::abs (read ("release") - 500) < 0.01);
-            processor.set ("character", 50);
+            processor.set ("attack", 20);
+            processor.set ("hold", 100);
+            processor.set ("release", 1000);
+            processor.set ("character", 55);
+            CHECK (std::abs (read ("attack") - 4) < 0.01);
+            CHECK (std::abs (read ("hold") - 40) < 0.01);
+            CHECK (std::abs (read ("release") - 600) < 0.01);
             processor.set ("gate_source", 0);
+            CHECK (std::abs (read ("character") - 50) < 0.01);
             CHECK (std::abs (read ("attack") - 0.05) < 0.001);
             processor.set ("gate_source", 3);
+            CHECK (std::abs (read ("hysteresis") - 8) < 0.01);
             CHECK (std::abs (read ("hold") - 60) < 0.01);
             processor.set ("gate_source", 2);
             processor.set ("character", 25);
@@ -692,7 +737,7 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
     int compared = 0;
     for (const auto& info : gallery::pages())
     {
-        if (info.slug != "eq1" && info.slug != "comp1" && info.slug != "editor")
+        if (! info.plugin && info.slug != "editor")
             continue;
         CAPTURE (info.slug.toStdString());
         gallery::Page page (info, processor, gallery::State::rest, 1080);
@@ -713,5 +758,41 @@ TEST_CASE ("Gallery EQ, compressor and limiter share the same themed footer and 
         ++compared;
         page.setLookAndFeel (nullptr);
     }
-    CHECK (compared == 3);
+    CHECK (compared == 7);
+}
+
+TEST_CASE ("Gallery product studies load example presets and release overlays when navigating")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    for (const auto& info : gallery::pages())
+    {
+        if (! info.plugin || info.slug == "comp1" || info.slug == "limiter1") continue;
+        CAPTURE (info.slug.toStdString());
+        gallery::Page page (info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        auto* footer = harness::findChild<PluginFooter> (*frame);
+        REQUIRE (footer != nullptr);
+        auto& session = frame->session;
+        const auto presets = session.presetLibrary().factoryPresets();
+        REQUIRE (presets.size() == 2);
+        const auto id = info.slug == "gate1" ? "threshold" : info.slug == "reverb1" ? "decay"
+                     : info.slug == "delay1" ? "feedback" : "gain_scale";
+        REQUIRE (session.loadPreset (presets[0].preset, presets[0].name));
+        const auto first = processor.parameter (id).getValue();
+        REQUIRE (session.loadPreset (presets[1].preset, presets[1].name));
+        CHECK (std::abs (processor.parameter (id).getValue() - first) > 0.01f);
+        frame->editor.toggleGlobalBypass();
+        CHECK (processor.parameter ("bypass").getValue() > 0.5f);
+        session.editHistory().undo();
+        CHECK (processor.parameter ("bypass").getValue() < 0.5f);
+        footer->uiScaleMenu().pick (150);
+        REQUIRE (frame->viewport.getHorizontalScrollBar().isVisible());
+        footer->outputReadout().onClick();
+        REQUIRE (footer->outputPopover().isOpen());
+        // Destruction with the popover still open must be safe.
+    }
 }

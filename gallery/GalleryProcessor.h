@@ -36,6 +36,48 @@ public:
         auto& p = parameter (id);
         p.setValueNotifyingHost (p.convertTo0to1 (plain));
     }
+    plugkit::ui::DelayVisualizer::Bindings delayBindings()
+    {
+        using Display = plugkit::ui::DelayVisualizer;
+        std::array<plugkit::ui::TapLane::TapParameters, plugkit::maxTaps> taps {};
+        for (int i = 0; i < plugkit::maxTaps; ++i)
+        {
+            auto prefix = "tap_" + juce::String (i);
+            taps[static_cast<size_t> (i)] = { &parameter (prefix + "_time"), &parameter (prefix + "_level"), &parameter (prefix + "_pan") };
+        }
+        const auto value = [this] (const char* id) {
+            auto& param = parameter (id);
+            return static_cast<double> (param.convertFrom0to1 (param.getValue()));
+        };
+        auto read = [value] {
+            Display::Settings s;
+            s.style = static_cast<Display::Style> (juce::roundToInt (value ("delay_style")));
+            s.delayMode = static_cast<Display::DelayMode> (juce::roundToInt (value ("delay_mode")));
+            s.sync = value ("delay_sync") > 0.5;
+            s.freeze = value ("delay_freeze") > 0.5;
+            s.taps = value ("delay_taps") > 0.5;
+            s.gateOn = value ("gate_on") > 0.5;
+            s.gateThresholdDb = value ("gate_threshold");
+            s.duck = value ("delay_duck") / 100;
+            s.tempo = value ("delay_tempo");
+            s.feedback = value ("feedback") / 100;
+            s.width = value ("width") / 100;
+            s.lowCutHz = value ("lowcut");
+            s.toneHz = value ("tone");
+            s.noteLeft = plugkit::noteValueAt (juce::roundToInt (value ("echo_note")), Display::noteCount);
+            s.noteRight = plugkit::noteValueAt (juce::roundToInt (value ("echo_right")), Display::noteCount);
+            s.timeLeftMs = value ("echo_ms");
+            s.timeRightMs = value ("echo_right_ms");
+            return s;
+        };
+        // A simple two-cut response for the silent study. Delay1 supplies its engine response.
+        const auto gain = [value] (double hz) {
+            return 1.0 / std::hypot (1.0, value ("lowcut") / hz) / std::hypot (1.0, hz / value ("tone"));
+        };
+        return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
+                 parameter ("lowcut"), parameter ("tone"), parameter ("tap_count"), taps, read, gain };
+    }
+
     // Every parameter back to its default: what a page starts from.
     void reset()
     {
@@ -154,8 +196,32 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
         l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_mode", 1 }, "Delay mode",
+                                                            juce::StringArray { "Single", "Dual", "Ping-pong" }, 2),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "delay_style", 1 }, "Style",
+                                                            juce::StringArray { "Clean", "Tape", "Analog", "Lo-Fi" }, 0),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_right", 1 }, "Time right",
+                                                            plugkit::ui::DelayVisualizer::notes(), 10),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_sync", 1 }, "Sync", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_freeze", 1 }, "Freeze", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_taps", 1 }, "Taps", false),
+               number ("delay_duck", "Duck", { 0, 100 }, 0, 0, "%"),
+               number ("delay_tempo", "Tempo", { 30, 300, 1 }, 120, 0, "BPM"),
+               number ("echo_ms", "Time", skewed (1, 4000, 375), 375, 1, "ms"),
+               number ("echo_right_ms", "Time right", skewed (1, 4000, 375), 500, 1, "ms"),
+               std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "tap_count", 1 }, "Tap Count", 0, plugkit::maxTaps, 3));
+        for (int i = 0; i < plugkit::maxTaps; ++i)
+        {
+            const auto prefix = "tap_" + juce::String (i);
+            auto tap = [&] (const char* suffix, const char* name, float lo, float initial) {
+                l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { prefix + suffix, 1 }, name, lo, 1.0f, initial));
+            };
+            tap ("_time", "Tap time", 0, static_cast<float> (i + 1) / (i < 3 ? 4.0f : 9.0f));
+            tap ("_level", "Tap level", 0, 0.6f);
+            tap ("_pan", "Tap pan", -1, 0);
+        }
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
-                                                            plugkit::ui::DelayVisualizer::notes(), 1));
+                                                            plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
                                                             juce::StringArray { "Post EQ", "Decay EQ" }, 0),
                number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),
@@ -203,9 +269,9 @@ private:
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),
                number ("pitch", "Pitch", { -12.0f, 12.0f }, 0.0f, 1, "st"),
-               number ("attack", "Attack", skewed (0.02f, 100.0f, 10.0f), 5.0f, 2, "ms"),
-               number ("hold", "Hold", skewed (0.0f, 500.0f, 50.0f), 40.0f, 0, "ms"),
-               number ("release", "Release", skewed (5.0f, 2000.0f, 150.0f), 120.0f, 0, "ms"),
+               number ("attack", "Attack", skewed (0.01f, 100.0f, 10.0f), 5.0f, 2, "ms"),
+               number ("hold", "Hold", skewed (0.0f, 2000.0f, 50.0f), 40.0f, 0, "ms"),
+               number ("release", "Release", skewed (5.0f, 4000.0f, 150.0f), 120.0f, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "space", 1 }, "Space",
                                                             juce::StringArray { "Room", "Chamber", "Hall", "Plate" }, 2),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "bypass", 1 }, "Bypass", false),

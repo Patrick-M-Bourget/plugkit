@@ -11,6 +11,9 @@
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/LoudnessPanel.h"
+#include "plugkit/ui/staple/controls/MenuChip.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/FooterReadout.h"
@@ -45,7 +48,7 @@ inline std::function<void (int)> chooseStyle (LimiterStrip::Parameters params, E
 
 struct PreviewPeak
 {
-    double output, input;
+    double output, input, reduction;
 };
 
 // Synthetic sample runs at 48 kHz. Start with five seconds of peaks and advance on editor ticks.
@@ -70,7 +73,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
             const double input = gain - 21.0 + 4.0 * std::sin (seconds * 7.0) + 2.0 * std::sin (seconds * 69.0)
                                  + 22.0 * std::exp (-10.0 * std::fmod (seconds, 0.375));
             const double output = bypass.load() > 0.5f ? input : std::min (ceiling, input);
-            dest[i] = { output, input };
+            dest[i] = { output, input, input - output };
             if (loudness != nullptr) loudness->push (output);
             reduction = std::max (reduction, input - output);
         }
@@ -92,6 +95,21 @@ class PreviewShell : public EditorShell
 {
 public:
     using EditorShell::EditorShell;
+
+    // Mount an existing study in the production shell. The specimen owns the controls.
+    void mount (juce::Component& stage, PluginFooter& footer)
+    {
+        const auto children = stage.getChildren();
+        for (auto* child : children)
+            study.addChildComponent (child);
+        content().addAndMakeVisible (study);
+        study.setExplicitFocusOrder (firstFocusOrder);
+        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
+        stapleLookAndFeel().setRefinedSurfaces (true);
+        open (footer);
+    }
+    void layOutBody (juce::Rectangle<int> area) override { study.setBounds (area); }
+    juce::Component study;
     void takePalette (juce::LookAndFeel& look)
     {
         using L = staple::LookAndFeel;
@@ -109,7 +127,7 @@ class Editor final : public PreviewShell
 public:
     static constexpr int width = 1000, height = 618;
 
-    static Session::Config configForGallery (GalleryProcessor&)
+    static Session::Config commonConfig (GalleryProcessor&)
     {
         static constexpr char gentle[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="2"/><PARAM id="ceiling" value="-1"/></plugkit_gallery>)";
         static constexpr char drive[] = R"(<plugkit_gallery version="1"><PARAM id="limiter_gain" value="10"/><PARAM id="ceiling" value="-3"/></plugkit_gallery>)";
@@ -136,6 +154,18 @@ public:
         return c;
     }
 
+    static Session::Config configForGallery (GalleryProcessor& p)
+    {
+        auto c = commonConfig (p);
+        c.compactWindow = { { 960, 496 }, { 960, 496 }, { 960, 496 } };
+        return c;
+    }
+    static PluginFooter::Config limiterFooter (GalleryProcessor& p)
+    {
+        auto c = footerConfig (p);
+        c.viewSwitch = true;
+        return c;
+    }
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::output, &PreviewPeak::input, &PreviewPeak::input, p, source.bypass),
@@ -143,7 +173,17 @@ public:
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
               [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }),
           meter (p), strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
-          footer (p, p.parameterState(), session, footerConfig (p)),
+          sessionRef (session),
+          compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
+          compactPeak (history, { &PreviewPeak::output }, "Output", { .orientation = PeakMeter::Orientation::lying, .lowDb = -32.0, .scaleStepDb = 4.0 }),
+          compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
+          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying }),
+          scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
+              scaleIndex = index;
+              compactPeak.setScale (scales.at (static_cast<size_t> (index)));
+              resized();
+          }),
+          footer (p, p.parameterState(), session, limiterFooter (p)),
           qualityParameters { p.parameter ("true_peak"), p.parameter ("oversampling"), p.parameter ("dither"),
                               p.parameter ("shaping"), p.parameter ("dc_filter") },
           qualityCard (qualityParameters, session.editHistory()),
@@ -159,9 +199,12 @@ public:
             }));
         followBypass.sendInitialUpdate();
         source.display = &display;
+        source.loudness = feed.get();
+        graph.setLoudnessLine ([this] { return feed->readLoudness().shortTerm; });
+        footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         history.tick (0);
         int order = firstFocusOrder;
-        for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &meter, &strip })
+        for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &meter, &strip, &compactStrip, &scaleChip, &compactPeak, &compactReduction, &loudnessPanel })
         {
             content().addAndMakeVisible (*child);
             child->setExplicitFocusOrder (order++);
@@ -173,6 +216,28 @@ public:
 
     void layOutBody (juce::Rectangle<int> area) override
     {
+        const bool compact = sessionRef.view() == Session::View::compact;
+        const bool loudness = scales.at (static_cast<size_t> (scaleIndex)).loudness;
+        for (auto* control : std::initializer_list<juce::Component*> { &display, &meter, &strip })
+            control->setVisible (! compact);
+        compactStrip.setVisible (compact);
+        scaleChip.setVisible (compact);
+        compactPeak.setVisible (compact && ! loudness);
+        compactReduction.setVisible (compact && ! loudness);
+        loudnessPanel.setVisible (compact && loudness);
+        if (compact)
+        {
+            compactStrip.setBounds (area.removeFromTop (compactStrip.idealHeight()));
+            area.removeFromTop (10);
+            auto meters = area.reduced (12, 0);
+            scaleChip.setBounds (meters.removeFromLeft (std::max (92, scaleChip.getIdealWidth())).removeFromTop (staple::tokens::footer::itemHeight));
+            meters.removeFromLeft (20);
+            loudnessPanel.setBounds (meters);
+            compactPeak.setBounds (meters.removeFromTop (34));
+            meters.removeFromTop (10);
+            compactReduction.setBounds (meters.removeFromTop (34));
+            return;
+        }
         strip.setBounds (area.removeFromBottom (strip.idealHeight()));
         area.removeFromBottom (12);
         meter.setBounds (area.removeFromRight (staple::tokens::layout::meterWidth));
@@ -180,12 +245,20 @@ public:
         display.setBounds (area);
     }
 
+    std::shared_ptr<LoudnessFeed> feed = std::make_shared<LoudnessFeed>();
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
     LimiterDisplay display;
     OutputMeter meter;
     LimiterStrip strip;
+    Session& sessionRef;
+    LimiterStrip compactStrip;
+    PeakMeter compactPeak, compactReduction;
+    LoudnessPanel loudnessPanel;
+    const std::vector<PeakMeter::Scale> scales = PeakMeter::standardScales();
+    int scaleIndex = 1;
+    staple::MenuChip scaleChip;
     PluginFooter footer;
     QualityPopover::Parameters qualityParameters;
     FooterReadout quality { "Quality", "Quality", "Set True Peak, oversampling, dither and DC filtering." };
@@ -203,7 +276,7 @@ public:
     {
         static constexpr char light[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-14"/></plugkit_gallery>)";
         static constexpr char firm[] = R"(<plugkit_gallery version="1"><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
-        auto c = Editor::configForGallery (galleryProcessor);
+        auto c = Editor::commonConfig (galleryProcessor);
         c.productName = "PlugKit Gallery Comp1";
         c.presetFileExtension = ".comp1gallerypreset";
         c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
@@ -288,6 +361,15 @@ public:
     template <typename... Args>
     EditorFrame (GalleryProcessor& p, float scale, Args&... args)
         : session (p, p.parameterState(), Shell::configForGallery (p)), editor (p, session, args...)
+    {
+        initialise (scale);
+    }
+    EditorFrame (GalleryProcessor& p, Session::Config config, const juce::String& title)
+        : session (p, p.parameterState(), std::move (config)), editor (p, session, EditorShell::Config { title, "bypass" })
+    {
+        initialise (1.0f);
+    }
+    void initialise (float scale)
     {
         editor.setTransform (juce::AffineTransform::scale (scale));
         canvas.addAndMakeVisible (editor);

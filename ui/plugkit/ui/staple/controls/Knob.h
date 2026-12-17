@@ -109,6 +109,8 @@ public:
     // set a value pass tokens::knob::ringHitWidth), though never inside the face. nullptr removes it.
     void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset,
                   float hitWidth = 0.0f);
+    // A passive meter occupies a lane but never advertises an edit target.
+    bool isInRingLane (juce::Point<float> position) const;
     bool isOnRing (juce::Point<float> position) const;
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();

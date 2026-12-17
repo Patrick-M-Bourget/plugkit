@@ -240,7 +240,12 @@ juce::Point<float> Knob::getFaceCentre() const { return getLocalBounds().toFloat
 
 bool Knob::isOnRing (juce::Point<float> position) const
 {
-    if (ring == nullptr || ! ring->isInteractive())
+    return isInRingLane (position) && ring->isInteractive();
+}
+
+bool Knob::isInRingLane (juce::Point<float> position) const
+{
+    if (ring == nullptr)
         return false;
     const float distance = position.getDistanceFrom (getFaceCentre());
     return distance > getFaceRadius() + 1.0f && distance <= hitRadius();
@@ -450,6 +455,9 @@ void Knob::mouseExit (const juce::MouseEvent& e)
 void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown())
+        return;
+    // A forwarded press on a meter must never fall through to the face drag.
+    if (isInRingLane (e.position) && ! ring->isInteractive())
         return;
     // On the ring, or Alt held on the face of a knob whose ring takes it.
     if (isOnRingAsHit (e) || (ring != nullptr && e.mods.isAltDown() && ring->ringTakesAltDrag()))

@@ -135,8 +135,10 @@ void drawLegible (juce::Graphics& g, const juce::String& text, juce::Rectangle<f
 
 } // namespace
 
-ReverbVisualizer::ReverbVisualizer (Parameters p)
-    : TimeEffectView ("Reverb", { "Tail", "Room", "Field" }),
+ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
+    : TimeEffectView (withFrequency ? "Visualizer" : "Reverb",
+                      withFrequency ? juce::StringArray { "Tail", "Room", "Field", "Frequency" }
+                                    : juce::StringArray { "Tail", "Room", "Field" }),
       preDelayMs (p.preDelayMs), decay (p.decay), tone (p.tone), character (p.character), size (p.size),
       distance (p.distance), width (p.width), lowDecay (p.lowDecay), highDecay (p.highDecay),
       history (longestSpan, mostReadings),
@@ -580,6 +582,7 @@ void ReverbVisualizer::layOut()
     floor.setTimeScale (shownSpan, spanDepth);
     setFrozen (settings.freeze);
     placeHandles();
+    layoutFrequency (view() == View::frequency);
 }
 
 void ReverbVisualizer::placeHandles()
@@ -823,6 +826,7 @@ void ReverbVisualizer::paintView (juce::Graphics& g)
                 paintRoom (g);
             break;
         case View::field: paintField (g); break;
+        case View::frequency: break;
 
     }
 }
