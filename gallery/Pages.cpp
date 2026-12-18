@@ -286,18 +286,24 @@ void iconsPage (PageContext& page)
     s.setFixed (true);
 
     auto& buttons = page.add ("IconButton", controls + "IconButton.h",
-                              "An icon toggle: plain, lit in an accent, and the Off look (stateOff) for a bypass.", 330, 44);
+                              "Click to toggle an icon. Hold the snowflake to freeze only while pressed.", 330, 44);
     int x = 0;
     for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::note, true, false },
                                    std::tuple { staple::Icon::tap, false, false }, std::tuple { staple::Icon::automatic, true, false },
-                                   std::tuple { staple::Icon::freeze, true, false }, std::tuple { staple::Icon::power, false, true },
+                                   std::tuple { staple::Icon::freeze, false, false }, std::tuple { staple::Icon::power, false, true },
                                    std::tuple { staple::Icon::mirror, false, false } })
     {
         auto& b = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
-        b.setLitColour (icon == staple::Icon::freeze ? colour::freeze : colour::curveMain);
+        if (icon == staple::Icon::freeze)
+            plugkit::ui::TimeEffectView::configureFreeze (b, "Holds the current sound.");
+        else
+        {
+            b.setClickingTogglesState (true);
+            b.setLitColour (colour::curveMain);
+        }
         b.setOffLook (off);
         b.setToggleState (lit || off, juce::dontSendNotification);
-        buttons.place (b, { x, 10, 24, 24 });
+        buttons.place (b, { x, 9, 26, 26 });
         x += 44;
     }
 }
@@ -714,12 +720,13 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
         b.setTitle (name);
         b.setClickingTogglesState (true);
         b.setIconSize (14);
+        b.setLitColour (colour::curveMain);
         staple::setHelp (b, help, name);
         s.make<juce::ButtonParameterAttachment> (page.parameter (id), b);
         row.addAndMakeVisible (b);
         b.setBounds (x - 11, y - 11, 22, 22);
     };
-    auto dial = [&] (int x, const char* id, const char* name, Icon icon, const char* hint,
+    auto dial = [&] (int x, const char* id, const char* name, std::optional<Icon> icon, const char* hint,
                      staple::LabelledKnob::Reading format = {}) -> staple::LabelledKnob& {
         auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, 36.0f, format);
         k.setLook (staple::Knob::Look::refined, icon);
@@ -765,20 +772,27 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
     else
     {
         label ("Timing", 0, 0, 204);
-        dial (34, "attack", "Attack", Icon::attack, "Set how quickly the gate opens.");
-        dial (102, "hold", "Hold", Icon::lookahead, "Keep the gate open after the signal falls.");
-        dial (170, "release", "Release", Icon::release, "Set how quickly the gate closes.");
+        auto& attack = dial (34, "attack", "Attack", {}, "Set how quickly the gate opens.");
+        auto& hold = dial (102, "hold", "Hold", {}, "Keep the gate open after the signal falls.");
+        auto& release = dial (170, "release", "Release", {}, "Set how quickly the gate closes.");
         label ("Key filter", 214, 0, 298);
         button (223, 44, "gate_hp_on", Icon::power, "Enable low cut in the detector.");
-        enable (dial (263, "gate_hp", "Low cut", Icon::tone, "Ignore bass below this frequency."), "gate_hp_on");
+        auto& lowCut = dial (263, "gate_hp", "Low cut", {}, "Ignore bass below this frequency.");
+        enable (lowCut, "gate_hp_on");
         button (310, 44, "gate_lp_on", Icon::power, "Enable high cut in the detector.");
-        enable (dial (350, "gate_lp", "High cut", Icon::tone, "Ignore highs above this frequency."), "gate_lp_on");
+        auto& highCut = dial (350, "gate_lp", "High cut", {}, "Ignore highs above this frequency.");
+        enable (highCut, "gate_lp_on");
         button (391, 44, "gate_listen", Icon::headphones, "Show the filtered key signal on the output trace and meter.");
         choice (459, 100, "gate_slope", "dB/oct", "Set both key filter slopes in dB per octave.");
         label ("Detection", 518, 0, 178);
-        auto& ratio = dial (561, "gate_strength", "Ratio", Icon::distance, "Choose gentle expansion or full gating. Drag the ring for Knee.");
+        auto& ratio = dial (561, "gate_strength", "Ratio", {}, "Choose gentle expansion or full gating. Drag the ring for Knee.");
         auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("gate_knee"));
-        knee.setStyle (staple::ParameterRing::Style::hairline);
+        auto& lookahead = dial (651, "gate_ahead", "Lookahead", {}, "Let the detector anticipate transients.");
+        plugkit::ui::gate::configureAdvanced (attack, hold, release, lowCut, highCut, ratio, knee, lookahead);
+        s.make<juce::ParameterAttachment> (page.parameter ("gate_mode"), [&ratio, &knee] (float mode) {
+            ratio.setEnabled (mode < 0.5f);
+            knee.setEnabled (mode < 0.5f);
+        }).sendInitialUpdate();
         staple::setHelp (knee, "Soften the transition across Threshold.", "Knee");
         row.addAndMakeVisible (knee);
         const int side = ratio.knob().getIdealSize();
@@ -786,7 +800,7 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
         ratio.setBounds (519, 44 - side / 2, 84, ratio.idealHeight());
         knee.setBounds (ratio.knob().getBounds() + ratio.getPosition());
         button (610, 44, "gate_ahead_on", Icon::power, "Enable detector lookahead.");
-        enable (dial (651, "gate_ahead", "Lookahead", Icon::lookahead, "Let the detector anticipate transients."), "gate_ahead_on");
+        enable (lookahead, "gate_ahead_on");
     }
     return row;
 }
@@ -994,12 +1008,16 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
                                   int centreX, int centreY, const char* help)
 {
     auto& button = s.make<staple::IconButton> (name, icon);
-    button.setTitle (name);
-    button.setTooltip (name);
-    button.setClickingTogglesState (true);
-    button.setIconSize (15.0f);
-    button.setLitColour (colour::curveMain);
-    staple::setHelp (button, help, name);
+    if (icon == staple::Icon::freeze)
+        plugkit::ui::TimeEffectView::configureFreeze (button, help);
+    else
+    {
+        button.setTitle (name);
+        button.setClickingTogglesState (true);
+        button.setIconSize (15.0f);
+        button.setLitColour (colour::curveMain);
+        staple::setHelp (button, help, name);
+    }
     s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
     s.place (button, { centreX - 13, centreY - 13, 26, 26 });
     return button;
@@ -1021,10 +1039,10 @@ void delayPage (PageContext& page)
         auto& output = studyMeter (s, 930, 310, audio.output);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
-        const int start = TimeEffectView::afterSwitch (views.getRight()) + 13;
+        const int start = TimeEffectView::freezeBounds (views.getBounds()).getCentreX();
         const int row = views.getBounds().getCentreY();
         view.setFrozenCaption ("FROZEN");
-        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, start, row, "Hold the current echoes without adding new input.");
+        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, start, row, "Holds the echoes playing now.");
         auto& taps = effectToggle (page, s, "Taps", "delay_taps", Icon::predelay, start + 32, row,
                                    "Show early echoes on Trail. Drag a tap to change time and level.");
         taps.onClick = [&view, &taps] {
@@ -1236,9 +1254,9 @@ void switchesPage (PageContext& page)
     }
     {
         auto& s = page.add ("PillButton", controls + "PillButton.h  setCompact (Icon)",
-                            "A text pill toggle (off, lit) and the compact icon-only pill for a display's top bar.", 300, 44);
+                            "Two text toggles and a compact toggle with an icon beside its label.", 300, 44);
         auto& off = s.make<staple::PillButton> ("Analyzer");
-        auto& on = s.make<staple::PillButton> ("Freeze", colour::freeze);
+        auto& on = s.make<staple::PillButton> ("Follow");
         on.setToggleState (true, juce::dontSendNotification);
         auto& compact = s.make<staple::PillButton> ("Peak Hold");
         compact.setCompact (staple::Icon::peakHold);
@@ -1791,8 +1809,8 @@ void reverbPage (PageContext& page)
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         const auto& views = view.viewSwitch();
         auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze,
-                                     TimeEffectView::afterSwitch (views.getRight()) + 13, views.getBounds().getCentreY(),
-                                     "Hold the current tail level. Turn off to let it decay again.");
+                                     TimeEffectView::freezeBounds (views.getBounds()).getCentreX(), views.getBounds().getCentreY(),
+                                     "Holds the current reverb tail.");
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
         s.place (layers, { 0, 0, displayWidth, bounds.getY() });

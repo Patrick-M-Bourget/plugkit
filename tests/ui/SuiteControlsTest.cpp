@@ -5,6 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -192,60 +193,89 @@ TEST_CASE ("A compact pill button is a Segmented Switch's height, with room for 
     CHECK (pill.idealWidth() == withoutIcon + 17);
 }
 
-TEST_CASE ("A pill button with momentary hold latches on a quick click and lets go after a long press")
+namespace
 {
-    Editor host;
-    auto& pill = host.add (std::make_unique<staple::PillButton> ("Freeze", staple::tokens::colour::freeze),
-                           { 10, 10, 100, staple::PillButton::compactHeight });
-    pill.setClickingTogglesState (true);
+template <typename Toggle>
+void checkHoldGesture (Toggle& button)
+{
+    button.setClickingTogglesState (true);
     int clicks = 0;
-    pill.onClick = [&clicks] { ++clicks; };
+    button.onClick = [&clicks] { ++clicks; };
     // A left-button press and its release, ms after it.
-    const juce::Point<float> centre { 50.0f, 13.0f };
-    const auto press = [&] { pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier)); };
+    const auto centre = button.getLocalBounds().getCentre().toFloat();
+    const auto press = [&] { button.mouseDown (harness::mouseEvent (button, centre, juce::ModifierKeys::leftButtonModifier)); };
     const auto release = [&] (int ms)
     {
         const auto downAt = juce::Time::getCurrentTime();
         const auto upAt = downAt + juce::RelativeTime::milliseconds (ms);
-        pill.mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), centre, {}, juce::MouseInputSource::defaultPressure,
+        button.mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), centre, {}, juce::MouseInputSource::defaultPressure,
                         juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
-                        juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &pill, &pill, upAt, centre,
+                        juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &button, &button, upAt, centre,
                         downAt, 1, false });
     };
     const int hold = staple::tokens::controls::momentaryHoldMs;
 
     // Off by default: a press does nothing until the release, as any button.
-    CHECK_FALSE (pill.hasMomentaryHold());
+    CHECK_FALSE (button.hasMomentaryHold());
     press();
-    CHECK_FALSE (pill.getToggleState());
+    CHECK_FALSE (button.getToggleState());
     CHECK (clicks == 0);
-    pill.mouseUp (harness::mouseEvent (pill, centre));
-    pill.setToggleState (false, juce::dontSendNotification);
+    button.mouseUp (harness::mouseEvent (button, centre));
+    button.setToggleState (false, juce::dontSendNotification);
     clicks = 0;
 
-    pill.setMomentaryHold (true);
+    button.setMomentaryHold (true);
     // A quick click: on at the press, and it stays on.
     press();
-    CHECK (pill.getToggleState());
-    CHECK (pill.isHeldOn());
+    CHECK (button.getToggleState());
+    CHECK (button.isHeldOn());
     CHECK (clicks == 1);
     release (hold / 2);
-    CHECK (pill.getToggleState());
-    CHECK_FALSE (pill.isHeldOn());
+    CHECK (button.getToggleState());
+    CHECK_FALSE (button.isHeldOn());
     CHECK (clicks == 1);
 
     // Pressed while on, a click turns it off as any toggle.
-    pill.mouseDown (harness::mouseEvent (pill, centre, juce::ModifierKeys::leftButtonModifier));
-    CHECK_FALSE (pill.isHeldOn());
-    pill.setToggleState (false, juce::sendNotification);
+    button.mouseDown (harness::mouseEvent (button, centre, juce::ModifierKeys::leftButtonModifier));
+    CHECK_FALSE (button.isHeldOn());
+    button.setToggleState (false, juce::sendNotification);
     clicks = 0;
 
     // Held past the hold time: on while held, off on release.
     press();
-    CHECK (pill.getToggleState());
+    CHECK (button.getToggleState());
     release (hold + 50);
-    CHECK_FALSE (pill.getToggleState());
+    CHECK_FALSE (button.getToggleState());
     CHECK (clicks == 2);
+    button.onClick = nullptr;
+}
+} // namespace
+
+TEST_CASE ("A pill button with momentary hold latches on a quick click and lets go after a long press")
+{
+    Editor host;
+    auto& pill = host.add (std::make_unique<staple::PillButton> ("Freeze", staple::tokens::colour::freeze),
+                           { 10, 10, 100, staple::PillButton::compactHeight });
+    checkHoldGesture (pill);
+}
+
+TEST_CASE ("Freeze uses the same click and hold gesture on a named toolbar icon")
+{
+    using View = plugkit::ui::TimeEffectView;
+    Editor host;
+    const juce::Rectangle<int> selector { 12, 10, 152, 22 };
+    auto& button = host.add (std::make_unique<staple::IconButton> ("Freeze", staple::Icon::freeze), View::freezeBounds (selector));
+    checkHoldGesture (button);
+    button.setMomentaryHold (false);
+    View::configureFreeze (button, "Hold the tail.");
+    CHECK (button.hasMomentaryHold());
+    CHECK (button.getTitle() == "Freeze");
+    CHECK (button.getIcon() == staple::Icon::freeze);
+    CHECK (button.getBounds().getCentreY() == selector.getCentreY());
+    CHECK (button.getX() == View::afterSwitch (selector.getRight()));
+    CHECK (button.getWidth() == 26);
+    CHECK (button.getHeight() == 26);
+
 }
 
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")
