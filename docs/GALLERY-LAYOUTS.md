@@ -2,6 +2,8 @@
 
 With [local plugin checkouts](COMPONENTS.md#review-the-production-editors), the first card on each available plugin page runs its production editor, processor, engine and factory presets against the current PlugKit tree. Use this card for design review. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and audio playback still need host testing.
 
+On all six Output panels, move from the gain face to the pan ring and then onto its value. The helper and readout should both follow Pan. Tab to the ring and press an arrow. Check that the value appears briefly and clears when focus leaves. Double-click the readout and enter `40 L`, then check the study and undo the edit. Switch to M/S and try `25 S`. Reverb1 Input stays L/R. Check that the Comp1 Ceiling meter stays passive.
+
 On each live card, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output. An arrow moves gain by 1 dB and Shift with an arrow moves it by 0.1 dB. Repeat on the gain knob inside the panel and check that both readouts agree. Tab from the knob to its outer ring. Pan right, then left, and check that gain stays put. Reverb1 has matching rings on Input and Output. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
 
 Compare a linked study with its live control at the same dial position and after a double-click. For example, turn off Sync in Delay1 and set the left time to half travel. Both should show about 63 ms. Reset to 375 ms. Switch between Delay1 and Reverb1 to check that Mix resets to 30% and 25% respectively.

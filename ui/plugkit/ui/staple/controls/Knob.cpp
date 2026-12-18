@@ -211,6 +211,7 @@ void Knob::setArcOrigin (double value)
 
 void Knob::setRing (RingHandler* handler, float width, float offset, float hitWidth)
 {
+    endRingKeyFeedback();
     ringHitWidth = hitWidth;
     ring = handler;
     ringHovered = ringDragging = readoutOnRing = false;
@@ -465,6 +466,7 @@ void Knob::mouseEnter (const juce::MouseEvent& e)
 
 void Knob::mouseMove (const juce::MouseEvent& e)
 {
+    endRingKeyFeedback();
     const bool over = isEnabled() && isOnRingAsHit (e);
     if (over != ringHovered)
     {
@@ -500,6 +502,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown())
         return;
+    endRingKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.
     if (isInRingLane (e.position) && ! ring->isInteractive())
         return;
@@ -639,9 +642,6 @@ void Knob::showTooltip()
     if (tooltip->getParentComponent() != &layer)
         layer.addChildComponent (*tooltip);
     tooltip->refresh();
-    // While the pointer is on the Readout, the help strip still says what the knob does.
-    const auto help = helpAt (this);
-    setHelp (*tooltip, help.text, help.title);
     if (! tooltip->isVisible())
         tooltip->appear();
     // One Knob Readout at a time on the layer: another knob's, kept on the way to it across this knob, goes, unless a
@@ -670,8 +670,44 @@ bool Knob::isOverKnobOrReadout (juce::Point<float> screenPosition)
            || (tooltip != nullptr && TipWatchdog::isPointerOver (*tooltip, screenPosition));
 }
 
+const juce::Component* Knob::pointerHelpTarget() const
+{
+    if (isTooltipOnRing())
+        if (auto* control = dynamic_cast<const juce::Component*> (ring); control && helpTextOf (*control).isNotEmpty())
+            return control;
+    return this;
+}
+
+void Knob::showRingKeyFeedback()
+{
+    if (! isShowing() || ! isEnabled() || ! ring || isMouseDragging() || ringDragging || (tooltip && tooltip->isEditing()))
+        return;
+    ringKeyFeedback = true;
+    ringKeyUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+    showTooltip();
+    if (! isTooltipShown()) ringKeyFeedback = false;
+    litChanged();
+}
+
+void Knob::endRingKeyFeedback()
+{
+    if (! ringKeyFeedback) return;
+    ringKeyFeedback = false;
+    if (tooltip && ! tooltip->isEditing())
+    {
+        if (hovered) tooltip->refresh();
+        else hideTooltip();
+    }
+    litChanged();
+}
+
 void Knob::watchTooltip (juce::Point<float> pointer)
 {
+    if (ringKeyFeedback)
+    {
+        if (juce::Time::getMillisecondCounterHiRes() < ringKeyUntil) return;
+        endRingKeyFeedback();
+    }
     if (isMouseButtonDown() || tooltip == nullptr || tooltip->isEditing())
     {
         wayRestAt.reset();

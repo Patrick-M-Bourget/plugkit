@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <iostream>
@@ -217,6 +218,27 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             pan->keyStateChanged (false);
             check (std::abs (studies.parameterState().getRawParameterValue ("output_pan")->load() - 35) < 0.001f,
                    "pan from production ring");
+            editor->helpStrip().showHelpOf (pan);
+            pump (180);
+            check (gain->isTooltipShown() && gain->isRingLit() && gain->tooltipValue() == "35 R", "keyboard pan feedback");
+            check (editor->helpStrip().shown().title == "Output Pan", "keyboard pan help");
+            save ("-key-pan");
+            auto* tip = gain->getKnobTooltip();
+            if (! tip) return false;
+            check (editor->getLocalArea (tip, tip->getLocalBounds()).getBottom() < editor->getLocalArea (&panel, panel.getCardBounds()).getY(),
+                   "pan feedback clears output controls");
+            tip->startEditing();
+            if (! tip->getEditor()) return false;
+            tip->getEditor()->setText ("40 L");
+            tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            check (pan->ringTextToType() == "40 L" && std::abs (studies.parameterState().getRawParameterValue ("output_pan")->load() + 40) < 0.001f,
+                   "directional pan from editor to study");
+            pan->ringCommitTypedText ("20 M");
+            check (pan->ringValue() == "40 L", "ignore a direction from the other pan mode");
+            pump (120);
+            save ("-left");
+            gain->endRingKeyFeedback();
+            editor->helpStrip().showHelpOf (nullptr);
             studies.set ("output_pan", 0);
             check (std::abs (gain->getValue()) < 0.001, "pan preserves gain");
             const auto slot = readout.getBounds();
@@ -525,6 +547,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (gain && gain->findColour (Look::inkId) == colour::anSc && gain->findColour (Look::accentId) == colour::greenAccent,
                    "Output theme");
             save ("-output-theme");
+            studies.set ("output_pan", -25);
+            gain->showRingKeyFeedback();
+            pump (180);
+            save ("-pan-theme");
+            gain->endRingKeyFeedback();
+            studies.set ("output_pan", 0);
             readout.onClick();
             pump (160);
             if (info.slug == "gate1")

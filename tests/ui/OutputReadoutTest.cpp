@@ -279,7 +279,7 @@ TEST_CASE ("The output popover stays anchored when the footer moves with the edi
 {
     DraggableFooter host;
     host.openPopover();
-    host.settle (200);
+    REQUIRE (host.settleUntil ([&] { return ! host.popover.isTransformed(); }));
     const auto before = host.editor->getLocalArea (&host.popover, host.popover.getCardBounds());
     host.output.setTopLeftPosition (host.output.getPosition().translated (-35, -10));
     CHECK (host.settleUntil ([&] {

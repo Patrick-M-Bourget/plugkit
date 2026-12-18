@@ -278,7 +278,9 @@ void ParameterRing::ringCommitTypedText (const juce::String& text)
 //==============================================================================
 bool ParameterRing::keyPressed (const juce::KeyPress& key)
 {
-    return KeyboardSlider::keyPressed (key);
+    if (! KeyboardSlider::keyPressed (key)) return false;
+    knob.showRingKeyFeedback();
+    return true;
 }
 
 bool ParameterRing::keyPressed (const juce::KeyPress& key, juce::Component*)
@@ -286,7 +288,7 @@ bool ParameterRing::keyPressed (const juce::KeyPress& key, juce::Component*)
     const auto mods = key.getModifiers();
     if (! mods.isAltDown() || ! isVisible() || ! isEnabled())
         return false;
-    return KeyboardSlider::keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
+    return keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
 }
 
 bool ParameterRing::keyStateChanged (bool isKeyDown, juce::Component*)
@@ -312,6 +314,7 @@ void ParameterRing::focusGained (FocusChangeType cause)
 void ParameterRing::focusLost (FocusChangeType cause)
 {
     KeyboardSlider::focusLost (cause);
+    knob.endRingKeyFeedback();
     knob.repaint();
 }
 

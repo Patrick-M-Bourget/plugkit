@@ -55,6 +55,8 @@ private:
     {
         explicit Watcher (HelpStrip& s) : strip (s) {}
         void mouseMove (const juce::MouseEvent& e) override { strip.follow (e); }
+        void mouseDown (const juce::MouseEvent& e) override { strip.follow (e); }
+        void mouseUp (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseDrag (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseEnter (const juce::MouseEvent& e) override { strip.follow (e); }
         HelpStrip& strip;
