@@ -349,8 +349,12 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     REQUIRE (secondLabel != nullptr);
     CHECK (firstLabel->getText() == "A");
     CHECK (secondLabel->getText() == "R");
-    CHECK (firstLabel->getBounds() == juce::Rectangle<int> (50, 90, 30, 12));
-    CHECK (secondLabel->getBounds() == juce::Rectangle<int> (90, 90, 30, 12));
+    CHECK (panel.firstKnob().getLook() == staple::Knob::Look::refined);
+    CHECK (panel.secondKnob().getLook() == staple::Knob::Look::refined);
+    CHECK (firstLabel->getBounds().getCentre() == juce::Point<int> (65, 96));
+    CHECK (secondLabel->getBounds().getCentre() == juce::Point<int> (105, 96));
+    CHECK (firstLabel->getRight() <= secondLabel->getX());
+    CHECK (secondLabel->getWidth() == slideOut::columnWidth / 2);
     CHECK_FALSE (firstLabel->isAccessible());
     CHECK_FALSE (secondLabel->isAccessible());
     bool clicks = true, childClicks = true;

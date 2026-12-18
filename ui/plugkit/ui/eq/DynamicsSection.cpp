@@ -78,7 +78,7 @@ private:
 
 //==============================================================================
 DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detector callbacks)
-    : bands (p), history (edits), detector (std::move (callbacks)), panel (-60.0, 0.0, "Attack", "A", "Release", "R"),
+    : bands (p), history (edits), detector (std::move (callbacks)), panel (-60.0, 0.0, "Attack", "ATK", "Release", "REL"),
       detectionRange (std::make_unique<DetectionRangeButton>())
 {
     auto& threshold = panel.threshold();
@@ -119,6 +119,8 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     staple::setHelp (detectionSource, "Listens to the main input, or while lit, to the Sidechain", "Detection Source");
     staple::setHelp (audition, "Hold to hear what the Band's detector hears", "Detection Audition");
     staple::setHelp (*detectionRange, "Listens around the Band itself, or Free, in a range you set on the display", "Detection Range");
+    panel.firstKnob().setGlyph (staple::Icon::attack);
+    panel.secondKnob().setGlyph (staple::Icon::release);
     staple::setHelp (panel.firstKnob(), "How fast Gain moves once the signal passes Threshold", "Attack");
     staple::setHelp (panel.secondKnob(), "How fast Gain returns once the signal falls back", "Release");
     panel.setIcons (&detectionSource, &audition);

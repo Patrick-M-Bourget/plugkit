@@ -245,10 +245,11 @@ SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, cons
                                                                          { &second, &secondLabel, secondText } };
     for (const auto& [knob, label, text] : knobLabels)
     {
+        knob->setLook (Knob::Look::refined);
         knob->setLabel (label); // its Knob Readout covers it
         label->setText (text, juce::dontSendNotification);
         label->setFont (font (tokens::size::fs1));
-        label->setColour (juce::Label::textColourId, colour::text3);
+        label->setColour (juce::Label::textColourId, colour::refinedLabel);
         label->setJustificationType (juce::Justification::centredTop);
         label->setBorderSize ({});
         // The knob is titled with its parameter's name, so a screen reader doesn't stop at the label too.
@@ -516,7 +517,9 @@ void SlideOutPanel::resized()
         knobs.removeFromLeft (slideOut::knobGap);
         const int side = k->getIdealSize();
         k->setBounds (juce::Rectangle<int> (side, side).withCentre ({ place.getCentreX(), place.getY() + knob / 2 }));
-        label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap).withWidth (knob));
+        // Give captions such as Release the full column without moving the face.
+        label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap)
+                               .withSizeKeepingCentre (slideOut::columnWidth / 2, slideOut::knobLabelHeight));
     }
     if (ring != nullptr)
         ring->setBounds (first.getBounds());

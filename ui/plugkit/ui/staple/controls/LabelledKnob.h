@@ -68,6 +68,9 @@ public:
     void paint (juce::Graphics& g) override;
 
     static constexpr int labelHeight = 16, gap = 4;
+    // Centre the face on a shared axis and the caption on a shared line, even
+    // when a neighbour reserves more space for a second parameter's ring.
+    void alignInColumn (juce::Rectangle<int> column, int faceCentreY, int labelY);
     // Reserve room for an outer arc's end marks above the name.
     void setLabelGap (int pixels)
     {

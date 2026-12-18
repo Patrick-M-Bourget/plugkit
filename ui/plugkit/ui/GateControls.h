@@ -122,10 +122,7 @@ inline void layOutPanel (PanelControls c, juce::Rectangle<int> area)
 
     const int labelY = content.getBottom() - staple::HeroControl::titleHeight;
     const auto dial = [=] (staple::LabelledKnob& k, juce::Rectangle<int> column) {
-        const int side = k.knob().getIdealSize();
-        const int topY = faceY - side / 2;
-        k.setLabelGap (labelY - topY - side);
-        k.setBounds (column.getX(), topY, column.getWidth(), k.idealHeight());
+        k.alignInColumn (column, faceY, labelY);
     };
     const auto switched = [&] (staple::IconButton& power, staple::LabelledKnob& k, juce::Rectangle<int> column) {
         power.setBounds (column.removeFromLeft (buttonSize).withSizeKeepingCentre (buttonSize, buttonSize));

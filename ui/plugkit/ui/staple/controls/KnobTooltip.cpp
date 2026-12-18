@@ -97,9 +97,10 @@ void KnobTooltip::disappear()
 void KnobTooltip::paint (juce::Graphics& g)
 {
     const auto box = getLocalBounds().toFloat();
+    const auto& caption = rejectedText.isEmpty() ? title : correction;
     if (knob.getLook() != Knob::Look::refined)
     {
-        drawReadoutCard (g, box, title, isEditing() ? juce::String() : value);
+        drawReadoutCard (g, box, caption, isEditing() ? juce::String() : value);
         return;
     }
     namespace colour = tokens::colour;
@@ -111,7 +112,7 @@ void KnobTooltip::paint (juce::Graphics& g)
     auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0);
     g.setFont (font (tokens::size::fs1, Weight::medium));
     g.setColour (colour::text2);
-    g.drawText (title, text.removeFromTop (readoutCard::titleLine), juce::Justification::centred, false);
+    g.drawText (caption, text.removeFromTop (readoutCard::titleLine), juce::Justification::centred, false);
     if (! isEditing())
     {
         g.setFont (font (tokens::size::fs3));
@@ -160,8 +161,17 @@ void KnobTooltip::startEditing (juce::Component* keyboardOrigin)
         editor->setColour (juce::TextEditor::focusedOutlineColourId, staple::LookAndFeel::accent (knob, knob.getArcColour()));
         const auto ink = staple::LookAndFeel::ink (knob, tokens::colour::text1);
         editor->setColour (juce::TextEditor::textColourId, ink);
+        editor->setColour (juce::TextEditor::highlightColourId, staple::LookAndFeel::accent (knob, knob.getArcColour()).withAlpha (0.24f));
+        editor->setColour (juce::TextEditor::highlightedTextColourId, ink);
         editor->applyColourToAllText (ink);
     }
+    editor->onTextChange = [safe = juce::Component::SafePointer<KnobTooltip> (this)] {
+        if (! safe || ! safe->editor || safe->rejectedText.isEmpty() || safe->editor->getText() == safe->rejectedText)
+            return;
+        safe->rejectedText.clear();
+        safe->editor->setTitle (safe->title + " value");
+        safe->repaint();
+    };
     addAndMakeVisible (*editor);
     resized();
     repaint();
@@ -172,6 +182,24 @@ void KnobTooltip::stopEditing (bool commit)
 {
     if (editor == nullptr)
         return;
+    // Check the original target before closing the field. A parser may reject
+    // a unit or pan direction. Keep the value editable without opening an undo step.
+    if (commit)
+    {
+        const auto typed = editor->getText();
+        const auto* target = typingIntoRing ? dynamic_cast<plugkit::ui::KeyboardSlider*> (knob.ring) : &knob;
+        if (typed != initialText && typed.trim().isNotEmpty() && target && target->isEnabled()
+            && target->parseTypedValue && ! target->parseTypedValue (typed))
+        {
+            rejectedText = typed;
+            correction = target->typedValueHint ? target->typedValueHint() : juce::String ("Check value");
+            editor->setTitle (title + " value. " + correction);
+            editor->selectAll();
+            repaint();
+            return;
+        }
+    }
+    rejectedText.clear();
     // Enter and Escape return to the control. Clicking elsewhere or tabbing
     // away cancels without taking focus back from the destination.
     auto origin = restoreFocus;
