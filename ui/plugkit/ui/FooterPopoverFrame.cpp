@@ -6,6 +6,7 @@
 
 #include "staple/Fonts.h"
 #include "staple/Light.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Painting.h"
 #include "staple/Tokens.h"
 
@@ -39,7 +40,8 @@ void OutputToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.setColour (staple::lit (colour::fill2, highlighted, down));
         g.fillRoundedRectangle (bounds, size::r2);
     }
-    const auto ink = (on || highlighted || down ? colour::text1 : colour::text3).withMultipliedAlpha (staple::enabledAlpha (*this));
+    const auto active = staple::LookAndFeel::accent (*this, colour::curveMain);
+    const auto ink = (on ? active : (highlighted || down ? colour::text1 : colour::text3)).withMultipliedAlpha (staple::enabledAlpha (*this));
     if (icon)
         staple::drawIcon (g, *icon, bounds.withSizeKeepingCentre (15.0f, 15.0f), ink);
     else
