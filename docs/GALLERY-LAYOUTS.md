@@ -16,7 +16,7 @@ Compare a linked study with its live control at the same dial position and after
 | --- | --- | --- |
 | Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |
 | Delay1 | Adjust Trail, Field and Tone, switch Sync, edit taps, change routing and try Freeze. | The visualizer study has an alternate toolbar and a simplified repeat envelope. Its tempo sets the live playhead BPM. |
-| Gate1 | Switch Gate and Duck, try the external key, drag timing handles and open Advanced. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
+| Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
 | EQ1 | Add bands, edit the dynamics and detection range and open the analyzer and Output settings. | The examples keep independent bands and detector signals so their intended cuts and boosts stay visible. Gain Scale, Bypass and output parameters are linked. |
 | Comp1 | Switch between Level, Curve and Spectrum, open the compressor slide-out and try Advanced and Compact. | Quick and Detail are prototypes. Picking a Quick source changes the simulated signal and applies starting settings to the live editor. Live Undo restores the settings. The simulated source stays selected. |
 | Limiter1 | Drive Gain, change Ceiling, inspect loudness, then switch to Compact. | The metering study has a separate history, loudness measurement and monitor state. Matching gain, timing, quality and output controls share edits. |
@@ -35,7 +35,7 @@ Compare the Gallery and production editor at the same logical size, palette, par
 
 ### Gate and time effect controls
 
-Use `gate::configureAdvanced` for the seven dials and the Knee ring. Check the low and high cut shapes with each power switch off and on. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
+Use `gate::configurePanel` and `gate::layOutPanel` in the editor and the studies. Keep Timing on the left, Character, Threshold and Depth in the centre and Detector on the right. Check the Low Cut and High Cut readouts with each power switch off and on. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
 
 Use `TimeEffectView::configureFreeze` and `freezeBounds` on the shared IconButton. Delay1 and Reverb1 use the display’s own segmented tabs with the snowflake beside them. Visit each view without opening a menu. Reverb1’s Frequency tab exposes Post EQ and Decay EQ. A quick click latches Freeze and another click releases it. From off, hold for at least 300 ms and release to stop freezing. The lit snowflake and frozen display share the ice colour. Check that releasing restores the selected accent. Keyboard and accessibility activation toggle the latch.
 
@@ -45,7 +45,8 @@ The Gallery uses the default logical sizes in each plugin processor. A narrower 
 
 | Editor | Expanded | Compact |
 | --- | --- | --- |
-| EQ1, Reverb1, Gate1, Delay1 | 1200 × 760 | — |
+| EQ1, Reverb1, Delay1 | 1200 × 760 | — |
+| Gate1 | 960 × 680 | — |
 | Comp1 | 1400 × 860 | 960 × 520 |
 | Limiter1 | 1060 × 660 | 960 × 520 |
 

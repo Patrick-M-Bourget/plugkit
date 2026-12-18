@@ -1785,14 +1785,59 @@ TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters in
     }
 }
 
-TEST_CASE ("Gallery Advanced expands above the main row and shares edits across studies")
+TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
     for (const auto& info : gallery::pages())
     {
-        if (info.slug != "gate1" && info.slug != "delay1") continue;
-        const bool gate = info.slug == "gate1";
+        if (info.slug != "gate1") continue;
+        gallery::GalleryProcessor processor;
+        gallery::Page page (info, processor, gallery::State::rest, 760);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        CHECK (harness::findChild<FooterAdvanced> (*frame) == nullptr);
+        auto* panel = harness::findChild<staple::ControlSlab> (*frame);
+        auto* heroes = harness::findChild<staple::HeroRow> (*frame);
+        REQUIRE (panel != nullptr);
+        REQUIRE (heroes != nullptr);
+        const auto find = [frame] (const char* name) {
+            return harness::findChild<staple::LabelledKnob> (*frame, [name] (auto& k) { return k.getName() == name; });
+        };
+        auto* attack = find ("Attack");
+        auto* ratio = find ("Gate Ratio");
+        REQUIRE (attack != nullptr);
+        REQUIRE (ratio != nullptr);
+        CHECK (attack->getRight() <= heroes->getX());
+        CHECK (ratio->getX() >= heroes->getRight());
+        const auto bounds = panel->getBounds();
+        CHECK (bounds.contains (attack->getBounds()));
+        CHECK (bounds.contains (ratio->getBounds()));
+        auto* copy = harness::findChild<staple::LabelledKnob> (page, [attack] (auto& k) { return &k != attack && k.getName() == "Attack"; });
+        REQUIRE (copy != nullptr);
+        attack->knob().setValue (0.1, juce::sendNotificationSync);
+        CHECK (copy->valueText() == "0.10 ms");
+        copy->knob().setValue (0.05, juce::sendNotificationSync);
+        CHECK (attack->valueText() == "0.05 ms");
+        REQUIRE (ratio->knob().commitTypedText ("2.5:1"));
+        CHECK (ratio->valueText() == "2.5:1");
+        processor.set ("gate_mode", 1);
+        CHECK_FALSE (ratio->knob().isEnabled());
+        CHECK (panel->getBounds() == bounds);
+        processor.set ("gate_mode", 0);
+        CHECK (ratio->knob().isEnabled());
+        CHECK (ratio->valueText() == "2.5:1");
+    }
+}
+
+TEST_CASE ("Gallery Delay Advanced expands above the main row and shares edits across studies")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "delay1") continue;
         gallery::GalleryProcessor processor;
         gallery::Page page (info, processor, gallery::State::rest, 760);
         page.applyState();
@@ -1804,8 +1849,8 @@ TEST_CASE ("Gallery Advanced expands above the main row and shares edits across 
         REQUIRE (toggle != nullptr);
         REQUIRE (row != nullptr);
         REQUIRE (panel != nullptr);
-        auto* controls = harness::findChild<juce::Component> (*frame, [gate] (auto& c) {
-            return c.getName() == (gate ? "Gate advanced" : "Delay advanced");
+        auto* controls = harness::findChild<juce::Component> (*frame, [] (auto& c) {
+            return c.getName() == "Delay advanced";
         });
         REQUIRE (controls != nullptr);
         CHECK_FALSE (controls->isVisible());
@@ -1816,7 +1861,7 @@ TEST_CASE ("Gallery Advanced expands above the main row and shares edits across 
         CHECK (panel->getBounds().contains (controls->getBounds()));
         CHECK (row->getBounds() == original);
         CHECK (panel->getY() < closed.getY());
-        auto matches = [gate] (auto& k) { return k.getName() == (gate ? "Attack" : "Feel"); };
+        auto matches = [] (auto& k) { return k.getName() == "Feel"; };
         auto* knob = harness::findChild<staple::LabelledKnob> (*controls, matches);
         REQUIRE (knob != nullptr);
         auto* copy = harness::findChild<staple::LabelledKnob> (page, [&] (auto& k) { return &k != knob && matches (k); });
@@ -2226,9 +2271,9 @@ TEST_CASE ("Gallery fits production window sizes inside narrow cards without cha
         page.applyState();
         auto* editor = harness::findChild<gallery::preview::PreviewShell> (page);
         REQUIRE (editor != nullptr);
-        const bool comp = info.slug == "comp1", limiter = info.slug == "limiter1";
-        CHECK (editor->getWidth() == (comp ? 1400 : limiter ? 1060 : 1200));
-        CHECK (editor->getHeight() == (comp ? 860 : limiter ? 660 : 760));
+        const bool comp = info.slug == "comp1", limiter = info.slug == "limiter1", gate = info.slug == "gate1";
+        CHECK (editor->getWidth() == (comp ? 1400 : limiter ? 1060 : gate ? 960 : 1200));
+        CHECK (editor->getHeight() == (comp ? 860 : limiter ? 660 : gate ? 680 : 760));
         auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
         REQUIRE (viewport != nullptr);
         const auto narrow = viewport->getLocalBounds();

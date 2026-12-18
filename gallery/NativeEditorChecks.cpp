@@ -145,7 +145,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         { "comp1", 1400, 860, "attack", "comp_attack", 12, true, true },
         { "delay1", 1200, 760, "feedback", "feedback", 65, true, false },
         { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false, false },
-        { "gate1", 1200, 760, "gate_threshold", "threshold", -36, true, false },
+        { "gate1", 960, 680, "gate_threshold", "threshold", -36, false, false },
         { "limiter1", 1060, 660, "gain", "limiter_gain", 8, false, true },
         { "reverb1", 1200, 760, "decay", "decay", 5, false, false }
     };
@@ -667,14 +667,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* advanced = first<FooterAdvanced> (*editor);
                 auto* ratio = first<staple::LabelledKnob> (*editor, "Gate Ratio");
                 auto* knee = ratio ? first<staple::ParameterRing> (*ratio) : nullptr;
-                if (! advanced || ! ratio || ! knee) return false;
-                advanced->setToggleState (true, juce::sendNotificationSync);
+                if (advanced || ! ratio || ! knee || ! ratio->isShowing()) return false;
                 for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
                 studies.set ("gate_knee", 12);
                 pump (300);
-                check (ratio->knob().getGlyph() == staple::Icon::transients
+                check (ratio->knob().paintFaceContent != nullptr
                            && knee->getStyle() == staple::ParameterRing::Style::hairline, "Ratio and Knee");
-                save ("-advanced-theme");
+                save ("-detector-theme");
                 studies.set ("gate_mode", 1);
                 pump (150);
                 check (! ratio->knob().isEnabled() && ! knee->isEnabled(), "Duck disables Ratio and Knee");
@@ -682,7 +681,6 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 studies.set ("gate_mode", 0);
                 pump (150);
                 check (ratio->knob().isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
-                advanced->setToggleState (false, juce::sendNotificationSync);
             }
             auto* bypass = parameter ("global_bypass");
             if (! bypass) return false;
