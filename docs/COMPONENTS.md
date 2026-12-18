@@ -50,6 +50,10 @@ Each available product page starts with **Live editor**. It compiles the corresp
 
 Each processor runs a generated 48 kHz stereo loop with no audio device. Processors with a sidechain bus receive a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
 
+Resize the Gallery while editing to compare widths. The live card and wide studies fit the available width without rebuilding the controls. Opening a taller panel or switching between Full and Compact resizes the live card. UI Scale above 100% deliberately zooms within it.
+
+Each visited plugin keeps its processor until the Gallery window closes. Only the visible page runs its editor and signal. Switching pages or preview states reconnects mapped studies to that processor. Unmapped study settings, held auditions, Freeze and signal history can reset on return. Render runs still start with isolated defaults.
+
 Use the live card to evaluate the shipping layout and gestures. The Quick prototype, alternate Delay1 toolbar and other studies follow it. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
 
 ### Importing a plugin composite
@@ -88,7 +92,7 @@ Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `
 
 Open **Tooltips** to try value readouts and the plugin help strip. The Gallery viewport has no global helper.
 
-- Use `staple::setHelp (control, description, title)` for explanations in the plugin's `HelpStrip`. Child controls inherit the nearest parent's help. Keep explanations out of floating hover overlays.
+- Use `staple::setHelp (control, description, title)` for explanations in the plugin's `HelpStrip`. Child controls inherit the nearest parent's help. Tab and keyboard adjustments show help for the focused control. Moving the pointer resumes hover help. Keep explanations out of floating hover overlays.
 - For a `LabelledKnob`, use `setHint` for the explanation. Its `KnobTooltip` shows the current value and supports double-click editing.
 
 ## Knobs

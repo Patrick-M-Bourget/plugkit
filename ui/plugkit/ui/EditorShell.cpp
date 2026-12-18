@@ -193,6 +193,10 @@ void EditorShell::paintOverChildren (juce::Graphics& g)
 
 void EditorShell::tick (double seconds)
 {
+    if (lookAndFeel.takeKeyboardHelpRequest())
+        if (auto* focused = getCurrentlyFocusedComponent(); contentComponent.isParentOf (focused))
+            help.showHelpOf (focused);
+
     const auto next = GlobalBypassFade::after (bypassAmount, headerBar.globalBypass().isBypassed(), seconds);
     if (! juce::exactlyEqual (next, bypassAmount))
     {

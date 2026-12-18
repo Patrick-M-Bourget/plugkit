@@ -8,6 +8,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -214,6 +215,30 @@ TEST_CASE ("Every control Tab reaches has a focus ring, which Tab shows")
     CHECK (named<juce::Button> (host, "Phase Invert").hasKeyboardFocus (false));
     host.press (harness::withShift (tab));
     CHECK (gainKnob (host).hasKeyboardFocus (false));
+}
+
+TEST_CASE ("Help strip follows keyboard navigation until the pointer takes over")
+{
+    EveryControl host;
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    auto& gain = gainKnob (host);
+    auto& phase = named<juce::Button> (host, "Phase Invert");
+    staple::setHelp (gain, "Adjust gain");
+    staple::setHelp (phase, "Invert polarity");
+    gain.grabKeyboardFocus();
+    host.press (tab);
+    host.settle (180);
+    CHECK (strip->shown().text == "Invert polarity");
+    host.press (harness::withShift (tab));
+    host.settle (180);
+    CHECK (strip->shown().text == "Adjust gain");
+    strip->showHelpOf (&phase);
+    host.settle (180);
+    CHECK (strip->shown().text == "Invert polarity");
+    host.press (up);
+    host.settle (180);
+    CHECK (strip->shown().text == "Adjust gain");
 }
 
 TEST_CASE ("With nothing focused, Tab focuses the first control and Shift+Tab the last")

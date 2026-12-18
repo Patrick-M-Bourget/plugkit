@@ -8,6 +8,7 @@
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
@@ -297,6 +298,23 @@ TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo s
 
     host.set (TestProcessor::placementId, 4.0f);
     CHECK (host.settleUntil ([&] { return sw.chosen() == 4; }));
+}
+
+TEST_CASE ("A segmented switch inherits the editor surface and dims its selection when disabled")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    staple::LookAndFeel look;
+    look.setRefinedSurfaces (true);
+    look.setColour (staple::LookAndFeel::fillId, juce::Colour (0xff124829));
+    staple::SegmentedSwitch sw ("View", { "Trail", "Field" }, [] (int) {});
+    sw.setLookAndFeel (&look);
+    sw.setSize (200, staple::SegmentedSwitch::height);
+    const auto face = [&] { return sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (16, sw.getHeight() / 2); };
+    const auto enabled = face();
+    CHECK (enabled.getGreen() > enabled.getRed() + 20);
+    sw.setEnabled (false);
+    CHECK (face().getAlpha() < enabled.getAlpha());
+    sw.setLookAndFeel (nullptr);
 }
 
 TEST_CASE ("A segmented switch on plain choices calls picked and shows what its owner sets")

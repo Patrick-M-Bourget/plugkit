@@ -2,6 +2,8 @@
 
 With [local plugin checkouts](COMPONENTS.md#review-the-production-editors), the first card on each available plugin page runs its production editor, processor, engine and factory presets against the current PlugKit tree. Use this card for design review. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and audio playback still need host testing.
 
+On each live card, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output and use the arrow keys. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
+
 | Product | Check in the live editor | How the studies differ |
 | --- | --- | --- |
 | Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |

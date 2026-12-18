@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Gallery.h"
+#include <map>
 #include "plugkit/ui/Session.h"
 
 namespace gallery
@@ -13,6 +14,24 @@ struct Momentary
     std::function<void (bool)> write;
 };
 using Processor = std::unique_ptr<juce::AudioProcessor>;
+// One processor per visited product, owned by the Gallery window. Only the
+// displayed page owns an editor, a playhead and connections to the studies.
+struct LiveSessions
+{
+    struct Instance
+    {
+        Processor processor;
+        juce::File scratch;
+        double tempo = 120;
+        ~Instance()
+        {
+            processor.reset();
+            if (scratch != juce::File()) scratch.deleteRecursively();
+        }
+    };
+    std::map<juce::String, Instance> products;
+};
+
 struct StudyBindings
 {
     bool updating = false;
@@ -34,5 +53,5 @@ plugkit::ui::Session& productSession (juce::AudioProcessor& processor)
 }
 const Product* findProduct (const juce::String&);
 bool verifyNativeEditors (GalleryProcessor&, const juce::File& folder);
-void addNativeEditor (PageContext&, const juce::String& product);
+void addNativeEditor (PageContext&, const juce::String& product, LiveSessions*, std::function<void()> reflow);
 }

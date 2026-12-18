@@ -493,7 +493,8 @@ std::unique_ptr<juce::FocusOutline> LookAndFeel::createFocusOutlineForComponent 
             if (! lookAndFeel.isFocusRingShown())
                 return;
             const auto ring = juce::Rectangle<int> (width, height).toFloat().reduced (size::focusWidth / 2.0f);
-            g.setColour (colour::focus);
+            const auto accent = lookAndFeel.isColourSpecified (accentId) ? lookAndFeel.findColour (accentId) : colour::focus;
+            g.setColour (accent.withAlpha (colour::focus.getFloatAlpha()));
             g.drawRoundedRectangle (ring, size::r2 + size::focusOffset + size::focusWidth / 2.0f, size::focusWidth);
         }
 
@@ -504,6 +505,7 @@ std::unique_ptr<juce::FocusOutline> LookAndFeel::createFocusOutlineForComponent 
 
 void LookAndFeel::showFocusRing (bool shown)
 {
+    keyboardHelpPending = shown;
     if (std::exchange (focusRingShown, shown) == shown)
         return;
     // The ring is drawn over the focused component's parent, around it.

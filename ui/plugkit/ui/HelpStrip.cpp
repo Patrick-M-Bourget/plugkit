@@ -27,7 +27,7 @@ HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", st
     toggle.setIconSize (10.0f);
     toggle.setRestColour (colour::text3);
     toggle.setWantsKeyboardFocus (false);
-    staple::setHelp (toggle, "Hides or shows this strip, which says what the control under the pointer does", "Help");
+    staple::setHelp (toggle, "Show or hide help for the hovered or focused control", "Help");
     toggle.onClick = [this] {
         setOpen (! open);
         if (onToggle != nullptr)

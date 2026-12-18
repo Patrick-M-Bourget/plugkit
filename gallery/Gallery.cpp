@@ -98,6 +98,17 @@ juce::Component& Specimen::place (juce::Component& piece, juce::Rectangle<int> b
     return piece;
 }
 
+void Specimen::fitWindow (int available, juce::Component& editor, juce::Component& frame, int width, int height)
+{
+    const int shown = std::min (width, available);
+    // Leave a pixel for outward rounding of transformed JUCE bounds.
+    const float scale = shown == width ? 1.0f : static_cast<float> (shown - 1) / static_cast<float> (width);
+    editor.setTransform (juce::AffineTransform::scale (scale));
+    stageArea.setSize (shown, static_cast<int> (std::ceil (static_cast<float> (height) * scale)));
+    frame.setBounds (stageBounds());
+    if (auto* parent = editor.getParentComponent()) parent->childBoundsChanged (&editor);
+}
+
 void Specimen::fitStage()
 {
     auto used = stageArea.getLocalBounds();
@@ -157,18 +168,20 @@ void Specimen::resized() { stageArea.setTopLeftPosition ((getWidth() - stageArea
 
 // Page ----------------------------------------------------------------------------------------------------------------
 
-Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width) : info (i), state (s), tick (processor)
+Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width, LiveSessions* sessions) : info (i), state (s), tick (processor)
 {
     setOpaque (true);
     staple::markOverlayLayer (*this);
     processor.reset();
-    PageContext context { processor, width - 2 * (margin + Specimen::pad), state, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
+    PageContext context { processor, state, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
                              auto& specimen = *specimens.emplace_back (std::make_unique<Specimen> (name, header, note, w, h));
                              addAndMakeVisible (specimen);
                              return specimen;
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
-    if (info.plugin) addNativeEditor (context, info.slug);
+    if (info.plugin) addNativeEditor (context, info.slug, sessions, [this] { layOut (getWidth()); });
+#else
+    juce::ignoreUnused (sessions);
 #endif
     info.build (context);
     layOut (width);
@@ -185,6 +198,7 @@ void Page::layOut (int width)
     int x = margin, y = margin + headerHeight, rowHeight = 0;
     for (auto& specimen : specimens)
     {
+        if (specimen->onFit) specimen->onFit (width - 2 * (margin + Specimen::pad));
         specimen->fitStage();
         specimen->setSize (specimen->idealWidth(), specimen->idealHeight());
         if (x > margin && x + specimen->getWidth() > width - margin)
@@ -353,6 +367,7 @@ GalleryView::~GalleryView()
 
 void GalleryView::show (int pageIndex, State newState)
 {
+    const auto position = pageIndex == current ? viewport.getViewPosition() : juce::Point<int>();
     current = pageIndex;
     state = newState;
     for (size_t i = 0; i < pageButtons.size(); ++i)
@@ -360,11 +375,17 @@ void GalleryView::show (int pageIndex, State newState)
     static_cast<staple::SegmentedSwitch&> (*stateSwitch).setChosen (static_cast<int> (state));
     viewport.setViewedComponent (nullptr, false);
     page.reset(); // Disconnect the outgoing page before the next Page resets the processor.
+    LiveSessions* live = nullptr;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (! sessions) sessions = std::make_unique<LiveSessions>();
+    live = sessions.get();
+#endif
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
-                                   std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()));
+                                   std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()), live);
     viewport.setViewedComponent (page.get(), false);
     page->sendLookAndFeelChange();
     page->applyState();
+    viewport.setViewPosition (position);
 }
 
 void GalleryView::paint (juce::Graphics& g)
@@ -413,8 +434,9 @@ void GalleryView::resized()
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
     accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
     viewport.setBounds (area);
-    if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
-        show (current, state);
+    const int width = std::max (720, viewport.getWidth() - viewport.getScrollBarThickness());
+    if (page != nullptr && page->getWidth() != width)
+        page->layOut (width);
 }
 
 // Rendering -----------------------------------------------------------------------------------------------------------

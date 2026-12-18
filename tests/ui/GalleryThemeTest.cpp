@@ -2231,6 +2231,13 @@ TEST_CASE ("Gallery fits production window sizes inside narrow cards without cha
         CHECK (editor->getHeight() == (comp ? 860 : limiter ? 660 : 760));
         auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
         REQUIRE (viewport != nullptr);
+        const auto narrow = viewport->getLocalBounds();
+        const auto logical = editor->getLocalBounds();
+        page.layOut (1550);
+        CHECK (viewport->getLocalBounds() == logical);
+        CHECK (editor->getLocalBounds() == logical);
+        page.layOut (760);
+        CHECK (viewport->getLocalBounds() == narrow);
         CHECK (viewport->getWidth() <= 760);
         CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
         CHECK_FALSE (viewport->getVerticalScrollBar().isVisible());

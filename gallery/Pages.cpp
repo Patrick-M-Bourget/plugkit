@@ -643,16 +643,11 @@ void heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const 
     hero.addRing (ring);
 }
 
-void fitStudy (PageContext& page, Specimen& s, StudyFrame& frame, int width, int height)
+void fitStudy (Specimen& s, StudyFrame& frame, int width, int height)
 {
     frame.editor.study.setSize (width, height);
     frame.editor.resized();
-    const int available = std::min (page.availableWidth, 1200);
-    const float scale = available == 1200 ? 1.0f : static_cast<float> (available - 1) / 1200.0f;
-    frame.editor.setTransform (juce::AffineTransform::scale (scale));
-    frame.canvas.childBoundsChanged (&frame.editor);
-    s.stage().setSize (available, juce::roundToInt (std::ceil (scale * 760.0f)));
-    frame.setBounds (s.stageBounds());
+    s.onFit = [&s, &frame] (int available) { s.fitWindow (available, frame.editor, frame, 1200, 760); };
 }
 
 struct StudyOutput
@@ -1106,7 +1101,7 @@ void delayPage (PageContext& page)
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         auto& frame = mountStudy (page, s, "delay1", &toggle, &audio.output);
         keySelector (page, s, "delay_key", panel, frame.session.editHistory());
-        fitStudy (page, s, frame, 930, 510);
+        fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
                          p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
@@ -1482,19 +1477,18 @@ void dynamicPage (PageContext& page)
 
     frame.editor.mount (s.stage(), footer, true);
     s.place (frame, s.stageBounds());
-    fitStudy (page, s, frame, width, height);
+    fitStudy (s, frame, width, height);
 }
 
 std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false)
 {
-    const int width = std::min (page.availableWidth, preview::Editor::width);
-    const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
-    const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
+    constexpr int width = preview::Editor::width, height = preview::Editor::height;
     auto& s = page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
-    auto frame = std::make_shared<preview::Frame> (page.processor, scale);
+    auto frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
+    s.onFit = [&s, &editor] (int available) { s.fitWindow (available, editor.editor, editor, width, height); };
     s.setHoverTarget (editor.editor.strip.gain().knob());
     if (page.state == State::hover)
         s.setOnShown ([&editor] { editor.editor.helpStrip().showHelpOf (&editor.editor.strip.gain().knob()); });
@@ -1605,11 +1599,10 @@ void limiterPage (PageContext& page)
     {
         const bool compact = variant == LimiterStrip::Variant::compact;
         const int width = compact ? 960 : 1200;
-        const int shownWidth = std::min (width, page.availableWidth);
-        const float scale = static_cast<float> (shownWidth) / static_cast<float> (width);
+        const int height = compact ? 232 : 184;
         auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
                             "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
-                            shownWidth, juce::roundToInt ((compact ? 232.0f : 184.0f) * scale) + 2);
+                            width, height + 2);
         auto& history = s.keep (frame).session.editHistory();
         const auto params = preview::parameters (page.processor);
         auto& strip = s.make<LimiterStrip> (params, variant, preview::chooseStyle (params, history));
@@ -1617,7 +1610,13 @@ void limiterPage (PageContext& page)
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
         strip.setSize (width, strip.idealHeight());
-        strip.setTransform (juce::AffineTransform::scale (scale));
+        s.onFit = [&s, &strip, &holder, width, height] (int available) {
+            const int shown = std::min (width, available);
+            const float scale = static_cast<float> (shown) / static_cast<float> (width);
+            strip.setTransform (juce::AffineTransform::scale (scale));
+            s.stage().setSize (shown, juce::roundToInt (static_cast<float> (height) * scale) + 2);
+            holder.setBounds (s.stageBounds());
+        };
         s.setHoverTarget (strip.gain().knob());
     }
 }
@@ -1944,7 +1943,7 @@ void reverbPage (PageContext& page)
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
         };
-        fitStudy (page, s, frame, width, height);
+        fitStudy (s, frame, width, height);
     }
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
@@ -2196,7 +2195,7 @@ void gatePage (PageContext& page)
         toggle.setOpen (page.state == State::hover);
         toggle.onToggle (toggle.isOpen());
         auto& frame = mountStudy (page, s, "gate1", &toggle, &source.output);
-        fitStudy (page, s, frame, width, height);
+        fitStudy (s, frame, width, height);
     }
     advancedStudy (page, true);
     {
@@ -2425,13 +2424,12 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
 void compressorPreview (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
-    const int width = std::min (page.availableWidth, preview::CompressorEditor::width);
-    const float scale = width == preview::CompressorEditor::width ? 1.0f : static_cast<float> (width - 1) / preview::CompressorEditor::width;
-    const int height = static_cast<int> (std::ceil (scale * preview::CompressorEditor::height));
+    constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
     auto& s = page.add ("comp1   /   Quick prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
                         "Gallery experiment. Pull Threshold down for more compression. Choose Detail for saturation and stereo processing. Open Advanced for gate timing and key source. Levels are simulated.", width, height);
     s.keep (model);
-    auto& frame = s.make<preview::CompressorFrame> (page.processor, scale, *model);
+    auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
+    s.onFit = [&s, &frame] (int available) { s.fitWindow (available, frame.editor, frame, width, height); };
     s.place (frame, { 0, 0, width, height });
     auto& editor = frame.editor;
     auto place = [&editor] (juce::Component& c, juce::Rectangle<int> bounds) {

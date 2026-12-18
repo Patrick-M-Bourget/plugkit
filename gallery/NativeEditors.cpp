@@ -47,20 +47,27 @@ struct Link
 class Playback final : private juce::Timer, private juce::AudioPlayHead
 {
 public:
-    Playback (GalleryProcessor& studies, const Product& product)
-        : gallery (studies), factory (product), name (product.name), delay (name == "delay1")
+    Playback (GalleryProcessor& studies, const Product& product, LiveSessions* sessions)
+        : gallery (studies), factory (product), name (product.name), delay (name == "delay1"),
+          instance (sessions ? sessions->products[name] : standalone), processor (instance.processor), tempo (instance.tempo)
     {
-        auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                                .getChildFile ("PlugKit Gallery").getChildFile (name);
-        // Snapshot runs always start from factory defaults and leave preferences alone.
-        const auto args = juce::JUCEApplication::getCommandLineParameterArray();
-        if (args.contains ("--verify-editors") || args.contains ("--render"))
+        if (! processor)
         {
-            scratch = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                          .getNonexistentChildFile ("PlugKit-" + name, "", true);
-            folder = scratch;
+            auto& scratch = instance.scratch;
+            auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                    .getChildFile ("PlugKit Gallery").getChildFile (name);
+            // Snapshot runs always start from factory defaults and leave preferences alone.
+            const auto args = juce::JUCEApplication::getCommandLineParameterArray();
+            if (args.contains ("--verify-editors") || args.contains ("--render"))
+            {
+                scratch = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                              .getNonexistentChildFile ("PlugKit-" + name, "", true);
+                folder = scratch;
+            }
+            processor = product.create (folder);
         }
-        processor = product.create (folder);
+        else if (delay)
+            gallery.set ("delay_tempo", static_cast<float> (tempo));
         momentary = product.momentary (*processor);
         processor->setPlayHead (this);
         processor->setRateAndBufferSizeDetails (rate, block);
@@ -74,11 +81,11 @@ public:
         stopTimer();
         extra.attachments.clear();
         links.clear();
+        processor->editorBeingDeleted (editor.get());
         editor.reset();
         processor->setPlayHead (nullptr);
         processor->releaseResources();
-        processor.reset();
-        if (scratch != juce::File()) scratch.deleteRecursively();
+        if (momentary.write) momentary.write (false);
     }
 
     void start()
@@ -197,6 +204,7 @@ public:
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> editor;
+    std::function<void()> fitEditor;
 
 private:
     juce::Optional<PositionInfo> getPosition() const override
@@ -211,6 +219,7 @@ private:
     }
     void timerCallback() override
     {
+        if (fitEditor) fitEditor();
         if (extra.refresh) extra.refresh();
         if (delay)
             tempo = gallery.parameterState().getRawParameterValue ("delay_tempo")->load();
@@ -259,10 +268,11 @@ private:
     const juce::String name;
     Momentary momentary;
     bool delay, copying = false, lastMomentary = false;
-    double tempo = 120;
+    LiveSessions::Instance standalone;
+    LiveSessions::Instance& instance;
+    Processor& processor;
+    double& tempo;
     juce::int64 samples = 0;
-    juce::File scratch;
-    Processor processor;
     juce::AudioBuffer<float> buffer;
     juce::MidiBuffer midi;
     std::vector<std::unique_ptr<Link>> links;
@@ -270,27 +280,35 @@ private:
 };
 } // namespace
 
-void addNativeEditor (PageContext& page, const juce::String& product)
+void addNativeEditor (PageContext& page, const juce::String& product, LiveSessions* sessions, std::function<void()> reflow)
 {
     const auto* factory = findProduct (product);
     if (! factory) return;
-    auto playback = std::make_shared<Playback> (page.processor, *factory);
+    auto playback = std::make_shared<Playback> (page.processor, *factory, sessions);
     auto& editor = *playback->editor;
-    const int width = std::min (page.availableWidth, editor.getWidth());
-    const float scale = width == editor.getWidth() ? 1.0f : static_cast<float> (width - 1) / static_cast<float> (editor.getWidth());
-    const int height = juce::roundToInt (std::ceil (static_cast<float> (editor.getHeight()) * scale));
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
                            "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
-                           width, height);
+                           editor.getWidth(), editor.getHeight());
     card.keep (playback);
     auto& canvas = card.make<preview::Frame::Canvas>();
     auto& viewport = card.make<juce::Viewport>();
-    editor.setTransform (juce::AffineTransform::scale (scale));
     canvas.addAndMakeVisible (editor);
     canvas.childBoundsChanged (&editor);
     viewport.setViewedComponent (&canvas, false);
     card.place (viewport, card.stageBounds());
+    // Explicit UI zoom above 100% can scroll inside the fitted window.
+    card.onFit = [&editor, &card, &viewport, &session = factory->session (*editor.getAudioProcessor())] (int available) {
+        const auto zoom = static_cast<float> (std::max (100, session.uiScalePercent())) / 100.0f;
+        const auto logical = [zoom] (int pixels) { return juce::roundToInt (static_cast<float> (pixels) / zoom); };
+        card.fitWindow (available, editor, viewport, logical (editor.getWidth()), logical (editor.getHeight()));
+    };
+    // Let the production editor finish its resize before moving the studies.
+    playback->fitEditor = [last = editor.getLocalBounds(), &editor, reflow] () mutable {
+        if (last == editor.getLocalBounds()) return;
+        last = editor.getLocalBounds();
+        reflow();
+    };
     card.setHoverTarget (editor);
     card.setOnShown ([playback] { playback->start(); });
     card.onPalette = [&editor, &card] { preview::PreviewShell::applyPalette (editor, card.getLookAndFeel()); };
