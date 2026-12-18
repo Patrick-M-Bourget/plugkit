@@ -220,6 +220,10 @@ TEST_CASE ("Every control Tab reaches has a focus ring, which Tab shows")
 TEST_CASE ("Help strip follows keyboard navigation until the pointer takes over")
 {
     EveryControl host;
+    // A native peer opening under the desktop pointer can send an initial
+    // mouse-enter after Tab or showHelpOf. Keep this test window clear of it.
+    host.editor->setTopLeftPosition (juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt().translated (24, 24));
+    host.settle();
     auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
     REQUIRE (strip != nullptr);
     auto& gain = gainKnob (host);
@@ -228,17 +232,14 @@ TEST_CASE ("Help strip follows keyboard navigation until the pointer takes over"
     staple::setHelp (phase, "Invert polarity");
     gain.grabKeyboardFocus();
     host.press (tab);
-    host.settle (180);
-    CHECK (strip->shown().text == "Invert polarity");
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Invert polarity"; }));
     host.press (harness::withShift (tab));
-    host.settle (180);
-    CHECK (strip->shown().text == "Adjust gain");
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Adjust gain"; }));
     strip->showHelpOf (&phase);
     host.settle (180);
     CHECK (strip->shown().text == "Invert polarity");
     host.press (up);
-    host.settle (180);
-    CHECK (strip->shown().text == "Adjust gain");
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Adjust gain"; }));
 }
 
 TEST_CASE ("With nothing focused, Tab focuses the first control and Shift+Tab the last")

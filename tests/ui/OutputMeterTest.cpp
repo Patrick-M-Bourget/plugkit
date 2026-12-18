@@ -403,6 +403,10 @@ TEST_CASE ("The Output Meter's colours are fixed to the scale: -10 dBFS RMS draw
 TEST_CASE ("Meter help follows the held channel peaks until it closes or another control takes over")
 {
     Host host;
+    // A native peer opening under the desktop pointer can send an initial
+    // mouse-enter after Tab or showHelpOf. Keep this test window clear of it.
+    host.editor->setTopLeftPosition (juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt().translated (24, 24));
+    host.settle();
     host.fixTickSeconds (1.0e-9);
     auto& meter = host.showing<OutputMeter>();
     plugkit::ui::HelpStrip help (*host.editor);
