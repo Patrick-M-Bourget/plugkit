@@ -24,7 +24,7 @@ int choiceOf (const juce::RangedAudioParameter& parameter);
 // key's release or the chip losing focus, as plugkit::ui::KeyboardControl steps a ComboBox; Space and Return open the
 // menu (KeyboardControl). It shows, on the editor's tick, the choice shown() gives and is enabled while available() is
 // true. Titled with its parameter's name, and read with the shown choice's menu item as its value.
-class ChoiceChip final : public TextChip, private plugkit::ui::EditorTick::Client
+class ChoiceChip : public TextChip, private plugkit::ui::EditorTick::Client
 {
 public:
     struct Config
@@ -46,12 +46,21 @@ public:
         bool steps = true;
         // Its look: plain, or filled (a footer selector's box, plugkit::ui::FooterSelector).
         TextChip::Look look = TextChip::Look::plain;
+        int menuWidth = 0, rowHeight = 0;
+        bool anchorRight = false;
     };
 
     ChoiceChip (juce::RangedAudioParameter& parameter, plugkit::ui::EditHistory& history, Config config);
     // An editor or session choice. Supply history only when held arrow keys should form an undo step.
     ChoiceChip (const juce::String& title, juce::StringArray names, std::function<int()> read, std::function<void (int)> write,
                 plugkit::ui::EditHistory* history = nullptr, float fontSize = tokens::size::fs2);
+    // In-display choices can have a short face value and a full menu item. The owner supplies shown and choose.
+    ChoiceChip (const juce::String& title, juce::StringArray names, Config options);
+    // Another display of this choice can reuse its labels and callbacks. Its owner must outlive both displays.
+    const juce::StringArray& choiceNames() const { return choices; }
+    const Config& choiceConfig() const { return config; }
+    void openMenu();
+    void refresh() { show(); }
     ~ChoiceChip() override;
 
     // The menu a click opens, each choice offered an item that picks it.

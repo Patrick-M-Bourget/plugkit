@@ -155,6 +155,8 @@ public:
     IconButton* cornerIcon (Corner corner) const { return corners[static_cast<std::size_t> (corner)]; }
     // A corner icon's centre, in the Wheel's coordinates, once laid out.
     juce::Point<float> cornerCentre (Corner corner) const;
+    // Place a sibling icon around a standalone knob using the same clearance and hit area as a Wheel.
+    static juce::Rectangle<int> cornerBounds (const Knob& knob, const juce::Component& parent, Corner corner, float outerRadius = 0);
     static constexpr int cornerSide = 22;
     static constexpr float cornerGap = 3.0f;
 
@@ -188,6 +190,7 @@ private:
     void orderFocus();
     float dotDistance() const;
     // How far out from the face's centre a corner icon's centre sits, and how far it reaches across and up from there.
+    static juce::Point<float> cornerPoint (juce::Point<float> centre, float distance, Corner corner);
     float cornerDistance() const;
     float cornerReach() const;
     bool hasCornerIcons() const;

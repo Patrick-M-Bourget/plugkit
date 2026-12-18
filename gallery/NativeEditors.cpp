@@ -393,6 +393,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     page.hasLiveEditor = true;
     auto playback = std::make_shared<Playback> (live);
     auto& editor = *playback->editor;
+    page.liveEditor = &editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
                            product == "noise1" ? "Choose Monitor or Studio, then Learn. The Gallery plays hum and hiss alone during capture and restarts processing after Quality or Hum edits."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")

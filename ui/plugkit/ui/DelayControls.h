@@ -45,8 +45,10 @@ inline void layOut (juce::Rectangle<int> area, staple::ControlSlab& slab, staple
     const auto place = [&] (LabelledKnob& k, int width) { k.alignInColumn (row.removeFromLeft (width), faceY, labelY); };
     place (*feelKnob, small);
     heroRow.setBounds (row.removeFromLeft (heroes));
-    const auto syncArea = heroRow.getLocalArea (&sync, sync.getLocalBounds()) + heroRow.getPosition();
-    channels.setBounds (syncArea.getRight() + 6, syncArea.getCentreY() - helperHeight / 2, channels.idealWidth(), helperHeight);
+    auto& time = *sync.getParentComponent();
+    const auto timeArea = heroRow.getLocalArea (&time, time.getLocalBounds()) + heroRow.getPosition();
+    const int helperY = timeArea.getY() + (HeroControl::topIcon - helperHeight) / 2;
+    channels.setBounds (timeArea.getCentreX() - channels.idealWidth() / 2, helperY - 9, channels.idealWidth(), helperHeight);
 
     std::vector<juce::Rectangle<int>> lines;
     const auto divide = [&] {
@@ -63,7 +65,7 @@ inline void layOut (juce::Rectangle<int> area, staple::ControlSlab& slab, staple
     place (*diffuseKnob, small);
     place (*pitchKnob, row.getWidth());
     const int centre = pitchKnob->getBounds().getCentreX();
-    pitchMirror.setBounds (centre - helperHeight - 1, syncArea.getCentreY() - helperHeight / 2, helperHeight, helperHeight);
+    pitchMirror.setBounds (centre - helperHeight - 1, helperY, helperHeight, helperHeight);
     pitchLoop.setBounds (pitchMirror.getBounds().translated (helperHeight + 2, 0));
     slab.setDividers (std::move (lines));
 }

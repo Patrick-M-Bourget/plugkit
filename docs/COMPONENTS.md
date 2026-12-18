@@ -26,7 +26,6 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Tokens: colours, type, radii, spacing | ![Tokens](gallery/tokens.png) |
 | Icons and `IconButton` | ![Icons](gallery/icons.png) |
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
-| Wheel | ![Wheel](gallery/wheel.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
@@ -132,11 +131,17 @@ Open **Tooltips** to try value readouts and the plugin help strip. The Gallery v
 
 ## Knobs
 
+Open **Shared Components → Knobs and rings** to compare the same rotary interaction in different layouts. The old `wheel` Gallery link opens this page too.
+
+- Choose `Knob` for one parameter. Add a label with `LabelledKnob` or an independent outer control with `ParameterRing`.
+- Choose `Wheel` when the value should stay in the face or nearby settings belong together. The main dial is a `Knob`. Reverb1 adds Size on a satellite and Space on the perimeter. Its live Space dots support continuous blends, while the discrete example demonstrates named choices.
+- Use `Wheel::cornerBounds` for a nearby action on an existing knob. Reverb1 places Sync at the upper right of Pre-delay. Delay1 places Tap and Sync on opposite upper corners of Time, outside its Spread ring. The four-corner study demonstrates the available positions.
+
 | Piece | Header | Purpose | Opt-in |
 |---|---|---|---|
 | `Knob` | `staple/controls/Knob.h` | The one rotary every control is built on (a `KeyboardSlider`). | `setLook (Knob::Look::refined)`, `setGlyph (Icon)`, `setBipolar`, `setArcOrigin`, `setArcColour` |
 | `LabelledKnob` | `staple/controls/LabelledKnob.h` | Small knob with its name under it; value in the Knob Readout, hint in the help strip. | `setLook (Look::refined, glyph)` |
-| `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for icon toggles above it (Sync, Tap, Auto), `addRing`, `setEnds` |
+| `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for a single action or a pair at the upper corners, `addRing`, `setEnds` |
 | `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setStopDots` (a float parameter with named stops, dragged between: a stepless Space), `setFaceCaption` (caption over the value, for the large tier `knob::refined::large`), `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
 | `ParameterRing` | `staple/controls/ParameterRing.h` | The multi-function knob: a second parameter in a knob's outer ring. | `Fill::fromStart / fromCentre / band` (`setBandScale`), `setStyle (Style::hairline)`, `setColour` |
 | `RangeRing` | `staple/controls/RangeRing.h` | A range set from a knob's value in its ring (eq1's Dynamic Range). | `setPlacement`, `setLane`, `setActive` |
@@ -211,6 +216,18 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
 
 ## Display handles and lines
+
+### Display choices
+
+Open **EQ1 → Display range** or **Limiter1 → Loudness reading** and **Loudness scale**. Each study uses the editor’s `staple::ChoiceChip` callbacks. The native Gallery links these cards to the production display, and the standalone Gallery uses the corresponding study editor. Click or press Return or Space for the checked menu. Up and Down step through its choices.
+
+| Choice | What changes | What stays fixed |
+| --- | --- | --- |
+| EQ1 Display range | The vertical axis spans ±6, ±12 or ±30 dB. The right edge stays anchored as the value changes. Live gain edits can zoom out automatically. | Band gains and the EQ response |
+| Limiter1 Loudness reading | The large number follows Short Term (3 s), Momentary (400 ms) or Integrated (since reset). | Loudness history and the target |
+| Limiter1 Loudness scale | The bars show +9 or +18 LU of headroom above the target, or an absolute scale. The face keeps the target abbreviation while the menu spells out each option. | Reading type and target level |
+
+Use `ChoiceChip` directly on the display. Use `FooterSelector` to pair it with a label in a footer.
 
 | Piece | Header | Purpose |
 |---|---|---|

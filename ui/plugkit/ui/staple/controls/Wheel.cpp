@@ -371,9 +371,21 @@ float Wheel::cornerReach() const
 
 juce::Point<float> Wheel::cornerCentre (Corner corner) const
 {
+    return cornerPoint (faceCentre(), cornerDistance(), corner);
+}
+
+juce::Rectangle<int> Wheel::cornerBounds (const Knob& knob, const juce::Component& parent, Corner corner, float outerRadius)
+{
+    const auto centre = parent.getLocalPoint (&knob, knob.getFaceCentre());
+    const auto distance = std::max (knob.getFaceRadius(), outerRadius) + cornerGap + static_cast<float> (cornerSide) / 2.0f;
+    return juce::Rectangle<int> (cornerSide, cornerSide).withCentre (cornerPoint (centre, distance, corner).roundToInt());
+}
+
+juce::Point<float> Wheel::cornerPoint (juce::Point<float> centre, float distance, Corner corner)
+{
     constexpr float quarter = juce::MathConstants<float>::halfPi;
     const float angle = -quarter / 2.0f + quarter * static_cast<float> (corner); // upper left -45 deg, then clockwise
-    return faceCentre().getPointOnCircumference (cornerDistance(), angle);
+    return centre.getPointOnCircumference (distance, angle);
 }
 
 void Wheel::setNameComponent (juce::Component* component, int height)

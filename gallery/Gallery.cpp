@@ -465,7 +465,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     int written = 0;
     for (const auto& info : pages())
     {
-        if (onlySlug.isNotEmpty() && info.slug != onlySlug)
+        if (onlySlug.isNotEmpty() && info.slug != (onlySlug == "wheel" ? "knobs" : onlySlug))
             continue;
         for (const auto state : { State::rest, State::hover, State::disabled })
         {
