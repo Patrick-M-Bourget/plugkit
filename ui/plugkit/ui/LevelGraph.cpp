@@ -1,5 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/LevelGraph.cpp (comp1 at 754016a): see LevelGraph.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/LevelGraph.h"
 
@@ -75,6 +76,7 @@ void LevelGraph::take (const Held& record)
 
 void LevelGraph::tick (double seconds)
 {
+    if (EditorShell::signalActivity (*this) <= 0.0f) held = 0;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     if (bypassFade.step (seconds) && isShowing())
         repaint();
@@ -153,55 +155,57 @@ void LevelGraph::paint (juce::Graphics& g)
     lines.zeroY = yOfLevel (0.0);
     display::paintGrid (g, lines, { width, height });
 
-    // The columns holding records, from the right edge.
-    const double perColumn = spanRecords() / width;
-    const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
-    if (columns > 0)
-    {
-        juce::Path input, output, reduction;
-        for (int c = 0; c < columns; ++c)
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        // The columns holding records, from the right edge.
+        const double perColumn = spanRecords() / width;
+        const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
+        if (columns > 0)
         {
-            const auto drawn = column (c, width);
-            const float x = w - static_cast<float> (c) - 0.5f;
-            const juce::Point<float> in { x, yOfLevel (drawn.inputDb) }, out { x, yOfLevel (drawn.outputDb) },
-                reduced { x, yOfReduction (drawn.gainReductionDb) };
-            if (c == 0)
+            juce::Path input, output, reduction;
+            for (int c = 0; c < columns; ++c)
             {
-                input.startNewSubPath (in);
-                output.startNewSubPath (out);
-                reduction.startNewSubPath (reduced);
+                const auto drawn = column (c, width);
+                const float x = w - static_cast<float> (c) - 0.5f;
+                const juce::Point<float> in { x, yOfLevel (drawn.inputDb) }, out { x, yOfLevel (drawn.outputDb) },
+                    reduced { x, yOfReduction (drawn.gainReductionDb) };
+                if (c == 0)
+                {
+                    input.startNewSubPath (in);
+                    output.startNewSubPath (out);
+                    reduction.startNewSubPath (reduced);
+                }
+                else
+                {
+                    input.lineTo (in);
+                    output.lineTo (out);
+                    reduction.lineTo (reduced);
+                }
             }
-            else
-            {
-                input.lineTo (in);
-                output.lineTo (out);
-                reduction.lineTo (reduced);
-            }
+            const float left = w - static_cast<float> (columns) + 0.5f, right = w - 0.5f;
+            // The Gain Reduction, filled up to the top, as the Gain Reduction meter's bar hangs, under the levels: shaded,
+            // so the grid and the Input Level's trace show through it.
+            auto reductionArea = reduction;
+            reductionArea.lineTo (left, 0.0f);
+            reductionArea.lineTo (right, 0.0f);
+            reductionArea.closeSubPath();
+            const float reductionAlpha = gainReductionFillAlpha();
+            const auto origin = display::DisplayFades::originInWindow (*this);
+            reductionFill.fill (g, reductionArea, colour::dynRange.withMultipliedAlpha (reductionAlpha), colour::dynRangeInner.withMultipliedAlpha (reductionAlpha), h, origin);
+            // The Input Level's area, down to the bottom, under its trace.
+            auto inputArea = input;
+            inputArea.lineTo (left, h);
+            inputArea.lineTo (right, h);
+            inputArea.closeSubPath();
+            inputFill.fill (g, inputArea, colour::anFillTop, colour::anFillMid, h, origin);
+            g.setColour (colour::anLine);
+            g.strokePath (input, juce::PathStrokeType (levelLineWidth));
+            g.setColour (colour::dynRange.withMultipliedAlpha (gainReductionLineAlpha()));
+            g.strokePath (reduction, juce::PathStrokeType (curveLineWidth));
+            g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
+            g.strokePath (output, juce::PathStrokeType (curveLineWidth));
         }
-        const float left = w - static_cast<float> (columns) + 0.5f, right = w - 0.5f;
-        // The Gain Reduction, filled up to the top, as the Gain Reduction meter's bar hangs, under the levels: shaded,
-        // so the grid and the Input Level's trace show through it.
-        auto reductionArea = reduction;
-        reductionArea.lineTo (left, 0.0f);
-        reductionArea.lineTo (right, 0.0f);
-        reductionArea.closeSubPath();
-        const float reductionAlpha = gainReductionFillAlpha();
-        const auto origin = display::DisplayFades::originInWindow (*this);
-        reductionFill.fill (g, reductionArea, colour::dynRange.withMultipliedAlpha (reductionAlpha), colour::dynRangeInner.withMultipliedAlpha (reductionAlpha), h, origin);
-        // The Input Level's area, down to the bottom, under its trace.
-        auto inputArea = input;
-        inputArea.lineTo (left, h);
-        inputArea.lineTo (right, h);
-        inputArea.closeSubPath();
-        inputFill.fill (g, inputArea, colour::anFillTop, colour::anFillMid, h, origin);
-        g.setColour (colour::anLine);
-        g.strokePath (input, juce::PathStrokeType (levelLineWidth));
-        g.setColour (colour::dynRange.withMultipliedAlpha (gainReductionLineAlpha()));
-        g.strokePath (reduction, juce::PathStrokeType (curveLineWidth));
-        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
-        g.strokePath (output, juce::PathStrokeType (curveLineWidth));
-    }
 
+    });
     fades.paint (g, *this);
 
     // The dB labels at the right, over the fades.

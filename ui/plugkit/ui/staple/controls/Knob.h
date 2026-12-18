@@ -59,6 +59,8 @@ public:
     Look getLook() const { return look; }
     // An icon drawn in the face in the arc's colour (refined only): what the knob does, as Pro-R 2's knobs show it.
     void setEndDotsVisible (bool visible) { endDots = visible; repaint(); }
+    void setNumericFace (std::function<juce::String (double)> format);
+    void setDecibelFace();
     void setGlyph (std::optional<Icon> glyph);
     std::optional<Icon> getGlyph() const { return glyph; }
     // Optional content inside the refined arc, in place of the glyph. Uses the face ink
@@ -67,6 +69,15 @@ public:
     // The face and outer lane are separate targets. A drag owns its target until release.
     bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
     bool isRingLit() const { return ringDragging || ringHovered; }
+    // A graph can point back to an edit target without claiming a mouse
+    // gesture or opening a second value readout.
+    void highlightFromGraph (bool highlight, bool outer)
+    {
+        (outer ? graphRing : graphFace) = highlight;
+        repaint();
+    }
+    bool ringHighlighted() const { return isRingLit() || (graphRing && ! isLit()); }
+    bool faceHighlighted() const { return isLit() || (graphFace && ! isRingLit()); }
     // Called as it becomes lit or unlit (refined), so its owner can light the knob's name with it.
     std::function<void()> onLitChange;
 
@@ -233,6 +244,7 @@ private:
     float ringWidth = 0.0f, ringOffset = 0.0f, ringHitWidth = 0.0f;
     // How far out from the face's centre the ring reaches, drawn or taking presses.
     float ringReach() const { return ringOffset + std::max (ringWidth, ringHitWidth) / 2.0f; }
+    bool graphFace = false, graphRing = false;
     bool ringHovered = false;
     // Whether the pointer was on the ring when last on the face or ring: the Readout shows the ring's content.
     bool readoutOnRing = false;

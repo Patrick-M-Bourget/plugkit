@@ -23,7 +23,6 @@ struct Host
     plugkit::ui::PluginFooter::Config config (bool popover, bool viewSwitch)
     {
         plugkit::ui::PluginFooter::Config c;
-        c.globalBypassId = plugkit::test::TestProcessor::globalBypassId;
         c.outputGainId = plugkit::ui::OutputParameterIds {}.outputGain;
         c.read = [this] { return reading; };
         if (popover)
@@ -58,17 +57,14 @@ struct Footer final : plugkit::ui::PluginFooter
 };
 } // namespace
 
-TEST_CASE ("A plugin footer lays out Global Bypass and the left items from the left, and the UI Scale menu, view switch, Output readout and right items from the right")
+TEST_CASE ("A plugin footer lays out the left items from the left, and the UI Scale menu, view switch, Output readout and right items from the right")
 {
     Host host;
     Footer footer (host, true, true);
     footer.setSize (900, 40);
     CHECK (footer.getName() == "Footer");
 
-    const auto& bypass = footer.globalBypass();
-    CHECK (bypass.getX() == footer::inset);
-    CHECK (bypass.getHeight() == footer::itemHeight);
-    CHECK (footer.leftItem.getX() == bypass.getRight() + footer::gap);
+    CHECK (footer.leftItem.getX() == footer::inset);
     CHECK (footer.leftItem.getWidth() == footer.leftItem.getIdealWidth());
 
     const auto& uiScale = footer.uiScaleMenu();
@@ -81,13 +77,13 @@ TEST_CASE ("A plugin footer lays out Global Bypass and the left items from the l
     CHECK (footer.rightItem.getWidth() == footer.rightItem.getIdealWidth());
 }
 
-TEST_CASE ("A plugin footer's Tab order runs left to right: Global Bypass, left items, right items, Output, view switch, UI Scale")
+TEST_CASE ("A plugin footer's Tab order runs left to right: left items, right items, Output, view switch, UI Scale")
 {
     Host host;
     Footer footer (host, true, true);
-    const juce::Component* order[] = { &footer.globalBypass(), &footer.leftItem, &footer.rightItem, &footer.outputReadout(),
+    const juce::Component* order[] = { &footer.leftItem, &footer.rightItem, &footer.outputReadout(),
                                         &footer.viewSwitch(), &footer.uiScaleMenu() };
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < 5; ++i)
         CHECK (order[i]->getExplicitFocusOrder() == i + 1);
 }
 

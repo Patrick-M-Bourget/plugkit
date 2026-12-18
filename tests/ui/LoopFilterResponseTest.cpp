@@ -7,6 +7,7 @@
 #include "plugkit/ui/LoopFilterResponse.h"
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -184,6 +185,9 @@ TEST_CASE ("The Loop view draws its picture: the wet spectrum, the grid and the 
 {
     Editor host;
     auto& view = *host.view;
+    // A contrasting local accent distinguishes the passes from the neutral grid.
+    view.setColour (staple::LookAndFeel::accentId, staple::tokens::colour::curveMain);
+    CHECK (view.accent() == staple::tokens::colour::curveMain);
     host.settle();
     const auto image = harness::paintImage (view.getWidth(), view.getHeight(), [&view] (juce::Graphics& g) {
         g.fillAll (staple::tokens::colour::bg0);

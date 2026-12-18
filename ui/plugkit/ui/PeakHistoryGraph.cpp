@@ -1,5 +1,6 @@
 // New in plugkit, for limiter1: see PeakHistoryGraph.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
 
 #include "plugkit/OutputLevel.h"
@@ -37,7 +38,7 @@ constexpr float tagHeight = 15.0f, tagGap = 3.0f;
 constexpr float labelHeight = 12.0f, edgeLineWidth = 1.25f;
 // The output peak's fill: this strong at 0 dB, fading to this at the middle.
 constexpr float fillAlphaAtZero = 0.30f, fillAlphaAtMiddle = 0.04f;
-constexpr float removedFillAlpha = 0.85f;
+constexpr float removedFillAlpha = 0.65f;
 // Less taken off than this draws no red, so a limiter letting go doesn't leave a red thread along the output peak.
 constexpr double removedTraceDb = 0.05;
 
@@ -206,6 +207,7 @@ void PeakHistoryGraph::take (const Held& record)
 
 void PeakHistoryGraph::tick (double seconds)
 {
+    if (EditorShell::signalActivity (*this) <= 0.0f) held = 0;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     if (bypassFade.step (seconds) && isShowing())
         repaint();
@@ -440,7 +442,9 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         g.strokePath (line, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // A tag under each half-second's deepest reduction.
+    // Keep peak measurements intact. Give visible readouts breathing room
+    // at slower speeds and fade them toward the history edge.
+    float nextRight = area.getRight();
     g.setFont (staple::font (size::fs1, staple::Weight::semiBold));
     for (const auto& tag : reductionTags())
     {
@@ -449,9 +453,12 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         const float x = xOfRunsAgo (tag.runsAgo, area);
         const float y = yOfCombined (topDb - tag.db, area) + tagGap;
         const juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
-        g.setColour (colour::menu.withAlpha (bypassFade.dim (0.85f)));
+        if (box.getRight() > nextRight || box.getX() < area.getX()) continue;
+        nextRight = box.getX() - 40.0f;
+        const float age = juce::jlimit (0.0f, 1.0f, (x - area.getX()) / area.getWidth());
+        g.setColour (colour::menu.withAlpha (bypassFade.dim (0.58f)));
         g.fillRoundedRectangle (box, tagHeight / 2.0f);
-        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (bypassFade.dim (1.0f)));
+        g.setColour (colour::text1.withAlpha (bypassFade.dim (0.55f + 0.4f * age)));
         g.drawText (text, box, juce::Justification::centred, false);
     }
 }
@@ -483,23 +490,25 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (area.getX(), std::round (area.getCentreY()) - 0.5f, area.getWidth(), 1.0f));
     }
 
-    // The columns holding records, from the right edge.
-    const double perColumn = spanRecords() / width;
-    const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
-    if (columns > 0)
-    {
-        g.saveState();
-        g.reduceClipRegion (area.toNearestIntEdges());
-        if (combinedLayout)
-            paintCombined (g, area, columns, width);
-        else
+    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+        // The columns holding records, from the right edge.
+        const double perColumn = spanRecords() / width;
+        const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
+        if (columns > 0)
         {
-            paintHalf (g, area, Half::left, columns, width);
-            paintHalf (g, area, Half::right, columns, width);
+            g.saveState();
+            g.reduceClipRegion (area.toNearestIntEdges());
+            if (combinedLayout)
+                paintCombined (g, area, columns, width);
+            else
+            {
+                paintHalf (g, area, Half::left, columns, width);
+                paintHalf (g, area, Half::right, columns, width);
+            }
+            g.restoreState();
         }
-        g.restoreState();
-    }
-    // The plot's edges dissolve into the window: no box.
+        // The plot's edges dissolve into the window: no box.
+    });
     fades.paint (g, *this, area.toNearestIntEdges());
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.
@@ -538,8 +547,6 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
                           colour::text3,
                           size::fs1 });
     }
-    text.push_back ({ "now", { area.getRight() - timeWidth, timeY, timeWidth, labelsBottom - 2.0f }, juce::Justification::centredRight,
-                      colour::text3, size::fs1 });
     labels.paint (g, display::DisplayFades::originInWindow (*this), text);
 }
 

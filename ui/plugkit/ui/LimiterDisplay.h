@@ -2,12 +2,9 @@
 
 // limiter1's display (the spec's "Level display"): plugkit's Peak History Graph filling the display, as eq1's and gate1's
 // graphs do, in its combined layout (one waveform of the louder channel, the Gain Reduction hanging from the top with its
-// tags, the Short-term loudness as an orange line), with one Ceiling Line across it to drag the Ceiling, and a top bar as every plugin's picture has one. At the top bar's left, the State
-// Light with the Gain Reduction now as a reading ("2.4 dB"), or the word "Clear" while nothing is taken, then Unity and
-// Delta as compact pills (plugkit's design system: a display's toggles sit on its top bar), and at its right the display
-// speed chip ("LimiterDisplay: Medium"). The loudness against the
-// Target, and Match, are the Loudness Panel's, in the meter column (Body.h).
-//
+// tags, the Short-term loudness as an orange line), with one Ceiling Line across it to drag the Ceiling, and a gain reduction readout.
+// In a plugin shell, monitoring and history controls live in the footer.
+
 // Unity and Delta are the processor's, in no Preset, A/B side or undo step (PluginProcessor::setUnity, setDelta).
 
 #include "plugkit/ui/EditorTick.h"
@@ -20,6 +17,7 @@
 
 namespace plugkit::ui
 {
+class PluginFooter;
 
 class LimiterDisplay final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
@@ -45,7 +43,8 @@ public:
     plugkit::ui::CeilingLine& ceilingLine() { return ceiling; }
     staple::PillButton& unityButton() { return unity; }
     staple::PillButton& deltaButton() { return delta; }
-    // The display speed chip at the top bar's right: Fast, Medium, Slow or Off, the editor's own choice.
+    void attachFooter (PluginFooter&, staple::PillButton& loudness);
+    // Display speed: Fast, Medium, Slow or Off, the editor's own choice.
     staple::MenuChip& speedChip() { return speed; }
 
     // The top bar's height, the gap under it and the room the Ceiling Line's pill takes over the graph.

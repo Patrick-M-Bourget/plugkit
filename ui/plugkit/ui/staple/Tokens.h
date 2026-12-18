@@ -216,9 +216,8 @@ namespace knob
 
 // A section tab (staple::SectionTab) and the view selector (staple::ViewSelector), the refined look's (after FabFilter
 // Pro-R 2's Modern / Auto Gate tabs and its Vintage selector), in px: a section tab is a pill height tall with radius
-// corners on colour::tabFill, an icon-only tab iconOnly wide, a tab's side icons sideIcon wide; under each, a curved
-// underline glowWidth wide in colour::structureLit, glowCorner in from each end, dipping glowDip below the pill, at
-// restGlow alpha (lit, hovered or open: 1). The view selector is selectorWidth by selectorHeight with selectorRadius
+// corners, an icon-only tab iconOnly wide and side icons sideIcon wide. The bottom inset
+// keeps existing control strip layouts stable. The view selector is selectorWidth by selectorHeight with selectorRadius
 // corners, clear at rest (fill2 while hovered or open), its menu menuWidth wide, its underline at selectorRestGlow.
 namespace tab
 {
@@ -324,8 +323,7 @@ namespace header
     constexpr float modifiedDotGap = 14.0f;
 } // namespace header
 
-// The footer, in px, from eq1's (FooterBar): its row's left inset, the height of everything on it (the Global Bypass
-// button, a selector's box, a readout, UI Scale), the gap between its pieces, the gap between a selector's label and
+// The footer, in px, from eq1's (FooterBar): its row's left inset, the height of everything on it (a selector's box, a readout, UI Scale), the gap between its pieces, the gap between a selector's label and
 // its box, a selector box's padding either side of its text, and the Output readout's least width.
 namespace footer
 {

@@ -332,9 +332,6 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     staple::setHelp (fillChoice, "Choose the background colour for panels and knob faces.", "Surface fill");
     staple::setHelp (inkChoice, "Choose the colour of knob icons and values.", "Knob ink");
     staple::setHelp (accents, "Choose the colour of highlights, handles and rings.", "Accent");
-    addAndMakeVisible (help);
-    help.onToggle = [this] (bool) { resized(); };
-    tips.placeWithin = [this] { return getLocalBounds().withBottom (help.getY()); };
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
@@ -350,8 +347,6 @@ GalleryView::~GalleryView()
 
 void GalleryView::show (int pageIndex, State newState)
 {
-    tips.hideTip();
-    help.showHelpOf (nullptr);
     current = pageIndex;
     state = newState;
     for (size_t i = 0; i < pageButtons.size(); ++i)
@@ -411,7 +406,6 @@ void GalleryView::resized()
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
     accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
-    help.setBounds (area.removeFromBottom (help.idealHeight()));
     viewport.setBounds (area);
     if (page != nullptr && page->getWidth() != std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()))
         show (current, state);

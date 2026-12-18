@@ -52,23 +52,23 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     CHECK (output.isNotApplied());
 }
 
-TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")
+TEST_CASE ("The header ends with Global Bypass, fixed in both states")
 {
     Editor host;
     auto& editor = dynamic_cast<@NAME@::PluginEditor&> (*host.editor);
-    auto& bypass = editor.footer().globalBypass();
-    auto& output = editor.footer().outputReadout();
+    auto& bypass = editor.header().globalBypass();
+    const auto right = editor.header().getWidth() - 6;
     CHECK (bypass.isShowing());
     CHECK (bypass.button().getTitle() == "Global Bypass");
-    CHECK (bypass.getX() <= staple::tokens::footer::inset);
-    CHECK (bypass.getRight() < output.getX());
-    CHECK_FALSE (bypass.isBypassedLabelShown());
+    CHECK (editor.header().isParentOf (&bypass));
+    CHECK (bypass.getRight() == right);
+    CHECK_FALSE (bypass.isBypassed());
 
     host.set (@NAME@::parameters::globalBypassId, 1.0f);
-    host.settleUntil ([&] { return bypass.isBypassedLabelShown(); });
+    host.settleUntil ([&] { return bypass.isBypassed(); });
     CHECK (bypass.button().getToggleState());
-    CHECK (bypass.getWidth() == bypass.getIdealWidth());
-    CHECK (bypass.getRight() < output.getX());
+    CHECK (bypass.getWidth() == bypass.buttonSize);
+    CHECK (bypass.getRight() == right);
 }
 
 TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")

@@ -17,6 +17,19 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
+// Keep a white signal trace from passing through the value while a guide is lit.
+void paintCaption (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area)
+{
+    const auto font = staple::labelFont().withExtraKerningFactor (size::capsTracking);
+    const float width = std::min (area.getWidth(), juce::GlyphArrangement::getStringWidth (font, text));
+    g.setColour (colour::bg0.withAlpha (0.72f));
+    const auto bounds = area.removeFromRight (width);
+    g.fillRoundedRectangle (bounds.expanded (4, 1), 4);
+    g.setFont (font);
+    g.setColour (colour::text1);
+    g.drawText (text, bounds, juce::Justification::centredRight, false);
+}
+
 juce::Font pillFont() { return staple::font (size::fs2, staple::Weight::semiBold); }
 
 // A vertical slider with no text box, on a parameter's range: the line takes its look and its mouse itself.
@@ -109,14 +122,14 @@ void ThresholdLine::paint (juce::Graphics& g)
     const bool dragging = isMouseDragging();
     // Lit, and its value pill showing, only while hovered, dragged or focused: at rest the graph shows the line alone
     // (Pat, 2026-12-13: a graph's value pills show only on hover or drag, one rule for the suite).
-    const bool lit = valueShown();
+    const bool lit = valueShown() || controlHighlighted;
     const float y = lineY();
     const auto pill = pillBounds();
     // The line, from the pill (or the left edge while it is hidden) to the right edge, brighter while it is lit.
-    const float from = lit ? pill.getRight() : 0.0f;
+    const float from = valueShown() ? pill.getRight() : 0.0f;
     g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withMultipliedAlpha (lit ? 0.95f : 0.7f));
     g.fillRect (juce::Rectangle<float> (from, y - (lit ? 1.0f : 0.5f), std::max (0.0f, static_cast<float> (getWidth()) - from), lit ? 2.0f : 1.0f));
-    if (lit)
+    if (valueShown())
     {
         // The pill: curve-main with menu text.
         g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
@@ -153,7 +166,7 @@ void ThresholdLine::mouseDrag (const juce::MouseEvent& e)
 void ThresholdLine::mouseUp (const juce::MouseEvent&)
 {
     endMouseDrag();
-    repaint();
+    updateGuide();
 }
 
 double ThresholdLine::valueDraggedBy (double from, float pixels, bool fine)
@@ -223,7 +236,7 @@ void DepthLine::paint (juce::Graphics& g)
     if (! centre)
         return;
     const bool dragging = isMouseDragging();
-    const bool lit = (hovered || isMouseDragging()) || focusedByKeyboard();
+    const bool lit = controlHighlighted || hovered || isMouseDragging() || focusedByKeyboard();
     const float top = juce::jlimit (0.5f, std::max (0.5f, static_cast<float> (getHeight()) - 0.5f), yOf (threshold));
     const float bottom = centre->y;
     const float width = static_cast<float> (getWidth());
@@ -254,9 +267,7 @@ void DepthLine::paint (juce::Graphics& g)
     const auto value = ThresholdLine::pillText (getValue());
     if (captionShown())
     {
-        g.setFont (staple::labelFont().withExtraKerningFactor (size::capsTracking));
-        g.setColour (colour::text1);
-        g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
+        paintCaption (g, caption.toUpperCase() + " " + value, captionBounds());
     }
 
     // The suite's range handle, as eq1's Dynamic Range Handle: a depth is a range dragged down from the Threshold.
@@ -289,7 +300,7 @@ void DepthLine::mouseDrag (const juce::MouseEvent& e)
 void DepthLine::mouseUp (const juce::MouseEvent&)
 {
     endMouseDrag();
-    repaint();
+    updateGuide();
 }
 
 double DepthLine::valueDraggedBy (double from, float pixels, bool fine)
@@ -353,7 +364,7 @@ void CloseLine::paint (juce::Graphics& g)
     if (! centre)
         return;
     const bool dragging = isMouseDragging();
-    const bool lit = (hovered || dragging) || focusedByKeyboard();
+    const bool lit = controlHighlighted || hovered || dragging || focusedByKeyboard();
     const float y = centre->y;
     const float width = static_cast<float> (getWidth());
 
@@ -368,11 +379,12 @@ void CloseLine::paint (juce::Graphics& g)
 
     // Its caption under the line, left of the handle, only while hovered or focused; a drag shows the readout card.
     const auto value = juce::String (getValue(), 2) + " dB";
-    if (captionShown())
+    if (captionShown() || controlHighlighted)
     {
-        g.setFont (staple::labelFont().withExtraKerningFactor (size::capsTracking));
-        g.setColour (colour::text1);
-        g.drawText (caption.toUpperCase() + " " + value, captionBounds(), juce::Justification::centredRight, false);
+        // The dial reports the offset. The graph gives the resulting level.
+        const auto text = controlHighlighted ? "CLOSE " + ThresholdLine::pillText (threshold - getValue())
+                                             : caption.toUpperCase() + " " + value;
+        paintCaption (g, text, captionBounds());
     }
 
     staple::handles::paint (g, *centre, { ThresholdLine::handleRadius - 1.5f, dragging || focusedByKeyboard(), hovered, lit ? 0.9f : 0.6f, staple::LookAndFeel::accent (*this, colour::curveMain) });
@@ -405,7 +417,7 @@ void CloseLine::mouseDrag (const juce::MouseEvent& e)
 void CloseLine::mouseUp (const juce::MouseEvent&)
 {
     endMouseDrag();
-    repaint();
+    updateGuide();
 }
 
 double CloseLine::valueDraggedBy (double from, float pixels, bool fine)

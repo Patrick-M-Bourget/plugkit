@@ -1,6 +1,7 @@
 // Copied from eq1's plugin/DynamicRangeRing.cpp (eq1 at 9f171ae), in namespace staple, without what ties it to eq1's
 // Bands; listed in eq1#231.
 
+#include "plugkit/ui/EditorShell.h"
 #include "RangeRing.h"
 
 #include "../LookAndFeel.h"
@@ -131,7 +132,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
     const float radius = (inner + outer) / 2.0f, width = outer - inner;
     namespace style = tokens::knob::refined;
     const bool refined = k.getLook() == Knob::Look::refined;
-    const bool lit = refined && active && k.isRingLit();
+    const bool lit = refined && active && k.ringHighlighted();
     const auto stroke = juce::PathStrokeType (refined ? style::ringLane + (lit ? 1.0f : 0.0f) : width, juce::PathStrokeType::curved, juce::PathStrokeType::butt);
     const auto arc = [&] (float from, float to) {
         juce::Path path;
@@ -142,7 +143,7 @@ void RangeRing::paintRing (juce::Graphics& g, Knob& k, juce::Point<float> centre
 
     // The lane.
     const auto track = staple::LookAndFeel::accent (k, colour::structureLine);
-    const bool over = active && k.isRingLit();
+    const bool over = active && k.ringHighlighted();
     g.setColour (refined ? track.withAlpha (over ? style::ringTrackHoverAlpha : style::ringTrackAlpha)
                          : over ? track.withAlpha (0.25f) : colour::knobRingLane);
     g.strokePath (arc (-sweep, sweep), refined ? juce::PathStrokeType (style::ringTrack) : stroke);
@@ -297,7 +298,7 @@ void RangeRing::tick (double)
         return;
 
     std::optional<double> now;
-    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr)
+    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr && plugkit::ui::EditorShell::signalActivity (knob) > 0)
         now = liveValue();
     moving = now.has_value() != live.has_value() || (now.has_value() && std::abs (*now - *live) > repaintStep);
     if (moving)

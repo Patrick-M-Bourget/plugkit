@@ -54,7 +54,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FieldFloor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterPopoverFrame.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterAdvanced.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterBypass.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBypass.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterSelector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterReadout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PluginFooter.cpp

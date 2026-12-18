@@ -24,6 +24,37 @@ using plugkit::ui::showMenu;
 
 namespace
 {
+void bandGlyph (staple::Knob& knob, bool frequency)
+{
+    knob.paintFaceContent = [&knob, frequency] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+        const float position = static_cast<float> (knob.valueToProportionOfLength (knob.getValue()));
+        const auto centre = area.getCentre();
+        const float x = centre.x + (frequency ? (position - 0.5f) * 11.0f : 0.0f);
+        const float y = centre.y + (frequency ? 1.0f : 5.0f);
+        auto curve = [&] (float width, float alpha) {
+            juce::Path path;
+            path.startNewSubPath (centre.x - 12, y);
+            path.lineTo (x - width, y);
+            path.cubicTo (x - width * 0.4f, y, x - width * 0.5f, y - 10, x, y - 10);
+            path.cubicTo (x + width * 0.5f, y - 10, x + width * 0.4f, y, x + width, y);
+            path.lineTo (centre.x + 12, y);
+            g.setColour (ink.withMultipliedAlpha (alpha));
+            g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        if (frequency)
+        {
+            curve (6.0f, 1.0f);
+            for (float direction : { -1.0f, 1.0f })
+                g.drawArrow ({ centre.x, y + 6, centre.x + direction * 10, y + 6 }, 1.2f, 5, 3);
+        }
+        else
+        {
+            curve (12, 0.32f);
+            curve (10.5f - 8 * position, 1.0f);
+        }
+    };
+}
+
 namespace tokens = staple::tokens;
 namespace colour = tokens::colour;
 namespace layout = tokens::bandPanel;
@@ -293,15 +324,20 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     addAndMakeVisible (*slope);
 
     gain.setBipolar (true);
+    gain.setDecibelFace();
+    bandGlyph (frequency, true);
+    bandGlyph (q, false);
     const std::tuple<staple::Knob*, juce::Label*, const char*> knobLabels[] = { { &frequency, &frequencyLabel, "Frequency" },
                                                                                  { &gain, &gainLabel, "Gain" },
                                                                                  { &q, &qLabel, "Q" } };
     for (auto [knob, label, text] : knobLabels)
     {
+        knob->setLook (staple::Knob::Look::refined);
         knob->setLabel (label); // its Knob Readout covers it
-        label->setText (text, juce::dontSendNotification);
-        label->setFont (staple::font (tokens::size::fs2));
-        label->setColour (juce::Label::textColourId, colour::text3);
+        namespace refined = tokens::knob::refined;
+        label->setText (juce::String (text).toUpperCase(), juce::dontSendNotification);
+        label->setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
+        label->setColour (juce::Label::textColourId, colour::refinedLabel);
         label->setJustificationType (juce::Justification::centredTop);
         label->setBorderSize ({});
         // The knob is titled with its parameter's name, so a screen reader doesn't stop at the label too.
@@ -373,10 +409,9 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         repaint();
     };
 
-    iconFade.apply = [this] (float alpha) {
-        for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
-            button->setAlpha (alpha);
-    };
+    // Reveal the group independently of bypass, which dims the individual
+    // controls. Either animation can finish first when a band is restored.
+    iconFade.apply = [this] (float alpha) { dynamicsIcons.setAlpha (alpha); };
 
     slide.apply = [this] (float) {
         placeAtSize();

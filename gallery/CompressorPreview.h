@@ -205,10 +205,17 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         return db + 10 * std::log10 (wet / dry);
     }
+    juce::Component::SafePointer<juce::Button> listen;
+    bool auditioning() const
+    {
+        auto* button = listen.getComponent();
+        return button && button->isShowing() && button->getState() == juce::Button::buttonDown && value ("bypass") < 0.5;
+    }
+
     double outputTrim() const
     {
         const auto gain = value ("output_gain");
-        if (value ("auto_gain") < 0.5) return gain;
+        if (auditioning() || value ("auto_gain") < 0.5) return gain;
         return gain + makeup::estimateDb (curve(), { value ("attack"), value ("release"), value ("hold"),
                                                      value ("auto_release") > 0.5, static_cast<size_t> (juce::roundToInt (value ("comp_style"))) });
     }
@@ -331,6 +338,31 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         for (auto& tap : taps) tap.prepare (48000);
     }
 
+    // Comp1 Style.h and Colour.h. Each 5 ms preview block holds the
+    // reduction steady, with independent residuals for the two channels.
+    struct Colour
+    {
+        double weight = 0, drive = 1;
+        plugkit::saturation::AntiAliased residual {};
+        double apply (double sample)
+        {
+            if (weight <= 0) return sample;
+            return sample + weight * residual.process (sample * drive) / drive;
+        }
+    };
+
+    Colour colourFor (double reduction) const
+    {
+        struct Mapping { double weight, driveDb; };
+        constexpr Mapping clean { 0, 1 }, vca { 0.11, 5 }, fet { 0.25, 4 }, opto { 0.075, 5 };
+        constexpr std::array<Mapping, 8> styles { clean, vca, fet, opto, clean, opto, vca, fet };
+        const auto mapping = styles.at (static_cast<size_t> (juce::roundToInt (model.value ("comp_style"))));
+        const auto weight = mapping.weight * -std::expm1 (-reduction / 10) * model.value ("comp_colour") / 100;
+        if (weight <= 0) return {};
+        const auto driveDb = 24 * -std::expm1 (-reduction / mapping.driveDb) - 18 - model.value ("comp_threshold");
+        return { weight, plugkit::decibelsToGain (driveDb) };
+    }
+
     void render()
     {
         const bool bypass = model.value ("bypass") > 0.5;
@@ -338,15 +370,18 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         const bool before = model.value ("comp_position") < 0.5;
         const double drive = plugkit::decibelsToGain (model.value ("comp_drive"));
         const int placement = juce::roundToInt (model.value ("comp_placement"));
-        const double amplitude = plugkit::decibelsToGain (model.input);
+        const bool audition = model.auditioning();
+        const double amplitude = plugkit::decibelsToGain (audition ? model.detector : model.input);
         const double gate = plugkit::decibelsToGain (-model.gateReduction);
         const double leftGain = plugkit::decibelsToGain (-model.reduction);
         const double rightGain = plugkit::decibelsToGain (-model.rightReduction);
         const double balance = model.rightBalance();
-        auto process = [=] (double sample, double gain) {
+        auto leftColour = colourFor (model.reduction);
+        auto rightColour = colourFor (model.rightReduction);
+        auto process = [=] (double sample, double gain, Colour& colour) {
             sample *= gate;
             if (saturate && before) sample = plugkit::saturation::shape (sample * drive) / drive;
-            sample *= gain;
+            sample = colour.apply (sample * gain);
             return saturate && ! before ? plugkit::saturation::shape (sample * drive) / drive : sample;
         };
         constexpr int count = 240;
@@ -356,16 +391,20 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
             const double angle = juce::MathConstants<double>::twoPi * i / count;
             double l = amplitude * std::sin (angle);
             double r = balance * l + amplitude * 0.28 * std::cos (angle);
-            if (! bypass && placement == 0)
+            if (audition)
             {
-                l = process (l, leftGain);
-                r = process (r, rightGain);
+                if (placement != 0) r = placement == 1 ? l : -l;
+            }
+            else if (! bypass && placement == 0)
+            {
+                l = process (l, leftGain, leftColour);
+                r = process (r, rightGain, rightColour);
             }
             else if (! bypass)
             {
                 double mid = (l + r) * 0.5, side = (l - r) * 0.5;
-                if (placement == 1) mid = process (mid, leftGain);
-                else side = process (side, leftGain);
+                if (placement == 1) mid = process (mid, leftGain, leftColour);
+                else side = process (side, leftGain, leftColour);
                 l = mid + side;
                 r = mid - side;
             }

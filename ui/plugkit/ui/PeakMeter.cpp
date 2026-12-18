@@ -1,5 +1,6 @@
 // New in plugkit: see PeakMeter.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "PeakMeter.h"
 
 #include "Accessibility.h"
@@ -70,7 +71,14 @@ void PeakMeter::tick (double seconds)
     bool changed = false;
     for (size_t i = 0; i < readings.size(); ++i)
     {
-        const double level = readings[i]->next (seconds);
+        const double raw = readings[i]->next (seconds);
+        const auto activity = EditorShell::signalActivity (*this);
+        const double level = activity >= 1 ? raw : rest() + activity * (std::max (rest(), raw) - rest());
+        if (activity < 1)
+        {
+            if (i == 0) held = rest();
+            ticks[i] = level;
+        }
         if (std::abs (level - shown[i]) > 0.01)
             changed = true;
         shown[i] = level;

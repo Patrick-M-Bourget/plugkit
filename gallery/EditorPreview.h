@@ -174,34 +174,37 @@ public:
     using EditorShell::EditorShell;
 
     // Mount an existing study in the production shell. The specimen owns the controls.
-    void mount (juce::Component& stage, PluginFooter& footer)
+    void mount (juce::Component& stage, PluginFooter& footer, bool flushLeft = false)
     {
+        extendToLeftEdge = flushLeft;
         const auto children = stage.getChildren();
         for (auto* child : children)
             study.addChildComponent (child);
         content().addAndMakeVisible (study);
         study.setExplicitFocusOrder (firstFocusOrder);
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
     void layOutBody (juce::Rectangle<int> area) override
     {
         if (study.getWidth() == 0) return;
+        if (extendToLeftEdge) area.setLeft (0);
         study.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
                                 .getTransformToFit (study.getLocalBounds().toFloat(), area.toFloat()));
     }
+    bool extendToLeftEdge = false;
     juce::Component study;
-    void takePalette (juce::LookAndFeel& look)
+    static void applyPalette (juce::Component& editor, juce::LookAndFeel& look)
     {
         using L = staple::LookAndFeel;
-        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::TooltipWindow::backgroundColourId),
+        for (int id : { L::fillId, L::accentId, L::inkId, int (juce::ComboBox::arrowColourId), int (juce::TooltipWindow::backgroundColourId),
                         int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
                         int (juce::PopupMenu::highlightedBackgroundColourId) })
             if (look.isColourSpecified (id))
-                stapleLookAndFeel().setColour (id, look.findColour (id));
-        sendLookAndFeelChange();
+                editor.getLookAndFeel().setColour (id, look.findColour (id));
+        editor.sendLookAndFeelChange();
     }
+    void takePalette (juce::LookAndFeel& look) { applyPalette (*this, look); }
 };
 
 class Editor final : public PreviewShell
@@ -218,7 +221,7 @@ public:
         c.presetFileExtension = ".gallerypreset";
         c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
             const auto id = p.getParameterID();
-            return id != "bypass" && id != "comp_view" && id != "eq_sweep" && id != "delay_tempo" && id != "delay_channel";
+            return id != "bypass" && id != "comp_view" && id != "delay_tempo" && id != "delay_channel";
         };
         // Only the bundled examples are partial. A saved preset is a complete snapshot.
         c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
@@ -240,7 +243,6 @@ public:
     static PluginFooter::Config footerConfig (GalleryProcessor& p)
     {
         PluginFooter::Config c;
-        c.globalBypassId = "bypass";
         c.outputGainId = "output_gain";
         c.read = [&p] {
             auto& gain = p.parameter ("output_gain");
@@ -265,7 +267,7 @@ public:
         return c;
     }
     Editor (GalleryProcessor& p, Session& session)
-        : PreviewShell (p, session, { "limiter1", "bypass" }), source (p), history (*this, source),
+        : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
@@ -275,13 +277,14 @@ public:
                       { .lowDb = -48, .highDb = 0, .showsNumber = false, .barNames = { "Left", "Right" } }),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        { .lowDb = -48, .highDb = 0, .barNames = { "Left", "Right" } }),
-          standing (*feed, LoudnessPanel::Config {}),
+          standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
           strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
           sessionRef (session),
           compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", { .orientation = PeakMeter::Orientation::lying, .lowDb = -32.0, .scaleStepDb = 4.0 }),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
-          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying }),
+          loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
+          fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
           scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
               scaleIndex = index;
               compactPeak.setScale (scales.at (static_cast<size_t> (index)));
@@ -318,7 +321,7 @@ public:
             child->setExplicitFocusOrder (order++);
         }
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
+        display.attachFooter (footer, showLoudness);
         open (footer);
     }
 
@@ -328,6 +331,7 @@ public:
         const bool loudness = scales.at (static_cast<size_t> (scaleIndex)).loudness;
         for (auto* control : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip })
             control->setVisible (! compact);
+        display.speedChip().setVisible (! compact);
         standing.setVisible (! compact && showLoudness.getToggleState());
         compactStrip.setVisible (compact);
         scaleChip.setVisible (compact);
@@ -350,11 +354,12 @@ public:
         strip.setBounds (area.removeFromBottom (strip.idealHeight()));
         area.removeFromBottom (12);
         constexpr int gap = 8, wide = 34, narrow = 20;
-        const int levels = wide * 2 + narrow + gap * 2;
+        auto input = area.removeFromLeft (narrow);
+        inLabel.setBounds (input.removeFromBottom (MeterLabel::lineHeight));
+        inputMeter.setBounds (input);
+        area.removeFromLeft (12);
+        const int levels = wide * 2 + gap;
         auto meters = area.removeFromRight (levels + (standing.isVisible() ? gap + LoudnessPanel::standingWidth : 0));
-        auto toggle = meters.removeFromBottom (staple::PillButton::compactHeight);
-        showLoudness.setBounds (toggle.removeFromRight (showLoudness.idealWidth()));
-        meters.removeFromBottom (gap);
         auto placeMeter = [&meters] (PeakMeter& meter, MeterLabel& label, int widthPx) {
             auto column = meters.removeFromLeft (widthPx);
             label.setBounds (column.removeFromBottom (MeterLabel::lineHeight));
@@ -362,14 +367,13 @@ public:
             meters.removeFromLeft (gap);
         };
         placeMeter (grMeter, grLabel, wide);
-        placeMeter (inputMeter, inLabel, narrow);
         placeMeter (outputMeter, outLabel, wide);
         if (standing.isVisible()) standing.setBounds (meters);
         area.removeFromRight (12);
         display.setBounds (area);
     }
 
-    std::shared_ptr<LoudnessFeed> feed = std::make_shared<LoudnessFeed>();
+    std::shared_ptr<LoudnessFeed> feed;
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
@@ -383,6 +387,7 @@ public:
     LimiterStrip compactStrip;
     PeakMeter compactPeak, compactReduction;
     LoudnessPanel loudnessPanel;
+    LoudnessBindings fullTargets, compactTargets;
     const std::vector<PeakMeter::Scale> scales = PeakMeter::standardScales();
     int scaleIndex = 1;
     staple::MenuChip scaleChip;
@@ -437,7 +442,6 @@ public:
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
         footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        stapleLookAndFeel().setRefinedSurfaces (true);
         open (footer);
     }
 

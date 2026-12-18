@@ -26,6 +26,10 @@ add_executable(plugkit_dsp_tests
     DelayLineTest.cpp
     DelayTimeTest.cpp
     DetectionEqTest.cpp
+    DeHumStageTest.cpp
+    GatedDeHumStageTest.cpp
+    AdaptiveDeHumStageTest.cpp
+    SpectralDenoiseStageTest.cpp
     DetectionTest.cpp
     DetectorTest.cpp
     DiffuserTest.cpp
@@ -108,7 +112,7 @@ add_executable(plugkit_plugin_tests
     ui/EditorTickTest.cpp
     ui/FooterAdvancedTest.cpp
     ui/PluginFooterTest.cpp
-    ui/FooterBypassTest.cpp
+    ui/HeaderBypassTest.cpp
     ui/FooterSelectorTest.cpp
     ui/GainReductionMeterTest.cpp
     ui/GlobalBypassFadeTest.cpp

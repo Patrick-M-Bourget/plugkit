@@ -1,5 +1,6 @@
 // New in plugkit: see LoudnessPanel.h.
 
+#include "plugkit/ui/EditorShell.h"
 #include "LoudnessPanel.h"
 
 #include "Accessibility.h"
@@ -395,7 +396,8 @@ void LoudnessPanel::tick (double)
 {
     // A second orientation can pause the same source while its samples stay unchanged.
     pause.setToggleState (source.loudnessPaused(), juce::dontSendNotification);
-    const auto reading = source.readLoudness();
+    auto reading = source.readLoudness();
+    if (EditorShell::signalActivity (*this) <= 0) reading = {};
     const double newTarget = source.loudnessTargetLufs();
     const bool targetMoved = ! juce::exactlyEqual (newTarget, targetLufs);
     moving = ! drawsSame (reading, latest) || targetMoved;

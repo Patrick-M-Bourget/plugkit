@@ -97,6 +97,7 @@ public:
     };
 
     Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& parameters, Config config);
+    juce::AudioProcessorValueTreeState& parameterState() { return parameters; }
 
     // The undo history of the editor's edits. It outlives the editor, and restoring a session empties it.
     EditHistory& editHistory() { return history; }

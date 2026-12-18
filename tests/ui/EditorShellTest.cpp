@@ -10,6 +10,7 @@
 #include "plugkit/ui/HeaderBar.h"
 #include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -50,6 +51,19 @@ Areas areasOf (juce::AudioProcessorEditor& editor)
 const auto command = juce::ModifierKeys::commandModifier;
 
 } // namespace
+
+TEST_CASE ("The production shell opens in the Gallery's default Graphite palette")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    TestProcessor processor;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    using Look = staple::LookAndFeel;
+    namespace colour = staple::tokens::colour;
+    CHECK (Look::usesRefinedSurfaces (*editor));
+    CHECK (editor->findColour (Look::fillId) == colour::graphite);
+    CHECK (editor->findColour (Look::accentId) == colour::text1);
+    CHECK (editor->findColour (Look::inkId) == colour::text1);
+}
 
 TEST_CASE ("The window is a 52 px header, the plugin's body, a 44 px footer and the 22 px help strip, and only the body resizes")
 {
@@ -147,7 +161,7 @@ TEST_CASE ("Cmd/Ctrl+B toggles Global Bypass, each press one undo step, leaving 
     CHECK (host.value (TestProcessor::bypassId) == 1.0f);
 }
 
-TEST_CASE ("A footer control's Tooltip sits above the footer, off the help strip, which shows the same help")
+TEST_CASE ("Footer hover stays silent and explicitly requested overlays clear the help strip")
 {
     harness::OpenEditor<TestProcessor> host;
     auto& window = *harness::findChild<juce::TooltipWindow> (*host.editor);
@@ -155,7 +169,7 @@ TEST_CASE ("A footer control's Tooltip sits above the footer, off the help strip
     auto& content = *window.getParentComponent();
     const auto in = [&content] (juce::Component& c) { return content.getLocalArea (c.getParentComponent(), c.getBounds()); };
     // (JUCE's getTipFor answers nothing to a process in the background, as a test's is.)
-    window.getTipFor (menu);
+    CHECK (window.getTipFor (menu).isEmpty());
     window.displayTip (menu.localPointToGlobal (menu.getLocalBounds().getCentre()), menu.getTooltip());
     REQUIRE (window.isVisible());
     const auto tip = in (window);

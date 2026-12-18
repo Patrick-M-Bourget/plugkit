@@ -11,7 +11,7 @@ The DSP, plain C++ with no JUCE (a plugin's `engine/`, built on plugkit-dsp).
 The JUCE processor around the Engine: host parameters, saved state and the editor (a plugin's `plugin/`, built on plugkit-ui). It reads the host parameters into the Engine's Settings once a block.
 
 **Global Bypass**:
-The plugin's own click-free switch that passes the input through unchanged, separate from the host's bypass. It belongs to no Preset or A/B Compare side, Cmd-B toggles it, and a display dims under it but never hides (ADR 0003). A Tail rings out under it (ADR 0005).
+The plugin's own click-free switch that passes the input through unchanged, separate from the host's bypass. It belongs to no Preset or A/B Compare side, Cmd-B toggles it, and the editor dims while live signals settle (ADR 0003). A Tail rings out under it (ADR 0005).
 
 **Output Gain**:
 The gain applied to the plugin's output, in dB, gliding to each new value.

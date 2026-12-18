@@ -236,18 +236,18 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_loop", 1 }, "Pitch In Loop", true));
         // Gate1 uses linear travel in 1 - 1/ratio. Keep infinity out of preset data.
         l.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gate_strength", 1 }, "Gate Ratio",
-                   juce::NormalisableRange<float> (1.0f / 3, 1), 0.5f, juce::AudioParameterFloatAttributes()
+                   juce::NormalisableRange<float> (1.0f / 3, 1), 1.0f, juce::AudioParameterFloatAttributes()
                        .withStringFromValueFunction ([] (float v, int) { return v >= 1 ? juce::String ("∞:1") : juce::String (1.0 / (1.0 - v), 2) + ":1"; })
                        .withValueFromStringFunction ([] (const juce::String& t) {
                            return t.contains ("∞") || t.startsWithIgnoreCase ("inf") ? 1.0f : 1.0f - 1.0f / std::max (1.5f, t.getFloatValue());
                        })),
-               number ("gate_knee", "Gate Knee", { 0, 24 }, 6, 1, "dB"),
+               number ("gate_knee", "Gate Knee", { 0, 24 }, 0, 1, "dB"),
                number ("gate_ahead", "Gate Lookahead", { 0, 10 }, 2, 2, "ms"),
                number ("gate_hp", "Key Low Cut", skewed (20, 4000, 200), 100, 0, "Hz"),
                number ("gate_lp", "Key High Cut", skewed (250, 20000, 4000), 10000, 0, "Hz"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_slope", 1 }, "Key Filter Slope",
                                                             juce::StringArray { "12", "24", "48" }, 0),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_hp_on", 1 }, "Low Cut On", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_hp_on", 1 }, "Low Cut On", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_lp_on", 1 }, "High Cut On", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_ahead_on", 1 }, "Lookahead On", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_listen", 1 }, "Key Listen", false));
@@ -291,13 +291,16 @@ private:
                                                             plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
                                                             juce::StringArray { "Post EQ", "Decay EQ" }, 0),
-               number ("low_decay_hz", "Low Decay Frequency", skewed (40, 1500, 250), 250, 0, "Hz"),
-               number ("high_decay_hz", "High Decay Frequency", skewed (1500, 18000, 4000), 4000, 0, "Hz"));
+               number ("low_decay_hz", "Low Decay Frequency", skewed (50, 1000, 250), 250, 0, "Hz"),
+               number ("high_decay_hz", "High Decay Frequency", skewed (1000, 16000, 4000), 4000, 0, "Hz"));
         l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
-        l.add (number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
+        l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
+               number ("reverb_lowcut", "Low Cut", skewed (20, 1000, 200), 120, 0, "Hz"),
+               number ("reverb_tone", "Brightness", skewed (1000, 20000, 7000), 7000, 0, "Hz"),
+               number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
                number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
                                                             juce::StringArray { "-12", "+7", "+12", "+19", "+24" }, 2),
@@ -310,16 +313,17 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_gate_bypass", 1 }, "Duck and Gate Bypass", false));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_sync", 1 }, "Pre-delay Sync", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_freeze", 1 }, "Freeze Tail", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "eq_sweep", 1 }, "Sweep Input", true),
                number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_source", 1 }, "Gate Source",
-                                                            juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 1),
+                                                            juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 0),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_key", 1 }, "Detection Source",
+                                                            juce::StringArray { "Internal", "External" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "pre_delay_note", 1 }, "Pre-delay Note",
                                                             plugkit::ui::valueText::noteValueNames (18), 9),
                number ("character", "Character", { 0, 100 }, 45, 0, "%"),
                number ("distance", "Distance", { 0, 100 }, 60, 0, "%"),
-               number ("low_decay", "Low Decay", { 0.25f, 2.0f }, 1.25f, 2, "x"),
-               number ("high_decay", "High Decay", { 0.25f, 2.0f }, 0.85f, 2, "x"));
+               number ("low_decay", "Low Decay", { 0.5f, 2.0f }, 1.25f, 2, "x"),
+               number ("high_decay", "High Decay", { 0.2f, 1.0f }, 0.85f, 2, "x"));
         l.add (number ("lookahead", "Lookahead", { 0, 5 }, 1, 2, "ms"),
                number ("limiter_attack", "Attack", { 0, 10 }, 2, 2, "ms"),
                number ("limiter_release", "Release", skewed (1, 1000, 100), 200, 1, "ms"),
@@ -331,7 +335,9 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
                    juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
-        l.add (number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
+                   juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
+               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("comp_lp_slope", "Low-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
@@ -339,12 +345,13 @@ private:
                number ("detect_high", "Detection High", skewed (10, 30000, 1000), 6000, 0, "Hz"),
                number ("gain", "Gain", { -30.0f, 30.0f }, 4.5f, 1, "dB"),
                number ("frequency", "Frequency", skewed (20.0f, 20000.0f, 1000.0f), 2400.0f, 0, "Hz"),
-               number ("threshold", "Threshold", { -80.0f, 0.0f }, -32.0f, 1, "dB"),
-               number ("hysteresis", "Hysteresis", { 0.0f, 24.0f }, 6.0f, 1, "dB"),
-               number ("range", "Range", { 0.0f, 40.0f }, 12.0f, 1, "dB"),
+               number ("threshold", "Threshold", { -80.0f, 0.0f }, -40.0f, 1, "dB"),
+               number ("gate_character", "Gate Character", { 0, 1 }, 0.5f, 2, ""),
+               number ("hysteresis", "Hysteresis", { 0.0f, 12.0f }, 6.0f, 1, "dB"),
+               number ("range", "Range", { 0.0f, 90.0f }, 40.0f, 1, "dB"),
                number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
-               number ("size", "Size", { 0.0f, 100.0f }, 60.0f, 0, "%"),
+               number ("size", "Size", { 50.0f, 200.0f }, 100.0f, 0, "%"),
                number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
                number ("predelay", "Pre-delay", skewed (0.0f, 500.0f, 60.0f), 20.0f, 0, "ms"),
                number ("feedback", "Feedback", { 0.0f, 200.0f }, 45.0f, 0, "%"),
@@ -352,9 +359,9 @@ private:
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),
                number ("pitch", "Pitch", { -12.0f, 12.0f }, 0.0f, 1, "st"),
-               number ("attack", "Attack", skewed (0.01f, 100.0f, 10.0f), 5.0f, 2, "ms"),
+               number ("attack", "Attack", skewed (0.01f, 100.0f, 10.0f), 0.05f, 2, "ms"),
                number ("hold", "Hold", skewed (0.0f, 2000.0f, 50.0f), 40.0f, 0, "ms"),
-               number ("release", "Release", skewed (5.0f, 4000.0f, 150.0f), 120.0f, 0, "ms"),
+               number ("release", "Release", skewed (5.0f, 4000.0f, 150.0f), 150.0f, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "space", 1 }, "Space",
                                                             juce::StringArray { "Room", "Chamber", "Hall", "Plate" }, 2),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "bypass", 1 }, "Bypass", false),

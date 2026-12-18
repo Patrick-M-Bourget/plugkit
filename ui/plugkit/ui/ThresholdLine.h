@@ -71,8 +71,11 @@ public:
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
     // Hover is kept here, as the Time-effect View's handles keep it, so it follows the mouse events the component gets.
-    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+    // A linked dial lights the guide without duplicating its readout.
+    bool controlHighlighted = false;
+    std::function<void (bool)> onGuideHover;
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; updateGuide(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; updateGuide(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
@@ -88,6 +91,11 @@ public:
     static juce::String pillText (double db);
 
 private:
+    void updateGuide()
+    {
+        if (onGuideHover) onGuideHover (hovered || isMouseDragging());
+        repaint();
+    }
     bool hovered = false;
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
@@ -133,14 +141,22 @@ public:
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
     // Hover is kept here, as the Time-effect View's handles keep it, so it follows the mouse events the component gets.
-    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+    // A linked dial lights the guide without duplicating its readout.
+    bool controlHighlighted = false;
+    std::function<void (bool)> onGuideHover;
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; updateGuide(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; updateGuide(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent&) override {}
 
 private:
+    void updateGuide()
+    {
+        if (onGuideHover) onGuideHover (hovered || isMouseDragging());
+        repaint();
+    }
     bool hovered = false;
     double valueDraggedBy (double from, float pixels, bool fine) override;
     float yOf (double db) const;
@@ -188,8 +204,11 @@ public:
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
     // Hover is kept here, as the Threshold Line keeps it.
-    void mouseEnter (const juce::MouseEvent&) override { hovered = true; repaint(); }
-    void mouseExit (const juce::MouseEvent&) override { hovered = false; repaint(); }
+    // A linked dial lights the guide without duplicating its readout.
+    bool controlHighlighted = false;
+    std::function<void (bool)> onGuideHover;
+    void mouseEnter (const juce::MouseEvent&) override { hovered = true; updateGuide(); }
+    void mouseExit (const juce::MouseEvent&) override { hovered = false; updateGuide(); }
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
@@ -199,6 +218,11 @@ public:
     static constexpr float closeInset = ThresholdLine::handleInset + 28.0f;
 
 private:
+    void updateGuide()
+    {
+        if (onGuideHover) onGuideHover (hovered || isMouseDragging());
+        repaint();
+    }
     bool hovered = false;
     double valueDraggedBy (double from, float pixels, bool fine) override;
     float yOf (double db) const;

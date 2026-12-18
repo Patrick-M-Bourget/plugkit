@@ -4,6 +4,7 @@
 #   scripts/gallery.sh                 build and open the gallery window (macOS: the .app; Linux: the binary)
 #   scripts/gallery.sh render [dir]    write each page at rest as <dir>/<page>.png (default docs/gallery/, which
 #                                      docs/COMPONENTS.md embeds); headless on Linux
+#   scripts/gallery.sh verify dir      check the live comp1 and delay1 editors and save their snapshots
 #   scripts/gallery.sh render-all dir  every page at rest, hovered and disabled, for a PR's screenshots
 #
 # Builds into build-gallery/ (PLUGKIT_GALLERY_BUILD to change it), without the tests, so the first run only fetches
@@ -18,7 +19,10 @@ generator=()
 if command -v ninja > /dev/null; then
     generator=(-G Ninja)
 fi
-if [[ ! -f "$build/CMakeCache.txt" ]]; then
+if [[ -n "${PLUGKIT_GALLERY_PLUGIN_ROOT+x}" ]]; then
+    cmake -S "$root" -B "$build" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release -DPLUGKIT_BUILD_TESTS=OFF \
+        -DPLUGKIT_GALLERY_PLUGIN_ROOT:PATH="$PLUGKIT_GALLERY_PLUGIN_ROOT"
+elif [[ ! -f "$build/CMakeCache.txt" ]]; then
     cmake -S "$root" -B "$build" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release -DPLUGKIT_BUILD_TESTS=OFF
 fi
 cmake --build "$build" --config Release --target plugkit_gallery --parallel
@@ -39,6 +43,13 @@ case "$mode" in
         else
             "$binary"
         fi
+        ;;
+    verify)
+        if ! grep -q '^PLUGKIT_GALLERY_PLUGIN_ROOT:PATH=.' "$build/CMakeCache.txt"; then
+            echo "Set PLUGKIT_GALLERY_PLUGIN_ROOT to the parent of comp1 and delay1." >&2
+            exit 1
+        fi
+        "$binary" --verify-editors "${2:-$build/live-editors}"
         ;;
     render | render-all)
         out="${2:-$root/docs/gallery}"

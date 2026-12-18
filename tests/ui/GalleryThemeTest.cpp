@@ -1,3 +1,4 @@
+#include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "../../gallery/DelayPreview.h"
@@ -8,6 +9,7 @@
 #include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
@@ -18,6 +20,7 @@
 #include "../../gallery/GatePreview.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/BandPanel.h"
 #include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -106,7 +109,7 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
     }
 }
 
-TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside the viewport")
+TEST_CASE ("Gallery reserves explanations for plugin help and keeps value readouts")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -117,31 +120,12 @@ TEST_CASE ("Gallery tooltips share control help with a collapsible bar outside t
     view.show (static_cast<int> (example - pages.begin()), gallery::State::hover);
     auto* bar = harness::findChild<plugkit::ui::HelpStrip> (view, [&view] (auto& c) { return c.getParentComponent() == &view; });
     auto* port = harness::findChild<juce::Viewport> (view);
-    auto* window = harness::findChild<staple::TooltipWindow> (view);
-    REQUIRE (bar != nullptr);
+    CHECK (bar == nullptr);
     REQUIRE (port != nullptr);
-    REQUIRE (window != nullptr);
-    CHECK (bar->getBottom() == view.getHeight());
-    CHECK (port->getBottom() == bar->getY());
-    CHECK (window->placeWithin().getBottom() == bar->getY());
-    auto* icon = harness::findChild<juce::Button> (*port, [] (auto& b) { return b.getTooltip() == "Freeze"; });
-    REQUIRE (icon != nullptr);
-    bar->showHelpOf (icon);
-    CHECK (bar->shown().title == "Freeze");
-    CHECK (bar->shown().text == "Hold the current reverb tail.");
-    auto* knob = harness::findChild<staple::Knob> (*port);
-    REQUIRE (knob != nullptr);
-    bar->showHelpOf (knob);
-    CHECK (bar->shown().title == "Mix");
-    CHECK (bar->shown().text == "Blend the dry and processed signals.");
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::closedHeight);
-    CHECK (port->getBottom() == bar->getY());
-    view.show (0, gallery::State::rest);
-    CHECK (bar->shown().isEmpty());
-    CHECK_FALSE (bar->isOpen());
-    bar->toggleButton().onClick();
-    CHECK (bar->getHeight() == plugkit::ui::HelpStrip::openHeight);
+    CHECK (port->getBottom() == view.getHeight());
+    CHECK (harness::findChild<juce::TooltipWindow> (view) == nullptr);
+    CHECK (harness::findChild<staple::Knob> (*port) != nullptr);
+    CHECK (harness::findChild<plugkit::ui::HelpStrip> (*port) != nullptr);
 }
 
 TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays in a narrow window")
@@ -201,6 +185,10 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
+    processor.set ("gate_source", 1); // vocal bursts
+    gallery::preview::GateTiming (processor).update (true);
+    // Compare the settled levels with a release shorter than the pause between bursts.
+    processor.set ("release", 120);
     auto run = [&] (int mode) {
         processor.set ("gate_mode", static_cast<float> (mode));
         gallery::preview::GateFeed feed (processor);
@@ -213,6 +201,7 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
     for (int index : { 2400, 4350 })
     {
         const auto a = gate[static_cast<size_t> (index)], b = duck[static_cast<size_t> (index)];
+        CAPTURE (index, a.gainReductionDb, b.gainReductionDb);
         CHECK (std::abs (a.inputDb - b.inputDb) < 0.001);
         // The input peak and maximum attenuation can fall on different samples
         // within one run. Bound the output using the two extrema.
@@ -243,6 +232,10 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK (scale->getButtonText() == "104%");
     auto* display = harness::findChild<eq::EqDisplay> (page);
     REQUIRE (display != nullptr);
+    auto* shell = display->findParentComponentOfClass<EditorShell>();
+    REQUIRE (shell != nullptr);
+    CHECK (shell->getLocalArea (display, display->getLocalBounds()).getX() == 0);
+    CHECK (display->getParentWidth() == 1200 - staple::tokens::layout::outerPadding);
     const auto before = display->handlePlacements();
     processor.set ("gain_scale", 0);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > before; }));
@@ -255,12 +248,12 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
     CHECK (scale->getButtonText() == "100%");
-    auto* motion = harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; });
-    REQUIRE (motion != nullptr);
-    processor.set ("eq_sweep", 0);
-    CHECK (motion->isEnabled());
-    processor.set ("eq_sweep", 1);
-    CHECK_FALSE (motion->isEnabled());
+    CHECK (processor.parameterState().getParameter ("eq_sweep") == nullptr);
+    CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
+    auto* panel = harness::findChild<eq::BandPanel> (page);
+    REQUIRE (panel != nullptr);
+    CHECK (panel->getBottom() == display->getBottom() - 36);
+    CHECK (display->getBottom() == display->getParentHeight());
     auto* button = harness::findChild<AnalyzerButton> (page);
     auto* output = harness::findChild<OutputReadout> (page);
     REQUIRE (button != nullptr);
@@ -279,6 +272,7 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     auto* toggle = harness::findChild<juce::Button> (*popup, [] (auto& b) { return b.getName() == "Output Meter"; });
     REQUIRE (toggle != nullptr);
     REQUIRE (meter != nullptr);
+    CHECK (meter->getHeight() == display->getHeight());
     const int width = display->getWidth();
     toggle->setToggleState (false, juce::sendNotificationSync);
     CHECK_FALSE (meter->isVisible());
@@ -355,6 +349,21 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     processor.set ("reverb_hold_note", 12);
     sync->setToggleState (false, juce::sendNotificationSync);
     CHECK (processor.parameter ("reverb_hold").getValue() == freeHold);
+    tab->openButton()->onClick();
+    CHECK_FALSE (card->isVisible());
+    CHECK (tab->isActive());
+    tab->powerButton()->setToggleState (true, juce::sendNotificationSync);
+    CHECK_FALSE (tab->isActive());
+    CHECK (processor.parameter ("bypass").getValue() < 0.5f);
+    tab->face().onClick();
+    CHECK (card->isVisible());
+    CHECK_FALSE (tab->isActive());
+    CHECK (processor.parameter ("reverb_gate").getValue() > 0.5f);
+    CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
+    card->hideCard();
+    CHECK_FALSE (tab->isOpen());
+    tab->powerButton()->setToggleState (false, juce::sendNotificationSync);
+    CHECK (tab->isActive());
     CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
     CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
 }
@@ -567,6 +576,15 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (true, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    CHECK (editor.inputMeter.getRight() < editor.display.getX());
+    CHECK (editor.display.getRight() < editor.grMeter.getX());
+    CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.deltaButton().getParentComponent() == &editor.footer);
+    CHECK (editor.display.speedChip().getParentComponent() == &editor.footer);
+    CHECK (editor.showLoudness.getParentComponent() == &editor.footer);
+    auto* overlay = harness::findChild<juce::TooltipWindow> (editor);
+    REQUIRE (overlay != nullptr);
+    CHECK (overlay->getTipFor (editor.footer.outputReadout()).isEmpty());
     const int wide = editor.display.getWidth();
     editor.showLoudness.setToggleState (true, juce::dontSendNotification);
     editor.showLoudness.onClick();
@@ -584,6 +602,28 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
     CHECK (vertical->reading().seconds == horizontal->reading().seconds);
     CHECK (frame->editor.feed->loudnessPaused());
+    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical);
+    REQUIRE (studyTarget != nullptr);
+    studyTarget->pick (5);
+    CHECK_FALSE (editor.fullTargets.match.isEnabled());
+    CHECK_FALSE (editor.compactTargets.match.isEnabled());
+    CHECK_FALSE (std::isfinite (editor.feed->loudnessTargetLufs()));
+    editor.compactTargets.target.pick (3);
+    CHECK (editor.fullTargets.match.isEnabled());
+    REQUIRE (harness::settleUntil ([&] {
+        return editor.fullTargets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
+    }));
+    CHECK (std::abs (editor.feed->loudnessTargetLufs() + 23) < 0.001);
+    const auto measured = editor.feed->loudest;
+    REQUIRE (std::isfinite (measured));
+    const auto previous = gain->fader().getValue();
+    editor.fullTargets.match.onClick();
+    const auto expectedGain = juce::jlimit (0.0, 24.0, previous - 23 - measured);
+    CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
+    CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
+    CHECK_FALSE (std::isfinite (editor.feed->loudest));
+    editor.sessionRef.editHistory().undo();
+    CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
@@ -627,25 +667,30 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (centre ("Character") < centre ("Threshold"));
             CHECK (centre ("Threshold") == row->getWidth() / 2);
             CHECK (centre ("Threshold") < centre ("Depth"));
-            processor.set ("character", 80);
+            CHECK (std::abs (read ("gate_source")) < 0.001);
+            CHECK (std::abs (read ("attack") - 0.05) < 0.001);
+            processor.set ("gate_source", 1);
+            processor.set ("character", 67);
+            processor.set ("gate_character", 0.80f);
+            CHECK (std::abs (read ("character") - 67) < 0.01);
             CHECK (std::abs (read ("attack") - 10) < 0.01);
             CHECK (std::abs (read ("hold") - 200) < 0.01);
             CHECK (std::abs (read ("release") - 500) < 0.01);
             processor.set ("attack", 20);
             processor.set ("hold", 100);
             processor.set ("release", 1000);
-            processor.set ("character", 55);
+            processor.set ("gate_character", 0.55f);
             CHECK (std::abs (read ("attack") - 4) < 0.01);
             CHECK (std::abs (read ("hold") - 40) < 0.01);
             CHECK (std::abs (read ("release") - 600) < 0.01);
             processor.set ("gate_source", 0);
-            CHECK (std::abs (read ("character") - 50) < 0.01);
+            CHECK (std::abs (read ("gate_character") - 0.5) < 0.01);
             CHECK (std::abs (read ("attack") - 0.05) < 0.001);
             processor.set ("gate_source", 3);
             CHECK (std::abs (read ("hysteresis") - 8) < 0.01);
             CHECK (std::abs (read ("hold") - 60) < 0.01);
             processor.set ("gate_source", 2);
-            processor.set ("character", 25);
+            processor.set ("gate_character", 0.25f);
             CHECK (std::abs (read ("release") - 40) < 0.01);
             continue;
         }
@@ -759,6 +804,19 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     REQUIRE (key != nullptr);
     key->pick (1);
     CHECK (value ("comp_key") == 1);
+    auto* listen = harness::findChild<staple::IconButton> (*details, [] (auto& c) { return c.getTitle() == "Detection Audition"; });
+    REQUIRE (listen != nullptr);
+    listen->setState (juce::Button::buttonDown);
+    CHECK (listen->getToggleState());
+    listen->setState (juce::Button::buttonNormal);
+    CHECK_FALSE (listen->getToggleState());
+    for (auto [id, name] : { std::pair { "comp_hp_slope", "High-Pass Slope" }, { "comp_lp_slope", "Low-Pass Slope" } })
+    {
+        auto* slope = harness::findChild<staple::LabelledKnob> (*details, [name] (auto& c) { return c.getName() == name; });
+        REQUIRE (slope != nullptr);
+        slope->knob().setValue (36, juce::sendNotificationSync);
+        CHECK (value (id) == 36);
+    }
     auto* gateHold = harness::findChild<staple::LabelledKnob> (*details, [] (auto& c) { return c.getName() == "Gate Hold"; });
     REQUIRE (gateHold != nullptr);
     auto* copy = harness::findChild<staple::LabelledKnob> (page, [gateHold] (auto& c) {
@@ -963,7 +1021,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         }
         const auto isolated = help->createComponentSnapshot (help->getLocalBounds());
         CHECK (isolated.getPixelAt (1, help->getHeight() / 2).isTransparent());
-        // The area under bypass is quiet. The inset is strongest near the top
+        // The hint begins at the first setting. The inset is strongest near the top
         // and transparent at the join with the footer.
         const int mid = isolated.getWidth() / 2;
         CHECK (isolated.getPixelAt (mid, 5).getAlpha() > 60);
@@ -972,7 +1030,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         for (int y = 3; y < 18; ++y)
             for (int x = 17; x <= 31; ++x)
                 peakAlpha = std::max (peakAlpha, static_cast<int> (isolated.getPixelAt (x, y).getAlpha()));
-        CHECK (peakAlpha < 25);
+        CHECK (peakAlpha > 60);
         ++compared;
         page.setLookAndFeel (nullptr);
     }
@@ -1155,23 +1213,125 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     CHECK (c.gateReduction < 0.01);
 }
 
-TEST_CASE ("Gallery reverb delays the hit, falls by 60 dB over Decay and holds on Freeze and Infinite")
+TEST_CASE ("Gallery Reverb measures pre-delay, hold, bypass and decay on the same stereo tank")
 {
-    gallery::preview::ReverbTail tail;
-    const auto tick = [&] (double decay, bool frozen = false, bool bypass = false) {
-        return tail.advance (0.01, 0.1, decay, frozen, bypass).tailDb;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    p.set ("reverb_shimmer", 0);
+    p.set ("mix", 100);
+    p.set ("decay", 2);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 3; ++i)
+        CHECK (field.advance (-90).tailDb <= -89);
+    for (int i = 0; i < 13; ++i) field.advance (-90);
+    auto power = [&] {
+        double sum = 0;
+        for (int i = 0; i < 6; ++i)
+        {
+            field.advance (-90, false);
+            sum += field.midPower + field.sidePower;
+        }
+        return sum;
     };
-    for (int i = 0; i < 10; ++i)
-        REQUIRE (tick (1) < -89);
-    const double peak = tick (1);
-    REQUIRE (peak > -11);
-    for (int i = 0; i < 99; ++i) tick (1);
-    CHECK (std::abs (tick (1) - peak + 60) < 0.01);
-    const double held = tick (20);
-    for (int i = 0; i < 50; ++i) tick (1, true);
-    CHECK (std::abs (tick (20) - held) < 0.01);
-    CHECK (tick (2) < held - 0.2);
-    CHECK (tick (1, true, true) < -89);
+    const auto initial = power();
+    REQUIRE (initial > 1.0e-8);
+    SECTION ("Bypass preserves the existing tail and ignores output gain")
+    {
+        p.set ("bypass", 1);
+        p.set ("output_gain", -60);
+        field.output.readOutputLevel (0);
+        CHECK (power() > initial * 0.01);
+        CHECK (field.output.readOutputLevel (0).peakDb > -70);
+    }
+    SECTION ("Freeze and Infinite retain energy until a finite decay resumes")
+    {
+        p.set ("reverb_freeze", 1);
+        const double frozen = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > frozen * 0.25);
+        p.set ("decay", 20);
+        p.set ("reverb_freeze", 0);
+        const double infinite = power();
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() > infinite * 0.25);
+        p.set ("decay", 0.3f);
+        for (int i = 0; i < 5; ++i) power();
+        CHECK (power() < infinite * 0.001);
+    }
+    SECTION ("A one second decay loses about 60 dB in one second with flat damping")
+    {
+        p.set ("decay", 1);
+        p.set ("low_decay", 1);
+        p.set ("high_decay", 1);
+        p.set ("reverb_tone", 20000);
+        power();
+        const double start = power();
+        for (int i = 0; i < 4; ++i) power();
+        const double loss = 10 * std::log10 (start / power());
+        CHECK (loss > 50);
+        CHECK (loss < 72);
+    }
+}
+
+TEST_CASE ("Gallery Reverb width controls the wet side and output meters follow pan and clip reset")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("mix", 100);
+    p.set ("reverb_width", 0);
+    p.set ("auto_gain", 0);
+    gallery::preview::ReverbField field (p);
+    for (int i = 0; i < 15; ++i) field.advance (-90);
+    const auto left = field.output.readOutputLevel (0), right = field.output.readOutputLevel (1);
+    REQUIRE (left.peakDb > -80);
+    CHECK (std::abs (left.peakDb - right.peakDb) < 0.001);
+    CHECK (std::abs (left.rmsDb - right.rmsDb) < 0.001);
+    CHECK (field.sidePower == 0);
+    p.set ("reverb_width", 150);
+    p.set ("output_pan", -100);
+    field.advance (-90);
+    CHECK (field.sidePower > 0);
+    CHECK (field.output.readOutputLevel (1).peakDb < -80);
+    CHECK (field.output.readOutputLevel (0).peakDb > -80);
+    p.set ("mix", 0);
+    p.set ("output_gain", 24);
+    for (int i = 0; i < 80; ++i) field.advance (-90);
+    CHECK (field.output.isClipLit (0));
+    CHECK_FALSE (field.output.isClipLit (1));
+    field.output.clearClipLights();
+    CHECK_FALSE (field.output.isClipLit (0));
+}
+
+TEST_CASE ("Gallery Reverb input and wet spectra share a clock and width preserves the mid signal")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("pre_delay_ms", 100);
+    gallery::preview::ReverbField normal (p), wide (p);
+    const auto energy = [] (const auto& samples) {
+        double sum = 0;
+        for (double x : samples) sum += x * x;
+        return sum;
+    };
+    for (int i = 0; i < 20; ++i)
+    {
+        p.set ("reverb_width", 100);
+        normal.advance (-90);
+        p.set ("reverb_width", 150);
+        wide.advance (-90);
+        if (i == 0)
+        {
+            CHECK (energy (normal.analysis->input) > 0);
+            CHECK (energy (normal.analysis->wet) == 0);
+        }
+    }
+    CHECK (normal.analysis->sequence == 20);
+    CHECK (energy (normal.analysis->input) == 0);
+    CHECK (energy (normal.analysis->wet) > 0);
+    CHECK (normal.sidePower > 0);
+    CHECK (std::abs (normal.midPower - wide.midPower) < 1.0e-8);
+    CHECK (std::abs (wide.sidePower / normal.sidePower - 2.25) < 0.001);
 }
 
 TEST_CASE ("Gallery delay repeats follow time, feedback, filters and transport")
@@ -1317,7 +1477,7 @@ TEST_CASE ("Gallery limiter processes DC filtering, bit depth and noise shaping 
     CHECK (flat != render (0, 2, 0));
 }
 
-TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help interactions")
+TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale and help interactions")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1332,14 +1492,38 @@ TEST_CASE ("Gallery plugin footers share bypass, output reset, scale and help in
         page.applyState();
         auto* footer = harness::findChild<PluginFooter> (page);
         REQUIRE (footer != nullptr);
-        auto& power = footer->globalBypass().button();
+        auto* header = harness::findChild<HeaderBar> (page);
+        REQUIRE (header != nullptr);
+        CHECK (harness::findChild<HeaderBypass> (*footer) == nullptr);
+        auto& power = header->globalBypass().button();
+        const auto position = header->getLocalArea (&power, power.getLocalBounds());
+        CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
+        auto* shell = header->findParentComponentOfClass<EditorShell>();
+        REQUIRE (shell != nullptr);
+        const auto snapshot = [&] { return shell->createComponentSnapshot (shell->getLocalBounds()); };
+        harness::settle (120);
+        const auto active = snapshot();
+        const auto headerWidth = header->globalBypass().getWidth();
         processor.set ("bypass", 1);
-        CHECK (footer->globalBypass().isBypassedLabelShown());
+        CHECK (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) <= 0; }));
+        harness::settle (350);
+        const auto quiet = snapshot();
+        CHECK (header->globalBypass().getWidth() == headerWidth);
+        CHECK (changedPixels (active, quiet) > 10000);
+        harness::settle (180);
+        CHECK (changedPixels (quiet, snapshot()) == 0);
+        CHECK (output.isEnabled());
+        if (auto* meter = harness::findChild<OutputMeter> (*shell))
+            CHECK (meter->numberText() == meterNumberText (-std::numeric_limits<double>::infinity()));
+        CHECK (header->getLocalArea (&power, power.getLocalBounds()) == position);
         processor.set ("bypass", 0);
-        CHECK_FALSE (footer->globalBypass().isBypassedLabelShown());
+        CHECK_FALSE (header->globalBypass().isBypassed());
+        REQUIRE (harness::settleUntil ([&] { return EditorShell::signalActivity (*footer) >= 1; }));
+        CHECK (changedPixels (quiet, snapshot()) > 10000);
         processor.set ("output_gain", -4);
         REQUIRE (std::abs (output.outputGain().getValue() + 4) < 0.01);
         const auto centre = output.getLocalBounds().getCentre().toFloat();
@@ -1697,7 +1881,12 @@ TEST_CASE ("Gallery Gate key listen follows detector filters and bypass restores
         feed.readLevels (samples.data(), static_cast<int> (samples.size()));
         return samples;
     };
-    CHECK (key (20).back().outputDb > key (4000).back().outputDb + 10);
+    const auto internal = key (20);
+    CHECK (internal.back().outputDb > key (4000).back().outputDb + 10);
+    p.set ("gate_key", 1);
+    const auto external = key (20);
+    CHECK (std::abs (internal.back().inputDb - external.back().inputDb) < 0.001);
+    CHECK (std::abs (internal[64].outputDb - external[64].outputDb) > 10);
     p.set ("bypass", 1);
     auto dry = key (4000);
     // With lookahead enabled the dry bypass has the same 10 ms latency
@@ -1753,6 +1942,38 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
         auto before = centre (knob);
         if (gate)
         {
+            auto* ring = harness::findChild<staple::RangeRing> (*hero);
+            auto* open = harness::findChild<plugkit::ui::ThresholdLine> (*frame);
+            auto* close = harness::findChild<plugkit::ui::CloseLine> (*frame);
+            auto* floor = harness::findChild<plugkit::ui::DepthLine> (*frame);
+            REQUIRE (ring != nullptr);
+            REQUIRE (open != nullptr);
+            REQUIRE (close != nullptr);
+            REQUIRE (floor != nullptr);
+            CHECK (ring->getPlacement() == staple::RangeRing::Placement::belowValue);
+            CHECK (std::abs (ring->getMaximum() - 12) < 0.001);
+            CHECK (std::abs (floor->getMaximum() - 90) < 0.001);
+            CHECK (open->getBounds() == close->getBounds());
+            const auto face = knob.getFaceCentre();
+            const auto lane = face.translated (0, -knob.getFaceRadius() - staple::ParameterRing::offset);
+            const auto edge = harness::mouseEvent (knob, lane, {}, lane);
+            knob.mouseEnter (edge);
+            CHECK (close->controlHighlighted);
+            CHECK_FALSE (open->controlHighlighted);
+            knob.mouseMove (harness::mouseEvent (knob, face, {}, face));
+            CHECK (open->controlHighlighted);
+            CHECK_FALSE (close->controlHighlighted);
+            knob.mouseExit (edge);
+            CHECK_FALSE (open->controlHighlighted);
+            REQUIRE (close->handleCentre().has_value());
+            const auto at = *close->handleCentre();
+            const auto guide = harness::mouseEvent (*close, at, {}, at);
+            close->mouseEnter (guide);
+            CHECK (knob.ringHighlighted());
+            CHECK_FALSE (knob.faceHighlighted());
+            CHECK_FALSE (knob.isRingLit());
+            close->mouseExit (guide);
+            CHECK_FALSE (knob.ringHighlighted());
             processor.set ("hysteresis", 3);
             CHECK (changedPixels (before, centre (knob)) == 0);
             processor.set ("threshold", -64);
@@ -1884,6 +2105,74 @@ TEST_CASE ("Gallery stereo output uses separate taps, pan, clipping and bypass")
     out.render();
     CHECK_FALSE (out.isClipLit (0));
     CHECK (std::abs (out.readOutputLevel (1).peakDb - r.peakDb) < 0.01);
+}
+
+TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields to bypass")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    staple::IconButton button ("Detection Audition", staple::Icon::headphones);
+    button.setSize (28, 24);
+    button.addToDesktop (juce::ComponentPeer::windowIsTemporary);
+    button.setVisible (true);
+    c.listen = &button;
+    c.input = -6;
+    c.detector = -36;
+    p.set ("output_gain", 3);
+    p.set ("auto_gain", 1);
+    p.set ("comp_placement", 1);
+    out.render();
+    const auto normal = c.output;
+    button.setState (juce::Button::buttonDown);
+    out.render();
+    CHECK (std::abs (c.output + 33) < 0.01);
+    p.set ("bypass", 1);
+    out.render();
+    CHECK (std::abs (c.output + 6) < 0.01);
+    p.set ("bypass", 0);
+    button.setState (juce::Button::buttonNormal);
+    out.render();
+    CHECK (std::abs (c.output - normal) < 0.01);
+    button.setState (juce::Button::buttonDown);
+    button.setVisible (false);
+    CHECK_FALSE (c.auditioning());
+}
+
+TEST_CASE ("Gallery Comp1 Colour tracks character and reduction independently of saturation")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::Compressor c (p);
+    gallery::preview::CompressorOutput out (c);
+    c.input = -3;
+    p.set ("auto_gain", 0);
+    p.set ("output_gain", 0);
+    p.set ("saturation", 0);
+    p.set ("comp_threshold", -30);
+    auto peak = [&] (int style, float amount, double reduction) {
+        p.set ("comp_style", static_cast<float> (style));
+        p.set ("comp_colour", amount);
+        c.reduction = c.rightReduction = reduction;
+        out.render();
+        return c.output;
+    };
+    const auto dry = peak (0, 100, 12);
+    const auto vca = peak (1, 100, 12);
+    const auto fet = peak (2, 100, 12);
+    const auto opto = peak (3, 100, 12);
+    CHECK (fet < vca);
+    CHECK (vca < opto);
+    CHECK (opto < dry);
+    CHECK (std::abs (peak (4, 100, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (5, 100, 12) - opto) < 0.001);
+    CHECK (std::abs (peak (6, 100, 12) - vca) < 0.001);
+    CHECK (std::abs (peak (7, 100, 12) - fet) < 0.001);
+    CHECK (std::abs (peak (2, 0, 12) - dry) < 0.001);
+    CHECK (std::abs (peak (2, 100, 0) - peak (0, 100, 0)) < 0.001);
+    p.set ("comp_threshold", -6);
+    CHECK (peak (2, 100, 12) > fet);
 }
 
 TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")

@@ -9,7 +9,6 @@
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/HelpStrip.h"
-#include "plugkit/ui/staple/TooltipWindow.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -74,6 +73,8 @@ public:
     }
     // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
     void fitStage();
+    std::function<void()> onPalette;
+    void lookAndFeelChanged() override { if (onPalette) onPalette(); }
     bool fixed() const { return isFixed; }
 
     static constexpr int pad = 14, titleHeight = 40, noteGap = 6;
@@ -159,8 +160,6 @@ private:
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
     std::unique_ptr<Page> page;
-    plugkit::ui::HelpStrip help { *this };
-    staple::TooltipWindow tips { this };
     int current = 0;
     State state = State::rest;
 };

@@ -82,6 +82,14 @@ void PillButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
                            || (litColour == colour::curveMain && getLookAndFeel().isColourSpecified (staple::LookAndFeel::accentId));
     const auto activeInk = useAccent ? accent.interpolatedWith (colour::text1, 0.20f) : litColour;
     const bool on = getToggleState();
+    if (auto* parent = getParentComponent(); parent && parent->getProperties().contains ("stapleFooter"))
+    {
+        g.setFont (labelFont());
+        g.setColour ((on ? accent : (highlighted || down ? colour::text1 : colour::refinedLabel))
+                         .withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+        g.drawText (getButtonText(), r, juce::Justification::centred, false);
+        return;
+    }
     const bool refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
     const float alpha = refined && ! isEnabled() ? tokens::motion::disabledAlpha : 1.0f;
     if (refined)

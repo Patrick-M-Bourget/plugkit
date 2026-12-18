@@ -17,12 +17,12 @@
 namespace staple
 {
 
-// The curved underline under a section tab or the view selector: along the bottom of pill, curving up into its corners,
+// The curved underline under the view selector: along the bottom of pill, curving up into its corners,
 // in colour::structureLit with a soft glow, at alpha.
 void paintTabUnderline (juce::Graphics& g, juce::Rectangle<float> pill, float alpha, juce::Colour light = tokens::colour::structureLit);
 
-// A small tab over a group of knobs on a refined strip: a dark pill with a curved underline that lights while the tab is
-// on, open or hovered. Its face is a label or an icon. As a toggle (setToggle) a click on the face turns a bool
+// A small tab over a group of knobs on a refined strip: the accent marks active processing and the chevron shows expansion.
+// Its face is a label or an icon. As a toggle (setToggle) a click on the face turns a bool
 // parameter on and off, the face lit in curveMain while on (reverb1's Sync, a music note over Pre-delay). As a section
 // (setOpener) it has a » that turns as it opens, and a click on the face opens it too (reverb1's Duck & Gate over Mix,
 // opening its card); setPower adds a power icon at its left for the section's bypass. Tab reaches power, the face, then
@@ -48,17 +48,18 @@ public:
     void setCard (SlideOutPanel& panel, juce::Component& above, std::function<juce::Rectangle<int>()> within);
     bool isOpen() const { return opened; }
     void setOpen (bool open);
-    // Whether the section does something: its underline lit while it does.
+    // Whether the section does something: accent the label while processing is active.
     std::function<bool()> isOn;
 
     juce::Button& face();
     IconButton* powerButton() { return power.get(); }
     IconButton* openButton() { return chevron.get(); }
 
-    // Whether its underline is lit: on, open, isOn or hovered.
+    bool isActive() const;
+    // Active, expanded or hovered.
     bool isLit() const;
     int idealWidth() const;
-    // The pill and the underline under it.
+    // The hit area and the existing strip clearance.
     static int idealHeight();
 
     void resized() override;

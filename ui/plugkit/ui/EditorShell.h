@@ -49,6 +49,19 @@ public:
     static void paintFooterBackground (juce::Graphics&, const juce::Component& theme, juce::Rectangle<int> bounds);
 
     void paint (juce::Graphics& g) override;
+    void paintOverChildren (juce::Graphics&) override;
+
+    // Only live signal graphics follow this fade. Unhosted controls remain active.
+    static float signalActivity (const juce::Component& child);
+    template <typename Paint>
+    static void paintSignal (const juce::Component& child, juce::Graphics& g, Paint draw)
+    {
+        const float alpha = signalActivity (child);
+        if (alpha <= 0.0f) return;
+        if (alpha < 1.0f) g.beginTransparencyLayer (alpha);
+        draw();
+        if (alpha < 1.0f) g.endTransparencyLayer();
+    }
     void resized() override;
     // Cmd-Z undoes, Shift-Cmd-Z (or Cmd-Y) redoes and Cmd-B toggles Global Bypass; Ctrl on Windows.
     // With nothing focused, Tab focuses the first control and Shift+Tab the last.
@@ -94,6 +107,8 @@ protected:
 private:
     // Follows the window's size and UI Scale, restored with the plugin's state.
     void tick (double seconds) override;
+    bool isActive() const override { return bypassAmount > 0 && bypassAmount < 1; }
+    float bypassAmount = 0;
 
     Session& session;
     const Config config;
@@ -107,7 +122,9 @@ private:
     // changes: whatever repaints over it then costs a copy of it.
     staple::CachedLayer<int> background;
     HeaderBar headerBar;
-    staple::TooltipWindow tooltips { &contentComponent };
+    // Only explicit displayTip requests may use this overlay. Hover descriptions
+    // belong to HelpStrip. KnobTooltip manages editable values independently.
+    staple::TooltipWindow tooltips { &contentComponent, [] (juce::Component&) { return juce::String {}; } };
     juce::Component* footer = nullptr; // the plugin's, once open
     HelpStrip help { contentComponent };
     float scale = 1.0f;

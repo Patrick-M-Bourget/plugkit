@@ -1,5 +1,6 @@
 // Moved from comp1's plugin/LevelRing.cpp (comp1 at fb13add), in namespace staple.
 
+#include "plugkit/ui/EditorShell.h"
 #include "LevelRing.h"
 
 #include "../Tokens.h"
@@ -69,7 +70,8 @@ double LevelRing::filledTo() const
 void LevelRing::tick (double seconds)
 {
     // A level fills up to the range's top; a reduction down to its bottom.
-    const double now = juce::jlimit (floor, ceilingOf (scale, reading), level (seconds));
+    const double raw = juce::jlimit (floor, ceilingOf (scale, reading), level (seconds));
+    const double now = floor + (raw - floor) * plugkit::ui::EditorShell::signalActivity (knob);
     const bool moved = ! juce::exactlyEqual (now, shown);
     shown = now;
     // A Placement moves the fill under a steady level as the knob or its Threshold moves; the knob repaints for its
@@ -108,7 +110,12 @@ void LevelRing::paintRing (juce::Graphics& g, Knob&, juce::Point<float> centre, 
     juce::Path filled;
     filled.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, angleAt (from), angleAt (to), true);
     g.setColour (reading.colour.withMultipliedAlpha (alpha));
-    g.strokePath (filled, stroke);
+    // A meter follows the same weight as the refined parameter ring. Its
+    // signal colour and passive hit behaviour remain independent of the dial.
+    if (knob.getLook() == Knob::Look::refined)
+        g.strokePath (filled, juce::PathStrokeType (tokens::knob::refined::ringLane, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    else
+        g.strokePath (filled, stroke);
 }
 
 } // namespace staple

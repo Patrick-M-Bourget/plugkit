@@ -3,6 +3,9 @@
 // to write each page, in each state, as a PNG and quit (what scripts/gallery.sh render runs for docs/gallery/).
 
 #include "Gallery.h"
+#if defined (PLUGKIT_GALLERY_EDITORS)
+#include "NativeEditors.h"
+#endif
 
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -40,6 +43,16 @@ public:
     void initialise (const juce::String&) override
     {
         const auto args = getCommandLineParameterArray();
+#if defined (PLUGKIT_GALLERY_EDITORS)
+        if (const int at = args.indexOf ("--verify-editors"); at >= 0)
+        {
+            const bool ok = at + 1 < args.size() && gallery::verifyNativeEditors (
+                processor, juce::File::getCurrentWorkingDirectory().getChildFile (args[at + 1]));
+            setApplicationReturnValue (ok ? 0 : 1);
+            quit();
+            return;
+        }
+#endif
         if (const int at = args.indexOf ("--render"); at >= 0)
         {
             const auto folder = juce::File::getCurrentWorkingDirectory().getChildFile (args[at + 1]);

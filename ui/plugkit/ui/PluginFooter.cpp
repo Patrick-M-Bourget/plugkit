@@ -11,16 +11,10 @@ namespace plugkit::ui
 PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config c)
     : EditorTick::Client (static_cast<juce::Component&> (*this)),
       config (std::move (c)),
-      bypass (state, config.globalBypassId),
       uiScale (session)
 {
     setName ("Footer");
     staple::TextChip::markFooter (*this);
-    // "Bypassed" fades in beside the power button, moving what follows it.
-    bypass.onChange = [this] (bool) {
-        tick (0.0);
-        resized();
-    };
     output.makeDraggable();
     outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (*state.getParameter (config.outputGainId), output.outputGain());
     output.outputGain().onValueChange = [this] { tick (0.0); };
@@ -31,7 +25,7 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
     }
     if (config.viewSwitch && session.offersCompactView())
         views = std::make_unique<ViewSwitch> (session);
-    for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
+    for (juce::Component* child : { static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
         addAndMakeVisible (*child);
     if (views != nullptr)
         addAndMakeVisible (*views);
@@ -58,7 +52,6 @@ void PluginFooter::addRight (juce::Component& item, std::function<int()> idealWi
 void PluginFooter::numberTabOrder()
 {
     int order = 0;
-    bypass.setExplicitFocusOrder (++order);
     for (auto& item : left)
         item.component->setExplicitFocusOrder (++order);
     for (auto& item : right)
@@ -89,8 +82,6 @@ void PluginFooter::resized()
     namespace footer = staple::tokens::footer;
     auto row = getLocalBounds().reduced (footer::inset, 0);
     row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
-    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (footer::gap);
     // From the right: the UI Scale menu, the view switch, the Output readout, then the right items.
     uiScale.setBounds (row.removeFromRight (footer::itemHeight));
     row.removeFromRight (footer::gap);
