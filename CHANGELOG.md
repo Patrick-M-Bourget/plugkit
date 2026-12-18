@@ -6,6 +6,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ### Added
 
+- Added NoiseView with live spectrum, independent saved and capture overlays, harmonic markers, optional confidence and a Gallery specimen.
+
 - `SpectralDenoiseStage::prepareUpdates` keeps latency fixed during profile changes. `NoiseProfileExchange` hands off learned measurements and immutable snapshots. `NoiseProfileCodec` validates portable V1 profiles.
 
 - `plugkit::dynamics::NoiseProfileLearner` measures a three-second noise-only interval for the spectral denoiser. A rejected or cancelled measurement leaves the accepted profile intact.

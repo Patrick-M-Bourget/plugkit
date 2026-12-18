@@ -297,14 +297,7 @@ Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256
 
 **Goal.** A display the user can see the noise's actual signature before processing — the guitar-specific caveat the research makes ("don't blindly default to 60 Hz"). plugkit's `AnalyzerSpectrum.h` shows a single-window FFT (dB, smoothing, Peak Hold, Tilt) on the display thread — no scrolling time-frequency view, no profile overlay, no confidence readout.
 
-**New pieces for plugkit-ui:**
-- `ui/plugkit/ui/NoiseView.h` (new header) — a scrolling spectrum (or a dual-window: recent spectrum band + a long-time-averaged profile bar), per the same frame rate as the Analyzer.
-- A "profile" overlay — the long-time-averaged spectrum, drawn beneath the live — a simple per-bin ring-buffer read (`TapRing<NoiseProfileRecord, runSamples>`).
-- A confidence meter for gated notches (P3/P4).
-
-**Reuses:** the Analyzer's FFT + smoothing (or a new, smaller FFT on the UI thread); `TapRing` for profile records.
-
-**Design-system:** the view is new — it lands in `docs/COMPONENTS.md` and the Gallery, exactly as plugkit does for new UI pieces.
+**Implementation.** `ui/plugkit/ui/NoiseView.h` reads the latest input and optional post-hum capture from separate sample TapRings at the editor tick. AnalyzerSpectrum supplies the display FFT and smoothing. Consumers can request a two-second exponential power average or supply the accepted one-sided calibrated bins. Temporary capture preserves the accepted trace. The bank supplies the marker frequency and harmonic count. Only show confidence when the detector exposes it. See the Gallery Noise spectrum page.
 
 ---
 
@@ -326,11 +319,12 @@ Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256
 | 2 | P2 — Static notch de-hum | `DeHumStage` + notch engine | — | medium | medium |
 | 2a | P2 — Static notch de-hum | **implemented** (branch `noise-reduction/capabilities`) | — | — | — |
 | 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
-| 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | confidence meter still pending (P4) | — | — |
-| 4 | P4 — Adaptive de-hum (ULTIMATE) | **implemented** (branch `noise-reduction/capabilities`, `AdaptiveDeHumStage`, zero-latency default, configurable delay) | `bankReadout()` confidence meter (extend in UI) | high (patent blocked, vendor-documented) | high |
-| 5a | P5 — Broadband spectral denoise | **implemented** (branch `noise-reduction/capabilities`, `SpectralDenoiseStage` + `SpectralAnalyzer`, real-time, 23–93 ms) | NoiseView (profile overlay) — still pending | high (literature + real-material footprint) | high |
+| 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | No P3 confidence source | — | — |
+| 4 | P4 — Adaptive de-hum (ULTIMATE) | **implemented** (branch `noise-reduction/capabilities`, `AdaptiveDeHumStage`, zero-latency default, configurable delay) | `bankReadout()` confidence in NoiseView | high (patent blocked, vendor-documented) | high |
+| 5a | P5 — Broadband spectral denoise | **implemented** (branch `noise-reduction/capabilities`, `SpectralDenoiseStage` + `SpectralAnalyzer`, real-time, 23–93 ms) | NoiseView accepts calibrated bins | high (literature + real-material footprint) | high |
 | 6 | P6 — Impulse removal | deferred | — | high | high |
-| 7 | P8 — Plugin composition | — | — | low | medium |
+| 7 | P7 — Noise view | TapRing | NoiseView, Gallery and UI tests | low | none |
+| 8 | P8 — Plugin composition | — | — | low | medium |
 
 **Suggested order: 1 → 2 → 3 → 4, with 5 as a parallel branch once 2 and 3 prove the notch engine (its own latency and artifacts need separate design), 6 deferred, 7 at the end.**
 

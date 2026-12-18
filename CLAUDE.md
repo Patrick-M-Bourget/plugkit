@@ -10,6 +10,7 @@ The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, 
 - `ui/plugkit/ui/` (`plugkit-ui`, JUCE): the editor shell, footer, session state, meters, displays, time-effect views. `ui/plugkit/ui/staple/` is Staple, the UI kit (tokens, icons, LookAndFeel, `controls/`), with its design system in `staple/design-system/README.md`.
 - `test-support/include/plugkit/test/`: measurement helpers and `EditorHarness.h` for plugins' tests.
 - `tests/`: `plugkit_dsp_tests` and `plugkit_plugin_tests` (UI). `template/`: what `scripts/new-plugin.sh` copies for a new plugin. `scripts/check.sh`: the check harness every repo runs (its header lists the stages).
+- `ui/plugkit/ui/NoiseView.h` uses display-only AnalyzerSpectrum instances. Keep saved bins independent of the optional slow average and temporary capture.
 - `gallery/`: plugkit Gallery, an app showing every UI piece live by category (`scripts/gallery.sh` opens it; `render` writes `docs/gallery/*.png`, which `docs/COMPONENTS.md` embeds).
 - `docs/HANDOFF.md`: how a session picks up an issue, branch and PR conventions, build commands, the suite's rules. `docs/adr/`: decisions every plugin shares.
 - `docs/noise-reduction.md`: the noise-reduction roadmap as plugkit capabilities (drum-bleed gating, de-hum, broadband spectral denoise and noise profile capture, persistence and prepared updates, impulse removal): what exists, what is new, how each is implemented, and what research is needed first.

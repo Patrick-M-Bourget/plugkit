@@ -42,6 +42,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 **The display.**
 - Grid: minor lines at `grid-minor`, major at `grid-major`, the 0 dB line at `grid-zero`.
 - Edges dissolve over 18 px at the top, 84 px at the bottom, 36 px on the left and 56 px on the right. Handles and panels are not faded. The Peak History Graph's plot dissolves too, over 40 px at its oldest end and 8 to 10 px elsewhere, so its peaks near 0 dB and the newest stay clear; its labels round it stay crisp.
+- NoiseView draws input in `anLine`, a profile or provisional capture in `anSc` and detected hum in `curveMain`. Label the overlay and dBFS reference in the host. Omit confidence when unavailable. Keep the logarithmic axis from 20 Hz to 20 kHz.
 - Analyzer: a fill from `an-fill-top` through `an-fill-mid` to nothing, a 1 px `an-line`, Peak Hold in `an-peak`, and the Sidechain in `an-sc-line`.
 - Main curve: 2 px `curve-main` over a 4 px `curve-main-halo`.
 - Handles: the three types in the Handles component. A point takes its colour from the suite's 24-colour palette (`band-01…24`, `tokens::band`), and its Bypassed colour from `tokens::bandBypassed`.
