@@ -5,6 +5,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
+#include <utility>
 
 namespace plugkit::ui
 {
@@ -22,6 +23,28 @@ inline void showMenu (juce::PopupMenu popup, juce::Component& owner, const juce:
         popup.showMenuAsync (options.withDeletionCheck (owner), std::move (done));
     else
         popup.showMenuAsync (options.withDeletionCheck (owner));
+}
+
+// A single-choice list built from actions. JUCE gives all action items
+// the same ID, so give each row its own ID before asking it to highlight
+// the current choice. Leave command menus and menus with result IDs alone.
+inline int prepareChoiceMenu (juce::PopupMenu& popup)
+{
+    int row = 0, selected = 0;
+    for (juce::PopupMenu::MenuItemIterator it (popup); it.next();)
+    {
+        auto& item = it.getItem();
+        if (! item.action) continue;
+        item.setID (++row);
+        if (item.isEnabled && item.isTicked) selected = row;
+    }
+    return selected;
+}
+
+inline void showChoiceMenu (juce::PopupMenu popup, juce::Component& owner, const juce::PopupMenu::Options& options)
+{
+    const int current = prepareChoiceMenu (popup);
+    showMenu (std::move (popup), owner, options.withInitiallySelectedItem (current));
 }
 
 } // namespace plugkit::ui

@@ -170,6 +170,8 @@ void ViewSelector::showMenu()
     const auto box = boxArea().toNearestInt();
     menu.showMenuAsync (juce::PopupMenu::Options()
                             .withTargetComponent (this)
+                            .withDeletionCheck (*this)
+                            .withInitiallySelectedItem (current + 1)
                             .withTargetScreenArea (localAreaToGlobal (box))
                             .withMinimumWidth (tab::menuWidth)
                             .withMaximumNumColumns (1),

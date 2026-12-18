@@ -22,6 +22,7 @@
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <iostream>
@@ -287,7 +288,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "noise1")
             {
                 auto& processor = static_cast<noise1::PluginProcessor&> (*editor->getAudioProcessor());
-                auto* quality = first<staple::SegmentedSwitch> (*editor, "Quality");
+                auto* quality = first<staple::ChoiceChip> (*editor, "Quality");
                 auto* learn = first<juce::Button> (*editor, "Learn");
                 auto* clear = first<juce::Button> (*editor, "Clear");
                 auto* listen = first<juce::Button> (*editor, "Listen Removed");
@@ -323,12 +324,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         if (auto* strip = first<noise1::Footer> (*c)) footerStudy = strip;
                     }
                     if (! panelStudy || ! footerStudy) return false;
-                    auto* studyQuality = first<staple::SegmentedSwitch> (*footerStudy, "Quality");
+                    auto* studyQuality = first<staple::ChoiceChip> (*footerStudy, "Quality");
                     auto* studyMode = first<staple::SegmentedSwitch> (*panelStudy, "Hum mode");
                     auto* mode = first<staple::SegmentedSwitch> (*editor, "Hum mode");
                     auto* studyAdvanced = first<FooterAdvanced> (*panelStudy);
                     if (! studyQuality || ! studyMode || ! mode || ! studyAdvanced) return false;
-                    studyQuality->segment (1).onClick();
+                    studyQuality->pick (1);
                     set ("hum_enabled", 1);
                     set ("denoise_enabled", 1);
                     set ("expand_enabled", 1);
@@ -336,7 +337,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     studyMode->segment (2).onClick();
                     check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
                         && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor and Hum reprepare");
-                    check (mode->chosen() == 2 && quality->chosen() == 1, "linked Hum and Quality studies");
+                    check (mode->chosen() == 2 && quality->getButtonText() == "Monitor", "linked Hum and Quality studies");
                     set ("hum_frequency", 60);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
                     learn->onClick();
@@ -377,8 +378,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     clear->onClick();
                     pump (200);
                     check (! plot->hasOverlay(), "clear profile");
-                    quality->segment (2).onClick();
-                    check (waitFor ([&] { return processor.getLatencySamples() == 4096 && studyQuality->chosen() == 2; }),
+                    quality->pick (2);
+                    check (waitFor ([&] { return processor.getLatencySamples() == 4096 && studyQuality->getButtonText() == "Studio"; }),
                            "Studio latency and linked selection");
                 }
                 else

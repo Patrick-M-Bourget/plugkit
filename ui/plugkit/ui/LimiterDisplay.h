@@ -10,7 +10,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
-#include "plugkit/ui/staple/controls/MenuChip.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -45,7 +45,7 @@ public:
     staple::PillButton& deltaButton() { return delta; }
     void attachFooter (PluginFooter&, staple::PillButton& loudness);
     // Display speed: Fast, Medium, Slow or Off, the editor's own choice.
-    staple::MenuChip& speedChip() { return speed; }
+    FooterSelector& speedSelector() { return speed; }
 
     // The top bar's height, the gap under it and the room the Ceiling Line's pill takes over the graph.
     static constexpr int topBarTop = 10, topBarSide = 14, pillGap = 8;
@@ -62,7 +62,7 @@ private:
     PeakHistoryGraph& peaks;
     plugkit::ui::CeilingLine ceiling;
     staple::PillButton unity { "Unity" }, delta { "Delta", staple::tokens::colour::dynRange };
-    staple::MenuChip speed;
+    FooterSelector speed;
     juce::String state;
     bool limiting = false;
 };

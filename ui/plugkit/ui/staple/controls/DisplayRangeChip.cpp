@@ -52,7 +52,7 @@ juce::PopupMenu DisplayRangeChip::menu()
 
 void DisplayRangeChip::clicked()
 {
-    plugkit::ui::showMenu (menu(), *this,
+    plugkit::ui::showChoiceMenu (menu(), *this,
                            juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (menuWidth).withStandardItemHeight (menuRowHeight));
 }
 

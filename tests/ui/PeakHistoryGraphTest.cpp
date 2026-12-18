@@ -9,7 +9,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
-#include "plugkit/ui/staple/controls/MenuChip.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -581,20 +581,22 @@ TEST_CASE ("The Peak History Graph's speed sets its span, slow holds more, and o
     CHECK (PeakHistoryGraph::speedNames().size() == 4);
 }
 
-TEST_CASE ("A menu chip reads its choice with its prefix, ticks it in its menu, and follows a pick")
+TEST_CASE ("Footer selector shows the editor choice separately from its label and follows picks")
 {
     Host host;
     auto& graph = host.graph();
-    staple::MenuChip chip ("Display Speed", PeakHistoryGraph::speedNames(),
+    plugkit::ui::FooterSelector selector ("Display", PeakHistoryGraph::speedNames(),
                            [&graph] { return static_cast<int> (graph.speed()); },
-                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
-    CHECK (chip.getButtonText() == "Display: Medium");
+                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, nullptr, "Display Speed");
+    auto& chip = selector.chip();
+    CHECK (selector.getLabel() == "Display");
+    CHECK (chip.getButtonText() == "Medium");
     CHECK (chip.getTitle() == "Display Speed");
     const auto menu = chip.menu();
     CHECK (menu.getNumItems() == 4);
-    chip.choose (0);
+    chip.pick (0);
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
-    CHECK (chip.getButtonText() == "Display: Fast");
-    chip.choose (9); // out of range: nothing
+    CHECK (chip.getButtonText() == "Fast");
+    chip.pick (9); // out of range: nothing
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
 }

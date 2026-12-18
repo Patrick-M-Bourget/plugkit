@@ -1396,12 +1396,15 @@ void dynamicPage (PageContext& page)
     fitStudy (s, frame, width, height);
 }
 
-std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false)
+std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false, std::shared_ptr<preview::Frame> frame = {})
 {
     constexpr int width = preview::Editor::width, height = preview::Editor::height;
-    auto& s = page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
+    const bool footer = frame != nullptr;
+    auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
+                                "Open the quality summary at left for processing options. Drag Output or click for pan. The last two icons switch views and set UI scale.", width, height)
+                     : page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
-    auto frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
+    if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
     s.onFit = [&s, &editor] (int available) { s.fitWindow (available, editor.editor, editor, width, height); };
@@ -1410,6 +1413,71 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
         s.setOnShown ([&editor] { editor.editor.helpStrip().showHelpOf (&editor.editor.strip.gain().knob()); });
     if (! withStudy) editor.editor.history.tick (0);
     return frame;
+}
+
+void footerPage (PageContext& page)
+{
+    using namespace plugkit::ui;
+    auto frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
+    auto place = [] (Specimen& s, juce::Component& control, int width) {
+        staple::TextChip::markFooter (s.stage());
+        s.place (control, s.stageBounds().withSizeKeepingCentre (width, t::footer::itemHeight));
+    };
+    {
+        auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
+                            "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Source use this same selector.", 290, 56);
+        auto& graph = s.keep (frame).editor.graph;
+        auto& speed = s.make<FooterSelector> ("Display", PeakHistoryGraph::speedNames(),
+            [&graph] { return static_cast<int> (graph.speed()); },
+            [&graph] (int index) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed");
+        place (s, speed, speed.getIdealWidth());
+        s.setHoverTarget (speed.chip());
+    }
+    {
+        auto& s = page.add ("Draggable value", "FooterReadout.h  /  makeDraggable",
+                            "Drag Mix or use the arrow keys. Hold Shift for fine control. Double-click to reset.", 290, 56);
+        auto& mix = s.make<FooterReadout> ("Mix", "Mix", "");
+        mix.makeDraggable ("Mix", "Balance dry and processed sound.");
+        s.make<Attachment> (page.parameter ("mix"), mix.setting());
+        mix.setting().onValueChange = [&mix] { mix.setButtonText ("Mix    " + percent (mix.setting().getValue())); };
+        mix.setting().onValueChange();
+        place (s, mix, 105);
+    }
+    {
+        auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
+                            "Show or hide the loudness meter in the full editor below. Unity and Delta use the same control.", 290, 56);
+        auto& editor = s.keep (frame).editor;
+        auto& button = s.make<staple::PillButton> ("Loudness");
+        button.setCompact (std::nullopt);
+        button.setClickingTogglesState (true);
+        button.getToggleStateValue().referTo (editor.showLoudness.getToggleStateValue());
+        button.onClick = [&editor] { editor.resized(); };
+        place (s, button, button.idealWidth());
+    }
+    {
+        auto& s = page.add ("Output gain", "OutputReadout.h",
+                            "Drag to trim the editor output. Double-click for 0 dB. In the editor, click the chevron for pan.", 290, 56);
+        auto& output = s.make<OutputReadout>();
+        output.makeDraggable();
+        s.make<Attachment> (page.parameter ("output_gain"), output.outputGain());
+        output.outputGain().onValueChange = [&output] { output.setButtonText (outputReadoutText (output.outputGain().getValue())); };
+        output.outputGain().onValueChange();
+        place (s, output, t::footer::outputWidth);
+    }
+    {
+        auto& s = page.add ("View and UI scale", "ViewSwitch.h  +  UiScaleMenu.h",
+                            "Switch the editor below between Full and Compact or change its scale. The view icon names the destination.", 290, 56);
+        auto& session = s.keep (frame).session;
+        auto& view = s.make<ViewSwitch> (session);
+        auto& scale = s.make<UiScaleMenu> (session);
+        view.onPicked = [&editor = frame->editor] { editor.applyUiScale(); };
+        scale.onPicked = [&editor = frame->editor] (int) { editor.applyUiScale(); };
+        constexpr int side = t::footer::itemHeight;
+        auto row = s.stageBounds().withSizeKeepingCentre (side * 2 + t::footer::gap, side);
+        s.place (view, row.removeFromLeft (side));
+        s.place (scale, row.removeFromRight (side));
+    }
+    editorPage (page, false, frame);
 }
 
 using preview::PreviewPeak;
@@ -2889,6 +2957,7 @@ const std::vector<PageInfo>& pages()
         { "noise1", "noise1", "Learn a noise profile, reduce hum and hiss, then inspect the removed signal.", [] (PageContext&) {}, true },
 #endif
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
+        { "Plugin footer", "footer", "Selectors, readouts and toggles with the complete editor below.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },

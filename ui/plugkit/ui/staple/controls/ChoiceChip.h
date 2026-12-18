@@ -49,6 +49,9 @@ public:
     };
 
     ChoiceChip (juce::RangedAudioParameter& parameter, plugkit::ui::EditHistory& history, Config config);
+    // An editor or session choice. Supply history only when held arrow keys should form an undo step.
+    ChoiceChip (const juce::String& title, juce::StringArray names, std::function<int()> read, std::function<void (int)> write,
+                plugkit::ui::EditHistory* history = nullptr, float fontSize = tokens::size::fs2);
     ~ChoiceChip() override;
 
     // The menu a click opens, each choice offered an item that picks it.
@@ -75,8 +78,8 @@ private:
     std::vector<int> offered() const;
     int shownChoice() const;
 
-    juce::RangedAudioParameter& parameter;
-    plugkit::ui::EditHistory& history;
+    void initialise (const juce::String& title);
+    plugkit::ui::EditHistory* history;
     const juce::StringArray choices;
     Config config;
     bool stepping = false; // a held key's undo step is open

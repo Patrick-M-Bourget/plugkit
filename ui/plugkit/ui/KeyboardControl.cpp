@@ -85,8 +85,12 @@ void KeyboardControl::click (juce::Button& button)
 {
     if (button.getClickingTogglesState())
         button.setToggleState (! button.getToggleState(), juce::sendNotificationSync);
+    else if (button.onClick)
+        button.onClick();
     else
-        juce::NullCheckedInvocation::invoke (button.onClick);
+        // Menu buttons can implement clicked() directly. JUCE dispatches
+        // the virtual click safely even if the owner closes before delivery.
+        button.triggerClick();
 }
 
 bool KeyboardControl::stepComboBox (juce::ComboBox& box, int direction)

@@ -24,7 +24,7 @@ UiScaleMenu::UiScaleMenu (Session& s)
     shown = session.uiScalePercent();
     shownCompact = session.view() == Session::View::compact;
     onClick = [this] {
-        showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<UiScaleMenu> (this)] (int picked) {
+        showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withInitiallySelectedItem (shown), [safe = juce::Component::SafePointer<UiScaleMenu> (this)] (int picked) {
             if (safe != nullptr && picked > 0)
                 safe->pick (picked);
         });

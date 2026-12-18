@@ -74,3 +74,5 @@ Compare the assembled editor first, then its isolated studies. Exercise the narr
 ### Dropdowns
 
 Run the Gallery binary with `--verify-editors <folder> --menus` for focused menu captures. Each live editor opens UI Scale. Limiter1 also opens Loudness Reading with Graphite and a second palette. Check the transparent corners over the analyzer and the inset highlight around the focused row. Keep the JUCE popup background colour translucent so the window supports transparent corners. Use the surface fill for the menu face and the accent for selection.
+
+For a choice list, open the dropdown with Return or Space. The row with the current value should be highlighted. Press Down once. The highlight should advance from that row while the checkmark remains on the applied value. Escape must preserve both the setting and the undo history. Try UI Scale at 100% in each editor, then the Loudness Reading menu in Limiter1. A custom EQ slope between listed values has no selected row.

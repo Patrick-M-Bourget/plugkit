@@ -128,6 +128,41 @@ TEST_CASE ("Gallery reserves explanations for plugin help and keeps value readou
     CHECK (harness::findChild<plugkit::ui::HelpStrip> (*port) != nullptr);
 }
 
+TEST_CASE ("Gallery footer studies share display, loudness, output and view with the editor")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "footer"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 860);
+    auto* frame = harness::findChild<gallery::preview::Frame> (page);
+    REQUIRE (frame != nullptr);
+    auto& editor = frame->editor;
+    auto* speed = harness::findChild<FooterSelector> (page);
+    REQUIRE (speed != nullptr);
+    CHECK (speed->getLabel() == "Display");
+    const int width = speed->getIdealWidth();
+    CHECK (speed->chip().keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    CHECK (speed->chip().getButtonText() == "Fast");
+    CHECK (speed->getIdealWidth() == width);
+    CHECK (static_cast<int> (editor.graph.speed()) == 0);
+    auto* loudness = harness::findChild<staple::PillButton> (page, [] (auto& b) { return b.getButtonText() == "Loudness"; });
+    REQUIRE (loudness != nullptr);
+    REQUIRE (loudness != &editor.showLoudness);
+    loudness->setToggleState (true, juce::sendNotificationSync);
+    CHECK (editor.standing.isVisible());
+    auto* output = harness::findChild<OutputReadout> (page);
+    REQUIRE (output != nullptr);
+    output->outputGain().setValue (-3, juce::sendNotificationSync);
+    CHECK (std::abs (editor.footer.outputReadout().outputGain().getValue() + 3.0) < 0.001);
+    auto* view = harness::findChild<ViewSwitch> (page);
+    REQUIRE (view != nullptr);
+    view->onClick();
+    CHECK (editor.compactStrip.isVisible());
+}
+
 TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays in a narrow window")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -595,7 +630,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     CHECK (editor.display.getRight() < editor.grMeter.getX());
     CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);
     CHECK (editor.display.deltaButton().getParentComponent() == &editor.footer);
-    CHECK (editor.display.speedChip().getParentComponent() == &editor.footer);
+    CHECK (editor.display.speedSelector().getParentComponent() == &editor.footer);
     CHECK (editor.showLoudness.getParentComponent() == &editor.footer);
     auto* overlay = harness::findChild<juce::TooltipWindow> (editor);
     REQUIRE (overlay != nullptr);

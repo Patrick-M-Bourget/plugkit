@@ -15,15 +15,42 @@ namespace staple
 int choiceOf (const juce::RangedAudioParameter& parameter) { return juce::roundToInt (parameter.convertFrom0to1 (parameter.getValue())); }
 
 ChoiceChip::ChoiceChip (juce::RangedAudioParameter& p, plugkit::ui::EditHistory& h, Config c)
-    : TextChip ({}, c.look), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), parameter (p), history (h),
+    : TextChip ({}, c.look), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)), history (&h),
       choices (p.getAllValueStrings()), config (std::move (c))
 {
-    setName (parameter.getName (100));
-    setTitle (parameter.getName (100));
-    setTooltip (parameter.getName (100));
+    if (! config.shown)
+        config.shown = [&p] { return choiceOf (p); };
+    if (! config.choose)
+        config.choose = [&p] (int choice) {
+            p.beginChangeGesture();
+            p.setValueNotifyingHost (p.convertTo0to1 (static_cast<float> (choice)));
+            p.endChangeGesture();
+        };
+    initialise (p.getName (100));
+}
+
+ChoiceChip::ChoiceChip (const juce::String& title, juce::StringArray names, std::function<int()> read,
+                        std::function<void (int)> write, plugkit::ui::EditHistory* h, float fontSize)
+    : TextChip ({}, Look::filled, fontSize), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
+      history (h), choices (std::move (names))
+{
+    config.shown = std::move (read);
+    config.choose = [this, setChoice = std::move (write)] (int index) {
+        if (juce::isPositiveAndBelow (index, choices.size()))
+            setChoice (index);
+    };
+    setTextIsValue (true);
+    initialise (title);
+}
+
+void ChoiceChip::initialise (const juce::String& title)
+{
+    setName (title);
+    setTitle (title);
+    setTooltip (title);
     setChevron (true);
     onClick = [this] {
-        plugkit::ui::showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this));
+        plugkit::ui::showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this));
     };
     show();
 }
@@ -40,7 +67,7 @@ std::vector<int> ChoiceChip::offered() const
     return all;
 }
 
-int ChoiceChip::shownChoice() const { return config.shown != nullptr ? config.shown() : choiceOf (parameter); }
+int ChoiceChip::shownChoice() const { return config.shown(); }
 
 juce::String ChoiceChip::textOf (int choice) const { return config.text != nullptr ? config.text (choice) : choices[choice]; }
 
@@ -56,21 +83,13 @@ juce::PopupMenu ChoiceChip::menu()
     juce::PopupMenu popup;
     const int shown = shownChoice();
     for (const int choice : offered())
-        popup.addItem (itemOf (choice), true, choice == shown, [this, choice] { pick (choice); });
+        popup.addItem (itemOf (choice), true, choice == shown, [safe = juce::Component::SafePointer<ChoiceChip> (this), choice] { if (safe) safe->pick (choice); });
     return popup;
 }
 
 void ChoiceChip::pick (int choice)
 {
-    if (config.choose != nullptr)
-    {
-        config.choose (choice);
-        show();
-        return;
-    }
-    parameter.beginChangeGesture();
-    parameter.setValueNotifyingHost (parameter.convertTo0to1 (static_cast<float> (choice)));
-    parameter.endChangeGesture();
+    config.choose (choice);
     show();
 }
 
@@ -86,8 +105,8 @@ bool ChoiceChip::keyPressed (const juce::KeyPress& key)
     const auto index = (at == choicesOffered.end() ? 0 : static_cast<int> (at - choicesOffered.begin())) + direction;
     if (index >= 0 && index < static_cast<int> (choicesOffered.size()))
     {
-        if (! std::exchange (stepping, true))
-            history.beginTransaction();
+        if (history && ! std::exchange (stepping, true))
+            history->beginTransaction();
         pick (choicesOffered[static_cast<size_t> (index)]);
     }
     return true;
@@ -109,7 +128,7 @@ void ChoiceChip::focusLost (FocusChangeType cause)
 void ChoiceChip::endStep()
 {
     if (std::exchange (stepping, false))
-        history.endTransaction();
+        history->endTransaction();
 }
 
 int ChoiceChip::widestIdealWidth() const
@@ -124,7 +143,12 @@ void ChoiceChip::show()
 {
     const auto text = textOf (shownChoice());
     if (getButtonText() != text)
+    {
         setButtonText (text);
+        if (isShowing())
+            if (auto* handler = getAccessibilityHandler())
+                handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    }
     const bool available = config.available == nullptr || config.available();
     if (isEnabled() != available)
         setEnabled (available);

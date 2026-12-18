@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--strict-size", action="store_true", help="Fail when page dimensions change")
     args = parser.parse_args()
     products = ["eq1", "gate1", "limiter1", "reverb1", "delay1", "comp1"]
-    required = set(products + ["editor", "icons", "knobs", "meters", "switches", "tokens", "tooltips", "wheel"])
+    required = set(products + ["editor", "footer", "icons", "knobs", "meters", "switches", "tokens", "tooltips", "wheel"])
     for directory in [args.before, args.after]:
         required.update(f.stem.removesuffix("-hover").removesuffix("-disabled") for f in directory.glob("*.png"))
     pages = products + sorted(required.difference(products))

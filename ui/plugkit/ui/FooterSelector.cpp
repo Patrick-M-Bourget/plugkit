@@ -28,6 +28,18 @@ FooterSelector::FooterSelector (juce::RangedAudioParameter& parameter, EditHisto
                                 staple::ChoiceChip::Config config)
     : label (l), box (parameter, history, filled (std::move (config)))
 {
+    initialise();
+}
+
+FooterSelector::FooterSelector (const juce::String& l, juce::StringArray names, std::function<int()> read,
+                                std::function<void (int)> write, EditHistory* history, const juce::String& title)
+    : label (l), box (title.isEmpty() ? l : title, std::move (names), std::move (read), std::move (write), history, tokens::size::fs3)
+{
+    initialise();
+}
+
+void FooterSelector::initialise()
+{
     setName (label);
     box.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp, .size = 10.0f, .gap = 10.0f, .alpha = 0.6f });
     box.setPadding (tokens::footer::selectorPaddingLeft, tokens::footer::selectorPaddingRight);

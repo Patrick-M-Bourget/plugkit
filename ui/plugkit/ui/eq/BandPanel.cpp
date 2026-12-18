@@ -200,7 +200,10 @@ void BandPanel::SlopeButton::openList()
     if (panel.slot == 0 || ! isShowing() || ! isEnabled())
         return;
     listOpen = true;
-    showMenu (list(), *this, juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()),
+    auto choices = list();
+    const auto selected = plugkit::ui::prepareChoiceMenu (choices);
+    showMenu (std::move (choices), *this,
+              juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()).withInitiallySelectedItem (selected),
               [safe = juce::Component::SafePointer<SlopeButton> (this)] (int) {
                   if (safe != nullptr)
                       safe->listOpen = false;
