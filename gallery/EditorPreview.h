@@ -207,7 +207,7 @@ public:
     {
         using L = staple::LookAndFeel;
         for (int id : { L::fillId, L::accentId, L::inkId, int (juce::ComboBox::arrowColourId), int (juce::TooltipWindow::backgroundColourId),
-                        int (juce::TooltipWindow::outlineColourId), int (juce::PopupMenu::backgroundColourId),
+                        int (juce::TooltipWindow::outlineColourId),
                         int (juce::PopupMenu::highlightedBackgroundColourId) })
             if (look.isColourSpecified (id))
                 editor.getLookAndFeel().setColour (id, look.findColour (id));

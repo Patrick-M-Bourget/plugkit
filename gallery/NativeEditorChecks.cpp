@@ -171,7 +171,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
     const int pageAt = args.indexOf ("--page");
     const auto only = pageAt >= 0 ? args[pageAt + 1] : juce::String();
     if (pageAt >= 0 && ! findProduct (only)) return false;
-    for (int pass = 0; pass < 2; ++pass)
+    const bool menusOnly = args.contains ("--menus");
+    for (int pass = 0; pass < (menusOnly ? 1 : 2); ++pass)
         for (auto& info : pages())
         {
             const auto* product = findProduct (info.slug);
@@ -216,6 +217,38 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             };
             checkFit ("initial fit");
             save ("");
+            if (menusOnly)
+            {
+                auto* footer = first<PluginFooter> (*editor);
+                if (! footer) return false;
+                const auto captureMenu = [&] (const juce::String& suffix) {
+                    auto* window = juce::Component::getCurrentlyModalComponent();
+                    if (! window) return false;
+                    check (! window->isOpaque() || ! juce::Desktop::canUseSemiTransparentWindows(), "transparent popup corners");
+                    save (suffix, window);
+                    window->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+                    save (suffix + "-hover", window);
+                    juce::PopupMenu::dismissAllActiveMenus();
+                    return true;
+                };
+                if (info.slug == "limiter1")
+                {
+                    auto* reading = first<juce::Button> (*editor, "Loudness Reading");
+                    if (! reading) return false;
+                    clickReadout (*reading, 1);
+                    if (! captureMenu ("-reading")) return false;
+                    look.setColour (Look::accentId, colour::greenAccent);
+                    look.setColour (Look::fillId, colour::refinedFaceMid);
+                    page.sendLookAndFeelChange();
+                    clickReadout (*reading, 1);
+                    if (! captureMenu ("-reading-theme")) return false;
+                }
+                footer->uiScaleMenu().onClick();
+                if (! captureMenu ("-scale")) return false;
+                root.removeChildComponent (&page);
+                continue;
+            }
+
             auto* presetButton = first<PresetNameButton> (*editor);
             auto* browser = first<PresetBrowser> (*editor);
             if (! presetButton || ! browser) return false;
@@ -1111,6 +1144,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             root.removeChildComponent (&page);
         }
+    if (menusOnly)
+    {
+        root.setLookAndFeel (nullptr);
+        return ok;
+    }
     // Return after visiting every other editor. Recreate the UI at a new
     // width and make sure the studies read from the right live processor.
     for (const auto& test : cases)

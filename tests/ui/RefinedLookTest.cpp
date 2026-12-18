@@ -4,6 +4,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Painting.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
@@ -281,4 +282,25 @@ TEST_CASE ("Outer ring hover highlights the hairline without changing the knob f
             }
     CHECK (changedFace == 0);
     CHECK (changedLane > 20);
+}
+
+TEST_CASE ("Dropdowns keep a transparent window around the themed surface")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& look = host.editor->getLookAndFeel();
+    // JUCE pre-fills the whole menu white if this colour is opaque.
+    CHECK_FALSE (look.findColour (juce::PopupMenu::backgroundColourId).isOpaque());
+    for (auto fill : { colour::graphite, colour::refinedFaceMid })
+    {
+        look.setColour (staple::LookAndFeel::fillId, fill);
+        juce::Image image (juce::Image::ARGB, 144, 96, true);
+        juce::Graphics g (image);
+        look.drawPopupMenuBackground (g, 144, 96);
+        if (juce::Desktop::canUseSemiTransparentWindows())
+            for (int x : { 0, 143 })
+                for (int y : { 0, 95 })
+                    CHECK (image.getPixelAt (x, y).isTransparent());
+        CHECK (image.getPixelAt (72, 88).isOpaque());
+        CHECK (distance (image.getPixelAt (72, 88), fill) < 4);
+    }
 }

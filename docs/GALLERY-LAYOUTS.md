@@ -70,3 +70,7 @@ The Gallery uses the default logical sizes in each plugin processor. A narrower 
 ## Checks for future changes
 
 Compare the assembled editor first, then its isolated studies. Exercise the narrow layout, footer scale and full/compact switch where available. Check that edits survive a view change and reach the same controls in the studies. Review rest, hover and disabled renders with independent surface, accent and readout colours. Generated traces and peak values can vary between captures.
+
+### Dropdowns
+
+Run the Gallery binary with `--verify-editors <folder> --menus` for focused menu captures. Each live editor opens UI Scale. Limiter1 also opens Loudness Reading with Graphite and a second palette. Check the transparent corners over the analyzer and the inset highlight around the focused row. Keep the JUCE popup background colour translucent so the window supports transparent corners. Use the surface fill for the menu face and the accent for selection.

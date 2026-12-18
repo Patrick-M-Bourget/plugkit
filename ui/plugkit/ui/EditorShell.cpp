@@ -34,7 +34,6 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     lookAndFeel.setColour (Look::fillId, colour::graphite);
     lookAndFeel.setColour (Look::accentId, colour::text1);
     lookAndFeel.setColour (Look::inkId, colour::text1);
-    lookAndFeel.setColour (juce::PopupMenu::backgroundColourId, colour::graphite);
     lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::text1.withAlpha (0.13f));
     lookAndFeel.setColour (juce::ComboBox::arrowColourId, colour::text1);
     lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, colour::graphite);
