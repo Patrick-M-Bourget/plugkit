@@ -592,7 +592,9 @@ TEST_CASE ("With panRing, Output Pan is a ring on Output Gain, filled from 12 o'
     host.openPopover();
     auto* ring = host.popover.outputPanRing();
     REQUIRE (ring != nullptr);
+    CHECK (ring->getStyle() == staple::ParameterRing::Style::hairline);
     CHECK (ring->getFill() == staple::ParameterRing::Fill::fromCentre);
+    CHECK (host.titled<staple::Knob> ("Output Gain").getLook() == staple::Knob::Look::refined);
     CHECK (ring->getTitle() == "Output Pan");
     // The only control titled Output Pan is the ring.
     int pans = 0;
@@ -681,8 +683,10 @@ TEST_CASE ("With an Input, Input Gain sits left of Output Gain with Input Pan on
     auto* ring = host.popover.inputPanRing();
     REQUIRE (input != nullptr);
     REQUIRE (ring != nullptr);
+    CHECK (input->getLook() == staple::Knob::Look::refined);
     CHECK (input->getTitle() == "Gain");
     CHECK (ring->getTitle() == "Mix");
+    CHECK (ring->getStyle() == staple::ParameterRing::Style::hairline);
     CHECK (ring->getFill() == staple::ParameterRing::Fill::fromCentre);
     CHECK (ring->getBounds() == input->getBounds());
     auto& gain = host.titled<staple::Knob> ("Output Gain");

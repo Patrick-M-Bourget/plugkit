@@ -31,7 +31,7 @@ juce::String outputPanText (double pan, bool midSide);
 // none the popover is eq1's own. limiter1, whose Ceiling is a main control, leaves these out.
 struct OutputExtras
 {
-    // A Ceiling knob (dB) beside Output Gain, both then named under them ("Output Gain", "Ceiling") as a small knob
+    // A Ceiling knob (dB) beside Output Gain, both then named under them ("Output", "Ceiling") as a small knob
     // is (staple::paintKnobName).
     juce::String ceiling;
     // With a Ceiling: the limiter's Gain Reduction to show in Ceiling's ring, filled down from the top of its range in

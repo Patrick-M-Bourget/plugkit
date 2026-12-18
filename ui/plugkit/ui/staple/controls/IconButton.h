@@ -2,6 +2,7 @@
 
 // Copied from eq1's plugin/staple/controls/IconButton.h (eq1 at dbb1127); listed in eq1#231.
 
+#include "ButtonHold.h"
 #include "../Icons.h"
 #include "../Tokens.h"
 
@@ -40,6 +41,12 @@ public:
     void setOffLook (bool offLook);
     void setMomentary (bool momentary);
 
+    // A click latches and a long press lets go on release (Freeze).
+    // setMomentary is for press-only controls such as audition.
+    void setMomentaryHold (bool shouldHold) { hold.enabled = shouldHold; }
+    bool hasMomentaryHold() const { return hold.enabled; }
+    bool isHeldOn() const { return hold.held; }
+
     bool isLit() const;
     bool isOff() const;
 
@@ -47,12 +54,14 @@ public:
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
     void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
     void enablementChanged() override;
 
 private:
     void setHeld (bool nowHeld);
 
+    ButtonHold hold;
     Icon icon;
     juce::Colour litColour = tokens::colour::text1, restColour = tokens::colour::text3;
     float iconSize = 0.0f, iconRotation = 0.0f;

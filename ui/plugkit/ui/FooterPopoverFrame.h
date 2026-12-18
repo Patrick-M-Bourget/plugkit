@@ -19,7 +19,7 @@ namespace plugkit::ui
 {
 
 // One of a footer popover's toggles (eq1's Phase Invert, Auto Gain and Output Meter): an icon, or a letter (Auto
-// Gain's "A"), on fill2 in text1 while on, else in text3. A click toggles it; it never takes focus from a click.
+// Gain's "A"), on fill2 in the accent while on, else in text3. A click toggles it; it never takes focus from a click.
 class OutputToggle final : public juce::Button
 {
 public:

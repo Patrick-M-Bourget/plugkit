@@ -4,7 +4,7 @@
 #   scripts/gallery.sh                 build and open the gallery window (macOS: the .app; Linux: the binary)
 #   scripts/gallery.sh render [dir]    write each page at rest as <dir>/<page>.png (default docs/gallery/, which
 #                                      docs/COMPONENTS.md embeds); headless on Linux
-#   scripts/gallery.sh verify dir      check the live comp1 and delay1 editors and save their snapshots
+#   scripts/gallery.sh verify dir      check all available live editors and save their snapshots
 #   scripts/gallery.sh render-all dir  every page at rest, hovered and disabled, for a PR's screenshots
 #
 # Builds into build-gallery/ (PLUGKIT_GALLERY_BUILD to change it), without the tests, so the first run only fetches
@@ -46,7 +46,7 @@ case "$mode" in
         ;;
     verify)
         if ! grep -q '^PLUGKIT_GALLERY_PLUGIN_ROOT:PATH=.' "$build/CMakeCache.txt"; then
-            echo "Set PLUGKIT_GALLERY_PLUGIN_ROOT to the parent of comp1 and delay1." >&2
+            echo "Set PLUGKIT_GALLERY_PLUGIN_ROOT to the directory containing your plugin checkouts." >&2
             exit 1
         fi
         "$binary" --verify-editors "${2:-$build/live-editors}"

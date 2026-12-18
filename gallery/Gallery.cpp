@@ -1,4 +1,7 @@
 #include "Gallery.h"
+#if defined (PLUGKIT_GALLERY_EDITORS)
+#include "NativeEditors.h"
+#endif
 
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -164,6 +167,9 @@ Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width) 
                              addAndMakeVisible (specimen);
                              return specimen;
                          } };
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (info.plugin) addNativeEditor (context, info.slug);
+#endif
     info.build (context);
     layOut (width);
 }

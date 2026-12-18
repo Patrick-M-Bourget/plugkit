@@ -1,0 +1,25 @@
+#include "NativeEditors.h"
+#include "@product@/plugin/PluginProcessor.h"
+
+namespace gallery
+{
+namespace
+{
+template <typename T>
+Momentary momentaryControl (T& processor)
+{
+    if constexpr (requires { processor.freezeOn(); processor.setFreeze (false); })
+        return { [&processor] { return processor.freezeOn(); }, [&processor] (bool on) { processor.setFreeze (on); } };
+    return {};
+}
+}
+
+extern const Product product_@product@ {
+    "@product@",
+    [] (const juce::File& folder) -> Processor {
+        return std::make_unique<@product@::PluginProcessor> (folder.getChildFile ("settings.xml"), folder.getChildFile ("Presets"));
+    },
+    productSession<@product@::PluginProcessor>,
+    [] (juce::AudioProcessor& processor) { return momentaryControl (static_cast<@product@::PluginProcessor&> (processor)); }
+};
+} // namespace gallery

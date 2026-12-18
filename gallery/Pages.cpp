@@ -286,18 +286,24 @@ void iconsPage (PageContext& page)
     s.setFixed (true);
 
     auto& buttons = page.add ("IconButton", controls + "IconButton.h",
-                              "An icon toggle: plain, lit in an accent, and the Off look (stateOff) for a bypass.", 330, 44);
+                              "Click to toggle an icon. Hold the snowflake to freeze only while pressed.", 330, 44);
     int x = 0;
     for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::note, true, false },
                                    std::tuple { staple::Icon::tap, false, false }, std::tuple { staple::Icon::automatic, true, false },
-                                   std::tuple { staple::Icon::freeze, true, false }, std::tuple { staple::Icon::power, false, true },
+                                   std::tuple { staple::Icon::freeze, false, false }, std::tuple { staple::Icon::power, false, true },
                                    std::tuple { staple::Icon::mirror, false, false } })
     {
         auto& b = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
-        b.setLitColour (icon == staple::Icon::freeze ? colour::freeze : colour::curveMain);
+        if (icon == staple::Icon::freeze)
+            plugkit::ui::TimeEffectView::configureFreeze (b, "Holds the current sound.");
+        else
+        {
+            b.setClickingTogglesState (true);
+            b.setLitColour (colour::curveMain);
+        }
         b.setOffLook (off);
         b.setToggleState (lit || off, juce::dontSendNotification);
-        buttons.place (b, { x, 10, 24, 24 });
+        buttons.place (b, { x, 9, 26, 26 });
         x += 44;
     }
 }
@@ -309,27 +315,6 @@ void refine (staple::Knob& knob, staple::Icon icon)
     knob.setLook (staple::Knob::Look::refined);
     knob.setGlyph (icon);
     knob.setArcColour (colour::curveMain);
-}
-
-// Only the Gallery opts composite controls into this study. Their owners retain their layout and bindings.
-void refineChildren (juce::Component& parent)
-{
-    for (auto* child : parent.getChildren())
-    {
-        if (auto* dial = dynamic_cast<staple::Knob*> (child))
-        {
-            dial->setLook (staple::Knob::Look::refined);
-            if (auto* label = dynamic_cast<juce::Label*> (dial->getLabel()))
-            {
-                label->setText (label->getText().toUpperCase(), juce::dontSendNotification);
-                label->setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
-                label->setColour (juce::Label::textColourId, colour::refinedLabel);
-            }
-        }
-        if (auto* ring = dynamic_cast<staple::ParameterRing*> (child))
-            ring->setStyle (staple::ParameterRing::Style::hairline);
-        refineChildren (*child);
-    }
 }
 
 void knobsPage (PageContext& page)
@@ -714,12 +699,13 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
         b.setTitle (name);
         b.setClickingTogglesState (true);
         b.setIconSize (14);
+        b.setLitColour (colour::curveMain);
         staple::setHelp (b, help, name);
         s.make<juce::ButtonParameterAttachment> (page.parameter (id), b);
         row.addAndMakeVisible (b);
         b.setBounds (x - 11, y - 11, 22, 22);
     };
-    auto dial = [&] (int x, const char* id, const char* name, Icon icon, const char* hint,
+    auto dial = [&] (int x, const char* id, const char* name, std::optional<Icon> icon, const char* hint,
                      staple::LabelledKnob::Reading format = {}) -> staple::LabelledKnob& {
         auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, 36.0f, format);
         k.setLook (staple::Knob::Look::refined, icon);
@@ -765,20 +751,27 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
     else
     {
         label ("Timing", 0, 0, 204);
-        dial (34, "attack", "Attack", Icon::attack, "Set how quickly the gate opens.");
-        dial (102, "hold", "Hold", Icon::lookahead, "Keep the gate open after the signal falls.");
-        dial (170, "release", "Release", Icon::release, "Set how quickly the gate closes.");
+        auto& attack = dial (34, "attack", "Attack", {}, "Set how quickly the gate opens.");
+        auto& hold = dial (102, "hold", "Hold", {}, "Keep the gate open after the signal falls.");
+        auto& release = dial (170, "release", "Release", {}, "Set how quickly the gate closes.");
         label ("Key filter", 214, 0, 298);
         button (223, 44, "gate_hp_on", Icon::power, "Enable low cut in the detector.");
-        enable (dial (263, "gate_hp", "Low cut", Icon::tone, "Ignore bass below this frequency."), "gate_hp_on");
+        auto& lowCut = dial (263, "gate_hp", "Low cut", {}, "Ignore bass below this frequency.");
+        enable (lowCut, "gate_hp_on");
         button (310, 44, "gate_lp_on", Icon::power, "Enable high cut in the detector.");
-        enable (dial (350, "gate_lp", "High cut", Icon::tone, "Ignore highs above this frequency."), "gate_lp_on");
+        auto& highCut = dial (350, "gate_lp", "High cut", {}, "Ignore highs above this frequency.");
+        enable (highCut, "gate_lp_on");
         button (391, 44, "gate_listen", Icon::headphones, "Show the filtered key signal on the output trace and meter.");
         choice (459, 100, "gate_slope", "dB/oct", "Set both key filter slopes in dB per octave.");
         label ("Detection", 518, 0, 178);
-        auto& ratio = dial (561, "gate_strength", "Ratio", Icon::distance, "Choose gentle expansion or full gating. Drag the ring for Knee.");
+        auto& ratio = dial (561, "gate_strength", "Ratio", {}, "Choose gentle expansion or full gating. Drag the ring for Knee.");
         auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("gate_knee"));
-        knee.setStyle (staple::ParameterRing::Style::hairline);
+        auto& lookahead = dial (651, "gate_ahead", "Lookahead", {}, "Let the detector anticipate transients.");
+        plugkit::ui::gate::configureAdvanced (attack, hold, release, lowCut, highCut, ratio, knee, lookahead);
+        s.make<juce::ParameterAttachment> (page.parameter ("gate_mode"), [&ratio, &knee] (float mode) {
+            ratio.setEnabled (mode < 0.5f);
+            knee.setEnabled (mode < 0.5f);
+        }).sendInitialUpdate();
         staple::setHelp (knee, "Soften the transition across Threshold.", "Knee");
         row.addAndMakeVisible (knee);
         const int side = ratio.knob().getIdealSize();
@@ -786,7 +779,7 @@ juce::Component& advancedRow (PageContext& page, Specimen& s, bool gate)
         ratio.setBounds (519, 44 - side / 2, 84, ratio.idealHeight());
         knee.setBounds (ratio.knob().getBounds() + ratio.getPosition());
         button (610, 44, "gate_ahead_on", Icon::power, "Enable detector lookahead.");
-        enable (dial (651, "gate_ahead", "Lookahead", Icon::lookahead, "Let the detector anticipate transients."), "gate_ahead_on");
+        enable (lookahead, "gate_ahead_on");
     }
     return row;
 }
@@ -994,12 +987,16 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
                                   int centreX, int centreY, const char* help)
 {
     auto& button = s.make<staple::IconButton> (name, icon);
-    button.setTitle (name);
-    button.setTooltip (name);
-    button.setClickingTogglesState (true);
-    button.setIconSize (15.0f);
-    button.setLitColour (colour::curveMain);
-    staple::setHelp (button, help, name);
+    if (icon == staple::Icon::freeze)
+        plugkit::ui::TimeEffectView::configureFreeze (button, help);
+    else
+    {
+        button.setTitle (name);
+        button.setClickingTogglesState (true);
+        button.setIconSize (15.0f);
+        button.setLitColour (colour::curveMain);
+        staple::setHelp (button, help, name);
+    }
     s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
     s.place (button, { centreX - 13, centreY - 13, 26, 26 });
     return button;
@@ -1007,9 +1004,6 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
 
 void delayPage (PageContext& page)
 {
-#if defined (PLUGKIT_GALLERY_EDITORS)
-    addNativeEditor (page, "delay1");
-#endif
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
@@ -1024,10 +1018,10 @@ void delayPage (PageContext& page)
         auto& output = studyMeter (s, 930, 310, audio.output);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
-        const int start = TimeEffectView::afterSwitch (views.getRight()) + 13;
+        const int start = TimeEffectView::freezeBounds (views.getBounds()).getCentreX();
         const int row = views.getBounds().getCentreY();
         view.setFrozenCaption ("FROZEN");
-        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, start, row, "Hold the current echoes without adding new input.");
+        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, start, row, "Holds the echoes playing now.");
         auto& taps = effectToggle (page, s, "Taps", "delay_taps", Icon::predelay, start + 32, row,
                                    "Show early echoes on Trail. Drag a tap to change time and level.");
         taps.onClick = [&view, &taps] {
@@ -1239,9 +1233,9 @@ void switchesPage (PageContext& page)
     }
     {
         auto& s = page.add ("PillButton", controls + "PillButton.h  setCompact (Icon)",
-                            "A text pill toggle (off, lit) and the compact icon-only pill for a display's top bar.", 300, 44);
+                            "Two text toggles and a compact toggle with an icon beside its label.", 300, 44);
         auto& off = s.make<staple::PillButton> ("Analyzer");
-        auto& on = s.make<staple::PillButton> ("Freeze", colour::freeze);
+        auto& on = s.make<staple::PillButton> ("Follow");
         on.setToggleState (true, juce::dontSendNotification);
         auto& compact = s.make<staple::PillButton> ("Peak Hold");
         compact.setCompact (staple::Icon::peakHold);
@@ -1343,10 +1337,7 @@ void metersPage (PageContext& page)
         auto& popover = s.make<plugkit::ui::OutputPopover> (page.processor, page.processor.parameterState(), std::move (options));
         popover.attachTo (readout, footer);
         // Opened once the page is on screen, where the popover finds its overlay layer.
-        s.setOnShown ([&popover, &readout] {
-            popover.openFrom (readout);
-            refineChildren (popover);
-        });
+        s.setOnShown ([&popover, &readout] { popover.openFrom (readout); });
         s.setHoverTarget (readout);
     }
 }
@@ -1431,7 +1422,7 @@ void dynamicPage (PageContext& page)
     constexpr int width = 1200 - t::layout::outerPadding, height = 760 - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     constexpr int panelBottom = height - 36; // eq1's bandPanelAboveBottom
-    auto& s = page.add ("Gain and Dynamic Range", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
+    auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", 1200, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
@@ -1491,7 +1482,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     const int width = std::min (page.availableWidth, preview::Editor::width);
     const float scale = width == preview::Editor::width ? 1.0f : static_cast<float> (width - 1) / preview::Editor::width;
     const int height = static_cast<int> (std::ceil (scale * preview::Editor::height));
-    auto& s = page.add ("Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
+    auto& s = page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
     auto frame = std::make_shared<preview::Frame> (page.processor, scale);
     auto& editor = s.keep (frame);
@@ -1771,7 +1762,7 @@ void reverbPage (PageContext& page)
     using Icon = staple::Icon;
     {
         constexpr int width = 1000, height = 534;
-        auto& s = page.add ("reverb1   /   Space", "ReverbVisualizer + ControlStrip + Wheel",
+        auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
                             "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Generated stereo hits feed the meters and Frequency view at 120 BPM.",
                             shellWidth (width), shellHeight (height));
         constexpr int centre = width / 2;
@@ -1794,8 +1785,8 @@ void reverbPage (PageContext& page)
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         const auto& views = view.viewSwitch();
         auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze,
-                                     TimeEffectView::afterSwitch (views.getRight()) + 13, views.getBounds().getCentreY(),
-                                     "Hold the current tail level. Turn off to let it decay again.");
+                                     TimeEffectView::freezeBounds (views.getBounds()).getCentreX(), views.getBounds().getCentreY(),
+                                     "Holds the current reverb tail.");
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
         s.place (layers, { 0, 0, displayWidth, bounds.getY() });
@@ -2122,7 +2113,7 @@ void gatePage (PageContext& page)
     {
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
-        auto& s = page.add ("Gate and Duck", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
+        auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
                             "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Output trims the processed trace.", shellWidth (736), shellHeight (478));
         auto& slab = s.make<staple::ControlSlab>();
         auto& threshold = page.parameter ("threshold");
@@ -2209,9 +2200,14 @@ void gatePage (PageContext& page)
         auto& selector = s.make<staple::ViewSelector> ("Source");
         selector.attach (source);
         s.place (selector, { 71, 174, 184, 30 });
-        auto& timing = s.make<preview::GateTiming> (page.processor);
-        s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
-        s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
+#if defined (PLUGKIT_GALLERY_EDITORS)
+        if (! findProduct ("gate1"))
+#endif
+        {
+            auto& timing = s.make<preview::GateTiming> (page.processor);
+            s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
+            s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
+        }
         s.setHoverTarget (row);
     }
     {
@@ -2719,9 +2715,6 @@ void compressorStudy (PageContext& page, const CompressorState& model)
 
 void compPage (PageContext& page)
 {
-#if defined (PLUGKIT_GALLERY_EDITORS)
-    addNativeEditor (page, "comp1");
-#endif
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);

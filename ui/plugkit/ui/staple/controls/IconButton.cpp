@@ -93,13 +93,21 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
 void IconButton::mouseDown (const juce::MouseEvent& e)
 {
+    if (hold.begin (*this, e)) return;
     juce::Button::mouseDown (e);
     if (momentary && isEnabled() && e.mods.isLeftButtonDown())
         setHeld (true);
 }
 
+void IconButton::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! hold.held)
+        juce::Button::mouseDrag (e);
+}
+
 void IconButton::mouseUp (const juce::MouseEvent& e)
 {
+    if (hold.finish (*this, e)) return;
     juce::Button::mouseUp (e);
     setHeld (false);
 }

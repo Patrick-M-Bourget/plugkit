@@ -24,37 +24,6 @@ using plugkit::ui::showMenu;
 
 namespace
 {
-void bandGlyph (staple::Knob& knob, bool frequency)
-{
-    knob.paintFaceContent = [&knob, frequency] (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
-        const float position = static_cast<float> (knob.valueToProportionOfLength (knob.getValue()));
-        const auto centre = area.getCentre();
-        const float x = centre.x + (frequency ? (position - 0.5f) * 11.0f : 0.0f);
-        const float y = centre.y + (frequency ? 1.0f : 5.0f);
-        auto curve = [&] (float width, float alpha) {
-            juce::Path path;
-            path.startNewSubPath (centre.x - 12, y);
-            path.lineTo (x - width, y);
-            path.cubicTo (x - width * 0.4f, y, x - width * 0.5f, y - 10, x, y - 10);
-            path.cubicTo (x + width * 0.5f, y - 10, x + width * 0.4f, y, x + width, y);
-            path.lineTo (centre.x + 12, y);
-            g.setColour (ink.withMultipliedAlpha (alpha));
-            g.strokePath (path, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        };
-        if (frequency)
-        {
-            curve (6.0f, 1.0f);
-            for (float direction : { -1.0f, 1.0f })
-                g.drawArrow ({ centre.x, y + 6, centre.x + direction * 10, y + 6 }, 1.2f, 5, 3);
-        }
-        else
-        {
-            curve (12, 0.32f);
-            curve (10.5f - 8 * position, 1.0f);
-        }
-    };
-}
-
 namespace tokens = staple::tokens;
 namespace colour = tokens::colour;
 namespace layout = tokens::bandPanel;
@@ -325,8 +294,8 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
     gain.setBipolar (true);
     gain.setDecibelFace();
-    bandGlyph (frequency, true);
-    bandGlyph (q, false);
+    setBandGlyph (frequency, BandGlyph::frequency);
+    setBandGlyph (q, BandGlyph::q);
     const std::tuple<staple::Knob*, juce::Label*, const char*> knobLabels[] = { { &frequency, &frequencyLabel, "Frequency" },
                                                                                  { &gain, &gainLabel, "Gain" },
                                                                                  { &q, &qLabel, "Q" } };

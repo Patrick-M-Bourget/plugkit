@@ -5,6 +5,7 @@
 #include "staple/Help.h"
 #include "staple/controls/HeroControl.h"
 #include "staple/controls/HeroRow.h"
+#include "staple/controls/LabelledKnob.h"
 #include "staple/controls/ParameterRing.h"
 #include "staple/controls/RangeRing.h"
 
@@ -26,6 +27,24 @@ inline std::array<juce::NormalisableRange<double>, 3> timingTravel (double attac
             [] (double start, double end, double value) { return std::log (value / start) / std::log (end / start); } };
     };
     return { logTime (attackMin, attackMax), hold, logTime (releaseMin, releaseMax) };
+}
+
+// Same face meanings in the editor and its studies. Ratio and its Knee
+// ring follow Comp1. Cut shapes belong on the dials beside the power toggles.
+inline void configureAdvanced (staple::LabelledKnob& attack, staple::LabelledKnob& hold, staple::LabelledKnob& release,
+                               staple::LabelledKnob& lowCut, staple::LabelledKnob& highCut, staple::LabelledKnob& ratio,
+                               staple::ParameterRing& knee, staple::LabelledKnob& lookahead)
+{
+    constexpr auto refined = staple::Knob::Look::refined;
+    using Icon = staple::Icon;
+    attack.setLook (refined, Icon::attack);
+    hold.setLook (refined, Icon::lookahead);
+    release.setLook (refined, Icon::release);
+    lowCut.setLook (refined, Icon::lowCut);
+    highCut.setLook (refined, Icon::highCut);
+    ratio.setLook (refined, Icon::transients);
+    knee.setStyle (staple::ParameterRing::Style::hairline);
+    lookahead.setLook (refined, Icon::lookahead);
 }
 
 // Both owners supply the same existing controls and attach their own parameters.
