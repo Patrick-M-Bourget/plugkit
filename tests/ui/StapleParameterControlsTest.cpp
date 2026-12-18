@@ -7,6 +7,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/KeyboardControl.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/ShowMenu.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/DragHandle.h"
 #include "plugkit/ui/staple/controls/HandlePainting.h"
@@ -108,6 +109,31 @@ TEST_CASE ("A choice chip shows its parameter's choice, titled with its name and
     }
     CHECK (items == TestProcessor::placementNames());
     CHECK (ticked == juce::StringArray { "Mid" });
+}
+
+TEST_CASE ("A dropdown starts at the current offered choice without editing the parameter")
+{
+    Editor host;
+    staple::ChoiceChip::Config config;
+    config.offered = [] { return std::vector<int> { 4, 3, 0 }; };
+    auto& chip = placementChip (host, config);
+    host.set (TestProcessor::placementId, 3.0f);
+    const int steps = host.history.undoSteps();
+    auto menu = chip.menu();
+    CHECK (plugkit::ui::prepareChoiceMenu (menu) == 2);
+    int index = 0;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+    {
+        auto& row = it.getItem();
+        ++index;
+        CHECK (row.itemID == index);
+        CHECK (row.isTicked == (index == 2));
+    }
+    CHECK (index == 3);
+    CHECK (host.history.undoSteps() == steps);
+    host.set (TestProcessor::placementId, 1.0f);
+    auto filtered = chip.menu();
+    CHECK (plugkit::ui::prepareChoiceMenu (filtered) == 0);
 }
 
 TEST_CASE ("A pick from a choice chip writes its choice as one undo step, and the chip follows undo")

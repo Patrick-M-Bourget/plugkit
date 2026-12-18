@@ -49,7 +49,7 @@ void MenuChip::choose (int index)
 
 void MenuChip::clicked()
 {
-    plugkit::ui::showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withStandardItemHeight (menuRowHeight));
+    plugkit::ui::showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withStandardItemHeight (menuRowHeight));
 }
 
 void MenuChip::follow()

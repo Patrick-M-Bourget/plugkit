@@ -23,7 +23,7 @@ ChoiceChip::ChoiceChip (juce::RangedAudioParameter& p, plugkit::ui::EditHistory&
     setTooltip (parameter.getName (100));
     setChevron (true);
     onClick = [this] {
-        plugkit::ui::showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this));
+        plugkit::ui::showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this));
     };
     show();
 }

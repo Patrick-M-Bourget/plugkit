@@ -207,7 +207,7 @@ public:
 
     void clicked() override
     {
-        showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withStandardItemHeight (menuRowHeight));
+        showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withStandardItemHeight (menuRowHeight));
     }
 
 private:
