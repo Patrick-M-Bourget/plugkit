@@ -1,13 +1,14 @@
 #pragma once
 
-// New in plugkit, for the drum-bleed validation harness (issue #500): the reproducibility manifest for the fixtures
+// New in plugkit, for the drum-bleed validation harness: the reproducibility manifest for the fixtures
 // and renders the harness produces. A manifest is a line-based list of `key: value` pairs with optional comments
 // (lines starting with '#'), one per field, in any order. The validation harness writes the template and validates
 // a populated manifest before any render is claimed; the same rules reject an incomplete or sloppy manifest with
 // a list of problems instead of silently passing. Authorization fields are required even on synthetic fixtures,
-// so a private-pending fixture is never mistake-read as redistributable. The integrity checksum is sha256 of the
-// audio bytes, recorded as `sha256:<hex>`. Plain C++, no JUCE.
+// so a private-pending fixture is never mistake-read as redistributable. The integrity checksums are sha256 of the
+// audio bytes of each WAV, recorded as `sha256:<hex>`. Plain C++, no JUCE.
 
+#include <cmath>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -133,7 +134,11 @@ struct Manifest
     std::string velocityClass;   // the velocity class of the hits, e.g. "soft", "medium", "hard" or "n/a"
     std::string offsets;         // the offsets applied (text, e.g. "target@0,hat@+10ms") or "none"
     std::string annotations;     // "none", or comma-separated "<sample>:<label>" coordinates
-    std::string checksum;        // "sha256:<64 lowercase hex>" of the fixture bytes
+    std::string checksum;        // "sha256:<64 lowercase hex>" of the dry WAV bytes
+    std::string gateChecksum;    // "sha256:<64 lowercase hex>" of the gate WAV bytes
+    std::string removedChecksum; // "sha256:<64 lowercase hex>" of the removed WAV bytes
+    std::string gateSettings;    // the frozen gate settings, explicitly recorded (see the render command)
+    std::string headroomGainDb;  // the common headroom gain applied to the mixture, in dB
     std::string fixtureId;       // the fixture's identifier, e.g. "synthetic/impulse/48k/seed1"
     std::string seeds;           // the seeds recorded for the generator, e.g. "1234"
     std::string generator;       // the generator that produced the fixture, e.g. "drumStem"
@@ -145,7 +150,8 @@ inline const std::vector<std::string> kManifestKeys ()
     return {
         "version", "source", "permission", "authorized-by", "authorized-at", "session-id",
         "mic-position", "sample-rate", "channel-roles", "duration-seconds", "split",
-        "velocity-class", "offsets", "annotations", "checksum", "fixture-id", "seeds", "generator"
+        "velocity-class", "offsets", "annotations", "checksum", "gate-checksum", "removed-checksum",
+        "gate-settings", "headroom-gain-db", "fixture-id", "seeds", "generator"
     };
 }
 
@@ -171,6 +177,10 @@ velocity-class: <soft | medium | hard | mixed | n/a>
 offsets: <target@0,... or none>
 annotations: <none or comma-separated "<sample>:<label>">
 checksum: sha256:<64 lowercase hex>
+gate-checksum: sha256:<64 lowercase hex>
+removed-checksum: sha256:<64 lowercase hex>
+gate-settings: <the frozen gate settings, explicitly recorded>
+headroom-gain-db: <the common headroom gain applied to the mixture, in dB>
 fixture-id: <fixture identifier>
 seeds: <generator seeds>
 generator: <generator name>
@@ -239,6 +249,10 @@ inline bool parseManifest (const std::string& text, Manifest& out, std::string& 
     out.offsets       = get ("offsets");
     out.annotations   = get ("annotations");
     out.checksum      = get ("checksum");
+    out.gateChecksum  = get ("gate-checksum");
+    out.removedChecksum = get ("removed-checksum");
+    out.gateSettings  = get ("gate-settings");
+    out.headroomGainDb = get ("headroom-gain-db");
     out.fixtureId     = get ("fixture-id");
     out.seeds         = get ("seeds");
     out.generator     = get ("generator");
@@ -257,6 +271,10 @@ inline bool parseManifest (const std::string& text, Manifest& out, std::string& 
     if (empty (out.split))            { error = "missing required key 'split'"; return false; }
     if (empty (out.velocityClass))    { error = "missing required key 'velocity-class'"; return false; }
     if (empty (out.checksum))         { error = "missing required key 'checksum'"; return false; }
+    if (empty (out.gateChecksum))     { error = "missing required key 'gate-checksum'"; return false; }
+    if (empty (out.removedChecksum))  { error = "missing required key 'removed-checksum'"; return false; }
+    if (empty (out.gateSettings))     { error = "missing required key 'gate-settings'"; return false; }
+    if (empty (out.headroomGainDb))   { error = "missing required key 'headroom-gain-db'"; return false; }
     if (empty (out.fixtureId))        { error = "missing required key 'fixture-id'"; return false; }
     if (empty (out.seeds))            { error = "missing required key 'seeds'"; return false; }
     if (empty (out.generator))        { error = "missing required key 'generator'"; return false; }
@@ -339,21 +357,41 @@ inline std::vector<std::string> validateManifest (const Manifest& m)
 
     const auto durationSamples = manifestDurationSamples (m);
 
-    // The checksum must be sha256 of 64 lowercase hex characters.
-    if (m.checksum.size() != 7 + 64 || m.checksum.substr (0, 7) != "sha256:")
-        problems.push_back ("checksum must be 'sha256:<64 lowercase hex>'");
-    else
+    // The checksums must be sha256 of 64 lowercase hex characters.
+    const auto validChecksum = [] (const std::string& text)
     {
-        for (std::size_t i = 7; i < m.checksum.size(); ++i)
+        if (text.size() != 7 + 64 || text.substr (0, 7) != "sha256:")
+            return false;
+        for (std::size_t i = 7; i < text.size(); ++i)
         {
-            const auto c = m.checksum[i];
+            const auto c = text[i];
             const bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
             if (! hex)
-            {
-                problems.push_back ("checksum must be 'sha256:<64 lowercase hex>'");
-                break;
-            }
+                return false;
         }
+        return true;
+    };
+    if (! validChecksum (m.checksum))
+        problems.push_back ("checksum must be 'sha256:<64 lowercase hex>'");
+    if (! validChecksum (m.gateChecksum))
+        problems.push_back ("gate-checksum must be 'sha256:<64 lowercase hex>'");
+    if (! validChecksum (m.removedChecksum))
+        problems.push_back ("removed-checksum must be 'sha256:<64 lowercase hex>'");
+
+    // The frozen gate settings must be recorded as a settings string (the render command writes the frozen form).
+    if (m.gateSettings.empty())
+        problems.push_back ("gate-settings must not be empty");
+
+    // The headroom gain is recorded in dB; it must parse as a finite number.
+    try
+    {
+        const auto gain = std::stod (m.headroomGainDb);
+        if (! std::isfinite (gain))
+            problems.push_back ("headroom-gain-db must be a finite number");
+    }
+    catch (const std::exception&)
+    {
+        problems.push_back ("headroom-gain-db must be a number");
     }
 
     // Annotations, when present, must be "<sample>:<label>" pairs with sample < durationSamples.

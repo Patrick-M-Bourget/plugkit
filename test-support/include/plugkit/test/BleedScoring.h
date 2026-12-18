@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for the drum-bleed validation harness (issue #500): the metrics the scorer applies to dry and
+// New in plugkit, for the drum-bleed validation harness: the metrics the scorer applies to dry and
 // processed renders, and the gates the deliberate-failure controls must fail. Spill reduction and target loss are the
 // dB ratios of RMS between a baseline and a processed region, computed between hits and during the target
 // independently. Attack peak change is the signed peak change over the first 12 ms of the target region. Reconstruction
@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace plugkit::test::bleed
@@ -27,18 +28,30 @@ struct Region
     int numSamples() const { return std::max (0, toSample - fromSample); }
 };
 
+// Is [from, from + count) a valid region of `samples`? Every metric in this header rejects (rather than reads)
+// out-of-bounds regions: an invalid region reads NaN for dB metrics and 1.0 for ratios, which callers must not
+// treat as a measured value.
+inline bool regionInBounds (const std::vector<float>& samples, int from, int count)
+{
+    return count > 0 && from >= 0 && from + count <= static_cast<int> (samples.size());
+}
+
 // The RMS of the region in dB. -infinity when the region is empty (never silent-and-quiet, which would read as a
-// huge gain).
+// huge gain), NaN when the region is out of bounds.
 inline double regionRmsDb (const std::vector<float>& samples, int from, int count)
 {
     if (count <= 0)
         return -std::numeric_limits<double>::infinity();
+    if (! regionInBounds (samples, from, count))
+        return std::numeric_limits<double>::quiet_NaN();
     return rmsDbAt (samples, from, count);
 }
 
-// The loudest sample of the region.
+// The loudest sample of the region. NaN when the region is out of bounds.
 inline double regionPeak (const std::vector<float>& samples, int from, int count)
 {
+    if (! regionInBounds (samples, from, count))
+        return std::numeric_limits<double>::quiet_NaN();
     double peak = 0.0;
     for (int i = 0; i < count; ++i)
         peak = std::max (peak, std::abs (static_cast<double> (samples[static_cast<std::size_t> (from + i)])));
@@ -55,6 +68,8 @@ inline double spillReductionDb (const std::vector<float>& baseline, const std::v
     const int n = count < 0 ? static_cast<int> (baseline.size()) - from : count;
     if (n <= 0)
         return -std::numeric_limits<double>::infinity();
+    if (! regionInBounds (baseline, from, n) || ! regionInBounds (processed, from, n))
+        return std::numeric_limits<double>::quiet_NaN();
     const double base = rmsDbAt (baseline, from, n);
     const double proc = rmsDbAt (processed, from, n);
     if (! std::isfinite (base))
@@ -76,6 +91,8 @@ inline double attackPeakChangeDb (const std::vector<float>& dry, const std::vect
     const int count = std::max (1, static_cast<int> (attackMs * sampleRate / 1000.0));
     const double dryPeak = regionPeak (dry, from, count);
     const double wetPeak = regionPeak (wet, from, count);
+    if (std::isnan (dryPeak) || std::isnan (wetPeak))
+        return std::numeric_limits<double>::quiet_NaN();
     if (wetPeak == 0.0)
         return -std::numeric_limits<double>::infinity();
     if (dryPeak == 0.0)
@@ -89,6 +106,8 @@ inline double waveformErrorRatio (const std::vector<float>& dry, const std::vect
     const int n = count < 0 ? static_cast<int> (dry.size()) - from : count;
     if (n <= 0)
         return 1.0;
+    if (! regionInBounds (dry, from, n) || ! regionInBounds (wet, from, n))
+        return std::numeric_limits<double>::quiet_NaN();
     double errorPower = 0.0, dryPower = 0.0;
     for (int i = 0; i < n; ++i)
     {
@@ -110,6 +129,8 @@ inline double reconstructionError (const std::vector<float>& dry, const std::vec
     const int n = count < 0 ? static_cast<int> (dry.size()) - from : count;
     if (n <= 0)
         return 0.0;
+    if (! regionInBounds (dry, from, n) || ! regionInBounds (wet, from, n) || ! regionInBounds (removed, from, n))
+        return std::numeric_limits<double>::quiet_NaN();
     double worst = 0.0;
     for (int i = 0; i < n; ++i)
     {
@@ -124,8 +145,9 @@ inline double reconstructionError (const std::vector<float>& dry, const std::vec
 // Align dry, wet and removed after the stage's declared latency has been flushed: the wet and removed are trimmed
 // by `latencySamples` samples from the start (the silence the stage pre-fills for its own latency) so that they read
 // the same timeline as the dry, from the fixture's first sample on. The dry keeps its own length; the wet and
-// removed keep as many samples as the flushed output holds. The `trimmedSamples` field reports the cut, so a caller
-// can tell an underflow from a normal alignment.
+// removed keep as many samples as the flushed output holds. An incomplete render — a wet or removed shorter than
+// the declared latency, fewer samples than the fixture, or a dry shorter than the fixture — returns nullopt rather
+// than a silently shortened alignment, and the caller must reject it. The `trimmedSamples` field reports the cut.
 struct Aligned
 {
     std::vector<float> dry;
@@ -134,18 +156,25 @@ struct Aligned
     int trimmedSamples = 0;
 };
 
-inline Aligned alignAfterFlush (const Channels& dry, const Channels& wet, const Channels& removed, int latencySamples, int fixtureLength)
+inline std::optional<Aligned> alignAfterFlush (const Channels& dry, const Channels& wet, const Channels& removed, int latencySamples, int fixtureLength)
 {
-    Aligned out;
-    out.trimmedSamples = latencySamples;
+    if (latencySamples < 0 || fixtureLength <= 0)
+        return std::nullopt;
     const auto& dryChannel = dry.front();
     const auto& wetChannel = wet.front();
     const auto& removedChannel = removed.front();
-    const int available = static_cast<int> (wetChannel.size()) - latencySamples;
-    const int count = std::max (0, std::min (available, std::min (fixtureLength, static_cast<int> (dryChannel.size()))));
-    out.dry.assign (dryChannel.begin(), dryChannel.begin() + count);
-    out.wet.assign (wetChannel.begin() + latencySamples, wetChannel.begin() + latencySamples + count);
-    out.removed.assign (removedChannel.begin() + latencySamples, removedChannel.begin() + latencySamples + count);
+    if (static_cast<int> (dryChannel.size()) < fixtureLength)
+        return std::nullopt;
+    const int availableWet = static_cast<int> (wetChannel.size()) - latencySamples;
+    const int availableRemoved = static_cast<int> (removedChannel.size()) - latencySamples;
+    if (availableWet < fixtureLength || availableRemoved < fixtureLength)
+        return std::nullopt;
+
+    Aligned out;
+    out.trimmedSamples = latencySamples;
+    out.dry.assign (dryChannel.begin(), dryChannel.begin() + fixtureLength);
+    out.wet.assign (wetChannel.begin() + latencySamples, wetChannel.begin() + latencySamples + fixtureLength);
+    out.removed.assign (removedChannel.begin() + latencySamples, removedChannel.begin() + latencySamples + fixtureLength);
     return out;
 }
 
@@ -157,8 +186,10 @@ inline Aligned alignAfterFlush (const Channels& dry, const Channels& wet, const 
 // render is designed to differ.
 inline double startupError (const std::vector<float>& dry, const std::vector<float>& wet, int count, int from = 0)
 {
+    if (! regionInBounds (dry, from, count) || ! regionInBounds (wet, from, count))
+        return std::numeric_limits<double>::quiet_NaN();
     double worst = 0.0;
-    for (int i = from; i < from + count && i < static_cast<int> (dry.size()); ++i)
+    for (int i = from; i < from + count; ++i)
         worst = std::max (worst, std::abs (static_cast<double> (dry[static_cast<std::size_t> (i)]) - static_cast<double> (wet[static_cast<std::size_t> (i)])));
     return worst;
 }
@@ -167,8 +198,10 @@ inline double startupError (const std::vector<float>& dry, const std::vector<flo
 // the final region).
 inline double finalError (const std::vector<float>& dry, const std::vector<float>& wet, int count, int toSample = -1)
 {
-    const int end = toSample < 0 ? static_cast<int> (dry.size()) : std::min (toSample, static_cast<int> (dry.size()));
+    const int end = toSample < 0 ? static_cast<int> (dry.size()) : toSample;
     const int from = std::max (0, end - count);
+    if (end <= from || end > static_cast<int> (dry.size()) || end > static_cast<int> (wet.size()))
+        return std::numeric_limits<double>::quiet_NaN();
     double worst = 0.0;
     for (int i = from; i < end; ++i)
         worst = std::max (worst, std::abs (static_cast<double> (dry[static_cast<std::size_t> (i)]) - static_cast<double> (wet[static_cast<std::size_t> (i)])));

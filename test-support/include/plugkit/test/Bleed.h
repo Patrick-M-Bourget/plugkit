@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for the drum-bleed validation harness (issue #500): the deterministic fixtures the bleed scorer
+// New in plugkit, for the drum-bleed validation harness: the deterministic fixtures the bleed scorer
 // feeds. Seeded isolated drum hits (snare, hat, kick), known-ratio and known-offset mixtures of a target stem and a
 // spill stem, and the synthetic tier's CI signals: impulses, seeded filtered bursts, swept and decaying resonances,
 // low kick bursts, pitched noise, cymbal-like sustained noise, DC, exact zeros, a −120 dBFS tail, clipped peaks,
@@ -159,20 +159,30 @@ inline Channels drumStem (const StemSpec& spec, double levelDb = 0.0)
     return Channels { std::move (stem) };
 }
 
+// The common headroom target: the mixture's peak is normalized to exactly this level, so the fixture never
+// clips. Both stems get the same gain, so the ratio between them is exactly preserved. The gain that achieves
+// it is recorded in `Mixture::headroomGainDb`.
+inline constexpr double kHeadroomTargetPeakDb = -3.0;
+
 // A mixture of a target stem and a spill stem, at a known ratio and a known offset: the target (s) sits at offset 0,
 // the spill (b) at `bleedOffsetSamples`, each calibrated so its active region (the first 40 ms) reads exactly
-// `targetLevelDb` and `targetLevelDb + ratioDb` respectively, before any offset. The mixture is mono, zero-padded
-// on either side of the spill, so it reads exactly the same for the same inputs. The part of the spill that starts
-// before the fixture is cut off and counted in the returned entry (never silently re-ordered).
+// `targetLevelDb` and `targetLevelDb + ratioDb` respectively, before any offset. The mixture is mono and
+// zero-padded on either side of the earlier onset, so it reads exactly the same for the same inputs — including
+// negative offsets, where the spill precedes the target and both complete stems are preserved (the fixture origin
+// is shifted left so both fits, or the shift is recorded in the onsets). The mixture's peak is normalized to the
+// headroom target with one common gain for both stems, recorded in `headroomGainDb`.
 struct Mixture
 {
-    Channels audio;             // mono, length = max(target, bleedOnset + bleed)
-    int targetOnsetSamples = 0;
-    int bleedOnsetSamples = 0;
-    double targetLevelDb = 0.0;
-    double bleedLevelDb = 0.0;
-    double ratioDb = 0.0;
+    Channels audio;                   // mono, length = durationSamples
+    int targetOnsetSamples = 0;       // the target's onset, in fixture coordinates
+    int bleedOnsetSamples = 0;        // the spill's onset, in fixture coordinates
+    double targetLevelDb = 0.0;       // the target's nominal active-region RMS, before headroom normalization
+    double bleedLevelDb = 0.0;         // the spill's nominal active-region RMS, before headroom normalization
+    double ratioDb = 0.0;              // the spill's ratio (preserved exactly by the common gain)
+    double headroomGainDb = 0.0;       // the common gain applied to the mixture (in dB)
     int durationSamples = 0;
+    Channels isolatedTargetStem;       // the calibrated target stem, before the mixture and headroom normalization
+    Channels isolatedBleedStem;        // the calibrated spill stem, before the mixture and headroom normalization
 };
 
 inline Mixture mixture (const Channels& targetStem, const Channels& bleedStem, double targetLevelDb, double ratioDb, int bleedOffsetSamples, double sampleRate = 48000.0)
@@ -187,20 +197,32 @@ inline Mixture mixture (const Channels& targetStem, const Channels& bleedStem, d
     const double bleedRms = rmsDbAt (bleedChannel, 0, activeBleed);
     const double bleedGain = gainOf (targetLevelDb + ratioDb - bleedRms);
 
-    const int targetOnset = 0;
-    const int bleedOnset = bleedOffsetSamples;
-    const auto duration = std::max<int> ((int) targetChannel.size(), bleedOnset + (int) bleedChannel.size());
+    // The fixture origin is the earlier of the two onsets, so both stems fit in the fixture exactly.
+    const int origin = std::min (0, bleedOffsetSamples);
+    const int targetOnset = -origin;
+    const int bleedOnset = bleedOffsetSamples - origin;
+    const auto duration = std::max<int> (targetOnset + static_cast<int> (targetChannel.size()), bleedOnset + static_cast<int> (bleedChannel.size()));
 
     Channels out (1, std::vector<float> (static_cast<std::size_t> (duration)));
     for (std::size_t i = 0; i < targetChannel.size(); ++i)
-        out.front()[i] = static_cast<float> (targetChannel[i] * targetGain);
+        out.front()[static_cast<std::size_t> (targetOnset + static_cast<int> (i))] = static_cast<float> (targetChannel[i] * targetGain);
     for (std::size_t i = 0; i < bleedChannel.size(); ++i)
-    {
-        const int target = bleedOnset + static_cast<int> (i);
-        if (target < 0)
-            continue; // the spill starts before the fixture: the early part is cut off
-        out.front()[static_cast<std::size_t> (target)] += static_cast<float> (bleedChannel[i] * bleedGain);
-    }
+        out.front()[static_cast<std::size_t> (bleedOnset + static_cast<int> (i))] += static_cast<float> (bleedChannel[i] * bleedGain);
+
+    // Common headroom normalization: one gain for both stems, so the ratio is preserved exactly. Only applied
+    // when the mixture peaks above the target; the gain is recorded either way (0 dB when the peak already fits).
+    double peak = 0.0;
+    for (const auto sample : out.front())
+        peak = std::max (peak, std::abs (static_cast<double> (sample)));
+    const double targetPeak = std::pow (10.0, kHeadroomTargetPeakDb / 20.0);
+    const double headroomGain = peak > targetPeak ? targetPeak / peak : 1.0;
+    if (headroomGain != 1.0)
+        for (auto& sample : out.front())
+            sample = static_cast<float> (static_cast<double> (sample) * headroomGain);
+    const double headroomGainDb = 20.0 * std::log10 (headroomGain);
+
+    Channels isolatedTarget (1, std::vector<float> (targetChannel.begin(), targetChannel.end()));
+    Channels isolatedBleed (1, std::vector<float> (bleedChannel.begin(), bleedChannel.end()));
 
     return { .audio = out,
              .targetOnsetSamples = targetOnset,
@@ -208,7 +230,129 @@ inline Mixture mixture (const Channels& targetStem, const Channels& bleedStem, d
              .targetLevelDb = targetLevelDb,
              .bleedLevelDb = targetLevelDb + ratioDb,
              .ratioDb = ratioDb,
-             .durationSamples = duration };
+             .headroomGainDb = headroomGainDb,
+             .durationSamples = duration,
+             .isolatedTargetStem = std::move (isolatedTarget),
+             .isolatedBleedStem = std::move (isolatedBleed) };
+}
+
+// --- Named overlapping fixtures ─────────────────────────────────────────────────────────────────────────────────
+
+// One labelled onset in a fixture: the sample in fixture coordinates, its kind and whether it is a ghost note
+// (a quiet hit that must still be detected). The ground truth for onset matching (P9), target detection (P11)
+// and articulation classification.
+struct FixtureLabel
+{
+    int sample = 0;
+    std::string label;
+    bool ghost = false;
+};
+
+// A named overlapping fixture: the target and spill stems, their relative levels and onsets, the headroom gain,
+// the isolated stems and the annotated onsets. Every fixture is deterministic (the same seeds read the same
+// samples), so a measurement is reproducible from the records it returns.
+struct NamedFixture
+{
+    std::string id;                                 // e.g. "synthetic/snare-hat-leading/48k/seed1,2"
+    Channels audio;                                 // mono, length = durationSamples (after headroom normalization)
+    int targetOnsetSamples = 0;
+    int bleedOnsetSamples = 0;
+    double targetLevelDb = 0.0;                     // the target's nominal active-region RMS
+    double bleedLevelDb = 0.0;                      // the spill's nominal active-region RMS
+    double ratioDb = 0.0;
+    double headroomGainDb = 0.0;                    // the common gain recorded on the mixture
+    int durationSamples = 0;
+    Channels isolatedTargetStem;                    // the calibrated target stem, before the mixture/headroom
+    Channels isolatedBleedStem;                     // the calibrated spill stem, before the mixture/headroom
+    bool targetIsGhost = false;                     // the target is a ghost note (a deliberately quiet hit)
+    std::vector<FixtureLabel> annotations;          // target (ghost if targetIsGhost) and spill onsets
+};
+
+// Build a named fixture: the target and spill stems calibrated to exact nominal active-region levels, placed at
+// the given offsets, normalized with one common headroom gain and fully recorded. The fixture is produced
+// through the same mixture() the synthetic tier uses, so a named fixture reads identically to hand-built ones.
+inline NamedFixture namedDrumFixture (const std::string& id,
+                                      StemKind targetKind,
+                                      StemKind bleedKind,
+                                      double targetLevelDb,
+                                      double ratioDb,
+                                      int bleedOffsetSamples,
+                                      std::uint32_t targetSeed,
+                                      std::uint32_t bleedSeed,
+                                      double sampleRate = 48000.0,
+                                      int stemSamples = 4800,
+                                      double decaySeconds = 0.25,
+                                      bool targetIsGhost = false)
+{
+    const StemSpec target { targetKind, stemSamples, sampleRate, targetSeed, decaySeconds };
+    const StemSpec bleed { bleedKind, stemSamples, sampleRate, bleedSeed, decaySeconds };
+    const auto mixture0 = mixture (drumStem (target, targetLevelDb),
+                                  drumStem (bleed, targetLevelDb + ratioDb),
+                                  targetLevelDb, ratioDb, bleedOffsetSamples, sampleRate);
+
+    NamedFixture out;
+    out.id = id;
+    out.audio = mixture0.audio;
+    out.targetOnsetSamples = mixture0.targetOnsetSamples;
+    out.bleedOnsetSamples = mixture0.bleedOnsetSamples;
+    out.targetLevelDb = mixture0.targetLevelDb;
+    out.bleedLevelDb = mixture0.bleedLevelDb;
+    out.ratioDb = mixture0.ratioDb;
+    out.headroomGainDb = mixture0.headroomGainDb;
+    out.durationSamples = mixture0.durationSamples;
+    out.isolatedTargetStem = mixture0.isolatedTargetStem;
+    out.isolatedBleedStem = mixture0.isolatedBleedStem;
+    out.targetIsGhost = targetIsGhost;
+    out.annotations = {
+        { out.targetOnsetSamples, stemName (targetKind), targetIsGhost },
+        { out.bleedOnsetSamples, stemName (bleedKind), false }
+    };
+    return out;
+}
+
+// The overlapping fixture set. All six are deterministic and recorded through one id; the render command keeps the
+// simple snare/snare reference fixture as its frozen baseline, and this set exists so the harness exercises the
+// overlapping/bleed/ghost cases. Each fixture preserves both complete stems (negative offsets included) and both
+// isolated stem contributions, so a future frozen-gain attribution can add each stem back exactly.
+
+// snare + isolated hi-hat, 0.5 s apart: the isolated-spill reference. Distinct from simultaneous onset.
+inline NamedFixture isolatedHiHatFixture (double sampleRate = 48000.0)
+{
+    const int onset = static_cast<int> (std::round (0.5 * sampleRate));
+    return namedDrumFixture ("synthetic/snare-hat-isolated/48k/seed1,3", StemKind::Snare, StemKind::Hat, 0.0, -12.0, onset, 1, 3, sampleRate);
+}
+
+// snare + simultaneous hi-hat, onset 0: fully overlapping hits.
+inline NamedFixture simultaneousHiHatFixture (double sampleRate = 48000.0)
+{
+    return namedDrumFixture ("synthetic/snare-hat-simultaneous/48k/seed1,3", StemKind::Snare, StemKind::Hat, 0.0, -12.0, 0, 1, 3, sampleRate);
+}
+
+// hi-hat 20 ms before the snare (leading bleed): both complete stems preserved.
+inline NamedFixture leadingHiHatFixture (double sampleRate = 48000.0)
+{
+    const int offset = -static_cast<int> (std::round (0.020 * sampleRate));
+    return namedDrumFixture ("synthetic/snare-hat-leading/48k/seed1,3", StemKind::Snare, StemKind::Hat, 0.0, -12.0, offset, 1, 3, sampleRate);
+}
+
+// hi-hat 50 ms after the snare (trailing bleed).
+inline NamedFixture trailingHiHatFixture (double sampleRate = 48000.0)
+{
+    const int offset = static_cast<int> (std::round (0.050 * sampleRate));
+    return namedDrumFixture ("synthetic/snare-hat-trailing/48k/seed1,3", StemKind::Snare, StemKind::Hat, 0.0, -12.0, offset, 1, 3, sampleRate);
+}
+
+// ghost snare (a deliberately quiet target) + a louder hi-hat.
+inline NamedFixture ghostSnareLouderHatFixture (double sampleRate = 48000.0)
+{
+    return namedDrumFixture ("synthetic/ghost-snare-louder-hat/48k/seed1,3", StemKind::Snare, StemKind::Hat, -18.0, 6.0, 0, 1, 3, sampleRate, 4800, 0.25, true);
+}
+
+// snare target + kick spill.
+inline NamedFixture kickSpillFixture (double sampleRate = 48000.0)
+{
+    const int onset = static_cast<int> (std::round (0.5 * sampleRate));
+    return namedDrumFixture ("synthetic/snare-kick-spill/48k/seed1,4", StemKind::Snare, StemKind::Kick, 0.0, -12.0, onset, 1, 4, sampleRate);
 }
 
 // --- The synthetic tier ───────────────────────────────────────────────────────────────────────────────────────

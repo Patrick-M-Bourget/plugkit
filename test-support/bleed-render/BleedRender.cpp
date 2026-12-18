@@ -1,15 +1,24 @@
-// The drum-bleed offline render command (issue #500): renders the seeded dry fixture, the frozen-Gate render of
+// The drum-bleed offline render command: renders the seeded dry fixture, the frozen-Gate render of
 // it and the audio the Gate took out, for one fixture, into a directory of 32-bit float WAVs with a
-// reproducibility manifest. The frozen settings are the baseline: the Gate switched on at comp1's Gate defaults
-// (a hard gate, threshold -40 dB, range 20 dB, inverse ratio 0, knee 0, attack 1 ms, release 100 ms, hold 20 ms,
-// level hold 10 ms, hysteresis 6 dB, lookahead off), Detection EQ all bands off, internal source, no latency. The
-// fixture is recorded synthetic material: a snare target at 0 dB and a snare spill at -12 dB, 100 ms stems at
-// 48 kHz, offset by 0.5 s.
+// reproducibility manifest. The frozen settings are the baseline: the Gate switched on at comp1's Gate defaults,
+// written out explicitly here (not inherited from struct defaults) — threshold -40 dB, range 20 dB, inverse ratio
+// 0, knee 0, attack 1 ms, release 100 ms, hold 20 ms, level hold 10 ms, hysteresis 6 dB, lookahead off — with
+// Detection EQ every band off, internal source, and zero latency. The fixture is recorded synthetic material: a
+// snare target at 0 dB and a snare spill at -12 dB, 100 ms stems at 48 kHz, offset by 0.5 s, normalized to a common
+// -3 dBFS peak with the recorded headroom gain.
+//
+// Verify is strict: it parses and validates the manifest, validates every WAV's structure before reading any
+// sample, checks all three WAVs against all three checksums recorded in the manifest, cross-checks the manifest's
+// metadata against the fixture it re-derives in-process, refuses incomplete alignments, rejects non-finite
+// metrics, and fails with a non-zero exit on any of it. The deliberate-failure-control gates are enforced for the
+// render's validity (alignment, startup/final, reconstruction, target loss, attack peak); the spill-reduction gate
+// is reported as informational, since the frozen baseline is deliberately un-tuned.
 
 #include "plugkit/Gate.h"
 #include "plugkit/test/Bleed.h"
 #include "plugkit/test/BleedManifest.h"
 #include "plugkit/test/BleedScoring.h"
+#include "plugkit/test/BleedWav.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,130 +45,79 @@ constexpr std::uint32_t kTargetSeed = 1;
 constexpr std::uint32_t kSpillSeed = 2;
 constexpr double kRatioDb = -12.0;
 constexpr int kActiveRegion = 1920;  // 40 ms, at 48 kHz
-constexpr double kDurationSeconds = 0.600;  // 100 ms target + 100 ms spill, 0.5 s offset apart
+constexpr int kTargetOnset = 0;
+constexpr int kBleedOnset = kSpillOffset;
 constexpr const char* kFixtureId = "synthetic/snare/48k/seed1,2";
+constexpr const char* kSeeds = "1,2";
+constexpr const char* kGenerator = "drumStem+mixture";
 
-// 32-bit float WAV (format tag 3): the local WAV format the harness produces.
-bool writeWav (const std::filesystem::path& path, const plugkit::test::Channels& audio, double sampleRate)
-{
-    if (audio.empty() || audio.front().empty())
-        return false;
-    const auto numChannels = audio.size();
-    const auto numSamples = audio.front().size();
-    for (const auto& channel : audio)
-    {
-        if (channel.size() != numSamples)
-            return false;
-    }
-
-    const auto dataBytes = numSamples * numChannels * sizeof (float);
-    const auto byteRate = static_cast<std::uint32_t> (sampleRate * numChannels * sizeof (float));
-    const auto blockAlign = static_cast<std::uint16_t> (numChannels * sizeof (float));
-
-    std::ofstream out (path, std::ios::binary | std::ios::trunc);
-    if (! out)
-        return false;
-
-    const auto writeU32 = [&out] (std::uint32_t value)
-    {
-        out.write (reinterpret_cast<const char*> (&value), sizeof (value));
-    };
-    const auto writeU16 = [&out] (std::uint16_t value)
-    {
-        out.write (reinterpret_cast<const char*> (&value), sizeof (value));
-    };
-
-    out << "RIFF";
-    writeU32 (static_cast<std::uint32_t> (36 + dataBytes));
-    out << "WAVE";
-    out << "fmt ";
-    writeU32 (16);
-    writeU16 (3); // IEEE float
-    writeU16 (static_cast<std::uint16_t> (numChannels));
-    writeU32 (static_cast<std::uint32_t> (sampleRate));
-    writeU32 (byteRate);
-    writeU16 (blockAlign);
-    writeU16 (32);
-    out << "data";
-    writeU32 (static_cast<std::uint32_t> (dataBytes));
-
-    for (std::size_t i = 0; i < numSamples; ++i)
-        for (const auto& channel : audio)
-            out.write (reinterpret_cast<const char*> (channel.data() + i), sizeof (float));
-
-    return static_cast<bool> (out);
-}
-
-// A 32-bit float WAV read back: interleaved, deinterleaved into channels; nullopt on any mismatch.
-std::optional<plugkit::test::Channels> readWav (const std::filesystem::path& path)
-{
-    std::ifstream in (path, std::ios::binary | std::ios::in);
-    if (! in)
-        return std::nullopt;
-    std::vector<char> bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
-    if (bytes.size() < 44)
-        return std::nullopt;
-
-    const auto readU32 = [&bytes] (std::size_t offset)
-    {
-        std::uint32_t value;
-        std::memcpy (&value, bytes.data() + offset, sizeof (value));
-        return value;
-    };
-    const auto readU16 = [&bytes] (std::size_t offset)
-    {
-        std::uint16_t value;
-        std::memcpy (&value, bytes.data() + offset, sizeof (value));
-        return value;
-    };
-
-    if (std::string (bytes.begin(), bytes.begin() + 4) != "RIFF") return std::nullopt;
-    if (std::string (bytes.begin() + 8, bytes.begin() + 12) != "WAVE") return std::nullopt;
-    if (std::string (bytes.begin() + 12, bytes.begin() + 16) != "fmt ") return std::nullopt;
-
-    const auto tag = readU16 (20);
-    const auto numChannels = readU16 (22);
-    const auto bitsPerSample = readU16 (34);
-    if (tag != 3 || numChannels == 0 || bitsPerSample != 32)
-        return std::nullopt;
-    if (std::string (bytes.begin() + 36, bytes.begin() + 40) != "data") return std::nullopt;
-
-    const auto dataSize = readU32 (40);
-    if (44 + dataSize > bytes.size() || dataSize % (numChannels * sizeof (float)) != 0)
-        return std::nullopt;
-
-    const auto numSamples = dataSize / (numChannels * sizeof (float));
-    plugkit::test::Channels audio (numChannels, std::vector<float> (numSamples, 0.0f));
-    for (std::size_t i = 0; i < numSamples; ++i)
-        for (std::uint16_t ch = 0; ch < numChannels; ++ch)
-        {
-            const auto offset = 44 + (i * numChannels + ch) * sizeof (float);
-            float value;
-            std::memcpy (&value, bytes.data() + offset, sizeof (value));
-            audio[ch][i] = value;
-        }
-    return audio;
-}
-
-// The frozen Gate settings for the render. The defaults are comp1's Gate defaults; the baseline is the Gate
-// switched on at exactly those settings, no tuning.
+// The frozen Gate settings, written out explicitly: every field the baseline relies on, assigned here, not
+// inherited. The same text is recorded in the manifest as `gate-settings`.
 plugkit::dynamics::GateSettings frozenGate ()
 {
     plugkit::dynamics::GateSettings settings;
     settings.on = true;
+    settings.automatic = false;
+    settings.mode = plugkit::dynamics::GateMode::Gate;
+    settings.thresholdDb = -40.0;
+    settings.rangeDb = 20.0;
+    settings.inverseRatio = 0.0;
+    settings.kneeDb = 0.0;
+    settings.attackMs = 1.0;
+    settings.releaseMs = 100.0;
+    settings.holdMs = 20.0;
+    settings.levelHoldMs = 10.0;
+    settings.hysteresisDb = 6.0;
+    settings.lookaheadOn = false;
+    settings.lookaheadMs = 0.0;
     return settings;
 }
 
-// The fixture: a mono snare target at 0 dB and a mono snare spill at -12 dB, 100 ms stems, offset by 0.5 s.
-plugkit::test::Channels dryFixture ()
+// The frozen Detection EQ: every band explicitly off.
+plugkit::dynamics::DetectionEq frozenDetectionEq ()
+{
+    plugkit::dynamics::DetectionEq eq;
+    for (auto& band : { &eq.highPass, &eq.lowPass, &eq.freeBand })
+        band->on = false;
+    return eq;
+}
+
+// The settings text the manifest records, and the text the verify step cross-checks.
+const char* frozenGateSettingsString ()
+{
+    return "Gate on, automatic off, mode Gate, threshold -40.0 dB, range 20.0 dB, inverse ratio 0.0, knee 0.0 dB, "
+           "attack 1.0 ms, release 100.0 ms, hold 20.0 ms, level hold 10.0 ms, hysteresis 6.0 dB, lookahead off "
+           "(0.0 ms), Detection EQ: high-pass off, low-pass off, free band off, Detection source: internal, latency 0 samples";
+}
+
+// The fixture: a mono snare target at 0 dB and a mono snare spill at -12 dB, 100 ms stems, offset by 0.5 s,
+// normalized to the common headroom target with the gain recorded in the mixture.
+struct Fixture
+{
+    plugkit::test::bleed::Mixture mixture;
+    int targetOnset = 0;
+    int bleedOnset = 0;
+    std::string fixtureId = kFixtureId;
+    std::string seeds = kSeeds;
+    std::string generator = kGenerator;
+    double headroomGainDb = 0.0;
+};
+
+Fixture dryFixture ()
 {
     const plugkit::test::bleed::StemSpec target { plugkit::test::bleed::StemKind::Snare, kStemSamples, kSampleRate, kTargetSeed, 0.25 };
     const plugkit::test::bleed::StemSpec spill { plugkit::test::bleed::StemKind::Snare, kStemSamples, kSampleRate, kSpillSeed, 0.25 };
-    const auto mixture = plugkit::test::bleed::mixture (
+    auto mixture = plugkit::test::bleed::mixture (
         plugkit::test::bleed::drumStem (target, 0.0),
         plugkit::test::bleed::drumStem (spill, kRatioDb),
         0.0, kRatioDb, kSpillOffset, kSampleRate);
-    return mixture.audio;
+
+    Fixture fixture;
+    fixture.mixture = mixture;
+    fixture.targetOnset = mixture.targetOnsetSamples;
+    fixture.bleedOnset = mixture.bleedOnsetSamples;
+    fixture.headroomGainDb = mixture.headroomGainDb;
+    return fixture;
 }
 
 // Gates the dry: the Gate as a stage, snapped, run in pieces of plugkit::runSamples, in place. Lookahead is off,
@@ -167,8 +125,8 @@ plugkit::test::Channels dryFixture ()
 plugkit::test::Channels gateFixture (const plugkit::test::Channels& main)
 {
     plugkit::dynamics::GateStage stage;
-    stage.prepare (kSampleRate, static_cast<int> (main.size()), plugkit::dynamics::GateSettings {}.levelHoldMs);
-    stage.setSettings (frozenGate (), plugkit::dynamics::DetectionSource::Internal, plugkit::dynamics::DetectionEq {}, true);
+    stage.prepare (kSampleRate, static_cast<int> (main.size()), frozenGate ().levelHoldMs);
+    stage.setSettings (frozenGate (), plugkit::dynamics::DetectionSource::Internal, frozenDetectionEq (), true);
     auto gated = main;
     const int length = static_cast<int> (gated.front().size());
     for (int start = 0; start < length; start += plugkit::runSamples)
@@ -197,10 +155,17 @@ plugkit::test::Channels removedOf (const plugkit::test::Channels& dry, const plu
     return removed;
 }
 
+// The duration of the fixture, in seconds, from its computed length.
+double fixtureDurationSeconds (const Fixture& fixture)
+{
+    return double (fixture.mixture.durationSamples) / kSampleRate;
+}
+
 // The manifest's text: every field the strict parser accepts, in the template's order, with the fixture's real
-// values. The checksum is the sha256 of the dry WAV bytes; the render then validates the manifest against the
+// values. The checksums are the sha256 of the WAV bytes; the render then validates the manifest against the
 // parser before claiming success.
-std::string manifestText (const std::string& dryChecksum)
+std::string manifestText (const Fixture& fixture, const std::string& dryChecksum, const std::string& gateChecksum,
+                         const std::string& removedChecksum)
 {
     std::ostringstream out;
     out << "version: 1\n"
@@ -208,19 +173,23 @@ std::string manifestText (const std::string& dryChecksum)
         << "permission: redistributable\n"
         << "authorized-by: plugkit team\n"
         << "authorized-at: 2026-12-17\n"
-        << "session-id: synthetic/snare/48k/seed1,2\n"
+        << "session-id: " << kFixtureId << "\n"
         << "mic-position: n/a\n"
         << "sample-rate: 48000\n"
         << "channel-roles: mono\n"
-        << "duration-seconds: 0.600\n"
+        << "duration-seconds: " << fixtureDurationSeconds (fixture) << "\n"
         << "split: synthetic\n"
         << "velocity-class: n/a\n"
-        << "offsets: target@0,spill@24000\n"
-        << "annotations: 0:snare,24000:snare\n"
+        << "offsets: target@" << fixture.targetOnset << ",spill@" << fixture.bleedOnset << "\n"
+        << "annotations: " << fixture.targetOnset << ":snare," << fixture.bleedOnset << ":snare\n"
         << "checksum: " << dryChecksum << "\n"
+        << "gate-checksum: " << gateChecksum << "\n"
+        << "removed-checksum: " << removedChecksum << "\n"
+        << "gate-settings: " << frozenGateSettingsString () << "\n"
+        << "headroom-gain-db: " << fixture.mixture.headroomGainDb << "\n"
         << "fixture-id: " << kFixtureId << "\n"
-        << "seeds: 1,2\n"
-        << "generator: drumStem+mixture\n";
+        << "seeds: " << kSeeds << "\n"
+        << "generator: " << kGenerator << "\n";
     return out.str();
 }
 
@@ -233,13 +202,11 @@ struct Metrics
     long long lag = 0;
     double startup = 0.0;
     double final = 0.0;
+    double attackPeakChange = 0.0;
 };
 
-Metrics computeMetrics (const plugkit::test::Channels& dry, const plugkit::test::Channels& wet, const plugkit::test::Channels& removed)
+Metrics computeMetrics (const std::vector<float>& dryChannel, const std::vector<float>& wetChannel, const std::vector<float>& removedChannel)
 {
-    const auto& dryChannel = dry.front();
-    const auto& wetChannel = wet.front();
-    const auto& removedChannel = removed.front();
     const int duration = static_cast<int> (dryChannel.size());
     Metrics metrics;
     metrics.spillReduction = plugkit::test::bleed::spillReductionDb (dryChannel, wetChannel, kSpillOffset, kActiveRegion);
@@ -248,6 +215,7 @@ Metrics computeMetrics (const plugkit::test::Channels& dry, const plugkit::test:
     metrics.lag = plugkit::test::bleed::sampleLag (dryChannel, wetChannel);
     metrics.startup = plugkit::test::bleed::startupError (dryChannel, wetChannel, 64);
     metrics.final = plugkit::test::bleed::finalError (dryChannel, wetChannel, 64);
+    metrics.attackPeakChange = plugkit::test::bleed::attackPeakChangeDb (dryChannel, wetChannel, kSampleRate, 0, 12.0);
     return metrics;
 }
 
@@ -257,14 +225,53 @@ std::string hashFile (const std::filesystem::path& path)
     if (! in)
         return std::string {};
     std::vector<char> bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    if (bytes.empty())
+        return std::string {};
     return "sha256:" + plugkit::test::bleed::sha256Hex (
         reinterpret_cast<const std::uint8_t*> (bytes.data()), bytes.size());
 }
 
 void printMetrics (const char* name, const Metrics& metrics)
 {
-    std::printf ("%s: spill reduction %.2f dB, target loss %.2f dB, reconstruction error %.3e, lag %lld, startup %.3e, final %.3e\n",
-                name, metrics.spillReduction, metrics.targetLoss, metrics.reconstructionError, metrics.lag, metrics.startup, metrics.final);
+    std::printf ("%s: spill reduction %.2f dB, target loss %.2f dB, reconstruction error %.3e, lag %lld, startup %.3e, final %.3e, attack peak %.2f dB\n",
+                name, metrics.spillReduction, metrics.targetLoss, metrics.reconstructionError, metrics.lag, metrics.startup, metrics.final, metrics.attackPeakChange);
+}
+
+bool metricFinite (double value)
+{
+    return std::isfinite (value);
+}
+
+// Every metric of a render, and the harness's own gates for the render's validity. The deliberate-failure-control
+// gates are the ones this function enforces; the spill-reduction gate is reported by the caller as informational.
+std::vector<std::string> validityProblems (const Metrics& metrics)
+{
+    std::vector<std::string> problems;
+    if (! metricFinite (metrics.spillReduction))
+        problems.push_back ("spill reduction is not finite");
+    if (! metricFinite (metrics.targetLoss))
+        problems.push_back ("target loss is not finite");
+    if (! metricFinite (metrics.reconstructionError))
+        problems.push_back ("reconstruction error is not finite");
+    if (! metricFinite (metrics.startup))
+        problems.push_back ("startup error is not finite");
+    if (! metricFinite (metrics.final))
+        problems.push_back ("final error is not finite");
+    if (! metricFinite (metrics.attackPeakChange))
+        problems.push_back ("attack peak change is not finite");
+    if (std::abs (metrics.lag) > plugkit::test::bleed::harnessMaxLagSamples)
+        problems.push_back ("render must not shift: |lag| must be 0");
+    if (metrics.startup > plugkit::test::bleed::harnessMaxStartupError)
+        problems.push_back ("startup error exceeds the harness gate");
+    if (metrics.final > plugkit::test::bleed::harnessMaxFinalError)
+        problems.push_back ("final error exceeds the harness gate");
+    if (metrics.reconstructionError > plugkit::test::bleed::harnessMaxReconstructionError)
+        problems.push_back ("reconstruction error exceeds the harness gate");
+    if (metrics.targetLoss > plugkit::test::bleed::harnessMaxTargetLossDb)
+        problems.push_back ("target loss exceeds the harness gate");
+    if (std::abs (metrics.attackPeakChange) > plugkit::test::bleed::harnessMaxAttackPeakChangeDb)
+        problems.push_back ("attack peak change exceeds the harness gate");
+    return problems;
 }
 
 int verify (const std::string& dir, const std::string& manifestPath)
@@ -295,13 +302,108 @@ int verify (const std::string& dir, const std::string& manifestPath)
         return 1;
     }
 
-    const auto dryPath = std::filesystem::path (dir) / "dry.wav";
-    const auto gatePath = std::filesystem::path (dir) / "gate.wav";
-    const auto removedPath = std::filesystem::path (dir) / "removed.wav";
-    const auto dryHash = hashFile (dryPath);
-    if (dryHash.empty())
+    // Re-derive the fixture the manifest claims, so every manifest value is checked against what the harness
+    // would actually produce rather than against the writer's say-so.
+    const auto fixture = dryFixture ();
+
+    // Cross-check the manifest's recorded metadata against the fixture it claims, before any WAV is read.
+    auto crossCheck = [&] (const std::string& label, const std::string& actual, const std::string& claimed)
     {
-        std::fprintf (stderr, "bleed-render: cannot read %s\n", dryPath.string().c_str());
+        if (claimed != actual)
+        {
+            std::fprintf (stderr, "bleed-render: manifest does not match the fixture: %s is '%s', expected '%s'\n", label.c_str(), claimed.c_str(), actual.c_str());
+            return false;
+        }
+        return true;
+    };
+    bool consistent = true;
+    constexpr double kTolerance = 1.0e-3;
+    if (std::abs (std::stod (manifest.durationSeconds) - fixtureDurationSeconds (fixture)) > kTolerance)
+    {
+        std::fprintf (stderr, "bleed-render: manifest does not match the fixture: duration-seconds is '%s', expected '%.6f'\n", manifest.durationSeconds.c_str(), fixtureDurationSeconds (fixture));
+        consistent = false;
+    }
+    if (std::abs (std::stod (manifest.sampleRate) - kSampleRate) > kTolerance)
+    {
+        std::fprintf (stderr, "bleed-render: manifest does not match the fixture: sample-rate is '%s', expected '%s'\n", manifest.sampleRate.c_str(), std::to_string (kSampleRate).c_str());
+        consistent = false;
+    }
+    try
+    {
+        const auto claimedGain = std::stod (manifest.headroomGainDb);
+        if (std::abs (claimedGain - fixture.mixture.headroomGainDb) > 1.0e-3)
+        {
+            std::fprintf (stderr, "bleed-render: manifest does not match the fixture: headroom-gain-db is '%s', expected '%.6f'\n", manifest.headroomGainDb.c_str(), fixture.mixture.headroomGainDb);
+            consistent = false;
+        }
+    }
+    catch (const std::exception&)
+    {
+        std::fprintf (stderr, "bleed-render: manifest does not match the fixture: headroom-gain-db is not a number\n");
+        consistent = false;
+    }
+    consistent = crossCheck ("fixture-id", kFixtureId, manifest.fixtureId) && consistent;
+    consistent = crossCheck ("seeds", kSeeds, manifest.seeds) && consistent;
+    consistent = crossCheck ("generator", kGenerator, manifest.generator) && consistent;
+    consistent = crossCheck ("gate-settings", frozenGateSettingsString (), manifest.gateSettings) && consistent;
+    const auto expectedOffsets = "target@" + std::to_string (fixture.targetOnset) + ",spill@" + std::to_string (fixture.bleedOnset);
+    consistent = crossCheck ("offsets", expectedOffsets, manifest.offsets) && consistent;
+    const auto expectedAnnotations = std::to_string (fixture.targetOnset) + ":snare," + std::to_string (fixture.bleedOnset) + ":snare";
+    consistent = crossCheck ("annotations", expectedAnnotations, manifest.annotations) && consistent;
+    if (! consistent)
+        return 1;
+
+    const auto dirPath = std::filesystem::path (dir);
+    const auto dryPath = dirPath / "dry.wav";
+    const auto gatePath = dirPath / "gate.wav";
+    const auto removedPath = dirPath / "removed.wav";
+
+    // Every WAV is validated structurally before any sample is read or scored.
+    std::string readError;
+    const auto dryRead = plugkit::test::bleed::readWav (dryPath, readError);
+    if (! dryRead)
+    {
+        std::fprintf (stderr, "bleed-render: dry.wav is invalid: %s\n", readError.c_str());
+        return 1;
+    }
+    const auto gateRead = plugkit::test::bleed::readWav (gatePath, readError);
+    if (! gateRead)
+    {
+        std::fprintf (stderr, "bleed-render: gate.wav is invalid: %s\n", readError.c_str());
+        return 1;
+    }
+    const auto removedRead = plugkit::test::bleed::readWav (removedPath, readError);
+    if (! removedRead)
+    {
+        std::fprintf (stderr, "bleed-render: removed.wav is invalid: %s\n", readError.c_str());
+        return 1;
+    }
+
+    // The WAV dimensions must agree with the fixture: same layout, rate and sample count.
+    if (dryRead->channels != 1 || gateRead->channels != 1 || removedRead->channels != 1)
+    {
+        std::fprintf (stderr, "bleed-render: the harness is mono, and the WAV layouts are not\n");
+        return 1;
+    }
+    if (dryRead->sampleRate != kSampleRate || gateRead->sampleRate != kSampleRate || removedRead->sampleRate != kSampleRate)
+    {
+        std::fprintf (stderr, "bleed-render: the WAVs are not written at the fixture's sample rate (%.0f Hz)\n", kSampleRate);
+        return 1;
+    }
+    const auto expectedSamples = fixture.mixture.durationSamples;
+    if (dryRead->sampleCount != expectedSamples || gateRead->sampleCount != expectedSamples || removedRead->sampleCount != expectedSamples)
+    {
+        std::fprintf (stderr, "bleed-render: the WAVs do not have the fixture's sample count (%d)\n", expectedSamples);
+        return 1;
+    }
+
+    // All three WAVs are checked against the checksums the manifest records, not against the writer's stdout.
+    const auto dryHash = hashFile (dryPath);
+    const auto gateHash = hashFile (gatePath);
+    const auto removedHash = hashFile (removedPath);
+    if (dryHash.empty() || gateHash.empty() || removedHash.empty())
+    {
+        std::fprintf (stderr, "bleed-render: cannot read dry.wav, gate.wav or removed.wav\n");
         return 1;
     }
     if (dryHash != manifest.checksum)
@@ -309,30 +411,59 @@ int verify (const std::string& dir, const std::string& manifestPath)
         std::fprintf (stderr, "bleed-render: dry.wav hash mismatch:\n  manifest: %s\n  file:     %s\n", manifest.checksum.c_str(), dryHash.c_str());
         return 1;
     }
-
-    // Re-derive the metrics from the files on disk: whatever the manifest claims, the numbers must be the ones
-    // the files give, not the ones the writer once printed.
-    const auto dryAudio = readWav (dryPath);
-    const auto gateAudio = readWav (gatePath);
-    const auto removedAudio = readWav (removedPath);
-    if (! dryAudio || ! gateAudio || ! removedAudio)
+    if (gateHash != manifest.gateChecksum)
     {
-        std::fprintf (stderr, "bleed-render: could not read dry.wav, gate.wav or removed.wav\n");
+        std::fprintf (stderr, "bleed-render: gate.wav hash mismatch:\n  manifest: %s\n  file:     %s\n", manifest.gateChecksum.c_str(), gateHash.c_str());
+        return 1;
+    }
+    if (removedHash != manifest.removedChecksum)
+    {
+        std::fprintf (stderr, "bleed-render: removed.wav hash mismatch:\n  manifest: %s\n  file:     %s\n", manifest.removedChecksum.c_str(), removedHash.c_str());
         return 1;
     }
 
     std::printf ("dry.wav:     %s\n", dryHash.c_str());
-    std::printf ("gate.wav:    %s\n", hashFile (gatePath).c_str());
-    std::printf ("removed.wav: %s\n", hashFile (removedPath).c_str());
-    const auto metrics = computeMetrics (*dryAudio, *gateAudio, *removedAudio);
+    std::printf ("gate.wav:    %s\n", gateHash.c_str());
+    std::printf ("removed.wav: %s\n", removedHash.c_str());
+
+    // Re-derive the metrics from the WAVs on disk, with the latency alignment as a hard check: a wet or removed
+    // shorter than the fixture must not be silently shortened to pass.
+    const auto aligned = plugkit::test::bleed::alignAfterFlush (dryRead->audio, gateRead->audio, removedRead->audio, 0, fixture.mixture.durationSamples);
+    if (! aligned.has_value())
+    {
+        std::fprintf (stderr, "bleed-render: incomplete render: the wet/removed cannot be aligned to the fixture\n");
+        return 1;
+    }
+
+    const auto metrics = computeMetrics (aligned->dry, aligned->wet, aligned->removed);
     printMetrics ("verify", metrics);
 
+    // The validity gates the render must pass — lag, startup, final, reconstruction, target loss, attack peak —
+    // plus finiteness of every metric. The spill-reduction gate is reported as informational only, because the
+    // frozen baseline is deliberately un-tuned (see the docs).
+    const auto validity = validityProblems (metrics);
+    if (! validity.empty())
+    {
+        std::fprintf (stderr, "bleed-render: render is not valid:\n");
+        for (const auto& problem : validity)
+            std::fprintf (stderr, "  %s\n", problem.c_str());
+        return 1;
+    }
+
+    const bool spillGate = metrics.spillReduction >= plugkit::test::bleed::harnessMinSpillReductionDb;
+    std::printf ("verify: validity gates pass (lag <= %.0f, startup <= %.1e, final <= %.1e, reconstruction <= %.1e, target loss <= %.1f dB, attack peak <= %.1f dB)\n",
+                plugkit::test::bleed::harnessMaxLagSamples, plugkit::test::bleed::harnessMaxStartupError,
+                plugkit::test::bleed::harnessMaxFinalError, plugkit::test::bleed::harnessMaxReconstructionError,
+                plugkit::test::bleed::harnessMaxTargetLossDb, plugkit::test::bleed::harnessMaxAttackPeakChangeDb);
+    std::printf ("verify: spill-reduction gate (informational): %s (%.2f dB, gate >= %.1f dB) - the frozen baseline is deliberately un-tuned\n",
+                spillGate ? "pass" : "fail", metrics.spillReduction, plugkit::test::bleed::harnessMinSpillReductionDb);
     return 0;
 }
 
 int render (const std::string& directory)
 {
-    const auto dry = dryFixture ();
+    const auto fixture = dryFixture ();
+    const auto dry = fixture.mixture.audio;
 
     auto outDirectory = std::filesystem::path (directory);
     std::filesystem::create_directories (outDirectory);
@@ -345,14 +476,25 @@ int render (const std::string& directory)
     const auto gated = gateFixture (dry);
     const auto removed = removedOf (dry, gated);
 
-    if (! writeWav (dryPath, dry, kSampleRate) || ! writeWav (gatePath, gated, kSampleRate) || ! writeWav (removedPath, removed, kSampleRate))
+    std::string writeError;
+    if (! plugkit::test::bleed::writeWav (dryPath, dry, kSampleRate, writeError) ||
+        ! plugkit::test::bleed::writeWav (gatePath, gated, kSampleRate, writeError) ||
+        ! plugkit::test::bleed::writeWav (removedPath, removed, kSampleRate, writeError))
     {
-        std::fprintf (stderr, "bleed-render: could not write the WAVs in %s\n", directory.c_str());
+        std::fprintf (stderr, "bleed-render: could not write the WAVs in %s (%s)\n", directory.c_str(), writeError.c_str());
         return 1;
     }
 
     const auto dryHash = hashFile (dryPath);
-    const auto manifest = manifestText (dryHash);
+    const auto gateHash = hashFile (gatePath);
+    const auto removedHash = hashFile (removedPath);
+    if (dryHash.empty() || gateHash.empty() || removedHash.empty())
+    {
+        std::fprintf (stderr, "bleed-render: could not hash the WAVs in %s\n", directory.c_str());
+        return 1;
+    }
+
+    const auto manifest = manifestText (fixture, dryHash, gateHash, removedHash);
 
     {
         std::ofstream out (manifestPath);
@@ -382,12 +524,32 @@ int render (const std::string& directory)
         return 1;
     }
 
-    const auto metrics = computeMetrics (dry, gated, removed);
+    const auto aligned = plugkit::test::bleed::alignAfterFlush (dry, gated, removed, 0, fixture.mixture.durationSamples);
+    if (! aligned.has_value())
+    {
+        std::fprintf (stderr, "bleed-render: the render cannot be aligned to the fixture\n");
+        return 1;
+    }
+
+    const auto metrics = computeMetrics (aligned->dry, aligned->wet, aligned->removed);
     std::printf ("bleed-render: %s\n", directory.c_str());
     std::printf ("  dry.wav:     %s\n", dryHash.c_str());
-    std::printf ("  gate.wav:    %s\n", hashFile (gatePath).c_str());
-    std::printf ("  removed.wav: %s\n", hashFile (removedPath).c_str());
+    std::printf ("  gate.wav:    %s\n", gateHash.c_str());
+    std::printf ("  removed.wav: %s\n", removedHash.c_str());
     printMetrics ("render", metrics);
+
+    const auto validity = validityProblems (metrics);
+    if (! validity.empty())
+    {
+        std::fprintf (stderr, "bleed-render: the render fails its own validity gates:\n");
+        for (const auto& problem : validity)
+            std::fprintf (stderr, "  %s\n", problem.c_str());
+        return 1;
+    }
+    const bool spillGate = metrics.spillReduction >= plugkit::test::bleed::harnessMinSpillReductionDb;
+    std::printf ("render: validity gates pass\n");
+    std::printf ("render: spill-reduction gate (informational): %s (%.2f dB, gate >= %.1f dB) - the frozen baseline is deliberately un-tuned\n",
+                spillGate ? "pass" : "fail", metrics.spillReduction, plugkit::test::bleed::harnessMinSpillReductionDb);
     return 0;
 }
 

@@ -21,7 +21,7 @@ if(TARGET plugkit-ui)
         $<TARGET_PROPERTY:plugkit-ui,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 
-# bleed-render: the drum-bleed offline render command (issue #500). Renders the seeded fixture into 32-bit float
+# bleed-render: the drum-bleed offline render command. Renders the seeded fixture into 32-bit float
 # WAVs with a reproducibility manifest; verifies a directory against its manifest. Plain C++20, no JUCE.
 if(TARGET plugkit::dsp)
     add_executable(bleed-render bleed-render/BleedRender.cpp)

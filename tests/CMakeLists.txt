@@ -18,6 +18,7 @@ add_executable(plugkit_dsp_tests
     BellResponseTest.cpp
     BellStabilityTest.cpp
     BleedHarnessTest.cpp
+    BleedRenderTest.cpp
     BesselTest.cpp
     BiquadTest.cpp
     ClipperTest.cpp
@@ -81,6 +82,9 @@ add_executable(plugkit_dsp_tests
     WetGateTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)
+# The bleed render command's executable, so the render test can run it as a subprocess with the real path.
+target_compile_definitions(plugkit_dsp_tests PRIVATE BLEED_RENDER_PATH="$<TARGET_FILE:bleed-render>")
+add_dependencies(plugkit_dsp_tests bleed-render)
 catch_discover_tests(plugkit_dsp_tests ADD_TAGS_AS_LABELS)
 
 # The CMake script NoJuce.cmake runs as a test: plugkit-dsp stays plain C++.

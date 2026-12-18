@@ -1,10 +1,13 @@
 #pragma once
 
-// New in plugkit, for the drum-bleed validation harness (issue #500): how predictions and labelled onsets are matched.
+// New in plugkit, for the drum-bleed validation harness: how predictions and labelled onsets are matched.
 // Predictions and annotations are matched one-to-one within a tolerance, nearest first with deterministic ties; a
-// prediction unmatched is a false positive, an annotation unmatched a false negative, and a ghost matched counts
-// towards ghost recall separately. Precision, recall and ghost recall are reported, along with the decision-sample
-// difference from the annotated onset. Plain C++, no JUCE.
+// prediction unmatched is a false positive, an annotation unmatched a false negative. The matching policy separates
+// onset detection (timing only) from target recognition (timing + intended source) and the optional articulation
+// classification (timing + source + articulation). Ghost recall is computed from the ground-truth annotations —
+// a matched annotation whose ground truth says it is a ghost counts, whatever the prediction's own ghost flag.
+// Precision, recall and ghost recall are reported, along with the decision-sample difference from the annotated
+// onset. Plain C++, no JUCE.
 
 #include <algorithm>
 #include <cmath>
@@ -24,9 +27,20 @@ struct Event
 {
     int sample = 0;
     std::string label;
-    bool ghost = false;
+    bool ghost = false;   // ground truth for annotations; carried for predictions, never gated on by the matcher
+    std::string articulation;  // optional, e.g. "soft", "hard", "flam"; empty means unclassified
 
     bool operator== (const Event&) const = default;
+};
+
+// The three matching policies: P9 onset detection (timing only), P11 target detection (timing + intended source)
+// and the optional articulation classification (timing + source + articulation). Ghost recall never depends on a
+// prediction's own ghost flag; it counts matched ground-truth ghost annotations.
+enum class MatchPolicy
+{
+    OnsetOnly,        // timing only: |sample - annotation.sample| <= tolerance
+    Target,           // timing + the intended source: label must agree
+    Articulation      // timing + source + articulation: both must agree
 };
 
 // One matched pair: a prediction and the annotation it was matched to.
@@ -77,14 +91,26 @@ struct MatchReport
     }
 };
 
+// Does a prediction match a ground-truth annotation under the given policy?
+inline bool matchesUnderPolicy (const Event& prediction, const Event& annotation, MatchPolicy policy)
+{
+    if (policy == MatchPolicy::OnsetOnly)
+        return true; // onset detection: timing only
+    if (prediction.label != annotation.label)
+        return false; // target detection and articulation classification: the intended source must agree
+    if (policy == MatchPolicy::Articulation)
+        return prediction.articulation == annotation.articulation;
+    return true; // MatchPolicy::Target
+}
+
 // Match predictions to annotations one-to-one within ±toleranceSamples, nearest first with deterministic ties.
 // For each prediction (in ascending absolute-lag order, ties broken by prediction sample then annotation sample),
 // the nearest unmatched annotation within the window is taken; ties between predictions are broken by sample.
-// A ghost prediction matches a ghost annotation only; a non-ghost prediction matches a non-ghost annotation only
-// (a ghost never matches a target: the labels agree by definition).
+// The policy gates the candidate set before the nearest-first ordering; the ghost flag is never consulted.
 inline MatchReport matchEvents (const std::vector<Event>& predictions,
                                 const std::vector<Event>& annotations,
-                                int toleranceSamples)
+                                int toleranceSamples,
+                                MatchPolicy policy = MatchPolicy::Target)
 {
     struct Candidate
     {
@@ -101,10 +127,8 @@ inline MatchReport matchEvents (const std::vector<Event>& predictions,
     for (int i = 0; i < report.predictions; ++i)
         for (int j = 0; j < report.annotations; ++j)
         {
-            if (predictions[i].ghost != annotations[j].ghost)
-                continue; // a ghost never matches a target
-            if (predictions[i].label != annotations[j].label)
-                continue; // the labels must agree
+            if (! matchesUnderPolicy (predictions[i], annotations[j], policy))
+                continue;
             const int lag = predictions[i].sample - annotations[j].sample;
             if (std::abs (lag) > toleranceSamples)
                 continue;
