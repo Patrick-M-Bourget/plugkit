@@ -42,7 +42,14 @@ struct RunResult
 RunResult run (const std::string& args)
 {
     RunResult result;
+    // On Windows the command runs through cmd.exe, whose quote handling is arcane: the whole command (exe, args and
+    // the stderr redirect) must be wrapped in an extra pair of quotes, or the mixed inner quotes are stripped
+    // inconsistently and the command never runs. POSIX popen does the quoting itself.
+#if defined(_WIN32)
+    const std::string command = "\"\"" + std::string (kRenderPath) + "\" " + args + " 2>&1\"";
+#else
     const std::string command = "\"" + std::string (kRenderPath) + "\" " + args + " 2>&1";
+#endif
     std::ostringstream output;
 #if defined(_WIN32)
     FILE* pipe = _popen (command.c_str(), "r");
