@@ -5,6 +5,7 @@ Changes from this development line onward are recorded here. Earlier history rem
 ## Unreleased
 
 ### Added
+- Drum-bleed validation harness (#500): deterministic seeded fixtures (snare/hat/kick stems and known-ratio/known-offset mixtures), a reproducibility manifest with strict parse and authorization fields, event matching, scoring and gates, an offline render command (`bleed-render`) and 30 harness tests (#500)
 
 - `plugkit::dynamics::DeHumStage.h`: the static notch bank (static de-hum): one finite-depth matched notch per harmonic of a fundamental, applied to every channel the same way, the depth gliding on the run grid, bypass bit for bit ([#477](https://github.com/Patrick-M-Bourget/plugkit/issues/477))
 - `plugkit::dynamics::GatedDeHumStage.h`: the gated de-hum (dynamic de-hum): the same notch bank, with a Goertzel detector per slot (256-sample window, one-pole read, hysteresis) that closes a slot's notch — the depth glides to 0 — when the read rises above the noise profile, and re-engages when it falls back below it; shared bank profile, zero latency, bit-for-bit silent at the off state ([#478](https://github.com/Patrick-M-Bourget/plugkit/issues/478))
