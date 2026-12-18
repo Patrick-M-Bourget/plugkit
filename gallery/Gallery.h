@@ -120,6 +120,7 @@ struct PageInfo
 const std::vector<PageInfo>& pages();
 
 struct LiveSessions;
+struct LiveStudies;
 
 // A page's specimens, laid out in rows at width, on the window's ground. It is the overlay layer (staple::Overlay.h), so
 // a Knob Readout or a popover opens inside it, and an EditorTick::Host, so the meters and rings follow their ticks.
@@ -128,6 +129,9 @@ class Page final : public juce::Component, public plugkit::ui::EditorTick::Host
 public:
     Page (const PageInfo& info, GalleryProcessor& processor, State state, int width, LiveSessions* sessions = nullptr);
     ~Page() override;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    const LiveStudies* liveStudies() const { return live.get(); }
+#endif
 
     plugkit::ui::EditorTick& editorTick() override { return tick; }
     // Shows the state: hovers or disables each specimen's piece. Call once it is on screen (or on the desktop).
@@ -140,6 +144,10 @@ public:
 private:
     const PageInfo& info;
     State state;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    std::unique_ptr<LiveStudies> live;
+#endif
+    GalleryProcessor& processor;
     plugkit::ui::EditorTick tick;
     std::vector<std::unique_ptr<Specimen>> specimens;
 };

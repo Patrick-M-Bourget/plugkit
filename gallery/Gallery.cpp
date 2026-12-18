@@ -168,7 +168,15 @@ void Specimen::resized() { stageArea.setTopLeftPosition ((getWidth() - stageArea
 
 // Page ----------------------------------------------------------------------------------------------------------------
 
-Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width, LiveSessions* sessions) : info (i), state (s), tick (processor)
+Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, LiveSessions* sessions)
+    : info (i), state (s),
+#if defined (PLUGKIT_GALLERY_EDITORS)
+      live (info.plugin ? makeLiveStudies (info.slug, sessions) : nullptr),
+      processor (live ? *live->studies : fallback),
+#else
+      processor (fallback),
+#endif
+      tick (processor)
 {
     setOpaque (true);
     staple::markOverlayLayer (*this);
@@ -179,7 +187,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& processor, State s, int width, 
                              return specimen;
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
-    if (info.plugin) addNativeEditor (context, info.slug, sessions, [this] { layOut (getWidth()); });
+    if (live) addNativeEditor (context, *live, [this] { layOut (getWidth()); });
 #else
     juce::ignoreUnused (sessions);
 #endif

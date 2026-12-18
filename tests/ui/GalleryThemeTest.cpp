@@ -1499,7 +1499,7 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
         const auto position = header->getLocalArea (&power, power.getLocalBounds());
         CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
-        CHECK ((footer->outputPopover().outputPanRing() != nullptr) == (info->slug == "eq1"));
+        CHECK (footer->outputPopover().outputPanRing() != nullptr);
         CHECK ((footer->outputPopover().inputPanRing() != nullptr) == (info->slug == "reverb1"));
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());

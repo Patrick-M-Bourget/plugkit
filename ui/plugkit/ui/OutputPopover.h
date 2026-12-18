@@ -77,23 +77,18 @@ struct OutputPopoverOptions
     juce::String autoGainTooltip = "Auto Gain: compensates the output level so changes are heard without a loudness bias";
     // The optional pieces the plugin's output has (OutputExtras); none by default.
     OutputExtras extras;
-    // Output Pan as a bipolar ring on the Output Gain knob (staple::ParameterRing, filled from 12 o'clock), as FabFilter's
-    // output knobs carry theirs, in place of the Pan slider under it: the card is then that slider's row shorter. The
-    // ring's Readout reads outputPanText. Off by default, until each plugin opts in.
-    bool panRing = false;
+    // Output Pan lives on the gain knob's outer ring. Set false for the separate slider.
+    bool panRing = true;
     // Input Gain and Input Pan, left of Output Gain (OutputPopoverInput); none by default.
     OutputPopoverInput input;
 };
 
-// The output popover the footer's Output readout opens (eq1's HANDOFF.md §5.7): the Output Gain knob with the Pan Mode
-// chip at its bottom right, the Output Pan slider with its readout, then Phase Invert, Auto Gain (for a plugin with it)
-// and, for a plugin
-// whose Output Meter can be hidden, the Output Meter's toggle, sharing the row. A plugin whose output has them adds the
-// optional pieces (OutputExtras): an Input Gain knob with Input Pan on its ring before Output Gain (Options::input), a
-// Ceiling knob beside Output Gain, the two named under them, the card then wider;
-// Dry and Wet sliders under Output Pan; and the Limiter's "L" after Auto Gain in the toggle row. Tab's order is the
-// reading order: Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, then the toggles. Every control but the Output Meter's is
-// attached to its host parameter (addOutputParameters); Pan Mode and Output Pan are dimmed and disabled while the
+// The footer's Output readout opens this panel. Each gain knob has a bipolar Pan ring,
+// with the Pan Mode chip beside Output. Optional Input comes first and Ceiling follows
+// Output. The optional Dry and Wet sliders sit above the Phase Invert, Auto Gain,
+// Limiter and Output Meter toggles. Tab reaches each ring directly after its knob.
+// Every control except the Output Meter toggle is attached to its host parameter.
+// Pan Mode and Output Pan are dimmed and disabled while the
 // processor's main output is mono, where they have no effect. While open it follows the processor on the editor's
 // tick; it shows the processor's state again as it opens (FooterPopoverFrame). The footer wires it to its Output
 // readout with attachTo.
@@ -118,7 +113,7 @@ public:
     OutputToggle* limiterToggle() { return limiter.get(); }
     // Ceiling's ring, where the plugin gives its limiter's Gain Reduction.
     staple::LevelRing* ceilingRing() { return ring.get(); }
-    // Output Pan's ring on Output Gain, where the plugin asks for it (Options::panRing); else Output Pan is the slider.
+    // Null only when an editor explicitly requests the separate Pan slider.
     staple::ParameterRing* outputPanRing() { return panRing.get(); }
     // Input Gain and its Input Pan ring, where the plugin asks for them (Options::input).
     staple::Knob* inputGainKnob() { return inputGain.get(); }

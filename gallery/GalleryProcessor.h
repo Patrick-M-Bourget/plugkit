@@ -23,11 +23,14 @@ namespace gallery
 class GalleryProcessor final : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
 public:
-    GalleryProcessor()
+    using Param = std::unique_ptr<juce::RangedAudioParameter>;
+    using Definition = std::function<Param (Param)>;
+
+    explicit GalleryProcessor (const Definition& definition = {})
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-          state (*this, nullptr, "plugkit_gallery", layout())
+          state (*this, nullptr, "plugkit_gallery", layout (definition))
     {
         setRateAndBufferSizeDetails (48000.0, 512);
     }
@@ -128,7 +131,8 @@ public:
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
-    static void addBands (juce::AudioProcessorValueTreeState::ParameterLayout& l, int lastSlot, bool dynamic)
+    template <typename Layout>
+    static void addBands (Layout& l, int lastSlot, bool dynamic)
     {
         namespace eq = plugkit::ui::eq;
         const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
@@ -189,9 +193,22 @@ private:
         return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, range, initial, text (decimals, unit));
     }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
+    // Resolve definitions before APVTS or a control attachment caches a range.
+    // Standalone pages and controls without a live binding keep their examples.
+    struct LayoutBuilder
     {
-        juce::AudioProcessorValueTreeState::ParameterLayout l;
+        const Definition& definition;
+        juce::AudioProcessorValueTreeState::ParameterLayout parameters;
+        template <typename... T>
+        void add (std::unique_ptr<T>... items)
+        {
+            (parameters.add (definition ? definition (std::move (items)) : Param (std::move (items))), ...);
+        }
+    };
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout (const Definition& definition)
+    {
+        LayoutBuilder l { definition, {} };
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
                                                             juce::StringArray { "Gate", "Duck" }, 0));
         addBands (l, 5, false);
@@ -384,8 +401,8 @@ private:
                                                             juce::StringArray { "Off", "16 bit", "24 bit" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shaping", 1 }, "Noise Shaping",
                                                             juce::StringArray { "Flat", "Light", "Strong" }, 1));
-        plugkit::ui::addOutputParameters (l);
-        return l;
+        plugkit::ui::addOutputParameters (l.parameters);
+        return std::move (l.parameters);
     }
 
     juce::AudioProcessorValueTreeState state;

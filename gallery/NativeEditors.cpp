@@ -84,28 +84,13 @@ struct Link
 class Playback final : private juce::Timer, private juce::AudioPlayHead
 {
 public:
-    Playback (GalleryProcessor& studies, const Product& product, LiveSessions* sessions)
-        : gallery (studies), factory (product), name (product.name), delay (name == "delay1"),
-          instance (sessions ? sessions->products[name] : standalone), processor (instance.processor), tempo (instance.tempo)
+    explicit Playback (LiveStudies& live)
+        : definitions (live), gallery (*live.studies), factory (live.factory), name (factory.name), delay (name == "delay1"),
+          processor (live.instance.processor), tempo (live.instance.tempo)
     {
-        if (! processor)
-        {
-            auto& scratch = instance.scratch;
-            auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                                    .getChildFile ("PlugKit Gallery").getChildFile (name);
-            // Snapshot runs always start from factory defaults and leave preferences alone.
-            const auto args = juce::JUCEApplication::getCommandLineParameterArray();
-            if (args.contains ("--verify-editors") || args.contains ("--render"))
-            {
-                scratch = juce::File::getSpecialLocation (juce::File::tempDirectory)
-                              .getNonexistentChildFile ("PlugKit-" + name, "", true);
-                folder = scratch;
-            }
-            processor = product.create (folder);
-        }
-        else if (delay)
+        if (delay)
             gallery.set ("delay_tempo", static_cast<float> (tempo));
-        momentary = product.momentary (*processor);
+        momentary = factory.momentary (*processor);
         processor->setPlayHead (this);
         processor->setRateAndBufferSizeDetails (rate, block);
         processor->prepareToPlay (rate, block);
@@ -129,114 +114,13 @@ public:
     void start()
     {
         if (isTimerRunning()) return;
-        const auto link = [this] (const juce::String& id, const juce::String& study, bool invert = false) {
-            auto* target = gallery.parameterState().getParameter (study);
-            for (auto* p : processor->getParameters())
-                if (auto* param = dynamic_cast<Parameter*> (p); param && param->paramID == id && target)
-                {
-                    extra.forwardGesture (*target, *param);
-                    links.push_back (std::make_unique<Link> (*param, *target, copying, invert));
-                    return;
-                }
-            juce::Logger::writeToLog (name + " missing editor binding " + id + " / " + study);
-            jassertfalse;
-        };
-        link ("global_bypass", "bypass");
-        for (const auto* id : { "output_gain", "output_pan", "pan_mode", "phase_invert" }) link (id, id);
-        if (name != "limiter1") link ("auto_gain", "auto_gain");
-        if (delay)
+        for (const auto& [id, binding] : definitions.bindings)
         {
-            for (const auto* id : { "delay_mode", "feedback", "mix", "width", "tap_count" }) link (id, id);
-            for (const auto* id : { "style", "sync", "drive", "wow", "diffuse", "resonance", "tone", "duck", "gate_threshold",
-                                    "cross", "feel", "spread", "pitch", "taps" })
-                link (id, juce::String ("delay_") + id);
-            link ("low_cut", "lowcut");
-            link ("note_left", "echo_note");
-            link ("note_right", "echo_right");
-            link ("time_left", "echo_ms");
-            link ("time_right", "echo_right_ms");
-            link ("gate", "gate_on");
-            link ("gate_release", "delay_release");
-            link ("key_source", "delay_key");
-            link ("time_change", "delay_change");
-            link ("start_side", "delay_start");
-            link ("pitch_in_loop", "delay_loop");
-            link ("pitch_mirror", "delay_mirror");
-            for (int i = 0; i < plugkit::maxTaps; ++i)
-                for (const auto* suffix : { "_time", "_level", "_pan" })
-                    link ("tap" + juce::String (i + 1) + suffix, "tap_" + juce::String (i) + suffix);
-        }
-        else if (name == "comp1")
-        {
-            for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_range", "gate_attack", "gate_hold", "gate_release" })
-                link (id, juce::String ("comp_") + id);
-            for (const auto* id : { "knee", "auto_release", "saturation", "gate_threshold" })
-                link (id, id);
-            link ("gate", "gate_on");
-            link ("saturation_position", "comp_position");
-            link ("stereo_placement", "comp_placement");
-            link ("stereo_link", "comp_link");
-            link ("detection_source", "comp_key");
-            link ("detection_high_pass_on", "hp_bypass", true);
-            link ("detection_low_pass_on", "lp_bypass", true);
-            link ("detection_band_on", "band3_bypass", true);
-            link ("detection_high_pass_frequency", "detect_low");
-            link ("detection_low_pass_frequency", "detect_high");
-            link ("detection_high_pass_slope", "comp_hp_slope");
-            link ("detection_low_pass_slope", "comp_lp_slope");
-            link ("detection_band_frequency", "band3_frequency");
-            link ("detection_band_gain", "band3_gain");
-            link ("detection_band_q", "band3_q");
-        }
-        else if (name == "eq1")
-        {
-            // The fixed band exercises use intentional cuts and boosts. Keep
-            // those independent so the real EQ can open flat and add bands.
-            link ("gain_scale", "gain_scale");
-        }
-        else if (name == "gate1")
-        {
-            for (const auto* id : { "gate_mode", "gate_character", "gate_knee" }) link (id, id);
-            for (const auto* id : { "threshold", "hysteresis", "range" }) link (juce::String ("gate_") + id, id);
-            link ("detection_source", "gate_key");
-            link ("gate_lookahead", "gate_ahead");
-            link ("gate_lookahead_on", "gate_ahead_on");
-            link ("key_filter_slope", "gate_slope");
-            link ("key_high_pass", "gate_hp");
-            link ("key_high_pass_on", "gate_hp_on");
-            link ("key_low_pass", "gate_lp");
-            link ("key_low_pass_on", "gate_lp_on");
-        }
-        else if (name == "limiter1")
-        {
-            for (const auto* id : { "gain", "style", "target", "attack", "release" })
-                link (id, juce::String ("limiter_") + id);
-            for (const auto* id : { "ceiling", "auto_release", "transient_link", "release_link", "lookahead",
-                                    "inflate_effect", "inflate_curve", "clip", "true_peak", "dc_filter", "dither", "oversampling" })
-                link (id, id);
-            link ("noise_shaping", "shaping");
-        }
-        else if (name == "reverb1")
-        {
-            for (const auto* id : { "input_gain", "input_pan", "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
-                                    "shimmer_pitch", "pre_delay_note" }) link (id, id);
-            for (const auto* id : { "space", "tone", "width", "shimmer", "duck", "gate", "gate_auto" })
-                link (id, juce::String ("reverb_") + id);
-            for (const auto* id : { "threshold", "hold", "hold_sync", "hold_note", "release" })
-                link (juce::String ("gate_") + id, juce::String ("reverb_") + id);
-            link ("pre_delay", "pre_delay_ms");
-            link ("pre_delay_sync", "reverb_sync");
-            link ("low_cut", "reverb_lowcut");
-            link ("low_decay_frequency", "low_decay_hz");
-            link ("high_decay_frequency", "high_decay_hz");
-            link ("key_source", "reverb_key");
-            link ("duck_gate_bypass", "reverb_gate_bypass");
-            for (int i = 2; i <= 5; ++i)
-                for (const auto* field : { "in_use", "bypass", "shape", "frequency", "gain", "q", "slope" })
-                {
-                    const auto id = "band" + juce::String (i) + "_" + field;
-                    link (id, id);
-                }
+            if (auto* target = gallery.parameterState().getParameter (id))
+            {
+                extra.forwardGesture (*target, binding.product);
+                links.push_back (std::make_unique<Link> (binding.product, *target, copying, binding.inverted));
+            }
         }
         for (auto& binding : links) binding->fromProduct.sendInitialUpdate();
         if (factory.connect) factory.connect (*processor, gallery, extra);
@@ -304,13 +188,12 @@ private:
 
     static constexpr double rate = 48000;
     static constexpr int block = 400;
+    LiveStudies& definitions;
     GalleryProcessor& gallery;
     const Product& factory;
     const juce::String name;
     Momentary momentary;
     bool delay, copying = false, lastMomentary = false;
-    LiveSessions::Instance standalone;
-    LiveSessions::Instance& instance;
     Processor& processor;
     double& tempo;
     juce::int64 samples = 0;
@@ -326,12 +209,169 @@ void StudyBindings::forwardGesture (Parameter& example, Parameter& product, std:
     gestures.push_back (std::make_unique<StudyGesture> (example, product, std::move (boundary)));
 }
 
-void addNativeEditor (PageContext& page, const juce::String& product, LiveSessions* sessions, std::function<void()> reflow)
+LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
+    : factory (product), instance (sessions ? sessions->products[product.name] : standalone)
 {
-    const auto* factory = findProduct (product);
-    if (! factory) return;
+    const juce::String name (factory.name);
+    auto& processor = instance.processor;
+    if (! processor)
+    {
+        auto& scratch = instance.scratch;
+        auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                .getChildFile ("PlugKit Gallery").getChildFile (name);
+        // Snapshot runs always start from factory defaults and leave preferences alone.
+        const auto args = juce::JUCEApplication::getCommandLineParameterArray();
+        if (args.contains ("--verify-editors") || args.contains ("--render"))
+        {
+            scratch = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                          .getNonexistentChildFile ("PlugKit-" + name, "", true);
+            folder = scratch;
+        }
+        processor = factory.create (folder);
+    }
+
+    const auto link = [&] (const juce::String& id, const juce::String& study, bool invert = false) {
+        for (auto* p : processor->getParameters())
+            if (auto* param = dynamic_cast<Parameter*> (p); param && param->paramID == id)
+            {
+                if (bindings.emplace (study, Binding { *param, invert }).second) return;
+                break;
+            }
+        complete = false;
+        juce::Logger::writeToLog (name + " missing or duplicate editor binding " + id + " / " + study);
+        jassertfalse;
+    };
+    link ("global_bypass", "bypass");
+    for (const auto* id : { "output_gain", "output_pan", "pan_mode", "phase_invert" }) link (id, id);
+    if (name != "limiter1") link ("auto_gain", "auto_gain");
+    if (name == "delay1")
+    {
+        for (const auto* id : { "delay_mode", "feedback", "mix", "width", "tap_count" }) link (id, id);
+        for (const auto* id : { "style", "sync", "drive", "wow", "diffuse", "resonance", "tone", "duck", "gate_threshold",
+                                "cross", "feel", "spread", "pitch", "taps" })
+            link (id, juce::String ("delay_") + id);
+        link ("low_cut", "lowcut");
+        link ("note_left", "echo_note");
+        link ("note_right", "echo_right");
+        link ("time_left", "echo_ms");
+        link ("time_right", "echo_right_ms");
+        link ("gate", "gate_on");
+        link ("gate_release", "delay_release");
+        link ("key_source", "delay_key");
+        link ("time_change", "delay_change");
+        link ("start_side", "delay_start");
+        link ("pitch_in_loop", "delay_loop");
+        link ("pitch_mirror", "delay_mirror");
+        for (int i = 0; i < plugkit::maxTaps; ++i)
+            for (const auto* suffix : { "_time", "_level", "_pan" })
+                link ("tap" + juce::String (i + 1) + suffix, "tap_" + juce::String (i) + suffix);
+    }
+    else if (name == "comp1")
+    {
+        for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_range", "gate_attack", "gate_hold", "gate_release" })
+            link (id, juce::String ("comp_") + id);
+        for (const auto* id : { "knee", "auto_release", "saturation", "gate_threshold" })
+            link (id, id);
+        link ("gate", "gate_on");
+        link ("saturation_position", "comp_position");
+        link ("stereo_placement", "comp_placement");
+        link ("stereo_link", "comp_link");
+        link ("detection_source", "comp_key");
+        link ("detection_high_pass_on", "hp_bypass", true);
+        link ("detection_low_pass_on", "lp_bypass", true);
+        link ("detection_band_on", "band3_bypass", true);
+        link ("detection_high_pass_frequency", "detect_low");
+        link ("detection_low_pass_frequency", "detect_high");
+        link ("detection_high_pass_slope", "comp_hp_slope");
+        link ("detection_low_pass_slope", "comp_lp_slope");
+        link ("detection_band_frequency", "band3_frequency");
+        link ("detection_band_gain", "band3_gain");
+        link ("detection_band_q", "band3_q");
+    }
+    else if (name == "eq1")
+    {
+        // The fixed band exercises use intentional cuts and boosts. Keep
+        // those independent so the real EQ can open flat and add bands.
+        link ("gain_scale", "gain_scale");
+    }
+    else if (name == "gate1")
+    {
+        for (const auto* id : { "gate_mode", "gate_character", "gate_knee" }) link (id, id);
+        for (const auto* id : { "threshold", "hysteresis", "range" }) link (juce::String ("gate_") + id, id);
+        link ("detection_source", "gate_key");
+        link ("gate_lookahead", "gate_ahead");
+        link ("gate_lookahead_on", "gate_ahead_on");
+        link ("key_filter_slope", "gate_slope");
+        link ("key_high_pass", "gate_hp");
+        link ("key_high_pass_on", "gate_hp_on");
+        link ("key_low_pass", "gate_lp");
+        link ("key_low_pass_on", "gate_lp_on");
+    }
+    else if (name == "limiter1")
+    {
+        for (const auto* id : { "gain", "style", "target", "attack", "release" })
+            link (id, juce::String ("limiter_") + id);
+        for (const auto* id : { "ceiling", "auto_release", "transient_link", "release_link", "lookahead",
+                                "inflate_effect", "inflate_curve", "clip", "true_peak", "dc_filter", "dither", "oversampling" })
+            link (id, id);
+        link ("noise_shaping", "shaping");
+    }
+    else if (name == "reverb1")
+    {
+        for (const auto* id : { "input_gain", "input_pan", "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
+                                "shimmer_pitch", "pre_delay_note" }) link (id, id);
+        for (const auto* id : { "space", "tone", "width", "shimmer", "duck", "gate", "gate_auto" })
+            link (id, juce::String ("reverb_") + id);
+        for (const auto* id : { "threshold", "hold", "hold_sync", "hold_note", "release" })
+            link (juce::String ("gate_") + id, juce::String ("reverb_") + id);
+        link ("pre_delay", "pre_delay_ms");
+        link ("pre_delay_sync", "reverb_sync");
+        link ("low_cut", "reverb_lowcut");
+        link ("low_decay_frequency", "low_decay_hz");
+        link ("high_decay_frequency", "high_decay_hz");
+        link ("key_source", "reverb_key");
+        link ("duck_gate_bypass", "reverb_gate_bypass");
+        for (int i = 2; i <= 5; ++i)
+            for (const auto* field : { "in_use", "bypass", "shape", "frequency", "gain", "q", "slope" })
+            {
+                const auto id = "band" + juce::String (i) + "_" + field;
+                link (id, id);
+            }
+    }
+
+    studies = std::make_unique<GalleryProcessor> ([this] (GalleryProcessor::Param example) -> GalleryProcessor::Param {
+        const auto it = bindings.find (example->paramID);
+        if (it == bindings.end()) return example;
+        auto& source = it->second.product;
+        const juce::ParameterID id { example->paramID, 1 };
+        const auto title = example->getName (128);
+        const auto initial = source.convertFrom0to1 (source.getDefaultValue());
+        if (dynamic_cast<juce::AudioParameterBool*> (example.get()))
+            return std::make_unique<juce::AudioParameterBool> (id, title, (initial > 0.5f) != it->second.inverted);
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (&source))
+            return std::make_unique<juce::AudioParameterChoice> (id, title, choice->choices, juce::roundToInt (initial));
+        const auto& range = source.getNormalisableRange();
+        if (dynamic_cast<juce::AudioParameterInt*> (example.get()))
+            return std::make_unique<juce::AudioParameterInt> (id, title, juce::roundToInt (range.start), juce::roundToInt (range.end),
+                                                              juce::roundToInt (initial));
+        return std::make_unique<juce::AudioParameterFloat> (id, title, range, initial, juce::AudioParameterFloatAttributes()
+            .withStringFromValueFunction ([&source] (float v, int max) { return source.getText (source.convertTo0to1 (v), max); })
+            .withValueFromStringFunction ([&source] (const juce::String& text) { return source.convertFrom0to1 (source.getValueForText (text)); }));
+    });
+}
+
+std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String& name, LiveSessions* sessions)
+{
+    if (const auto* product = findProduct (name))
+        return std::make_unique<LiveStudies> (*product, sessions);
+    return {};
+}
+
+void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()> reflow)
+{
+    const juce::String product (live.factory.name);
     page.hasLiveEditor = true;
-    auto playback = std::make_shared<Playback> (page.processor, *factory, sessions);
+    auto playback = std::make_shared<Playback> (live);
     auto& editor = *playback->editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
                            "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
@@ -345,7 +385,7 @@ void addNativeEditor (PageContext& page, const juce::String& product, LiveSessio
     viewport.setViewedComponent (&canvas, false);
     card.place (viewport, card.stageBounds());
     // Explicit UI zoom above 100% can scroll inside the fitted window.
-    card.onFit = [&editor, &card, &viewport, &session = factory->session (*editor.getAudioProcessor())] (int available) {
+    card.onFit = [&editor, &card, &viewport, &session = live.factory.session (*editor.getAudioProcessor())] (int available) {
         const auto zoom = static_cast<float> (std::max (100, session.uiScalePercent())) / 100.0f;
         const auto logical = [zoom] (int pixels) { return juce::roundToInt (static_cast<float> (pixels) / zoom); };
         card.fitWindow (available, editor, viewport, logical (editor.getWidth()), logical (editor.getHeight()));

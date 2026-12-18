@@ -444,6 +444,7 @@ TEST_CASE ("Without Auto Gain there is no Auto Gain parameter, the reader reads 
 
     plugkit::ui::OutputPopover::Options options;
     options.ids = ids;
+    options.panRing = GENERATE (false, true);
     plugkit::ui::OutputPopover popover (host.processor, state, options);
     CHECK_FALSE (popover.hasAutoGainToggle());
     popover.setBounds (0, 0, 600, 600);
@@ -458,8 +459,15 @@ TEST_CASE ("Without Auto Gain there is no Auto Gain parameter, the reader reads 
     }
     REQUIRE (phaseInvert != nullptr);
     REQUIRE (pan != nullptr);
-    CHECK (phaseInvert->getX() == pan->getX());
-    CHECK (phaseInvert->getWidth() == pan->getWidth());
+    CHECK (phaseInvert->getBounds().getCentreX() == pan->getBounds().getCentreX());
+    CHECK (phaseInvert->getY() > pan->getBottom());
+    if (options.panRing)
+    {
+        CHECK (pan == popover.outputPanRing());
+        CHECK (phaseInvert->getWidth() > pan->getWidth());
+    }
+    else
+        CHECK (phaseInvert->getWidth() == pan->getWidth());
 }
 
 // The optional pieces (OutputExtras) on the test processor's own parameters, standing in for comp1's: Threshold as
@@ -623,6 +631,12 @@ TEST_CASE ("With panRing, Output Pan is a ring on Output Gain, filled from 12 o'
     std::vector<juce::Component*> order { &gain, ring, &host.titled<juce::Button> ("Pan Mode"), &phase, &host.titled<juce::Button> ("Auto Gain") };
     for (size_t i = 1; i < order.size(); ++i)
         CHECK (order[i]->getExplicitFocusOrder() > order[i - 1]->getExplicitFocusOrder());
+}
+
+TEST_CASE ("Output Pan defaults to the gain ring")
+{
+    const plugkit::ui::OutputPopover::Options options;
+    CHECK (options.panRing);
 }
 
 TEST_CASE ("The pan ring sets Output Pan, steps 5 a key, reads Pan Mode's sides, and is disabled on mono")
