@@ -11,6 +11,7 @@
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
+#include "plugkit/ui/ParameterTable.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -201,7 +202,7 @@ private:
                    juce::StringArray { "Vocals", "Bass", "Guitar", "Drums", "Mix Bus" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_style", 1 }, "Compressor style",
                    juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, 0),
-               number ("comp_threshold", "Threshold", { -60, 0 }, -22, 1, "dB"),
+               number ("comp_threshold", "Threshold", { -60, 0 }, -18, 1, "dB"),
                number ("comp_range", "Range", { 0, 60 }, 60, 1, "dB"),
                number ("comp_colour", "Colour", { 0, 100 }, 100, 0, "%"),
                number ("comp_drive", "Drive", { 0, 24 }, 6, 1, "dB"),
@@ -296,8 +297,12 @@ private:
                number ("high_decay_hz", "High Decay Frequency", skewed (1000, 16000, 4000), 4000, 0, "Hz"));
         l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
-               number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
-               number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
+               std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "ratio", 1 }, "Ratio",
+                   plugkit::ui::parameterTable::compressorRatioRange(), 4.0f, plugkit::ui::parameterTable::compressorRatioText()),
+               number ("knee", "Knee", { 0, 72 }, 6, 1, "dB"),
+               number ("comp_attack", "Attack", plugkit::ui::parameterTable::logarithmic (0.005, 250), 10, 3, "ms"),
+               number ("comp_hold", "Hold", plugkit::ui::parameterTable::skewed (0, 500, 50), 0, 1, "ms"),
+               number ("comp_release", "Release", plugkit::ui::parameterTable::logarithmic (5, 5000), 100, 1, "ms"));
         l.add (number ("input_gain", "Input Gain", { plugkit::inputGainLowDb, plugkit::inputGainHighDb }, 0, 1, "dB"),
                number ("input_pan", "Input Pan", { plugkit::inputPanLowPercent, plugkit::inputPanHighPercent }, 0, 0, "%"));
         l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),

@@ -34,6 +34,11 @@ struct LiveSessions
 
 struct StudyBindings
 {
+    // Forward only real user gestures. Value refreshes and simulated signals
+    // are not edits and must leave the production Undo/Redo stacks alone.
+    void forwardGesture (juce::RangedAudioParameter& example, juce::RangedAudioParameter& product,
+                         std::function<void (bool)> boundary = {});
+    std::vector<std::unique_ptr<juce::AudioProcessorParameter::Listener>> gestures;
     bool updating = false;
     std::vector<std::unique_ptr<juce::ParameterAttachment>> attachments;
     std::function<void()> refresh;

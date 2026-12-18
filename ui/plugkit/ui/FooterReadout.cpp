@@ -59,15 +59,26 @@ double FooterReadout::Setting::valueDraggedBy (double from, float pixels, bool f
 void FooterReadout::mouseDown (const juce::MouseEvent& e)
 {
     staple::TextChip::mouseDown (e);
-    // A double-click's second press sets the double-click return value, and a drag from it carries on from there.
-    if (draggable && isEnabled() && e.mods.isLeftButtonDown() && e.getNumberOfClicks() >= 2)
-        slider.startMouseDrag (e);
+    if (! draggable || ! isEnabled() || ! e.mods.isLeftButtonDown())
+        return;
+    if (e.getNumberOfClicks() == 1)
+    {
+        openBeforeClick = open;
+        return;
+    }
+
+    // Keep single clicks immediate. A second press is a reset, so undo just
+    // the panel toggle from the first click before the reset-and-drag begins.
+    const auto before = std::exchange (openBeforeClick, std::nullopt);
+    if (before && *before != open && onClick != nullptr)
+        onClick();
+    slider.startMouseDrag (e);
 }
 
 void FooterReadout::mouseDrag (const juce::MouseEvent& e)
 {
     staple::TextChip::mouseDrag (e);
-    if (! draggable || ! isEnabled() || ! e.mouseWasDraggedSinceMouseDown())
+    if (! draggable || ! isEnabled() || ! e.mods.isLeftButtonDown() || ! e.mouseWasDraggedSinceMouseDown())
         return;
     // A drag counts from the press, once it has moved far enough not to be a click.
     if (! slider.isMouseDragging())
@@ -80,8 +91,7 @@ void FooterReadout::mouseUp (const juce::MouseEvent& e)
     if (draggable)
     {
         slider.endMouseDrag();
-        // A drag isn't a click, nor is a double-click's second one: released as not pressed, it leaves the popover as
-        // it was (open, from the double-click's first).
+        // Don't let release after a drag or reset toggle the panel again.
         if (e.mouseWasDraggedSinceMouseDown() || e.getNumberOfClicks() >= 2)
             setState (buttonNormal);
     }
@@ -116,7 +126,8 @@ void FooterReadout::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     if (open)
     {
-        g.setColour (colour::fill2);
+        const auto tint = staple::LookAndFeel::accent (*this, colour::fill2);
+        g.setColour (tint.withAlpha (colour::fill2.getFloatAlpha()));
         g.fillRoundedRectangle (getLocalBounds().toFloat(), staple::tokens::size::r2);
     }
     staple::TextChip::paintButton (g, highlighted && ! open, down && ! open);

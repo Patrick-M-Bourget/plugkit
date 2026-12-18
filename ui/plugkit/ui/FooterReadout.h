@@ -20,8 +20,8 @@ namespace plugkit::ui
 //
 // Made draggable (makeDraggable), it also moves its setting: a vertical drag moves it as a Knob does (the whole range
 // over 200 px, 800 px with Shift), as one gesture; the up and down keys step it as a Knob's do; a double-click sets
-// its double-click return value (its attachment's default), as one gesture, and leaves open the popover its first
-// click opened. A click without a drag, or Return, still opens and closes its popover. The value moves through
+// its double-click return value (its attachment's default), as one gesture, preserving the popover state
+// from before the first press. A click without a drag, or Return, still opens and closes its popover. The value moves through
 // setting(), which the plugin attaches to the setting's parameter: a KeyboardSlider that is never shown, whose drags
 // and keys the readout passes on.
 class FooterReadout : public staple::TextChip
@@ -76,6 +76,7 @@ private:
 
     juce::String label;
     Setting slider;
+    std::optional<bool> openBeforeClick;
     bool notApplied = false, open = false, draggable = false;
 };
 

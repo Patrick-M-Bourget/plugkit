@@ -119,8 +119,10 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
     auto area = bounds.withTrimmedLeft (paddingLeft).withTrimmedRight (paddingRight);
     if (chevron)
     {
+        const bool expanded = chevron->icon == Icon::dropdown && inFooter (*this);
+        const auto arrow = expanded ? staple::LookAndFeel::accent (*this, ink).withMultipliedAlpha (alpha) : ink;
         drawIcon (g, chevron->icon, area.removeFromRight (chevron->size).withSizeKeepingCentre (chevron->size, chevron->size),
-                  ink.withMultipliedAlpha (chevron->alpha));
+                  arrow.withMultipliedAlpha (expanded ? 0.9f : chevron->alpha));
         area.removeFromRight (chevron->gap);
     }
     g.setFont (textFont());

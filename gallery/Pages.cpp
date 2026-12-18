@@ -2614,21 +2614,21 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         }).sendInitialUpdate();
     };
     using I = staple::Icon;
-    add (0, true, "attack", "Attack", I::attack);
+    add (0, true, "comp_attack", "Attack", I::attack);
     add (0, true, "comp_colour", "Colour", I::character);
     add (0, true, "gate_threshold", "Gate Threshold", I::duck);
     add (0, false, "knee", "Knee", I::inflate);
-    add (0, false, "hold", "Hold", I::lookahead);
+    add (0, false, "comp_hold", "Hold", I::lookahead);
     add (0, false, "hp_on", "High-Pass", I::tone);
     add (0, false, "comp_colour", "Colour", I::character);
     add (0, false, "comp_range", "Range", I::distance);
     add (0, false, "gate_on", "Gate", I::duck);
-    add (2, true, "release", "Release", I::release);
+    add (2, true, "comp_release", "Release", I::release);
     add (2, true, "detect_low", "High-Pass", I::tone);
     add (2, true, "comp_drive", "Drive", I::clip);
     add (2, false, "auto_release", "Auto Release", I::release);
     add (2, false, "hp_on", "On", I::tone);
-    add (2, false, "hold", "Hold", I::lookahead);
+    add (2, false, "comp_hold", "Hold", I::lookahead);
     add (2, false, "saturation", "Saturation", I::character);
 }
 
@@ -2659,9 +2659,9 @@ void compressorDetection (PageContext& page, const CompressorState& model)
 staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const CompressorState& model)
 {
     auto& comp = heroDial (page, s, "comp", "Comp", staple::Icon::transients);
-    auto& attack = heroDial (page, s, "attack", "Attack", staple::Icon::attack);
-    auto& release = heroDial (page, s, "release", "Release", staple::Icon::release);
-    heroRing (page, s, release, "hold");
+    auto& attack = heroDial (page, s, "comp_attack", "Attack", staple::Icon::attack);
+    auto& release = heroDial (page, s, "comp_release", "Release", staple::Icon::release);
+    heroRing (page, s, release, "comp_hold");
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Ratio", "Ratio", "", "");
     panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     panel.firstKnob().setBipolar (false);
@@ -2695,9 +2695,9 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     s.make<juce::ParameterAttachment> (threshold, [&threshold, &label] (float) {
         label.setText (threshold.getCurrentValueAsText(), juce::dontSendNotification);
     }).sendInitialUpdate();
-    follow.onClick = [model, &follow] {
+    follow.onClick = [model, &follow, live = page.hasLiveEditor] {
         const bool enable = follow.getToggleState();
-        if (enable)
+        if (enable && ! live)
             model->follow (static_cast<float> (model->value ("comp")));
         model->processor.set ("comp_follow", enable ? 1 : 0);
     };
@@ -2711,6 +2711,7 @@ void compressorStudy (PageContext& page, const CompressorState& model)
     auto& row = compressorRow (page, s, model);
     s.place (row, { 0, 20, 530, row.idealHeight() });
     s.setHoverTarget (row);
+    if (page.hasLiveEditor) return; // The product supplies the curve and handles Follow.
     for (auto id : { "comp_threshold", "ratio" })
         s.make<juce::ParameterAttachment> (page.parameter (id), [model] (float) {
             model->processor.set ("comp_follow", 0);
@@ -2784,7 +2785,7 @@ void compPage (PageContext& page)
     timing.setHoverTarget (inset.attack);
     for (auto* h : { &inset.attack, &inset.release })
     {
-        auto& param = page.parameter (h == &inset.attack ? "attack" : "release");
+        auto& param = page.parameter (h == &inset.attack ? "comp_attack" : "comp_release");
         timing.make<juce::SliderParameterAttachment> (param, *h);
         h->setDoubleClickReturnValue (true, param.convertFrom0to1 (param.getDefaultValue()));
         h->setArrowSteps (h == &inset.attack ? 0.5 : 5, h == &inset.attack ? 0.05 : 0.5);
@@ -2796,7 +2797,7 @@ void compPage (PageContext& page)
             return parameter.convertFrom0to1 (parameter.getValue());
         };
         std::vector<TimingResponseInset::Sample> rise, recovery;
-        const double attack = read ("attack"), release = read ("release"), hold = read ("hold");
+        const double attack = read ("comp_attack"), release = read ("comp_release"), hold = read ("comp_hold");
         for (int i = 0; i <= 100; ++i)
         {
             const double ms = std::pow (10.0, i * 0.04);
@@ -2807,11 +2808,20 @@ void compPage (PageContext& page)
         inset.release.setValue (release, juce::dontSendNotification);
         inset.setResponse (std::move (rise), std::move (recovery), hold);
     };
-    for (auto id : { "attack", "hold", "release" })
+    for (auto id : { "comp_attack", "comp_hold", "comp_release" })
         timing.make<juce::ParameterAttachment> (page.parameter (id), [refresh] (float) { refresh(); });
     refresh();
     compressorStudy (page, model);
     compressorDetection (page, model);
+    if (page.hasLiveEditor)
+    {
+        // Keep the Quick signal selector local. The production connector
+        // applies the profile and supplies the values the engine plays.
+        s.make<juce::ParameterAttachment> (page.parameter ("comp_source"), [model] (float index) {
+            model->source = juce::roundToInt (index);
+        }).sendInitialUpdate();
+        return;
+    }
     s.make<juce::ParameterAttachment> (page.parameter ("comp_style"), [model] (float index) {
         if (! model->loadingSource)
             model->select (static_cast<size_t> (juce::roundToInt (index)));

@@ -12,6 +12,7 @@
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <iostream>
+#include <limits>
 
 namespace gallery
 {
@@ -26,6 +27,21 @@ T* first (juce::Component& parent, const juce::String& name = {})
         if (auto* found = first<T> (*c, name)) return found;
     }
     return nullptr;
+}
+
+void clickReadout (juce::Component& readout, int clicks)
+{
+    const auto point = readout.getLocalBounds().toFloat().getCentre();
+    const auto now = juce::Time::getCurrentTime();
+    const auto event = [&] (juce::ModifierKeys mods) {
+        using Source = juce::MouseInputSource;
+        return juce::MouseEvent { juce::Desktop::getInstance().getMainMouseSource(), point, mods,
+            Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
+            Source::defaultTiltY, &readout, &readout, now, point, now, clicks, false };
+    };
+    readout.mouseDown (event (juce::ModifierKeys::leftButtonModifier));
+    readout.mouseUp (event ({}));
+    if (clicks > 1) readout.mouseDoubleClick (event ({}));
 }
 
 void pump (int ms)
@@ -62,7 +78,7 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
         bool advanced, compact;
     };
     constexpr Test cases[] {
-        { "comp1", 1400, 860, "attack", "attack", 12, true, true },
+        { "comp1", 1400, 860, "attack", "comp_attack", 12, true, true },
         { "delay1", 1200, 760, "feedback", "feedback", 65, true, false },
         { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false, false },
         { "gate1", 1200, 760, "gate_threshold", "threshold", -36, true, false },
@@ -148,11 +164,30 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                     check (ring->getStyle() == staple::ParameterRing::Style::hairline, "pan ring");
             save ("-output");
             const auto slot = readout.getBounds();
+            auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+            const int before = history.undoSteps();
+            auto& studyGain = studies.parameter ("output_gain");
+            studyGain.beginChangeGesture();
+            studies.set ("output_gain", -3);
+            studies.set ("output_gain", -7);
             studies.set ("output_gain", -12.5f);
+            studyGain.endChangeGesture();
             pump (100);
             check (gain && std::abs (gain->getValue() + 12.5) < 0.01 && readout.getBounds() == slot
                        && ! readout.isShrunk(), "stable Output during gain edits");
-            studies.set ("output_gain", 0);
+            check (history.undoSteps() == before + 1, "one live undo step for a study drag");
+            const auto linkedGain = [&] (double expected) {
+                return gain && std::abs (gain->getValue() - expected) < 0.01
+                       && std::abs (studyGain.convertFrom0to1 (studyGain.getValue()) - expected) < 0.01;
+            };
+            history.undo();
+            check (linkedGain (0), "undo study drag in both views");
+            history.redo();
+            check (linkedGain (-12.5), "redo study drag in both views");
+            pump (100);
+            save ("-edit");
+            history.undo();
+            check (history.undoSteps() == before, "study feedback creates no edits");
             if (info.slug == "reverb1")
             {
                 auto* input = panel.inputGainKnob();
@@ -172,6 +207,17 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             readout.onClick();
             pump (160);
             check (! readout.isOpen() && ! panel.isVisible(), "dismiss Output");
+            studies.set ("output_gain", -6);
+            clickReadout (readout, 1);
+            check (readout.isOpen() && panel.isShowing(), "immediate Output click");
+            clickReadout (readout, 2);
+            pump (120);
+            check (! readout.isOpen() && ! panel.isShowing() && linkedGain (0), "reset without leaving Output open");
+            save ("-reset");
+            history.undo();
+            check (linkedGain (-6), "undo Output reset");
+            history.redo();
+            check (linkedGain (0), "redo Output reset");
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
@@ -231,10 +277,79 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             };
             auto* value = parameter (test->nativeId);
             if (! value) return false;
-            studies.set (test->studyId, test->value);
-            check (std::abs (value->convertFrom0to1 (value->getValue()) - test->value) < 0.01f, "study to product");
+            const int priorSteps = history.undoSteps();
             value->setValueNotifyingHost (value->convertTo0to1 (test->value / 2));
             check (std::abs (studies.parameterState().getRawParameterValue (test->studyId)->load() - test->value / 2) < 0.01f, "product to study");
+            check (history.undoSteps() == priorSteps, "parameter refresh skips history");
+            auto& example = studies.parameter (test->studyId);
+            example.beginChangeGesture();
+            studies.set (test->studyId, test->value);
+            example.endChangeGesture();
+            check (std::abs (value->convertFrom0to1 (value->getValue()) - test->value) < 0.01f, "study to product");
+            check (history.undoSteps() == priorSteps + 1, "product control history");
+            history.undo();
+            check (std::abs (value->convertFrom0to1 (value->getValue()) - test->value / 2) < 0.01f, "undo primary study control");
+            if (info.slug == "comp1")
+            {
+                const auto read = [&studies] (const char* id) { return studies.parameterState().getRawParameterValue (id)->load(); };
+                const auto edit = [&studies] (const char* id, float next) {
+                    auto& p = studies.parameter (id);
+                    p.beginChangeGesture();
+                    studies.set (id, next);
+                    p.endChangeGesture();
+                    pump (120);
+                };
+                for (const auto* id : { "attack", "hold", "release", "knee" })
+                {
+                    const auto key = juce::String (id) == "knee" ? juce::String (id) : "comp_" + juce::String (id);
+                    const auto& study = studies.parameter (key);
+                    auto* native = parameter (id);
+                    if (! native) return false;
+                    for (const float travel : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+                        check (juce::approximatelyEqual (study.convertFrom0to1 (travel), native->convertFrom0to1 (travel)), id);
+                    check (juce::approximatelyEqual (study.getDefaultValue(), native->getDefaultValue()), "compressor reset point");
+                }
+                auto* opener = first<staple::IconButton> (*editor, "Compressor Panel");
+                if (! opener || ! opener->onClick) return false;
+                opener->onClick();
+                pump (350);
+                const auto start = history.undoSteps();
+                edit ("comp_style", 2);
+                check (parameter ("style")->getCurrentValueAsText() == "FET" && read ("comp_follow") > 0.5f, "production style");
+                edit ("comp", 75);
+                const auto threshold = read ("comp_threshold"), ratio = read ("ratio");
+                check (threshold < -18 && ratio > 1, "played compressor curve");
+                save ("-follow");
+                const int steps = history.undoSteps();
+                edit ("comp_threshold", -31);
+                check (read ("comp_follow") < 0.5f && std::abs (read ("comp_threshold") + 31) < 0.01f
+                       && std::abs (read ("ratio") - ratio) < 0.01f && history.undoSteps() == steps + 1, "manual threshold grab");
+                save ("-manual");
+                history.undo();
+                pump (100);
+                check (read ("comp_follow") > 0.5f && std::abs (read ("comp_threshold") - threshold) < 0.01f, "undo manual grab");
+                edit ("ratio", std::numeric_limits<float>::infinity());
+                check (read ("comp_follow") < 0.5f && std::isinf (read ("ratio"))
+                       && juce::approximatelyEqual (parameter ("ratio")->getValue(), 1.0f), "infinite compressor ratio");
+                edit ("comp_hp_slope", 36);
+                edit ("comp_lp_slope", 48);
+                for (auto [id, expected] : { std::pair { "detection_high_pass_slope", 36 }, { "detection_low_pass_slope", 48 } })
+                {
+                    auto* slope = parameter (id);
+                    check (slope && juce::roundToInt (slope->convertFrom0to1 (slope->getValue())) == expected, "detector slope");
+                }
+                const int beforeSource = history.undoSteps();
+                edit ("comp_source", 1);
+                check (parameter ("style")->getCurrentValueAsText() == "Opto" && std::abs (read ("comp_threshold") - threshold) < 0.01f
+                       && history.undoSteps() == beforeSource + 1, "one Quick source edit preserving threshold");
+                save ("-source");
+                history.undo();
+                pump (100);
+                check (std::isinf (read ("ratio")) && parameter ("style")->getCurrentValueAsText() == "FET", "undo Quick profile");
+                for (int n = history.undoSteps() - start; n > 0; --n) history.undo();
+                opener->onClick();
+                pump (350);
+            }
             if (info.slug == "delay1" || info.slug == "reverb1" || info.slug == "gate1")
             {
                 const auto momentary = product->momentary (processor);
@@ -268,9 +383,18 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 ratio->setValueNotifyingHost (0.4f);
                 pump (90);
                 check (juce::approximatelyEqual (studies.parameter ("gate_strength").getValue(), 0.4f), "ratio travel");
+                const auto previousTrim = trim->getValue();
+                const int trimSteps = history.undoSteps();
+                studies.parameter ("release").beginChangeGesture();
                 studies.set ("release", 4000);
+                studies.parameter ("release").endChangeGesture();
                 pump (90);
                 check (trim->getValue() > 0.999f, "maximum release trim");
+                check (history.undoSteps() == trimSteps + 1, "one trim edit");
+                history.undo();
+                check (juce::approximatelyEqual (trim->getValue(), previousTrim), "undo trim in native units");
+                history.redo();
+                pump (90);
                 const auto high = studies.parameter ("release").getValue();
                 trim->setValueNotifyingHost (0);
                 pump (90);

@@ -23,6 +23,43 @@ namespace
 {
 using Parameter = juce::RangedAudioParameter;
 
+// Keep the same gesture boundaries across the two processors. This lets
+// the live editor group a drag or overlapping changes into one undo step.
+struct StudyGesture final : juce::AudioProcessorParameter::Listener
+{
+    StudyGesture (Parameter& source, Parameter& target, std::function<void (bool)> action)
+        : example (source), product (target), boundary (std::move (action))
+    {
+        example.addListener (this);
+    }
+    ~StudyGesture() override
+    {
+        example.removeListener (this);
+        if (active) parameterGestureChanged (0, false);
+    }
+
+    void parameterValueChanged (int, float) override {} // Link or a product-specific mapping handles values.
+    void parameterGestureChanged (int, bool starting) override
+    {
+        if (std::exchange (active, starting) == starting) return;
+        if (starting)
+        {
+            if (boundary) boundary (true);
+            product.beginChangeGesture();
+        }
+        else
+        {
+            product.endChangeGesture();
+            if (boundary) boundary (false);
+        }
+    }
+
+    Parameter& example;
+    Parameter& product;
+    std::function<void (bool)> boundary;
+    bool active = false;
+};
+
 // The studies may use different skews. Exchange plain parameter units and
 // suppress the return trip, including any secondary writes from a macro.
 struct Link
@@ -79,6 +116,7 @@ public:
     ~Playback() override
     {
         stopTimer();
+        extra.gestures.clear();
         extra.attachments.clear();
         links.clear();
         processor->editorBeingDeleted (editor.get());
@@ -96,6 +134,7 @@ public:
             for (auto* p : processor->getParameters())
                 if (auto* param = dynamic_cast<Parameter*> (p); param && param->paramID == id && target)
                 {
+                    extra.forwardGesture (*target, *param);
                     links.push_back (std::make_unique<Link> (*param, *target, copying, invert));
                     return;
                 }
@@ -129,9 +168,9 @@ public:
         }
         else if (name == "comp1")
         {
-            for (const auto* id : { "style", "threshold", "range", "colour", "drive", "gate_range", "gate_attack", "gate_hold", "gate_release" })
+            for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_range", "gate_attack", "gate_hold", "gate_release" })
                 link (id, juce::String ("comp_") + id);
-            for (const auto* id : { "comp", "ratio", "knee", "attack", "release", "hold", "auto_release", "saturation", "gate_threshold", "comp_follow" })
+            for (const auto* id : { "knee", "auto_release", "saturation", "gate_threshold" })
                 link (id, id);
             link ("gate", "gate_on");
             link ("saturation_position", "comp_position");
@@ -143,6 +182,8 @@ public:
             link ("detection_band_on", "band3_bypass", true);
             link ("detection_high_pass_frequency", "detect_low");
             link ("detection_low_pass_frequency", "detect_high");
+            link ("detection_high_pass_slope", "comp_hp_slope");
+            link ("detection_low_pass_slope", "comp_lp_slope");
             link ("detection_band_frequency", "band3_frequency");
             link ("detection_band_gain", "band3_gain");
             link ("detection_band_q", "band3_q");
@@ -280,10 +321,16 @@ private:
 };
 } // namespace
 
+void StudyBindings::forwardGesture (Parameter& example, Parameter& product, std::function<void (bool)> boundary)
+{
+    gestures.push_back (std::make_unique<StudyGesture> (example, product, std::move (boundary)));
+}
+
 void addNativeEditor (PageContext& page, const juce::String& product, LiveSessions* sessions, std::function<void()> reflow)
 {
     const auto* factory = findProduct (product);
     if (! factory) return;
+    page.hasLiveEditor = true;
     auto playback = std::make_shared<Playback> (page.processor, *factory, sessions);
     auto& editor = *playback->editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
