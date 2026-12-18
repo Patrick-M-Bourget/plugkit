@@ -28,6 +28,8 @@
 // reader reads the handles as sliders (Time, Feedback, Width) and the switch's views.
 
 #include "plugkit/NoteValue.h"
+#include "plugkit/TapRing.h"
+#include "plugkit/ui/EditHistory.h"
 #include "plugkit/OutputLevel.h"
 #include "plugkit/ui/ValueText.h"
 #include <functional>
@@ -35,7 +37,6 @@
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/LevelBallistics.h"
-#include "plugkit/ui/LoopFilterResponse.h"
 #include "plugkit/ui/TapLane.h"
 #include "plugkit/ui/TimeEffectView.h"
 
@@ -50,7 +51,7 @@ namespace plugkit::ui
 class DelayVisualizer : public plugkit::ui::TimeEffectView
 {
 public:
-    enum class View { trail, field, tone };
+    enum class View { trail, field, tone }; // Keep the saved index for Frequency (formerly Tone).
     enum class Style { clean, tape, analog, loFi };
     enum class DelayMode { single, dual, pingPong };
     struct Levels { double inputDb, keyDb, echoDb; };
@@ -73,6 +74,12 @@ public:
         std::array<TapLane::TapParameters, plugkit::maxTaps> taps;
         std::function<Settings()> read;
         std::function<double (double)> loopGain;
+        juce::AudioProcessorValueTreeState& state;
+        EditHistory& edits;
+        juce::RangedAudioParameter& resonance;
+        const std::atomic<float>* bypass;
+        MeanTap* input = nullptr;
+        MeanTap* wet = nullptr;
     };
     explicit DelayVisualizer (Bindings bindings);
     ~DelayVisualizer() override;
@@ -115,17 +122,14 @@ public:
     // The echoes as drawn, in the order laid out. In Ping-Pong each repeat lists its louder side first and its quieter
     // one beside it while Cross is under 100%.
     const std::vector<Echo>& drawnEchoes() const { return echoes; }
-    // Tone's picture and its cutoffs' handles.
-    const plugkit::ui::LoopFilterResponse& toneCurves() const { return loopFilter; }
+    // Filter response in dB after each trip through the loop, using the displayed nodes.
+    double passDb (double hz, int pass) const;
     // Trail's handles: the first echo (Time, and Feedback with it) and the tail (Feedback).
     Handle& timeControl() { return timeHandle; }
     Handle& feedbackControl() { return feedbackHandle; }
-    Handle& lowCutControl() { return lowCutHandle; }
+    juce::Component& frequencyDisplay();
     // Taps on Trail: plugkit's Tap Lane over the span from the input to the first echo (Left's), shown while Taps is on.
     plugkit::ui::TapLane& tapLane() { return *taps; }
-    Handle& toneControl() { return toneHandle; }
-    // Where Tone's picture stands: the plot, down to the top of the slab floating over the view.
-    juce::Rectangle<float> tonePlot() const;
 
 private:
     void paintView (juce::Graphics& g) override;
@@ -143,13 +147,6 @@ private:
     double panOf (const Echo& echo) const;
     juce::Point<float> echoPoint (const Echo& echo) const;
 
-    // Tone's picture: Low Cut and Tone's curve after each of the first four passes (plugkit's Loop-filter Response),
-    // over the plot, the cutoffs its handles.
-    void paintTone (juce::Graphics& g);
-    void paintToneHandles (juce::Graphics& g);
-    // A cutoff's frequency as its handle stands: Low Cut at 20 Hz and Tone at 20 kHz when off.
-    double lowCutHzShown() const;
-    double toneHzShown() const;
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
     void paintTrailHandles (juce::Graphics& g);
@@ -165,7 +162,7 @@ private:
     double timeValueFor (double seconds) const;
 
     Bindings bindings;
-    juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width, &lowCut, &tone;
+    juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width;
     Settings settings;
     double bpm = 120;
 
@@ -175,7 +172,6 @@ private:
     double echoDb = plugkit::levelFloorDb;
     double wobblePhase = 0.0;
     plugkit::ui::FieldFloor floor;
-    plugkit::ui::LoopFilterResponse loopFilter;
 
     std::vector<Echo> echoes;
     double spanSeconds = 3.0;  // Trail's width in seconds after the input, and Field's depth scale
@@ -183,7 +179,9 @@ private:
     std::optional<double> heldSpan; // the span a drag started with, held until it ends
     bool layingOut = false;
 
-    Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle;
+    Handle &feedbackHandle, &timeHandle, &widthLeft, &widthRight;
+    struct Frequency;
+    std::unique_ptr<Frequency> frequency;
     std::unique_ptr<plugkit::ui::TapLane> taps;
     double firstEchoAt = 0.375; // Left's echo time, in seconds: the span the taps divide
     // The taps between later echoes, faded with them (Taps on Trail).

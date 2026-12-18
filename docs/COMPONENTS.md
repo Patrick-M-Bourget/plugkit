@@ -26,7 +26,6 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Tokens: colours, type, radii, spacing | ![Tokens](gallery/tokens.png) |
 | Icons and `IconButton` | ![Icons](gallery/icons.png) |
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
-| Wheel | ![Wheel](gallery/wheel.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
@@ -96,7 +95,7 @@ EQ1 and Gate1 use the same knob faces in the Gallery and in their editors. EQ1�
 
 Use `plugkit/ui/GateControls.h` to configure the Character, Threshold and Depth row, connect its graph guides and map envelope times to handle positions. Threshold’s outer ring changes hysteresis below the opening level. Hover the ring to see the resulting closing level on the dashed line. Hover a graph handle to identify the corresponding knob or ring. These highlights leave keyboard focus and parameter ownership alone.
 
-Each product page includes a playable study inside the production editor shell. The live editor appears first when its checkout is available. The studies use simulated signals. Bundled examples change only the settings they demonstrate. Saved presets restore the full set of preset parameters. Bypass, Comp1 view, Delay1 time channel and simulated host tempo stay independent of presets. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Tone renderer. Choose Single, Dual or Ping-pong and a style in the footer. In Dual, use the footer to choose which channel the Time knob edits. Sync switches both between notes and milliseconds. Use the ripple at the right of the visualizer toolbar to tap a tempo for both channels. The bars beside Freeze open Taps on Trail for up to eight early echoes. The Gallery supplies synthetic key levels and calculates the loop response at 48 kHz with resonance off. The production adapter supplies the real loop gain and key status.
+Each product page includes a playable study inside the production editor shell. The live editor appears first when its checkout is available. The studies use simulated signals. Bundled examples change only the settings they demonstrate. Saved presets restore the full set of preset parameters. Bypass, Comp1 view, Delay1 time channel and simulated host tempo stay independent of presets. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Frequency views. Choose Single, Dual or Ping-pong and a style in the footer. In Dual, choose which channel the Time knob edits above the dial. Sync switches both between notes and milliseconds. Use Tap beside Time to set a tempo for both channels. The bars beside Freeze open Taps on Trail for up to eight early echoes. The study supplies synthetic key levels and calculates the four passes at 48 kHz with the current Resonance. The live editor adds the actual input and wet spectra and uses the host sample rate.
 
 On limiter1, switch between Full and Compact using the footer. The compact scale menu switches the horizontal meters to loudness. The editor and the separate loudness study share the same feed and pause state. The Quality study and both strips use the editor’s undo history. A bit depth and shaping selection takes one undo step. The silent stereo loop uses a 10 Hz DC blocker before limiting and applies dither and noise shaping after the output stage. Bypass sends the delayed dry signal to the meters. Zoom in to check scrolling in a narrow window.
 
@@ -132,11 +131,17 @@ Open **Tooltips** to try value readouts and the plugin help strip. The Gallery v
 
 ## Knobs
 
+Open **Shared Components → Knobs and rings** to compare the same rotary interaction in different layouts. The old `wheel` Gallery link opens this page too.
+
+- Choose `Knob` for one parameter. Add a label with `LabelledKnob` or an independent outer control with `ParameterRing`.
+- Choose `Wheel` when the value should stay in the face or nearby settings belong together. The main dial is a `Knob`. Reverb1 adds Size on a satellite and Space on the perimeter. Its live Space dots support continuous blends, while the discrete example demonstrates named choices.
+- Use `Wheel::cornerBounds` for a nearby action on an existing knob. Reverb1 places Sync at the upper right of Pre-delay. Delay1 places Tap and Sync on opposite upper corners of Time, outside its Spread ring. The four-corner study demonstrates the available positions.
+
 | Piece | Header | Purpose | Opt-in |
 |---|---|---|---|
 | `Knob` | `staple/controls/Knob.h` | The one rotary every control is built on (a `KeyboardSlider`). | `setLook (Knob::Look::refined)`, `setGlyph (Icon)`, `setBipolar`, `setArcOrigin`, `setArcColour` |
 | `LabelledKnob` | `staple/controls/LabelledKnob.h` | Small knob with its name under it; value in the Knob Readout, hint in the help strip. | `setLook (Look::refined, glyph)` |
-| `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for icon toggles above it (Sync, Tap, Auto), `addRing`, `setEnds` |
+| `HeroControl` | `staple/controls/HeroControl.h` | A main row's large knob. | `setTopIcons ({…})` for a single action or a pair at the upper corners, `addRing`, `setEnds` |
 | `Wheel` | `staple/controls/Wheel.h` | A strip's centre knob (Pro-R 2's Space wheel): value in its face, a satellite knob on its rim, choice dots round it. | `setSatellite`, `setChoiceDots`, `setStopDots` (a float parameter with named stops, dragged between: a stepless Space), `setFaceCaption` (caption over the value, for the large tier `knob::refined::large`), `setParameter` (swap parameter, as delay1's Time/Note), `setLook (refined)` |
 | `ParameterRing` | `staple/controls/ParameterRing.h` | The multi-function knob: a second parameter in a knob's outer ring. | `Fill::fromStart / fromCentre / band` (`setBandScale`), `setStyle (Style::hairline)`, `setColour` |
 | `RangeRing` | `staple/controls/RangeRing.h` | A range set from a knob's value in its ring (eq1's Dynamic Range). | `setPlacement`, `setLane`, `setActive` |
@@ -211,6 +216,18 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
 
 ## Display handles and lines
+
+### Display choices
+
+Open **EQ1 → Display range** or **Limiter1 → Loudness reading** and **Loudness scale**. Each study uses the editor’s `staple::ChoiceChip` callbacks. The native Gallery links these cards to the production display, and the standalone Gallery uses the corresponding study editor. Click or press Return or Space for the checked menu. Up and Down step through its choices.
+
+| Choice | What changes | What stays fixed |
+| --- | --- | --- |
+| EQ1 Display range | The vertical axis spans ±6, ±12 or ±30 dB. The right edge stays anchored as the value changes. Live gain edits can zoom out automatically. | Band gains and the EQ response |
+| Limiter1 Loudness reading | The large number follows Short Term (3 s), Momentary (400 ms) or Integrated (since reset). | Loudness history and the target |
+| Limiter1 Loudness scale | The bars show +9 or +18 LU of headroom above the target, or an absolute scale. The face keeps the target abbreviation while the menu spells out each option. | Reading type and target level |
+
+Use `ChoiceChip` directly on the display. Use `FooterSelector` to pair it with a label in a footer.
 
 | Piece | Header | Purpose |
 |---|---|---|
@@ -306,12 +323,12 @@ In Single, use the Time ring for Spread. Its 25 ms maximum shifts each side by 2
 
 In delay1, set Mix and Width to 100%, select Ping-pong and change Start to see which channel leads on the output meter. Cross sets the portion sent to the opposite channel. Width at 0% collapses the wet signal to mono. Dual separates the repeat times. Early taps use the left delay time and their own level and pan. Freeze recirculates stored peaks. Bypass stops new sends and lets existing repeats play over the dry input. Duck and Gate affect only the wet signal, leaving feedback intact.
 
-Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measured Auto Gain and output stage. Each output channel measures peak, 300 ms RMS and clipping independently. Click a clip light to clear both. The Delay1 loop still advances at 30 Hz. Its generated waveforms approximate repeat energy and cannot reproduce the audio phase or character of each delay style. Tone and the isolated loop study share Low Cut and Tone.
+Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measured Auto Gain and output stage. Each output channel measures peak, 300 ms RMS and clipping independently. Click a clip light to clear both. The Delay1 loop still advances at 30 Hz. Its generated waveforms approximate repeat energy and cannot reproduce the audio phase or character of each delay style. Frequency and the isolated loop study share Low Cut, Tone and Resonance.
 
 | Piece | Header | Purpose |
 |---|---|---|
 | `TimeEffectView` | `TimeEffectView.h` | The frame with View Switch, State Light, Freeze tint, Handles and Value Pills; `addControl` lets a child take presses; `hintAlpha()` for hover hints. |
-| `DelayVisualizer` | `DelayVisualizer.h` | Trail, Field and Tone. Supply `DelayVisualizer::Bindings` with a snapshot reader, a loop gain callback, tap parameters and the note, time, feedback, width and cutoff parameters. Use `DelayVisualizer::notes()` for the 24 note values. Call `update (levels, elapsedSeconds)` on the editor tick. |
+| `DelayVisualizer` | `DelayVisualizer.h` | Trail, Field and Frequency. Frequency uses `eq::EqDisplay` with two fixed cutoffs and four passes. Drag Tone vertically for Resonance. Supply `DelayVisualizer::Bindings` with the parameter state, edit history, Resonance, bypass, optional input and wet MeanTaps, a snapshot reader, a loop gain callback, tap parameters and the note, time, feedback, width and cutoff parameters. Use `DelayVisualizer::notes()` for the 24 note values. Call `update (levels, elapsedSeconds)` on the editor tick. |
 | `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
 | `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
 | `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |

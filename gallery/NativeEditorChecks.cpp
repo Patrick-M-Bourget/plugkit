@@ -218,6 +218,26 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             };
             checkFit ("initial fit");
             save ("");
+            auto checkChoice = [&] (const juce::String& title) {
+                auto* control = first<staple::ChoiceChip> (*editor, title);
+                auto* study = first<staple::ChoiceChip> (page, title + " study");
+                check (control && study, "display menu and study");
+                if (! control || ! study) return;
+                const auto original = control->choiceConfig().shown();
+                const int next = (original + 1) % control->choiceNames().size();
+                study->pick (next);
+                pump (100);
+                check (control->choiceConfig().shown() == next && study->getButtonText() == control->getButtonText(), "study to live display");
+                control->pick (original);
+                pump (100);
+                check (study->choiceConfig().shown() == original && study->getButtonText() == control->getButtonText(), "live display to study");
+            };
+            if (info.slug == "eq1") checkChoice ("Display Range");
+            if (info.slug == "limiter1")
+            {
+                checkChoice ("Loudness Reading");
+                checkChoice ("Loudness Scale");
+            }
             if (menusOnly)
             {
                 auto* footer = first<PluginFooter> (*editor);
@@ -232,8 +252,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     juce::PopupMenu::dismissAllActiveMenus();
                     return true;
                 };
+                if (info.slug == "eq1")
+                {
+                    auto* range = first<staple::ChoiceChip> (*editor, "Display Range");
+                    if (! range) return false;
+                    clickReadout (*range, 1);
+                    if (! captureMenu ("-range")) return false;
+                }
                 if (info.slug == "limiter1")
                 {
+                    auto* scale = first<staple::ChoiceChip> (*editor, "Loudness Scale");
+                    if (! scale) return false;
+                    clickReadout (*scale, 1);
+                    if (! captureMenu ("-loudness-scale")) return false;
                     auto* reading = first<juce::Button> (*editor, "Loudness Reading");
                     if (! reading) return false;
                     clickReadout (*reading, 1);
@@ -789,7 +820,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto button = editor->getLocalArea (freeze, freeze->getLocalBounds());
                 check (row.getRight() < button.getX() && row.getCentreY() == button.getCentreY(), "view tabs and Freeze");
                 const juce::StringArray views = reverb ? juce::StringArray { "Tail", "Room", "Field", "Frequency" }
-                                                       : juce::StringArray { "Trail", "Field", "Tone" };
+                                                       : juce::StringArray { "Trail", "Field", "Frequency" };
                 for (int i = views.size() - 1; i >= 0; --i)
                 {
                     auto* tab = first<juce::Button> (*tabs, views[i]);

@@ -81,6 +81,8 @@ juce::String HoverCard::Value::text()
 {
     if (! isEnabled() && readOnlyText.isNotEmpty())
         return readOnlyText;
+    if (parameterText)
+        return parameterText (getValue());
     const double value = getValue();
     switch (kind)
     {
@@ -393,6 +395,7 @@ void HoverCard::attach (int newSlot)
         const auto& [value, name] = attached[i];
         // A field the Band has no parameter for (a fixed Band's Gain or Q) shows its value, read-only.
         value->hasParameter = false;
+        value->parameterText = i == 1 ? editing.parameters().gainMapping (slot).format : nullptr;
         value->setTitle ("Band " + juce::String (slot) + " " + (i == 0 ? "Frequency" : i == 1 ? "Gain" : "Q"));
         if (auto* parameter = editing.parameters().find (slot, name))
         {
@@ -400,6 +403,11 @@ void HoverCard::attach (int newSlot)
             // No reset gesture: a double-click types a value.
             value->setDoubleClickReturnValue (false, 0.0);
             value->describe (*parameter);
+            if (value->parameterText)
+            {
+                value->setTitle (parameter->getName (64));
+                staple::setHelp (*value, "Drag to adjust or double-click to type a value.", parameter->getName (64));
+            }
             value->hasParameter = true;
         }
     }
@@ -437,11 +445,20 @@ void HoverCard::refresh()
         frequency->readOnlyText = valueText::frequency (band.frequency, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
     }
     // Gain's place shows a Cut's Slope, or that the Shape has no Gain.
-    gain->setEnabled (hasGain (band.shape) && gain->hasParameter);
+    gain->setEnabled ((hasGain (band.shape) || gain->parameterText) && gain->hasParameter);
     gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : hasGain (band.shape) ? valueText::signedDb (band.gain, { .decimals = 2 }) : "No Gain";
     // Flat Tilt's design ignores Q.
     q->setEnabled (band.shape != Shape::FlatTilt && q->hasParameter);
     q->readOnlyText = q->hasParameter ? juce::String() : "Q " + valueText::q (band.q, band.q < 1.0 ? 3 : 2);
+    if (editing.parameters().isFixed (slot) && isCut (band.shape) && ! q->hasParameter)
+    {
+        if (auto* cutoff = editing.parameters().find (slot, field::frequency))
+        {
+            q->readOnlyText = cutoff->getName (32);
+            if (cutoff->getCurrentValueAsText() == "Off")
+                q->readOnlyText << " Off";
+        }
+    }
     fade.towards (band.bypass ? tokens::motion::bypassedAlpha : 1.0f);
 }
 

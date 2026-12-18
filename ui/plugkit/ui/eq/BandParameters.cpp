@@ -81,6 +81,7 @@ DisplayBand BandParameters::read (int slot) const
     band.eq.shape = static_cast<Shape> (juce::roundToInt (value (slot, field::shape, static_cast<double> (f.shape))));
     band.eq.frequency = value (slot, field::frequency, f.frequency);
     band.eq.gain = find (slot, field::gain) != nullptr ? gainDbOf (slot, value (slot, field::gain, 0.0)) : f.gain;
+    band.mappedHeight = isFixed (slot) && bool (gainMapping (slot).toDb);
     band.eq.q = value (slot, field::q, f.q);
     band.eq.slope = value (slot, field::slope, f.slope);
     band.eq.brickwall = flag (field::brickwall, f.brickwall);

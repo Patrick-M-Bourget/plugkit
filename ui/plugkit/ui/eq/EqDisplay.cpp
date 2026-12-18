@@ -308,7 +308,13 @@ juce::String EqDisplay::spokenBand (int slot) const
     juce::StringArray parts { shapeNames()[static_cast<int> (band.shape)], value (field::frequency, valueText::frequency (band.frequency)) };
     if (hasGain (band.shape))
         parts.add (value (field::gain, valueText::signedDb (band.gain)));
-    parts.add ("Q " + value (field::q, valueText::q (band.q)));
+    if (editing.parameters().isFixed (slot) && isCut (band.shape))
+    {
+        if (auto* mapped = editing.parameters().find (slot, field::gain))
+            parts.add (mapped->getName (64) + " " + value (field::gain, {}));
+    }
+    else
+        parts.add ("Q " + value (field::q, valueText::q (band.q)));
     if (band.bypass)
         parts.add ("Bypassed");
     if (isDynamic (settings))
@@ -530,7 +536,9 @@ void EqDisplay::showHelpAt (juce::Point<float> position)
 {
     // The help strip reads it after this component has heard of the move: a handle's help, or the display's own
     // (none without setDisplayHelp, so the strip asks for a pointer on a control).
-    if (const int handle = slotAt (position); handle != 0)
+    if (const int handle = slotAt (position); handle != 0 && editing.parameters().allFixed() && displayHelp.isNotEmpty())
+        staple::setHelp (*this, displayHelp, displayHelpTitle);
+    else if (handle != 0)
         staple::setHelp (*this, "Drag to set Frequency and Gain, scroll for Q, right-click for more", "Band " + juce::String (handle));
     else if (dynamicRangeHandleAt (position) != 0)
         staple::setHelp (*this, "Drag to set how far Gain moves with the signal; double-click to clear it", "Dynamic Range");
@@ -564,7 +572,7 @@ float EqDisplay::xOf (double frequency) const { return geometry().xOf (frequency
 double EqDisplay::frequencyAt (float x) const { return geometry().frequencyAt (x); }
 float EqDisplay::yOf (double db) const { return geometry().yOf (db); }
 double EqDisplay::dbAt (float y) const { return geometry().dbAt (y); }
-juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return eq::handleOf (geometry(), band.eq); }
+juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return eq::handleOf (geometry(), band.eq, band.mappedHeight); }
 
 double EqDisplay::drawnGain (int slot, const DisplayBand& band) const
 {
@@ -617,7 +625,7 @@ EqFrame EqDisplay::frame() const
              .sampleRate = host.sampleRate(),
              .mono = ! host.isStereoPlacementAvailable(),
              .hover = hoverFades,
-             .globalBypass = globalBypassFade.value() };
+             .globalBypass = globalBypassFade.value(), .responseDb = responseDb, .passes = passes, .parameters = &editing.parameters() };
 }
 
 int EqDisplay::bandAreaAt (juce::Point<float> position) const
@@ -695,7 +703,7 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         editing.beginDynamicRangeDrag (handleSlot);
         return;
     }
-    if (slot == 0 && ! adding)
+    if (slot == 0 && ! adding && ! editing.parameters().allFixed())
     {
         // Spectrum Grab: pressing on the spectrum, near its drawn line, grabs the peak there once the
         // mouse moves.
@@ -833,6 +841,7 @@ void EqDisplay::mouseDoubleClick (const juce::MouseEvent& e)
         repaint();
         return;
     }
+    if (editing.parameters().allFixed()) return;
     if (const auto slot = editing.add (frequencyAt (e.position.x), dbAt (e.position.y)))
     {
         shown = heardSettings();

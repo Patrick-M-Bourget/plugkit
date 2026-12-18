@@ -6,7 +6,6 @@
 #include "Accessibility.h"
 #include "LoudnessMeter.h"
 #include "MeterNumber.h"
-#include "ShowMenu.h"
 #include "staple/Fonts.h"
 #include "staple/Help.h"
 #include "staple/Tokens.h"
@@ -192,28 +191,6 @@ private:
     LoudnessPanel& panel;
 };
 
-// ---- The chips ---------------------------------------------------------------------------------------------------
-
-class LoudnessPanel::Chip final : public staple::TextChip
-{
-public:
-    Chip (const juce::String& name, std::function<juce::PopupMenu()> m) : TextChip ({}, Look::plain, size::fs2), menu (std::move (m))
-    {
-        setName (name);
-        setTitle (name);
-        setChevron (true);
-        setTextIsValue (true);
-    }
-
-    void clicked() override
-    {
-        showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withStandardItemHeight (menuRowHeight));
-    }
-
-private:
-    std::function<juce::PopupMenu()> menu;
-};
-
 // ---- The panel ---------------------------------------------------------------------------------------------------
 
 LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
@@ -225,46 +202,27 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     bars = std::make_unique<Bars> (*this);
     addAndMakeVisible (*bars);
 
-    const SafePointer<LoudnessPanel> self (this);
-    readingButton = std::make_unique<Chip> ("Loudness Reading", [self] {
-        juce::PopupMenu popup;
-        if (self == nullptr)
-            return popup;
-        for (const auto reading : { Shown::shortTerm, Shown::momentary, Shown::integrated })
-        {
-            juce::PopupMenu::Item item (shownName (reading));
-            item.setTicked (reading == self->shownReading);
-            item.setAction ([self, reading] {
-                if (self == nullptr)
-                    return;
-                self->setShown (reading);
-                if (self->onShownChosen)
-                    self->onShownChosen (reading);
-            });
-            popup.addItem (std::move (item));
-        }
-        return popup;
-    });
-    scaleButton = std::make_unique<Chip> ("Loudness Scale", [self] {
-        juce::PopupMenu popup;
-        if (self == nullptr)
-            return popup;
-        const std::pair<Scale, juce::String> modes[] = { { Scale::plus9, "Target +9" }, { Scale::plus18, "Target +18" }, { Scale::absolute, "Absolute" } };
-        for (const auto& [mode, name] : modes)
-        {
-            juce::PopupMenu::Item item (name);
-            item.setTicked (mode == self->scaleMode);
-            item.setAction ([self, mode] {
-                if (self == nullptr)
-                    return;
-                self->setScale (mode);
-                if (self->onScaleChosen)
-                    self->onScaleChosen (mode);
-            });
-            popup.addItem (std::move (item));
-        }
-        return popup;
-    });
+    staple::ChoiceChip::Config readings;
+    readings.rowHeight = menuRowHeight;
+    readings.shown = [this] { return static_cast<int> (shownReading); };
+    readings.choose = [this] (int index) {
+        const auto reading = static_cast<Shown> (index);
+        setShown (reading);
+        if (onShownChosen) onShownChosen (reading);
+    };
+    readingButton = std::make_unique<staple::ChoiceChip> ("Loudness Reading",
+        juce::StringArray { shownName (Shown::shortTerm), shownName (Shown::momentary), shownName (Shown::integrated) }, readings);
+    staple::ChoiceChip::Config scales;
+    scales.rowHeight = menuRowHeight;
+    scales.shown = [this] { return static_cast<int> (scaleMode); };
+    scales.choose = [this] (int index) {
+        const auto mode = static_cast<Scale> (index);
+        setScale (mode);
+        if (onScaleChosen) onScaleChosen (mode);
+    };
+    scales.text = [this] (int index) { return scaleText (static_cast<Scale> (index)); };
+    scaleButton = std::make_unique<staple::ChoiceChip> ("Loudness Scale",
+        juce::StringArray { "Target +9", "Target +18", "Absolute" }, scales);
     staple::setHelp (*readingButton, "The reading the number shows: Short Term (the last 3 seconds), Momentary (the last 0.4 seconds) or Integrated (everything since the last restart).");
     staple::setHelp (*scaleButton, "The loudness scale: round the Target, 18 LU under it to 9 over or 27 under to 18 over, or fixed from -36 to 0 LUFS.");
     addAndMakeVisible (*readingButton);
@@ -374,19 +332,21 @@ double LoudnessPanel::position (double lufs) const
     return std::clamp ((lufs - bottomLufs()) / (topLufs() - bottomLufs()), 0.0, 1.0);
 }
 
-juce::String LoudnessPanel::scaleText() const
+juce::String LoudnessPanel::scaleText() const { return scaleText (scaleMode); }
+
+juce::String LoudnessPanel::scaleText (Scale mode) const
 {
-    if (scaleMode == Scale::absolute)
+    if (mode == Scale::absolute)
         return "Abs";
-    const auto step = juce::String (scaleMode == Scale::plus9 ? "+9" : "+18");
+    const auto step = juce::String (mode == Scale::plus9 ? "+9" : "+18");
     const auto name = settings.targetShortName ? settings.targetShortName() : juce::String();
     return name.isEmpty() ? step : name + " " + step;
 }
 
 void LoudnessPanel::follow()
 {
-    readingButton->setButtonText (shownName (shownReading));
-    scaleButton->setButtonText (scaleText());
+    readingButton->refresh();
+    scaleButton->refresh();
     pause.setToggleState (source.loudnessPaused(), juce::dontSendNotification);
     pause.setVisible (source.canPauseLoudness());
     resized();
@@ -419,8 +379,8 @@ juce::String LoudnessPanel::scaleLabelText (double lufs)
     return whole < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-whole) : juce::String (whole);
 }
 
-staple::TextChip& LoudnessPanel::readingChip() { return *readingButton; }
-staple::TextChip& LoudnessPanel::scaleChip() { return *scaleButton; }
+staple::ChoiceChip& LoudnessPanel::readingChip() { return *readingButton; }
+staple::ChoiceChip& LoudnessPanel::scaleChip() { return *scaleButton; }
 
 juce::Rectangle<int> LoudnessPanel::barsArea() const { return bars->getBounds(); }
 

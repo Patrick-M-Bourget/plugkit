@@ -35,10 +35,16 @@ ChoiceChip::ChoiceChip (const juce::String& title, juce::StringArray names, std:
       history (h), choices (std::move (names))
 {
     config.shown = std::move (read);
-    config.choose = [this, setChoice = std::move (write)] (int index) {
-        if (juce::isPositiveAndBelow (index, choices.size()))
-            setChoice (index);
-    };
+    config.choose = std::move (write);
+    setTextIsValue (true);
+    initialise (title);
+}
+
+ChoiceChip::ChoiceChip (const juce::String& title, juce::StringArray names, Config options)
+    : TextChip ({}, options.look, tokens::size::fs2), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
+      history (nullptr), choices (std::move (names)), config (std::move (options))
+{
+    jassert (config.shown && config.choose);
     setTextIsValue (true);
     initialise (title);
 }
@@ -49,10 +55,16 @@ void ChoiceChip::initialise (const juce::String& title)
     setTitle (title);
     setTooltip (title);
     setChevron (true);
-    onClick = [this] {
-        plugkit::ui::showChoiceMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this));
-    };
+    onClick = [this] { openMenu(); };
     show();
+}
+
+void ChoiceChip::openMenu()
+{
+    auto options = juce::PopupMenu::Options().withTargetComponent (this);
+    if (config.menuWidth > 0) options = options.withMinimumWidth (config.menuWidth);
+    if (config.rowHeight > 0) options = options.withStandardItemHeight (config.rowHeight);
+    plugkit::ui::showChoiceMenu (menu(), *this, options);
 }
 
 ChoiceChip::~ChoiceChip() { endStep(); }
@@ -89,8 +101,11 @@ juce::PopupMenu ChoiceChip::menu()
 
 void ChoiceChip::pick (int choice)
 {
+    if (config.offered == nullptr && ! juce::isPositiveAndBelow (choice, choices.size()))
+        return;
+    const juce::Component::SafePointer<ChoiceChip> safe (this);
     config.choose (choice);
-    show();
+    if (safe) safe->show();
 }
 
 bool ChoiceChip::keyPressed (const juce::KeyPress& key)
@@ -145,6 +160,8 @@ void ChoiceChip::show()
     if (getButtonText() != text)
     {
         setButtonText (text);
+        if (config.anchorRight && ! getBounds().isEmpty())
+            setBounds (getBounds().withLeft (getRight() - getIdealWidth()));
         if (isShowing())
             if (auto* handler = getAccessibilityHandler())
                 handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);

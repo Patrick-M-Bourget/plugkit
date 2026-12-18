@@ -3,6 +3,7 @@
 #include "plugkit/ui/eq/HandlesLayer.h"
 
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Painting.h"
 
@@ -94,7 +95,7 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
                                           .hover = frame.hover[static_cast<size_t> (slot - 1)],
                                           .dragged = frame.dragging && selected,
                                           .globalBypass = frame.globalBypass });
-        const auto centre = handleOf (geometry, band);
+        const auto centre = handleOf (geometry, band, frame.band (slot).mappedHeight);
         staple::handles::paintPoint (g, centre, style, bandColour (slot), shadows, origin);
         if (slot == frame.soloedSlot)
             staple::handles::paintSoloCue (g, centre, style.diameter);
@@ -108,7 +109,18 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
         for (int slot : frame.selected)
         {
             const auto& band = frame.band (slot).eq;
-            paintReadout (g, geometry, handleOf (geometry, band), dragReadout (slot, band));
+            auto readout = dragReadout (slot, band);
+            if (frame.parameters && frame.parameters->isFixed (slot) && isCut (band.shape))
+            {
+                if (auto* cutoff = frame.parameters->find (slot, field::frequency))
+                {
+                    readout.title = cutoff->getName (32);
+                    readout.value = cutoff->getCurrentValueAsText();
+                }
+                if (const auto& mapping = frame.parameters->gainMapping (slot); mapping.format)
+                    readout.value << "  " << mapping.format (mapping.fromDb (band.gain));
+            }
+            paintReadout (g, geometry, handleOf (geometry, band, frame.band (slot).mappedHeight), readout);
         }
 
     if (frame.marquee)

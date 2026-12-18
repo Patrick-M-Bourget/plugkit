@@ -134,6 +134,30 @@ TEST_CASE ("The Loudness Panel's scale runs round the Target, 18 LU under to 9 o
     CHECK (editorOf (host).lying.scaleText() == "+9");
 }
 
+TEST_CASE ("Loudness choices keep full menu names, short faces and separate callbacks")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& panel = editorOf (host).standing;
+    int readings = 0, scales = 0;
+    panel.onShownChosen = [&] (auto) { ++readings; };
+    panel.onScaleChosen = [&] (auto) { ++scales; };
+    auto& scale = panel.scaleChip();
+    REQUIRE (scale.keyPressed (juce::KeyPress (juce::KeyPress::downKey)));
+    CHECK (scale.getButtonText() == "Strm +18");
+    CHECK (scale.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString() == "Target +18");
+    CHECK (panel.shown() == LoudnessPanel::Shown::shortTerm);
+    CHECK (scales == 1);
+    CHECK (readings == 0);
+    panel.readingChip().pick (2);
+    CHECK (panel.shown() == LoudnessPanel::Shown::integrated);
+    CHECK (panel.scale() == LoudnessPanel::Scale::plus18);
+    CHECK (readings == 1);
+    panel.setScale (LoudnessPanel::Scale::absolute);
+    CHECK (scales == 1);
+    CHECK (scale.getButtonText() == "Abs");
+}
+
 TEST_CASE ("The Loudness Panel's number is the chosen reading, coloured against the Target")
 {
     juce::ScopedJuceInitialiser_GUI juce;

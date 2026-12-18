@@ -385,7 +385,7 @@ void knobsPage (PageContext& page)
     }
     {
         auto& s = page.add ("HeroControl with a ring and top icons", controls + "HeroControl.h  setTopIcons, addRing, setEnds",
-                            "The multi-function knob: Threshold in the centre, Hysteresis on its ring, Sync and Tap as icons above it.", 220, 240);
+                            "The multi-function knob: Threshold in the centre, Hysteresis on its ring, Tap and Sync at the upper corners.", 220, 240);
         auto& hero = s.make<staple::HeroControl> ("Threshold", "When it opens", t::knob::hero);
         s.make<Attachment> (page.parameter ("threshold"), hero.knob());
         refine (hero.knob(), staple::Icon::duck);
@@ -395,7 +395,7 @@ void knobsPage (PageContext& page)
         auto& tap = s.make<staple::IconButton> ("Tap", staple::Icon::tap);
         sync.setLitColour (colour::curveMain);
         sync.setToggleState (true, juce::dontSendNotification);
-        hero.setTopIcons ({ &sync, &tap });
+        hero.setTopIcons ({ &tap, &sync });
         auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter ("hysteresis"), staple::ParameterRing::Fill::fromStart);
         ring.setStyle (staple::ParameterRing::Style::hairline);
         hero.addRing (ring);
@@ -471,11 +471,18 @@ void knobsPage (PageContext& page)
 
 // Wheel ------------------------------------------------------------------------------------------------------------
 
-void wheelPage (PageContext& page)
+void wheelExamples (PageContext& page)
 {
     {
-        auto& s = page.add ("Wheel, refined, with satellite and dots", controls + "Wheel.h  setSatellite, setChoiceDots, setLook (refined)",
-                            "A strip's centre knob (reverb1's Decay): value in its face, Size on the satellite, Space as choice dots.", 300, 270);
+        auto& s = page.add ("Wheel   /   Value in the face", controls + "Wheel.h", "A Wheel wraps a Knob with a value and label. Add a satellite or dots only when another setting belongs here.", 220, 240);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("feedback"), "Feedback", refined::wheel, percent);
+        wheel.setLook (staple::Knob::Look::refined);
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 110, 120 }));
+        s.setHoverTarget (wheel.knob());
+    }
+    {
+        auto& s = page.add ("Wheel   /   Satellite and dots", controls + "Wheel.h  setSatellite, setChoiceDots, setLook (refined)",
+                            "Turn the main Knob for Decay, the smaller one for Size, or click a dot for Space. Reverb1 also lets you drag between spaces.", 300, 270);
         auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel, [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); });
         wheel.setSatellite (page.parameter ("size"), "Size", percent);
         wheel.setChoiceDots (page.parameter ("space"));
@@ -484,8 +491,8 @@ void wheelPage (PageContext& page)
         s.setHoverTarget (wheel.knob());
     }
     {
-        auto& s = page.add ("Wheel with corner icons and a split name", controls + "Wheel.h  setCornerIcon, setNameComponent; SplitReadout.h",
-                            "delay1's Time: Freeze, Sync, Ping-Pong and Mode on the diagonals; left and right times typed under it.", 280, 260);
+        auto& s = page.add ("Wheel   /   Corner actions", controls + "Wheel.h  setCornerIcon, setNameComponent; SplitReadout.h",
+                            "Four optional positions around one Knob. Delay1 uses the upper two for Tap and Sync. Try the split values below.", 280, 260);
         auto& wheel = s.make<staple::Wheel> (page.parameter ("predelay"), "Delay", refined::wheel);
         wheel.setLook (staple::Knob::Look::refined);
         int corner = 0;
@@ -494,6 +501,7 @@ void wheelPage (PageContext& page)
         {
             auto& b = s.make<staple::IconButton> (name, icon);
             b.setLitColour (colour::curveMain);
+            b.setClickingTogglesState (true);
             const staple::Wheel::Corner corners[] { staple::Wheel::Corner::upperLeft, staple::Wheel::Corner::upperRight,
                                                      staple::Wheel::Corner::lowerLeft, staple::Wheel::Corner::lowerRight };
             wheel.setCornerIcon (corners[corner++], &b);
@@ -505,13 +513,7 @@ void wheelPage (PageContext& page)
         s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 140, 130 }));
         s.setHoverTarget (wheel.knob());
     }
-    {
-        auto& s = page.add ("Wheel alone", controls + "Wheel.h", "Feedback without a satellite or dots.", 220, 240);
-        auto& wheel = s.make<staple::Wheel> (page.parameter ("feedback"), "Feedback", refined::wheel, percent);
-        wheel.setLook (staple::Knob::Look::refined);
-        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 110, 120 }));
-        s.setHoverTarget (wheel.knob());
-    }
+
 }
 
 // Timeless set -----------------------------------------------------------------------------------------------------
@@ -931,7 +933,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. Tap and Sync sit above Time. In Dual, choose Left or Right beside Sync. Open Duck and Gate beside Mix. The BPM readout controls the simulated host tempo.", shellWidth (930), shellHeight (510));
+                            "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. The study uses a simulated tempo and shows the curves alone. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -1027,7 +1029,7 @@ void delayPage (PageContext& page)
     delayTimingStudy (page);
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
-                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Drag Low Cut or Tone in the preview to change all four passes below.",
+                            "This isolated response plot shows four trips through the feedback filters. Drag Low Cut or Tone in Frequency to compare the passes here.",
                             460, 200);
         auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
         response.setResponse (page.processor.delayBindings().loopGain, 4);
@@ -1335,6 +1337,30 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     return strip;
 }
 
+// Display preferences live on the editor, outside APVTS. Reuse each menu's own callbacks so that
+// selecting here updates the actual display, including its target labels and automatic range changes.
+staple::ChoiceChip* displayChoice (juce::Component& parent, const juce::String& title)
+{
+    if (auto* chip = dynamic_cast<staple::ChoiceChip*> (&parent); chip && chip->getTitle() == title)
+        return chip;
+    for (auto* child : parent.getChildren())
+        if (auto* found = displayChoice (*child, title))
+            return found;
+    return nullptr;
+}
+
+void choiceStudy (PageContext& page, staple::ChoiceChip& fallback, const juce::String& title,
+                  const juce::String& header, const juce::String& note)
+{
+    auto* source = page.liveEditor ? displayChoice (*page.liveEditor, fallback.getTitle()) : &fallback;
+    if (! source) source = &fallback;
+    auto& s = page.add (title, header, note, 292, 52);
+    auto& chip = s.make<staple::ChoiceChip> (source->getTitle(), source->choiceNames(), source->choiceConfig());
+    chip.setName (source->getTitle() + " study");
+    s.place (chip, s.stageBounds().withSizeKeepingCentre (chip.widestIdealWidth(), 26));
+    s.setHoverTarget (chip);
+}
+
 void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
@@ -1359,6 +1385,8 @@ void dynamicPage (PageContext& page)
     s.place (display, { 0, 0, plotWidth, height });
     auto& zoom = s.make<staple::DisplayRangeChip> ([&live] { return live.rangeDb; }, [&live] (int db) { live.rangeDb = db; });
     s.place (zoom, { plotWidth - zoom.getIdealWidth() - 6, 8, zoom.getIdealWidth(), 24 });
+    choiceStudy (page, zoom, "eq1   /   Display range", "DisplayRangeChip.h  +  ChoiceChip.h",
+                 "Choose ±6, ±12 or ±30 dB to zoom the gain axis. In the live editor, a gain edit beyond the scale zooms out automatically.");
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
     s.stage().addChildComponent (panel);
     panel.setAnchor ({ plotWidth / 2, panelBottom });
@@ -1485,6 +1513,10 @@ using preview::PreviewPeak;
 void limiterPage (PageContext& page)
 {
     auto frame = editorPage (page, true);
+    choiceStudy (page, frame->editor.standing.readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
+                 "Change the full meter’s number. Momentary covers 400 ms, Short Term covers 3 seconds and Integrated measures since reset.");
+    choiceStudy (page, frame->editor.standing.scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
+                 "Choose +9 or +18 for headroom above the target. Absolute uses a fixed scale. Changing the scale leaves the target alone.");
     using namespace plugkit::ui;
 
     {
@@ -1834,11 +1866,13 @@ void reverbPage (PageContext& page)
         staple::useSemitoneEntry (pitchRing);
         auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the input plays so the dry sound stays clear.");
         duck.spokenValue = percent;
-        auto& preSync = s.make<staple::SectionTab> ("Sync");
-        preSync.setIcon (Icon::note);
-        preSync.setToggle (page.parameter ("reverb_sync"));
+        auto& preSync = s.make<staple::IconButton> ("Sync", Icon::note);
+        preSync.setClickingTogglesState (true);
+        preSync.setTitle ("Pre-delay Sync");
+        preSync.setLitColour (colour::dynRange);
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_sync"), preSync);
         staple::setHelp (preSync, "Switch pre-delay between milliseconds and note lengths at 120 BPM.", "Sync");
-        s.place (preSync, { at (-reach) - preSync.idealWidth() / 2, line + 4, preSync.idealWidth(), staple::SectionTab::idealHeight() });
+        s.place (preSync, staple::Wheel::cornerBounds (ms.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         staple::useUnitEntry (ms.knob(), "ms");
         staple::useNoteEntry (beat.knob(), page.parameter ("pre_delay_note").getNumSteps());
         auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
@@ -2961,11 +2995,10 @@ const std::vector<PageInfo>& pages()
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
-        { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
+        { "Knobs and rings", "knobs", "From a single Knob to a Wheel with a value, satellite, dots and corner actions.", [](PageContext& page) { knobsPage (page); wheelExamples (page); } },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
         { "Noise spectrum", "noise", "Input, profile, harmonics and confidence.", noisePage },
-        { "Wheel", "wheel", "A strip's centre knob, with its satellite, choice dots, corner icons and split name.", wheelPage },
     };
     return all;
 }

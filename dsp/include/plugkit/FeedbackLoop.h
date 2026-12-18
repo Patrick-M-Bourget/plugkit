@@ -35,6 +35,17 @@ namespace plugkit
 class LoopStage
 {
 public:
+    // The feedback path's DC blocker and optional one-pole Low Cut, shared by the engine and display.
+    static double lowCutMagnitude (double hz, double cornerHz, double dcHz, double sampleRate)
+    {
+        const double w = prewarpedGain (hz, sampleRate);
+        const auto highPass = [=] (double corner) {
+            const double r = w / prewarpedGain (corner, sampleRate);
+            return r / std::sqrt (1.0 + r * r);
+        };
+        return highPass (dcHz) * (cornerHz > 0.0 ? highPass (cornerHz) : 1.0);
+    }
+
     void prepare (double newSampleRate)
     {
         sampleRate = newSampleRate;

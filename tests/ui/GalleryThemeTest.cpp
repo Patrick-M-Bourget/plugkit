@@ -429,19 +429,19 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
     auto* view = harness::findChild<ReverbVisualizer> (page);
-    auto* sync = harness::findChild<staple::SectionTab> (page, [] (auto& b) { return b.getTitle() == "Sync"; });
+    auto* sync = harness::findChild<staple::IconButton> (page, [] (auto& b) { return b.getTitle() == "Pre-delay Sync"; });
     REQUIRE (view != nullptr);
     REQUIRE (sync != nullptr);
     const auto original = view->preDelayReadout();
     processor.set ("reverb_sync", 1);
-    REQUIRE (sync->face().getToggleState());
+    REQUIRE (sync->getToggleState());
     processor.set ("reverb_sync", 0);
-    REQUIRE_FALSE (sync->face().getToggleState());
+    REQUIRE_FALSE (sync->getToggleState());
     CHECK (view->preDelayReadout() == original);
-    sync->face().setToggleState (true, juce::sendNotificationSync);
+    sync->setToggleState (true, juce::sendNotificationSync);
     processor.set ("pre_delay_note", 10);
     CHECK (view->preDelayReadout() != original);
-    sync->face().setToggleState (false, juce::sendNotificationSync);
+    sync->setToggleState (false, juce::sendNotificationSync);
     CHECK (view->preDelayReadout() == original);
 }
 
@@ -575,7 +575,7 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
     CHECK (v.tapLane().isVisible());
     CHECK (v.drawnEchoes().front().seconds == 0.375);
     v.setView (DelayVisualizer::View::tone);
-    CHECK (v.toneControl().isVisible());
+    CHECK (v.frequencyDisplay().isVisible());
     CHECK_FALSE (v.tapLane().isVisible());
     processor.set ("delay_freeze", 1);
     v.setView (DelayVisualizer::View::trail);
@@ -652,7 +652,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
     CHECK (vertical->reading().seconds == horizontal->reading().seconds);
     CHECK (frame->editor.feed->loudnessPaused());
-    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical);
+    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical, [] (auto& c) { return c.getName() == "Target"; });
     REQUIRE (studyTarget != nullptr);
     studyTarget->pick (5);
     CHECK_FALSE (editor.fullTargets.match.isEnabled());
@@ -1622,10 +1622,10 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         const bool delay = info->slug == "delay1";
         if (! delay)
         {
-            auto* sync = harness::findChild<staple::SectionTab> (*frame, [] (auto& item) { return item.getName() == "Sync"; });
+            auto* sync = harness::findChild<staple::IconButton> (*frame, [] (auto& item) { return item.getTitle() == "Pre-delay Sync"; });
             REQUIRE (sync != nullptr);
-            sync->face().setToggleState (! sync->face().getToggleState(), juce::sendNotificationSync);
-            CHECK (sync->isLit() == (p.parameter ("reverb_sync").getValue() > 0.5f));
+            sync->setToggleState (! sync->getToggleState(), juce::sendNotificationSync);
+            CHECK (sync->getToggleState() == (p.parameter ("reverb_sync").getValue() > 0.5f));
             CHECK (sync->getY() > freeze->getBottom());
         }
         freeze->setToggleState (true, juce::sendNotificationSync);
@@ -1666,8 +1666,8 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         p.set ("delay_mode", 1);
         CHECK (channels->isVisible());
         const auto syncArea = channels->getParentComponent()->getLocalArea (sync, sync->getLocalBounds());
-        CHECK (channels->getX() == syncArea.getRight() + 6);
-        CHECK (channels->getBounds().getCentreY() == syncArea.getCentreY());
+        CHECK (! channels->getBounds().intersects (syncArea));
+        CHECK (channels->getBounds().getCentreY() < syncArea.getCentreY());
         p.set ("delay_tempo", 300);
         p.set ("delay_freeze", 1);
         REQUIRE (view->isFrozen());

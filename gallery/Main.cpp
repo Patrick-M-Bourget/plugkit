@@ -71,7 +71,7 @@ public:
             auto& view = dynamic_cast<gallery::GalleryView&> (*window->getContentComponent());
             const auto& pages = gallery::pages();
             for (size_t i = 0; i < pages.size(); ++i)
-                if (pages[i].slug == args[at + 1])
+                if (pages[i].slug == (args[at + 1] == "wheel" ? "knobs" : args[at + 1]))
                     view.show (static_cast<int> (i), gallery::State::rest);
         }
     }

@@ -2,6 +2,7 @@
 // 7ada278).
 #include "HeroControl.h"
 #include "HeroRow.h"
+#include "Wheel.h"
 
 #include "LabelledKnob.h"
 
@@ -92,23 +93,30 @@ int HeroControl::titleTop() const
 
 void HeroControl::resized()
 {
-    auto area = getLocalBounds();
-    if (! topIcons.empty())
-    {
-        auto row = area.removeFromTop (topIcon);
-        area.removeFromTop (topIconsGap);
-        const int count = static_cast<int> (topIcons.size());
-        int x = row.getCentreX() - (count * topIcon + (count - 1) * topIconGap) / 2;
-        for (auto* icon : topIcons)
-        {
-            icon->setBounds (x, row.getY(), topIcon, topIcon);
-            x += topIcon + topIconGap;
-        }
-    }
+    auto area = getLocalBounds().withTrimmedTop (knobTop());
     const int side = knobSize();
     dial.setBounds (area.removeFromTop (side).withSizeKeepingCentre (side, side));
     if (ring != nullptr)
         ring->setBounds (dial.getBounds());
+    if (topIcons.size() == 2)
+    {
+        const auto radius = ring != nullptr ? static_cast<float> (side) * 0.5f : dial.getFaceRadius();
+        for (size_t i = 0; i < topIcons.size(); ++i)
+        {
+            const auto corner = i == 0 ? Wheel::Corner::upperLeft : Wheel::Corner::upperRight;
+            topIcons[i]->setBounds (Wheel::cornerBounds (dial, *this, corner, radius).constrainedWithin (getLocalBounds()));
+        }
+    }
+    else if (! topIcons.empty())
+    {
+        const int count = static_cast<int> (topIcons.size());
+        int x = (getWidth() - count * topIcon - (count - 1) * topIconGap) / 2;
+        for (auto* icon : topIcons)
+        {
+            icon->setBounds (x, 0, topIcon, topIcon);
+            x += topIcon + topIconGap;
+        }
+    }
     titleSpot.setBounds (getLocalBounds().withTop (titleTop()).withHeight (titleHeight));
 }
 

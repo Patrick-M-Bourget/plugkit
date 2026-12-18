@@ -18,10 +18,9 @@ namespace staple
 // (staple::setHelp), which the help strip shows. The owner attaches the knob and sets the value's text. Its width is the
 // owner's (each plugin's row lays it out).
 //
-// Toggles that belong to the knob sit above it as icons (Pat, 2026-12-14: Sync, Auto and such are icons, above the
-// knobs), side by side and centred over its face (setTopIcons): Tab reaches them before the knob, as they read. A second
-// control on the knob's ring (a ParameterRing, the multi-function knob's) goes in with addRing, after the knob in Tab's
-// order. Both are the owner's; the control lays them out and makes them its children.
+// A pair of actions sits at the upper corners of the knob, outside any ring. Tab reaches them before
+// the knob in left-to-right order, then the knob, then its optional ring. The owner supplies the
+// icons and ring. HeroControl lays them out and makes them its children.
 class HeroControl final : public juce::Component
 {
 public:
@@ -31,7 +30,7 @@ public:
     void setValueText (const juce::String& text);
     void setHint (const juce::String& text);
     void setEnds (const juce::String& low, const juce::String& high);
-    // The toggles above the knob, left to right, each topIcon px square; none (the default) leaves no room above it.
+    // Two actions flank the knob at its upper corners. Other counts sit in a row above it.
     void setTopIcons (std::vector<juce::Component*> icons);
     // A control over the knob that sets its ring (ParameterRing), kept on the knob's bounds.
     void addRing (juce::Component& ring);

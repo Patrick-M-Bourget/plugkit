@@ -133,6 +133,7 @@ public:
     // unless empty.
     juce::String text();
     juce::String readOnlyText;
+    std::function<juce::String (double)> parameterText;
     // Attached to a parameter; without one it shows readOnlyText, disabled.
     bool hasParameter = true;
 

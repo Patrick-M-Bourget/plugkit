@@ -107,6 +107,7 @@ struct PageContext
     State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     bool hasLiveEditor = false;
+    juce::Component* liveEditor = nullptr;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
 

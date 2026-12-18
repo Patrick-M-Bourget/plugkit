@@ -3,16 +3,38 @@
 
 #include "DisplayRangeChip.h"
 
-#include "../../ShowMenu.h"
 #include "../../ValueText.h"
+
+#include <algorithm>
 
 namespace staple
 {
 
 namespace
 {
-// The menu's width and rows (HANDOFF.md, the Display Range listbox).
-constexpr int menuWidth = 93, menuRowHeight = 26;
+using plugkit::ui::display::displayRanges;
+
+juce::StringArray rangeNames()
+{
+    juce::StringArray names;
+    for (int db : displayRanges)
+        names.add (DisplayRangeChip::rangeText (db));
+    return names;
+}
+
+ChoiceChip::Config rangeChoices (std::function<int()> get, std::function<void (int)> set)
+{
+    ChoiceChip::Config options;
+    options.shown = [get] {
+        return static_cast<int> (std::find (std::begin (displayRanges), std::end (displayRanges), get()) - std::begin (displayRanges));
+    };
+    options.choose = [set] (int index) { set (displayRanges[index]); };
+    options.look = TextChip::Look::filled;
+    options.menuWidth = 93;
+    options.rowHeight = 26;
+    options.anchorRight = true;
+    return options;
+}
 } // namespace
 
 juce::String DisplayRangeChip::rangeText (int rangeDb)
@@ -22,51 +44,8 @@ juce::String DisplayRangeChip::rangeText (int rangeDb)
 }
 
 DisplayRangeChip::DisplayRangeChip (std::function<int()> get, std::function<void (int)> set)
-    : TextChip (rangeText (get()), Look::filled, tokens::size::fs2), plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      rangeDb (std::move (get)), setRangeDb (std::move (set))
+    : ChoiceChip ("Display Range", rangeNames(), rangeChoices (std::move (get), std::move (set)))
 {
-    setName ("Display Range");
-    setTitle ("Display Range");
-    setChevron (true);
-    setTextIsValue (true);
-}
-
-juce::PopupMenu DisplayRangeChip::menu()
-{
-    juce::PopupMenu popup;
-    const juce::Component::SafePointer<DisplayRangeChip> chip (this);
-    for (int range : plugkit::ui::display::displayRanges)
-    {
-        juce::PopupMenu::Item item (rangeText (range));
-        item.setTicked (range == rangeDb());
-        item.setAction ([chip, range] {
-            if (chip == nullptr)
-                return;
-            chip->setRangeDb (range);
-            chip->follow();
-        });
-        popup.addItem (std::move (item));
-    }
-    return popup;
-}
-
-void DisplayRangeChip::clicked()
-{
-    plugkit::ui::showChoiceMenu (menu(), *this,
-                           juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (menuWidth).withStandardItemHeight (menuRowHeight));
-}
-
-void DisplayRangeChip::follow()
-{
-    const auto shown = rangeText (rangeDb());
-    if (shown == getButtonText())
-        return;
-    setButtonText (shown);
-    // Its width follows its text; it keeps its right edge.
-    if (! getBounds().isEmpty())
-        setBounds (getBounds().withLeft (getRight() - getIdealWidth()));
-    if (auto* handler = getAccessibilityHandler())
-        handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
 }
 
 } // namespace staple

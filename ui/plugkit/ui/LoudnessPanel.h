@@ -7,7 +7,7 @@
 #include "EditorTick.h"
 #include "LoudnessSource.h"
 #include "staple/controls/IconButton.h"
-#include "staple/controls/TextChip.h"
+#include "staple/controls/ChoiceChip.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -100,8 +100,8 @@ public:
     juce::Rectangle<int> numberArea() const { return numberBox; }
     juce::Rectangle<int> barsArea() const;
     juce::Rectangle<float> barArea (Shown reading) const;
-    staple::TextChip& readingChip();
-    staple::TextChip& scaleChip();
+    staple::ChoiceChip& readingChip();
+    staple::ChoiceChip& scaleChip();
     staple::IconButton& pauseButton() { return pause; }
     staple::IconButton& restartButton() { return restart; }
 
@@ -114,11 +114,11 @@ public:
 
 private:
     class Bars;
-    class Chip;
 
     void tick (double seconds) override;
     bool isActive() const override { return moving; }
     bool lying() const { return settings.orientation == Orientation::lying; }
+    juce::String scaleText (Scale mode) const;
     void follow();
 
     LoudnessSource& source;
@@ -130,7 +130,7 @@ private:
     bool moving = false;
 
     std::unique_ptr<Bars> bars;
-    std::unique_ptr<Chip> readingButton, scaleButton;
+    std::unique_ptr<staple::ChoiceChip> readingButton, scaleButton;
     staple::IconButton pause { "Pause", staple::Icon::pause }, restart { "Restart", staple::Icon::restart };
     juce::Component* targetChip = nullptr;
     juce::Component* accessory = nullptr;
