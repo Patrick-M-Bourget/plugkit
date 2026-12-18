@@ -326,10 +326,15 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
         CHECK (decay->getLocalBounds().contains (decay->satellite()->getBounds()));
     }
     CHECK (juce::roundToInt (strip->bulgeHeight()) == staple::ControlStrip::bulgeHeightFor (wheel->knob().getDiameter()));
+    CHECK_FALSE (wheel->knob().commitTypedText ("2 kHz"));
+    REQUIRE (wheel->knob().commitTypedText ("1650 ms"));
+    CHECK (std::abs (study->knob().getValue() - 1.65) < 0.001);
+    REQUIRE (study->knob().commitTypedText ("Infinite"));
+    CHECK (juce::approximatelyEqual (wheel->knob().getValue(), wheel->knob().getMaximum()));
     processor.set ("reverb_space", 1.25f);
     CHECK (wheel->choiceDots()->position() == 1.25f);
     CHECK (study->choiceDots()->position() == 1.25f);
-    auto* tab = harness::findChild<staple::SectionTab> (*frame);
+    auto* tab = harness::findChild<staple::SectionTab> (*frame, [] (auto& item) { return item.getName() == "Duck & Gate"; });
     auto* card = harness::findChild<staple::SlideOutPanel> (*frame);
     REQUIRE (tab != nullptr);
     REQUIRE (card != nullptr);
@@ -379,19 +384,19 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
     auto* view = harness::findChild<ReverbVisualizer> (page);
-    auto* sync = harness::findChild<staple::IconButton> (page, [] (auto& b) { return b.getTitle() == "Sync"; });
+    auto* sync = harness::findChild<staple::SectionTab> (page, [] (auto& b) { return b.getTitle() == "Sync"; });
     REQUIRE (view != nullptr);
     REQUIRE (sync != nullptr);
     const auto original = view->preDelayReadout();
     processor.set ("reverb_sync", 1);
-    REQUIRE (sync->getToggleState());
+    REQUIRE (sync->face().getToggleState());
     processor.set ("reverb_sync", 0);
-    REQUIRE_FALSE (sync->getToggleState());
+    REQUIRE_FALSE (sync->face().getToggleState());
     CHECK (view->preDelayReadout() == original);
-    sync->setToggleState (true, juce::sendNotificationSync);
+    sync->face().setToggleState (true, juce::sendNotificationSync);
     processor.set ("pre_delay_note", 10);
     CHECK (view->preDelayReadout() != original);
-    sync->setToggleState (false, juce::sendNotificationSync);
+    sync->face().setToggleState (false, juce::sendNotificationSync);
     CHECK (view->preDelayReadout() == original);
 }
 
@@ -1563,15 +1568,20 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto button = [&] (const char* name) {
             auto* item = harness::findChild<staple::IconButton> (*frame, [name] (auto& b) { return b.getTitle() == name; });
             REQUIRE (item != nullptr);
-            CHECK (item->getWidth() == 26);
+            CHECK (item->getWidth() >= 20);
             CHECK_FALSE (staple::helpAt (item).isEmpty());
             return item;
         };
         auto* freeze = button ("Freeze");
-        auto* sync = button ("Sync");
         const bool delay = info->slug == "delay1";
-        sync->setToggleState (! sync->getToggleState(), juce::sendNotificationSync);
-        CHECK (sync->isLit() == (p.parameter (delay ? "delay_sync" : "reverb_sync").getValue() > 0.5f));
+        if (! delay)
+        {
+            auto* sync = harness::findChild<staple::SectionTab> (*frame, [] (auto& item) { return item.getName() == "Sync"; });
+            REQUIRE (sync != nullptr);
+            sync->face().setToggleState (! sync->face().getToggleState(), juce::sendNotificationSync);
+            CHECK (sync->isLit() == (p.parameter ("reverb_sync").getValue() > 0.5f));
+            CHECK (sync->getY() > freeze->getBottom());
+        }
         freeze->setToggleState (true, juce::sendNotificationSync);
         REQUIRE (p.parameter (delay ? "delay_freeze" : "reverb_freeze").getValue() > 0.5f);
         const auto presets = session.presetLibrary().factoryPresets();
@@ -1585,23 +1595,39 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         view->setView (DelayVisualizer::View::field);
         taps->setToggleState (true, juce::sendNotificationSync);
         CHECK (view->view() == DelayVisualizer::View::trail);
+        auto* sync = button ("Sync");
+        auto* time = sync->findParentComponentOfClass<staple::HeroControl>();
+        REQUIRE (time != nullptr);
+        CHECK (time->getTitle() == "Time");
         auto* gate = button ("Gate");
-        auto* threshold = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; });
-        REQUIRE (threshold != nullptr);
+        auto* panel = gate->findParentComponentOfClass<staple::SlideOutPanel>();
+        REQUIRE (panel != nullptr);
+        auto* threshold = &panel->threshold();
         CHECK_FALSE (threshold->isEnabled());
         gate->setToggleState (true, juce::sendNotificationSync);
         CHECK (threshold->isEnabled());
-        threshold->setting().setValue (-24, juce::sendNotificationSync);
+        threshold->setValue (-24, juce::sendNotificationSync);
+        CHECK (harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; }) == nullptr);
         auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
         REQUIRE (tempo != nullptr);
         auto* tap = button ("Tap Tempo");
+        CHECK (tap->getParentComponent() == time);
+        CHECK (tap->getRight() <= sync->getX());
+        auto* channels = harness::findChild<staple::SegmentedSwitch> (*frame, [] (auto& c) { return c.getName() == "Time Channel"; });
+        REQUIRE (channels != nullptr);
+        p.set ("delay_mode", 0);
+        CHECK_FALSE (channels->isVisible());
         p.set ("delay_mode", 1);
+        CHECK (channels->isVisible());
+        const auto syncArea = channels->getParentComponent()->getLocalArea (sync, sync->getLocalBounds());
+        CHECK (channels->getX() == syncArea.getRight() + 6);
+        CHECK (channels->getBounds().getCentreY() == syncArea.getCentreY());
         p.set ("delay_tempo", 300);
         p.set ("delay_freeze", 1);
         REQUIRE (view->isFrozen());
         const auto views = view->getLocalArea (&view->viewSwitch(), view->viewSwitch().getLocalBounds());
         int previousRight = views.getRight();
-        for (auto* control : std::array<juce::Component*, 7> { freeze, taps, gate, threshold, sync, tempo, tap })
+        for (auto* control : std::array<juce::Component*, 3> { freeze, taps, tempo })
         {
             const auto bounds = view->getLocalArea (control, control->getLocalBounds());
             CHECK (bounds.getX() >= previousRight);
@@ -1610,9 +1636,17 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
             previousRight = bounds.getRight();
         }
         CHECK (tempo->isEnabled());
+        CHECK_FALSE (time->knob().commitTypedText ("220 ms"));
+        CHECK (time->knob().commitTypedText ("1/8t"));
         p.set ("delay_freeze", 0);
         p.set ("delay_sync", 0);
         CHECK_FALSE (tempo->isEnabled());
+        p.set ("delay_channel", 1);
+        const auto left = p.parameter ("echo_ms").getValue();
+        CHECK_FALSE (time->knob().commitTypedText ("1/8t"));
+        CHECK (time->knob().commitTypedText ("0.45 s"));
+        CHECK (std::abs (p.delayBindings().read().timeRightMs - 450.0) < 0.01);
+        CHECK (p.parameter ("echo_ms").getValue() == left);
         CHECK (threshold->isEnabled());
         auto bindings = p.delayBindings();
         CHECK (std::abs (bindings.read().gateThresholdDb + 24) < 0.01);
@@ -1687,14 +1721,14 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* tone = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.getName() == "Tone"; });
     REQUIRE (tone != nullptr);
     CHECK (tone->valueText() == "Off");
-    auto* start = selector ("Start");
-    auto* channel = selector ("Time");
-    REQUIRE (start->isVisible());
-    p.set ("bypass", 1);
-    CHECK (start->getWidth() == start->getIdealWidth());
-    p.set ("bypass", 0);
+    auto* start = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Start Side"; });
+    auto* channel = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Time Channel"; });
+    REQUIRE (start != nullptr);
+    REQUIRE (channel != nullptr);
+    CHECK (selector ("Style")->getX() < selector ("Stereo")->getX());
+    REQUIRE (start->isEnabled());
     CHECK_FALSE (channel->isVisible());
-    start->chip().pick (1);
+    start->segment (1).onClick();
     REQUIRE_FALSE (view->drawnEchoes().empty());
     CHECK (view->drawnEchoes().front().channel == 1);
     REQUIRE (ring ("Cross") != nullptr);
@@ -1703,7 +1737,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     CHECK (view->drawnEchoes()[1].number == view->drawnEchoes()[2].number);
     p.set ("delay_sync", 0);
     p.set ("delay_mode", 0);
-    CHECK_FALSE (start->isVisible());
+    CHECK_FALSE (start->isEnabled());
     REQUIRE (ring ("Spread") != nullptr);
     CHECK (ring ("Cross") == nullptr);
     ring ("Spread")->setValue (20, juce::sendNotificationSync);
@@ -1711,12 +1745,12 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     p.set ("delay_mode", 1);
     CHECK (ring ("Spread") == nullptr);
     REQUIRE (channel->isVisible());
-    channel->chip().pick (1);
+    channel->segment (1).onClick();
     auto* right = harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Time right" && c.getParentComponent()->isVisible(); });
     REQUIRE (right != nullptr);
     right->setValue (640, juce::sendNotificationSync);
     p.set ("bypass", 1);
-    CHECK (channel->getWidth() == channel->getIdealWidth());
+    CHECK (channel->getWidth() == channel->idealWidth());
     p.set ("bypass", 0);
     const auto settings = p.delayBindings().read();
     CHECK (std::abs (settings.timeLeftMs - 375) < 0.01);
@@ -1806,6 +1840,11 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
             return harness::findChild<staple::LabelledKnob> (*frame, [name] (auto& k) { return k.getName() == name; });
         };
         auto* attack = find ("Attack");
+        auto* depth = harness::findChild<staple::HeroControl> (*heroes, [] (auto& c) { return c.getTitle() == "Depth"; });
+        REQUIRE (depth != nullptr);
+        CHECK_FALSE (depth->knob().commitTypedText ("2k"));
+        REQUIRE (depth->knob().commitTypedText ("-18 dB"));
+        CHECK (std::abs (depth->knob().getValue() - 18.0) < 0.01);
         auto* ratio = find ("Gate Ratio");
         REQUIRE (attack != nullptr);
         REQUIRE (ratio != nullptr);

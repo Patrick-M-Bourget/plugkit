@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/BandPanel.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/BandPanel.h"
 
@@ -294,6 +295,8 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
     gain.setBipolar (true);
     gain.setDecibelFace();
+    staple::useUnitEntry (frequency, "Hz");
+    staple::useUnitEntry (gain, "dB");
     setBandGlyph (frequency, BandGlyph::frequency);
     setBandGlyph (q, BandGlyph::q);
     const std::tuple<staple::Knob*, juce::Label*, const char*> knobLabels[] = { { &frequency, &frequencyLabel, "Frequency" },

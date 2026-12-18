@@ -188,10 +188,13 @@ TEST_CASE ("parseValue reads Hz on a parameter with no unit, and refuses it on o
     CHECK_FALSE (staple::parseValue ("3 dB", "Hz").has_value());
 }
 
-TEST_CASE ("parseValue reads k for thousands on any unit and % only on a percentage")
+TEST_CASE ("parseValue reserves k for frequencies and unspecified units and % for percentages")
 {
     CHECK (staple::parseValue ("4.5k", "Hz") == 4500.0);
     CHECK (staple::parseValue ("1k", "") == 1000.0);
+    CHECK (staple::parseValue ("2,5 kHz", "Hz") == 2500.0);
+    CHECK_FALSE (staple::parseValue ("2k", "dB").has_value());
+    CHECK_FALSE (staple::parseValue ("1 kHz", "ms").has_value());
     CHECK (staple::parseValue ("50%", "%") == 50.0);
     CHECK_FALSE (staple::parseValue ("50%", "dB").has_value());
     CHECK_FALSE (staple::parseValue ("50%", "ms").has_value());

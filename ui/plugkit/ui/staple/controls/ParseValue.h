@@ -8,12 +8,20 @@
 
 #include <optional>
 
+namespace plugkit::ui { class KeyboardSlider; }
+
 namespace staple
 {
 
+// Install a strict editor on a physical quantity. The optional alternate
+// label uses the same numeric scale (e.g. dBTP on Ceiling).
+void useUnitEntry (plugkit::ui::KeyboardSlider&, const juce::String& unit, const juce::String& alternate = {});
+void useNoteEntry (plugkit::ui::KeyboardSlider&, int noteCount);
+void useDecayEntry (plugkit::ui::KeyboardSlider&);
+
 // A value typed into a control, in the units of a parameter whose label is unit ("Hz", "dB", "ms", "s",
 // "%" or none): a number, with an optional sign (a minus may be U+2212) and a comma or a point, then optionally a unit. "k" and
-// "kHz" multiply by 1000; "s" typed for a parameter in ms, or "ms" for one in s, converts. Nothing when
+// "kHz" multiply by 1000 for frequencies or an unspecified unit; "s" typed for a parameter in ms, or "ms" for one in s, converts. Nothing when
 // the text is anything else, so the caller can try the parameter's own text instead.
 std::optional<double> parseValue (const juce::String& text, const juce::String& unit = {});
 

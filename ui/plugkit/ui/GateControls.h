@@ -1,5 +1,6 @@
 #pragma once
 
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "ThresholdLine.h"
 #include "staple/Fonts.h"
 #include "staple/controls/IconButton.h"
@@ -65,6 +66,10 @@ inline void configurePanel (PanelControls c)
     for (auto* dial : { &c.attack, &c.hold, &c.release })
         dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
     c.lookahead.knob().setNumericFace (timeText);
+    staple::useUnitEntry (c.lookahead.knob(), "ms");
+    staple::useUnitEntry (c.lowCut.knob(), "Hz");
+    staple::useUnitEntry (c.highCut.knob(), "Hz");
+    staple::useUnitEntry (c.knee, "dB");
     c.ratio.knob().setNumericFace ([dial = &c.ratio] (double) { return dial->valueText(); });
     for (auto* dial : { &c.lowCut, &c.highCut })
         dial->knob().setNumericFace ([] (double hz) { return valueText::frequency (hz); });
@@ -159,6 +164,14 @@ inline void configureRow (staple::HeroRow& row, staple::HeroControl& character, 
     depth.knob().setGlyph (staple::Icon::distance);
     depth.setHint ("Set the maximum attenuation in Gate or Duck mode.");
     threshold.knob().setDecibelFace();
+    staple::useUnitEntry (threshold.knob(), "dB");
+    staple::useUnitEntry (ring, "dB");
+    // Depth is stored as a positive attenuation and displayed as a cut.
+    staple::useUnitEntry (depth.knob(), "dB");
+    depth.knob().parseTypedValue = [parse = depth.knob().parseTypedValue] (const juce::String& text) -> std::optional<double> {
+        if (auto value = parse (text)) return std::abs (*value);
+        return {};
+    };
     threshold.setHint ("Set the opening level. Drag the outer ring to adjust hysteresis.");
     ring.describe (hysteresis);
     ring.textFromValueFunction = [] (double db) { return valueText::signedDb (db, { .plus = false }); };
