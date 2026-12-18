@@ -303,6 +303,15 @@ Every plugin keeps the 44 px footer layout slot. EditorShell draws one soft radi
 
 Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and configures the output popover in its `Config`; then its pieces `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with numeric gain faces and optional hairline pan rings via `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
 
+## Preset data
+
+Set both `Session::Config::presetData` callbacks to include non-parameter settings in A/B Compare, Copy, undo and redo, Modified and preset files. Leave them unset to retain the parameter-only format.
+
+- `capture()` returns an independent `juce::ValueTree` named `PresetData`. Keep it inexpensive because Modified can check it on every editor tick. Cache large immutable encodings in the consumer.
+- `apply(tree)` validates and restores the consumer's data. An absent child in a full session or an old inactive side means reset. A settings-only preset instead keeps the current snapshot and records that as the loaded baseline. To explicitly clear data, save an empty `PresetData` child.
+- User presets store the child beside their parameters. Host sessions store it under `ABCompare` for the active side, under `Side` for the other side, and in each `LoadedPreset`. Migrate old formats in the consumer before restore.
+- Host save and restore can call the callbacks off the message thread. Synchronize with control-side writers. Never touch components, retain a mutable input tree, or access the audio thread's live buffers. Neither callback runs under the A/B spin lock.
+
 ## Not on main yet
 
 None: every piece above is on main (2026-12-15). Add a row here for a piece in an open PR, and move it up when it merges.

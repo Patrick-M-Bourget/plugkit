@@ -35,7 +35,7 @@ Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTree
       config (std::move (c)),
       presetType (config.presetType.isValid() ? config.presetType : parameters.state.getType()),
       history (processor),
-      compare (parameters, history, config.isPresetSetting),
+      compare (parameters, history, config.isPresetSetting, config.presetData),
       library ({ config.productName,
                  config.presetFileExtension,
                  presetType,
@@ -52,8 +52,10 @@ Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTree
 
 juce::ValueTree Session::presetState()
 {
-    return capturePresetSettings (parameters, config.isPresetSetting, presetType)
-        .setProperty (versionProperty, config.stateVersion, nullptr);
+    auto result = capturePresetSettings (parameters, config.isPresetSetting, presetType);
+    if (config.presetData)
+        result.appendChild (config.presetData.capture().createCopy(), nullptr);
+    return result.setProperty (versionProperty, config.stateVersion, nullptr);
 }
 
 bool Session::loadPreset (const juce::ValueTree& preset, const juce::String& name, const juce::String& folder)

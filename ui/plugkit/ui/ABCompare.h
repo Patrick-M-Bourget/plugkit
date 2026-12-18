@@ -10,6 +10,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <functional>
 
 namespace plugkit::ui
 {
@@ -20,6 +21,17 @@ enum class CompareSide
     B,
 };
 
+// Optional single child named PresetData. Supply both callbacks. Return an
+// independent immutable snapshot. Missing data on full restore means reset.
+// capture may also run on a host save thread and apply on a restore thread.
+// Neither callback runs under the comparison spin lock or in audio processing.
+struct PresetData
+{
+    std::function<juce::ValueTree()> capture;
+    std::function<void (const juce::ValueTree&)> apply;
+    explicit operator bool() const { return capture && apply; }
+};
+
 // A/B Compare: two independent sets of the settings a Preset holds, each with its own Loaded Preset or
 // none. The host parameters are the side you're on; the other side is kept here. B starts as a copy of
 // A, and stays one until it is first selected, when it takes A's Loaded Preset too. Its state is
@@ -28,7 +40,8 @@ enum class CompareSide
 class ABCompare final : private EditHistory::OutsideState
 {
 public:
-    ABCompare (juce::AudioProcessorValueTreeState& parameters, EditHistory& history, IsPresetSetting isPresetSetting = everyParameterButGlobalBypass);
+    ABCompare (juce::AudioProcessorValueTreeState& parameters, EditHistory& history, IsPresetSetting isPresetSetting = everyParameterButGlobalBypass,
+               PresetData data = {});
     ~ABCompare() override;
 
     CompareSide side() const;
@@ -100,6 +113,9 @@ private:
     juce::AudioProcessorValueTreeState& parameters;
     EditHistory& history;
     const IsPresetSetting isPresetSetting;
+    const PresetData data;
+    juce::ValueTree captureSide() const;
+    void appendData (juce::ValueTree& tree, const juce::ValueTree& source = {}) const;
     mutable juce::SpinLock lock; // a host may save or restore while the editor switches sides
     State state;
     // Each side's last load or save, A then B: the Loaded Preset's name then and its folder. Message

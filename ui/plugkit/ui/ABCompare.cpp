@@ -12,6 +12,7 @@ namespace plugkit::ui
 
 namespace
 {
+const juce::Identifier dataType { "PresetData" };
 const juce::Identifier activeProperty { "active" }, sideType { "Side" }, idProperty { "id" }, valueProperty { "value" },
     loadedPresetType { "LoadedPreset" }, sideProperty { "side" }, nameProperty { "name" };
 
@@ -20,8 +21,8 @@ juce::String nameOf (CompareSide side) { return side == CompareSide::A ? "A" : "
 
 const juce::Identifier ABCompare::stateType { "ABCompare" };
 
-ABCompare::ABCompare (juce::AudioProcessorValueTreeState& p, EditHistory& h, IsPresetSetting presetSetting)
-    : parameters (p), history (h), isPresetSetting (std::move (presetSetting))
+ABCompare::ABCompare (juce::AudioProcessorValueTreeState& p, EditHistory& h, IsPresetSetting presetSetting, PresetData payload)
+    : parameters (p), history (h), isPresetSetting (std::move (presetSetting)), data (std::move (payload))
 {
     history.track (this);
 }
@@ -58,6 +59,8 @@ void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, co
         arriving = settings;
         ++changes;
     }
+    if (data)
+        data.apply (settings.getChildWithName (dataType));
     if (kept == nullptr)
         applyPresetSettings (parameters, isPresetSetting, settings);
     else
@@ -68,19 +71,43 @@ void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, co
     ++changes;
 }
 
+void ABCompare::appendData (juce::ValueTree& tree, const juce::ValueTree& source) const
+{
+    if (! data)
+        return;
+    // Settings-only presets keep the current payload, including in the
+    // Loaded Preset baseline used for Modified, undo and session saves.
+    auto child = source.getChildWithName (dataType);
+    if (! child.isValid() && source.hasType (sideType))
+        return; // A legacy side has no payload, even during a concurrent host save.
+    if (! child.isValid())
+        child = data.capture();
+    jassert (child.hasType (dataType));
+    tree.appendChild (child.createCopy(), nullptr);
+}
+
+juce::ValueTree ABCompare::captureSide() const
+{
+    auto side = capturePresetSettings (parameters, isPresetSetting, sideType);
+    appendData (side);
+    return side;
+}
+
 void ABCompare::select (CompareSide side)
 {
     if (side == this->side())
         return;
     history.beginTransaction();
     auto next = current();
-    const auto target = std::exchange (next.other, capturePresetSettings (parameters, isPresetSetting, sideType));
+    const auto target = std::exchange (next.other, captureSide());
     next.active = side;
     if (target.isValid())
         putOnParameters (target, std::move (next));
     else
     {
         // B, still a copy of A, is selected for the first time: it takes A's Loaded Preset too.
+        if (data)
+            data.apply (next.other.getChildWithName (dataType));
         next.loadedOn (CompareSide::B) = next.loadedOn (CompareSide::A);
         loadedFrom[indexOf (CompareSide::B)] = loadedFrom[indexOf (CompareSide::A)];
         set (std::move (next));
@@ -95,7 +122,7 @@ void ABCompare::copyToOther()
     const auto to = next.active == CompareSide::A ? CompareSide::B : CompareSide::A;
     next.loadedOn (to) = next.loadedOn (next.active);
     loadedFrom[indexOf (to)] = loadedFrom[indexOf (next.active)];
-    next.other = capturePresetSettings (parameters, isPresetSetting, sideType);
+    next.other = captureSide();
     set (std::move (next));
     history.endTransaction();
 }
@@ -131,7 +158,9 @@ void ABCompare::presetSaved (const juce::ValueTree& preset, const juce::String& 
 
 juce::ValueTree ABCompare::loadedPresetOf (const juce::ValueTree& preset, const juce::String& name)
 {
-    return presetSettingsAsLoaded (parameters, isPresetSetting, preset, loadedPresetType).setProperty (nameProperty, name, nullptr);
+    auto result = presetSettingsAsLoaded (parameters, isPresetSetting, preset, loadedPresetType);
+    appendData (result, preset);
+    return result.setProperty (nameProperty, name, nullptr);
 }
 
 juce::String ABCompare::loadedPresetName() const
@@ -154,7 +183,8 @@ bool ABCompare::isModified() const
         return false;
     if (loaded != loadedIndex.tree)
         loadedIndex = { loaded, presetSettingValues (parameters, isPresetSetting, loaded) };
-    return ! parametersHold (loadedIndex.values);
+    return ! parametersHold (loadedIndex.values)
+        || (data && ! data.capture().isEquivalentTo (loaded.getChildWithName (dataType)));
 }
 
 juce::ValueTree ABCompare::treeOf (const State& s)
@@ -170,8 +200,9 @@ juce::ValueTree ABCompare::treeOf (const State& s)
 
 juce::ValueTree ABCompare::capture() const
 {
-    const juce::SpinLock::ScopedLockType hold (lock);
-    return treeOf (state);
+    auto result = treeOf (current());
+    appendData (result);
+    return result;
 }
 
 juce::ValueTree ABCompare::savedState() const
@@ -190,6 +221,8 @@ juce::ValueTree ABCompare::savedState() const
             comingIn = arriving;
         }
         auto saved = parameters.copyState();
+        auto comparison = treeOf (kept);
+        appendData (comparison, comingIn);
         {
             const juce::SpinLock::ScopedLockType hold (lock);
             const int changed = changes - changesBefore;
@@ -197,9 +230,10 @@ juce::ValueTree ABCompare::savedState() const
                 continue;
         }
         for (const auto& setting : comingIn)
-            saved.getChildWithProperty (idProperty, setting.getProperty (idProperty))
-                .setProperty (valueProperty, setting.getProperty (valueProperty), nullptr);
-        saved.appendChild (treeOf (kept), nullptr);
+            if (setting.hasType ("PARAM"))
+                saved.getChildWithProperty (idProperty, setting.getProperty (idProperty))
+                    .setProperty (valueProperty, setting.getProperty (valueProperty), nullptr);
+        saved.appendChild (comparison, nullptr);
         return saved;
     }
 }
@@ -214,6 +248,8 @@ void ABCompare::restore (const juce::ValueTree& saved)
         if (const auto loaded = saved.getChildWithProperty (sideProperty, nameOf (side)); loaded.hasType (loadedPresetType))
             next.loadedOn (side) = loaded.createCopy();
     set (std::move (next));
+    if (data)
+        data.apply (saved.getChildWithName (dataType));
 }
 
 juce::ValueTree ABCompare::initialState()
