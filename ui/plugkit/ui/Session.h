@@ -83,6 +83,9 @@ public:
         // Limits that are its size keep it to that one size, not resizable (limiter1's). None (a default size of 0, 0)
         // for a plugin that offers only its Full view.
         Window compactWindow {};
+        // Non-parameter settings shared by Presets, A/B Compare and undo.
+        // A settings-only Preset preserves these. A session replaces them.
+        PresetData presetData {};
     };
 
     // The editor's two views, as FabFilter Pro-L 2 has them (Pat, 2026-12-13). Full, every plugin's and the one a new
