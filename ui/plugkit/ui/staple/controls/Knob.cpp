@@ -498,6 +498,22 @@ void Knob::mouseExit (const juce::MouseEvent& e)
         hideTooltipUnlessHovered (e.getScreenPosition());
 }
 
+void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (isEnabled() && isScrollWheelEnabled() && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
+    {
+        const bool outer = isInRingLane (e.position.roundToInt().toFloat()) || (ring && e.mods.isAltDown());
+        auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
+        // Never let a disabled, hidden or meter-only ring adjust the face.
+        if (target && (! outer || (ring->isInteractive() && ring->ringTakesAltDrag())) && target->applyWheelStep (e, wheel))
+        {
+            showKeyFeedback (outer ? KeyFeedback::ring : KeyFeedback::face);
+            return;
+        }
+    }
+    juce::Component::mouseWheelMove (e, wheel);
+}
+
 void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown())

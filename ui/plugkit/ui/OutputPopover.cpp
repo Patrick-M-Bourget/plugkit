@@ -268,9 +268,9 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         };
     }
     // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
-    staple::setHelp (outputGain, "Drag up for louder. Return to type. Arrows move 1 dB, Shift moves 0.1 dB. Double-click for 0 dB.", "Output Gain");
+    staple::setHelp (outputGain, "Drag up for louder. Return to type. Arrows step 1 dB. Hold Shift with arrows or wheel for 0.1 dB. Double-click for 0 dB.", "Output Gain");
     if (panRing != nullptr)
-        staple::setHelp (*panRing, "Drag the ring to balance the output. Return to type. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Output Pan");
+        staple::setHelp (*panRing, "Drag to balance. Return to type. Double-click to centre. Arrows step 5%. Hold Shift with arrows or wheel for 1%.", "Output Pan");
     else
         staple::setHelp (outputPan, "Moves the output toward one side; double-click to centre", "Output Pan");
     staple::setHelp (*panMode, "Whether Output Pan balances Left against Right, or Mid against Side", "Pan Mode");
@@ -280,7 +280,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     if (inputGain != nullptr)
     {
         staple::setHelp (*inputGain, staple::helpLineOf (options.input.gainTooltip), inputGain->getTitle());
-        staple::setHelp (*inputPan, "Drag the ring to balance the input. Return to type. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Input Pan");
+        staple::setHelp (*inputPan, "Drag to balance. Return to type. Double-click to centre. Arrows step 5%. Hold Shift with arrows or wheel for 1%.", "Input Pan");
     }
     if (ceiling != nullptr)
         staple::setHelp (*ceiling, "The highest level the output may reach; drag down to leave more headroom", ceiling->getTitle());

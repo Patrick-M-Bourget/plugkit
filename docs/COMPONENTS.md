@@ -58,6 +58,8 @@ On live pages, the Gallery builds directly linked study controls from the produc
 
 Edits to linked study parameters forward their gesture boundaries to the live processor. Use Undo or Redo in the live header to move both displays together. A drag counts as one edit. Passive refreshes, meter animation and the generated signal do not create history entries. The prototype headers retain their own histories.
 
+A vertical wheel step on a knob, editable ring or draggable footer readout uses its arrow step. Hold Shift for the fine step. Alt over a knob with an editable ring targets the ring. Meter rings never change the knob. In a scrolling container, including a long Gallery page, an unmodified wheel scrolls the page. Hold Shift to adjust a value in place. Horizontal swipes and trackpad momentum never edit these controls.
+
 Tab to a knob or an editable ring. Return or F2 opens its value field with the current text selected. On a knob that also switches power, Return and Space still toggle power and F2 edits the amount. Return applies the edit and Escape cancels it. Both return focus to the control. Moving focus elsewhere discards the edit. Accepting untouched text leaves the underlying value at its original precision. Arrow adjustments on icon knobs briefly show their value.
 
 Click Output once to toggle its panel. Adjust gain on the face and pan on the outer ring. Tab moves from each gain control to its pan ring. Pan steps by 5% with an arrow or 1% with Shift. The ring shows its value briefly after an arrow adjustment. The helper follows the face or ring under the pointer, including when moving to the editable readout.

@@ -59,6 +59,7 @@ private:
         void mouseUp (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseDrag (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseEnter (const juce::MouseEvent& e) override { strip.follow (e); }
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&) override { strip.follow (e); }
         HelpStrip& strip;
     };
     void follow (const juce::MouseEvent& e);

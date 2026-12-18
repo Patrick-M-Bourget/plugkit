@@ -1,6 +1,7 @@
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
 #include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/FooterAdvanced.h"
@@ -70,16 +71,38 @@ bool checkStudies (const LiveStudies& live)
     return ok;
 }
 
+juce::MouseEvent pointerAt (juce::Component& target, juce::Point<float> point, juce::ModifierKeys mods, int clicks = 0)
+{
+    using Source = juce::MouseInputSource;
+    const auto now = juce::Time::getCurrentTime();
+    return { juce::Desktop::getInstance().getMainMouseSource(), point, mods,
+             Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
+             Source::defaultTiltY, &target, &target, now, point, now, clicks, false };
+}
+
+void wheelStep (juce::Component& target, juce::Point<float> point, bool fine, bool down = false)
+{
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = down ? -0.1f : 0.1f;
+    target.mouseWheelMove (pointerAt (target, point, fine ? juce::ModifierKeys::shiftModifier : 0), wheel);
+}
+
+staple::Knob* firstEditableRing (juce::Component& parent)
+{
+    for (auto* c : parent.getChildren())
+    {
+        if (! c->isShowing() || ! c->isEnabled()) continue;
+        if (auto* knob = dynamic_cast<staple::Knob*> (c))
+            if (knob->isOnRing (knob->getFaceCentre().translated (0, -knob->getFaceRadius() - 5))) return knob;
+        if (auto* found = firstEditableRing (*c)) return found;
+    }
+    return nullptr;
+}
+
 void clickReadout (juce::Component& readout, int clicks)
 {
     const auto point = readout.getLocalBounds().toFloat().getCentre();
-    const auto now = juce::Time::getCurrentTime();
-    const auto event = [&] (juce::ModifierKeys mods) {
-        using Source = juce::MouseInputSource;
-        return juce::MouseEvent { juce::Desktop::getInstance().getMainMouseSource(), point, mods,
-            Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
-            Source::defaultTiltY, &readout, &readout, now, point, now, clicks, false };
-    };
+    const auto event = [&] (juce::ModifierKeys mods) { return pointerAt (readout, point, mods, clicks); };
     readout.mouseDown (event (juce::ModifierKeys::leftButtonModifier));
     readout.mouseUp (event ({}));
     if (clicks > 1) readout.mouseDoubleClick (event ({}));
@@ -245,6 +268,29 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (std::abs (gain->getValue()) < 0.001, "pan preserves gain");
             const auto slot = readout.getBounds();
             auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+            const auto wheelSteps = history.undoSteps();
+            const auto centre = gain->getFaceCentre();
+            const auto outer = centre.translated (0, -gain->getFaceRadius() - 5);
+            const auto linkedPan = [&] { return studies.parameterState().getRawParameterValue ("output_pan")->load(); };
+            wheelStep (*gain, outer, false);
+            check (std::abs (linkedPan() - 5) < 0.001f && history.undoSteps() == wheelSteps + 1, "wheel targets pan");
+            wheelStep (*gain, outer, true, true);
+            check (std::abs (linkedPan() - 4) < 0.001f && std::abs (gain->getValue()) < 0.001
+                   && gain->isRingLit() && gain->tooltipValue() == "4 R", "fine pan leaves gain alone");
+            editor->helpStrip().showHelpOf (pan);
+            pump (120);
+            save ("-wheel-pan");
+            wheelStep (*gain, centre, true, true);
+            check (std::abs (gain->getValue() + 0.1) < 0.001 && ! gain->isRingLit() && std::abs (linkedPan() - 4) < 0.001f,
+                   "fine wheel on gain leaves pan alone");
+            editor->helpStrip().showHelpOf (gain);
+            pump (120);
+            save ("-wheel-gain");
+            gain->endRingKeyFeedback();
+            editor->helpStrip().showHelpOf (nullptr);
+            check (history.undoSteps() == wheelSteps + 3, "wheel ticks are separate edits");
+            for (int n = 0; n < 3 && history.undoSteps() > wheelSteps; ++n) history.undo();
+            check (std::abs (linkedPan()) < 0.001f && std::abs (gain->getValue()) < 0.001, "undo wheel edits in both views");
             const auto typeGain = [&] (const juce::String& text, const juce::KeyPress& finish) {
                 if (! gain->keyPressed (enter) || ! tip->getEditor()) return false;
                 check (tip->titleText() == gain->getTitle(), "gain edit target");
@@ -332,6 +378,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 control.keyStateChanged (false);
                 check (linkedGain (expected), "same dB step in both views");
             };
+            wheelStep (readout, readout.getLocalBounds().toFloat().getCentre(), true, true);
+            check (! readout.isOpen() && linkedGain (-0.1), "footer wheel matches face with panel closed");
+            history.undo();
+            check (linkedGain (0), "undo footer wheel step");
             stepGain (readout, juce::KeyPress::downKey, false, -1);
             stepGain (readout, juce::KeyPress::upKey, true, -0.9);
             check (! readout.isOpen(), "adjust gain with panel closed");
@@ -346,6 +396,36 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (linkedGain (0), "undo fine gain adjustment");
             readout.onClick();
             pump (160);
+            // Check a real processing control away from the shared footer.
+            // EQ needs a band selected, so exercise it after loading the preset.
+            const auto checkPanelRing = [&] {
+                auto* knob = firstEditableRing (*editor);
+                check (knob && ! footer->isParentOf (knob), "visible processing ring");
+                if (! knob) return;
+                const auto start = history.undoSteps();
+                const double face = knob->getValue();
+                const auto lane = knob->getFaceCentre().translated (0, -knob->getFaceRadius() - 5);
+                wheelStep (*knob, lane, true);
+                if (history.undoSteps() == start) wheelStep (*knob, lane, true, true);
+                editor->helpStrip().showHelpOf (knob->pointerHelpTarget());
+                pump (140);
+                std::cout << info.slug << " wheel on " << knob->getTitle() << " / " << knob->tooltipTitle() << std::endl;
+                check (knob->isRingLit() && knob->isTooltipShown() && ! knob->tooltipValue().isEmpty()
+                       && juce::approximatelyEqual (face, knob->getValue()), "processing ring feedback without a face change");
+                if (info.slug == "eq1")
+                {
+                    auto* label = knob->getLabel();
+                    auto* card = knob->getKnobTooltip();
+                    check (card && label && card->titleText() == "Dynamic Range"
+                           && card->getWidth() <= label->getWidth() + 2 * staple::tokens::bandPanel::knobGap, "range readout clears adjacent columns");
+                }
+                save ("-processing-ring");
+                knob->endRingKeyFeedback();
+                editor->helpStrip().showHelpOf (nullptr);
+                check (history.undoSteps() == start + 1, "processing ring gesture");
+                if (history.undoSteps() > start) history.undo();
+            };
+            if (info.slug != "eq1") checkPanelRing();
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
@@ -619,7 +699,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto& preset = presets.back();
                 check (session.loadPreset (preset.preset, preset.name), "load factory preset");
                 pump (180);
-                if (info.slug == "eq1") save ("-preset");
+                if (info.slug == "eq1")
+                {
+                    save ("-preset");
+                    auto* display = first<eq::EqDisplay> (*editor);
+                    if (! display) return false;
+                    display->selectBand (1);
+                    pump (350);
+                    checkPanelRing();
+                }
             }
             if (pass == 1)
             {

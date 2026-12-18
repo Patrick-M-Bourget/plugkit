@@ -2,6 +2,8 @@
 
 #include "KeyboardSlider.h"
 
+#include <cmath>
+
 #include "Accessibility.h"
 #include "staple/LookAndFeel.h"
 #include "staple/controls/ParseValue.h"
@@ -58,19 +60,63 @@ bool KeyboardSlider::keyPressed (const juce::KeyPress& key)
     // The held drag starts first, so the step starts from whatever its drag start leaves.
     if (! held)
         held.emplace (*this);
+    step (direction, mods.isShiftDown());
+    return true;
+}
+
+bool KeyboardSlider::applyWheelStep (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! isEnabled() || ! isScrollWheelEnabled() || e.mods.isAnyMouseButtonDown() || mouseDrag || held
+        || e.mods.isCtrlDown() || e.mods.isCommandDown() || wheel.isInertial || ! std::isfinite (wheel.deltaY)
+        || std::abs (wheel.deltaY) <= std::abs (wheel.deltaX))
+        return false;
+
+    // A fitted editor may sit inside a second, scrolling viewport. Follow
+    // the actual pointer source even when this slider is a hidden proxy.
+    const bool fine = e.mods.isShiftDown();
+    if (! fine && ! e.mods.isAltDown())
+        for (auto* c = e.eventComponent; c != nullptr; c = c->getParentComponent())
+            if (auto* view = dynamic_cast<juce::Viewport*> (c); view && view->getViewedComponent()
+                && (view->canScrollVertically() || view->canScrollHorizontally()))
+                return false;
+
+    const float delta = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+    const auto time = e.eventTime.toMilliseconds();
+    // Accumulate small trackpad deltas. Discard fractional travel across
+    // gestures, direction changes and Shift transitions.
+    if (! wheel.isSmooth || time - lastWheelTime > 250 || fine != wheelFine || wheelTravel * delta < 0.0f)
+        wheelTravel = 0.0f;
+    lastWheelTime = time;
+    wheelFine = fine;
+    if (wheel.isSmooth)
+    {
+        constexpr float notch = 0.1f;
+        wheelTravel += delta;
+        if (std::abs (wheelTravel) < notch)
+            return true;
+        wheelTravel = std::fmod (wheelTravel, notch);
+    }
+
+    // A wheel tick is a complete host gesture. It has no matching key-up.
+    const ScopedDragNotification gesture (*this);
+    step (delta > 0.0f ? 1 : -1, fine);
+    return true;
+}
+
+void KeyboardSlider::step (int direction, bool fine)
+{
     const double from = getValue();
     double to;
     if (arrowSteps)
-        to = juce::jlimit (getMinimum(), getMaximum(), from + direction * (mods.isShiftDown() ? arrowSteps->second : arrowSteps->first));
+        to = juce::jlimit (getMinimum(), getMaximum(), from + direction * (fine ? arrowSteps->second : arrowSteps->first));
     else
-        to = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + direction * (mods.isShiftDown() ? 0.002 : 0.01)));
+        to = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + direction * (fine ? 0.002 : 0.01)));
     // A step smaller than the interval would round back to where it started.
     if (const double interval = getInterval(); interval > 0.0 && std::abs (to - from) < interval)
         to = juce::jlimit (getMinimum(), getMaximum(), from + direction * interval);
     if (landStep != nullptr)
         to = landStep (from, to);
     setValue (to, juce::sendNotificationSync);
-    return true;
 }
 
 bool KeyboardSlider::keyStateChanged (bool isKeyDown)

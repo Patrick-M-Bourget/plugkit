@@ -708,6 +708,98 @@ TEST_CASE ("Output pan help and the readout follow the active lane and return to
     CHECK (knob.pointerHelpTarget() == &knob);
 }
 
+TEST_CASE ("Output wheel targets the face, ring and footer independently with one undo step per notch")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    auto wheel = harness::wheelTurn();
+    const auto fine = juce::ModifierKeys::shiftModifier;
+    host.output.mouseWheelMove (harness::mouseEvent (host.output, {}, fine), wheel);
+    CHECK_FALSE (host.popover.isOpen());
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (0.1, 0.001));
+    host.openPopover();
+    REQUIRE (host.settleUntil ([&] { return ! host.popover.isTransformed(); }));
+    auto& knob = host.titled<staple::Knob> ("Output Gain");
+    auto& pan = *host.popover.outputPanRing();
+    const auto centre = knob.getFaceCentre();
+    const auto lane = centre.translated (0, -knob.getFaceRadius() - 5);
+    const auto before = host.undoSteps();
+    const auto turn = [&] (juce::Point<float> p, juce::ModifierKeys mods = {}) {
+        knob.mouseWheelMove (harness::mouseEvent (knob, p, mods), wheel);
+    };
+    turn (lane);
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (5, 0.001));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (0.1, 0.001));
+    CHECK (knob.isRingLit());
+    CHECK (knob.pointerHelpTarget() == &pan);
+    CHECK (knob.tooltipValue() == "5 R");
+    CHECK (host.undoSteps() == before + 1);
+    wheel.isReversed = true;
+    turn (centre, fine | juce::ModifierKeys::altModifier);
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (4, 0.001));
+    turn (centre);
+    CHECK_FALSE (knob.isRingLit());
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-0.9, 0.001));
+    CHECK (host.undoSteps() == before + 3);
+
+    wheel.isInertial = true;
+    turn (centre);
+    turn (lane);
+    wheel.isInertial = false;
+    wheel.deltaX = 0.4f;
+    turn (centre);
+    turn (lane);
+    wheel.deltaX = 0;
+    pan.setEnabled (false);
+    turn (lane);
+    pan.setEnabled (true);
+    turn (centre, juce::ModifierKeys::leftButtonModifier);
+    turn (centre, juce::ModifierKeys::ctrlModifier);
+    REQUIRE (knob.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    turn (lane);
+    turn (centre);
+    CHECK (knob.getKnobTooltip()->isEditing());
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-0.9, 0.001));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (4, 0.001));
+    CHECK (host.undoSteps() == before + 3);
+}
+
+TEST_CASE ("Output wheel scrolls through nested viewports and accumulates fine trackpad motion only on the intended control")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    juce::Component page, fitted;
+    juce::Viewport outer, inner;
+    outer.setSize (300, 200);
+    page.setSize (250, 600);
+    outer.setViewedComponent (&page, false);
+    inner.setSize (180, 155);
+    page.addAndMakeVisible (inner);
+    fitted.setSize (160, 140);
+    inner.setViewedComponent (&fitted, false);
+    staple::Knob knob (56, "Gain");
+    fitted.addAndMakeVisible (knob);
+    knob.setBounds (0, 0, 80, 80);
+    knob.setRange (-20, 20);
+    knob.setValue (0);
+    knob.setArrowSteps (1, 0.1);
+    auto wheel = harness::wheelTurn();
+    wheel.deltaY = -0.1f;
+    const auto turn = [&] (juce::ModifierKeys mods = {}) {
+        knob.mouseWheelMove (harness::mouseEvent (knob, knob.getFaceCentre(), mods), wheel);
+    };
+    turn();
+    CHECK (outer.getViewPositionY() > 0);
+    CHECK_THAT (knob.getValue(), WithinAbs (0, 0.001));
+    const int scroll = outer.getViewPositionY();
+    wheel.isSmooth = true;
+    wheel.deltaY = 0.06f;
+    turn (juce::ModifierKeys::shiftModifier);
+    CHECK_THAT (knob.getValue(), WithinAbs (0, 0.001));
+    turn (juce::ModifierKeys::shiftModifier);
+    CHECK_THAT (knob.getValue(), WithinAbs (0.1, 0.001));
+    CHECK (outer.getViewPositionY() == scroll);
+}
+
 TEST_CASE ("Output keyboard entry targets the focused knob or ring and returns focus after Enter or Escape")
 {
     Footer host (true, {}, true);

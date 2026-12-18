@@ -23,6 +23,9 @@ class DynamicRangeRing final : public staple::RangeRing
 {
 public:
     DynamicRangeRing (EqHost& host, BandEditing& editing, staple::Knob& gain);
+    // Keep the readout inside the Gain column. The panel already shows the
+    // slot, and getTitle() still names the band for keyboard and screen reader users.
+    juce::String ringTitle() override { return getName(); }
     // The Band Slot whose Dynamic Range it sets, or 0 for none.
     void show (int slot);
     // The shown Band has a Dynamic Range parameter.

@@ -368,6 +368,9 @@ TEST_CASE ("A level ring fills its knob's lane from the bottom of its scale up t
     CHECK (r.knob.isInRingLane (lane));
     CHECK_FALSE (r.knob.isOnRing (lane));
     CHECK_FALSE (r.knob.hitTest (juce::roundToInt (lane.x), juce::roundToInt (lane.y)));
+    r.knob.mouseWheelMove (harness::mouseEvent (r.knob, lane), harness::wheelTurn());
+    CHECK_THAT (r.knob.getValue(), WithinAbs (0.0, 1.0e-6));
+    CHECK_FALSE (r.knob.isTooltipShown());
     CHECK (r.ring->shownDb() == -30.0);
     CHECK_FALSE (r.host.editorTick().rateHz() == 0);
 
