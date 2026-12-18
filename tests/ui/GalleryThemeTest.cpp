@@ -807,13 +807,15 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         CHECK (std::abs (value ("comp_threshold") + 27) < 0.001f);
         CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
     }
-    CHECK_FALSE (editor.advanced.isVisible());
+    CHECK (harness::findChild<plugkit::ui::FooterAdvanced> (editor.footer) == nullptr);
     p.set ("comp_view", 1);
-    REQUIRE (editor.advanced.isVisible());
-    auto* details = harness::findChild<juce::Component> (*expanded, [] (auto& c) { return c.getName() == "Compressor advanced"; });
+    REQUIRE (expanded->isVisible());
+    auto* details = harness::findChild<juce::Component> (*expanded, [] (auto& c) { return c.getName() == "Gate and detection"; });
     REQUIRE (details != nullptr);
-    CHECK_FALSE (details->isVisible());
-    editor.advanced.setToggleState (true, juce::sendNotificationSync);
+    auto* mainRow = harness::findChild<staple::HeroRow> (*expanded);
+    REQUIRE (mainRow != nullptr);
+    CHECK (mainRow->isVisible());
+    CHECK_FALSE (mainRow->getBounds().intersects (details->getBounds()));
     CHECK (details->isVisible());
     auto* key = harness::findChild<staple::ChoiceChip> (*details);
     REQUIRE (key != nullptr);
@@ -851,7 +853,7 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK (editor.getWidth() == 960);
     CHECK (editor.getHeight() == 520);
     CHECK_FALSE (editor.view.isVisible());
-    CHECK_FALSE (editor.advanced.isVisible());
+    CHECK (harness::findChild<plugkit::ui::FooterAdvanced> (editor.footer) == nullptr);
     auto* sat = harness::findChild<plugkit::ui::FooterReadout> (editor.footer, [] (auto& c) { return c.getTitle() == "Saturation and stereo"; });
     REQUIRE (sat != nullptr);
     REQUIRE (sat->isVisible());
@@ -868,8 +870,7 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     p.set ("comp_view", 1);
     CHECK (details->isVisible());
     CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
-    editor.advanced.setToggleState (false, juce::sendNotificationSync);
-    CHECK_FALSE (details->isVisible());
+    CHECK (mainRow->isVisible());
     editor.footer.viewSwitch().onClick();
     for (int i = 0; i < 8; ++i)
     {
@@ -1736,14 +1737,14 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* tone = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.getName() == "Tone"; });
     REQUIRE (tone != nullptr);
     CHECK (tone->valueText() == "Off");
-    auto* start = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Start Side"; });
+    auto* start = selector ("Start");
     auto* channel = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Time Channel"; });
     REQUIRE (start != nullptr);
     REQUIRE (channel != nullptr);
     CHECK (selector ("Style")->getX() < selector ("Stereo")->getX());
-    REQUIRE (start->isEnabled());
+    REQUIRE (start->isVisible());
     CHECK_FALSE (channel->isVisible());
-    start->segment (1).onClick();
+    start->chip().pick (1);
     REQUIRE_FALSE (view->drawnEchoes().empty());
     CHECK (view->drawnEchoes().front().channel == 1);
     REQUIRE (ring ("Cross") != nullptr);
@@ -1752,14 +1753,16 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     CHECK (view->drawnEchoes()[1].number == view->drawnEchoes()[2].number);
     p.set ("delay_sync", 0);
     p.set ("delay_mode", 0);
-    CHECK_FALSE (start->isEnabled());
+    CHECK_FALSE (start->isVisible());
     REQUIRE (ring ("Spread") != nullptr);
-    CHECK (ring ("Cross") == nullptr);
+    REQUIRE (ring ("Cross") != nullptr);
+    CHECK_FALSE (ring ("Cross")->isEnabled());
     CHECK_FALSE (ring ("Spread")->commitTypedText ("1/8"));
     REQUIRE (ring ("Spread")->commitTypedText ("0.02 s"));
     CHECK (std::abs (view->drawnEchoes().front().seconds - 0.395) < 0.001);
     p.set ("delay_mode", 1);
-    CHECK (ring ("Spread") == nullptr);
+    REQUIRE (ring ("Spread") != nullptr);
+    CHECK_FALSE (ring ("Spread")->isEnabled());
     REQUIRE (channel->isVisible());
     channel->segment (1).onClick();
     auto* right = harness::findChild<staple::Knob> (page, [] (auto& c) { return c.getTitle() == "Time right" && c.getParentComponent()->isVisible(); });
@@ -1886,7 +1889,7 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
     }
 }
 
-TEST_CASE ("Gallery Delay Advanced expands above the main row and shares edits across studies")
+TEST_CASE ("Gallery Delay shows the whole row and shares edits with its timing study")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1901,33 +1904,28 @@ TEST_CASE ("Gallery Delay Advanced expands above the main row and shares edits a
         auto* toggle = harness::findChild<FooterAdvanced> (*frame);
         auto* row = harness::findChild<staple::HeroRow> (*frame);
         auto* panel = harness::findChild<staple::ControlSlab> (*frame);
-        REQUIRE (toggle != nullptr);
+        CHECK (toggle == nullptr);
         REQUIRE (row != nullptr);
         REQUIRE (panel != nullptr);
-        auto* controls = harness::findChild<juce::Component> (*frame, [] (auto& c) {
-            return c.getName() == "Delay advanced";
-        });
-        REQUIRE (controls != nullptr);
-        CHECK_FALSE (controls->isVisible());
-        const auto closed = panel->getBounds();
         const auto original = row->getBounds();
-        toggle->setToggleState (true, juce::sendNotificationSync);
-        REQUIRE (controls->isVisible());
-        CHECK (panel->getBounds().contains (controls->getBounds()));
-        CHECK (row->getBounds() == original);
-        CHECK (panel->getY() < closed.getY());
+        const auto closed = panel->getBounds();
+        for (const auto* name : { "Pitch", "Resonance" })
+        {
+            auto* dial = harness::findChild<staple::LabelledKnob> (*frame, [name] (auto& c) { return c.getName() == name; });
+            REQUIRE (dial != nullptr);
+            CHECK (dial->knob().paintFaceContent != nullptr);
+            CHECK (closed.contains (dial->getBounds()));
+        }
         auto matches = [] (auto& k) { return k.getName() == "Feel"; };
-        auto* knob = harness::findChild<staple::LabelledKnob> (*controls, matches);
+        auto* knob = harness::findChild<staple::LabelledKnob> (*frame, matches);
         REQUIRE (knob != nullptr);
         auto* copy = harness::findChild<staple::LabelledKnob> (page, [&] (auto& k) { return &k != knob && matches (k); });
         REQUIRE (copy != nullptr);
         knob->knob().setValue (12, juce::sendNotificationSync);
         CHECK (std::abs (copy->knob().getValue() - 12) < 0.01);
-        toggle->setToggleState (false, juce::sendNotificationSync);
-        CHECK_FALSE (controls->isVisible());
         CHECK (panel->getBounds() == closed);
+        CHECK (row->getBounds() == original);
         copy->knob().setValue (7, juce::sendNotificationSync);
-        toggle->setToggleState (true, juce::sendNotificationSync);
         CHECK (std::abs (knob->knob().getValue() - 7) < 0.01);
     }
 }

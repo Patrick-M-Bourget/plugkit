@@ -1,6 +1,5 @@
 #pragma once
 
-#include "plugkit/ui/FooterAdvanced.h"
 
 #include "plugkit/Dither.h"
 #include "plugkit/OnePole.h"
@@ -447,7 +446,6 @@ public:
         slot.addAndMakeVisible (source);
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
-        footer.addRight (advanced, [this] { return advanced.isVisible() ? advanced.getIdealWidth() : 0; });
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
         footer.viewSwitch().onPicked = [this] { applyUiScale(); };
         footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
@@ -460,11 +458,10 @@ public:
         const bool quick = ! compact && quickMode;
         source.setVisible (quick);
         style.setVisible (! quick);
-        advanced.setVisible (! quick && ! compact);
         view.setVisible (! compact);
         footer.resized();
         if (showControls) showControls (quick, compact);
-        const int w = compact ? compactWidth : 1000, h = compact ? 316 : 520;
+        const int w = compact ? compactWidth : 1000, h = compact ? 316 : (quick ? 520 : 662);
         body.setSize (w, h);
         body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
                                .getTransformToFit (body.getLocalBounds().toFloat(), area.toFloat()));
@@ -482,7 +479,6 @@ public:
     bool quickMode = true;
     juce::Component body;
     PluginFooter footer;
-    FooterAdvanced advanced;
     SelectorSlot slot;
     FooterSelector source, style, view;
 };
