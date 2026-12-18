@@ -28,6 +28,9 @@ class OutputReadout final : public FooterReadout
 public:
     OutputReadout();
 
+    // Allow two signed digits and the silent bottom without moving neighbouring controls.
+    int preferredWidth() const;
+
     // Draggable as Output Gain, with a tooltip saying so (FooterReadout::makeDraggable).
     void makeDraggable();
     KeyboardSlider& outputGain() { return setting(); }

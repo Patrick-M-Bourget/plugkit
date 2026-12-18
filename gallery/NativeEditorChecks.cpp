@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <iostream>
 
@@ -119,9 +120,52 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 if (ring != nullptr)
                     check (ring->getStyle() == staple::ParameterRing::Style::hairline, "pan ring");
             save ("-output");
+            const auto slot = readout.getBounds();
+            studies.set ("output_gain", -12.5f);
+            pump (100);
+            check (gain && std::abs (gain->getValue() + 12.5) < 0.01 && readout.getBounds() == slot
+                       && ! readout.isShrunk(), "stable Output during gain edits");
+            studies.set ("output_gain", 0);
+            if (info.slug == "reverb1")
+            {
+                auto* input = panel.inputGainKnob();
+                auto* balance = panel.inputPanRing();
+                if (! input || ! balance) return false;
+                studies.set ("input_gain", -6);
+                studies.set ("input_pan", 35);
+                pump (100);
+                check (std::abs (input->getValue() + 6) < 0.01 && std::abs (balance->getValue() - 35) < 0.01, "input controls from study");
+                save ("-input");
+                input->setValue (0, juce::sendNotificationSync);
+                balance->setValue (0, juce::sendNotificationSync);
+                pump (100);
+                for (auto id : { "input_gain", "input_pan" })
+                    check (std::abs (studies.parameterState().getRawParameterValue (id)->load()) < 0.01f, "input controls from product");
+            }
             readout.onClick();
             pump (160);
             check (! readout.isOpen() && ! panel.isVisible(), "dismiss Output");
+            if (info.slug == "reverb1" || info.slug == "delay1")
+            {
+                const bool reverb = info.slug == "reverb1";
+                auto* tabs = first<staple::SegmentedSwitch> (*editor, "View");
+                auto* freeze = first<staple::IconButton> (*editor, "Freeze");
+                if (! tabs || ! tabs->isShowing() || ! freeze) return false;
+                const auto row = editor->getLocalArea (tabs, tabs->getLocalBounds());
+                const auto button = editor->getLocalArea (freeze, freeze->getLocalBounds());
+                check (row.getRight() < button.getX() && row.getCentreY() == button.getCentreY(), "view tabs and Freeze");
+                const juce::StringArray views = reverb ? juce::StringArray { "Tail", "Room", "Field", "Frequency" }
+                                                       : juce::StringArray { "Trail", "Field", "Tone" };
+                for (int i = views.size() - 1; i >= 0; --i)
+                {
+                    auto* tab = first<juce::Button> (*tabs, views[i]);
+                    if (! tab || ! tab->isShowing() || ! tab->onClick) return false;
+                    tab->onClick();
+                    pump (150);
+                    check (tabs->chosen() == i && tab->getToggleState(), "select view");
+                    if (i != 0) save ("-" + views[i].toLowerCase());
+                }
+            }
             if (test->advanced)
             {
                 auto* advanced = first<FooterAdvanced> (*editor);

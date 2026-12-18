@@ -124,3 +124,20 @@ TEST_CASE ("A plugin footer's Output readout shows the plugin's reading on the t
     footer.refresh();
     CHECK (footer.leftItem.getWidth() == footer.leftItem.getIdealWidth());
 }
+
+TEST_CASE ("Output reserves space for gain changes and only shows an arrow when it opens a panel")
+{
+    Host host;
+    Footer panel (host, true, true), plain (host, false, true);
+    panel.setSize (900, 30);
+    plain.setSize (900, 30);
+    const auto location = panel.outputReadout().getBounds();
+    CHECK (panel.outputReadout().getIdealWidth() > plain.outputReadout().getIdealWidth());
+    for (const double db : { -80.0, -17.5, 0.0, 8.0, 36.0 })
+    {
+        host.reading.outputDb = db;
+        panel.refresh();
+        CHECK (panel.outputReadout().getBounds() == location);
+        CHECK_FALSE (panel.outputReadout().isShrunk());
+    }
+}

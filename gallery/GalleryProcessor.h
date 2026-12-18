@@ -7,6 +7,7 @@
 #include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/FeedbackLoop.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
@@ -297,6 +298,8 @@ private:
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
                number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
                number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
+        l.add (number ("input_gain", "Input Gain", { plugkit::inputGainLowDb, plugkit::inputGainHighDb }, 0, 1, "dB"),
+               number ("input_pan", "Input Pan", { plugkit::inputPanLowPercent, plugkit::inputPanHighPercent }, 0, 0, "%"));
         l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
                number ("reverb_lowcut", "Low Cut", skewed (20, 1000, 200), 120, 0, "Hz"),
                number ("reverb_tone", "Brightness", skewed (1000, 20000, 7000), 7000, 0, "Hz"),

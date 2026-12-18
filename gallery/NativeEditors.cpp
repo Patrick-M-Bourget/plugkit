@@ -170,7 +170,7 @@ public:
         }
         else if (name == "reverb1")
         {
-            for (const auto* id : { "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
+            for (const auto* id : { "input_gain", "input_pan", "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
                                     "shimmer_pitch", "pre_delay_note" }) link (id, id);
             for (const auto* id : { "space", "tone", "width", "shimmer", "duck", "gate", "gate_auto" })
                 link (id, juce::String ("reverb_") + id);

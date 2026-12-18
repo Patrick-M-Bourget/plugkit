@@ -1499,6 +1499,8 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
         const auto position = header->getLocalArea (&power, power.getLocalBounds());
         CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
+        CHECK ((footer->outputPopover().outputPanRing() != nullptr) == (info->slug == "eq1"));
+        CHECK ((footer->outputPopover().inputPanRing() != nullptr) == (info->slug == "reverb1"));
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
         auto* shell = header->findParentComponentOfClass<EditorShell>();
@@ -2310,4 +2312,43 @@ TEST_CASE ("Gallery Gate meters follow stereo output, pan and dry bypass")
     CHECK (dryLeft.peakDb > dryRight.peakDb);
     CHECK (dryRight.peakDb > -30);
     CHECK_FALSE (feed.output.isClipLit (0));
+}
+
+TEST_CASE ("Gallery Output study follows the gain parameter when edited from either control")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    const auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "meters"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* readout = harness::findChild<plugkit::ui::OutputReadout> (page);
+    REQUIRE (readout != nullptr);
+    REQUIRE (readout->isOpen());
+    processor.set ("output_gain", -14.0f);
+    CHECK (readout->getButtonText() == plugkit::ui::outputReadoutText (-14.0));
+    readout->outputGain().setValue (6.0, juce::sendNotificationSync);
+    CHECK (readout->getButtonText() == plugkit::ui::outputReadoutText (6.0));
+    CHECK_FALSE (readout->isShrunk());
+}
+
+TEST_CASE ("Gallery Reverb input gain and balance feed the dry signal before metering")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    p.set ("mix", 0);
+    p.set ("auto_gain", 0);
+    gallery::preview::ReverbField reference (p);
+    reference.advance (-90);
+    const auto left = reference.output.readOutputLevel (0).peakDb;
+    REQUIRE (left > -60);
+    p.set ("input_pan", -100);
+    gallery::preview::ReverbField balanced (p);
+    balanced.advance (-90);
+    CHECK (balanced.output.readOutputLevel (1).peakDb < -80);
+    p.set ("input_gain", -6);
+    gallery::preview::ReverbField quieter (p);
+    quieter.advance (-90);
+    CHECK (std::abs (balanced.output.readOutputLevel (0).peakDb - quieter.output.readOutputLevel (0).peakDb - 6) < 0.01);
 }

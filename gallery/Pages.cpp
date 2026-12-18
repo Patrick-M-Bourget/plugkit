@@ -76,6 +76,7 @@
 #include "plugkit/ui/staple/controls/RangeRing.h"
 #include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/TimeEffectView.h"
+#include "plugkit/ui/eq/ShapeIcon.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/SectionIcons.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -564,6 +565,8 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     auto& frame = studyFrame (page, s, name);
     auto& p = page.processor;
     auto config = preview::Editor::footerConfig (p);
+    if (name == "reverb1")
+        config.popover->input = { "input_gain", "input_pan", "Adjust the signal entering the reverb." };
     if (levels != nullptr)
         config.read = [read = config.read, levels] {
             auto reading = read();
@@ -1331,13 +1334,17 @@ void metersPage (PageContext& page)
         readout.makeDraggable();
         s.make<Attachment> (page.parameter ("output_gain"), readout.outputGain());
         footer.addAndMakeVisible (readout);
-        readout.setBounds (footer.getLocalBounds().removeFromRight (100).withSizeKeepingCentre (70, 28));
         plugkit::ui::OutputPopover::Options options;
         options.panRing = true;
         auto& popover = s.make<plugkit::ui::OutputPopover> (page.processor, page.processor.parameterState(), std::move (options));
         popover.attachTo (readout, footer);
+        readout.setBounds (footer.getLocalBounds().reduced (t::footer::inset, 0).removeFromRight (readout.preferredWidth())
+                               .withSizeKeepingCentre (readout.preferredWidth(), t::footer::itemHeight));
+        s.make<juce::ParameterAttachment> (page.parameter ("output_gain"), [&readout] (float db) {
+            readout.setButtonText (plugkit::ui::outputReadoutText (db, plugkit::ui::outputGainSilentDb));
+        }).sendInitialUpdate();
         // Opened once the page is on screen, where the popover finds its overlay layer.
-        s.setOnShown ([&popover, &readout] { popover.openFrom (readout); });
+        s.setOnShown ([&readout] { if (! readout.isOpen()) readout.onClick(); });
         s.setHoverTarget (readout);
     }
 }
@@ -1383,6 +1390,7 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
     namespace footer = staple::tokens::footer;
     auto config = preview::Editor::footerConfig (processor);
+    config.popover->panRing = true;
     config.popover->isMeterShown = [&output] { return output.shown; };
     config.popover->setMeterShown = [&output] (bool shown) { output.shown = shown; };
     config.read = [&output, &live] {
@@ -1563,7 +1571,7 @@ void limiterPage (PageContext& page)
         s.place (button, { 80, 216, 202, 28 });
         auto& popup = s.make<QualityPopover> (p, history);
         popup.attachTo (button, s.stage());
-        s.setOnShown ([&popup, &button] { popup.openFrom (button); });
+        s.setOnShown ([&button] { if (! button.isOpen()) button.onClick(); });
         auto& undo = s.make<staple::PillButton> ("Undo");
         s.place (undo, { 8, 218, 66, 24 });
         staple::setHelp (undo, "Undo the last edit in the limiter preview or its studies.", "Undo");
@@ -2582,8 +2590,10 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         }
         else
         {
-            auto& dial = s.make<staple::LabelledKnob> (p, name, primary ? refined::medium : refined::small);
+            auto& dial = s.make<staple::LabelledKnob> (p, name, primary ? t::knob::gain : t::knob::frequency);
             dial.setLook (staple::Knob::Look::refined, glyph);
+            if (juce::String (id) == "detect_low")
+                plugkit::ui::eq::setBandGlyph (dial.knob(), plugkit::ui::eq::BandGlyph::frequency);
             if (juce::String (id) == "comp_colour")
                 dial.setHint ("Turn up Colour for more saturation as gain reduction increases. Watch the Out meters.");
             if (juce::String (id) == "gate_threshold")
@@ -2617,7 +2627,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     add (0, false, "gate_on", "Gate", I::duck);
     add (2, true, "release", "Release", I::release);
     add (2, true, "detect_low", "High-Pass", I::tone);
-    add (2, true, "comp_drive", "Drive", I::character);
+    add (2, true, "comp_drive", "Drive", I::clip);
     add (2, false, "auto_release", "Auto Release", I::release);
     add (2, false, "hp_on", "On", I::tone);
     add (2, false, "hold", "Hold", I::lookahead);

@@ -261,7 +261,8 @@ ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
     widthLeft.setAccessible (false);
     widthLeft.setWantsKeyboardFocus (false);
     // What the view switch and each handle say in the help strip.
-    staple::setHelp (viewSwitch(), "What the display shows: the Tail, the Room or the Field", "View");
+    viewSwitch().setRefined (true);
+    staple::setHelp (viewSwitch(), withFrequency ? "Show Tail, Room, Field or Frequency" : "Show Tail, Room or Field", "View");
     staple::setHelp (decayHandle, "Drag right for a longer tail; left for a shorter one.", "Decay");
     staple::setHelp (toneHandle, "Drag down to darken the tail; its highs die sooner too.", "Brightness");
     staple::setHelp (preDelayHandle, "Drag right to start the reverb later after the sound.", "Pre-delay");

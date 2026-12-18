@@ -21,4 +21,6 @@ A **footer readout** (plugkit-ui's `FooterReadout`) shows a setting set once rat
 
 The **Output readout** is one, shared by every plugin (`OutputReadout`). It shows Output Gain, plus Auto Gain's estimate while Auto Gain is on, as a signed level to one decimal (`+0.0 dB`), or `−inf dB` at Output Gain's silent bottom; it is not applied while Global Bypass is on. Its label is "OUT".
 
+Use `FooterPopoverFrame::attachTo` for a readout that opens a panel. Its chevron points up when closed and down while open, matching Advanced. Leave the chevron off values with no panel. Reserve `OutputReadout::preferredWidth()` so the neighbouring controls stay still during gain changes.
+
 A click on a readout opens its popover (the Output readout's is the **Output popover**) above it, `space-popover-above` away, its right edge on the readout's. A second click, Escape or a click outside closes it. The popover's frame is shared (`FooterPopoverFrame`); the Output popover is shared whole (`OutputPopover`), the others' contents are each plugin's own. Its toggles (`OutputToggle`) show an icon, or a letter (Auto Gain's "A"), on `fill-2` in `text-1` while on, else in `text-3`.

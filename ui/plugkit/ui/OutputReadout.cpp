@@ -4,6 +4,9 @@
 #include "OutputReadout.h"
 
 #include "ValueText.h"
+#include "staple/Tokens.h"
+
+#include <algorithm>
 
 #include <cmath>
 
@@ -22,10 +25,15 @@ OutputReadout::OutputReadout()
     setButtonText (outputReadoutText (0.0));
 }
 
+int OutputReadout::preferredWidth() const
+{
+    return std::max ({ staple::tokens::footer::outputWidth, getIdealWidth(),
+                       widestIdealWidth ({ outputReadoutText (-99.9), outputReadoutText (99.9), outputReadoutText (-std::numeric_limits<double>::infinity()) }) });
+}
+
 void OutputReadout::makeDraggable()
 {
-    FooterReadout::makeDraggable ("Output Gain", "Output: Output Gain, with Auto Gain's estimate while Auto Gain is on. Drag up or "
-                                                 "down; double-click for 0 dB; click for the output controls");
+    FooterReadout::makeDraggable ("Output Gain", "Output: Drag to adjust gain. Double-click to reset to 0 dB. Click for output controls.");
 }
 
 } // namespace plugkit::ui
