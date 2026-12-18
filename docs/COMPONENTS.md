@@ -93,7 +93,7 @@ In the limiter1 editor, input sits left of the history and reduction, output and
 
 Delay1 and Gate1 use a floating `ControlSlab` with a `HeroRow` in their playable editors. In Delay1, open the chevron beside Mix for Duck and Gate Release. The panel and toolbar share Gate and its threshold. Drive and Diffuse approximate feedback saturation and smearing on peak envelopes. Wow animates the visualizer. Gate1 processes separate left and right channels. In Gate1, drag the timing inset for individual edits, or turn Character for a coordinated change.
 
-Open **Advanced** in either footer to expand the panel above its main controls. The standalone Advanced examples share the same parameters. Closing the row preserves edits.
+Delay1 has an **Advanced** footer control. Opening it expands the panel above the main controls. Gate1 keeps Timing and Detector on either side of the main controls at all times. Both studies share edits with the corresponding live editor.
 
 - In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. The Start selector moves back to the footer when the panel closes. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. Lower Tone from Off to enable Resonance and see the result in the loop response.
 - In Gate1, adjust Attack, Hold and Release alongside the timing inset. Power each key filter independently and choose their shared slope. The headphones show the filtered detector peaks on the output trace and meter. Turn Ratio to its upper limit for a hard gate, use its ring for Knee and enable Lookahead to set the detector lead.

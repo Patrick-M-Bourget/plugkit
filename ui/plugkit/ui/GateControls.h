@@ -1,6 +1,10 @@
 #pragma once
 
 #include "ThresholdLine.h"
+#include "staple/Fonts.h"
+#include "staple/controls/IconButton.h"
+#include "staple/controls/MainPanelRow.h"
+#include "staple/controls/SegmentedSwitch.h"
 #include "ValueText.h"
 #include "staple/Help.h"
 #include "staple/controls/HeroControl.h"
@@ -29,22 +33,115 @@ inline std::array<juce::NormalisableRange<double>, 3> timingTravel (double attac
     return { logTime (attackMin, attackMax), hold, logTime (releaseMin, releaseMax) };
 }
 
-// Same face meanings in the editor and its studies. Ratio and its Knee
-// ring follow Comp1. Cut shapes belong on the dials beside the power toggles.
-inline void configureAdvanced (staple::LabelledKnob& attack, staple::LabelledKnob& hold, staple::LabelledKnob& release,
-                               staple::LabelledKnob& lowCut, staple::LabelledKnob& highCut, staple::LabelledKnob& ratio,
-                               staple::ParameterRing& knee, staple::LabelledKnob& lookahead)
+// A tenth of a millisecond would round Gate1's fastest attacks down to zero.
+inline juce::String timeText (double ms)
 {
-    constexpr auto refined = staple::Knob::Look::refined;
-    using Icon = staple::Icon;
-    attack.setLook (refined, Icon::attack);
-    hold.setLook (refined, Icon::lookahead);
-    release.setLook (refined, Icon::release);
-    lowCut.setLook (refined, Icon::lowCut);
-    highCut.setLook (refined, Icon::highCut);
-    ratio.setLook (refined, Icon::transients);
-    knee.setStyle (staple::ParameterRing::Style::hairline);
-    lookahead.setLook (refined, Icon::lookahead);
+    return valueText::time (ms, ms < 0.95 ? valueText::TimeDecimals { .belowTenMs = 2 } : valueText::TimeDecimals {});
+}
+
+// One layout for the product and Gallery. All dimensions are logical pixels.
+inline constexpr int windowWidth = 960, windowHeight = 680;
+inline constexpr float sideDiameter = 46.0f;
+inline constexpr int buttonSize = 24;
+
+struct PanelControls
+{
+    staple::ControlSlab& slab;
+    staple::HeroRow& heroes;
+    staple::SegmentedSwitch& mode;
+    staple::LabelledKnob &attack, &hold, &release, &lookahead, &ratio, &lowCut, &highCut;
+    staple::ParameterRing& knee;
+    staple::IconButton &aheadOn, &lowOn, &highOn, &listen;
+    staple::SegmentedSwitch& slope;
+    juce::Label &timing, &detector, &unit;
+};
+
+inline void configurePanel (PanelControls c)
+{
+    for (auto* dial : { &c.attack, &c.hold, &c.release, &c.lookahead, &c.ratio, &c.lowCut, &c.highCut })
+        dial->setLook (staple::Knob::Look::refined);
+    c.knee.setStyle (staple::ParameterRing::Style::hairline);
+    // Time trims read the resulting time, including the selected source and Character.
+    for (auto* dial : { &c.attack, &c.hold, &c.release })
+        dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
+    c.lookahead.knob().setNumericFace (timeText);
+    c.ratio.knob().setNumericFace ([dial = &c.ratio] (double) { return dial->valueText(); });
+    for (auto* dial : { &c.lowCut, &c.highCut })
+        dial->knob().setNumericFace ([] (double hz) { return valueText::frequency (hz); });
+    const auto caption = [] (juce::Label& label, const juce::String& text, bool unit = false) {
+        label.setText (text, juce::dontSendNotification);
+        label.setJustificationType (juce::Justification::centredLeft);
+        label.setBorderSize ({});
+        label.setColour (juce::Label::textColourId, staple::tokens::colour::refinedLabel);
+        label.setFont (unit ? staple::font (10.0f, staple::Weight::medium) : staple::captionFont());
+        label.setInterceptsMouseClicks (false, false);
+        label.setAccessible (false);
+    };
+    caption (c.timing, "TIMING");
+    caption (c.detector, "DETECTOR");
+    caption (c.unit, "dB/oct", true);
+    c.mode.setRefined (true);
+    c.slope.setRefined (true);
+    c.ratio.addAndMakeVisible (c.knee);
+    // The hero row orders its own knobs. Follow the three groups from left to right.
+    int order = 0;
+    for (auto* item : std::initializer_list<juce::Component*> {
+             &c.attack.knob(), &c.hold.knob(), &c.release.knob(), &c.aheadOn, &c.lookahead.knob(),
+             &c.mode, &c.heroes, &c.listen, &c.slope, &c.ratio.knob(), &c.knee, &c.lowOn, &c.lowCut.knob(),
+             &c.highOn, &c.highCut.knob() })
+        item->setExplicitFocusOrder (++order);
+}
+
+inline void layOutPanel (PanelControls c, juce::Rectangle<int> area)
+{
+    namespace panel = staple::mainPanel;
+    using Slab = staple::ControlSlab;
+    // Equal wings keep Threshold centred, including at the minimum window size.
+    constexpr int wing = 268, heading = buttonSize + 4;
+    const int heroes = c.heroes.idealWidth();
+    const auto bounds = Slab::floatingBounds (area, panel::rowWidth (wing, heroes, wing), heading + c.heroes.idealHeight());
+    c.slab.setBounds (bounds);
+    const auto content = Slab::contentArea (bounds);
+    const int faceY = content.getY() + heading + c.heroes.faceCentreY();
+    auto row = panel::layOut (content, wing, heroes, wing, faceY, buttonSize);
+    for (auto& d : row.dividers) d -= bounds.getPosition();
+    c.slab.setDividers (std::move (row.dividers));
+    c.heroes.setBounds (row.heroes.withTrimmedTop (heading));
+
+    const int y = content.getY();
+    c.mode.setBounds (juce::Rectangle<int> (c.mode.idealWidth(), c.mode.height).withCentre ({ content.getCentreX(), y + buttonSize / 2 }));
+    c.timing.setBounds (row.left.getX(), y, wing, buttonSize);
+    auto top = juce::Rectangle<int> (row.right.getX(), y, wing, buttonSize);
+    c.unit.setBounds (top.removeFromRight (37));
+    top.removeFromRight (4);
+    const int slopeWidth = std::min (108, c.slope.idealWidth());
+    c.slope.setBounds (top.removeFromRight (slopeWidth).withSizeKeepingCentre (slopeWidth, c.slope.height));
+    top.removeFromLeft (8);
+    c.detector.setBounds (top.removeFromLeft (72));
+    c.listen.setBounds (top.removeFromLeft (buttonSize));
+
+    const int labelY = content.getBottom() - staple::HeroControl::titleHeight;
+    const auto dial = [=] (staple::LabelledKnob& k, juce::Rectangle<int> column) {
+        const int side = k.knob().getIdealSize();
+        const int topY = faceY - side / 2;
+        k.setLabelGap (labelY - topY - side);
+        k.setBounds (column.getX(), topY, column.getWidth(), k.idealHeight());
+    };
+    const auto switched = [&] (staple::IconButton& power, staple::LabelledKnob& k, juce::Rectangle<int> column) {
+        power.setBounds (column.removeFromLeft (buttonSize).withSizeKeepingCentre (buttonSize, buttonSize));
+        dial (k, column);
+    };
+    auto left = row.left;
+    dial (c.attack, left.removeFromLeft (56));
+    dial (c.hold, left.removeFromLeft (56));
+    dial (c.release, left.removeFromLeft (56));
+    c.aheadOn.setBounds (left.removeFromLeft (20));
+    dial (c.lookahead, left);
+    auto right = row.right;
+    dial (c.ratio, right.removeFromLeft (76));
+    c.knee.setBounds (c.ratio.knob().getBounds());
+    switched (c.lowOn, c.lowCut, right.removeFromLeft (96));
+    switched (c.highOn, c.highCut, right);
 }
 
 // Both owners supply the same existing controls and attach their own parameters.
