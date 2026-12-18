@@ -632,3 +632,30 @@ TEST_CASE ("AdaptiveDeHum: the confidence state resets through digital silence, 
     CHECK (moved.trackedFundamentalHz > silent.trackedFundamentalHz + 1.0);
     CHECK (moved.confidence > 0.5);
 }
+
+TEST_CASE ("Hum detector attenuates acquired mains beneath harmonics and an unrelated tone")
+{
+    for (int rate : { 44100, 48000, 88200, 96000, 176400, 192000 })
+        for (double hz : { 50., 60. })
+        {
+            CAPTURE (rate, hz);
+            std::vector<float> x (3 * rate);
+            const double step = 2 * std::numbers::pi / rate;
+            for (int i = 0; i < 3 * rate; ++i)
+            {
+                double v = .02 * std::sin (997 * step * i);
+                for (int k = 1; k <= 4; ++k)
+                    v += .05 / k * std::sin (k * hz * step * i);
+                x[i] = static_cast<float> (v);
+            }
+            const auto out = played (profile (110 - hz, 4), x, 1, rate, 0, nullptr);
+            double re = 0, im = 0;
+            for (int i = 3 * rate / 2; i < 3 * rate; ++i)
+            {
+                re += out[0][i] * std::cos (step * hz * i);
+                im += out[0][i] * std::sin (step * hz * i);
+            }
+            const auto amplitude = 2 * std::hypot (re, im) / (1.5 * rate);
+            CHECK (amplitude <= .05 * std::pow (10., -15. / 20));
+        }
+}

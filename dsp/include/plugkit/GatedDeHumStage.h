@@ -6,7 +6,7 @@
 // first time the notch and the audio interact, and the reason a gate-style de-hum can keep a wanted tone
 // that sits on top of the hum while still removing the hum in a quiet part of the track.
 //
-// The detector is a Goertzel at the slot's frequency, over a 256-sample window, with a one-pole on the read,
+// The detector is a Goertzel at the slot's frequency, over one fundamental cycle (minimum 256 samples), with a one-pole on the read,
 // and a small hysteresis band. The gate is per slot: a 60 Hz notch opens for a wanted 60-Hz tone while the
 // 120 Hz and 240 Hz notches stay shut for the noise around them.
 //
@@ -35,12 +35,11 @@ namespace plugkit::dynamics
 // 32 leaves room for a high-frequency hum's series without making the bank a compile-time question.
 inline constexpr int maxGatedDeHumSlots = 32;
 
-// The Goertzel window, in samples: 256 at 44.1 kHz is 5.8 ms, long enough for a 60 Hz bin and short enough to
-// follow a moving signal.
+// Minimum detector length. Mains uses one rounded fundamental period.
 inline constexpr int goertzelWindowSamples = 256;
 
 // One-pole on the read, applied once per window: 0.5 keeps a read that flickers across the floor damped over
-// about two windows (~12 ms).
+// about two windows.
 inline constexpr double readSmoothAlpha = 0.5;
 
 // What a gated de-hum plays: whether it is on, where the hum sits and how deep each notch reaches, together with
@@ -114,6 +113,8 @@ public:
     void setSettings (const GatedDeHumSettings& settings, bool snap = false)
     {
         settings_ = settings;
+        dirty_ = true;
+        detectorSamples_ = period (settings.fundamentalHz);
         for (int slot = 0; slot < maxGatedDeHumSlots; ++slot)
         {
             slotStates_[slot].hasRead = false;
@@ -129,8 +130,8 @@ public:
         recomputeSlots ();
     }
 
-    // Advance the depth glides and re-derive the coefficients at this run's start. The coefficients are redesigned
-    // every run, as a Band does — cheap, and it keeps the glides alive.
+    // Advance the depth glides and re-derive the coefficients at this run's start. Reuse settled designs
+    // until the next change of settings, target depth or tracked centre.
     void startRun()
     {
         for (int slot = 0; slot < slotCount_; ++slot)
@@ -164,7 +165,7 @@ public:
             }
 
             ++hopCount_;
-            if (hopCount_ >= goertzelWindowSamples)
+            if (hopCount_ >= detectorSamples_)
             {
                 hopCount_ = 0;
                 for (int slot = 0; slot < slotCount_; ++slot)
@@ -225,7 +226,7 @@ private:
         const double energy = s1 * s1 + s2 * s2 - goertzelRc_[slot] * s1 * s2;
         // The read is normalized so that a sine at the slot's frequency with amplitude A reads 20*log10(A), the
         // tone's own dBFS level — the same scale the floor is set in.
-        const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (goertzelWindowSamples);
+        const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (detectorSamples_);
         const double read = 20.0 * std::log10 (std::max (amplitude, 1.0e-30));
         goertzels_[slot][0] = 0.0;
         goertzels_[slot][1] = 0.0;
@@ -250,6 +251,7 @@ private:
         // Otherwise: hold the previous state — no chatter.
 
         depthSmoothers_[slot].setTarget (state.engaged ? settings_.depthDb : 0.0);
+        dirty_ |= ! depthSmoothers_[slot].isSettled();
     }
 
     // Re-derive the slots from the current settings and gliding depths. Called at startRun and at prepare and
@@ -262,6 +264,9 @@ private:
             engagedCount_ = 0;
             return;
         }
+        // Most runs have neither a new centre nor a moving depth.
+        if (! dirty_) return;
+        dirty_ = false;
         const double nyquist = sampleRate_ * 0.5;
         int count = 0;
         for (int harmonic = 1; harmonic <= settings_.harmonicCount && count < maxGatedDeHumSlots; ++harmonic)
@@ -272,6 +277,7 @@ private:
             goertzelRc_[count] = 2.0 * std::cos (2.0 * std::numbers::pi * frequency / sampleRate_);
             const double depth = depthSmoothers_[count].value();
             coefficients_[count] = designSlot (frequency, depth, settings_.q);
+            dirty_ |= ! depthSmoothers_[count].isSettled();
             ++count;
         }
         for (int slot = count; slot < maxGatedDeHumSlots; ++slot)
@@ -321,6 +327,16 @@ private:
     GatedDeHumSettings settings_ {};
     int slotCount_ = 0;
     int engagedCount_ = 0;
+    // One cycle makes the detector insensitive to the sine's starting phase.
+    // Retain the old minimum for high centres. Bound invalid setup values.
+    int period (double hz) const
+    {
+        return std::max (goertzelWindowSamples, static_cast<int> (std::round (
+            std::clamp (sampleRate_, 0.0, 384000.0) / std::max (1.0, hz))));
+    }
+
+    int detectorSamples_ = goertzelWindowSamples;
+    bool dirty_ = true;
     int hopCount_ = 0;
     bool prepared_ = false;
 };

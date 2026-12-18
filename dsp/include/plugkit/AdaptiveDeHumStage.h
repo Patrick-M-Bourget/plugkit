@@ -72,8 +72,7 @@ namespace plugkit::dynamics
 // The most slots a notch-bank holds; same ceiling as the static and gated banks.
 inline constexpr int maxAdaptiveDeHumSlots = 32;
 
-// The Goertzel window: the same 256-sample window as the gated bank — 5.3 ms at 48 kHz, long enough for a
-// 60 Hz bin, short enough to follow a moving signal.
+// Minimum detector length. Mains uses one rounded fundamental period.
 inline constexpr int adaptiveDeHumWindowSamples = 256;
 
 // The scan window: fixed by DURATION, not by a sample count, so the frequency resolution (fs/N, Rayleigh)
@@ -206,11 +205,8 @@ public:
         }
         for (auto& bin : scanRc_)
             bin = 0.0;
-        for (auto& bin : scanState_)
-        {
-            bin[0] = 0.0;
-            bin[1] = 0.0;
-        }
+        scanFirst_.fill (0.0);
+        scanSecond_.fill (0.0);
         for (auto& state : slotStates_)
         {
             state.envelope = 0.0;
@@ -248,6 +244,8 @@ public:
     void setSettings (const AdaptiveDeHumSettings& settings, bool snap = false)
     {
         settings_ = settings;
+        dirty_ = true;
+        detectorSamples_ = period (settings.fundamentalHz);
         configureScanBand ();
         configureProfileWindow ();
         for (int slot = 0; slot < maxAdaptiveDeHumSlots; ++slot)
@@ -266,8 +264,8 @@ public:
         }
         for (int bin = 0; bin < maxAdaptiveDeHumScanBins; ++bin)
         {
-            scanState_[bin][0] = 0.0;
-            scanState_[bin][1] = 0.0;
+            scanFirst_[bin] = 0.0;
+            scanSecond_[bin] = 0.0;
         }
         trackedFundamental_ = settings.fundamentalHz;
         confidence_ = 0.0;
@@ -279,8 +277,7 @@ public:
         recomputeSlots ();
     }
 
-    // Advance the depth glides and the notch coefficients at this run's start. The coefficients are redesigned
-    // every run — cheap, and it keeps the glides alive.
+    // A moving depth or tracked centre requires a new design. Reuse settled coefficients otherwise.
     void startRun()
     {
         for (int slot = 0; slot < slotCount_; ++slot)
@@ -325,8 +322,8 @@ public:
 
                 for (int bin = 0; bin < scanBinCount_; ++bin)
                 {
-                    double& s1 = scanState_[bin][0];
-                    double& s2 = scanState_[bin][1];
+                    double& s1 = scanFirst_[bin];
+                    double& s2 = scanSecond_[bin];
                     const double next = mix + scanRc_[bin] * s1 - s2;
                     s2 = s1;
                     s1 = next;
@@ -335,10 +332,11 @@ public:
                 ++scanWindowCount_;
 
                 ++hopCount_;
-                if (hopCount_ >= adaptiveDeHumWindowSamples)
+                if (hopCount_ >= detectorSamples_)
                 {
                     hopCount_ = 0;
                     closeHop ();
+                    detectorSamples_ = period (trackedFundamental_);
                 }
                 if (scanWindowCount_ >= scanWindowSamples_)
                 {
@@ -450,7 +448,7 @@ private:
 
     void configureProfileWindow ()
     {
-        const double hopsPerSec = sampleRate_ / static_cast<double> (adaptiveDeHumWindowSamples);
+        const double hopsPerSec = sampleRate_ / static_cast<double> (detectorSamples_);
         hopsPerWindow_ = static_cast<int> (std::ceil (settings_.profileWindowSec * hopsPerSec));
         hopsPerWindow_ = std::max (hopsPerWindow_, 2);
         hopsPerWindow_ = std::min (hopsPerWindow_, 512);
@@ -470,7 +468,7 @@ private:
             const double s1 = goertzels_[slot][0];
             const double s2 = goertzels_[slot][1];
             const double energy = s1 * s1 + s2 * s2 - goertzelRc_[slot] * s1 * s2;
-            const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (adaptiveDeHumWindowSamples);
+            const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (detectorSamples_);
             const double read = 20.0 * std::log10 (std::max (amplitude, 1.0e-30));
             goertzels_[slot][0] = 0.0;
             goertzels_[slot][1] = 0.0;
@@ -514,11 +512,11 @@ private:
             }
             else
             {
-                // The ring is sorted in a fixed scratch buffer — no allocation in process().
+                // Select the median in fixed scratch space — no allocation in process().
                 double* const scratch = scratch_.data();
                 for (int i = 0; i < state.profileCount; ++i)
                     scratch[static_cast<std::size_t> (i)] = ring[static_cast<std::size_t> (i)];
-                std::sort (scratch, scratch + state.profileCount);
+                std::nth_element (scratch, scratch + state.profileCount / 2, scratch + state.profileCount);
                 floor = scratch[static_cast<std::size_t> (state.profileCount / 2)];
             }
             state.profile = floor;
@@ -531,6 +529,7 @@ private:
             // Otherwise: hold the previous state.
 
             depthSmoothers_[slot].setTarget (state.engaged ? settings_.depthDb : 0.0);
+            dirty_ |= ! depthSmoothers_[slot].isSettled();
         }
     }
 
@@ -546,12 +545,12 @@ private:
         double winnerEnergy = 0.0;
         for (int bin = 0; bin < scanBinCount_; ++bin)
         {
-            const double s1 = scanState_[bin][0];
-            const double s2 = scanState_[bin][1];
+            const double s1 = scanFirst_[bin];
+            const double s2 = scanSecond_[bin];
             const double energy = s1 * s1 + s2 * s2 - scanRc_[bin] * s1 * s2;
             energies[static_cast<std::size_t> (bin)] = energy;
-            scanState_[bin][0] = 0.0;
-            scanState_[bin][1] = 0.0;
+            scanFirst_[bin] = 0.0;
+            scanSecond_[bin] = 0.0;
             // Peak selection stays inside the permitted tracking band; bins beyond the band exist only
             // to establish the background.
             const double binHz = scanBinHz_[static_cast<std::size_t> (bin)];
@@ -658,6 +657,7 @@ private:
         if (consecutiveConfident_ < adaptiveDeHumMinConsecutiveWindows)
             return; // not established yet: the track holds the previous centre
 
+        dirty_ = true;
         trackedFundamental_ = adaptiveDeHumTrackAlpha * trackedFundamental_ + (1.0 - adaptiveDeHumTrackAlpha) * peakHz;
     }
 
@@ -669,6 +669,9 @@ private:
             engagedCount_ = 0;
             return;
         }
+        // Most runs have neither a new centre nor a moving depth.
+        if (! dirty_) return;
+        dirty_ = false;
         const double nyquist = sampleRate_ * 0.5;
         int count = 0;
         for (int harmonic = 1; harmonic <= settings_.harmonicCount && count < maxAdaptiveDeHumSlots; ++harmonic)
@@ -679,6 +682,7 @@ private:
             goertzelRc_[count] = 2.0 * std::cos (2.0 * std::numbers::pi * frequency / sampleRate_);
             const double depth = depthSmoothers_[count].value();
             coefficients_[count] = designSlot (frequency, depth, settings_.q);
+            dirty_ |= ! depthSmoothers_[count].isSettled();
             ++count;
         }
         for (int slot = count; slot < maxAdaptiveDeHumSlots; ++slot)
@@ -733,12 +737,13 @@ private:
     // follow the peak; the band is fixed at prepare/setSettings time and the bins hold absolute frequencies.
     std::array<double, maxAdaptiveDeHumScanBins> scanRc_ {};
     std::array<double, maxAdaptiveDeHumScanBins> scanBinHz_ {};
-    std::array<std::array<double, 2>, maxAdaptiveDeHumScanBins> scanState_ {};
+    // Independent contiguous lanes let the compiler vectorise the scan.
+    std::array<double, maxAdaptiveDeHumScanBins> scanFirst_ {}, scanSecond_ {};
     int scanBinCount_ = 0;
     double scanBandFrom_ = 0.0;
     double scanBandTo_ = 0.0;
 
-    // The sliding window of smoothed reads, per slot, capped at 512 hops (~2.7 s at 48 kHz).
+    // The sliding window of smoothed reads, per slot, capped at 512 hops.
     std::array<std::vector<double>, maxAdaptiveDeHumSlots> profileRings_ {};
 
     // Fixed-size scratch for the per-slot median — no allocation inside process().
@@ -750,6 +755,16 @@ private:
     int hopsPerWindow_ = 0;
     int slotCount_ = 0;
     int engagedCount_ = 0;
+    // One cycle makes the detector insensitive to the sine's starting phase.
+    // Retain the old minimum for high centres. Bound invalid setup values.
+    int period (double hz) const
+    {
+        return std::max (adaptiveDeHumWindowSamples, static_cast<int> (std::round (
+            std::clamp (sampleRate_, 0.0, 384000.0) / std::max (1.0, hz))));
+    }
+
+    int detectorSamples_ = adaptiveDeHumWindowSamples;
+    bool dirty_ = true;
     int hopCount_ = 0;
     int scanWindowSamples_ = 0;
     int scanWindowCount_ = 0;
