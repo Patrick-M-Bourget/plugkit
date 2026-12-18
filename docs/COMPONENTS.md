@@ -37,20 +37,20 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | comp1 | ![comp1](gallery/comp1.png) |
 | delay1 | ![delay1](gallery/delay1.png) |
 
-### Review the Comp1 and Delay1 production editors
+### Review the production editors
 
-For design work with all three repositories checked out side by side, run these commands from PlugKit. The first builds a Gallery with both production editors. The second exercises them at two widths and saves captures.
+Check out PlugKit alongside any of `comp1`, `delay1`, `eq1`, `gate1`, `limiter1` and `reverb1`. Run these commands from PlugKit to open the Gallery and check each available editor at two widths. CMake lists the live editors it found. Repeat the first command after adding another checkout.
 
 ```sh
 PLUGKIT_GALLERY_PLUGIN_ROOT="$(cd .. && pwd)" scripts/gallery.sh open
 scripts/gallery.sh verify build-gallery/live-editors
 ```
 
-The first card on each page is **Live editor**. It compiles the corresponding checkout’s editor, processor, engine and factory presets into the Gallery. Change a plugin source and rebuild the Gallery to see the change. No installed audio format, DAW or separate plugin build is needed. The CMake cache remembers the source folder. To return to a standalone build, run `PLUGKIT_GALLERY_PLUGIN_ROOT="" scripts/gallery.sh open`.
+Each available product page starts with **Live editor**. It compiles the corresponding checkout’s editor, processor, engine and factory presets into the Gallery. Change a plugin source and rebuild the Gallery to see the change. No installed audio format, DAW or separate plugin build is needed. The CMake cache remembers the source folder. To return to a standalone build, run `PLUGKIT_GALLERY_PLUGIN_ROOT="" scripts/gallery.sh open`.
 
-The live editor processes a silent 48 kHz stereo loop and a separate offbeat sidechain. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
+Each processor runs a generated 48 kHz stereo loop with no audio device. Processors with a sidechain bus receive a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
 
-Use the live card to evaluate the shipping layout and gestures. The Quick prototype and alternate delay toolbar are experiments below it. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. A standalone build without the product sources shows only the studies.
+Use the live card to evaluate the shipping layout and gestures. The Quick prototype, alternate Delay1 toolbar and other studies follow it. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
 
 ### Importing a plugin composite
 
