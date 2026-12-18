@@ -242,6 +242,19 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 ---
 
+### Noise profile capture
+
+`NoiseProfileLearner.h` measures a user-selected interval for P5. Ask for three seconds of noise alone. The learner cannot identify speech, music or other wanted sounds in a valid capture.
+
+1. Call `prepare(rate, channels, W)` off the audio thread. Use mono or stereo, 44.1–192 kHz and W = 1024 or 4096. A false return disables capture until a successful prepare.
+2. Split the input at the command sample. Call `begin(generation, humFingerprint)` with a fresh generation and feed post-hum, pre-denoise audio through `consume(ConstAudioBlock)`. A later begin supersedes the candidate. Progress is `receivedSamples / requiredSamples` from `readout()`. Empty blocks do nothing. The final call ignores samples beyond the requested interval.
+3. A complete measurement enters `pending`. Inspect `pending()->bins()` and call `accept(generation)` to replace the active profile. Only a pending generation can be accepted. Use `finish()` at an early end of input to report an incomplete capture. Cancel on bypass, a source change or a transport discontinuity. Reset drops the candidate. Clear also removes the accepted profile.
+4. The caller owns compatibility checks. Reprepare retains the last accepted measurement with its original metadata. Compare rate, channels, window, hop and hum fingerprint before reuse. A changed hum setup calls for a fresh measurement.
+
+Version 1 stores float dB values from DC through Nyquist. For S = round(3 × rate), take 1 + floor((S − W)/(W/2)) full periodic Hann frames starting at zero. Average squared raw FFT magnitudes in double precision across frames and channels, divide by (W/4)² and convert to dB with a −160 dB floor. Opposite-polarity channels contribute power independently. The final partial frame contributes only to input validation. Reject missing channels, nonfinite input, absolute samples ≥1, combined RMS ≤−100 dBFS and normalized bins above 0 dB.
+
+All access is single-threaded. Copy only the valid `bins()` span before the next mutation if the values must outlive it. For an offline P5 comparison, copy the span into `SpectralDenoiseSettings::profileDb` off the audio thread before processing. The existing P5 settings setter allocates and resets history. Real-time publication, persistence and live P5 updates are separate work.
+
 ### P6 — Impulse removal (de-click / de-crackle)
 
 **Goal.** Remove short clicks, pops and vinyl ticks. **Deferred from now.** The research lists it but gives no details; the industry standard answers are transient-detection + interpolation, and several papers and products exist. This capability is the least documented in the research and should not be implemented before P3 is tested on real material.
@@ -310,7 +323,7 @@ Each capability below is written to be *implementable*. It is written so a plugi
 - **The patent is blocked (403).** Do not cite the ±2% drift budget or the 1,024–4,096 notch count as specs; cite them as vendor documentation. Re-search before implementation.
 - **The sources are vendor/blog articles.** iZotope, CEDAR, Neva and RX docs are not peer-reviewed. The 1,024–4,096 notch count, the ±2% drift budget and the 2,000 ms latency are all vendor claims; cite them as such. P5 and P6 especially need peer-reviewed literature (Berouti et al. 1979, Boll 1979, Lippmann & Nelson 1998, Kamath & Martin 1997 are the starting points) before implementation.
 - **P6 (impulse removal) is undocumented.** Do not start it until P1–P3 are tested on real material.
-- **The profile extraction path** is not in the suite today: a UI snapshot of a quiet section (P3) and of the first N milliseconds (P5) is unspecified, and its UX is the open item. The profile is also a settings struct a user saves — the storage format is unspecified and must not depend on `Settings` binary layout.
+- **Profile integration.** P5 capture is available through NoiseProfileLearner. P3 capture, cross-thread exchange and a portable saved-state format remain separate work.
 - **A full-window FFT for real-time denoise (P5)** — the latency budget of a 1,024–4,096 sample window at 44.1 kHz is 23–93 ms; it is implemented (real-time, one FFT pair per hop per channel, in place, no allocation) and the bypass null check (bit-for-bit) and the no-noise RMS bound are verified in `tests/SpectralDenoiseStageTest.cpp`. What is NOT verified: a footprint measurement on real material, and any acoustic (as opposed to synthetic-signal) claim about the musical-noise artefact.
 
 ## 6. What a new capability must meet
