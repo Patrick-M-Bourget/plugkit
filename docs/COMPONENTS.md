@@ -105,6 +105,12 @@ The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label si
 
 Paths are under `ui/plugkit/ui/` and namespaces are `staple` (in `staple/`) or `plugkit::ui`. The design system (`staple/design-system/README.md`, its `components/`) says when to use each. Everything opt-in draws exactly as before until a plugin calls the setter.
 
+## Browsing presets
+
+Use the existing `PresetBar` and `PresetBrowser` in the standard header. Factory lists every bundled entry, and its count includes the category folders below it. The User hierarchy keeps its on-disk folders. For new products, supply the group in `PresetLibrary::FactoryPresetInfo`. For older ungrouped factory names such as `Drums – Kick`, the browser treats the prefix before the spaced en dash as a category. The entry passed to the session still carries the original name and folder so A/B, Undo and stepping preserve the same identity.
+
+Typing filters by name or folder. Up and Down move the highlight, Return loads the highlighted preset, and Escape closes the browser. The Save as field keeps its own Return and Escape actions. The active folder and highlighted result follow the accent, while a dot marks the loaded preset independently of the highlight.
+
 ## Tooltips and bottom help bar
 
 Open **Tooltips** to try value readouts and the plugin help strip. The Gallery viewport has no global helper.
