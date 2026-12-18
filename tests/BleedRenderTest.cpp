@@ -163,7 +163,7 @@ TEST_CASE ("The verify rejects every tampered WAV, in turn")
     }
 }
 
-TEST_CASE ("The verify rejects an inconsistent manifest — duration, offsets and annotations")
+TEST_CASE ("The verify rejects an inconsistent manifest (duration, offsets and annotations)")
 {
     const auto cases = std::vector<std::pair<std::string, std::string>> {
         { "duration-seconds: 0.6", "duration-seconds: 1.0" },
