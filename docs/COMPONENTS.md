@@ -31,6 +31,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters and footer | ![Meters and footer](gallery/meters.png) |
 | Complete editor | ![Complete editor](gallery/editor.png) |
+| Plugin footer | ![Plugin footer](gallery/footer.png) |
 | eq1 | ![eq1](gallery/eq1.png) |
 | reverb1 | ![reverb1](gallery/reverb1.png) |
 | limiter1 | ![limiter1](gallery/limiter1.png) |
@@ -315,6 +316,21 @@ Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measure
 | `TapLane` | `TapLane.h` | Delay Taps as bars on the Trail: drag, Alt pan, double-click add/remove, right-click Pattern menu. |
 | `FieldFloor`, `InputHistory`, `DuckBand`, `KeyMeter` | same-named headers | The Field's floor, recent input levels, the Duck band, the Key Meter. |
 | `LoopFilterResponse` | `LoopFilterResponse.h` | A feedback-loop filter drawn after each pass. |
+
+## Plugin footer
+
+Open **Shared Components → Plugin footer** to try the six studies. Display, Loudness, Output, view and scale control the editor below them. Quality and Mix are independent examples. On the Noise1 page the two controls share the production processor with the editor, including its prepared latency.
+
+| Use | Shared control | Behaviour |
+| --- | --- | --- |
+| One named choice, such as Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through choices. Use `Config::shown` and `choose` for session settings such as Noise1 Quality. |
+| Display preference | `staple::MenuChip` | Read and write editor state through callbacks. Limiter1 uses this for history speed. |
+| Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity, Delta and Loudness. |
+| Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix or Gain Scale. Double-click resets the value. |
+| Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
+| Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
+
+Register product options with `PluginFooter::addLeft` or `addRight`. The footer supplies spacing, tab order and the quiet inline treatment. Put help in the strip below. For an isolated Gallery study, call `staple::TextChip::markFooter` on the parent so the control paints as it does inside the bar.
 
 ## Meters, graphs, footer and shell
 

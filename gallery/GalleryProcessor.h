@@ -375,6 +375,8 @@ private:
                number ("gate_character", "Gate Character", { 0, 1 }, 0.5f, 2, ""),
                number ("hysteresis", "Hysteresis", { 0.0f, 12.0f }, 6.0f, 1, "dB"),
                number ("range", "Range", { 0.0f, 90.0f }, 40.0f, 1, "dB"),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "footer_quality", 1 }, "Quality",
+                                                            juce::StringArray { "Live", "Monitor", "Studio" }, 1),
                number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
                number ("size", "Size", { 50.0f, 200.0f }, 100.0f, 0, "%"),
