@@ -6,6 +6,8 @@ Scroll down a tall Gallery page with the pointer over a knob. The page should mo
 
 On each live editor, Tab to Output, press Return to open the panel, then press Return on Output Gain. Enter `-3.25 dB`. Check that the study follows, Undo restores both, and Escape in the field leaves the panel open. Repeat on the pan ring with the pointer resting on the gain face. On knobs that toggle power, F2 should edit the amount while Space and Return still switch power.
 
+In each Output panel, enter `3 kHz` for gain. Expect the field to stay open with the text selected and a dB hint. Escape should keep the previous level. In L/R, enter `40 M` on the pan ring, type over the selection with `40 L` and press Return. Check that one Undo restores the prior pan and that gain stays put. In M/S the correction should suggest M or S.
+
 On all six Output panels, move from the gain face to the pan ring and then onto its value. The helper and readout should both follow Pan. Tab to the ring and press an arrow. Check that the value appears briefly and clears when focus leaves. Double-click the readout and enter `40 L`, then check the study and undo the edit. Switch to M/S and try `25 S`. Reverb1 Input stays L/R. Check that the Comp1 Ceiling meter stays passive.
 
 On each live card, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output. An arrow moves gain by 1 dB and Shift with an arrow moves it by 0.1 dB. Repeat on the gain knob inside the panel and check that both readouts agree. Tab from the knob to its outer ring. Pan right, then left, and check that gain stays put. Reverb1 has matching rings on Input and Output. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
@@ -32,6 +34,10 @@ Compare the Gallery and production editor at the same logical size, palette, par
 - **EQ1** uses the selected band for all three faces. Switch bands, sweep Frequency and Q, then drag Dynamic Range. The Gain face should keep the static gain while the outer ring and response reflect dynamics. Check that each editable readout clears the dynamics icons and footer.
 - **Reverb1** should keep the same decay time when switching visualizer views. Set Input to −6 dB and move the pan ring. Check that both input settings follow edits in the Space study and the editor while Output stays unchanged. Adjust Size, then freeze the tail from the study and release it in the live editor.
 - **Limiter1** should show different reduction on the alternating peaks. Confirm that Gain and Ceiling survive a Compact round trip and that the footer opens the loudness controls.
+
+### Small controls
+
+Open EQ1 dynamics, Comp1’s compressor panel and Duck & Gate in both time effects. Check the small dials against the refined faces on the main row. In the Comp1 Saturation and stereo study, turn off saturation and adjust Colour on the outer ring of Drive. Check that Drive stays put and that the live editor shows the new Colour value. In Delay1 the Tone ring should leave Tone, Drive, Wow and Diffuse on the same axis and label line as the three main controls. Check again with Advanced open and at the narrower Gallery width.
 
 ### Gate and time effect controls
 

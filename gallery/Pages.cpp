@@ -856,7 +856,7 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
     std::array<staple::LabelledKnob*, 4> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, t::knob::frequency, reading (id));
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, 44.0f, reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         effects[static_cast<size_t> (index)] = &knob;
         return knob;
@@ -898,10 +898,7 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
         slab.setDividers (std::move (lines));
         for (auto* k : effects)
         {
-            const int side = k->knob().getIdealSize();
-            const int y = centre - side / 2;
-            k->setLabelGap (label - y - side);
-            k->setBounds (next, y, k == effects[0] ? toneWidth : column, k->idealHeight());
+            k->alignInColumn ({ next, 0, k == effects[0] ? toneWidth : column, height }, centre, label);
             next = k->getRight();
         }
         low.setBounds (effects[0]->knob().getBounds() + effects[0]->getPosition());
@@ -2439,21 +2436,27 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
         return choice;
     };
     auto knob = [&] (int x, const char* id, const char* name, staple::Icon glyph, const char* hint) -> auto& {
-        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
+        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, t::knob::frequency);
         dial.setLook (staple::Knob::Look::refined, glyph);
         dial.setHint (hint);
         row.addAndMakeVisible (dial);
-        dial.setBounds (x - 54, 44 - dial.knob().getIdealSize() / 2, 108, dial.idealHeight());
+        dial.alignInColumn ({ x - 54, 0, 108, row.getHeight() }, 44, 85);
         return dial;
     };
-    auto& position = selector (120, 170, "comp_position", "SATURATION", "Before affects detection. After shapes the compressed signal.");
-    auto& drive = knob (264, "comp_drive", "Drive", staple::Icon::character, "Drive the soft clipper by up to 24 dB.");
+    selector (120, 170, "comp_position", "SATURATION", "Before affects detection. After shapes the compressed signal.");
+    auto& drive = knob (264, "comp_drive", "Drive", staple::Icon::clip, "Set the amount of saturation. Adjust Colour on the outer ring.");
+    auto& colourRing = s.make<staple::ParameterRing> (drive.knob(), page.parameter ("comp_colour"));
+    colourRing.setStyle (staple::ParameterRing::Style::hairline);
+    staple::setHelp (colourRing, "Set how much distortion the compressor style adds as it compresses.", "Colour");
+    drive.addAndMakeVisible (colourRing);
+    drive.alignInColumn (drive.getBounds(), 44, 85);
+    colourRing.setBounds (drive.knob().getBounds());
     selector (440, 216, "comp_placement", "PROCESSING", "Process both channels, the centre, or the stereo difference.");
     auto& link = knob (604, "comp_link", "Stereo Link", staple::Icon::distance, "At 100% both channels follow the louder key.");
-    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive, &position] (float on) {
-        drive.setEnabled (on > 0.5f);
-        position.setEnabled (on > 0.5f);
-    }).sendInitialUpdate();
+    // Colour belongs to the compressor style. Keep it available with saturation off,
+    // and let the user prepare the next Drive setting just as in the live editor.
+    drive.off = [&on = page.parameter ("saturation")] { return on.getValue() < 0.5f; };
+    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive] (float) { drive.repaint(); }).sendInitialUpdate();
     s.make<juce::ParameterAttachment> (page.parameter ("comp_placement"), [&link] (float mode) {
         link.setEnabled (mode < 0.5f);
     }).sendInitialUpdate();
@@ -2775,7 +2778,7 @@ void compPage (PageContext& page)
     }
     {
         auto& study = page.add ("comp1   /   Saturation and stereo", "SegmentedSwitch + LabelledKnob",
-                                "Enable saturation and raise Drive. Compare Before and After while watching gain reduction. Choose Stereo to unlink the channels, or process only Mid or Side.", 664, 112);
+                                "Use the Drive ring to adjust Colour even with saturation off. Enable saturation to hear the Drive setting in a host. Choose Stereo to unlink the channels, or process only Mid or Side.", 664, 112);
         auto& row = compressorStereo (page, study);
         study.place (row, row.getLocalBounds());
     }

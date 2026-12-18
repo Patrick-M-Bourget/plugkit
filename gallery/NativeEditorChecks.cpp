@@ -8,6 +8,8 @@
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/SectionTab.h"
+#include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
@@ -252,7 +254,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                    "pan feedback clears output controls");
             const juce::KeyPress enter (juce::KeyPress::returnKey);
             if (! pan->keyPressed (enter) || ! tip->getEditor()) return false;
-            tip->getEditor()->setText ("40 L");
+            tip->getEditor()->setText ("40 M");
+            tip->getEditor()->keyPressed (enter);
+            if (! tip->getEditor()) return false;
+            check (tip->getEditor()->getHighlightedText() == "40 M" && pan->ringValue() == "35 R"
+                   && gain->isRingLit(), "invalid pan stays on the original ring");
+            pump (120);
+            save ("-pan-retry");
+            tip->getEditor()->insertTextAtCaret ("40 L");
             pump (100);
             save ("-pan-entry");
             tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
@@ -302,6 +311,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     save ("-gain-entry");
                 }
                 tip->getEditor()->keyPressed (finish);
+                if (text == "3 kHz")
+                {
+                    if (! tip->getEditor()) return false;
+                    check (tip->getEditor()->getHighlightedText() == text, "gain correction keeps rejected units selected");
+                    pump (100);
+                    save ("-gain-retry");
+                    tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                }
                 return panel.isShowing() && ! tip->isEditing();
             };
             const auto originalSteps = history.undoSteps();
@@ -425,7 +442,42 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (history.undoSteps() == start + 1, "processing ring gesture");
                 if (history.undoSteps() > start) history.undo();
             };
+            const auto checkSlideOut = [&] (staple::Icon primary, std::optional<staple::Icon> secondary = {}) {
+                auto* slide = first<staple::SlideOutPanel> (*editor);
+                if (! slide || ! slide->isShowing()) return false;
+                const auto matches = [] (staple::Knob& dial, staple::Icon icon) {
+                    return dial.isShowing() && dial.getLook() == staple::Knob::Look::refined && dial.getGlyph() == icon;
+                };
+                check (matches (slide->firstKnob(), primary), "refined slide-out face");
+                if (secondary)
+                    check (matches (slide->secondKnob(), *secondary), "refined second slide-out face");
+                else
+                    check (! slide->secondKnob().isShowing(), "single slide-out face");
+                save ("-slide");
+                return true;
+            };
             if (info.slug != "eq1") checkPanelRing();
+            if (info.slug == "reverb1")
+            {
+                auto* tab = first<staple::SectionTab> (*editor, "Duck & Gate");
+                if (! tab) return false;
+                const auto open = tab->isOpen();
+                tab->setOpen (true);
+                pump (320);
+                if (! checkSlideOut (staple::Icon::release)) return false;
+                tab->setOpen (open);
+            }
+            if (info.slug == "delay1")
+            {
+                auto* opener = first<staple::IconButton> (*editor, "Duck & Gate");
+                if (! opener || ! opener->onClick) return false;
+                const auto open = opener->getToggleState();
+                if (! open) opener->onClick();
+                pump (350);
+                if (! checkSlideOut (staple::Icon::duck, staple::Icon::release)) return false;
+                if (! open) opener->onClick();
+                pump (350);
+            }
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
@@ -539,6 +591,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (! opener || ! opener->onClick) return false;
                 opener->onClick();
                 pump (350);
+                if (! checkSlideOut (staple::Icon::transients)) return false;
                 const auto start = history.undoSteps();
                 edit ("comp_style", 2);
                 check (parameter ("style")->getCurrentValueAsText() == "FET" && read ("comp_follow") > 0.5f, "production style");
@@ -704,6 +757,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! display) return false;
                     display->selectBand (1);
                     pump (350);
+                    if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
                 }
             }

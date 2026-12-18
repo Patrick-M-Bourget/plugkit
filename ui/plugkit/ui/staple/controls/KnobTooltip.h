@@ -62,6 +62,8 @@ private:
     // Whether the open field types into the knob's ring (Knob::RingHandler::ringCommitTypedText) rather than the knob.
     bool typingIntoRing = false;
     juce::String initialText;
+    // Keep invalid text selected until the next edit. No gesture has started.
+    juce::String rejectedText, correction;
     juce::Component::SafePointer<juce::Component> restoreFocus;
 };
 

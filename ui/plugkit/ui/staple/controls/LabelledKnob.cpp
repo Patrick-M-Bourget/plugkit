@@ -59,6 +59,14 @@ void LabelledKnob::setAccent (juce::Colour colour)
     repaint();
 }
 
+void LabelledKnob::alignInColumn (juce::Rectangle<int> column, int faceCentreY, int labelY)
+{
+    const int side = dial.getIdealSize();
+    const int top = faceCentreY - side / 2;
+    setLabelGap (labelY - top - side);
+    setBounds (column.getX(), top, column.getWidth(), idealHeight());
+}
+
 void LabelledKnob::resized()
 {
     auto area = getLocalBounds();

@@ -112,6 +112,7 @@ void configurePanRing (staple::ParameterRing& ring, const staple::Knob& gain, st
     ring.setArrowSteps (5.0, 1.0);
     ring.spokenValue = [midSide] (double pan) { return outputPanText (pan, midSide()); };
     ring.textFromValueFunction = ring.spokenValue;
+    ring.typedValueHint = [midSide] { return midSide() ? "Use M or S" : "Use L or R"; };
     ring.parseTypedValue = [midSide] (const juce::String& text) { return parsePan (text, midSide()); };
 }
 } // namespace
@@ -163,6 +164,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     outputGain.setArrowSteps (1.0, 0.1);
     outputGainAttachment = std::make_unique<SliderAttachment> (state, ids.outputGain, outputGain);
     outputGain.describe (parameterOf (state, ids.outputGain));
+    outputGain.typedValueHint = [] { return "Enter dB"; };
     outputGain.parseTypedValue = [this] (const juce::String& text) {
         return parseGain (text, outputGain.getMinimum() <= outputGainSilentDb);
     };
@@ -209,6 +211,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         inputGain->setArrowSteps (1.0, 0.1);
         inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
         inputGain->describe (gain);
+        inputGain->typedValueHint = [] { return "Enter dB"; };
         inputGain->parseTypedValue = [] (const juce::String& text) { return parseGain (text, false); };
         inputGain->setTitle (gain.getName (100));
         inputGain->setTooltip (options.input.gainTooltip);
@@ -225,6 +228,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         ceilingAttachment = std::make_unique<SliderAttachment> (state, extras.ceiling, *ceiling);
         auto& parameter = parameterOf (state, extras.ceiling);
         ceiling->describe (parameter);
+        ceiling->typedValueHint = [unit = parameter.getLabel()] { return "Enter " + (unit.isEmpty() ? juce::String ("dB") : unit); };
         ceiling->parseTypedValue = [unit = parameter.getLabel()] (const juce::String& text) { return parseGain (text, false, unit); };
         ceiling->setTitle (parameter.getName (100));
         // Made before the knob is put under the editor, as it joins the editor's tick with it.

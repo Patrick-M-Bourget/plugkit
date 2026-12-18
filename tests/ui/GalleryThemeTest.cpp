@@ -2187,6 +2187,36 @@ TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields
     CHECK_FALSE (c.auditioning());
 }
 
+TEST_CASE ("Gallery Comp1 keeps Colour on the Drive ring with saturation off")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto& info : gallery::pages())
+    {
+        if (info.slug != "comp1") continue;
+        gallery::GalleryProcessor p;
+        gallery::Page page (info, p, gallery::State::rest, 1060);
+        page.applyState();
+        auto* row = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Saturation and stereo"; });
+        REQUIRE (row != nullptr);
+        auto* drive = harness::findChild<staple::LabelledKnob> (*row, [] (auto& k) { return k.getName() == "Drive"; });
+        REQUIRE (drive != nullptr);
+        auto* ring = harness::findChild<staple::ParameterRing> (*drive);
+        REQUIRE (ring != nullptr);
+        CHECK (ring->getBounds() == drive->knob().getBounds());
+        CHECK (drive->knob().getGlyph() == staple::Icon::clip);
+        p.set ("saturation", 0);
+        CHECK (drive->valueText() == "Off");
+        CHECK (ring->isEnabled());
+        const auto original = drive->knob().getValue();
+        ring->ringCommitTypedText ("42");
+        CHECK (std::abs (p.parameterState().getRawParameterValue ("comp_colour")->load() - 42) < 0.01f);
+        CHECK (juce::approximatelyEqual (drive->knob().getValue(), original));
+        p.set ("saturation", 1);
+        CHECK (drive->valueText() != "Off");
+        CHECK (std::abs (ring->getValue() - 42) < 0.01);
+    }
+}
+
 TEST_CASE ("Gallery Comp1 Colour tracks character and reduction independently of saturation")
 {
     juce::ScopedJuceInitialiser_GUI gui;
