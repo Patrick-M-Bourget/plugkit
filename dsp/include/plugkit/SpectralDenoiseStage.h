@@ -38,10 +38,13 @@
 //   latency is that window (4096 samples at 44.1 kHz is 93 ms, 1024 is 23 ms) — never the hop. A block
 //   larger than the window is processed in slices, so the stage's block-size contract is honest for any
 //   host.
-// - The bypass. Disabled settings (or an enabled stage with an empty profile) skip the stage entirely:
+// - Legacy setSettings bypass. Disabled settings (or an enabled stage with an empty profile) skip the stage entirely:
 //   the audio is passed through bit for bit, with no delay reported. No FFT runs, nothing is read.
 //
-// What it does NOT do: it does not track anything (the profile is static for the life of the stage's
+// - prepareUpdates opts into fixed latency. Empty profiles and zero Amount use the
+//   aligned dry input. Changes blend gains on the same spectrum over two hops.
+//
+// With legacy settings, it does not track anything (the profile is static for the life of the stage's
 // settings — re-sampling it is a UI concern, not the stage's), it does not clamp signal in the time
 // domain, and it does not claim a null check it cannot meet: the unchanged-signal path is verified by an
 // RMS error bound against the input (never by equality).
@@ -51,6 +54,7 @@
 // recommends light stacked passes at the plugin level, not at the stage level).
 
 #include "plugkit/AudioBlock.h"
+#include "plugkit/NoiseProfileExchange.h"
 #include "plugkit/SpectralAnalyzer.h"
 
 #include <algorithm>
@@ -98,6 +102,15 @@ struct SpectralDenoiseSettings
 #endif
 };
 
+struct SpectralDenoiseControls
+{
+    float amount = 1.0f;
+    float sensitivityDb = 0.0f;
+    float floorDb = 12.0f;
+    SpectralDenoiseMode mode = SpectralDenoiseMode::wiener;
+    bool operator== (const SpectralDenoiseControls&) const = default;
+};
+
 class SpectralDenoiseStage
 {
 public:
@@ -107,6 +120,7 @@ public:
     // host's channel count; the rings outlive the settings' windowSize, which the stage uses as a subset.
     void prepare (double sampleRate, int numChannels)
     {
+        exchange_ = nullptr;
         sampleRate_ = sampleRate;
         numChannels_ = std::max (numChannels, 0);
         // Three windows of slots, not two: the window covering a reused position would otherwise
@@ -142,6 +156,7 @@ public:
         if (settings.floorDb < 0.0)
             throw std::invalid_argument ("SpectralDenoiseStage: floorDb must not be negative");
 
+        exchange_ = nullptr;
         settings_ = settings;
         windowSize_ = settings.windowSize;
         hopSize_ = settings.hopSize;
@@ -157,12 +172,40 @@ public:
         resetState ();
     }
 
-    // No glides — OLA is inherently smooth. Present for the stages' shared interface: a no-op by design.
+    // Off thread. Supply a fresh exchange that outlives this stream. No subsequent
+    // setSettings or prepare until the stream stops. One FFT plan serves every update.
+    void prepareUpdates (NoiseProfileExchange& exchange)
+    {
+        prepare (exchange.sampleRate, exchange.numChannels);
+        SpectralDenoiseSettings settings;
+        settings.windowSize = exchange.windowSize;
+        settings.hopSize = exchange.windowSize / 2;
+        setSettings (settings);
+        exchange_ = &exchange;
+        nextPower_.assign (profilePower_.size(), 0.0f);
+        requested_ = {};
+        current_ = next_ = {};
+        halfway_ = false;
+    }
+
+    // Audio thread. Coalesce scalar changes until the next available hop.
+    bool setControls (SpectralDenoiseControls controls) noexcept
+    {
+        if (! exchange_ || ! std::isfinite (controls.amount) || ! std::isfinite (controls.sensitivityDb)
+            || ! std::isfinite (controls.floorDb) || (controls.mode != SpectralDenoiseMode::wiener
+                && controls.mode != SpectralDenoiseMode::subtraction))
+            return false;
+        controls.amount = std::clamp (controls.amount, 0.0f, 1.0f);
+        controls.sensitivityDb = std::clamp (controls.sensitivityDb, -12.0f, 12.0f);
+        controls.floorDb = std::clamp (controls.floorDb, 0.0f, 30.0f);
+        requested_ = controls;
+        return true;
+    }
+
     void startRun() {}
 
-    // Whether the stage is actually running: enabled with a non-empty profile. Disabled, or enabled with
-    // an empty profile, is a full skip — the audio passes through untouched and nothing is delayed.
-    bool active() const { return settings_.enabled && ! settings_.profileDb.empty(); }
+    // The opt-in path always advances its delay, even without a profile.
+    bool active() const { return exchange_ || (settings_.enabled && ! settings_.profileDb.empty()); }
     int latencySamples() const { return active() ? windowSize_ : 0; }
     double latencySeconds() const { return static_cast<double> (latencySamples()) / (sampleRate_ > 0.0 ? sampleRate_ : 1.0); }
 
@@ -195,7 +238,7 @@ public:
             // Complete every window whose final sample has been written.
             while (windowsCompleted_ * hopSize_ + windowSize_ <= totalIn_)
             {
-                completeWindow (static_cast<int> (windowsCompleted_), channels);
+                completeWindow (windowsCompleted_, channels);
                 ++windowsCompleted_;
             }
 
@@ -215,9 +258,17 @@ public:
                         // beyond the window's true extent. They are suppressed at emission (and still
                         // cleared from the ring) so the startup ramp is honestly silent, never nonzero
                         // samples ahead of the first input.
-                        block.channels[ch][chunkStart + i] =
-                            p < hopSize_ ? 0.0f : outRing_[static_cast<std::size_t> (ch)][static_cast<std::size_t> (slot)];
-                        outRing_[static_cast<std::size_t> (ch)][static_cast<std::size_t> (slot)] = 0.0f;
+                        auto& wet = outRing_[ch][slot];
+                        // The update path overlap-adds only the correction to aligned dry.
+                        // A zero correction preserves even the sign bit of a dry zero.
+                        float result = wet;
+                        if (exchange_)
+                        {
+                            const float dry = inRing_[ch][slot];
+                            result = wet == 0.0f ? dry : dry + wet;
+                        }
+                        block.channels[ch][chunkStart + i] = p < hopSize_ ? 0.0f : result;
+                        wet = 0.0f;
                     }
                 }
                 else
@@ -248,14 +299,73 @@ private:
             std::fill (ring.begin(), ring.end(), 0.0f);
     }
 
-    void completeWindow (int k, int channels)
+    struct GainState
+    {
+        SpectralDenoiseControls controls;
+        bool enabled = false;
+        float sensitivity = 1, floor = 0;
+    };
+
+    // First hop uses equal weights. The following hop commits the target before
+    // looking for more work. Rapid A/B/C changes cannot truncate an in-flight fade.
+    void advanceUpdate() noexcept
+    {
+        if (halfway_)
+        {
+            current_ = next_;
+            profilePower_.swap (nextPower_);
+            halfway_ = false;
+            return;
+        }
+        const auto* update = exchange_->consume();
+        if (! update && requested_ == current_.controls)
+            return;
+        next_.controls = requested_;
+        next_.enabled = update ? update->state.active : current_.enabled;
+        next_.sensitivity = std::pow (10.0f, requested_.sensitivityDb / 10.0f);
+        next_.floor = std::pow (10.0f, -requested_.floorDb / 20.0f);
+        if (update)
+            std::copy_n (update->power.begin(), nextPower_.size(), nextPower_.begin());
+        else
+            std::copy (profilePower_.begin(), profilePower_.end(), nextPower_.begin());
+        halfway_ = true;
+    }
+
+    static float gain (float power, float inputMag, float profile, SpectralDenoiseMode mode,
+                       float subtraction, float floor) noexcept
+    {
+        const float magnitude = mode == SpectralDenoiseMode::wiener
+            ? inputMag * std::max (1.0f - profile / std::max (power, 1.0e-12f), 0.0f)
+            : std::sqrt (std::max (power - subtraction * profile, 0.0f));
+        const float minimum = std::min (std::sqrt (profile) * floor, inputMag);
+        return std::max (magnitude, minimum) / std::max (inputMag, 1.0e-12f);
+    }
+
+    float correction (const GainState& state, float normalized, float power, float inputMag) const noexcept
+    {
+        if (! state.enabled || state.controls.amount == 0)
+            return 0;
+        const float reference = windowSize_ / 4.0f;
+        const float profile = std::min (normalized * state.sensitivity, 1.0f) * reference * reference;
+        return state.controls.amount * (gain (power, inputMag, profile, state.controls.mode, 1, state.floor) - 1);
+    }
+
+    void completeWindow (long long k, int channels)
     {
         const int W = windowSize_;
         const long long base = static_cast<long long> (k) * hopSize_;
         const int inSlots = static_cast<int> (inRing_[0].size());
         const int outSlots = static_cast<int> (outRing_[0].size());
         const int numBins = W / 2 + 1;
-        const auto mode = settings_.mode;
+        if (exchange_)
+        {
+            advanceUpdate();
+            // The input ring continues to advance. An absent correction contributes
+            // zero to overlap-add, leaving the preceding frame's tail intact.
+            if (! halfway_ && (! current_.enabled || current_.controls.amount == 0))
+                return;
+        }
+        const float floor = exchange_ ? 0.0f : std::pow (10.0f, static_cast<float> (-settings_.floorDb / 20.0));
 
         for (int ch = 0; ch < channels; ++ch)
         {
@@ -273,27 +383,17 @@ private:
             {
                 const auto& mag = spectrum_[static_cast<std::size_t> (bin)];
                 const float power = static_cast<float> (mag.real() * mag.real() + mag.imag() * mag.imag());
-                const float profile = profilePower_[static_cast<std::size_t> (bin)];
                 const float inputMag = std::sqrt (power);
-
-                float magnitude;
-                if (mode == SpectralDenoiseMode::wiener)
+                float scale;
+                if (exchange_)
                 {
-                    const float gain = std::max (1.0f - profile / std::max (power, 1.0e-12f), 0.0f);
-                    magnitude = inputMag * gain;
+                    scale = correction (current_, profilePower_[bin], power, inputMag);
+                    if (halfway_)
+                        scale = 0.5f * (scale + correction (next_, nextPower_[bin], power, inputMag));
                 }
                 else
-                {
-                    magnitude = std::sqrt (std::max (power - static_cast<float> (settings_.subtractionFactor) * profile, 0.0f));
-                }
-
-                // The floor: the stage may remove at most floorDb below the profile — never more — but it
-                // may never make the bin LOUDER than the input, so the floor is clamped to the input
-                // magnitude (a quiet bin is already below the floor; it passes through, never amplified).
-                const float floorMag = std::min (std::sqrt (profile) * std::pow (10.0f, static_cast<float> (-settings_.floorDb / 20.0)), inputMag);
-                magnitude = std::max (magnitude, floorMag);
-
-                const float scale = magnitude / std::max (inputMag, 1.0e-12f);
+                    scale = gain (power, inputMag, profilePower_[bin], settings_.mode,
+                                  static_cast<float> (settings_.subtractionFactor), floor);
                 spectrum_[static_cast<std::size_t> (bin)] = { mag.real() * scale, mag.imag() * scale };
             }
 
@@ -319,7 +419,12 @@ private:
         }
     }
 
-    // The settings in force (setSettings copies them in; the stage must not mutate them).
+    // The exchange is owned by the caller. Only the render thread reads the gain states.
+    NoiseProfileExchange* exchange_ = nullptr;
+    SpectralDenoiseControls requested_;
+    GainState current_, next_;
+    bool halfway_ = false;
+    std::vector<float> nextPower_;
     SpectralDenoiseSettings settings_;
 
     double sampleRate_ = 44100.0;
@@ -339,7 +444,7 @@ private:
 
     SpectralAnalyzer<float> analyzer_;
 
-    std::vector<float> profilePower_; // the profile, linear, numBins
+    std::vector<float> profilePower_; // raw FFT power for legacy settings, normalized power for updates
 
     // Streaming state, monotonic since the last resetState.
     long long totalIn_ = 0;

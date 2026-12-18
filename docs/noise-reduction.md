@@ -253,7 +253,34 @@ Each capability below is written to be *implementable*. It is written so a plugi
 
 Version 1 stores float dB values from DC through Nyquist. For S = round(3 × rate), take 1 + floor((S − W)/(W/2)) full periodic Hann frames starting at zero. Average squared raw FFT magnitudes in double precision across frames and channels, divide by (W/4)² and convert to dB with a −160 dB floor. Opposite-polarity channels contribute power independently. The final partial frame contributes only to input validation. Reject missing channels, nonfinite input, absolute samples ≥1, combined RMS ≤−100 dBFS and normalized bins above 0 dB.
 
-All access is single-threaded. Copy only the valid `bins()` span before the next mutation if the values must outlive it. For an offline P5 comparison, copy the span into `SpectralDenoiseSettings::profileDb` off the audio thread before processing. The existing P5 settings setter allocates and resets history. Real-time publication, persistence and live P5 updates are separate work.
+All learner access is single-threaded. Copy the valid `bins()` span before the next mutation or use the handoff below. For a static comparison, copy the span into `SpectralDenoiseSettings::profileDb` off the audio thread. Legacy `setSettings` allocates and resets history. Legacy empty and disabled settings still skip processing with zero delay.
+
+### Prepared noise profile updates
+
+1. Off the audio thread, create a fresh `NoiseProfileExchange(rate, channels, W)` for one stream. Call `SpectralDenoiseStage::prepareUpdates(exchange)` and keep the exchange alive until processing stops. This opts into fixed W-sample latency even without a profile. The stage already aligns dry, so avoid adding another W. Use the same channel layout throughout. Prepare a new pair for a format change.
+2. Assign strictly increasing, nonzero generations in user intent order **before** starting asynchronous work. Use the same sequence for Learn, replace, cancel, clear and restore. Give the learner that generation at `begin`. When it first reaches pending, call `exchange.publishLearned(learner)` on its owning audio thread. One worker polls `submitLearned()` to convert the copied measurement into prepared powers. The exchange owns its copy. The learner's local `accept` is optional and only controls its own history.
+3. Off the audio thread, use `replace(generation, profile)` for an already available measurement. On cancellation, stop the learner and send `cancel(newGeneration)` to supersede outstanding work. Cancel leaves an already accepted profile in place. `clear(newGeneration)` removes the saved profile and fades to unity. A pending Clear or session restore survives cancellation of a subsequent Learn.
+4. The render thread calls `setControls({amount, sensitivityDb, floorDb, mode})` and `process(block)`. Amount is a fraction from 0 to 1. Sensitivity scales normalized power by 10^(dB/10), capped at unity before FFT scaling. The floor sets the residual depth below that profile. Subtraction uses a factor of 1. Changes start at the next free hop. The first frame averages the old and new gains on the same spectrum, the second uses the new gain. Between fades the newest pending command wins. No update rebuilds the FFT or resets overlap. Adding only the spectral correction to the delayed input gives exact dry after the fade and overlap tail settle.
+5. For deterministic offline use, submit `replace` or `restore` synchronously between render calls before the desired hop. Split blocks at command boundaries and flush W zero samples at the end. No worker is necessary in this mode.
+6. On the UI or saving thread, `snapshot()` copies the last audio acknowledgement. Its generation includes cancellation acknowledgements. Its optional `saved` profile changes at the start of a fade. An unconsumed request has no acknowledgement until audio advances. Retain pending session data separately while stopped. Compare the hum fingerprint to flag a stale measurement.
+
+Each handoff (capture, prepared command, acknowledged snapshot) has three fixed slots. The writer owns one, the reader owns one and an atomic exchange transfers the middle slot, acknowledging release of the previous slot. A fast producer replaces only unread data. Producers of prepared commands and readers of snapshots serialize with separate control-side mutexes. Never call those control methods or the codec from the audio callback. The audio side uses only bounded copies and lock-free index exchanges.
+
+#### Saved profile V1
+
+`NoiseProfileCodec::encode` returns empty bytes for invalid input. `decode` returns an optional value and validates all fields before activation. The little-endian layout uses a 56-byte header followed by bins and a checksum. All fields are unsigned 32-bit integers unless indicated otherwise.
+
+| Byte offset | Contents |
+|---|---|
+| 0, 4 | ASCII PKPF, version 1 |
+| 8, 12, 16 | Channels (1 or 2), W (1024 or 4096), hop W/2 |
+| 20, 24 | Linked mean power ID 1, periodic Hann W/4 normalization ID 1 |
+| 28, 32, 36 | W/2+1 bins, complete frame count, three-second sample count |
+| 40, 48 | IEEE binary64 sample rate, unsigned 64-bit hum fingerprint |
+| 56 | IEEE binary32 dB bins from DC to Nyquist, finite and within [−160, 0] |
+| Final 4 bytes | CRC-32/ISO-HDLC of all preceding bytes |
+
+Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256 bytes. For a **new session** use `restore(generation, bytes)`. Malformed data returns false and queues a clear unless superseded. A valid rate, layout or W mismatch is saved inactive. Re-encode and restore it after returning to a compatible format. There is no interpolation. A failed replacement within the current session leaves the accepted profile intact.
 
 ### P6 — Impulse removal (de-click / de-crackle)
 
@@ -323,7 +350,7 @@ All access is single-threaded. Copy only the valid `bins()` span before the next
 - **The patent is blocked (403).** Do not cite the ±2% drift budget or the 1,024–4,096 notch count as specs; cite them as vendor documentation. Re-search before implementation.
 - **The sources are vendor/blog articles.** iZotope, CEDAR, Neva and RX docs are not peer-reviewed. The 1,024–4,096 notch count, the ±2% drift budget and the 2,000 ms latency are all vendor claims; cite them as such. P5 and P6 especially need peer-reviewed literature (Berouti et al. 1979, Boll 1979, Lippmann & Nelson 1998, Kamath & Martin 1997 are the starting points) before implementation.
 - **P6 (impulse removal) is undocumented.** Do not start it until P1–P3 are tested on real material.
-- **Profile integration.** P5 capture is available through NoiseProfileLearner. P3 capture, cross-thread exchange and a portable saved-state format remain separate work.
+- **Profile integration.** P5 has capture, prepared updates and saved profiles. P3 capture and consumer session wiring remain separate work.
 - **A full-window FFT for real-time denoise (P5)** — the latency budget of a 1,024–4,096 sample window at 44.1 kHz is 23–93 ms; it is implemented (real-time, one FFT pair per hop per channel, in place, no allocation) and the bypass null check (bit-for-bit) and the no-noise RMS bound are verified in `tests/SpectralDenoiseStageTest.cpp`. What is NOT verified: a footprint measurement on real material, and any acoustic (as opposed to synthetic-signal) claim about the musical-noise artefact.
 
 ## 6. What a new capability must meet
