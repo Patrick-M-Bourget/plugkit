@@ -6,6 +6,7 @@
 #include "Accessibility.h"
 #include "staple/Fonts.h"
 #include "staple/Icons.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Painting.h"
 #include "staple/Tokens.h"
 #include "staple/controls/Overlay.h"
@@ -25,8 +26,8 @@ namespace size = staple::tokens::size;
 constexpr int searchRowHeight = 56, searchPadLeft = 16, searchPadRight = 14, searchGap = 10;
 constexpr int searchWidth = 340, searchHeight = 34, searchPadIn = 12, searchIcon = 14, clearSize = 20;
 constexpr int closeSize = 30, closeIcon = 12;
-constexpr int folderWidth = 200, folderPadY = 10, folderPadX = 8, folderRowHeight = 32, folderIndent = 12, folderGap = 1;
-constexpr int titleHeight = 34, listPadX = 8, listPadBottom = 10, rowHeight = 34, rowPadX = 10;
+constexpr int folderWidth = 200, folderPadY = 10, folderPadX = 8, folderRowHeight = 27, folderIndent = 12, folderGap = 1;
+constexpr int titleHeight = 34, listPadX = 8, listPadBottom = 10, rowHeight = 28, rowPadX = 10;
 constexpr int hintHeight = 38;
 constexpr int footerHeight = 46, footerPad = 10, footerGap = 4, actionHeight = 30, actionPad = 10, nameFieldWidth = 220, nameFieldHeight = 26;
 constexpr float folderDot = 5.0f, presetDot = 6.0f;
@@ -34,6 +35,39 @@ constexpr float folderDot = 5.0f, presetDot = 6.0f;
 const juce::String openQuote = juce::String::fromUTF8 ("\xe2\x80\x9c"), closeQuote = juce::String::fromUTF8 ("\xe2\x80\x9d");
 
 juce::String presetsCount (std::size_t count) { return juce::String (count) + (count == 1 ? " Preset" : " Presets"); }
+
+using Look = staple::LookAndFeel;
+
+bool inFactory (const PresetLibrary::Entry& entry)
+{
+    return entry.folder == PresetLibrary::factoryFolderName || entry.folder.startsWith ("Factory/");
+}
+
+// Some older libraries keep the category in the filename. Project that
+// prefix into the browser only. Loading and stepping still use the original
+// name, folder and position in PresetLibrary.
+const auto categorySeparator = juce::String::fromUTF8 (" \xe2\x80\x93 ");
+
+juce::String browserFolder (const PresetLibrary::Entry& entry)
+{
+    if (entry.folder == PresetLibrary::factoryFolderName && entry.name.contains (categorySeparator))
+    {
+        const auto group = entry.name.upToFirstOccurrenceOf (categorySeparator, false, false).trim();
+        if (group.isNotEmpty() && ! group.containsChar ('/')) return entry.folder + "/" + group;
+    }
+    return entry.folder;
+}
+
+juce::String rowLabel (const PresetLibrary::Entry& entry)
+{
+    if (inFactory (entry) && entry.name.contains (categorySeparator))
+    {
+        const auto prefix = browserFolder (entry).fromFirstOccurrenceOf ("/", false, false) + categorySeparator;
+        if (entry.name.startsWith (prefix) && entry.name.length() > prefix.length())
+            return entry.name.substring (prefix.length());
+    }
+    return entry.name;
+}
 
 void focusOn (juce::Component& component)
 {
@@ -57,7 +91,7 @@ void PresetBrowser::FolderRow::paintButton (juce::Graphics& g, bool highlighted,
     const auto bounds = getLocalBounds().toFloat();
     if (selected || highlighted || down)
     {
-        g.setColour (colour::fill1);
+        g.setColour (selected ? Look::accent (*this, colour::text1).withAlpha (0.09f) : colour::fill1);
         g.fillRoundedRectangle (bounds, size::r2);
     }
     auto area = getLocalBounds().reduced (10, 0);
@@ -69,11 +103,11 @@ void PresetBrowser::FolderRow::paintButton (juce::Graphics& g, bool highlighted,
     // A dot when the Loaded Preset is directly in it.
     const bool holdsLoaded = [this] {
         const auto i = browser.loadedIndex();
-        return i.has_value() && browser.listing[*i].folder == folder.path;
+        return i.has_value() && browserFolder (browser.listing[*i]) == folder.path;
     }();
     if (holdsLoaded)
     {
-        g.setColour (colour::text1);
+        g.setColour (Look::accent (*this, colour::text1));
         g.fillEllipse (static_cast<float> (area.getRight()) - folderDot, bounds.getCentreY() - folderDot / 2.0f, folderDot, folderDot);
     }
     area.removeFromRight (static_cast<int> (folderDot) + 8);
@@ -115,6 +149,11 @@ void PresetBrowser::ClearButton::paintButton (juce::Graphics& g, bool highlighte
 
 bool PresetBrowser::Field::keyPressed (const juce::KeyPress& key)
 {
+    if (onStep && (key == juce::KeyPress::upKey || key == juce::KeyPress::downKey))
+    {
+        onStep (key == juce::KeyPress::upKey ? -1 : 1);
+        return true;
+    }
     if (key == juce::KeyPress::returnKey && onEnter != nullptr)
     {
         onEnter();
@@ -144,7 +183,7 @@ void PresetBrowser::SearchBox::paint (juce::Graphics& g)
 void PresetBrowser::Panel::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour (colour::dialog);
+    g.setColour (Look::surface (*this, colour::dialog));
     g.fillRoundedRectangle (bounds, size::r3);
 
     // The rules: under the search row, right of the folders, over the footer.
@@ -174,10 +213,12 @@ void PresetBrowser::Panel::paint (juce::Graphics& g)
         g.setFont (staple::font (size::fs3));
         g.drawText (browser.getHintText(), hintArea.reduced (18, 0), juce::Justification::centredLeft, true);
     }
-    if (browser.rows.empty() && browser.isSearching())
+    if (browser.rows.empty())
     {
+        g.setColour (colour::text3);
+        const auto message = browser.isSearching() ? "No Presets match your search." : "This folder is empty.";
         g.setFont (staple::font (size::fs4));
-        g.drawText ("No Presets match your search.", listArea.withTrimmedTop (titleHeight + 40).withHeight (20), juce::Justification::centred, false);
+        g.drawText (message, listArea.withTrimmedTop (titleHeight + 40).withHeight (20), juce::Justification::centred, false);
     }
 
     g.setColour (colour::dialogEdge);
@@ -203,7 +244,7 @@ PresetBrowser::PresetBrowser (const PresetLibrary& l) : library (l)
     addAndMakeVisible (panel);
 
     search.setTitle ("Search Presets");
-    search.setTextToShowWhenEmpty ("Search Presets", colour::text3);
+    search.setTextToShowWhenEmpty ("Search presets or folders", colour::text3);
     search.setPopupMenuEnabled (false);
     search.setFont (staple::font (size::fs4));
     search.setIndents (0, 0);
@@ -212,7 +253,24 @@ PresetBrowser::PresetBrowser (const PresetLibrary& l) : library (l)
         search.setColour (id, colour::none);
     // Typing shows the results at once; a change from elsewhere (pasting, say) a moment later.
     search.onEdit = [this] { showRows(); };
-    search.onTextChange = [this] { showRows(); };
+    // JUCE also posts a delayed text change after each keystroke. A stale
+    // notification must not reset a selection made with the arrows.
+    search.onTextChange = [this] { if (search.getText().trim() != appliedQuery) showRows(); };
+    search.onStep = [this] (int direction) {
+        if (search.getText().trim() != appliedQuery) showRows();
+        if (rows.empty()) return;
+        const int current = list.getSelectedRow();
+        const int last = getNumRows() - 1;
+        const int index = current < 0 ? (direction > 0 ? 0 : last) : juce::jlimit (0, last, current + direction);
+        hoveredRow = -1;
+        list.selectRow (index);
+        list.scrollToEnsureRowIsOnscreen (index);
+        panel.repaint();
+    };
+    search.onEnter = [this] {
+        if (search.getText().trim() != appliedQuery) showRows();
+        loadRow (list.getSelectedRow());
+    };
     search.onCancel = [this] { close(); };
     searchBox.addAndMakeVisible (search);
     clearSearch.onClick = [this] {
@@ -239,7 +297,7 @@ PresetBrowser::PresetBrowser (const PresetLibrary& l) : library (l)
     list.setRowHeight (rowHeight);
     list.setColour (juce::ListBox::backgroundColourId, colour::none);
     list.setColour (juce::ListBox::outlineColourId, colour::none);
-    // Tab reaches it from the search; the arrow keys move through it and Return loads.
+    // Both the list and the search field support arrows and Return.
     list.setWantsKeyboardFocus (true);
     panel.addAndMakeVisible (list);
     // To light the row under the mouse.
@@ -364,7 +422,7 @@ juce::String PresetBrowser::getHintText() const
     const auto at = [this] (int row) -> const PresetLibrary::Entry* {
         return row >= 0 && row < static_cast<int> (rows.size()) ? rows[static_cast<std::size_t> (row)] : nullptr;
     };
-    const auto* entry = list.isMouseOver (true) ? at (list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y)) : nullptr;
+    const auto* entry = at (hoveredRow);
     if (entry == nullptr)
         entry = at (list.getSelectedRow());
     if (entry == nullptr)
@@ -374,13 +432,24 @@ juce::String PresetBrowser::getHintText() const
     return entry != nullptr ? entry->hint : juce::String();
 }
 
-void PresetBrowser::selectedRowsChanged (int) { panel.repaint(); }
+void PresetBrowser::selectedRowsChanged (int)
+{
+    hoveredRow = -1;
+    panel.repaint();
+}
 
 bool PresetBrowser::isSearching() const { return search.getText().trim().isNotEmpty(); }
 
 void PresetBrowser::showFolders()
 {
-    folders = PresetLibrary::folders (listing, library.userSubfolders());
+    auto grouped = listing;
+    for (auto& entry : grouped) entry.folder = browserFolder (entry);
+    folders = PresetLibrary::folders (grouped, library.userSubfolders());
+    // The Factory row is the overview. Keep counts in the library itself
+    // local to each folder for clients which display the hierarchy.
+    for (auto& folder : folders)
+        if (folder.path == PresetLibrary::factoryFolderName)
+            folder.count = static_cast<int> (std::count_if (listing.begin(), listing.end(), inFactory));
     folderRows.clear();
     int y = folderPadY;
     const int width = folderWidth - 1 - 2 * folderPadX;
@@ -393,18 +462,35 @@ void PresetBrowser::showFolders()
         y += folderRowHeight + folderGap;
     }
     folderColumn.setSize (folderWidth - 1, y + folderPadY);
+    folderView.setViewPosition (0, 0);
 }
 
 void PresetBrowser::showRows()
 {
     rows.clear();
-    const auto text = search.getText().trim();
+    hoveredRow = -1;
+    appliedQuery = search.getText().trim();
+    const bool searching = appliedQuery.isNotEmpty();
+    const bool factory = selectedFolder == PresetLibrary::factoryFolderName;
+    const auto current = loadedIndex();
+    int initial = -1;
     for (const auto& entry : listing)
-        if (text.isEmpty() ? entry.folder == selectedFolder : entry.name.containsIgnoreCase (text))
-            rows.push_back (&entry);
-    clearSearch.setVisible (text.isNotEmpty());
+    {
+        const bool inFolder = factory ? inFactory (entry) : browserFolder (entry) == selectedFolder;
+        if (searching)
+        {
+            if (! entry.name.containsIgnoreCase (appliedQuery) && ! entry.folder.containsIgnoreCase (appliedQuery)) continue;
+        }
+        else if (! inFolder) continue;
+        if (current && &entry == &listing[*current]) initial = getNumRows();
+        rows.push_back (&entry);
+    }
+    if (searching && ! rows.empty()) initial = 0;
+    clearSearch.setVisible (searching);
     list.updateContent();
     list.deselectAllRows();
+    if (initial >= 0) list.selectRow (initial);
+    if (! rows.empty()) list.scrollToEnsureRowIsOnscreen (juce::jmax (0, initial));
     list.repaint();
     folderColumn.repaint();
     panel.repaint();
@@ -421,37 +507,46 @@ bool PresetBrowser::isLoaded (const PresetLibrary::Entry& entry) const
     return i.has_value() && listing[*i].name == entry.name && listing[*i].folder == entry.folder;
 }
 
+juce::String PresetBrowser::rowFolder (const PresetLibrary::Entry& entry) const
+{
+    const auto folder = browserFolder (entry);
+    if (isSearching()) return folder;
+    if (selectedFolder == PresetLibrary::factoryFolderName && folder != selectedFolder)
+        return folder.fromFirstOccurrenceOf ("/", false, false);
+    return {};
+}
+
 void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool selected)
 {
     if (row < 0 || row >= getNumRows())
         return;
     const auto& entry = *rows[static_cast<std::size_t> (row)];
     const auto bounds = juce::Rectangle<int> (width, height).reduced (listPadX, 0);
-    const bool hovered = list.getRowContainingPosition (list.getMouseXYRelative().x, list.getMouseXYRelative().y) == row && list.isMouseOver (true);
+    const bool hovered = hoveredRow == row;
     if (selected || hovered)
     {
-        g.setColour (colour::fill1);
+        g.setColour (selected ? Look::accent (*this, colour::text1).withAlpha (0.09f) : colour::fill1);
         g.fillRoundedRectangle (bounds.toFloat().withTrimmedBottom (static_cast<float> (folderGap)), size::r2);
     }
     auto area = bounds.reduced (rowPadX, 0);
     // The Loaded Preset's entry, which ‹ › step from, has a dot.
     if (isLoaded (entry))
     {
-        g.setColour (colour::text1);
+        g.setColour (Look::accent (*this, colour::text1));
         g.fillEllipse (static_cast<float> (area.getRight()) - presetDot, (static_cast<float> (height) - presetDot) / 2.0f, presetDot, presetDot);
     }
     area.removeFromRight (static_cast<int> (presetDot) + 8);
-    if (isSearching())
+    if (const auto group = rowFolder (entry); group.isNotEmpty())
     {
         g.setColour (colour::text3);
         g.setFont (staple::font (size::fs2));
-        const auto folderWidthPx = juce::jmin (area.getWidth() / 2, staple::textWidth (staple::font (size::fs2), entry.folder));
-        g.drawText (entry.folder, area.removeFromRight (folderWidthPx), juce::Justification::centredRight, true);
+        const auto folderWidthPx = juce::jmin (area.getWidth() / 2, staple::textWidth (staple::font (size::fs2), group));
+        g.drawText (group, area.removeFromRight (folderWidthPx), juce::Justification::centredRight, true);
         area.removeFromRight (8);
     }
     g.setColour (colour::text1);
     g.setFont (staple::font (size::fs4));
-    g.drawText (entry.name, area, juce::Justification::centredLeft, true);
+    g.drawText (rowLabel (entry), area, juce::Justification::centredLeft, true);
 }
 
 juce::String PresetBrowser::getNameForRow (int row)
@@ -459,7 +554,9 @@ juce::String PresetBrowser::getNameForRow (int row)
     if (row < 0 || row >= getNumRows())
         return {};
     const auto& entry = *rows[static_cast<std::size_t> (row)];
-    auto name = isSearching() ? entry.name + ", " + entry.folder : entry.name;
+    auto name = entry.name;
+    if (const auto group = rowFolder (entry); group.isNotEmpty() && rowLabel (entry) == entry.name)
+        name << ", " << group;
     if (isLoaded (entry))
         name << ", Loaded Preset";
     if (entry.hint.isNotEmpty())
@@ -534,6 +631,8 @@ void PresetBrowser::mouseMove (const juce::MouseEvent& event)
 {
     if (event.eventComponent != this)
     {
+        const auto pos = event.getEventRelativeTo (&list).getPosition();
+        hoveredRow = list.getLocalBounds().contains (pos) ? list.getRowContainingPosition (pos.x, pos.y) : -1;
         list.repaint();
         // The hint line follows the row under the mouse.
         if (showsHints())
@@ -586,7 +685,11 @@ void PresetBrowser::layOutPanel()
     area.removeFromLeft (1);
     if (showsHints())
         area.removeFromBottom (hintHeight);
-    list.setBounds (area.withTrimmedTop (titleHeight).withTrimmedBottom (listPadBottom));
+    auto results = area.withTrimmedTop (titleHeight).withTrimmedBottom (listPadBottom);
+    // Avoid a sliver of the next name at the footer when there is no hint row.
+    if (results.getHeight() >= rowHeight)
+        results.removeFromBottom (results.getHeight() % rowHeight);
+    list.setBounds (results);
 }
 
 } // namespace plugkit::ui

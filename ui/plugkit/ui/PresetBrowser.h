@@ -20,9 +20,10 @@ namespace plugkit::ui
 // The Preset browser (HANDOFF.md §5.6, §5.11), a modal over the whole editor: a scrim, and on it a
 // panel with a search row and the Preset count, a column of folders (Factory, User and each User
 // subfolder, PresetLibrary::folders) with their counts, the selected folder's Presets, or those whose
-// names match the search across every folder, with their folders, and a footer: "Save as…" opens an
+// names or folders match the search, with their folders, and a footer: "Save as…" opens an
 // inline name field, then "Load Preset File…" and "Show User Presets Folder". A click on a Preset, or
-// Return on it in the list, loads it and the browser stays open, to audition the next. Each opening
+// Return on a highlighted result, loads it and keeps the browser open. The search field also
+// accepts Up and Down to move the highlight without loading. Factory includes all groups. Each opening
 // reads the disk again, clears the search and selects the Loaded Preset's folder (Factory when there
 // is none). A click on the scrim, ✕ or Escape closes it, and keyboard focus goes back where it was:
 // the Presets button when it was opened from there by keyboard, the display after a click on it (so
@@ -109,10 +110,12 @@ private:
     struct Field final : juce::TextEditor
     {
         std::function<void()> onEnter, onCancel, onEdit;
+        std::function<void (int)> onStep;
         bool keyPressed (const juce::KeyPress& key) override;
     };
 
     void showRows();
+    juce::String rowFolder (const PresetLibrary::Entry&) const;
     void showFolders();
     bool isSearching() const;
     // Whether entry is the Loaded Preset's entry in the listing, the one ‹ › step from.
@@ -139,7 +142,8 @@ private:
     std::vector<PresetLibrary::Folder> folders;
     // The Presets the list shows, pointing into listing.
     std::vector<const PresetLibrary::Entry*> rows;
-    juce::String loaded, selectedFolder = "Factory";
+    juce::String loaded, appliedQuery, selectedFolder = "Factory";
+    int hoveredRow = -1;
     std::optional<PresetLibrary::Entry> lastLoaded;
     staple::Tween opening { staple::tokens::motion::dur2Ms, 1.0f }; // the pop-in
     juce::Component::SafePointer<juce::Component> focusBefore; // given focus back on closing

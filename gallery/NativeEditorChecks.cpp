@@ -3,6 +3,7 @@
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
+#include "plugkit/ui/PresetBar.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/PeakMeter.h"
@@ -205,6 +206,40 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             };
             checkFit ("initial fit");
             save ("");
+            auto* presetButton = first<PresetNameButton> (*editor);
+            auto* browser = first<PresetBrowser> (*editor);
+            if (! presetButton || ! browser) return false;
+            auto* list = first<juce::ListBox> (*browser);
+            auto* search = first<juce::TextEditor> (*browser);
+            if (! list || ! search || search->getTitle() != "Search Presets") return false;
+            const auto openLibrary = [&] (const juce::String& suffix) {
+                presetButton->onClick();
+                pump (320);
+                check (browser->isShowing() && list->isShowing()
+                       && browser->getLocalBounds().reduced (PresetBrowser::margin).contains (browser->getPanelBounds()),
+                       "preset browser fits editor");
+                check (list->getHeight() >= list->getRowHeight() && list->getHeight() % list->getRowHeight() == 0,
+                       "whole preset rows above footer");
+                save (suffix);
+            };
+            const auto dismissLibrary = [&] {
+                search->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                pump (80);
+                check (! browser->isVisible(), "Escape dismisses preset browser");
+            };
+            openLibrary ("-library");
+            auto& session = product->session (*editor->getAudioProcessor());
+            const auto presets = session.presetLibrary().factoryPresets();
+            auto& model = *list->getListBoxModel();
+            std::cout << info.slug << " factory rows " << model.getNumRows() << " of " << presets.size() << std::endl;
+            check (model.getNumRows() == static_cast<int> (presets.size()), "complete Factory overview");
+            if (info.slug == "eq1" || info.slug == "gate1")
+            {
+                browser->selectFolder ("Factory/Drums");
+                check (model.getNumRows() > 1 && model.getNameForRow (0).startsWith ("Drums"), "category filter");
+                save ("-library-drums");
+            }
+            dismissLibrary();
             auto& strip = editor->helpStrip();
             if (info.slug == "limiter1")
             {
@@ -798,6 +833,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
                 save ("-compact");
+                openLibrary ("-compact-library");
+                dismissLibrary();
                 toggle->onClick();
                 pump (300);
                 check (editor->getLocalBounds() == fullSize, "restore Full size");
@@ -850,14 +887,46 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (bypass->getValue() > 0.5f, "global bypass");
             bypass->setValueNotifyingHost (0);
             check (studies.parameter ("bypass").getValue() < 0.5f, "resume");
-            auto& session = product->session (processor);
-            const auto presets = session.presetLibrary().factoryPresets();
+
             check (! presets.empty(), "bundled factory presets");
             if (! presets.empty())
             {
                 const auto& preset = presets.back();
-                check (session.loadPreset (preset.preset, preset.name), "load factory preset");
+                openLibrary ("-library-theme");
+                const auto beforeSearch = history.undoSteps();
+                const auto beforeName = session.loadedPresetName();
+                const juce::KeyPress down (juce::KeyPress::downKey);
+                search->keyPressed (down);
+                search->keyPressed (down);
+                pump (90);
+                check (list->getSelectedRow() == 1 && session.loadedPresetName() == beforeName
+                       && history.undoSteps() == beforeSearch, "arrow navigation leaves sound unchanged");
+                save ("-library-selection");
+                search->setText ("Underwater banjo");
+                search->keyPressed (enter);
+                pump (120);
+                check (model.getNumRows() == 0 && history.undoSteps() == beforeSearch, "empty search cannot load");
+                save ("-library-empty");
+                // The offscreen harness pumps timers, not JUCE's message
+                // queue. Deliver the pasted query notification explicitly.
+                search->setText (preset.name, false);
+                search->onTextChange();
+                pump (160);
+                if (model.getNumRows() < 1 || ! model.getNameForRow (0).startsWith (preset.name)) return false;
+                check (list->getSelectedRow() == 0, "first preset result ready");
+                save ("-library-search");
+                search->keyPressed (enter);
                 pump (180);
+                const auto path = preset.group.isEmpty() ? juce::String ("Factory") : "Factory/" + preset.group;
+                check (browser->isShowing() && session.loadedPresetName() == preset.name
+                       && session.loadedPresetFolder() == path && history.undoSteps() == beforeSearch + 1,
+                       "load highlighted factory preset once without closing");
+                save ("-library-loaded");
+                dismissLibrary();
+                openLibrary ("-library-reopen");
+                check (browser->getSelectedFolder() == path && search->isEmpty() && list->getSelectedRow() >= 0
+                       && model.getNameForRow (list->getSelectedRow()).contains ("Loaded Preset"), "reopen at loaded preset");
+                dismissLibrary();
                 if (info.slug == "eq1")
                 {
                     save ("-preset");
