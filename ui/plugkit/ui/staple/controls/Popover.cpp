@@ -6,6 +6,7 @@
 #include "../Painting.h"
 #include "../Tokens.h"
 #include "Overlay.h"
+#include "KnobTooltip.h"
 
 namespace staple
 {
@@ -176,6 +177,11 @@ void Popover::mouseDown (const juce::MouseEvent& event)
 {
     auto* clicked = event.eventComponent;
     if (! isOpen() || clicked == nullptr || clicked == this || isParentOf (clicked))
+        return;
+    // A knob's editable value sits on the overlay so it can extend beyond the card.
+    auto* readout = dynamic_cast<KnobTooltip*> (clicked);
+    if (! readout) readout = clicked->findParentComponentOfClass<KnobTooltip>();
+    if (readout && readout->belongsTo (*this))
         return;
     // Its opener toggles it itself.
     if (opener != nullptr && (clicked == opener.getComponent() || opener->isParentOf (clicked)))

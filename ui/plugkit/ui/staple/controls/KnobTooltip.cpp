@@ -4,11 +4,13 @@
 #include "KnobTooltip.h"
 
 #include "../Painting.h"
+#include "../Help.h"
 #include "../Fonts.h"
 #include "../LookAndFeel.h"
 #include "../Tokens.h"
 #include "Knob.h"
 #include "Overlay.h"
+#include "Popover.h"
 #include "TypeIn.h"
 
 namespace staple
@@ -30,12 +32,19 @@ KnobTooltip::KnobTooltip (Knob& k)
 
 KnobTooltip::~KnobTooltip() = default;
 
+bool KnobTooltip::belongsTo (const juce::Component& ancestor) const
+{
+    return ancestor.isParentOf (&knob);
+}
+
 void KnobTooltip::refresh()
 {
     // While a value is typed, the card keeps the content the field was opened on (the ring's or the knob's), wherever
     // the pointer goes; it reads them again once the field closes (stopEditing).
     if (! isEditing())
     {
+        const auto help = helpAt (knob.pointerHelpTarget());
+        setHelp (*this, help.text, help.title);
         title = knob.tooltipTitle();
         value = knob.tooltipValue();
     }
@@ -47,8 +56,16 @@ void KnobTooltip::refresh()
         const auto area = layer->getLocalArea (&knob, knob.faceArea()).toNearestInt();
         // Over the label, from its top; just under the face without one.
         auto* label = knob.getLabel();
-        const auto top = label != nullptr && label->isShowing() ? std::optional<int> (layer->getLocalArea (label, label->getLocalBounds()).getY())
+        auto top = label != nullptr && label->isShowing() ? std::optional<int> (layer->getLocalArea (label, label->getLocalBounds()).getY())
                                                                 : std::nullopt;
+        // Keep the controls below a popover's top row usable while its value is shown.
+        if (auto* panel = knob.findParentComponentOfClass<Popover>())
+        {
+            const int panelTop = layer->getLocalArea (panel, panel->getCardBounds()).getY();
+            const int above = panelTop - height - 6;
+            if (above >= 0 && area.getY() - panelTop < area.getHeight())
+                top = above;
+        }
         setBounds (placeCardBy (area, { width, height }, layer->getLocalBounds(), top));
     }
     repaint();
@@ -65,6 +82,11 @@ void KnobTooltip::appear()
 void KnobTooltip::disappear()
 {
     watchdog.stop();
+    if (knob.ringKeyFeedback)
+    {
+        knob.ringKeyFeedback = false;
+        knob.litChanged();
+    }
     if (isEditing())
         stopEditing (false);
     juce::Desktop::getInstance().getAnimator().cancelAnimation (this, false);
@@ -92,7 +114,7 @@ void KnobTooltip::paint (juce::Graphics& g)
     if (! isEditing())
     {
         g.setFont (font (tokens::size::fs3));
-        g.setColour (colour::text1);
+        g.setColour (staple::LookAndFeel::ink (knob, colour::text1));
         g.drawText (value, text.removeFromTop (readoutCard::valueLine), juce::Justification::centred, false);
     }
 }
@@ -134,8 +156,9 @@ void KnobTooltip::startEditing()
         editor->setColour (juce::TextEditor::backgroundColourId, tokens::colour::bg0);
         editor->setColour (juce::TextEditor::outlineColourId, tokens::colour::line2);
         editor->setColour (juce::TextEditor::focusedOutlineColourId, staple::LookAndFeel::accent (knob, knob.getArcColour()));
-        editor->setColour (juce::TextEditor::textColourId, tokens::colour::text1);
-        editor->applyColourToAllText (tokens::colour::text1);
+        const auto ink = staple::LookAndFeel::ink (knob, tokens::colour::text1);
+        editor->setColour (juce::TextEditor::textColourId, ink);
+        editor->applyColourToAllText (ink);
     }
     addAndMakeVisible (*editor);
     resized();

@@ -41,6 +41,10 @@ public:
     // Titled with the parameter's name, and read with its value and unit (accessibility::spokenValue).
     void describe (const juce::RangedAudioParameter& parameter);
 
+    // Directional values (e.g. "40 L") have a stricter grammar. A rejected
+    // value leaves the parameter and its undo history alone.
+    std::function<std::optional<double> (const juce::String&)> parseTypedValue;
+
     // Text typed for a value: read by staple::parseValue in the value suffix's unit, else by the
     // slider's own text (a parameter's, once attached), clamped to the range and set as one gesture.
     // False if it is disabled or the text is blank.

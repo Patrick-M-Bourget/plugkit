@@ -68,7 +68,7 @@ public:
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> paintFaceContent;
     // The face and outer lane are separate targets. A drag owns its target until release.
     bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
-    bool isRingLit() const { return ringDragging || ringHovered; }
+    bool isRingLit() const { return ringDragging || ringHovered || ringKeyFeedback; }
     // A graph can point back to an edit target without claiming a mouse
     // gesture or opening a second value readout.
     void highlightFromGraph (bool highlight, bool outer)
@@ -171,7 +171,11 @@ public:
     // watchdog's checks (TipWatchdog::periodMs, so 480 ms) after the one that finds the pointer there. The way keeps
     // the Readout while the pointer crosses it, not while it rests there.
     static constexpr int restOnWayChecks = 6;
-    bool isTooltipOnRing() const { return ring != nullptr && (readoutOnRing || ringDragging); }
+    bool isTooltipOnRing() const { return ring != nullptr && (readoutOnRing || ringDragging || ringKeyFeedback); }
+    // A ring receives gestures through the knob, but has its own help and value.
+    const juce::Component* pointerHelpTarget() const;
+    void showRingKeyFeedback();
+    void endRingKeyFeedback();
     juce::String tooltipValue();
     bool isTooltipShown() const;
     KnobTooltip* getKnobTooltip() const { return tooltip.get(); }
@@ -250,6 +254,8 @@ private:
     bool readoutOnRing = false;
 
     bool ringDragging = false;
+    bool ringKeyFeedback = false;
+    double ringKeyUntil = 0;
 
     // Where the watchdog last found the pointer on the way to the Readout, and only there, and its checks since then
     // with the pointer still at that whole pixel.

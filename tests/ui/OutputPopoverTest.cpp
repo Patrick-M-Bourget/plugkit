@@ -12,6 +12,8 @@
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/Knob.h"
+#include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <catch2/catch_approx.hpp>
@@ -637,6 +639,101 @@ TEST_CASE ("Output Pan defaults to the gain ring")
 {
     const plugkit::ui::OutputPopover::Options options;
     CHECK (options.panRing);
+}
+
+TEST_CASE ("Output pan accepts its own direction labels and rejects malformed entries without a gesture")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    harness::settle();
+    auto& pan = *host.popover.outputPanRing();
+    auto* access = pan.getAccessibilityHandler()->getValueInterface();
+    REQUIRE (access != nullptr);
+    const int before = host.undoSteps();
+    pan.ringCommitTypedText ("40 L");
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-40, 0.001));
+    CHECK (pan.ringTextToType() == "40 L");
+    CHECK (host.undoSteps() == before + 1);
+    for (auto bad : { "", "Left", "40 M", "-40 R", "40 k", "10 dB", "1.2.3" })
+    {
+        pan.ringCommitTypedText (bad);
+        access->setValueAsString (bad);
+    }
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-40, 0.001));
+    CHECK (host.undoSteps() == before + 1);
+    const auto spoken = access->getCurrentValueAsString();
+    pan.ringCommitTypedText ("21,5% r");
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (21.5, 0.001));
+    access->setValueAsString (spoken);
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-40, 0.001));
+    host.set ("pan_mode", 1.0f);
+    harness::settle();
+    pan.ringCommitTypedText ("60m");
+    CHECK (pan.ringValue() == "60 M");
+    access->setValueAsString ("25 S");
+    CHECK (pan.ringValue() == "25 S");
+    pan.ringCommitTypedText ("-15%");
+    CHECK (pan.ringValue() == "15 M");
+    pan.ringCommitTypedText ("centre");
+    CHECK (pan.ringValue() == "Centre");
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (0, 0.001));
+}
+
+TEST_CASE ("Output pan help and the readout follow the active lane and return to gain")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    harness::settle();
+    auto& knob = host.titled<staple::Knob> ("Output Gain");
+    auto& pan = *host.popover.outputPanRing();
+    const auto centre = knob.getFaceCentre();
+    const auto lane = centre.translated (0, -knob.getFaceRadius() - 5);
+    knob.mouseEnter (harness::mouseEvent (knob, centre, {}));
+    REQUIRE (knob.getKnobTooltip());
+    CHECK (knob.pointerHelpTarget() == &knob);
+    knob.mouseMove (harness::mouseEvent (knob, lane, {}));
+    CHECK (knob.pointerHelpTarget() == &pan);
+    CHECK (staple::helpAt (knob.getKnobTooltip()).title == "Output Pan");
+    knob.mouseMove (harness::mouseEvent (knob, centre, {}));
+    CHECK (staple::helpAt (knob.getKnobTooltip()).title == "Output Gain");
+    pan.grabKeyboardFocus();
+    CHECK (host.press (left));
+    CHECK (knob.isRingLit());
+    CHECK (knob.isTooltipShown());
+    CHECK (knob.getKnobTooltip()->valueText() == "5 L");
+    knob.grabKeyboardFocus();
+    CHECK_FALSE (knob.isRingLit());
+    CHECK (knob.pointerHelpTarget() == &knob);
+}
+
+TEST_CASE ("Output pan readout stays attached while typing and an outside click still dismisses the panel")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    REQUIRE (host.settleUntil ([&] { return ! host.popover.isTransformed(); }));
+    auto& knob = host.titled<staple::Knob> ("Output Gain");
+    const auto lane = knob.getFaceCentre().translated (0, -knob.getFaceRadius() - 5);
+    knob.mouseEnter (harness::mouseEvent (knob, lane, {}));
+    auto* tip = knob.getKnobTooltip();
+    REQUIRE (tip);
+    CHECK (host.inEditor (*tip).getBottom() < host.inEditor (knob).getY());
+    const auto at = tip->getLocalBounds().toFloat().getCentre();
+    host.popover.mouseDown (harness::mouseEvent (*tip, at, juce::ModifierKeys::leftButtonModifier));
+    REQUIRE (host.popover.isOpen());
+    tip->mouseDoubleClick (harness::mouseEvent (*tip, at, juce::ModifierKeys::leftButtonModifier, at, 2));
+    auto* field = tip->getEditor();
+    REQUIRE (field);
+    host.popover.mouseDown (harness::mouseEvent (*field, { 2, 2 }, juce::ModifierKeys::leftButtonModifier));
+    REQUIRE (host.popover.isOpen());
+    field->setText ("35 L");
+    CHECK (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-35, 0.001));
+    CHECK (host.popover.isOpen());
+    host.popover.mouseDown (harness::mouseEvent (host.footer, { 20, 20 }, juce::ModifierKeys::leftButtonModifier));
+    CHECK_FALSE (host.popover.isOpen());
 }
 
 TEST_CASE ("The pan ring sets Output Pan, steps 5 a key, reads Pan Mode's sides, and is disabled on mono")

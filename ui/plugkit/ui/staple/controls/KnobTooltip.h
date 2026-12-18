@@ -37,6 +37,8 @@ public:
 
     // Reads the knob's title and value again, unless a value is being typed, and places itself by the knob.
     void refresh();
+    // The readout lives in the editor overlay, outside the owning popover.
+    bool belongsTo (const juce::Component& ancestor) const;
     void appear();
     void disappear();
 

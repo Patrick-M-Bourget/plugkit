@@ -27,7 +27,9 @@ bool KeyboardSlider::commitTypedText (const juce::String& text)
 {
     if (! isEnabled() || text.trim().isEmpty())
         return false;
-    const auto parsed = staple::parseValue (text, getTextValueSuffix().trim());
+    const auto parsed = parseTypedValue ? parseTypedValue (text) : staple::parseValue (text, getTextValueSuffix().trim());
+    if (parseTypedValue && ! parsed)
+        return false;
     const double value = juce::jlimit (getMinimum(), getMaximum(), parsed.has_value() ? *parsed : getValueFromText (text));
     const ScopedDragNotification gesture (*this);
     setValue (value, juce::sendNotificationSync);
@@ -185,8 +187,7 @@ private:
         // Read as typed: what the slider is read with ("−6.50 dB", "1.00 kHz") sets it back.
         void setValueAsString (const juce::String& text) override
         {
-            const auto parsed = staple::parseValue (text, slider.getTextValueSuffix().trim());
-            setValue (parsed.has_value() ? *parsed : slider.getValueFromText (text));
+            slider.commitTypedText (text);
         }
         AccessibleValueRange getRange() const override
         {

@@ -1,6 +1,7 @@
 // New in plugkit.
 #include "HelpStrip.h"
 #include "staple/Help.h"
+#include "staple/controls/Knob.h"
 
 #include "staple/Fonts.h"
 #include "staple/Painting.h"
@@ -89,7 +90,10 @@ void HelpStrip::follow (const juce::MouseEvent& e)
     // A pointer over another window (another plugin's, the host's) leaves what this one last showed alone.
     if (e.eventComponent == nullptr || ! (e.eventComponent == &watched || watched.isParentOf (e.eventComponent)))
         return;
-    showHelpOf (e.eventComponent);
+    if (auto* knob = dynamic_cast<const staple::Knob*> (e.eventComponent))
+        showHelpOf (knob->pointerHelpTarget());
+    else
+        showHelpOf (e.eventComponent);
 }
 
 void HelpStrip::resized()
