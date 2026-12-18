@@ -15,6 +15,7 @@
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
+#include "plugkit/ui/staple/controls/Wheel.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <iostream>
@@ -474,6 +475,48 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 editor->helpStrip().showHelpOf (nullptr);
                 check (history.undoSteps() == start + 1, "processing ring gesture");
                 if (history.undoSteps() > start) history.undo();
+
+                // The processor must see no gesture on a rejected unit. Verify
+                // the visible editor and the correction, then undo one edit.
+                auto* dial = knob;
+                if (info.slug == "limiter1" || info.slug == "reverb1")
+                {
+                    auto* wheel = first<staple::Wheel> (*editor, info.slug == "limiter1" ? "Gain" : "Decay");
+                    if (! wheel) { check (false, "main wheel"); return; }
+                    dial = &wheel->knob();
+                }
+                const juce::String wrong = info.slug == "delay1" ? "250 ms" : "2 kHz";
+                const juce::String right = info.slug == "comp1" ? "0.22 s" : info.slug == "gate1" ? "-32 dB"
+                                         : info.slug == "limiter1" ? "3 dB" : info.slug == "reverb1" ? "1650 ms"
+                                         : info.slug == "delay1" ? "1/4t" : "2 dB";
+                if (! dial->parseTypedValue || ! dial->editFromKeyboard (false))
+                {
+                    std::cerr << "Missing editor for " << dial->getTitle() << std::endl;
+                    check (false, "processing face edit");
+                    return;
+                }
+                const auto original = dial->getValue();
+                const auto before = history.undoSteps();
+                auto* card = dial->getKnobTooltip();
+                auto* field = card ? card->getEditor() : nullptr;
+                if (! field) { check (false, "processing field"); return; }
+                field->setText (wrong);
+                field->keyPressed (enter);
+                pump (180);
+                if (! card->getEditor()) { check (false, "rejected unit should stay editable"); return; }
+                check (field->getHighlightedText() == wrong && history.undoSteps() == before
+                       && juce::approximatelyEqual (original, dial->getValue()), "unit rejection preserves value and history");
+                save ("-unit-retry");
+                field->insertTextAtCaret (right);
+                pump (100);
+                save ("-unit-entry");
+                field->keyPressed (enter);
+                pump (100);
+                check (! card->isEditing() && history.undoSteps() == before + 1
+                       && ! juce::approximatelyEqual (original, dial->getValue()), "corrected face is one edit");
+                if (history.undoSteps() > before) history.undo();
+                pump (100);
+                check (std::abs (original - dial->getValue()) < 0.001, "undo corrected processing face");
             };
             const auto checkSlideOut = [&] (staple::Icon primary, std::optional<staple::Icon> secondary = {}) {
                 auto* slide = first<staple::SlideOutPanel> (*editor);

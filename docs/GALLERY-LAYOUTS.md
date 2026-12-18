@@ -14,12 +14,14 @@ On all six Output panels, move from the gain face to the pan ring and then onto 
 
 On each live card, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output. An arrow moves gain by 1 dB and Shift with an arrow moves it by 0.1 dB. Repeat on the gain knob inside the panel and check that both readouts agree. Tab from the knob to its outer ring. Pan right, then left, and check that gain stays put. Reverb1 has matching rings on Input and Output. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
 
+Double-click a knob readout in each live editor. Enter an incompatible unit, press Return and check that the original value stays put and the selected text is ready to replace. Correct it and undo once. Try `2k` on EQ1 Frequency, `-18 dB` on Gate1 Depth, `0.22 s` on Comp1 Release and `3 dB` on Limiter1 Gain. Delay1 Time accepts `1/4t` in Sync and `250 ms` in free time. Reverb1 Decay accepts `1650 ms` and `Infinite`.
+
 Compare a linked study with its live control at the same dial position and after a double-click. For example, turn off Sync in Delay1 and set the left time to half travel. Both should show about 63 ms. Reset to 375 ms. Switch between Delay1 and Reverb1 to check that Mix resets to 30% and 25% respectively.
 
 | Product | Check in the live editor | How the studies differ |
 | --- | --- | --- |
 | Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |
-| Delay1 | Adjust Trail, Field and Tone, switch Sync, edit taps, change routing and try Freeze. | The visualizer study has an alternate toolbar and a simplified repeat envelope. Its tempo sets the live playhead BPM. |
+| Delay1 | Adjust Trail, Field and Tone, switch Sync, edit taps, change routing and try Freeze. | Tap and Sync sit above Time. Dual adds a channel selector there. The study uses a simplified repeat envelope and adds a BPM readout to set the simulated host tempo. |
 | Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
 | EQ1 | Add bands, edit the dynamics and detection range and open the analyzer and Output settings. | The examples keep independent bands and detector signals so their intended cuts and boosts stay visible. Gain Scale, Bypass and output parameters are linked. |
 | Comp1 | Switch between Level, Curve and Spectrum, open the compressor slide-out and try Advanced and Compact. | Quick and Detail are prototypes. Picking a Quick source changes the simulated signal and applies starting settings to the live editor. Live Undo restores the settings. The simulated source stays selected. |

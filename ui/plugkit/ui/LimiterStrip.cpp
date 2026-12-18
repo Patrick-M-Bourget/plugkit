@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "LimiterStrip.h"
 #include "staple/LookAndFeel.h"
 
@@ -93,6 +94,9 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
         addAndMakeVisible (*wheel);
     }
 
+    staple::useUnitEntry (gainWheel.knob(), "dB");
+    staple::useUnitEntry (ceilingWheel.knob(), "dB", "dBTP");
+
     // Style over Timing (the ViewSelector look; picking one sets its own Attack and Release with it, as one undo step,
     // through the processor, so the selector drives the processor rather than the bare parameter).
     styleSelector.setChoices (params.style.choices);
@@ -105,6 +109,8 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     lookaheadKnob = &addKnob (params.lookahead, "Lookahead", sizes.medium, staple::Icon::lookahead, "How far ahead it sees a peak coming");
     attackKnob = &addKnob (params.attack, "Attack", sizes.medium, staple::Icon::attack, "How fast it grabs a peak");
     releaseKnob = &addKnob (params.release, "Release", sizes.medium, staple::Icon::release, "How fast it lets go");
+    for (auto* time : { lookaheadKnob, attackKnob, releaseKnob })
+        staple::useUnitEntry (time->knob(), "ms");
     transientLinkKnob = &addKnob (params.transientLink, "Transients", sizes.small, staple::Icon::transients,
                                   "How much the two channels share their fast limiting; the ring, their slow");
     effectKnob = &addKnob (params.inflateEffect, "Effect", sizes.small, staple::Icon::inflate,
