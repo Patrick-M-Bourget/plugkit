@@ -4,6 +4,8 @@
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/OutputLevelSource.h"
+#include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -200,13 +202,44 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             };
             checkFit ("initial fit");
             save ("");
+            auto& strip = editor->helpStrip();
+            if (info.slug == "limiter1")
+            {
+                for (const auto& name : { "Input", "Output", "Gain Reduction" })
+                {
+                    auto* peak = first<PeakMeter> (*editor, name);
+                    if (! peak || ! peak->isShowing()) return false;
+                    strip.showHelpOf (peak);
+                    pump (160);
+                    check (strip.shown().title == name && strip.shown().text.contains ("Space")
+                           && strip.shown().text.endsWith (peak->config().kind == PeakMeter::Kind::reduction ? " dB" : " dBFS"),
+                           "held peak in meter help");
+                    save ("-meter-" + juce::String (name).toLowerCase().replace (" ", "-"));
+                }
+            }
+            else
+            {
+                auto* meter = first<OutputMeter> (*editor);
+                if (! meter || ! meter->isShowing()) return false;
+                const auto bar = pointerAt (*meter, { 3.0f, 80.0f }, {});
+                meter->mouseMove (bar);
+                strip.showHelpOf (meter);
+                pump (280);
+                check (strip.shown().text.contains ("L ") && strip.shown().text.contains ("R ")
+                       && strip.shown().text.endsWith ("dBFS"), "stereo peak help");
+                save ("-meter-output");
+                meter->mouseMove (pointerAt (*meter, { 3.0f, 12.0f }, {}));
+                check (meter->getMouseCursor() == juce::MouseCursor::PointingHandCursor, "clip reset target");
+                save ("-meter-reset");
+                meter->mouseExit (bar);
+            }
             auto* footer = first<PluginFooter> (*editor);
             if (! footer || ! footer->outputReadout().onClick) return false;
             auto& readout = footer->outputReadout();
             // Snapshot windows do not take system focus. The keyboard harness
             // tests Tab and arrow delivery. Check each product's actual copy here.
             editor->helpStrip().showHelpOf (&readout);
-            pump (180);
+            pump (290);
             const auto& help = editor->helpStrip().shown();
             check (help.title == "Output" && help.text.contains ("Double-click") && help.text.contains ("Click for output controls"),
                    "shared Output help");

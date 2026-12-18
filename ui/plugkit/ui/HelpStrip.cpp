@@ -1,5 +1,7 @@
 // New in plugkit.
 #include "HelpStrip.h"
+#include "OutputMeter.h"
+#include "PeakMeter.h"
 #include "staple/Help.h"
 #include "staple/controls/Knob.h"
 
@@ -39,7 +41,11 @@ HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", st
     showState();
 }
 
-HelpStrip::~HelpStrip() { juce::Desktop::getInstance().removeGlobalMouseListener (&watcher); }
+HelpStrip::~HelpStrip()
+{
+    stopTimer();
+    juce::Desktop::getInstance().removeGlobalMouseListener (&watcher);
+}
 
 void HelpStrip::setOpen (bool isOpen)
 {
@@ -47,6 +53,10 @@ void HelpStrip::setOpen (bool isOpen)
         return;
     open = isOpen;
     showState();
+    if (! open)
+        stopTimer();
+    else if (liveMeter != nullptr)
+        timerCallback();
 }
 
 void HelpStrip::showState()
@@ -65,6 +75,29 @@ void HelpStrip::showHelpOf (const juce::Component* component)
 {
     auto shownNow = component != nullptr && (component == &watched || watched.isParentOf (component)) ? staple::helpAt (component, &watched)
                                                                                                       : staple::Help {};
+    // Read the displayed levels, never the audio source. Keep the action in
+    // the same place as the figures change and leave the meter scale alone.
+    juce::String reading;
+    if (! shownNow.isEmpty())
+    {
+        if (auto* output = dynamic_cast<const OutputMeter*> (component))
+            reading = output->peakReadout();
+        else if (auto* peak = dynamic_cast<const PeakMeter*> (component))
+        {
+            const bool reduction = peak->config().kind == PeakMeter::Kind::reduction;
+            reading = juce::String (reduction ? "Max " : "Peak ") + peak->numberText() + (reduction ? " dB" : " dBFS");
+        }
+    }
+    // JUCE SafePointer needs a non-const Component, even for observation.
+    liveMeter = reading.isEmpty() ? nullptr : const_cast<juce::Component*> (component);
+    if (liveMeter != nullptr)
+        shownNow.text += "    " + reading;
+    if (open && liveMeter != nullptr)
+    {
+        if (! isTimerRunning()) startTimerHz (4);
+    }
+    else if (isTimerRunning())
+        stopTimer();
     if (shownNow == help)
         return;
     // Keep the old line while crossing a gap. A new control can take over
@@ -83,6 +116,12 @@ void HelpStrip::showHelpOf (const juce::Component* component)
         reveal.towards (1.0f);
     }
     repaint();
+}
+
+void HelpStrip::timerCallback()
+{
+    auto* meter = liveMeter.getComponent();
+    showHelpOf (meter != nullptr && meter->isShowing() ? meter : nullptr);
 }
 
 void HelpStrip::follow (const juce::MouseEvent& e)

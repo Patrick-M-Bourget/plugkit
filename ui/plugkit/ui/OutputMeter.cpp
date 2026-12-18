@@ -4,6 +4,7 @@
 #include "plugkit/ui/EditorShell.h"
 #include "OutputMeter.h"
 #include "staple/Help.h"
+#include "staple/LookAndFeel.h"
 
 #include "Accessibility.h"
 #include "MeterNumber.h"
@@ -40,8 +41,6 @@ constexpr double bottomDb = -60.0, topDb = 6.0, tickStepDb = 6.0;
 // with an 8 px gap between the Clip Lights and the bars.
 constexpr float paddingTop = 10.0f, paddingBottom = 12.0f, gap = 8.0f;
 constexpr float barWidth = 6.0f, barGap = 3.0f, corner = 1.0f, clipLightHeight = 4.0f;
-// The Clip Lights take clicks over a strip at least this tall, centred on them.
-constexpr float clipLightClickHeight = 10.0f;
 constexpr float tickWidth = 4.0f, tickLeftOfBars = 7.0f;
 constexpr float peakAlpha = 0.45f;
 } // namespace
@@ -69,7 +68,7 @@ OutputMeter::OutputMeter (OutputLevelSource& s) : EditorTick::Client (static_cas
 {
     setName ("Output Meter");
     setTitle ("Output Meter");
-    staple::setHelp (*this, "The level the plugin sends out, per channel; click a Clip Light to put it out", "Output Meter");
+    staple::setHelp (*this, "Click the lights or press Space to clear clips.", "Output Meter");
     for (int ch = 0; ch < static_cast<int> (clipLights.size()); ++ch)
     {
         clipLights[static_cast<size_t> (ch)] = std::make_unique<ClipLight> (*this, ch);
@@ -95,8 +94,7 @@ double OutputMeter::position (double db)
 
 juce::Rectangle<float> OutputMeter::clipLightArea() const
 {
-    const auto lights = juce::Rectangle<float> (columnOf (0).getStart(), numberRoom() + paddingTop, columnOf (numChannels - 1).getEnd() - columnOf (0).getStart(), clipLightHeight);
-    return lights.withSizeKeepingCentre (lights.getWidth(), clipLightClickHeight);
+    return { 0.0f, numberRoom(), static_cast<float> (getWidth()), paddingTop + clipLightHeight + gap };
 }
 
 juce::Rectangle<float> OutputMeter::barsArea() const
@@ -208,6 +206,14 @@ void OutputMeter::paint (juce::Graphics& g)
         }
     }
 
+    if (overLights || hasKeyboardFocus (false))
+    {
+        const auto ink = staple::LookAndFeel::accent (*this, colour::curveMain);
+        const auto outline = clipLightArea().reduced (2.0f, 3.0f).translated (0, 1.0f);
+        g.setColour (ink.withMultipliedAlpha (hasKeyboardFocus (false) ? 0.8f : 0.42f));
+        g.drawRoundedRectangle (outline, 4.0f, 1.0f);
+    }
+
     for (int ch = 0; ch < numChannels; ++ch)
     {
         const auto column = columnOf (ch);
@@ -244,6 +250,16 @@ juce::String OutputMeter::numberText() const
     return meterNumberText (held > levelFloorDb ? held : -std::numeric_limits<double>::infinity());
 }
 
+juce::String OutputMeter::peakReadout() const
+{
+    if (numChannels == 0) return {};
+    const auto value = [this] (size_t index) {
+        const auto held = channels[index].heldPeakDb();
+        return meterNumberText (held > levelFloorDb ? held : -std::numeric_limits<double>::infinity());
+    };
+    return "Peak  " + (numChannels == 1 ? value (0) : "L " + value (0) + "    R " + value (1)) + " dBFS";
+}
+
 void OutputMeter::resized()
 {
     placeClipLights();
@@ -276,9 +292,25 @@ bool OutputMeter::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
+void OutputMeter::mouseMove (const juce::MouseEvent& e)
+{
+    const bool inside = clipLightArea().contains (e.position);
+    if (inside == overLights) return;
+    overLights = inside;
+    setMouseCursor (inside ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void OutputMeter::mouseExit (const juce::MouseEvent&)
+{
+    overLights = false;
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
 void OutputMeter::mouseDown (const juce::MouseEvent& e)
 {
-    if (clipLightArea().contains (e.position))
+    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && clipLightArea().contains (e.position))
         clearClipLights();
 }
 

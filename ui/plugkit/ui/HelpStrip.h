@@ -21,7 +21,7 @@ namespace plugkit::ui
 // and opens it. It starts open; whether it is open is the user's, kept across instances (Session::isHelpStripOpen),
 // not a parameter, so it takes no undo step. Its button is titled for a screen reader; it is not in Tab's order, so a
 // plugin's controls keep theirs.
-class HelpStrip final : public juce::Component
+class HelpStrip final : public juce::Component, private juce::Timer
 {
 public:
     explicit HelpStrip (juce::Component& watched);
@@ -59,11 +59,19 @@ private:
         void mouseUp (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseDrag (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseEnter (const juce::MouseEvent& e) override { strip.follow (e); }
+        void mouseExit (const juce::MouseEvent& e) override
+        {
+            if (strip.liveMeter != nullptr && e.eventComponent == strip.liveMeter.getComponent())
+                strip.showHelpOf (nullptr);
+        }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&) override { strip.follow (e); }
         HelpStrip& strip;
     };
     void follow (const juce::MouseEvent& e);
     void showState();
+    void timerCallback() override;
+    // Only sample a meter while it owns the open help line.
+    juce::Component::SafePointer<juce::Component> liveMeter;
 
     juce::Component& watched;
     Watcher watcher { *this };

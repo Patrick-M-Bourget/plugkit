@@ -72,6 +72,9 @@ public:
     }
     ~PeakMeter() override;
 
+    // Use the same ceiling tolerance on standing and horizontal limiters.
+    static juce::Colour ceilingColour (double heldDb, double ceilingDb);
+
     const Config& config() const { return settings; }
 
     // A level meter's scale, picked by its owner (plugkit#396, after Pro-L 2's meter scale menu; limiter1's lying meters
