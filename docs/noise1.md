@@ -63,7 +63,52 @@ Proposed stable IDs below use the module prefix plus the field name. Adopt templ
 
 Map ratio to Gate inverseRatio = 1/ratio. Keep internal detection, no automatic Gate or lookahead. Ramp continuous levels over about 10 ms. Crossfade mode changes with latency-matched paths. Avoid repeated detector resets on unchanged controls. Audit P4 setters for profile-ring resizing and state reset. Prepare structural changes off thread or defer until safe. Mark structural controls non-automatable if the implementation cannot meet this contract. Never execute a rebuilding setter for every automation sample.
 
-The editor exposes independent Hum, Denoise and Expand controls, quality, Learn/Cancel/Clear, progress, profile status, Listen Removed, input/output meters and profile overlay. Distinguish level units from gain reduction. Use the reviewed NoiseView API and label only available data. No spectrogram dependency. Keep meter updates bounded and editor-independent. Store quality, stable parameters and compatible profile in session and user presets. A/B slots retain their own profiles. A full session load replaces prior state. Factory programs change settings only, preserve the user's compatible profile, and prompt Learn if absent. Capture, progress and audition are transient commands. Setup and restore never start a recording.
+### N6 editor design
+
+These are the approved layout references for [#529](https://github.com/Patrick-M-Bourget/plugkit/issues/529) in the [noise1 consumer](https://github.com/Patrick-M-Bourget/noise1). Each image shows a 1200 × 760 editor rendered at 2×. Match the hierarchy, grouping, labels and interactions. The spectra, confidence, meter readings and settings are illustrative. Keep the transparent Live startup and parameter defaults above.
+
+**Profile ready** · Monitor at 48 kHz with a learned profile and Adaptive hum tracking.
+
+![noise1 with the input and learned profile overlaid above Hum, Denoise and Expand](noise1/profile-ready.png)
+
+**Learning** · The capture is 1.8 seconds into a three-second selection. The controls and plot stay in place.
+
+![noise1 during capture with Cancel, elapsed time, a progress bar and the Capture trace](noise1/learning.png)
+
+#### Reading the display
+
+- Keep the standard Plugkit EditorShell header, preset navigation, undo/redo, A/B, Copy and Global Bypass. Use Staple typography, colour tokens and native controls throughout.
+- Make NoiseView the largest element. Overlay the live **Input** in pale grey and the learned post-hum **Profile** in teal on one logarithmic 20 Hz–20 kHz plot. Use the illustrated 0 to −90 dB scale, identify the level reference and keep the legend above the plot. Use the N1 normalization for profile values. Distinguish level in dBFS from gain reduction in dB.
+- Mark the actual hum fundamental and enabled harmonics in amber. Label the fundamental in Hz. Show the confidence bar and percentage only when supplied by the detector. Hide unavailable data. Keep labelled IN and OUT meters on the right with the active channel layout.
+- Use the reviewed, pinned [NoiseView component](https://github.com/Patrick-M-Bourget/plugkit/issues/482). A rolling average cannot stand in for the accepted N1 profile. Obtain missing overlay or capture support through separate Plugkit review. Keep display updates bounded on the editor tick and audio processing independent of the editor. No spectrogram is required.
+
+#### Profile and audition controls
+
+Place **Learn**, **Clear** and the profile status at the upper left. Explain that Learn needs three seconds of noise alone. In Live, disable Learn and explain that Monitor or Studio is required. Distinguish empty, ready, incompatible, stale and failed states. Never show an inactive profile as applied.
+
+During capture, replace Learn with **Cancel**, show elapsed time and progress from received and required samples, and label the provisional trace **Capture**. Keep the prior profile active until a successful replacement takes effect. On cancellation or failure restore its display and communicate any failure reason. Clear removes the profile and cancels pending work. Reopening the editor must reflect the current engine state.
+
+Keep **Listen Removed** at the upper right with the headphones icon and a clear active state. Identify any removed signal as **Removed** and follow the residual, Mix and reset rules under [Signal flow and timing](#signal-flow-and-timing).
+
+#### Processing controls and footer
+
+Use one curved Staple ControlSlab below NoiseView with two subtle dividers. Keep the three sections in signal order, each with its own power control. Give each centre knob the larger face and show values and units on the knobs.
+
+| Section | Header control | Knobs from left to right |
+|---|---|---|
+| Hum | Static / Gated / Adaptive | Frequency, **Depth**, Harmonics |
+| Denoise | Wiener / Subtraction | Sensitivity, **Amount**, Floor |
+| Expand | Advanced disclosure | Ratio, **Threshold**, Range |
+
+Hum power off selects Off. Keep Q and mode-specific detection settings accessible as secondary controls. Expand Advanced exposes Attack, Hold, Release and Hysteresis. Preserve keyboard navigation, accessible names and readable values at every supported UI scale.
+
+In the standard footer, place Quality (Live / Monitor / Studio) and current latency on the left, with Mix, Output and UI Scale on the right. Show pending quality separately from the prepared mode. Derive latency from the prepared sample rate and sample count. Keep the contextual help strip.
+
+For review, attach matching editor harness renders of both states and document any differences against these references. Follow the [UI and state checks](noise1-validation.md#n6n7--ui-and-state).
+
+### N7 session and preset behavior
+
+Store quality, stable parameters and compatible profile in session and user presets. A/B slots retain their own profiles. A full session load replaces prior state. Factory programs change settings only, preserve the user's compatible profile, and prompt Learn if absent. Capture, progress and audition are transient commands. Setup and restore never start a recording.
 
 ## Implementation checklist
 

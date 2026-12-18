@@ -43,6 +43,8 @@ Run 44.1/48/88.2/96/176.4/192 kHz, mono and stereo. Compare identical streams at
 
 ### N6–N7 · UI and state
 
+Compare editor harness screenshots with both [approved N6 references](noise1.md#n6-editor-design). At 48 kHz in Monitor, capture the ready state with an accepted profile and the learning state after 86,400 of 144,000 samples. Verify 21.3 ms prepared latency, 60% progress, the Profile/Capture legend change, stable layout and readable controls. Check harmonic markers and confidence with and without detector data. Use deterministic inputs and report any differences in traces or readings. Check the smallest and largest supported scales for clipping and overlap. Attach the renders and test results to the consumer PR linked from #529.
+
 Test keyboard-only Learn/Cancel/Clear, disabled Live capture explanation, prior-profile recovery, no-profile status, mismatched profile, pending quality, meter labels, accessible names, scale factors, editor recreation while capturing and session restore with no editor. Save and reload A/B slots and user presets in a new process. Compare restored settled render to the same prepared state. Factory selection cannot start capture or audition. Verify host parameter IDs, automation bounds, smoothing and migration against checked-in state examples. Repeat with playback running and offline export.
 
 ### N8 · Quality and cost
