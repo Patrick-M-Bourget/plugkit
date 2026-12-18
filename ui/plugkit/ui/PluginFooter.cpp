@@ -25,7 +25,7 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
         popover->attachTo (output, *this);
     }
     else
-        staple::setHelp (output, "Drag to adjust gain. Double-click to reset to 0 dB.", "Output");
+        staple::setHelp (output, "Drag, scroll or use arrows. Shift for fine steps. Double-click or press Home for 0 dB.", "Output");
     if (config.viewSwitch && session.offersCompactView())
         views = std::make_unique<ViewSwitch> (session);
     for (juce::Component* child : { static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })

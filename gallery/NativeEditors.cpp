@@ -1,5 +1,8 @@
 #include "NativeEditors.h"
 #include "EditorPreview.h"
+#if defined (PLUGKIT_GALLERY_NOISE1)
+#include "NoisePreview.h"
+#endif
 
 namespace gallery
 {
@@ -130,6 +133,9 @@ public:
 
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     std::function<void()> fitEditor;
+#if defined (PLUGKIT_GALLERY_NOISE1)
+    std::unique_ptr<NoisePreview> noise;
+#endif
 
 private:
     juce::Optional<PositionInfo> getPosition() const override
@@ -145,6 +151,9 @@ private:
     void timerCallback() override
     {
         if (fitEditor) fitEditor();
+#if defined (PLUGKIT_GALLERY_NOISE1)
+        if (noise) noise->update (rate, block);
+#endif
         if (extra.refresh) extra.refresh();
         if (delay)
             tempo = gallery.parameterState().getRawParameterValue ("delay_tempo")->load();
@@ -168,6 +177,10 @@ private:
         {
             const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : 1.0;
             buffer.clear();
+#if defined (PLUGKIT_GALLERY_NOISE1)
+            if (noise) noise->fill (buffer, samples, rate);
+            else
+#endif
             for (int i = 0; i < block; ++i)
             {
                 const double t = static_cast<double> (samples + i) / rate;
@@ -242,8 +255,14 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
         jassertfalse;
     };
     link ("global_bypass", "bypass");
-    for (const auto* id : { "output_gain", "output_pan", "pan_mode", "phase_invert" }) link (id, id);
-    if (name != "limiter1") link ("auto_gain", "auto_gain");
+    link ("output_gain", "output_gain");
+    if (name == "noise1")
+        link ("mix", "mix");
+    else
+    {
+        for (const auto* id : { "output_pan", "pan_mode", "phase_invert" }) link (id, id);
+        if (name != "limiter1") link ("auto_gain", "auto_gain");
+    }
     if (name == "delay1")
     {
         for (const auto* id : { "delay_mode", "feedback", "mix", "width", "tap_count" }) link (id, id);
@@ -358,7 +377,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
             .withLabel (source.getLabel())
             .withStringFromValueFunction ([&source] (float v, int max) { return source.getText (source.convertTo0to1 (v), max); })
             .withValueFromStringFunction ([&source] (const juce::String& text) { return source.convertFrom0to1 (source.getValueForText (text)); }));
-    });
+    }, name == "noise1" ? GalleryProcessor::Output::gainOnly : GalleryProcessor::Output::full);
 }
 
 std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String& name, LiveSessions* sessions)
@@ -375,7 +394,8 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     auto playback = std::make_shared<Playback> (live);
     auto& editor = *playback->editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
-                           "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
+                           product == "noise1" ? "Choose Monitor or Studio, then Learn. The Gallery plays hum and hiss alone during capture and restarts processing after Quality or Hum edits."
+                           : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());
     card.keep (playback);
@@ -401,5 +421,12 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     card.setOnShown ([playback] { playback->start(); });
     card.onPalette = [&editor, &card] { preview::PreviewShell::applyPalette (editor, card.getLookAndFeel()); };
     card.onPalette();
+#if defined (PLUGKIT_GALLERY_NOISE1)
+    if (product == "noise1")
+    {
+        playback->noise = std::make_unique<NoisePreview> (static_cast<noise1::PluginProcessor&> (*live.instance.processor));
+        playback->noise->mount (page, reflow);
+    }
+#endif
 }
 } // namespace gallery

@@ -516,7 +516,7 @@ void wheelPage (PageContext& page)
 
 // Timeless set -----------------------------------------------------------------------------------------------------
 
-// All six product studies share the production header, footer, help and scaling.
+// The simulated product studies share the production header, footer, help and scaling.
 constexpr int shellWidth (int width) { return width + 2 * staple::tokens::layout::outerPadding; }
 constexpr int shellHeight (int height)
 {
@@ -2885,6 +2885,9 @@ const std::vector<PageInfo>& pages()
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
         { "comp1", "comp1", "Compression, detector EQ, timing and transfer curve.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },
+#if defined (PLUGKIT_GALLERY_NOISE1)
+        { "noise1", "noise1", "Learn a noise profile, reduce hum and hiss, then inspect the removed signal.", [] (PageContext&) {}, true },
+#endif
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },

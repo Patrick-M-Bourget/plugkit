@@ -4,8 +4,10 @@
 // Drive advance from EditorTick. The audio thread only writes TapRings.
 // The slow display average never modifies the saved measurement.
 #include "AnalyzerSpectrum.h"
+#include "EditorShell.h"
 #include "ValueText.h"
 #include "staple/Fonts.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
 #include <plugkit/TapRing.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -183,8 +185,13 @@ public:
             g.drawText (valueText::frequencyLabel (hz), std::max (0, column - 20), height + 10, 40, 20, juce::Justification::centred);
         }
         g.drawText ("Hz", left + width, height + 10, 42, 20, juce::Justification::centredRight);
+        // A stored profile is a reference. Only the live traces and
+        // confidence reading follow the same bypass fade as the meters.
+        const auto activity = EditorShell::signalActivity (*this);
         for (int layer = 0; layer < (hasOverlay() ? 2 : 1); ++layer)
         {
+            const float opacity = layer && ! capturing && ! rolling ? 1.0f : activity;
+            if (opacity <= 0) continue;
             juce::Path path;
             for (int i = 0; i <= width; ++i)
             {
@@ -199,37 +206,36 @@ public:
             fill.lineTo (float (left + width), bottom);
             fill.lineTo (float (left), bottom);
             fill.closeSubPath();
-            g.setGradientFill ({ layer ? ink.withAlpha (0.23f) : anFillTop, 0, bottom * 0.45f,
-                                 ink.withAlpha (0.01f), 0, bottom, false });
+            g.setGradientFill ({ (layer ? ink.withAlpha (0.23f) : anFillTop).withMultipliedAlpha (opacity), 0, bottom * 0.45f,
+                                 ink.withAlpha (0.01f * opacity), 0, bottom, false });
             g.fillPath (fill);
-            g.setColour (layer ? ink : ink.withAlpha (0.78f));
+            g.setColour ((layer ? ink : ink.withAlpha (0.78f)).withMultipliedAlpha (opacity));
             g.strokePath (path, juce::PathStrokeType (layer ? 1.45f : 1.15f, juce::PathStrokeType::curved));
         }
+        if (! markers || activity <= 0) return;
+        const auto marker = staple::LookAndFeel::accent (*this, curveMain).withMultipliedAlpha (activity);
         for (int n = 1; n <= markers; ++n)
         {
             const float column = x (fundamental * n);
-            g.setColour (curveMain.withAlpha (0.23f));
+            g.setColour (marker.withMultipliedAlpha (0.23f));
             g.fillRect (column, 10.0f, 1.0f, float (height));
-            g.setColour (curveMain);
+            g.setColour (marker);
             g.fillEllipse (column - 2.5f, 10, 5, 5);
         }
-        if (markers)
-        {
-            g.setFont (staple::labelFont());
-            g.drawText (valueText::frequency (fundamental), std::min (int (x (fundamental)) + 7, width - 50),
-                        16, 70, 22, juce::Justification::centredLeft);
-        }
-        if (confidenceValue)
+        g.setFont (staple::labelFont());
+        g.drawText (valueText::frequency (fundamental), std::min (int (x (fundamental)) + 7, width - 50),
+                    16, 70, 22, juce::Justification::centredLeft);
+        if (confidenceValue && width >= 320)
         {
             const int start = x (fundamental) < 170 ? left + width - 150 : left + 8;
             g.setFont (staple::captionFont());
-            g.setColour (text2);
-            g.drawText ("Hum confidence", start, 16, 108, 22, juce::Justification::centredLeft);
-            g.setColour (text1);
-            g.drawText (valueText::percent (*confidenceValue * 100), start + 103, 16, 36, 22, juce::Justification::centredRight);
-            g.setColour (gridMajor);
+            g.setColour (text2.withMultipliedAlpha (activity));
+            g.drawText ("Confidence", start, 16, 91, 22, juce::Justification::centredLeft);
+            g.setColour (text1.withMultipliedAlpha (activity));
+            g.drawText (valueText::percent (*confidenceValue * 100), start + 94, 16, 44, 22, juce::Justification::centredRight);
+            g.setColour (gridMajor.withMultipliedAlpha (activity));
             g.fillRoundedRectangle (float (start), 44, 138, 3, 1.5f);
-            g.setColour (curveMain);
+            g.setColour (marker);
             g.fillRoundedRectangle (float (start), 44, float (*confidenceValue * 138), 3, 1.5f);
         }
     }

@@ -8,13 +8,13 @@ On a live editor, hover the output bars or Tab to the meter. The helper follows 
 
 Scroll down a tall Gallery page with the pointer over a knob. The page should move without changing the sound. In Output, hold Shift and turn the wheel over Pan, then Gain. Each step moves only the highlighted value by 1% or 0.1 dB respectively. Try the same gesture on the closed footer readout and on a processing ring in the main panel. Undo each step and check both the live editor and its linked study.
 
-On each live editor, Tab to Output, press Return to open the panel, then press Return on Output Gain. Enter `-3.25 dB`. Check that the study follows, Undo restores both, and Escape in the field leaves the panel open. Repeat on the pan ring with the pointer resting on the gain face. On knobs that toggle power, F2 should edit the amount while Space and Return still switch power.
+On editors with an Output panel, Tab to Output, press Return to open the panel, then press Return on Output Gain. Enter `-3.25 dB`. Check that the study follows, Undo restores both, and Escape in the field leaves the panel open. Repeat on the pan ring with the pointer resting on the gain face. On knobs that toggle power, F2 should edit the amount while Space and Return still switch power.
 
 In each Output panel, enter `3 kHz` for gain. Expect the field to stay open with the text selected and a dB hint. Escape should keep the previous level. In L/R, enter `40 M` on the pan ring, type over the selection with `40 L` and press Return. Check that one Undo restores the prior pan and that gain stays put. In M/S the correction should suggest M or S.
 
 On all six Output panels, move from the gain face to the pan ring and then onto its value. The helper and readout should both follow Pan. Tab to the ring and press an arrow. Check that the value appears briefly and clears when focus leaves. Double-click the readout and enter `40 L`, then check the study and undo the edit. Switch to M/S and try `25 S`. Reverb1 Input stays L/R. Check that the Comp1 Ceiling meter stays passive.
 
-On each live card, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output. An arrow moves gain by 1 dB and Shift with an arrow moves it by 0.1 dB. Repeat on the gain knob inside the panel and check that both readouts agree. Tab from the knob to its outer ring. Pan right, then left, and check that gain stays put. Reverb1 has matching rings on Input and Output. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
+On each card with a pan ring, open Output, narrow the window, then widen it again. Check that the panel stays open and the entire footer fits at 100% scale. Tab to Output. An arrow moves gain by 1 dB and Shift with an arrow moves it by 0.1 dB. Repeat on the gain knob inside the panel and check that both readouts agree. Tab from the knob to its outer ring. Pan right, then left, and check that gain stays put. Reverb1 has matching rings on Input and Output. Help should describe Output until the pointer moves. Set a different gain per product and revisit each page to check that the readout and linked studies follow the correct processor.
 
 Double-click a knob readout in each live editor. Enter an incompatible unit, press Return and check that the original value stays put and the selected text is ready to replace. Correct it and undo once. Try `2k` on EQ1 Frequency, `-18 dB` on Gate1 Depth, `0.22 s` on Comp1 Release and `3 dB` on Limiter1 Gain. Delay1 Time accepts `1/4t` in Sync and `250 ms` in free time. Reverb1 Decay accepts `1650 ms` and `Infinite`.
 
@@ -24,6 +24,7 @@ Compare a linked study with its live control at the same dial position and after
 
 | Product | Check in the live editor | How the studies differ |
 | --- | --- | --- |
+| Noise1 | Choose Monitor, enable Hum in Adaptive mode and Denoise, then Learn. Cancel a replacement and check that the profile survives bypass. Switch to Studio and check the new latency. | The panel and footer attach to the real processor. The Gallery supplies noise alone during Learn and prepares the processor after configuration edits settle. |
 | Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |
 | Delay1 | Adjust Trail, Field and Tone, switch Sync, edit taps, change routing and try Freeze. | Tap and Sync sit above Time. Dual adds a channel selector there. The study uses a simplified repeat envelope and adds a BPM readout to set the simulated host tempo. |
 | Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
@@ -33,9 +34,11 @@ Compare a linked study with its live control at the same dial position and after
 
 ## Checking a shared interaction
 
+On each editor, adjust Output and press Home with the readout focused. Undo should restore the trim in both places. On editors with pan, press Home on the outer ring and check that gain stays put. Home should leave text editing and modified shortcuts alone.
+
 Compare the Gallery and production editor at the same logical size, palette, parameter values and mode. Use Graphite with Match fill for both colour choices first. Then change the surface, accent and knob ink separately in the Gallery. Verify the assembled editor and isolated study respond together.
 
-- **Output** opens from the gain readout in all six footers. Check that the chevron reverses when the panel opens and resets on Escape. Double-click with the panel closed and again with it open. Each reset should preserve the prior panel state. Drag a linked study control, then Undo and Redo from the live header. Both values should move together. Drag through zero and into double digits. Adjacent controls should stay in place. Compare the gain faces with the study on Meters and footer. Try EQ1's Output Pan ring and Reverb1's Input Pan ring. Check that the face keeps showing gain while the ring reports pan. Change the accent and readout colours independently.
+- **Output** opens from the gain readout on the six editors with pan. Noise1 adjusts gain directly. Check that the chevron reverses when the panel opens and resets on Escape. Double-click with the panel closed and again with it open. Each reset should preserve the prior panel state. Drag a linked study control, then Undo and Redo from the live header. Both values should move together. Drag through zero and into double digits. Adjacent controls should stay in place. Compare the gain faces with the study on Meters and footer. Try EQ1's Output Pan ring and Reverb1's Input Pan ring. Check that the face keeps showing gain while the ring reports pan. Change the accent and readout colours independently.
 - **Comp1** starts with Level. Open the Comp slide-out, change Ratio and Knee, and check that adjusting Threshold switches Follow off. Undo the grab and check that both views return to the played curve. Try the Ratio endpoint at ∞:1, then change both detector slopes. The left Attack and Release control compression. The right group shows gate times in the same format as Gate1. Check that Gate Range sits on the Threshold ring. Open Detection directly above the row and compare the frequency, gain and Q faces with EQ1. Check that the window grows when necessary to preserve the graph and returns to that size after Compact. In Compact, check the detection meter and the Comp value or Manual state. Switch from Opto to Drums. The moving high-pass symbol should give way to the Drive icon. Try a different Style and return to Full.
 - **Delay1** starts in Tape and Single. Switch Sync to compare milliseconds and note values. Try each stereo mode and open Duck & Gate beside Mix. Time Change stays in the footer. Start appears only in Ping-Pong. Feel sits beside Time, Resonance beside Tone, and Mirror and In Loop above Pitch. Check that Freeze follows changes in either the live editor or the study.
 - **Gate1** opens on Drums with Internal key. Set Threshold to −40 dB and hysteresis to 6 dB. The dashed guide should read −46 dB on ring hover. Dragging either the ring or dashed guide should leave Threshold unchanged. Double-click the ring to reset it. Hover the depth handle and check that Depth alone lights. Switch Key to External and use Listen to compare the key with the main input.
@@ -59,7 +62,7 @@ The Gallery uses the default logical sizes in each plugin processor. A narrower 
 
 | Editor | Expanded | Compact |
 | --- | --- | --- |
-| EQ1, Reverb1, Delay1 | 1200 × 760 | — |
+| EQ1, Reverb1, Delay1, Noise1 | 1200 × 760 | — |
 | Gate1 | 960 × 680 | — |
 | Comp1 | 1400 × 860 | 960 × 520 |
 | Limiter1 | 1060 × 660 | 960 × 520 |

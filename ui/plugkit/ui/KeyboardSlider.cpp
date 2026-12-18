@@ -50,6 +50,20 @@ bool KeyboardSlider::keyPressed (const juce::KeyPress& key)
     if ((mods.getRawFlags() & ~juce::ModifierKeys::shiftModifier & juce::ModifierKeys::allKeyboardModifiers) != 0)
         return false;
     const int code = key.getKeyCode();
+    // Match the second press of a double-click, including host-defined
+    // defaults on non-linear controls. Leave modified Home to the host.
+    if (code == juce::KeyPress::homeKey && ! mods.isAnyModifierKeyDown() && isEnabled()
+        && isDoubleClickReturnEnabled() && ! isMouseDragging())
+    {
+        staple::LookAndFeel::keyUsed (*this);
+        endHeldStep();
+        if (! juce::approximatelyEqual (getValue(), getDoubleClickReturnValue()))
+        {
+            const ScopedDragNotification gesture (*this);
+            setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
+        }
+        return true;
+    }
     const int direction = code == juce::KeyPress::rightKey || code == juce::KeyPress::upKey     ? 1
                           : code == juce::KeyPress::leftKey || code == juce::KeyPress::downKey ? -1
                                                                                                 : 0;
