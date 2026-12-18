@@ -636,6 +636,31 @@ TEST_CASE ("Alt with the arrows on a knob steps its parameter ring, and the arro
     CHECK (p.host.value (TestProcessor::mixId) == ringNow);
 }
 
+TEST_CASE ("An enabled parameter ring keeps its readout and wheel when Auto disables only the face")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    p.host.settle();
+    p.knob.setEnabled (false);
+    const auto gain = p.knob.getValue();
+    const auto mix = p.ring->getValue();
+    const auto face = harness::mouseEvent (p.knob, p.knob.getFaceCentre());
+    const auto lane = harness::mouseEvent (p.knob, p.onLane());
+    p.knob.mouseWheelMove (face, harness::wheelTurn());
+    CHECK (p.ring->getValue() == mix);
+    CHECK (p.knob.getValue() == gain);
+    p.knob.mouseEnter (lane);
+    CHECK (p.knob.isTooltipOnRing());
+    CHECK (p.knob.tooltipTitle() == "Mix");
+    p.knob.mouseWheelMove (lane, harness::wheelTurn());
+    CHECK (p.ring->getValue() != mix);
+    CHECK (p.knob.getValue() == gain);
+    const auto changed = p.ring->getValue();
+    p.ring->setEnabled (false);
+    p.knob.mouseWheelMove (lane, harness::wheelTurn());
+    CHECK (p.ring->getValue() == changed);
+}
+
 TEST_CASE ("A disabled parameter ring takes no drag")
 {
     Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);

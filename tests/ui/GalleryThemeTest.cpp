@@ -394,6 +394,11 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     processor.set ("reverb_gate_auto", 0);
     auto* sync = harness::findChild<staple::IconButton> (*card, [] (auto& b) { return b.getTitle() == "Gate Hold Sync"; });
     REQUIRE (sync != nullptr);
+    processor.set ("reverb_gate", 0);
+    CHECK_FALSE (sync->isEnabled());
+    CHECK_FALSE (card->threshold().isEnabled());
+    processor.set ("reverb_gate", 1);
+    CHECK (sync->isEnabled());
     const auto freeHold = processor.parameter ("reverb_hold").getValue();
     sync->setToggleState (true, juce::sendNotificationSync);
     CHECK (processor.parameter ("reverb_hold_sync").getValue() > 0.5f);

@@ -98,6 +98,8 @@ public:
     struct RingHandler
     {
         virtual ~RingHandler() = default;
+        // An independently bound parameter can stay editable when automation owns the face.
+        virtual bool enabledWithoutFace() const { return false; }
         virtual bool isInteractive() const { return true; }
         // The lane is the annulus from inner to outer around centre, in the knob's coordinates.
         virtual void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) = 0;
@@ -220,6 +222,8 @@ private:
     void hideTooltip();
     // Whether e is on the ring as JUCE found the knob under it: at the whole pixel nearest its position (hitTest), so
     // the face and ring it reaches agree with the hit test at fractional positions (the UI Scale's).
+    void paintOuterRing (juce::Graphics&, juce::Point<float> centre, float radius);
+    bool ringEnabled() const { return ring && (isEnabled() || ring->enabledWithoutFace()); }
     bool isOnRingAsHit (const juce::MouseEvent& e) const;
     // The face's square, in the knob's coordinates.
     juce::Rectangle<float> faceArea() const;

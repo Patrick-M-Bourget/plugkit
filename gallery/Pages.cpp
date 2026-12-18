@@ -1,4 +1,5 @@
 #include "plugkit/ui/DelayControls.h"
+#include "plugkit/ui/WetGateBinding.h"
 #include "plugkit/ui/staple/controls/Popover.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "ReverbPreview.h"
@@ -800,33 +801,13 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     feedback.addRing (cross);
     mix.addRing (outer (mix, "width", "Set the stereo width of the echoes. At 0% they meet in the centre."));
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
-    panel.threshold().describe (page.parameter ("delay_gate_threshold"));
-    s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("delay_gate_threshold"), nullptr, nullptr);
-    panel.firstKnob().setTitle ("Duck");
-    panel.secondKnob().setTitle ("Gate Release");
-    refine (panel.firstKnob(), Icon::duck);
-    refine (panel.secondKnob(), Icon::release);
-    s.make<Attachment> (page.parameter ("delay_duck"), panel.firstKnob());
-    s.make<Attachment> (page.parameter ("delay_release"), panel.secondKnob());
-    staple::useUnitEntry (panel.secondKnob(), "ms");
-    auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
-    power.setTitle ("Gate");
-    power.setLitColour (colour::dynRange);
-    power.setClickingTogglesState (true);
-    staple::setHelp (power, "Gate the repeats without interrupting feedback.", "Gate");
-    panel.setIcons (nullptr, &power);
-    staple::setHelp (panel.threshold(), "Set the level below which the repeats close. The bar follows the selected key.", "Gate Threshold");
-    staple::setHelp (panel.firstKnob(), "Lower repeats while the key is loud.", "Duck");
-    staple::setHelp (panel.secondKnob(), "Set how fast the gate closes after the key falls.", "Gate Release");
-    s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_on"), power);
-    s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&panel] (float on) {
-        panel.threshold().setEnabled (on > 0.5f);
-        panel.secondKnob().setEnabled (on > 0.5f);
-    }).sendInitialUpdate();
     auto& row = s.make<staple::HeroRow>();
     row.add (time);
     row.add (feedback);
     row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
+    row.setSectionOn (mix, [&p = page.processor] {
+        return p.parameter ("delay_duck").getValue() > 0 || p.parameter ("gate_on").getValue() > 0.5f;
+    }, colour::dynRange);
     std::array<staple::LabelledKnob*, 7> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
         auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, 44.0f, reading (id));
@@ -877,9 +858,6 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     };
     row.onWidthChange();
     if (page.state == State::hover) row.showPanel (mix, true, false);
-    row.setSectionOn (mix, [&p = page.processor] {
-        return p.parameter ("gate_on").getValue() > 0.5f || p.parameter ("delay_duck").getValue() > 0;
-    }, staple::LookAndFeel::accent (row, colour::curveMain));
     auto& binding = s.make<std::unique_ptr<Attachment>>();
     auto update = [reading, &p = page.processor, &time, &binding, &spread, &cross, &channels] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
@@ -1015,6 +993,10 @@ void delayPage (PageContext& page)
         auto& panel = delayDials (page, s, 930, 510, tap, sync);
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         auto& frame = mountStudy (page, s, "delay1", &audio.output);
+        auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
+        s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters { page.parameter ("gate_on"), page.parameter ("delay_gate_threshold"),
+                                                                         page.parameter ("delay_release"), &page.parameter ("delay_duck") },
+                                frame.session.editHistory());
         keySelector (page, s, "delay_key", panel, frame.session.editHistory());
         fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
@@ -1900,54 +1882,9 @@ void reverbPage (PageContext& page)
         auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "Release", "", "");
         card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
-        gate.setClickingTogglesState (true);
-        gate.setLitColour (colour::curveMain);
-        staple::setHelp (gate, "Close the tail when the input falls below the threshold.", "Gate");
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_gate"), gate);
         auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
         staple::setHelp (clear, "Reset Duck and turn off the gate.", "Clear Duck and Gate");
-        card.setIcons (&clear, &gate);
-        auto& fader = card.threshold();
-        fader.setAuto ("Auto", "A");
-        fader.readLevel = [&feed] { return feed.keyDb; };
-        staple::setHelp (fader, "Drag up to Auto to follow the key.", "Gate Threshold");
-        auto& release = card.firstKnob();
-        release.setBipolar (false);
-        refine (release, Icon::release);
-        staple::setHelp (release, "Set how fast the gate closes. The outer ring sets Hold.", "Release");
-        s.make<Attachment> (page.parameter ("reverb_release"), release);
-        staple::useUnitEntry (release, "ms");
-        auto& hold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold"));
-        hold.setStyle (staple::ParameterRing::Style::hairline);
-        hold.spokenValue = [] (double x) { return valueText::time (x); };
-        staple::setHelp (hold, "Set how long the gate stays open before release begins.", "Gate Hold");
-        auto& beatHold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold_note"));
-        beatHold.spokenValue = [] (double v) { return valueText::noteValue (plugkit::noteValueAt (juce::roundToInt (v), 18)); };
-        beatHold.textFromValueFunction = beatHold.spokenValue;
-        staple::useNoteEntry (beatHold, page.parameter ("reverb_hold_note").getNumSteps());
-        staple::setHelp (beatHold, "Set how long the gate stays open in beats, up to one second.", "Gate Hold");
-        auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", Icon::note);
-        sync.setTitle ("Gate Hold Sync");
-        sync.setClickingTogglesState (true);
-        staple::setHelp (sync, "Switch Hold between milliseconds and note lengths.", "Gate Hold Sync");
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_hold_sync"), sync);
-        card.setKnobIcon (&sync);
-        s.make<juce::ParameterAttachment> (page.parameter ("reverb_hold_sync"), [&card, &hold, &beatHold] (float on) {
-            auto& active = on > 0.5f ? beatHold : hold;
-            (on > 0.5f ? hold : beatHold).setVisible (false);
-            active.setStyle (staple::ParameterRing::Style::hairline);
-            card.addRing (active);
-        }).sendInitialUpdate();
-        auto enableGate = [&p = page.processor, &fader, &release, &hold, &beatHold, &sync] (float) {
-            const bool enabled = p.parameter ("reverb_gate").getValue() > 0.5f;
-            fader.setEnabled (enabled);
-            release.setEnabled (enabled && p.parameter ("reverb_gate_auto").getValue() < 0.5f);
-            hold.setEnabled (enabled);
-            beatHold.setEnabled (enabled);
-            sync.setEnabled (enabled);
-        };
-        for (auto id : { "reverb_gate", "reverb_gate_auto" })
-            s.make<juce::ParameterAttachment> (page.parameter (id), enableGate).sendInitialUpdate();
+        card.threshold().readLevel = [&feed] { return feed.keyDb; };
         s.stage().addChildComponent (card);
         auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
         tab.setPower (page.parameter ("reverb_gate_bypass"));
@@ -1969,7 +1906,14 @@ void reverbPage (PageContext& page)
             s.setHoverTarget (tab.face());
             s.setOnShown ([&tab] { tab.setOpen (true); });
         }
-        s.make<staple::ThresholdAttachment> (fader, page.parameter ("reverb_threshold"), &page.parameter ("reverb_gate_auto"), &history);
+        auto& hold = s.make<staple::ParameterRing> (card.firstKnob(), page.parameter ("reverb_hold"));
+        auto& beats = s.make<staple::ParameterRing> (card.firstKnob(), page.parameter ("reverb_hold_note"));
+        auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", Icon::note);
+        auto& binding = s.make<WetGateBinding> (card, gate,
+                                                WetGateBinding::Parameters { page.parameter ("reverb_gate"), page.parameter ("reverb_threshold"),
+                                                                             page.parameter ("reverb_release"), nullptr, &page.parameter ("reverb_gate_auto") },
+                                                history, &clear);
+        binding.bindHold (hold, beats, sync, page.parameter ("reverb_hold_sync"), page.parameter ("reverb_hold_note"));
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
         };

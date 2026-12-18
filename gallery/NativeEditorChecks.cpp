@@ -787,6 +787,42 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 else
                     check (! slide->secondKnob().isShowing(), "single slide-out face");
                 save ("-slide");
+                if (info.slug == "delay1" || info.slug == "reverb1")
+                {
+                    const bool reverb = info.slug == "reverb1";
+                    const auto* gate = reverb ? "reverb_gate" : "gate_on";
+                    const bool wasOn = studies.parameter (gate).getValue() > 0.5f;
+                    auto& release = reverb ? slide->firstKnob() : slide->secondKnob();
+                    auto* sync = first<staple::IconButton> (*slide, "Gate Hold Sync", true);
+                    studies.set (gate, 0);
+                    pump (100);
+                    check (! slide->threshold().isEnabled() && ! release.isEnabled(), "gate off");
+                    if (reverb) check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
+                    else check (slide->firstKnob().isEnabled(), "Duck stays independent");
+                    studies.set (gate, 1);
+                    pump (100);
+                    check (slide->threshold().isEnabled(), "gate on");
+                    if (reverb)
+                    {
+                        const bool wasAuto = studies.parameter ("reverb_gate_auto").getValue() > 0.5f;
+                        studies.set ("reverb_gate_auto", 1);
+                        pump (100);
+                        check (sync && sync->isEnabled() && ! release.isEnabled(), "Auto keeps Hold Sync available");
+                        save ("-slide-auto");
+                        studies.set ("reverb_gate_auto", 0);
+                        pump (100);
+                        check (release.isEnabled(), "manual Release");
+                        save ("-slide-on");
+                        studies.set ("reverb_gate_auto", wasAuto ? 1 : 0);
+                    }
+                    else
+                    {
+                        check (release.isEnabled(), "gate Release");
+                        save ("-slide-on");
+                    }
+                    studies.set (gate, wasOn ? 1 : 0);
+                    pump (100);
+                }
                 return true;
             };
             if (info.slug != "eq1") checkPanelRing();

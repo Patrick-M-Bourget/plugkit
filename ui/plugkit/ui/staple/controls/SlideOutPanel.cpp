@@ -1,6 +1,7 @@
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "SlideOutPanel.h"
+#include "Wheel.h"
 
 #include "../../ValueText.h"
 #include "../Fonts.h"
@@ -331,7 +332,7 @@ void SlideOutPanel::setKnobIcon (juce::Component* icon)
 
 int SlideOutPanel::idealHeight() const
 {
-    return shown == Knobs::oneWithRing && knobIcon != nullptr ? slideOut::height + slideOut::icon + slideOut::iconGap : slideOut::height;
+    return slideOut::height;
 }
 
 int SlideOutPanel::idealWidth() const
@@ -479,15 +480,13 @@ void SlideOutPanel::resized()
             middle->setBounds (column.removeFromBottom (slideOut::buttonHeight));
         area.removeFromLeft (slideOut::gap);
         auto ringArea = area.removeFromLeft (ringColumn);
-        if (knobIcon != nullptr)
-        {
-            knobIcon->setBounds (ringArea.removeFromTop (slideOut::icon).withSizeKeepingCentre (slideOut::icon, slideOut::icon));
-            ringArea.removeFromTop (slideOut::iconGap);
-        }
         const int reach = knob / 2 + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
         const juce::Point<int> centre { ringArea.getCentreX(), ringArea.getCentreY() - (slideOut::knobLabelGap + slideOut::knobLabelHeight) / 2 };
         const int side = first.getIdealSize();
         first.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
+        if (knobIcon != nullptr)
+            knobIcon->setBounds (Wheel::cornerBounds (first, *this, Wheel::Corner::upperRight, static_cast<float> (reach))
+                                     .constrainedWithin (getLocalBounds().reduced (2)));
         firstLabel.setBounds (ringArea.getX(), centre.y + reach + slideOut::knobLabelGap, ringArea.getWidth(), slideOut::knobLabelHeight);
         if (ring != nullptr)
             ring->setBounds (first.getBounds());

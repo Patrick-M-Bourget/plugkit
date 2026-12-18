@@ -84,6 +84,13 @@ Use the live card to evaluate the shipping layout and gestures. The Quick protot
 
 Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `HeroRow`. A ring changes the space a control reserves, so align to the face centre and top of the label instead of the outer bounds. Gate1 and Delay1 use this in the product and Gallery. The smaller `SlideOutPanel` dials use the refined look. Set their glyphs when binding the controls, including the Release dial in Duck & Gate.
 
+### Duck & Gate
+
+Delay1 and Reverb1 use `SlideOutPanel` and [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in both the production editor and the isolated Gallery study. The editor or study supplies the key level and source. The binding owns the attachments. Destroy it before the controls, and destroy the rings before their knob.
+
+- Delay1 keeps Duck available when Gate is off. Gate powers Threshold and Release.
+- Reverb1 keeps Duck on Mix. Gate powers Threshold, Hold and Sync. Auto derives Release from Hold, so only the face dims. Drag the ring to change Hold, or use the note in its upper right to switch units. Each unit remembers its own setting.
+
 ### Importing a plugin composite
 
 1. Show the working combination on its plugin page in `gallery/Pages.cpp`. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
