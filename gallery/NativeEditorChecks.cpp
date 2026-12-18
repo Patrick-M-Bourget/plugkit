@@ -8,6 +8,7 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -147,15 +148,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         const char* nativeId;
         const char* studyId;
         float value;
-        bool advanced, compact;
+        bool compact;
     };
     constexpr Test cases[] {
-        { "comp1", 1400, 860, "attack", "comp_attack", 12, true, true },
-        { "delay1", 1200, 760, "feedback", "feedback", 65, true, false },
-        { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false, false },
-        { "gate1", 960, 680, "gate_threshold", "threshold", -36, false, false },
-        { "limiter1", 1060, 660, "gain", "limiter_gain", 8, false, true },
-        { "reverb1", 1200, 760, "decay", "decay", 5, false, false }
+        { "comp1", 1400, 860, "attack", "comp_attack", 12, true },
+        { "delay1", 1200, 760, "feedback", "feedback", 65, false },
+        { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false },
+        { "gate1", 960, 680, "gate_threshold", "threshold", -36, false },
+        { "limiter1", 1060, 660, "gain", "limiter_gain", 8, true },
+        { "reverb1", 1200, 760, "decay", "decay", 5, false }
     };
     // Distinct gain offsets expose cross-talk between product sessions.
     const auto outputFor = [&cases] (const Test& test) { return -static_cast<float> (&test - cases + 1); };
@@ -642,28 +643,68 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (i != 0) save ("-" + views[i].toLowerCase());
                 }
             }
-            if (test->advanced)
+            check (! first<FooterAdvanced> (*editor), "no Advanced footer");
+            if (info.slug == "delay1")
             {
-                auto* advanced = first<FooterAdvanced> (*editor);
-                if (! advanced) return false;
-                advanced->setToggleState (true, juce::sendNotificationSync);
-                pump (300);
-                check (advanced->isOpen(), "Advanced");
-                save ("-advanced");
-                if (info.slug == "comp1")
+                for (const juce::String name : { "Feel", "Pitch", "Resonance" })
                 {
-                    auto* detection = first<juce::Button> (*editor, "Detection");
-                    if (! detection || ! detection->onClick) return false;
-                    detection->onClick();
-                    pump (360);
-                    auto* frequency = first<staple::Knob> (*editor, "Detection High-Pass Frequency");
-                    check (frequency && frequency->isShowing() && frequency->paintFaceContent != nullptr, "detector frequency");
-                    checkFit ("detection fit");
-                    save ("-detection");
-                    detection->onClick();
-                    pump (360);
+                    auto* knob = first<staple::Knob> (*editor, name);
+                    check (knob && knob->isShowing() && (name == "Feel" || knob->paintFaceContent), "inline delay control");
                 }
-                advanced->setToggleState (false, juce::sendNotificationSync);
+                auto* stereo = first<FooterSelector> (*editor, "Stereo");
+                auto* start = first<FooterSelector> (*editor, "Start");
+                auto* change = first<FooterSelector> (*editor, "Time Change");
+                if (! stereo || ! start || ! change) return false;
+                const auto initial = history.undoSteps();
+                check (! start->isShowing() && change->isShowing(), "Single hides Ping-Pong start");
+                stereo->chip().pick (2);
+                pump (160);
+                check (start->isShowing() && start->getX() > change->getRight(), "Ping-Pong exposes first side");
+                start->chip().pick (1);
+                change->chip().pick (2);
+                pump (180);
+                check (history.undoSteps() == initial + 3 && studies.parameter ("delay_mode").getValue() == 1.0f
+                       && studies.parameter ("delay_start").getValue() == 1.0f && studies.parameter ("delay_change").getValue() == 1.0f,
+                       "mode and timing selectors update studies");
+                save ("-ping-pong");
+                for (int i = 0; i < 3 && history.undoSteps() > initial; ++i) history.undo();
+                pump (140);
+                check (! start->isShowing() && history.undoSteps() == initial && studies.parameter ("delay_mode").getValue() == 0.0f,
+                       "undo timing and stereo choices");
+                stereo->chip().pick (1);
+                pump (160);
+                check (! start->isShowing(), "Dual hides Ping-Pong start");
+                save ("-dual");
+                history.undo();
+                pump (140);
+            }
+            if (info.slug == "comp1")
+            {
+                for (const auto* name : { "Range", "Gate Threshold", "Gate Attack", "Gate Hold", "Gate Release" })
+                {
+                    auto* dial = first<staple::Knob> (*editor, name);
+                    check (dial && dial->isShowing(), "shared compressor and gate panel");
+                }
+                auto* gate = first<staple::IconButton> (*editor, "Gate");
+                if (! gate || ! gate->isShowing()) return false;
+                const auto initial = history.undoSteps();
+                gate->setToggleState (true, juce::sendNotificationSync);
+                pump (200);
+                check (studies.parameter ("gate_on").getValue() > 0.5f && history.undoSteps() == initial + 1, "gate power reaches study");
+                save ("-gate");
+                if (history.undoSteps() > initial) history.undo();
+                pump (160);
+                check (studies.parameter ("gate_on").getValue() < 0.5f && ! gate->getToggleState(), "gate undo reaches panel");
+                auto* detection = first<juce::Button> (*editor, "Detection");
+                if (! detection || ! detection->onClick) return false;
+                detection->onClick();
+                pump (360);
+                auto* frequency = first<staple::Knob> (*editor, "Detection High-Pass Frequency");
+                check (frequency && frequency->isShowing() && frequency->paintFaceContent != nullptr, "detector frequency");
+                checkFit ("detection fit");
+                save ("-detection");
+                detection->onClick();
+                pump (360);
             }
             auto& processor = *editor->getAudioProcessor();
             auto* output = dynamic_cast<OutputLevelSource*> (&processor);

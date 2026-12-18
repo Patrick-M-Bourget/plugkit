@@ -1,4 +1,4 @@
-#include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/staple/controls/Popover.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "ReverbPreview.h"
@@ -562,8 +562,7 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     return s.make<StudyFrame> (page.processor, std::move (config), name);
 }
 
-StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, plugkit::ui::FooterAdvanced* advanced = nullptr,
-                        preview::StereoOutput* levels = nullptr)
+StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, preview::StereoOutput* levels = nullptr)
 {
     using namespace plugkit::ui;
     auto& frame = studyFrame (page, s, name);
@@ -578,10 +577,11 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
             return reading;
         };
     auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, std::move (config));
-    auto choice = [&] (const char* id, const char* label, const char* help) {
+    auto choice = [&] (const char* id, const char* label, const char* help) -> FooterSelector& {
         auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label);
         staple::setHelp (item, help, label);
         footer.addLeft (item);
+        return item;
     };
     if (name == "gate1")
     {
@@ -607,8 +607,13 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
         staple::setHelp (style, "Choose the echo character and set Low Cut and Tone together.", "Style");
         footer.addLeft (style);
         choice ("delay_mode", "Stereo", "Use one time, split left and right times or alternate echoes between sides.");
+        choice ("delay_change", "Time Change", "Glide to a new time, jump immediately or follow the selected style.");
+        auto& start = choice ("delay_start", "Start", "Choose which side plays the first Ping-Pong repeat.");
+        s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&start] (float mode) {
+            start.setVisible (juce::roundToInt (mode) == 2);
+        }).sendInitialUpdate();
     }
-    if (advanced != nullptr) footer.addRight (*advanced);
+
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
     return frame;
@@ -655,13 +660,13 @@ StudyOutput& studyMeter (Specimen& s, int width, int bottom, preview::StereoOutp
 }
 
 // The same production controls are used in the floating panel and the isolated study.
-constexpr int advancedHeight = 98;
-juce::Component& delayAdvancedRow (PageContext& page, Specimen& s)
+constexpr int timingHeight = 98;
+juce::Component& delayTimingRow (PageContext& page, Specimen& s)
 {
     using Icon = staple::Icon;
     auto& row = s.make<juce::Component>();
-    row.setName ("Delay advanced");
-    row.setSize (592, advancedHeight);
+    row.setName ("Delay timing and pitch");
+    row.setSize (592, timingHeight);
     auto label = [&] (juce::String name, int x, int y, int width) {
         auto& text = s.make<juce::Label>();
         text.setText (name, juce::dontSendNotification);
@@ -715,46 +720,26 @@ juce::Component& delayAdvancedRow (PageContext& page, Specimen& s)
     label ("Pitch", 382, 0, 48);
     button (444, 9, "delay_mirror", Icon::mirror, "Shift the right echo in the opposite direction.");
     button (469, 9, "delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
-    dial (432, "delay_pitch", "Pitch", Icon::shimmer, "Shift the repeats in semitones.").knob().setBipolar (true);
+    auto& pitch = dial (432, "delay_pitch", "Pitch", {}, "Shift the repeats in semitones.",
+                        [] (double v) { return plugkit::ui::valueText::semitones (juce::roundToInt (v)); });
+    pitch.knob().setBipolar (true);
+    pitch.knob().setNumericFace ([&pitch] (double) { return pitch.valueText(); });
     label ("Tone", 498, 0, 94);
     auto& resonance = dial (545, "delay_resonance", "Resonance", Icon::tone, "Lower Tone to emphasise frequencies near its cutoff on each pass.");
+    resonance.knob().setNumericFace ([] (double v) { return plugkit::ui::valueText::percent (v); });
     s.make<juce::ParameterAttachment> (page.parameter ("delay_tone"), [&resonance] (float hz) {
         resonance.setEnabled (hz < 20000);
     }).sendInitialUpdate();
     return row;
 }
 
-void delayAdvancedStudy (PageContext& page)
+void delayTimingStudy (PageContext& page)
 {
-    auto& s = page.add ("delay1   /   Advanced", "FooterAdvanced + LabelledKnob + SegmentedSwitch",
+    auto& s = page.add ("delay1   /   Timing and pitch", "LabelledKnob + SegmentedSwitch",
                        "Start follows Ping-pong. Lower Tone to enable Resonance. Pitch is simulated through the loop filter.",
-                       592, advancedHeight);
-    auto& row = delayAdvancedRow (page, s);
+                       592, timingHeight);
+    auto& row = delayTimingRow (page, s);
     s.place (row, row.getBounds());
-}
-
-// Align the visible faces, excluding the space a knob reserves for its ring
-// and hover glow. Keep the baseline clear of end marks and slide-out controls.
-juce::Rectangle<int> placePanel (staple::ControlSlab& slab, staple::HeroRow& row,
-                                 juce::Rectangle<int> area, int extraWidth = 0, juce::Component* advanced = nullptr)
-{
-    namespace panel = t::bandPanel;
-    const int above = std::max (row.faceCentreY(), panel::paddingTop + juce::roundToInt (t::knob::gain / 2));
-    const int below = row.idealHeight() - row.faceCentreY();
-    const int mainWidth = row.idealWidth() + extraWidth;
-    const bool expanded = advanced != nullptr && advanced->isVisible();
-    const int width = std::min (area.getWidth(), std::max (mainWidth, expanded ? advanced->getWidth() : 0) + 2 * panel::columnGap);
-    const int height = panel::bell + above + below + panel::paddingBottom;
-    auto bounds = area.withSizeKeepingCentre (width, height).withBottomY (area.getBottom());
-    if (expanded)
-    {
-        bounds = bounds.withTop (bounds.getY() - advancedHeight);
-        advanced->setTopLeftPosition (bounds.getCentreX() - advanced->getWidth() / 2, bounds.getY() + panel::bell + 6);
-    }
-    slab.setBounds (bounds);
-    row.setBounds (bounds.getCentreX() - mainWidth / 2, bounds.getBottom() - panel::paddingBottom - row.idealHeight(),
-                   row.idealWidth(), row.idealHeight());
-    return bounds;
 }
 
 void keySelector (PageContext& page, Specimen& s, const char* id, staple::SlideOutPanel& panel, plugkit::ui::EditHistory& history)
@@ -770,12 +755,14 @@ double sidechainLevel (int tick)
     return std::max (-90.0, -5.0 - ((tick + 8) % 15) * 8.0);
 }
 
-staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, int height, plugkit::ui::FooterAdvanced& toggle, plugkit::ui::DelayVisualizer& view, StudyOutput& output,
+staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, int height,
                                    staple::IconButton& tap, staple::IconButton& sync)
 {
     using Icon = staple::Icon;
     auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
         namespace text = plugkit::ui::valueText;
+        if (id == "delay_feel") return [] (double value) { return text::signedTime (value); };
+        if (id == "delay_pitch") return [] (double value) { return text::semitones (juce::roundToInt (value)); };
         if (id == "delay_drive")
             return [] (double db) { return juce::String (db, 1) + " dB"; };
         if (id == "delay_tone")
@@ -842,73 +829,61 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     row.add (time);
     row.add (feedback);
     row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
-    std::array<staple::LabelledKnob*, 4> effects {};
+    std::array<staple::LabelledKnob*, 7> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
         auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, 44.0f, reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         effects[static_cast<size_t> (index)] = &knob;
         return knob;
     };
-    auto& tone = dial (0, "delay_tone", "Tone", Icon::tone);
+    auto& feel = dial (0, "delay_feel", "Feel", Icon::lookahead);
+    feel.knob().setBipolar (true);
+    feel.setHint ("Push echoes earlier or later.");
+    auto& tone = dial (1, "delay_tone", "Tone", Icon::tone);
     tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
     auto& low = outer (tone, "lowcut", "Remove bass from each repeat. Turn fully left for Off.", Ring::Fill::band);
     low.setBandScale ({ 20.0, 20000.0,
                         [] (double a, double b, double x) { return a * std::pow (b / a, x); },
                         [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
-    dial (1, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
-    dial (2, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
-    dial (3, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
+    auto& resonance = dial (2, "delay_resonance", "Resonance", Icon::tone);
+    resonance.setHint ("Emphasise the cutoff on each pass.");
+    auto& pitch = dial (6, "delay_pitch", "Pitch", Icon::shimmer);
+    pitch.setHint ("Shift repeats in semitones.");
+    pitch.knob().setBipolar (true);
+    for (auto* dialToRead : { &pitch, &resonance })
+        dialToRead->knob().setNumericFace ([dialToRead] (double) { return dialToRead->valueText(); });
+    dial (3, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
+    dial (4, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
+    dial (5, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
     s.place (slab, {});
     s.place (row, {});
     for (auto* k : effects) s.place (*k, {});
     s.place (low, {});
-    auto& advanced = delayAdvancedRow (page, s);
-    s.place (advanced, advanced.getBounds());
-    advanced.setVisible (false);
     s.place (channels, {});
-    row.onWidthChange = [&row, &slab, effects, &low, width, height, &advanced, &channels, &sync] {
-        namespace panel = t::bandPanel;
-        constexpr int column = panel::frequencyColumn + panel::knobGap;
-        constexpr int gap = 2 * panel::columnGap + 1;
-        // Give Tone its full low-cut hit area, including the outer edge.
-        const int toneWidth = std::max (column, effects[0]->knob().getIdealSize());
-        const auto bounds = placePanel (slab, row, { 0, 0, width, height }, toneWidth + 3 * column + gap, &advanced);
-        const auto icon = row.getLocalArea (&sync, sync.getLocalBounds()) + row.getPosition();
-        channels.setBounds (icon.getRight() + 6, icon.getCentreY() - channels.height / 2, channels.idealWidth(), channels.height);
-        const int centre = row.getY() + row.faceCentreY();
-        const int label = row.getBottom() - staple::HeroControl::titleHeight;
-        int next = row.getRight() + gap;
-        const int top = panel::bell + panel::paddingTop + (advanced.isVisible() ? advancedHeight : 0);
-        std::vector<juce::Rectangle<int>> lines { { next - panel::columnGap - 1 - bounds.getX(), top, 1,
-                                                    bounds.getHeight() - top - panel::paddingBottom } };
-        if (advanced.isVisible())
-        {
-            const int left = advanced.getX() - bounds.getX();
-            for (int x : { 378, 489 }) lines.emplace_back (left + x, panel::bell + 10, 1, 78);
-        }
-        slab.setDividers (std::move (lines));
-        for (auto* k : effects)
-        {
-            k->alignInColumn ({ next, 0, k == effects[0] ? toneWidth : column, height }, centre, label);
-            next = k->getRight();
-        }
-        low.setBounds (effects[0]->knob().getBounds() + effects[0]->getPosition());
+    const auto pitchSwitch = [&] (const char* id, Icon icon, const char* hint) -> staple::IconButton& {
+        const auto title = page.parameter (id).getName (64);
+        auto& button = s.make<staple::IconButton> (title, icon);
+        button.setTitle (title);
+        button.setIconSize (14);
+        button.setLitColour (colour::curveMain);
+        button.setClickingTogglesState (true);
+        staple::setHelp (button, hint, title);
+        s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
+        s.place (button, {});
+        return button;
     };
-    toggle.onToggle = [&advanced, &row, &view, &output] (bool open) {
-        advanced.setVisible (open);
-        row.onWidthChange();
-        const int offset = open ? advancedHeight : 0;
-        view.setSize (view.getWidth(), 368 - offset);
-        output.resize (310 - offset);
+    auto& mirror = pitchSwitch ("delay_mirror", Icon::mirror, "Shift the right echo in the opposite direction.");
+    auto& loop = pitchSwitch ("delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
+    row.onWidthChange = [&row, &slab, effects, &low, width, height, &mirror, &loop, &channels, &sync] {
+        plugkit::ui::delay::layOut ({ 0, 0, width, height }, slab, row, effects, low, sync, channels, mirror, loop);
     };
-    toggle.setOpen (page.state == State::hover);
-    toggle.onToggle (toggle.isOpen());
+    row.onWidthChange();
     if (page.state == State::hover) row.showPanel (mix, true, false);
     row.setSectionOn (mix, [&p = page.processor] {
         return p.parameter ("gate_on").getValue() > 0.5f || p.parameter ("delay_duck").getValue() > 0;
     }, staple::LookAndFeel::accent (row, colour::curveMain));
     auto& binding = s.make<std::unique_ptr<Attachment>>();
-    auto update = [reading, &p = page.processor, &time, &binding, &spread, &cross, &feedback, &channels] (float) {
+    auto update = [reading, &p = page.processor, &time, &binding, &spread, &cross, &channels] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
@@ -924,13 +899,8 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
             staple::useNoteEntry (time.knob(), plugkit::ui::DelayVisualizer::noteCount);
         else
             staple::useUnitEntry (time.knob(), "ms");
-        auto route = [] (auto& control, Ring& ring, bool active) {
-            ring.setVisible (active);
-            if (active) ring.setStyle (Ring::Style::hairline);
-            else control.knob().setRing (nullptr);
-        };
-        route (time, spread, mode == 0);
-        route (feedback, cross, mode == 2);
+        spread.setEnabled (mode == 0);
+        cross.setEnabled (mode == 2);
     };
     for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
         s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
@@ -969,7 +939,7 @@ void delayPage (PageContext& page)
         s.place (view, { 0, 0, 876, 368 });
         view.setCoveredBottom (staple::ControlSlab::coveredDisplay);
         auto& audio = s.make<preview::DelayOutput> (page.processor);
-        auto& output = studyMeter (s, 930, 310, audio.output);
+        studyMeter (s, 930, 310, audio.output);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
         const int start = TimeEffectView::freezeBounds (views.getBounds()).getCentreX();
@@ -1044,10 +1014,9 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        auto& toggle = s.make<FooterAdvanced>();
-        auto& panel = delayDials (page, s, 930, 510, toggle, view, output, tap, sync);
+        auto& panel = delayDials (page, s, 930, 510, tap, sync);
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
-        auto& frame = mountStudy (page, s, "delay1", &toggle, &audio.output);
+        auto& frame = mountStudy (page, s, "delay1", &audio.output);
         keySelector (page, s, "delay_key", panel, frame.session.editHistory());
         fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
@@ -1055,7 +1024,7 @@ void delayPage (PageContext& page)
                          p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
         };
     }
-    delayAdvancedStudy (page);
+    delayTimingStudy (page);
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
                             "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Drag Low Cut or Tone in the preview to change all four passes below.",
@@ -1894,7 +1863,7 @@ void reverbPage (PageContext& page)
         staple::setHelp (*tab.powerButton(), "Bypass Duck and Gate without losing their settings.", "Bypass");
         const int tabWidth = tab.idealWidth();
         s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
-        auto& frame = mountStudy (page, s, "reverb1", nullptr, &feed.field.output);
+        auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
         auto& history = frame.session.editHistory();
         keySelector (page, s, "reverb_key", card, history);
         if (page.state == State::hover)
@@ -2256,7 +2225,7 @@ void gatePage (PageContext& page)
         grLabel.setTopLeftPosition (grLabel.getX(), bounds.getY() - grLabel.getHeight());
         meter.setSize (meter.getWidth(), bounds.getY() - grLabel.getHeight());
         output.resize (bounds.getY());
-        auto& frame = mountStudy (page, s, "gate1", nullptr, &source.output);
+        auto& frame = mountStudy (page, s, "gate1", &source.output);
         fitStudy (s, frame, width, height);
     }
     {
@@ -2396,12 +2365,12 @@ void detectorListen (Specimen& s, juce::Component& parent, CompressorState model
     staple::setHelp (listen, "Hold to see the filtered detector on the output meters. Gallery audio is silent.", "Detection Audition");
 }
 
-constexpr int advancedWidth = 764;
-juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history, CompressorState model)
+constexpr int detailWidth = 764;
+juce::Component& compressorDetails (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history, CompressorState model)
 {
     using I = staple::Icon;
-    auto& row = s.make<juce::Component> ("Compressor advanced");
-    row.setSize (advancedWidth, 148);
+    auto& row = s.make<juce::Component> ("Gate and detection");
+    row.setSize (detailWidth, 148);
     auto& key = s.make<staple::ChoiceChip> (page.parameter ("comp_key"), history, staple::ChoiceChip::Config {});
     row.addAndMakeVisible (key);
     key.setBounds (12, 2, 120, 24);
@@ -2420,8 +2389,11 @@ juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui
         dial.setLook (staple::Knob::Look::refined, icon);
         dial.setHint (hint);
         row.addAndMakeVisible (dial);
+        if (juce::String (id).startsWith ("comp_gate_"))
+            dial.knob().setNumericFace (plugkit::ui::gate::timeText);
         if (juce::String (id) == "gate_threshold")
         {
+            dial.knob().setDecibelFace();
             auto& range = s.make<staple::ParameterRing> (dial.knob(), page.parameter ("comp_gate_range"));
             range.setStyle (staple::ParameterRing::Style::hairline);
             dial.knob().setEndDotsVisible (false);
@@ -2500,7 +2472,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     using namespace plugkit::ui;
     constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
     auto& s = page.add ("comp1   /   Quick prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Gallery experiment. Pull Threshold down for more compression. Choose Detail for saturation and stereo processing. Open Advanced for gate timing and key source. Levels are simulated.", width, height);
+                        "Gallery experiment. Pull Threshold down for more compression. Choose Detail for gate timing, key source, saturation and stereo processing. Levels are simulated.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
     s.onFit = [&s, &frame] (int available) { s.fitWindow (available, frame.editor, frame, width, height); };
@@ -2513,10 +2485,10 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& compact = s.make<juce::Component> ("Compact controls");
     auto& expanded = s.make<juce::Component> ("Expanded controls");
     place (compact, { 0, 0, 564, 316 });
-    place (expanded, { 0, 0, 884, 520 });
+    place (expanded, { 0, 0, 884, 662 });
     auto& stereo = compressorStereo (page, s);
     expanded.addAndMakeVisible (stereo);
-    stereo.setTopLeftPosition (110, 404);
+    stereo.setTopLeftPosition (110, 550);
     staple::markOverlayLayer (expanded);
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& eqView = s.make<eq::EqDisplay> (*model, edit);
@@ -2525,19 +2497,10 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
     fullRow.setBounds (160, 252, 564, fullRow.idealHeight());
-    auto& details = compressorAdvanced (page, s, frame.session.editHistory(), model);
-    expanded.addChildComponent (details);
-    details.setTopLeftPosition ((884 - advancedWidth) / 2, 242);
-    editor.advanced.onToggle = [&details, &fullRow] (bool open) {
-        fullRow.setVisible (! open);
-        details.setVisible (open);
-    };
-    if (page.state == State::hover)
-    {
-        page.processor.set ("comp_view", 1);
-        editor.advanced.setOpen (true);
-        editor.advanced.onToggle (true);
-    }
+    auto& details = compressorDetails (page, s, frame.session.editHistory(), model);
+    expanded.addAndMakeVisible (details);
+    details.setTopLeftPosition ((884 - detailWidth) / 2, 400);
+    if (page.state == State::hover) page.processor.set ("comp_view", 1);
     auto& layout = page.parameter ("comp_view");
     const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::compactWidth, 286 }, 3, 222, 94);
     auto& slab = s.make<staple::ControlSlab>();
@@ -2622,7 +2585,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         processing.setVisible (small);
         editor.footer.resized();
         quick.setVisible (simple);
-        meters.setBounds (small ? compactMeters : juce::Rectangle<int> (906, 0, 94, 520));
+        meters.setBounds (small ? compactMeters : juce::Rectangle<int> (906, 0, 94, simple ? 520 : 662));
         auto lane = [&meters] (juce::Component& bar, MeterLabel& label, int x) {
             auto area = juce::Rectangle<int> (x, 0, t::layout::meterWidth, meters.getHeight());
             label.setBounds (area.removeFromBottom (MeterLabel::lineHeight));
@@ -2808,11 +2771,11 @@ void compPage (PageContext& page)
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);
     {
-        auto& advancedStudy = page.add ("comp1   /   Advanced", "FooterAdvanced + ParameterRing + ChoiceChip",
-                                "In Detail, open Advanced. Adjust both slopes and hold headphones to meter the key. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", advancedWidth, 148);
-        advancedStudy.keep (model);
-        auto& detailRow = compressorAdvanced (page, advancedStudy, model->history, model);
-        advancedStudy.place (detailRow, detailRow.getLocalBounds());
+        auto& detailStudy = page.add ("comp1   /   Gate and detection", "ParameterRing + ChoiceChip",
+                                "Adjust both slopes and hold headphones to meter the key. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", detailWidth, 148);
+        detailStudy.keep (model);
+        auto& detailRow = compressorDetails (page, detailStudy, model->history, model);
+        detailStudy.place (detailRow, detailRow.getLocalBounds());
     }
     {
         auto& study = page.add ("comp1   /   Saturation and stereo", "SegmentedSwitch + LabelledKnob",
