@@ -4,6 +4,8 @@
 // comp1's Output section (plugin/Sections.cpp, comp1 at 07cc5d7).
 
 #include "OutputPopover.h"
+#include "OutputReadout.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Help.h"
 
 #include "staple/Fonts.h"
@@ -88,7 +90,9 @@ public:
         g.setColour (staple::lit (colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r1);
         g.setFont (textFont());
-        g.setColour ((highlighted || down ? colour::text1 : colour::text2).withMultipliedAlpha (alpha));
+        const auto ink = getToggleState() ? staple::LookAndFeel::accent (*this, colour::curveMain)
+                                          : (highlighted || down ? colour::text1 : colour::text2);
+        g.setColour (ink.withMultipliedAlpha (alpha));
         g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
     }
 };
@@ -98,6 +102,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
       phaseInvert ("Phase Invert", staple::Icon::phaseInvert), autoGain ("Auto Gain", std::nullopt, "A")
 {
     const auto& ids = options.ids;
+    outputGain.setLook (staple::Knob::Look::refined);
+    outputGain.setNumericFace ([] (double db) { return outputReadoutText (db, outputGainSilentDb); });
     outputGain.setArcColour (colour::curveMain);
     outputGain.setBipolar (true);
     outputGainAttachment = std::make_unique<SliderAttachment> (state, ids.outputGain, outputGain);
@@ -106,6 +112,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     {
         // Output Pan around Output Gain, from 12 o'clock either way, read as the slider's readout reads it.
         panRing = std::make_unique<staple::ParameterRing> (outputGain, parameterOf (state, ids.outputPan), staple::ParameterRing::Fill::fromCentre);
+        panRing->setStyle (staple::ParameterRing::Style::hairline);
         panRing->setColour (colour::curveMain);
         panRing->setArrowSteps (5.0, 1.0);
         panRing->spokenValue = [this] (double pan) { return outputPanText (pan, panMode->getToggleState()); };
@@ -140,6 +147,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         // Input Gain, with Input Pan around it from 12 o'clock either way, read as Output Pan's slider reads L/R.
         auto& gain = parameterOf (state, options.input.gain);
         inputGain = std::make_unique<staple::Knob> (static_cast<float> (knobDiameter), "Input Gain");
+        inputGain->setLook (staple::Knob::Look::refined);
+        inputGain->setNumericFace ([] (double db) { return outputReadoutText (db); });
         inputGain->setArcColour (colour::curveMain);
         inputGain->setBipolar (true);
         inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
@@ -147,6 +156,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         inputGain->setTitle (gain.getName (100));
         inputGain->setTooltip (options.input.gainTooltip);
         inputPan = std::make_unique<staple::ParameterRing> (*inputGain, parameterOf (state, options.input.pan), staple::ParameterRing::Fill::fromCentre);
+        inputPan->setStyle (staple::ParameterRing::Style::hairline);
         inputPan->setColour (colour::curveMain);
         inputPan->setArrowSteps (5.0, 1.0);
         inputPan->spokenValue = [] (double pan) { return outputPanText (pan, false); };
@@ -155,6 +165,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     if (extras.hasCeiling())
     {
         ceiling = std::make_unique<staple::Knob> (static_cast<float> (knobDiameter), "Ceiling");
+        ceiling->setLook (staple::Knob::Look::refined);
+        ceiling->setDecibelFace();
         ceiling->setArcColour (colour::curveMain);
         ceilingAttachment = std::make_unique<SliderAttachment> (state, extras.ceiling, *ceiling);
         auto& parameter = parameterOf (state, extras.ceiling);
@@ -248,6 +260,11 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         addAndMakeVisible (*control);
     }
 
+    if (knobCount() > 1)
+        for (auto* knob : { inputGain.get(), &outputGain, ceiling.get() })
+            if (knob != nullptr)
+                knob->onLitChange = [this, knob] { repaint (nameArea (*knob)); };
+
     // A ring on either knob makes the row the ring's height.
     const bool ringRow = panRing != nullptr || inputPan != nullptr;
     setCardSize (cardWidth + (knobCount() - 1) * (ringRow ? ringedKnobWidth : extraKnobWidth),
@@ -295,7 +312,10 @@ void OutputPopover::paint (juce::Graphics& g)
     if (knobCount() > 1)
         for (auto* knob : { inputGain.get(), static_cast<staple::Knob*> (&outputGain), ceiling.get() })
             if (knob != nullptr)
-                staple::paintKnobName (g, { knob->getTitle() }, nameArea (*knob));
+            {
+                const auto label = knob == &outputGain ? "Output" : knob == inputGain.get() ? "Input" : "Ceiling";
+                staple::paintKnobName (g, { label, true, staple::KnobName::Size::small, true, knob->isLit() }, nameArea (*knob));
+            }
 }
 
 juce::Rectangle<int> OutputPopover::nameArea (const staple::Knob& knob) const
@@ -309,12 +329,13 @@ void OutputPopover::resized()
     auto area = getCardBounds().reduced (edge).withTrimmedTop (paddingTop).withTrimmedBottom (paddingBottom).reduced (paddingSide, 0);
     // With Output Pan's ring, the row is the ring's height, the knob's face in its middle.
     auto knobRow = area.removeFromTop (knobDiameter + (panRing != nullptr || inputPan != nullptr ? 2 * ringReach : 0));
-    const int knobSize = outputGain.getIdealSize();
+
     // Pan Mode's chip at the row's bottom right.
     panMode->setBounds (knobRow.withTop (knobRow.getBottom() - chipHeight).withLeft (knobRow.getRight() - panMode->idealWidth()));
     // The face centred in the row, its shadow below; with a Ceiling, the two in columns left of Pan Mode's chip, their
     // names under them.
-    const auto place = [knobSize] (staple::Knob& knob, juce::Point<int> centre) {
+    const auto place = [] (staple::Knob& knob, juce::Point<int> centre) {
+        const int knobSize = knob.getIdealSize();
         knob.setSize (knobSize, knobSize);
         knob.setTopLeftPosition (centre - knob.getFaceCentre().roundToInt());
     };

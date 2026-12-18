@@ -1,6 +1,7 @@
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
 #include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/ViewSwitch.h"
@@ -102,6 +103,25 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
             check (viewport && ! viewport->getVerticalScrollBar().isVisible() && ! viewport->getHorizontalScrollBar().isVisible(), "initial fit");
             save ("");
+            auto* footer = first<PluginFooter> (*editor);
+            if (! footer || ! footer->outputReadout().onClick) return false;
+            auto& readout = footer->outputReadout();
+            readout.onClick();
+            pump (160);
+            auto& panel = footer->outputPopover();
+            check (readout.isOpen() && panel.isShowing(), "open Output");
+            auto* gain = first<staple::Knob> (panel, "Output Gain");
+            check (gain != nullptr, "Output Gain");
+            for (auto* dial : { gain, panel.inputGainKnob(), panel.ceilingKnob() })
+                if (dial != nullptr)
+                    check (dial->getLook() == staple::Knob::Look::refined && dial->paintFaceContent != nullptr, "numeric gain face");
+            for (auto* ring : { panel.inputPanRing(), panel.outputPanRing() })
+                if (ring != nullptr)
+                    check (ring->getStyle() == staple::ParameterRing::Style::hairline, "pan ring");
+            save ("-output");
+            readout.onClick();
+            pump (160);
+            check (! readout.isOpen() && ! panel.isVisible(), "dismiss Output");
             if (test->advanced)
             {
                 auto* advanced = first<FooterAdvanced> (*editor);
@@ -110,6 +130,18 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 pump (300);
                 check (advanced->isOpen(), "Advanced");
                 save ("-advanced");
+                if (info.slug == "comp1")
+                {
+                    auto* detection = first<juce::Button> (*editor, "Detection");
+                    if (! detection || ! detection->onClick) return false;
+                    detection->onClick();
+                    pump (360);
+                    auto* frequency = first<staple::Knob> (*editor, "Detection High-Pass Frequency");
+                    check (frequency && frequency->isShowing() && frequency->paintFaceContent != nullptr, "detector frequency");
+                    save ("-detection");
+                    detection->onClick();
+                    pump (360);
+                }
                 advanced->setToggleState (false, juce::sendNotificationSync);
             }
             auto& processor = *editor->getAudioProcessor();
@@ -174,6 +206,8 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             }
             if (test->compact)
             {
+                // Detection can grow the full window to keep the graph readable.
+                const auto fullSize = editor->getLocalBounds();
                 auto* toggle = first<ViewSwitch> (*editor);
                 if (! toggle || ! toggle->onClick) return false;
                 toggle->onClick();
@@ -182,7 +216,7 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 save ("-compact");
                 toggle->onClick();
                 pump (300);
-                check (editor->getWidth() == test->width && editor->getHeight() == test->height, "Full");
+                check (editor->getLocalBounds() == fullSize, "restore Full size");
             }
             look.setColour (Look::accentId, colour::greenAccent);
             look.setColour (Look::inkId, colour::anSc);
@@ -191,6 +225,13 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             check (editor->findColour (Look::accentId) == colour::greenAccent && editor->findColour (Look::inkId) == colour::anSc
                    && editor->findColour (Look::fillId) == colour::refinedFaceMid, "independent theme roles");
             save ("-theme");
+            readout.onClick();
+            pump (160);
+            check (gain && gain->findColour (Look::inkId) == colour::anSc && gain->findColour (Look::accentId) == colour::greenAccent,
+                   "Output theme");
+            save ("-output-theme");
+            readout.onClick();
+            pump (160);
             if (info.slug == "gate1")
             {
                 auto* advanced = first<FooterAdvanced> (*editor);

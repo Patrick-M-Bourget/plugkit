@@ -317,27 +317,6 @@ void refine (staple::Knob& knob, staple::Icon icon)
     knob.setArcColour (colour::curveMain);
 }
 
-// Only the Gallery opts composite controls into this study. Their owners retain their layout and bindings.
-void refineChildren (juce::Component& parent)
-{
-    for (auto* child : parent.getChildren())
-    {
-        if (auto* dial = dynamic_cast<staple::Knob*> (child))
-        {
-            dial->setLook (staple::Knob::Look::refined);
-            if (auto* label = dynamic_cast<juce::Label*> (dial->getLabel()))
-            {
-                label->setText (label->getText().toUpperCase(), juce::dontSendNotification);
-                label->setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
-                label->setColour (juce::Label::textColourId, colour::refinedLabel);
-            }
-        }
-        if (auto* ring = dynamic_cast<staple::ParameterRing*> (child))
-            ring->setStyle (staple::ParameterRing::Style::hairline);
-        refineChildren (*child);
-    }
-}
-
 void knobsPage (PageContext& page)
 {
     {
@@ -1358,10 +1337,7 @@ void metersPage (PageContext& page)
         auto& popover = s.make<plugkit::ui::OutputPopover> (page.processor, page.processor.parameterState(), std::move (options));
         popover.attachTo (readout, footer);
         // Opened once the page is on screen, where the popover finds its overlay layer.
-        s.setOnShown ([&popover, &readout] {
-            popover.openFrom (readout);
-            refineChildren (popover);
-        });
+        s.setOnShown ([&popover, &readout] { popover.openFrom (readout); });
         s.setHoverTarget (readout);
     }
 }
