@@ -21,7 +21,7 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/LoudnessPanel.h"
-#include "plugkit/ui/staple/controls/MenuChip.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/FooterReadout.h"
@@ -339,7 +339,7 @@ public:
         const bool loudness = scales.at (static_cast<size_t> (scaleIndex)).loudness;
         for (auto* control : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip })
             control->setVisible (! compact);
-        display.speedChip().setVisible (! compact);
+        display.speedSelector().setVisible (! compact);
         standing.setVisible (! compact && showLoudness.getToggleState());
         compactStrip.setVisible (compact);
         scaleChip.setVisible (compact);
@@ -398,7 +398,7 @@ public:
     LoudnessBindings fullTargets, compactTargets;
     const std::vector<PeakMeter::Scale> scales = PeakMeter::standardScales();
     int scaleIndex = 1;
-    staple::MenuChip scaleChip;
+    staple::ChoiceChip scaleChip;
     PluginFooter footer;
     QualityPopover::Parameters qualityParameters;
     FooterReadout quality { "Quality", "Quality", "Set True Peak, oversampling, dither and DC filtering." };

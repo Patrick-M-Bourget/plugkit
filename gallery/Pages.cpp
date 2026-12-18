@@ -1424,12 +1424,14 @@ void footerPage (PageContext& page)
         s.place (control, s.stageBounds().withSizeKeepingCentre (width, t::footer::itemHeight));
     };
     {
-        auto& s = page.add ("Labelled selector", "FooterSelector.h  +  ChoiceChip.h",
-                            "Choose Live, Monitor or Studio with the menu or arrow keys. Try the latency change on Noise1.", 290, 56);
-        auto& history = s.keep (frame).session.editHistory();
-        auto& quality = s.make<FooterSelector> (page.parameter ("footer_quality"), history, "Quality");
-        place (s, quality, quality.getIdealWidth());
-        s.setHoverTarget (quality.chip());
+        auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
+                            "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Source use this same selector.", 290, 56);
+        auto& graph = s.keep (frame).editor.graph;
+        auto& speed = s.make<FooterSelector> ("Display", PeakHistoryGraph::speedNames(),
+            [&graph] { return static_cast<int> (graph.speed()); },
+            [&graph] (int index) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed");
+        place (s, speed, speed.getIdealWidth());
+        s.setHoverTarget (speed.chip());
     }
     {
         auto& s = page.add ("Draggable value", "FooterReadout.h  /  makeDraggable",
@@ -1440,16 +1442,6 @@ void footerPage (PageContext& page)
         mix.setting().onValueChange = [&mix] { mix.setButtonText ("Mix    " + percent (mix.setting().getValue())); };
         mix.setting().onValueChange();
         place (s, mix, 105);
-    }
-    {
-        auto& s = page.add ("Display menu", "MenuChip.h",
-                            "Change the history speed in the editor below. This choice belongs to the display.", 290, 56);
-        auto& graph = s.keep (frame).editor.graph;
-        auto& speed = s.make<staple::MenuChip> ("Display Speed", PeakHistoryGraph::speedNames(),
-            [&graph] { return static_cast<int> (graph.speed()); },
-            [&graph] (int index) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (index)); }, "Display: ");
-        speed.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp });
-        place (s, speed, speed.getIdealWidth());
     }
     {
         auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
@@ -2965,7 +2957,7 @@ const std::vector<PageInfo>& pages()
         { "noise1", "noise1", "Learn a noise profile, reduce hum and hiss, then inspect the removed signal.", [] (PageContext&) {}, true },
 #endif
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
-        { "Plugin footer", "footer", "Selectors, readouts, menus and toggles with the complete editor below.", footerPage },
+        { "Plugin footer", "footer", "Selectors, readouts and toggles with the complete editor below.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
         { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },

@@ -24,8 +24,8 @@ LimiterDisplay::~LimiterDisplay() { removeChildComponent (&peaks); }
 LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParameter& ceilingDb, Monitor callbacks)
     : EditorTick::Client (static_cast<juce::Component&> (*this)),
       monitor (std::move (callbacks)), peaks (plot), ceiling (ceilingDb),
-      speed ("Display Speed", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
-             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, "Display: ")
+      speed ("Display", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
+             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed")
 {
     setName ("LimiterDisplay");
     addAndMakeVisible (peaks);
@@ -57,7 +57,7 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
         peaks.setDelta (delta.getToggleState());
     };
 
-    staple::setHelp (speed, "How fast the history scrolls by", "Display Speed");
+    staple::setHelp (speed.chip(), "How fast the history scrolls by", "Display Speed");
     addAndMakeVisible (speed);
 
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
@@ -110,8 +110,7 @@ void LimiterDisplay::attachFooter (PluginFooter& footer, staple::PillButton& lou
 {
     footer.addLeft (unity, [this] { return unity.idealWidth(); });
     footer.addLeft (delta, [this] { return delta.idealWidth(); });
-    speed.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp });
-    footer.addLeft (speed, [] { return 128; });
+    footer.addLeft (speed);
     footer.addLeft (loudness, [&loudness] { return loudness.idealWidth(); });
     resized();
 }

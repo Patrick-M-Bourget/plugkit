@@ -220,7 +220,6 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `ThresholdLine`, `DepthLine`, `CloseLine` | `ThresholdLine.h` | Lines dragged on the Level Graph: Threshold, Gate Range, Hysteresis. |
 | `CeilingLine` | `PeakHistoryGraph.h` | limiter1's Ceiling on the Peak History Graph. |
 | `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
-| `MenuChip` | `staple/controls/MenuChip.h` | A chip picking one of a few choices the editor keeps (limiter1's "Display: Fast"); `get`/`set` functions, optional prefix. |
 
 ## EQ display (lifted from eq1)
 
@@ -319,16 +318,17 @@ Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measure
 
 ## Plugin footer
 
-Open **Shared Components → Plugin footer** to try the six studies. Display, Loudness, Output, view and scale control the editor below them. Quality and Mix are independent examples. On the Noise1 page the two controls share the production processor with the editor, including its prepared latency.
+Open **Shared Components → Plugin footer** to try the five studies. Display, Loudness, Output, view and scale control the editor below them. Mix is an independent example. On the Noise1 page, Mix and Quality share the editor’s production processor and its prepared latency.
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |
-| One named choice, such as Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through choices. Use `Config::shown` and `choose` for session settings such as Noise1 Quality. |
-| Display preference | `staple::MenuChip` | Read and write editor state through callbacks. Limiter1 uses this for history speed. |
+| One choice, such as Display, Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through choices. Use the parameter constructor for automated choices. Pass names and read/write callbacks for editor preferences or session state. Supply edit history for undoable settings such as Noise1 Quality. |
 | Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity, Delta and Loudness. |
 | Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix or Gain Scale. Double-click resets the value. |
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
+
+Keep the label separate from the selected value. The same selector shows Display in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
 
 Register product options with `PluginFooter::addLeft` or `addRight`. The footer supplies spacing, tab order and the quiet inline treatment. Put help in the strip below. For an isolated Gallery study, call `staple::TextChip::markFooter` on the parent so the control paints as it does inside the bar.
 
@@ -336,7 +336,7 @@ Register product options with `PluginFooter::addLeft` or `addRight`. The footer 
 
 Every plugin keeps the 44 px footer layout slot. EditorShell draws one soft radial highlight across the footer and HelpStrip, fading into the window on every edge. HelpStrip draws its content directly over that background. Its text eases in when entering or leaving a control and updates immediately between controls. A soft inset shadow gives help text depth. Start the text under the first setting and keep the collapse chevron under UI Scale. A session with a Compact view gets one `ViewSwitch` icon between Output and UI Scale. Its glyph, tooltip and accessible title describe the destination. The same button remains focused after a change. Keep Global Bypass at the far right of HeaderBar after Copy. Output and UI Scale stay on the right of the footer. Use `PluginFooter::addLeft` and `addRight` for plugin-specific settings. Footer dropdowns use EQ1’s label and upward chevron. They share the row background until hovered, like the Output readout. Standalone footer studies reuse `EditorShell::paintFooterBackground`.
 
-Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `MenuChip` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and configures the output popover in its `Config`; then its pieces `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with numeric gain faces and optional hairline pan rings via `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
+Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `FooterSelector` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and configures the output popover in its `Config`; then its pieces `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with numeric gain faces and optional hairline pan rings via `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
 
 ## Preset data
 
