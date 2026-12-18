@@ -254,6 +254,8 @@ void RangeRing::ringCommitTypedText (const juce::String& text)
 //==============================================================================
 bool RangeRing::keyPressed (const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        return isEnabled() && ringTakesAltDrag() && knob.editFromKeyboard (true);
     if (! KeyboardSlider::keyPressed (key)) return false;
     knob.showRingKeyFeedback();
     return true;

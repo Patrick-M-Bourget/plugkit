@@ -58,11 +58,13 @@ On live pages, the Gallery builds directly linked study controls from the produc
 
 Edits to linked study parameters forward their gesture boundaries to the live processor. Use Undo or Redo in the live header to move both displays together. A drag counts as one edit. Passive refreshes, meter animation and the generated signal do not create history entries. The prototype headers retain their own histories.
 
+Tab to a knob or an editable ring. Return or F2 opens its value field with the current text selected. On a knob that also switches power, Return and Space still toggle power and F2 edits the amount. Return applies the edit and Escape cancels it. Both return focus to the control. Moving focus elsewhere discards the edit. Accepting untouched text leaves the underlying value at its original precision. Arrow adjustments on icon knobs briefly show their value.
+
 Click Output once to toggle its panel. Adjust gain on the face and pan on the outer ring. Tab moves from each gain control to its pan ring. Pan steps by 5% with an arrow or 1% with Shift. The ring shows its value briefly after an arrow adjustment. The helper follows the face or ring under the pointer, including when moving to the editable readout.
 
 Double-click the pan readout to type a signed percentage, a direction such as `40 L` or `25 R`, or `Centre`. In Mid/Side mode use `40 M` or `25 S` for Output. Input always uses left and right. An invalid direction leaves the value and undo history alone.
 
-Drag to change gain or Shift-drag for finer steps. The footer and the gain knobs in the panel step by 1 dB with an arrow key or 0.1 dB with Shift. A double-click resets to unity and restores the panel state from before the first click. The open readout picks up the accent and the panel follows it when the footer moves.
+Enter a signed number with an optional dB suffix in the Output gain field. Ceiling also accepts its displayed unit, such as dBFS in comp1. A malformed number or unrelated unit leaves the level unchanged. Drag to change gain or Shift-drag for finer steps. The footer and the gain knobs in the panel step by 1 dB with an arrow key or 0.1 dB with Shift. A double-click resets to unity and restores the panel state from before the first click. The open readout picks up the accent and the panel follows it when the footer moves.
 
 Use the live card to evaluate the shipping layout and gestures. The Quick prototype, alternate Delay1 toolbar and other studies follow it. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
 

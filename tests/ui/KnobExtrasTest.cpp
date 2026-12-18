@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/controls/ArcSlider.h"
 #include "plugkit/ui/staple/controls/KnobSideButtons.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/PowerToggle.h"
 #include "plugkit/ui/staple/controls/SplitReadout.h"
@@ -159,6 +160,32 @@ TEST_CASE ("An Arc Slider draws its value along its arc in amber, its end marks 
     // MONO under STEREO: the low end below the high one, on the left.
     CHECK (arc.endMarkCentre (true).y > arc.endMarkCentre (false).y);
     CHECK (arc.endMarkCentre (true).x < arc.getFaceCentre().x);
+}
+
+TEST_CASE ("A power knob shows arrow adjustments and F2 edits the amount without toggling power")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::LabelledKnob drive (host.parameter (TestProcessor::mixId), "Drive", 40.0f);
+    host.editor->addAndMakeVisible (drive);
+    auto& knob = drive.knob();
+    drive.setBounds (40, 200, knob.getIdealSize(), drive.idealHeight());
+    const auto attachment = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    knob.grabKeyboardFocus();
+    const juce::KeyPress enter (juce::KeyPress::returnKey);
+    REQUIRE (host.press (enter));
+    CHECK (knob.isPowerOn());
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::downKey)));
+    REQUIRE (knob.isTooltipShown());
+    CHECK (knob.getKnobTooltip()->valueText() == knob.tooltipValue());
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::F2Key)));
+    REQUIRE (knob.getKnobTooltip()->isEditing());
+    knob.getKnobTooltip()->getEditor()->setText ("23");
+    REQUIRE (host.press (enter));
+    CHECK_THAT (knob.getValue(), WithinAbs (23, 0.001));
+    CHECK (knob.hasKeyboardFocus (false));
+    CHECK (knob.isPowerOn());
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK_FALSE (knob.isPowerOn());
 }
 
 TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, and a double-click leaves it as it was")

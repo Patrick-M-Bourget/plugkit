@@ -82,9 +82,10 @@ void KnobTooltip::appear()
 void KnobTooltip::disappear()
 {
     watchdog.stop();
-    if (knob.ringKeyFeedback)
+    restoreFocus = nullptr;
+    if (knob.keyFeedback != Knob::KeyFeedback::none)
     {
-        knob.ringKeyFeedback = false;
+        knob.keyFeedback = Knob::KeyFeedback::none;
         knob.litChanged();
     }
     if (isEditing())
@@ -138,7 +139,7 @@ void KnobTooltip::mouseExit (const juce::MouseEvent& e)
         knob.hideTooltipUnlessHovered (e.getScreenPosition());
 }
 
-void KnobTooltip::startEditing()
+void KnobTooltip::startEditing (juce::Component* keyboardOrigin)
 {
     if (isEditing())
         return;
@@ -149,8 +150,9 @@ void KnobTooltip::startEditing()
         return;
     typingIntoRing = ring != nullptr;
     // The value as typed: without its unit.
-    const auto text = typingIntoRing ? ring->ringTextToType() : knob.textToType (value);
-    editor = makeTypeInField (title + " value", text, [this] { stopEditing (true); }, [this] { stopEditing (false); });
+    restoreFocus = keyboardOrigin;
+    initialText = typingIntoRing ? ring->ringTextToType() : knob.textToType (value);
+    editor = makeTypeInField (title + " value", initialText, [this] { stopEditing (true); }, [this] { stopEditing (false); });
     if (knob.getLook() == Knob::Look::refined)
     {
         editor->setColour (juce::TextEditor::backgroundColourId, tokens::colour::bg0);
@@ -170,7 +172,15 @@ void KnobTooltip::stopEditing (bool commit)
 {
     if (editor == nullptr)
         return;
+    // Enter and Escape return to the control. Clicking elsewhere or tabbing
+    // away cancels without taking focus back from the destination.
+    auto origin = restoreFocus;
+    restoreFocus = nullptr;
+    const bool returnToControl = editor->hasKeyboardFocus (true);
     const auto text = closeTypeInField (editor);
+    // A displayed value can be rounded. Accepting it unchanged must not
+    // quantise the stored parameter or overwrite a host update.
+    commit = commit && text != initialText;
     if (commit && typingIntoRing)
     {
         if (knob.ring != nullptr)
@@ -180,7 +190,10 @@ void KnobTooltip::stopEditing (bool commit)
     {
         knob.commitTypedText (text);
     }
+    knob.endKeyFeedback();
     refresh();
+    if (returnToControl && origin && origin->isShowing() && origin->isEnabled())
+        origin->grabKeyboardFocus();
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<KnobTooltip> (this)] {
         if (safe != nullptr && ! safe->isEditing() && ! safe->isMouseOver (true))
             safe->knob.hideTooltipUnlessHovered (TipWatchdog::pointer().roundToInt());

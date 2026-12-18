@@ -227,9 +227,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (! tip) return false;
             check (editor->getLocalArea (tip, tip->getLocalBounds()).getBottom() < editor->getLocalArea (&panel, panel.getCardBounds()).getY(),
                    "pan feedback clears output controls");
-            tip->startEditing();
-            if (! tip->getEditor()) return false;
+            const juce::KeyPress enter (juce::KeyPress::returnKey);
+            if (! pan->keyPressed (enter) || ! tip->getEditor()) return false;
             tip->getEditor()->setText ("40 L");
+            pump (100);
+            save ("-pan-entry");
             tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
             check (pan->ringTextToType() == "40 L" && std::abs (studies.parameterState().getRawParameterValue ("output_pan")->load() + 40) < 0.001f,
                    "directional pan from editor to study");
@@ -243,6 +245,31 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (std::abs (gain->getValue()) < 0.001, "pan preserves gain");
             const auto slot = readout.getBounds();
             auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+            const auto typeGain = [&] (const juce::String& text, const juce::KeyPress& finish) {
+                if (! gain->keyPressed (enter) || ! tip->getEditor()) return false;
+                check (tip->titleText() == gain->getTitle(), "gain edit target");
+                if (text.isNotEmpty()) tip->getEditor()->setText (text);
+                if (text == "-3.25 dB")
+                {
+                    editor->helpStrip().showHelpOf (gain);
+                    pump (180);
+                    save ("-gain-entry");
+                }
+                tip->getEditor()->keyPressed (finish);
+                return panel.isShowing() && ! tip->isEditing();
+            };
+            const auto originalSteps = history.undoSteps();
+            studies.set ("output_gain", -6.253f);
+            if (! typeGain ("", enter) || ! typeGain ("3 kHz", enter)
+                || ! typeGain ("9", juce::KeyPress (juce::KeyPress::escapeKey))) return false;
+            check (std::abs (gain->getValue() + 6.253) < 0.0001 && history.undoSteps() == originalSteps, "unchanged, invalid and cancelled gain");
+            studies.set ("output_gain", 0);
+            if (! typeGain ("-3.25 dB", enter)) return false;
+            check (std::abs (studies.parameterState().getRawParameterValue ("output_gain")->load() + 3.25) < 0.001
+                       && history.undoSteps() == originalSteps + 1, "typed gain reaches study as one edit");
+            history.undo();
+            check (std::abs (gain->getValue()) < 0.001, "undo typed gain");
+            editor->helpStrip().showHelpOf (nullptr);
             const int before = history.undoSteps();
             auto& studyGain = studies.parameter ("output_gain");
             studyGain.beginChangeGesture();
