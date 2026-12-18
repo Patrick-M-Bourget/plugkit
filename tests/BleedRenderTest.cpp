@@ -238,14 +238,16 @@ TEST_CASE ("The verify rejects an inconsistent manifest (duration, offsets and a
         const auto rendered = renderFixture (dir);
         REQUIRE (rendered.exitCode == 0);
         const auto manifestPath = dir / "manifest";
-        std::ifstream in (manifestPath);
-        std::stringstream text;
-        text << in.rdbuf();
-        auto body = text.str();
-        REQUIRE (body.find (from) != std::string::npos);
-        body.replace (body.find (from), from.size(), to);
-        std::ofstream out (manifestPath);
-        out << body;
+        {
+            std::ifstream in (manifestPath);
+            std::stringstream text;
+            text << in.rdbuf();
+            auto body = text.str();
+            REQUIRE (body.find (from) != std::string::npos);
+            body.replace (body.find (from), from.size(), to);
+            std::ofstream out (manifestPath);
+            out << body;
+        }
         const auto verified = verifyDir (dir);
         INFO ("verify output for '" << from << "' -> '" << to << "': " << verified.output);
         CHECK (verified.exitCode != 0);
@@ -443,16 +445,17 @@ TEST_CASE ("The verify rejects a unity Gate output with consistent checksums")
     std::filesystem::copy_file (dir / "dry.wav", dir / "gate.wav", std::filesystem::copy_options::overwrite_existing);
     silenceWavSamples (dir / "removed.wav");
 
-    std::ifstream in (dir / "manifest");
-    std::stringstream text;
-    text << in.rdbuf();
-    auto body = text.str();
-    body = replaceManifestLine (body, "checksum", fileHash (dir / "dry.wav"));
-    body = replaceManifestLine (body, "gate-checksum", fileHash (dir / "gate.wav"));
-    body = replaceManifestLine (body, "removed-checksum", fileHash (dir / "removed.wav"));
-    std::ofstream out (dir / "manifest");
-    out << body;
-    out.close();
+    {
+        std::ifstream in (dir / "manifest");
+        std::stringstream text;
+        text << in.rdbuf();
+        auto body = text.str();
+        body = replaceManifestLine (body, "checksum", fileHash (dir / "dry.wav"));
+        body = replaceManifestLine (body, "gate-checksum", fileHash (dir / "gate.wav"));
+        body = replaceManifestLine (body, "removed-checksum", fileHash (dir / "removed.wav"));
+        std::ofstream out (dir / "manifest");
+        out << body;
+    }
 
     const auto verified = verifyDir (dir);
     INFO ("verify output: " << verified.output);
@@ -478,15 +481,16 @@ TEST_CASE ("The verify rejects trailing-garbage numeric fields, an unsupported v
         const auto dir = freshDir ("strict-manifest");
         REQUIRE (renderFixture (dir).exitCode == 0);
         const auto manifestPath = dir / "manifest";
-        std::ifstream in (manifestPath);
-        std::stringstream text;
-        text << in.rdbuf();
-        auto body = text.str();
-        REQUIRE (body.find (from) != std::string::npos);
-        body.replace (body.find (from), from.size(), to);
-        std::ofstream out (manifestPath);
-        out << body;
-        out.close();
+        {
+            std::ifstream in (manifestPath);
+            std::stringstream text;
+            text << in.rdbuf();
+            auto body = text.str();
+            REQUIRE (body.find (from) != std::string::npos);
+            body.replace (body.find (from), from.size(), to);
+            std::ofstream out (manifestPath);
+            out << body;
+        }
         const auto verified = verifyDir (dir);
         INFO ("verify output for '" << from << "' -> '" << to << "': " << verified.output);
         CHECK (verified.exitCode != 0);

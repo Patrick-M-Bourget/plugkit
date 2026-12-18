@@ -811,8 +811,11 @@ TEST_CASE ("WAV validation rejects malformed files and non-finite samples, and a
     CHECK (readBack->audio.front() == goodMono.front());
 
     // A truncated file (half of the bytes) is rejected.
-    std::ifstream in (goodPath, std::ios::binary | std::ios::in);
-    std::vector<char> bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    std::vector<char> bytes;
+    {
+        std::ifstream in (goodPath, std::ios::binary | std::ios::in);
+        bytes = std::vector<char> ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    }
     const auto truncatedPath = tmpWavFile ("truncated.wav");
     {
         std::ofstream out (truncatedPath, std::ios::binary | std::ios::trunc);
