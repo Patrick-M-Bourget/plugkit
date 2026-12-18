@@ -135,7 +135,7 @@ Open **Shared Components → Knobs and rings** to compare the same rotary intera
 
 - Choose `Knob` for one parameter. Add a label with `LabelledKnob` or an independent outer control with `ParameterRing`.
 - Choose `Wheel` when the value should stay in the face or nearby settings belong together. The main dial is a `Knob`. Reverb1 adds Size on a satellite and Space on the perimeter. Its live Space dots support continuous blends, while the discrete example demonstrates named choices.
-- Use `Wheel::cornerBounds` for a nearby action on an existing knob. Reverb1 places Sync at the upper right of Pre-delay. Delay1 places Tap and Sync on opposite upper corners of Time, outside its Spread ring. The four-corner study demonstrates the available positions.
+- Use `Wheel::cornerBounds` for a nearby action on an existing knob. A single action sits at the upper right. Comp1 and Limiter1 use it for Auto Release. Comp1 keeps Hold on the ring and uses the same corner for Saturation on Drive. Reverb1 places Sync at the upper right of Pre-delay. Delay1 places Tap and Sync on opposite upper corners of Time, outside its Spread ring. The four-corner study demonstrates the available positions.
 
 | Piece | Header | Purpose | Opt-in |
 |---|---|---|---|
@@ -346,6 +346,8 @@ Open **Shared Components → Plugin footer** to try the five studies. Display, L
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
 Keep the label separate from the selected value. The same selector shows Display in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
+
+Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. Use `gainOnly` for a finite gain control without a popover, as in Noise1 and the starter template. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
 
 Register product options with `PluginFooter::addLeft` or `addRight`. The footer supplies spacing, tab order and the quiet inline treatment. Put help in the strip below. For an isolated Gallery study, call `staple::TextChip::markFooter` on the parent so the control paints as it does inside the bar.
 

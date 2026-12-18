@@ -5,9 +5,38 @@
 #include "staple/controls/TextChip.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace plugkit::ui
 {
+
+PluginFooter::Config PluginFooter::Config::standardOutput (juce::AudioProcessorValueTreeState& state, const juce::String& bypassId,
+                                                          OutputPopover::Options options, std::function<double()> correctionDb)
+{
+    Config result;
+    result.outputGainId = options.ids.outputGain;
+    const auto* bypass = state.getRawParameterValue (bypassId);
+    jassert (bypass != nullptr);
+    result.read = [reader = OutputParameterReader (state, options.ids), bypass, correction = std::move (correctionDb)] {
+        const double adjustment = correction && reader.autoGain() ? correction() : 0.0;
+        return Reading { reader.read().gainDb + adjustment, bypass->load() >= 0.5f };
+    };
+    result.popover = std::move (options);
+    return result;
+}
+
+PluginFooter::Config PluginFooter::Config::gainOnly (juce::AudioProcessorValueTreeState& state, const juce::String& gainId,
+                                                    const juce::String& bypassId)
+{
+    Config result;
+    result.outputGainId = gainId;
+    result.outputSilentDb = -std::numeric_limits<double>::infinity();
+    const auto* gain = state.getRawParameterValue (gainId);
+    const auto* bypass = state.getRawParameterValue (bypassId);
+    jassert (gain != nullptr && bypass != nullptr);
+    result.read = [gain, bypass] { return Reading { gain->load(), bypass->load() >= 0.5f }; };
+    return result;
+}
 
 PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config c)
     : EditorTick::Client (static_cast<juce::Component&> (*this)),

@@ -569,15 +569,11 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     using namespace plugkit::ui;
     auto& frame = studyFrame (page, s, name);
     auto& p = page.processor;
-    auto config = preview::Editor::footerConfig (p);
+    OutputPopover::Options outputOptions;
     if (name == "reverb1")
-        config.popover->input = { "input_gain", "input_pan", "Adjust the signal entering the reverb." };
-    if (levels != nullptr)
-        config.read = [read = config.read, levels] {
-            auto reading = read();
-            reading.outputDb += levels->autoGainDb();
-            return reading;
-        };
+        outputOptions.input = { "input_gain", "input_pan", "Adjust the signal entering the reverb." };
+    auto config = PluginFooter::Config::standardOutput (p.parameterState(), "bypass", outputOptions,
+                                                       [levels] { return levels ? levels->autoGainDb() : 0.0; });
     auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, std::move (config));
     auto choice = [&] (const char* id, const char* label, const char* help) -> FooterSelector& {
         auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label);
@@ -2525,7 +2521,7 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
     s.make<juce::ButtonParameterAttachment> (page.parameter ("saturation"), power);
     staple::setHelp (power, "Switch saturation on or off.", "Saturation");
     row.addAndMakeVisible (power);
-    power.setBounds (4, 32, 24, 24);
+    power.setIconSize (13.0f);
     auto selector = [&] (int x, int width, const char* id, const char* name, const char* hint) -> auto& {
         auto& choice = s.make<staple::SegmentedSwitch> (page.parameter (id));
         choice.setRefined (true);
@@ -2557,6 +2553,8 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
     drive.addAndMakeVisible (colourRing);
     drive.alignInColumn (drive.getBounds(), 44, 85);
     colourRing.setBounds (drive.knob().getBounds());
+    power.setBounds (staple::Wheel::cornerBounds (drive.knob(), row, staple::Wheel::Corner::upperRight,
+                                                 static_cast<float> (colourRing.getWidth()) / 2).constrainedWithin (row.getLocalBounds()));
     selector (440, 216, "comp_placement", "PROCESSING", "Process both channels, the centre, or the stereo difference.");
     auto& link = knob (604, "comp_link", "Stereo Link", staple::Icon::distance, "At 100% both channels follow the louder key.");
     // Colour belongs to the compressor style. Keep it available with saturation off,
@@ -2567,6 +2565,17 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
         link.setEnabled (mode < 0.5f);
     }).sendInitialUpdate();
     return row;
+}
+
+staple::IconButton& autoReleaseAction (PageContext& page, Specimen& s)
+{
+    auto& button = s.make<staple::IconButton> ("Auto Release", staple::Icon::automatic);
+    button.setTitle ("Auto Release");
+    button.setIconSize (13.0f);
+    button.setClickingTogglesState (true);
+    staple::setHelp (button, "Release follows the music", "Auto Release");
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("auto_release"), button);
+    return button;
 }
 
 void compressorPreview (PageContext& page, const CompressorState& model)
@@ -2743,6 +2752,15 @@ void compressorPreview (PageContext& page, const CompressorState& model)
                 staple::setHelp (knob, "Turn to set the gate threshold. The outer ring shows how much the gate takes away.", "Gate Threshold");
             }
             placeCompact (dial, { area.getX(), area.getY() + (primary ? 0 : 132), area.getWidth(), dial.idealHeight() });
+            if (juce::String (id) == "comp_release")
+            {
+                auto& button = autoReleaseAction (page, s);
+                placeCompact (button, staple::Wheel::cornerBounds (dial.knob(), compact, staple::Wheel::Corner::upperRight));
+                s.make<juce::ParameterAttachment> (page.parameter ("comp_style"), [&button] (float value) {
+                    const auto& style = preview::compressorStyles.at (static_cast<size_t> (juce::roundToInt (value)));
+                    button.setVisible (juce::String (style.secondaryB) == "auto_release");
+                }).sendInitialUpdate();
+            }
             control = &dial;
         }
         s.make<juce::ParameterAttachment> (page.parameter ("comp_style"), [column, primary, control, id] (float value) {
@@ -2765,7 +2783,6 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     add (2, true, "comp_release", "Release", I::release);
     add (2, true, "detect_low", "High-Pass", I::tone);
     add (2, true, "comp_drive", "Drive", I::clip);
-    add (2, false, "auto_release", "Auto Release", I::release);
     add (2, false, "hp_on", "On", I::tone);
     add (2, false, "comp_hold", "Hold", I::lookahead);
     add (2, false, "saturation", "Saturation", I::character);
@@ -2806,6 +2823,7 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     hold.setStyle (staple::ParameterRing::Style::hairline);
     staple::setHelp (hold, "Keep gain reduction steady for this long before release begins.", "Hold");
     release.addRing (hold);
+    release.setTopIcons ({ &autoReleaseAction (page, s) });
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Ratio", "Ratio", "", "");
     panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     panel.firstKnob().setBipolar (false);
@@ -2852,9 +2870,9 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
 void compressorStudy (PageContext& page, const CompressorState& model)
 {
     auto& s = page.add ("comp1   /   Main controls", controls + "HeroRow.h + SlideOutPanel.h",
-                        "Comp sets threshold and ratio along the current style curve. Open the chevron to adjust them independently. Knee surrounds Ratio and Hold surrounds Release.", 530, 170);
+                        "Comp sets threshold and ratio along the current style curve. Open the chevron to adjust them independently. Knee surrounds Ratio. Hold surrounds Release, with Auto Release at its upper right.", 530, 170);
     auto& row = compressorRow (page, s, model);
-    s.place (row, { 0, 20, 530, row.idealHeight() });
+    s.place (row, { 0, (170 - row.idealHeight()) / 2, 530, row.idealHeight() });
     s.setHoverTarget (row);
     if (page.hasLiveEditor) return; // The product supplies the curve and handles Follow.
     for (auto id : { "comp_threshold", "ratio" })

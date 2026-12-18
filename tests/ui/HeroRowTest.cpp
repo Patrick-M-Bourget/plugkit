@@ -193,6 +193,12 @@ TEST_CASE ("Two hero toggles flank the upper corners, and every knob in the row 
     CHECK (row.opener (host.second)->getBounds().getCentreY()
            == host.second.getY() + host.second.titleTop() + staple::HeroControl::titleHeight / 2);
 
+    // A single action stays on the right. Dropping the left one must not move the remaining target.
+    const auto rightCorner = tap.getBounds();
+    host.first.setTopIcons ({ &tap });
+    CHECK (tap.getBounds() == rightCorner);
+    CHECK (tap.getExplicitFocusOrder() < host.first.knob().getExplicitFocusOrder());
+    CHECK (sync.getParentComponent() == nullptr);
     host.first.setTopIcons ({});
     CHECK (sync.getParentComponent() == nullptr);
     CHECK (row.idealHeight() == plainHeight);

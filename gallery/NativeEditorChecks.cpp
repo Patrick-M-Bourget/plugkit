@@ -33,12 +33,13 @@ namespace gallery
 namespace
 {
 template <typename T>
-T* first (juce::Component& parent, const juce::String& name = {})
+T* first (juce::Component& parent, const juce::String& name = {}, bool showingOnly = false)
 {
     for (auto* c : parent.getChildren())
     {
+        if (showingOnly && ! c->isShowing()) continue;
         if (auto* found = dynamic_cast<T*> (c); found && (name.isEmpty() || found->getName() == name)) return found;
-        if (auto* found = first<T> (*c, name)) return found;
+        if (auto* found = first<T> (*c, name, showingOnly)) return found;
     }
     return nullptr;
 }
@@ -1050,6 +1051,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 trim->setValueNotifyingHost (0);
                 pump (90);
                 check (studies.parameter ("release").getValue() < high && trim->getValue() < 0.001f, "minimum release trim");
+            }
+            if (info.slug == "comp1" || info.slug == "limiter1")
+            {
+                auto* button = first<staple::IconButton> (*editor, "Auto Release", true);
+                auto* dial = first<staple::Knob> (*editor, "Release", true);
+                auto* automatic = parameter ("auto_release");
+                auto* release = parameter ("release");
+                if (! button || ! dial || ! automatic || ! release) return false;
+                const auto centre = editor->getLocalPoint (button, button->getLocalBounds().getCentre());
+                const auto face = editor->getLocalPoint (dial, dial->getFaceCentre().roundToInt());
+                check (centre.x > face.x && centre.y < face.y && editor->getComponentAt (centre) == button, "Auto Release corner target");
+                const auto before = release->getValue();
+                const auto on = button->getToggleState();
+                const int steps = history.undoSteps();
+                button->setToggleState (! on, juce::sendNotificationSync);
+                pump (180);
+                check (button->getToggleState() != on && (automatic->getValue() >= 0.5f) != on
+                       && (studies.parameter ("auto_release").getValue() >= 0.5f) != on, "Auto Release linked toggle");
+                check (juce::approximatelyEqual (release->getValue(), before), "Auto Release preserves manual time");
+                check (history.undoSteps() == steps + 1, "Auto Release single edit");
+                if (history.undoSteps() > steps) history.undo();
+                pump (180);
+                check (button->getToggleState() == on && (studies.parameter ("auto_release").getValue() >= 0.5f) == on,
+                       "Auto Release undo reaches study");
             }
             if (test->compact)
             {

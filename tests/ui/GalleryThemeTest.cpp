@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/FooterAdvanced.h"
@@ -2292,6 +2293,21 @@ TEST_CASE ("Gallery Comp1 keeps Colour on the Drive ring with saturation off")
         REQUIRE (ring != nullptr);
         CHECK (ring->getBounds() == drive->knob().getBounds());
         CHECK (drive->knob().getGlyph() == staple::Icon::clip);
+        auto* power = harness::findChild<staple::IconButton> (*row, [] (auto& c) { return c.getTitle() == "Saturation"; });
+        REQUIRE (power != nullptr);
+        CHECK (power->getX() > drive->getBounds().getCentreX());
+        CHECK (row->getLocalBounds().contains (power->getBounds()));
+        auto* release = harness::findChild<staple::HeroControl> (page, [] (auto& c) { return c.getTitle() == "Release"; });
+        REQUIRE (release != nullptr);
+        auto* automatic = harness::findChild<staple::IconButton> (*release, [] (auto& c) { return c.getTitle() == "Auto Release"; });
+        REQUIRE (automatic != nullptr);
+        CHECK (automatic->getX() > release->knob().getBounds().getCentreX());
+        const auto hold = p.parameter ("comp_hold").getValue();
+        p.set ("auto_release", 1);
+        CHECK (automatic->getToggleState());
+        p.set ("auto_release", 0);
+        CHECK_FALSE (automatic->getToggleState());
+        CHECK (juce::approximatelyEqual (p.parameter ("comp_hold").getValue(), hold));
         p.set ("saturation", 0);
         CHECK (drive->valueText() == "Off");
         CHECK (ring->isEnabled());
@@ -2521,4 +2537,37 @@ TEST_CASE ("Gallery Reverb input gain and balance feed the dry signal before met
     gallery::preview::ReverbField quieter (p);
     quieter.advance (-90);
     CHECK (std::abs (balanced.output.readOutputLevel (0).peakDb - quieter.output.readOutputLevel (0).peakDb - 6) < 0.01);
+}
+
+TEST_CASE ("Gallery output follows the production gain, mute, Auto Gain and bypass rules")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    using Config = plugkit::ui::PluginFooter::Config;
+    gallery::GalleryProcessor p;
+    int reads = 0;
+    auto standard = Config::standardOutput (p.parameterState(), "bypass", {}, [&reads] { ++reads; return 3.0; });
+    p.set ("output_gain", -6);
+    p.set ("auto_gain", 0);
+    CHECK (std::abs (standard.read().outputDb + 6) < 0.01);
+    CHECK (reads == 0);
+    p.set ("auto_gain", 1);
+    CHECK (std::abs (standard.read().outputDb + 3) < 0.01);
+    CHECK (reads == 1);
+    p.set ("bypass", 1);
+    CHECK (standard.read().notApplied);
+    p.set ("output_gain", plugkit::ui::outputGainSilentDb);
+    CHECK (std::isinf (standard.read().outputDb));
+
+    plugkit::ui::OutputPopover::Options limiter;
+    limiter.ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
+    auto unity = Config::standardOutput (p.parameterState(), "bypass", limiter, [] { return 3.0; });
+    p.set ("output_gain", -6);
+    CHECK (std::abs (unity.read().outputDb + 6) < 0.01);
+    gallery::GalleryProcessor noise ({}, gallery::GalleryProcessor::Output::gainOnly);
+    auto simple = Config::gainOnly (noise.parameterState(), "output_gain", "bypass");
+    CHECK_FALSE (simple.popover.has_value());
+    noise.set ("output_gain", -6);
+    CHECK (std::abs (simple.read().outputDb + 6) < 0.01);
+    noise.set ("bypass", 1);
+    CHECK (simple.read().notApplied);
 }

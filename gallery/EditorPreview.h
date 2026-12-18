@@ -251,14 +251,7 @@ public:
 
     static PluginFooter::Config footerConfig (GalleryProcessor& p)
     {
-        PluginFooter::Config c;
-        c.outputGainId = "output_gain";
-        c.read = [&p] {
-            auto& gain = p.parameter ("output_gain");
-            return PluginFooter::Reading { gain.convertFrom0to1 (gain.getValue()), p.parameter ("bypass").getValue() > 0.5f };
-        };
-        c.popover.emplace();
-        return c;
+        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", {});
     }
 
     static Session::Config configForGallery (GalleryProcessor& p)
@@ -269,10 +262,9 @@ public:
     }
     static PluginFooter::Config limiterFooter (GalleryProcessor& p)
     {
-        auto c = footerConfig (p);
-        c.popover->ids = OutputParameterIds::withoutAutoGain();
-        c.viewSwitch = true;
-        return c;
+        OutputPopover::Options options;
+        options.ids = OutputParameterIds::withoutAutoGain();
+        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options);
     }
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
