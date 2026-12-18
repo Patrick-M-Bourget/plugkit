@@ -161,9 +161,9 @@ TEST_CASE ("DeHum: process allocates nothing")
     {
         const int size = std::min (runSamples, length - start);
         stage.startRun();
-        std::vector<float*> channels;
-        for (auto& channel : audio) channels.push_back (channel.data() + start);
-        AudioBlock block { channels.data(), static_cast<int> (channels.size()), size };
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        AudioBlock block { channels, 2, size };
         stage.process (block);
     }
+    CHECK (guard.allocations() == 0);
 }
