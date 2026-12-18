@@ -50,6 +50,7 @@ add_executable(plugkit_dsp_tests
     MeasuredAutoGainTest.cpp
     MeasureTest.cpp
     ModulationTest.cpp
+    NoiseProfileLearnerTest.cpp
     NoSubnormalsTest.cpp
     NonFiniteTest.cpp
     NoteValueTest.cpp
