@@ -246,3 +246,22 @@ TEST_CASE ("GatedDeHum: process allocates nothing")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Hum detector holds both histories at the floor across sample rates")
+{
+    for (int rate : { 44100, 48000, 88200, 96000, 176400, 192000 })
+        for (double hz : { 50., 60. })
+            for (bool open : { false, true })
+            {
+                CAPTURE (rate, hz, open);
+                auto x = test::sine (hz, -60, rate, 2 * rate);
+                const auto lead = test::sine (hz, open ? -36 : -76, rate, rate);
+                std::copy (lead.begin(), lead.end(), x.begin());
+                GatedDeHumStage stage;
+                const auto out = played (profile (hz, 4, 30, 12, -60, 3), x, 1, rate, &stage);
+                const auto ratio = rms (tailOf (out[0], rate / 2)) / rms (tailOf (x, rate / 2));
+                CHECK (stage.slotReadout (0).engaged == ! open);
+                CHECK (std::abs (stage.slotReadout (0).readDb + 60) < 0.1);
+                CHECK ((open ? ratio > 0.94 : ratio < 0.1));
+            }
+}
