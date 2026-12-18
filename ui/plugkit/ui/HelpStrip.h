@@ -41,7 +41,7 @@ public:
     // Shows the help of component (or its nearest parent with some), as the pointer over it does.
     void showHelpOf (const juce::Component* component);
 
-    static inline const juce::String idleText { "Hover over a control for help." };
+    static inline const juce::String idleText { "Hover or press Tab for help." };
 
     void paint (juce::Graphics& g) override;
     void resized() override;

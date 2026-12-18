@@ -69,7 +69,10 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
         { "limiter1", 1060, 660, "gain", "limiter_gain", 8, false, true },
         { "reverb1", 1200, 760, "decay", "decay", 5, false, false }
     };
+    // Distinct gain offsets expose cross-talk between product sessions.
+    const auto outputFor = [&cases] (const Test& test) { return -static_cast<float> (&test - cases + 1); };
     bool ok = true;
+    LiveSessions sessions;
     for (int pass = 0; pass < 2; ++pass)
         for (auto& info : pages())
         {
@@ -81,7 +84,7 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             look.setColour (Look::fillId, colour::graphite);
             look.setColour (Look::accentId, colour::text1);
             look.setColour (Look::inkId, colour::text1);
-            Page page (info, studies, State::rest, pass == 0 ? 1550 : 930);
+            Page page (info, studies, State::rest, pass == 0 ? 1550 : 930, pass == 0 ? nullptr : &sessions);
             root.setSize (page.getWidth(), page.getHeight());
             root.addAndMakeVisible (page);
             page.applyState();
@@ -92,9 +95,10 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 if (! good) std::cerr << info.slug << " failed " << label << std::endl;
                 ok = ok && good;
             };
-            auto save = [&] (const juce::String& suffix) {
+            auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
                 if (pass != 0) return;
-                const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+                auto* target = container ? container : editor;
+                const auto image = target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
                 check (juce::PNGImageFormat().writeImageToStream (image, png)
                        && folder.getChildFile (info.slug + suffix + ".png").replaceWithData (png.getData(), png.getDataSize()), "snapshot");
@@ -102,15 +106,38 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             check (editor->getWidth() == test->width, "default width");
             check (editor->getHeight() == test->height, "default height");
             auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
-            check (viewport && ! viewport->getVerticalScrollBar().isVisible() && ! viewport->getHorizontalScrollBar().isVisible(), "initial fit");
+            if (! viewport) return false;
+            auto checkFit = [&] (const char* label) {
+                const auto actual = viewport->getLocalArea (editor, editor->getLocalBounds());
+                check (! viewport->getVerticalScrollBar().isVisible() && ! viewport->getHorizontalScrollBar().isVisible()
+                       && viewport->getLocalBounds().contains (actual)
+                       && viewport->getWidth() - actual.getWidth() <= 1 && viewport->getHeight() - actual.getHeight() <= 1, label);
+            };
+            checkFit ("initial fit");
             save ("");
             auto* footer = first<PluginFooter> (*editor);
             if (! footer || ! footer->outputReadout().onClick) return false;
             auto& readout = footer->outputReadout();
+            // Snapshot windows do not take system focus. The keyboard harness
+            // tests Tab and arrow delivery. Check each product's actual copy here.
+            editor->helpStrip().showHelpOf (&readout);
+            pump (180);
+            const auto& help = editor->helpStrip().shown();
+            check (help.title == "Output" && help.text.contains ("Double-click") && help.text.contains ("Click for output controls"),
+                   "shared Output help");
+            save ("-help");
+            editor->helpStrip().showHelpOf (nullptr);
             readout.onClick();
             pump (160);
             auto& panel = footer->outputPopover();
             check (readout.isOpen() && panel.isShowing(), "open Output");
+            const int initialWidth = page.getWidth();
+            page.layOut (800);
+            checkFit ("narrow fit");
+            check (readout.isOpen() && panel.isShowing(), "Output stays open on resize");
+            save ("-narrow", viewport);
+            page.layOut (initialWidth);
+            checkFit ("return to initial width");
             auto* gain = first<staple::Knob> (panel, "Output Gain");
             check (gain != nullptr, "Output Gain");
             for (auto* dial : { gain, panel.inputGainKnob(), panel.ceilingKnob() })
@@ -182,6 +209,7 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                     pump (360);
                     auto* frequency = first<staple::Knob> (*editor, "Detection High-Pass Frequency");
                     check (frequency && frequency->isShowing() && frequency->paintFaceContent != nullptr, "detector frequency");
+                    checkFit ("detection fit");
                     save ("-detection");
                     detection->onClick();
                     pump (360);
@@ -257,10 +285,12 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 toggle->onClick();
                 pump (300);
                 check (editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
+                checkFit ("compact fit");
                 save ("-compact");
                 toggle->onClick();
                 pump (300);
                 check (editor->getLocalBounds() == fullSize, "restore Full size");
+                checkFit ("restored fit");
             }
             look.setColour (Look::accentId, colour::greenAccent);
             look.setColour (Look::inkId, colour::anSc);
@@ -315,8 +345,45 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 pump (180);
                 if (info.slug == "eq1") save ("-preset");
             }
+            if (pass == 1)
+            {
+                studies.set (test->studyId, test->value);
+                studies.set ("output_gain", outputFor (*test));
+                if (info.slug == "delay1") studies.set ("delay_tempo", 95);
+                pump (120);
+            }
             root.removeChildComponent (&page);
         }
+    // Return after visiting every other editor. Recreate the UI at a new
+    // width and make sure the studies read from the right live processor.
+    for (const auto& test : cases)
+    {
+        if (! findProduct (test.slug)) continue;
+        auto found = std::find_if (pages().begin(), pages().end(), [&] (const PageInfo& info) { return info.slug == test.slug; });
+        if (found == pages().end()) return false;
+        auto& instance = sessions.products.at (test.slug);
+        std::cout << "Reopening " << test.slug << std::endl;
+        if (instance.processor->getActiveEditor() != nullptr || instance.processor->getPlayHead() != nullptr)
+        {
+            std::cerr << test.slug << " still has an editor or playhead" << std::endl;
+            return false;
+        }
+        Page page (*found, studies, State::rest, 1100, &sessions);
+        root.addAndMakeVisible (page);
+        page.applyState();
+        pump (150);
+        auto* editor = first<EditorShell> (page);
+        const auto value = [&] (const char* id) { return studies.parameterState().getRawParameterValue (id)->load(); };
+        if (! editor || editor->getAudioProcessor() != instance.processor.get()
+            || std::abs (value (test.studyId) - test.value) > 0.01f
+            || std::abs (value ("output_gain") - outputFor (test)) > 0.01f
+            || (found->slug == "delay1" && std::abs (value ("delay_tempo") - 95.0f) > 0.01f))
+        {
+            std::cerr << test.slug << " failed to restore session" << std::endl;
+            ok = false;
+        }
+        root.removeChildComponent (&page);
+    }
     root.setLookAndFeel (nullptr);
     std::cout << (ok ? "Live editor checks passed" : "Live editor checks failed") << std::endl;
     return ok;

@@ -2,6 +2,7 @@
 // 7ada278).
 #include "SegmentedSwitch.h"
 #include "../LookAndFeel.h"
+#include "../Light.h"
 
 #include "../Fonts.h"
 
@@ -29,10 +30,11 @@ public:
     void paintButton (juce::Graphics& g, bool highlighted, bool) override
     {
         const bool on = getToggleState();
-        g.setColour (on ? colour::text1 : (highlighted ? colour::text2 : colour::text3));
+        g.setColour ((on ? colour::text1 : (highlighted ? colour::text2 : colour::text3)).withMultipliedAlpha (enabledAlpha (*this)));
         g.setFont (segmentFont());
         g.drawText (getName(), getLocalBounds(), juce::Justification::centred, false);
-        if (hasKeyboardFocus (false))
+        // EditorShell already provides the keyboard outline on adopted controls.
+        if (! hasFocusOutline() && hasKeyboardFocus (false))
         {
             g.setColour (LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.6f));
             g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (1.5f), tokens::controls::segmentFocusRadius, 1.0f);
@@ -109,19 +111,22 @@ void SegmentedSwitch::paint (juce::Graphics& g)
 {
     const auto track = getLocalBounds().toFloat();
     const float radius = track.getHeight() / 2.0f;
-    g.setColour (colour::faderTrack);
+    const float alpha = enabledAlpha (*this);
+    g.setColour (colour::faderTrack.withMultipliedAlpha (alpha));
     g.fillRoundedRectangle (track, radius);
-    g.setColour (colour::line2);
+    g.setColour (colour::line2.withMultipliedAlpha (alpha));
     g.drawRoundedRectangle (track.reduced (0.5f), radius, 1.0f);
     if (segments.empty())
         return;
     // The chosen segment raised: a lighter face, a curveMain hairline around it.
     const auto thumb = segments[static_cast<size_t> (choice)]->getBounds().toFloat();
-    g.setGradientFill (juce::ColourGradient (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop, thumb.getX(), thumb.getY(),
-                                             refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::knobFaceMid, thumb.getX(),
-                                             thumb.getBottom(), false));
+    const bool themed = refined || LookAndFeel::usesRefinedSurfaces (*this);
+    const auto top = themed ? LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop;
+    const auto mid = themed ? LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::knobFaceMid;
+    g.setGradientFill (juce::ColourGradient (top.withMultipliedAlpha (alpha), thumb.getX(), thumb.getY(),
+                                             mid.withMultipliedAlpha (alpha), thumb.getX(), thumb.getBottom(), false));
     g.fillRoundedRectangle (thumb, thumb.getHeight() / 2.0f);
-    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.75f));
+    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.75f * alpha));
     g.drawRoundedRectangle (thumb.reduced (0.5f), thumb.getHeight() / 2.0f, 1.0f);
 }
 

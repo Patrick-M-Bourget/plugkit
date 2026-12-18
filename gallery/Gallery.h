@@ -73,6 +73,9 @@ public:
     }
     // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
     void fitStage();
+    // Refit a large editor inside its viewport without recreating its controls.
+    void fitWindow (int available, juce::Component& editor, juce::Component& frame, int width, int height);
+    std::function<void (int)> onFit;
     std::function<void()> onPalette;
     void lookAndFeelChanged() override { if (onPalette) onPalette(); }
     bool fixed() const { return isFixed; }
@@ -101,7 +104,6 @@ private:
 struct PageContext
 {
     GalleryProcessor& processor;
-    int availableWidth;
     State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
@@ -116,17 +118,20 @@ struct PageInfo
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();
 
+struct LiveSessions;
+
 // A page's specimens, laid out in rows at width, on the window's ground. It is the overlay layer (staple::Overlay.h), so
 // a Knob Readout or a popover opens inside it, and an EditorTick::Host, so the meters and rings follow their ticks.
 class Page final : public juce::Component, public plugkit::ui::EditorTick::Host
 {
 public:
-    Page (const PageInfo& info, GalleryProcessor& processor, State state, int width);
+    Page (const PageInfo& info, GalleryProcessor& processor, State state, int width, LiveSessions* sessions = nullptr);
     ~Page() override;
 
     plugkit::ui::EditorTick& editorTick() override { return tick; }
     // Shows the state: hovers or disables each specimen's piece. Call once it is on screen (or on the desktop).
     void applyState();
+    void layOut (int width);
     void paint (juce::Graphics& g) override;
 
     static constexpr int margin = 24, gap = 16, headerHeight = 64;
@@ -136,7 +141,6 @@ private:
     State state;
     plugkit::ui::EditorTick tick;
     std::vector<std::unique_ptr<Specimen>> specimens;
-    void layOut (int width);
 };
 
 // The window's content: the pages listed down the left, the state switch along the top, the page in a viewport.
@@ -159,6 +163,9 @@ private:
     juce::ComboBox accents;
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    std::unique_ptr<LiveSessions> sessions;
+#endif
     std::unique_ptr<Page> page;
     int current = 0;
     State state = State::rest;
