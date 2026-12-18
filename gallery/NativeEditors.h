@@ -58,5 +58,23 @@ plugkit::ui::Session& productSession (juce::AudioProcessor& processor)
 }
 const Product* findProduct (const juce::String&);
 bool verifyNativeEditors (GalleryProcessor&, const juce::File& folder);
-void addNativeEditor (PageContext&, const juce::String& product, LiveSessions*, std::function<void()> reflow);
+// One set of bindings drives both study construction and live updates. Keep
+// the source processor alive until every attachment and formatter is gone.
+struct LiveStudies
+{
+    struct Binding
+    {
+        juce::RangedAudioParameter& product;
+        bool inverted;
+    };
+    LiveStudies (const Product&, LiveSessions*);
+    const Product& factory;
+    LiveSessions::Instance standalone;
+    LiveSessions::Instance& instance;
+    std::map<juce::String, Binding> bindings;
+    bool complete = true;
+    std::unique_ptr<GalleryProcessor> studies;
+};
+std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String&, LiveSessions*);
+void addNativeEditor (PageContext&, LiveStudies&, std::function<void()> reflow);
 }

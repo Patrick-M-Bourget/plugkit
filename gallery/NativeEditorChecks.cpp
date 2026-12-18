@@ -29,6 +29,46 @@ T* first (juce::Component& parent, const juce::String& name = {})
     return nullptr;
 }
 
+// Check the actual parameters after APVTS construction, including controls
+// which already use shared definitions (such as the Output section).
+bool checkStudies (const LiveStudies& live)
+{
+    bool ok = live.complete && ! live.bindings.empty();
+    for (const auto& [id, binding] : live.bindings)
+    {
+        auto& source = binding.product;
+        auto* example = live.studies->parameterState().getParameter (id);
+        if (! example)
+        {
+            std::cerr << live.factory.name << " missing study " << id << std::endl;
+            ok = false;
+            continue;
+        }
+        const auto expected = [&] (float value) { return binding.inverted ? 1.0f - value : value; };
+        bool same = juce::approximatelyEqual (source.getNormalisableRange().interval, example->getNormalisableRange().interval)
+                    && std::abs (expected (source.getDefaultValue()) - example->getDefaultValue()) < 1.0e-5f;
+        for (int n = 0; n <= 16; ++n)
+        {
+            const auto position = static_cast<float> (n) / 16;
+            // For an inverted switch either side resolves its own halfway tie.
+            if (binding.inverted && n == 8) continue;
+            same = same && juce::approximatelyEqual (expected (source.convertFrom0to1 (position)), example->convertFrom0to1 (expected (position)));
+        }
+        if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (&source))
+        {
+            auto* menu = dynamic_cast<juce::AudioParameterChoice*> (example);
+            same = same && menu && menu->choices == choice->choices;
+        }
+        if (! same)
+        {
+            std::cerr << live.factory.name << " study differs for " << id << std::endl;
+            ok = false;
+        }
+    }
+    std::cout << live.factory.name << " checked " << live.bindings.size() << " linked parameters" << std::endl;
+    return ok;
+}
+
 void clickReadout (juce::Component& readout, int clicks)
 {
     const auto point = readout.getLocalBounds().toFloat().getCentre();
@@ -54,7 +94,7 @@ void pump (int ms)
 }
 } // namespace
 
-bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
+bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
 {
     using namespace plugkit::ui;
     using Look = staple::LookAndFeel;
@@ -100,7 +140,10 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             look.setColour (Look::fillId, colour::graphite);
             look.setColour (Look::accentId, colour::text1);
             look.setColour (Look::inkId, colour::text1);
-            Page page (info, studies, State::rest, pass == 0 ? 1550 : 930, pass == 0 ? nullptr : &sessions);
+            Page page (info, fallback, State::rest, pass == 0 ? 1550 : 930, pass == 0 ? nullptr : &sessions);
+            if (! page.liveStudies()) return false;
+            auto& studies = *page.liveStudies()->studies;
+            if (pass == 0 && ! checkStudies (*page.liveStudies())) ok = false;
             root.setSize (page.getWidth(), page.getHeight());
             root.addAndMakeVisible (page);
             page.applyState();
@@ -162,7 +205,20 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             for (auto* ring : { panel.inputPanRing(), panel.outputPanRing() })
                 if (ring != nullptr)
                     check (ring->getStyle() == staple::ParameterRing::Style::hairline, "pan ring");
+            auto* pan = panel.outputPanRing();
+            if (! gain || ! pan) return false;
+            check (pan->isShowing() && pan->getExplicitFocusOrder() == gain->getExplicitFocusOrder() + 1, "pan follows gain");
             save ("-output");
+            studies.set ("output_pan", 40);
+            pump (100);
+            check (pan->ringValue() == "40 R", "pan from study");
+            save ("-pan");
+            check (pan->keyPressed (juce::KeyPress (juce::KeyPress::leftKey)), "pan key");
+            pan->keyStateChanged (false);
+            check (std::abs (studies.parameterState().getRawParameterValue ("output_pan")->load() - 35) < 0.001f,
+                   "pan from production ring");
+            studies.set ("output_pan", 0);
+            check (std::abs (gain->getValue()) < 0.001, "pan preserves gain");
             const auto slot = readout.getBounds();
             auto& history = product->session (*editor->getAudioProcessor()).editHistory();
             const int before = history.undoSteps();
@@ -198,6 +254,9 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 pump (100);
                 check (std::abs (input->getValue() + 6) < 0.01 && std::abs (balance->getValue() - 35) < 0.01, "input controls from study");
                 save ("-input");
+                check (input->keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0)), "adjust input gain");
+                input->keyStateChanged (false);
+                check (std::abs (studies.parameterState().getRawParameterValue ("input_gain")->load() + 5.9f) < 0.001f, "fine input step");
                 input->setValue (0, juce::sendNotificationSync);
                 balance->setValue (0, juce::sendNotificationSync);
                 pump (100);
@@ -218,6 +277,26 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             check (linkedGain (-6), "undo Output reset");
             history.redo();
             check (linkedGain (0), "redo Output reset");
+            const auto stepGain = [&] (juce::Component& control, int key, bool fine, double expected) {
+                const auto mods = fine ? juce::ModifierKeys::shiftModifier : 0;
+                check (control.keyPressed (juce::KeyPress (key, mods, 0)), "accept gain key");
+                control.keyStateChanged (false);
+                check (linkedGain (expected), "same dB step in both views");
+            };
+            stepGain (readout, juce::KeyPress::downKey, false, -1);
+            stepGain (readout, juce::KeyPress::upKey, true, -0.9);
+            check (! readout.isOpen(), "adjust gain with panel closed");
+            readout.onClick();
+            pump (160);
+            stepGain (*gain, juce::KeyPress::downKey, true, -1);
+            stepGain (*gain, juce::KeyPress::upKey, false, 0);
+            stepGain (*gain, juce::KeyPress::downKey, true, -0.1);
+            pump (120);
+            save ("-fine");
+            history.undo();
+            check (linkedGain (0), "undo fine gain adjustment");
+            readout.onClick();
+            pump (160);
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
@@ -289,6 +368,24 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             check (history.undoSteps() == priorSteps + 1, "product control history");
             history.undo();
             check (std::abs (value->convertFrom0to1 (value->getValue()) - test->value / 2) < 0.01f, "undo primary study control");
+            if (info.slug == "delay1")
+            {
+                auto* time = parameter ("time_left");
+                if (! time) return false;
+                auto& dial = studies.parameter ("echo_ms");
+                const auto sync = studies.parameter ("delay_sync").getValue();
+                studies.set ("delay_sync", 0);
+                dial.beginChangeGesture();
+                dial.setValueNotifyingHost (0.5f);
+                dial.endChangeGesture();
+                pump (140);
+                check (std::abs (time->getValue() - 0.5f) < 0.0001f && dial.getCurrentValueAsText() == time->getCurrentValueAsText(),
+                       "same delay time and readout at half travel");
+                save ("-time");
+                history.undo();
+                check (std::abs (dial.getValue() - dial.getDefaultValue()) < 0.0001f, "restore default delay time");
+                studies.set ("delay_sync", sync);
+            }
             if (info.slug == "comp1")
             {
                 const auto read = [&studies] (const char* id) { return studies.parameterState().getRawParameterValue (id)->load(); };
@@ -492,7 +589,9 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             std::cerr << test.slug << " still has an editor or playhead" << std::endl;
             return false;
         }
-        Page page (*found, studies, State::rest, 1100, &sessions);
+        Page page (*found, fallback, State::rest, 1100, &sessions);
+        if (! page.liveStudies()) return false;
+        auto& studies = *page.liveStudies()->studies;
         root.addAndMakeVisible (page);
         page.applyState();
         pump (150);

@@ -106,6 +106,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     outputGain.setNumericFace ([] (double db) { return outputReadoutText (db, outputGainSilentDb); });
     outputGain.setArcColour (colour::curveMain);
     outputGain.setBipolar (true);
+    outputGain.setArrowSteps (1.0, 0.1);
     outputGainAttachment = std::make_unique<SliderAttachment> (state, ids.outputGain, outputGain);
     outputGain.describe (parameterOf (state, ids.outputGain));
     if (options.panRing)
@@ -151,6 +152,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         inputGain->setNumericFace ([] (double db) { return outputReadoutText (db); });
         inputGain->setArcColour (colour::curveMain);
         inputGain->setBipolar (true);
+        inputGain->setArrowSteps (1.0, 0.1);
         inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
         inputGain->describe (gain);
         inputGain->setTitle (gain.getName (100));
@@ -213,7 +215,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         };
     }
     // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
-    staple::setHelp (outputGain, "The level out of the plugin; drag up for louder, double-click for 0 dB", "Output Gain");
+    staple::setHelp (outputGain, "Drag up for louder. Arrows adjust by 1 dB, Shift by 0.1 dB. Double-click for 0 dB.", "Output Gain");
     if (panRing != nullptr)
         staple::setHelp (*panRing, "Output Pan, on Output Gain's ring: drag the ring to move the output toward one side", "Output Pan");
     else

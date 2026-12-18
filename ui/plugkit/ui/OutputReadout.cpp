@@ -33,7 +33,8 @@ int OutputReadout::preferredWidth() const
 
 void OutputReadout::makeDraggable()
 {
-    FooterReadout::makeDraggable ("Output Gain", "Output: Drag to adjust gain. Double-click to reset to 0 dB. Click for output controls.");
+    outputGain().setArrowSteps (1.0, 0.1);
+    FooterReadout::makeDraggable ("Output Gain", "Output: Drag or use arrows. Shift for fine control. Double-click to reset to 0 dB. Click for output controls.");
 }
 
 } // namespace plugkit::ui
