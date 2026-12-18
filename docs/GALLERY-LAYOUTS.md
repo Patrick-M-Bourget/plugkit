@@ -2,6 +2,8 @@
 
 With [local plugin checkouts](COMPONENTS.md#review-the-production-editors), the first card on each available plugin page runs its production editor, processor, engine and factory presets against the current PlugKit tree. Use this card for design review. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and audio playback still need host testing.
 
+On a live editor, hover the output bars or Tab to the meter. The helper follows the held peaks in dBFS, one per channel. Move up to the lights. Only the strip above the bars clears clip lights on a primary click. Space or Return clears them from the keyboard. In Limiter1, check Input, Output and Gain Reduction. Clicking a meter resets its peak or maximum reduction. The Output number follows the same Ceiling colours in Full, Compact and the metering study. Crossing to another control, hiding the meter or closing help stops the live updates.
+
 Scroll down a tall Gallery page with the pointer over a knob. The page should move without changing the sound. In Output, hold Shift and turn the wheel over Pan, then Gain. Each step moves only the highlighted value by 1% or 0.1 dB respectively. Try the same gesture on the closed footer readout and on a processing ring in the main panel. Undo each step and check both the live editor and its linked study.
 
 On each live editor, Tab to Output, press Return to open the panel, then press Return on Output Gain. Enter `-3.25 dB`. Check that the study follows, Undo restores both, and Escape in the field leaves the panel open. Repeat on the pan ring with the pointer resting on the gain face. On knobs that toggle power, F2 should edit the amount while Space and Return still switch power.

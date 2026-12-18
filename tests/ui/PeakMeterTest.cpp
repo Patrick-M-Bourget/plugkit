@@ -4,6 +4,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -141,6 +142,8 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     CHECK (host.settleUntil ([&] { return editor.levels.shownDb (0) < -30.0; }));
     CHECK (editor.levels.numberText() == minus + "3.0");
 
+    editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::rightButtonModifier));
+    CHECK (editor.levels.numberText() == minus + "3.0");
     editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (editor.levels.numberText() == minus + "inf");
     host.processor.play ({ .leftDb = -6.0, .rightDb = -6.0 }, 4);
@@ -148,6 +151,32 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     CHECK (editor.levels.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK (editor.levels.numberText() == minus + "inf");
     CHECK_FALSE (editor.levels.keyPressed (juce::KeyPress ('a')));
+}
+
+TEST_CASE ("Peak meter help distinguishes levels from reduction and tracks resets")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    plugkit::ui::HelpStrip help (editor);
+    host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0, .reductionDb = 4.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.levels.heldDb() > -3.5 && editor.removed.heldDb() > 3.5; }));
+    help.showHelpOf (&editor.removed);
+    CHECK (help.shown().text.contains ("Max 4.0 dB"));
+    CHECK_FALSE (help.shown().text.contains ("dBFS"));
+    help.showHelpOf (&editor.levels);
+    CHECK (help.shown().text.contains ("Peak " + minus + "3.0 dBFS"));
+    REQUIRE (host.settleUntil ([&] { return editor.levels.shownDb (0) < -12.0; }));
+    CHECK (editor.levels.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (host.settleUntil ([&] { return ! help.shown().text.contains (minus + "3.0 dBFS"); }));
+}
+
+TEST_CASE ("Limiter meter colours follow the ceiling with a half-tenth tolerance")
+{
+    namespace ink = staple::tokens::colour;
+    CHECK (PeakMeter::ceilingColour (-0.96, -1.0) == ink::meter1);
+    CHECK (PeakMeter::ceilingColour (-0.9, -1.0) == ink::text1);
+    CHECK (PeakMeter::ceilingColour (0.3, -1.0) == ink::meterClip);
 }
 
 TEST_CASE ("A Peak Meter reads to a screen reader as a button: its bars' levels and its peak, pressed to reset")

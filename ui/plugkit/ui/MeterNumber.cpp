@@ -18,10 +18,10 @@ juce::String meterNumberText (double value)
     return valueText::signedDb (value, { .decimals = 1, .unit = false, .plus = false });
 }
 
-void paintMeterNumber (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text)
+void paintMeterNumber (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text, std::optional<juce::Colour> ink)
 {
     g.setFont (staple::font (staple::tokens::size::fs1));
-    g.setColour (staple::tokens::colour::text2);
+    g.setColour (ink.value_or (staple::tokens::colour::text2));
     g.drawText (text, area, juce::Justification::centred, false);
 }
 

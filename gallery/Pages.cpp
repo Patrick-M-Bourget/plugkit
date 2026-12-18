@@ -1421,7 +1421,6 @@ void dynamicPage (PageContext& page)
     panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
     display.selectBand (3);
     auto& meter = s.make<plugkit::ui::OutputMeter> (output);
-    staple::setHelp (meter, "Output per channel. Click a clip light to clear it.", "Output Meter");
     s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, height });
     footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range] {
         meter.setVisible (output.shown);

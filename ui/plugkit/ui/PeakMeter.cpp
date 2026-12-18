@@ -6,6 +6,7 @@
 #include "Accessibility.h"
 #include "ValueText.h"
 #include "staple/Fonts.h"
+#include "staple/Help.h"
 #include "staple/Tokens.h"
 
 #include <algorithm>
@@ -34,11 +35,21 @@ PeakMeter::PeakMeter (std::vector<std::unique_ptr<LevelReading>> r, const juce::
     setName (name);
     setTitle (name);
     setTooltip (name + ". Click to reset its peak.");
+    staple::setHelp (*this, reduction() ? "Click or press Space to reset maximum reduction." : "Click or press Space to reset the peak.");
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setHasFocusOutline (true);
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (false);
 }
 
 PeakMeter::~PeakMeter() = default;
+
+juce::Colour PeakMeter::ceilingColour (double heldDb, double ceilingDb)
+{
+    if (heldDb <= ceilingDb + 0.05)
+        return colour::meter1;
+    return heldDb > 0.0 ? colour::meterClip : colour::text1;
+}
 
 double PeakMeter::position (double db) const
 {
@@ -242,11 +253,15 @@ void PeakMeter::paint (juce::Graphics& g)
             g.drawText (numberText(), box.withHeight (static_cast<int> (std::ceil (area.getHeight()))), juce::Justification::centredRight, false);
         }
         else
-            paintMeterNumber (g, box, numberText());
+            paintMeterNumber (g, box, numberText(), settings.numberColour ? settings.numberColour (held) : colour::text2);
     }
 }
 
-void PeakMeter::mouseDown (const juce::MouseEvent&) { reset(); }
+void PeakMeter::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu())
+        reset();
+}
 
 bool PeakMeter::keyPressed (const juce::KeyPress& key)
 {

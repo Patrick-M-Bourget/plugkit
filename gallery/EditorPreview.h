@@ -33,6 +33,16 @@ namespace gallery::preview
 {
 using namespace plugkit::ui;
 
+inline PeakMeter::Config limiterOutput (GalleryProcessor& page, PeakMeter::Orientation orientation)
+{
+    const bool compact = orientation == PeakMeter::Orientation::lying;
+    return { .orientation = orientation, .lowDb = compact ? -32.0 : -48.0, .highDb = 0,
+             .scaleStepDb = compact ? 4.0 : 0.0, .barNames = { "Left", "Right" },
+             .numberColour = [ceiling = page.parameterState().getRawParameterValue ("ceiling")] (double peak) {
+                 return PeakMeter::ceilingColour (peak, ceiling->load());
+             } };
+}
+
 inline LimiterStrip::Parameters parameters (GalleryProcessor& page)
 {
     auto& style = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("limiter_style"));
@@ -275,12 +285,12 @@ public:
           inputMeter (history, { &PreviewPeak::input, &PreviewPeak::rightInput }, "Input",
                       { .lowDb = -48, .highDb = 0, .showsNumber = false, .barNames = { "Left", "Right" } }),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
-                       { .lowDb = -48, .highDb = 0, .barNames = { "Left", "Right" } }),
+                       limiterOutput (p, PeakMeter::Orientation::standing)),
           standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
           strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
           sessionRef (session),
           compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
-          compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", { .orientation = PeakMeter::Orientation::lying, .lowDb = -32.0, .scaleStepDb = 4.0 }),
+          compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", limiterOutput (p, PeakMeter::Orientation::lying)),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
           loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
           fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
