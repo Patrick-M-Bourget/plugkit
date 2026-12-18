@@ -58,6 +58,7 @@ private:
     int size_;
     int log2Size_;
     std::vector<Scalar> window_; // size_ Hann weights
+    std::vector<std::complex<Scalar>> roots_; // One half-turn serves all radix-2 stages.
     std::vector<int> bitRev_;    // size_ bit-reversed indices, precomputed
     std::vector<std::complex<Scalar>> inverseScratch_; // size_ scratch for the inverse's conjugate pass
 };
@@ -70,6 +71,12 @@ SpectralAnalyzer<Scalar>::SpectralAnalyzer (int size)
         throw std::invalid_argument ("SpectralAnalyzer size must be a power of two");
     for (int i = 0; i < size; ++i)
         window_[static_cast<std::size_t> (i)] = static_cast<Scalar> (0.5 * (1.0 - std::cos (2.0 * std::numbers::pi * i / size_)));
+    roots_.resize (static_cast<std::size_t> (size / 2));
+    for (int k = 0; k < size / 2; ++k)
+    {
+        const double angle = -2.0 * std::numbers::pi * k / size;
+        roots_[static_cast<std::size_t> (k)] = { static_cast<Scalar> (std::cos (angle)), static_cast<Scalar> (std::sin (angle)) };
+    }
     int n = size;
     while (n > 1) { n >>= 1; ++log2Size_; }
     for (int i = 0; i < size; ++i)
@@ -88,12 +95,12 @@ void SpectralAnalyzer<Scalar>::butterflies (std::complex<Scalar>* buf) const
     for (int size = 2; size <= n; size *= 2)
     {
         const int half = size / 2;
-        for (int k = 0; k < half; ++k)
+        const int stride = n / size;
+        for (int start = 0; start < n; start += size)
         {
-            const double angle = -2.0 * std::numbers::pi * static_cast<double> (k) / static_cast<double> (size);
-            const std::complex<Scalar> twiddle { static_cast<Scalar> (std::cos (angle)), static_cast<Scalar> (std::sin (angle)) };
-            for (int start = 0; start < n; start += size)
+            for (int k = 0; k < half; ++k)
             {
+                const auto twiddle = roots_[static_cast<std::size_t> (k * stride)];
                 const auto a = buf[static_cast<std::size_t> (start + k)];
                 const auto b = buf[static_cast<std::size_t> (start + k + half)] * twiddle;
                 buf[static_cast<std::size_t> (start + k)] = a + b;

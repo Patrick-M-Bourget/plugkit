@@ -277,8 +277,7 @@ public:
         recomputeSlots ();
     }
 
-    // Advance the depth glides and the notch coefficients at this run's start. The coefficients are redesigned
-    // every run — cheap, and it keeps the glides alive.
+    // A moving depth or tracked centre requires a new design. Reuse settled coefficients otherwise.
     void startRun()
     {
         for (int slot = 0; slot < slotCount_; ++slot)

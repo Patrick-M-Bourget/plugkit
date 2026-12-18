@@ -4,6 +4,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ## Unreleased
 
+- Spectral analysis prepares the radix-2 complex roots at construction and processes consecutive butterfly pairs together. This removes trigonometric calls from the audio callback.
+
 - Gated and adaptive hum detectors now integrate a full mains cycle at high sample rates. This reduces phase-dependent false opening and closing. The detector response at 50/60 Hz now takes 20/16.7 ms per read. Both banks reuse settled notch designs.
 
 ### Added
