@@ -293,9 +293,7 @@ TEST_CASE ("Dropdowns keep a transparent window around the themed surface")
     for (auto fill : { colour::graphite, colour::refinedFaceMid })
     {
         look.setColour (staple::LookAndFeel::fillId, fill);
-        juce::Image image (juce::Image::ARGB, 144, 96, true);
-        juce::Graphics g (image);
-        look.drawPopupMenuBackground (g, 144, 96);
+        const auto image = harness::paintImage (144, 96, [&look] (juce::Graphics& g) { look.drawPopupMenuBackground (g, 144, 96); });
         if (juce::Desktop::canUseSemiTransparentWindows())
             for (int x : { 0, 143 })
                 for (int y : { 0, 95 })
