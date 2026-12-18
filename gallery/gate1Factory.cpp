@@ -22,9 +22,11 @@ void connectGate (juce::AudioProcessor& processor, GalleryProcessor& studies, St
     // travel in 1 - 1 / ratio, so exchange normalized positions.
     auto& ratio = *state.getParameter ("gate_ratio");
     auto& strength = studies.parameter ("gate_strength");
+    bindings.forwardGesture (strength, ratio);
     watch ("gate_strength", [&ratio, &strength] (float) { ratio.setValueNotifyingHost (strength.getValue()); });
     const auto bindTime = [&] (const char* id, const char* trimId, auto field) {
         auto& trim = *state.getParameter (trimId);
+        bindings.forwardGesture (studies.parameter (id), trim);
         watch (id, [&gate, &trim, field] (float ms) {
             const auto value = gate1::trimFor (field (gate.heldUntrimmedTiming()), ms);
             trim.setValueNotifyingHost (trim.convertTo0to1 (static_cast<float> (value)));

@@ -60,11 +60,7 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
 {
     followProcessor();
     open (readout, Placement::above);
-    if (auto* layer = getParentComponent(); layer != nullptr && isOpen())
-    {
-        const auto anchor = layer->getLocalArea (&readout, readout.getLocalBounds());
-        setTopLeftPosition (std::max (-getCardBounds().getX(), anchor.getRight() - getCardBounds().getRight()), getY());
-    }
+    positionAtOpener (Placement::above, true);
 }
 
 void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
@@ -94,7 +90,10 @@ void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& foot
 void FooterPopoverFrame::tick (double)
 {
     if (isOpen())
+    {
         followProcessor();
+        positionAtOpener (Placement::above, true);
+    }
 }
 
 } // namespace plugkit::ui

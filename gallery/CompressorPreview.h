@@ -26,14 +26,14 @@ struct CompressorStyle
     bool automatic;
 };
 inline constexpr std::array<CompressorStyle, 8> compressorStyles {{
-    { "attack", "knee", "release", "auto_release", 4, -36, 8, 6, 10, 100, false },
-    { "attack", "hp_on", "release", "auto_release", 4, -36, 10, 3, 10, 100, false },
-    { "attack", "comp_colour", "release", "hold", 4, -28, 20, 3, 0.5f, 50, false },
+    { "comp_attack", "knee", "comp_release", "auto_release", 4, -36, 8, 6, 10, 100, false },
+    { "comp_attack", "hp_on", "comp_release", "auto_release", 4, -36, 10, 3, 10, 100, false },
+    { "comp_attack", "comp_colour", "comp_release", "comp_hold", 4, -28, 20, 3, 0.5f, 50, false },
     { "comp_colour", "comp_range", "detect_low", "hp_on", 3, -42, 6, 12, 10, 100, false },
-    { "gate_threshold", "gate_on", "release", "auto_release", 3, -36, 6, 6, 10, 100, true },
-    { "attack", "knee", "release", "auto_release", 4, -36, 8, 6, 10, 100, false },
-    { "attack", "hp_on", "release", "auto_release", 2, -30, 4, 6, 30, 100, true },
-    { "attack", "hold", "comp_drive", "saturation", 4, -30, 10, 3, 5, 50, false }
+    { "gate_threshold", "gate_on", "comp_release", "auto_release", 3, -36, 6, 6, 10, 100, true },
+    { "comp_attack", "knee", "comp_release", "auto_release", 4, -36, 8, 6, 10, 100, false },
+    { "comp_attack", "hp_on", "comp_release", "auto_release", 2, -30, 4, 6, 30, 100, true },
+    { "comp_attack", "comp_hold", "comp_drive", "saturation", 4, -30, 10, 3, 5, 50, false }
 }};
 
 struct Compressor final : plugkit::ui::eq::EqHost
@@ -79,9 +79,9 @@ struct Compressor final : plugkit::ui::eq::EqHost
     {
         const auto& s = compressorStyles.at (index);
         processor.set ("knee", s.knee);
-        processor.set ("attack", s.attack);
-        processor.set ("release", s.release);
-        processor.set ("hold", 0);
+        processor.set ("comp_attack", s.attack);
+        processor.set ("comp_release", s.release);
+        processor.set ("comp_hold", 0);
         processor.set ("auto_release", s.automatic ? 1 : 0);
         processor.set ("comp_range", 60);
         processor.set ("comp_colour", 100);
@@ -114,9 +114,9 @@ struct Compressor final : plugkit::ui::eq::EqHost
         gateRunning = false;
         processor.set ("ratio", p.ratio);
         processor.set ("knee", p.knee);
-        processor.set ("attack", p.attack);
-        processor.set ("hold", 0);
-        processor.set ("release", p.release);
+        processor.set ("comp_attack", p.attack);
+        processor.set ("comp_hold", 0);
+        processor.set ("comp_release", p.release);
         processor.set ("auto_release", compressorStyles[static_cast<size_t> (p.style)].automatic ? 1 : 0);
         processor.set ("comp_range", 60);
         processor.set ("hp_bypass", 0);
@@ -216,7 +216,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
     {
         const auto gain = value ("output_gain");
         if (auditioning() || value ("auto_gain") < 0.5) return gain;
-        return gain + makeup::estimateDb (curve(), { value ("attack"), value ("release"), value ("hold"),
+        return gain + makeup::estimateDb (curve(), { value ("comp_attack"), value ("comp_release"), value ("comp_hold"),
                                                      value ("auto_release") > 0.5, static_cast<size_t> (juce::roundToInt (value ("comp_style"))) });
     }
 
@@ -285,12 +285,12 @@ struct Compressor final : plugkit::ui::eq::EqHost
                 detector += plugkit::gainToDecibels (plugkit::saturation::shape (driven) / driven);
         }
         const auto settings = curve();
-        const double attack = value ("attack"), release = value ("release") * (value ("auto_release") > 0.5 ? 2 : 1);
+        const double attack = value ("comp_attack"), release = value ("comp_release") * (value ("auto_release") > 0.5 ? 2 : 1);
         auto follow = [&] (double level, double& loss, double& remaining) {
             const auto target = plugkit::dynamics::gainReduction (level, settings);
             double elapsed = seconds;
             if (target >= loss)
-                remaining = value ("hold") / 1000;
+                remaining = value ("comp_hold") / 1000;
             else
             {
                 const double held = std::min (remaining, elapsed);

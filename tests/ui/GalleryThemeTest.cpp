@@ -710,10 +710,10 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         auto* timing = harness::findChild<plugkit::ui::TimingResponseInset> (page);
         REQUIRE (timing != nullptr);
         const int start = timing->release.getX();
-        processor.set ("hold", 400);
+        processor.set ("comp_hold", 400);
         CHECK (timing->release.getX() > start);
         const auto attackX = timing->attack.getX();
-        processor.set ("attack", 48);
+        processor.set ("comp_attack", 48);
         CHECK (timing->attack.getX() > attackX);
     }
 }
@@ -864,7 +864,7 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
         CHECK (staple::choiceOf (p.parameter ("comp_style")) == i);
         const auto& style = gallery::preview::compressorStyles[static_cast<size_t> (i)];
         CHECK (std::abs (value ("ratio") - style.midRatio) < 0.001f);
-        CHECK (std::abs (value ("attack") - style.attack) < 0.001f);
+        CHECK (std::abs (value ("comp_attack") - style.attack) < 0.001f);
         int visible = 0;
         for (auto* child : compact->getChildren())
             if (child->isVisible()) ++visible;
@@ -1202,9 +1202,9 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     CHECK (std::abs (c.outputTrim()) < 0.01);
     p.set ("ratio", 4);
     p.set ("comp_threshold", -28);
-    p.set ("attack", 1);
+    p.set ("comp_attack", 1);
     const auto fast = c.outputTrim();
-    p.set ("attack", 30);
+    p.set ("comp_attack", 30);
     CHECK (fast > c.outputTrim() + 1);
     p.set ("gate_on", 1);
     p.set ("bypass", 1);

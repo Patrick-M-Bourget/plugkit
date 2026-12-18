@@ -8,9 +8,11 @@
 #include "plugkit/ui/FooterPopoverFrame.h"
 #include "plugkit/ui/KeyboardControl.h"
 #include "plugkit/ui/OutputReadout.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -51,21 +53,8 @@ struct Footer : harness::OpenEditor<plugkit::test::TestProcessor>
 
     Footer()
     {
-        output.onClick = [this] {
-            if (popover.isOpen())
-                popover.close();
-            else
-            {
-                popover.openFrom (output);
-                output.setOpen (popover.isOpen());
-            }
-        };
-        popover.onClose = [this] {
-            output.setOpen (false);
-            footer.addChildComponent (popover);
-        };
+        popover.attachTo (output, footer);
         footer.addAndMakeVisible (output);
-        footer.addChildComponent (popover);
         output.setBounds (footer.getLocalBounds().withTrimmedRight (44 + 18).removeFromRight (70).withSizeKeepingCentre (70, 28));
     }
 
@@ -134,7 +123,7 @@ TEST_CASE ("The Output readout's text is a signed level to one decimal, or -inf 
     CHECK (outputReadoutText (-79.9, -80.0) == minus + "79.9 dB");
 }
 
-TEST_CASE ("The Output readout reads as its value, draws text4 while not applied, and fill2 behind it while its popover is open")
+TEST_CASE ("The Output readout reads as its value, draws text4 while not applied, and uses a subtle accent while its popover is open")
 {
     Footer host;
     auto& readout = host.output;
@@ -160,13 +149,17 @@ TEST_CASE ("The Output readout reads as its value, draws text4 while not applied
     CHECK_FALSE (readout.isOpen());
     CHECK (behindText (paintOf (readout)).getAlpha() == 0);
     CHECK (behindText (paintOf (readout, true)) == staple::tokens::colour::fill1);
-    // Open: fill2, hovered and pressed alike.
+    // Keep the same quiet opacity across palettes and pointer states.
+    readout.setColour (staple::LookAndFeel::accentId, staple::tokens::colour::greenAccent);
     readout.setOpen (true);
     CHECK (readout.isOpen());
     for (const bool lit : { false, true })
     {
         CAPTURE (lit);
-        CHECK (behindText (paintOf (readout, lit, lit)) == staple::tokens::colour::fill2);
+        const auto tint = behindText (paintOf (readout, lit, lit));
+        CHECK (tint.getAlpha() == staple::tokens::colour::fill2.getAlpha());
+        CHECK (tint.getGreen() > tint.getRed());
+        CHECK (tint.getGreen() > tint.getBlue());
     }
     readout.setOpen (false);
     CHECK (behindText (paintOf (readout)).getAlpha() == 0);
@@ -264,17 +257,35 @@ TEST_CASE ("A click on a draggable Output readout without a drag opens and close
     CHECK (host.undoSteps() == steps);
 }
 
-TEST_CASE ("A double-click on a draggable Output readout sets Output Gain to 0 dB, one undo step, and leaves open the popover its first click opened")
+TEST_CASE ("A double-click on a draggable Output readout resets once and preserves the original panel state")
 {
+    const bool alreadyOpen = GENERATE (false, true);
     DraggableFooter host;
+    if (alreadyOpen) host.openPopover();
     host.set (plugkit::test::TestProcessor::gainId, -6.0f);
     const int steps = host.undoSteps();
     host.click();
-    CHECK (host.popover.isOpen());
+    CHECK (host.popover.isOpen() != alreadyOpen);
     host.click (2);
     CHECK (host.gain() == 0.0f);
     CHECK (host.undoSteps() == steps + 1);
-    CHECK (host.popover.isOpen());
+    CHECK (host.popover.isOpen() == alreadyOpen);
+    CHECK (host.output.isOpen() == alreadyOpen);
+    host.processor.editHistory().undo();
+    CHECK (host.gain() == Catch::Approx (-6.0f).margin (1.0e-3));
+}
+
+TEST_CASE ("The output popover stays anchored when the footer moves with the editor")
+{
+    DraggableFooter host;
+    host.openPopover();
+    host.settle (200);
+    const auto before = host.editor->getLocalArea (&host.popover, host.popover.getCardBounds());
+    host.output.setTopLeftPosition (host.output.getPosition().translated (-35, -10));
+    CHECK (host.settleUntil ([&] {
+        return host.editor->getLocalArea (&host.popover, host.popover.getCardBounds()) == before.translated (-35, -10);
+    }));
+    CHECK (host.output.isOpen());
 }
 
 TEST_CASE ("A draggable Output readout steps Output Gain on up and down as a Knob does, each press one undo step, and opens the popover on Return")
