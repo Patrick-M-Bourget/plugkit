@@ -135,7 +135,10 @@ int bandAreaAt (const DisplayGeometry& geometry, const EqFrame& frame, juce::Poi
             continue;
         band.gain = frame.drawnGains[static_cast<size_t> (slot - 1)];
         double curve = 0.0;
-        bandResponseDb (band, &frequency, &curve, 1, frame.sampleRate);
+        if (frame.responseDb)
+            curve = frame.responseDb (band, frequency, frame.sampleRate);
+        else
+            bandResponseDb (band, &frequency, &curve, 1, frame.sampleRate);
         if (std::abs (curve) < smallest)
             continue;
         const bool inside = curve > 0.0 ? db >= -tolerance && db <= curve + tolerance : db <= tolerance && db >= curve - tolerance;
@@ -174,6 +177,12 @@ void CurveCache::update (const DisplayGeometry& geometry, const EqFrame& frame)
     }
     const auto response = [&] (const BandSettings& band, std::vector<double>& db) {
         db.resize (frequencies.size());
+        if (frame.responseDb)
+        {
+            for (size_t i = 0; i < frequencies.size(); ++i)
+                db[i] = frame.responseDb (band, frequencies[i], sampleRate);
+            return;
+        }
         bandResponseDb (band, frequencies.data(), db.data(), static_cast<int> (db.size()), sampleRate);
     };
 
@@ -218,6 +227,14 @@ void CurveCache::update (const DisplayGeometry& geometry, const EqFrame& frame)
                 for (size_t i = 0; i < total.size(); ++i)
                     total[i] += bands[index].db[i];
         sum.path = curve (geometry, total);
+        sum.repeats.clear();
+        for (int pass = 2; pass <= frame.passes; ++pass)
+        {
+            auto repeated = total;
+            for (auto& db : repeated)
+                db *= pass;
+            sum.repeats.push_back (curve (geometry, repeated));
+        }
         sum.built = true;
         sum.geometry = geometry;
         sum.playing = playing;
@@ -295,6 +312,13 @@ void CurveCache::paint (juce::Graphics& g, const EqFrame& frame, juce::Colour ac
         g.strokePath (sum.path, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     };
     const auto ink = accent.isTransparent() ? tokens::colour::curveMain : accent;
+    float opacity = 0.42f;
+    for (const auto& repeat : sum.repeats)
+    {
+        g.setColour (ink.withMultipliedAlpha (opacity * alpha));
+        g.strokePath (repeat, juce::PathStrokeType (1.1f));
+        opacity *= 0.65f;
+    }
     const auto halo = ink.withAlpha (tokens::colour::curveMainHalo.getFloatAlpha());
     stroke (halo.withMultipliedAlpha (mainCurve::mainOuterHaloAlpha), mainCurve::mainOuterHalo);
     stroke (halo, mainCurve::mainHalo);

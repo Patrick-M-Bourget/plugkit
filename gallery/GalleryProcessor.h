@@ -88,13 +88,12 @@ public:
         const auto gain = [value] (double hz) {
             constexpr double rate = 48000.0;
             const double low = value ("lowcut"), high = value ("delay_tone");
-            const double w = plugkit::prewarpedGain (hz, rate);
-            auto highPass = [w] (double corner) { return w / std::hypot (w, plugkit::prewarpedGain (corner, rate)); };
-            return highPass (plugkit::DcBlocker::defaultCorner) * (low <= 20 ? 1.0 : highPass (low))
+            return plugkit::LoopStage::lowCutMagnitude (hz, low <= 20 ? 0 : low, plugkit::DcBlocker::defaultCorner, rate)
                    * plugkit::LoopStage::highCutMagnitude (hz, high >= 20000 ? 0 : high, value ("delay_resonance") / 100, rate);
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
-                 parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain };
+                 parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain, state, delayHistory,
+                 parameter ("delay_resonance"), state.getRawParameterValue ("bypass") };
     }
 
     // Every parameter back to its default: what a page starts from.
@@ -412,6 +411,7 @@ private:
     }
 
     juce::AudioProcessorValueTreeState state;
+    plugkit::ui::EditHistory delayHistory { *this };
 };
 
 } // namespace gallery

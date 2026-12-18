@@ -96,6 +96,7 @@ private:
         DisplayGeometry geometry;
         std::vector<bool> inUse, playing; // playing: in use and not silent
         juce::Path path;
+        std::vector<juce::Path> repeats;
         int builds = 0;
     };
 

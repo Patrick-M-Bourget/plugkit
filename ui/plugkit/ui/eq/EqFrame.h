@@ -28,6 +28,7 @@ struct DisplayBand
     BandSettings eq;
     double dynamicRange = 0.0; // dB, as heard
     bool dynamicsBypass = false;
+    bool mappedHeight = false; // A fixed filter with a vertical parameter such as resonance.
 
     JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
     bool operator== (const DisplayBand&) const = default;
@@ -38,6 +39,7 @@ struct DisplayBand
 inline bool isDynamic (const DisplayBand& band) { return hasDynamics (band.eq.shape) && band.dynamicRange != 0.0; }
 
 // What the display shows this frame. Band Slots count from 1: bands[slot - 1].
+class BandParameters;
 struct EqFrame
 {
     std::span<const DisplayBand> bands;
@@ -52,6 +54,11 @@ struct EqFrame
     bool mono = false;
     std::span<const float> hover; // each Band's hover fade, 0 to 1
     float globalBypass = 0.0f;    // Global Bypass's fade, 0 to 1
+    // Fixed filters may use a different transfer function. The curve and hit test must agree.
+    using Response = double (*) (const BandSettings&, double hz, double sampleRate);
+    Response responseDb = nullptr;
+    int passes = 1;
+    const BandParameters* parameters = nullptr;
 
     int slots() const { return static_cast<int> (bands.size()); }
     const DisplayBand& band (int slot) const { return bands[static_cast<size_t> (slot - 1)]; }
@@ -71,10 +78,10 @@ inline juce::Colour bandBypassedColour (int slot)
 }
 
 // Where a Band's handle sits: a Shape without Gain on the 0 dB line, one beyond the Display Range at its edge.
-inline juce::Point<float> handleOf (const DisplayGeometry& geometry, const BandSettings& band)
+inline juce::Point<float> handleOf (const DisplayGeometry& geometry, const BandSettings& band, bool mappedHeight = false)
 {
     const auto range = static_cast<double> (geometry.rangeDb);
-    const double gain = hasGain (band.shape) ? juce::jlimit (-range, range, band.gain) : 0.0;
+    const double gain = (mappedHeight || hasGain (band.shape)) ? juce::jlimit (-range, range, band.gain) : 0.0;
     return { geometry.xOf (band.frequency), geometry.yOf (gain) };
 }
 

@@ -820,7 +820,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto button = editor->getLocalArea (freeze, freeze->getLocalBounds());
                 check (row.getRight() < button.getX() && row.getCentreY() == button.getCentreY(), "view tabs and Freeze");
                 const juce::StringArray views = reverb ? juce::StringArray { "Tail", "Room", "Field", "Frequency" }
-                                                       : juce::StringArray { "Trail", "Field", "Tone" };
+                                                       : juce::StringArray { "Trail", "Field", "Frequency" };
                 for (int i = views.size() - 1; i >= 0; --i)
                 {
                     auto* tab = first<juce::Button> (*tabs, views[i]);

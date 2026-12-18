@@ -64,6 +64,10 @@ class EqDisplay final : public juce::Component, private EditorTick::Client
 public:
     EqDisplay (EqHost& host, BandEditing& editing);
 
+    // Set once before the first frame. A loop can show subsequent passes of the summed response.
+    EqFrame::Response responseDb = nullptr;
+    int passes = 1;
+
     // A plugin's own curves, in the display's coordinates: under the Bands' curves (over the Analyzer) and over them
     // (under the handles). Each is called on every paint; call repaint() when what it draws changes.
     std::function<void (juce::Graphics&, const DisplayGeometry&)> paintUnder, paintOver;

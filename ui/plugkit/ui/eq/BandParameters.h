@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 // The host parameters behind a set of Bands, for the EQ display's editing (BandEditing.h) and its frame (EqFrame.h):
 // each Band's settings found by a field name ("frequency", "gain", ...), as eq1 names them after its "bandN_" prefix,
 // so any plugin's parameter IDs can stand behind the same display. A field a plugin has no parameter for reads from the
@@ -72,6 +74,7 @@ public:
     // a parameter for it.
     void setFixed (int slot, const BandSettings& fallback);
     bool isFixed (int slot) const { return fixed[static_cast<size_t> (slot - 1)]; }
+    bool allFixed() const { return std::all_of (fixed.begin(), fixed.end(), [] (bool b) { return b; }); }
     // What a missing field reads: the fixed Band's settings, or BandSettings' defaults.
     void setFallback (int slot, const BandSettings& fallback) { fallbacks[static_cast<size_t> (slot - 1)] = fallback; }
 
@@ -87,7 +90,10 @@ public:
     {
         std::function<double (double plain)> toDb;
         std::function<double (double db)> fromDb;
+        std::function<juce::String (double plain)> format {};
+
     };
+    const GainMapping& gainMapping (int slot) const { return gainMappings[static_cast<size_t> (slot - 1)]; }
     void setGainMapping (int slot, GainMapping mapping);
     // A Band's Gain in dB for its Gain parameter's plain value, and back (the identity without a mapping).
     double gainDbOf (int slot, double plain) const;

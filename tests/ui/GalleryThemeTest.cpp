@@ -575,7 +575,7 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
     CHECK (v.tapLane().isVisible());
     CHECK (v.drawnEchoes().front().seconds == 0.375);
     v.setView (DelayVisualizer::View::tone);
-    CHECK (v.toneControl().isVisible());
+    CHECK (v.frequencyDisplay().isVisible());
     CHECK_FALSE (v.tapLane().isVisible());
     processor.set ("delay_freeze", 1);
     v.setView (DelayVisualizer::View::trail);

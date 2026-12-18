@@ -1,5 +1,10 @@
 #include "plugkit/ui/EditorShell.h"
 #include "DelayVisualizer.h"
+#include "plugkit/FeedbackLoop.h"
+#include "plugkit/InputStage.h"
+#include "plugkit/ui/eq/BandEditing.h"
+#include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/EqHost.h"
 
 #include "plugkit/ui/DuckBand.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -84,10 +89,76 @@ int nearestDivision (double seconds, double bpm)
 }
 } // namespace
 
+// Both nodes edit the existing delay parameters. Resonance occupies the vertical axis of the
+// high cut, with full travel corresponding to its maximum 12 dB peak.
+struct DelayVisualizer::Frequency final : eq::EqHost
+{
+    explicit Frequency (Bindings& b)
+        : source (b), bands (b.state, 2, [&b] (int slot, const juce::String& field) -> juce::String {
+              if (field == eq::field::frequency)
+                  return (slot == 1 ? b.lowCut : b.tone).getParameterID();
+              if (slot == 2 && field == eq::field::gain)
+                  return b.resonance.getParameterID();
+              return {};
+          }), editing (bands, b.edits), display (*this, editing)
+    {
+        bands.setFixed (1, { .inUse = true, .shape = Shape::LowCut, .frequency = 80, .q = 0.7071, .slope = 6 });
+        bands.setFixed (2, { .inUse = true, .shape = Shape::HighCut, .frequency = 6000, .q = 0.7071, .slope = 6 });
+        bands.setGainMapping (2, { .toDb = [] (double percent) { return percent * 0.12; },
+                                   .fromDb = [] (double db) { return db / 0.12; },
+                                   .format = [] (double percent) { return "Res " + juce::String (percent, 1) + "%"; } });
+        display.passes = tonePasses;
+        display.responseDb = [] (const BandSettings& band, double hz, double rate) {
+            const double gain = band.shape == Shape::LowCut
+                ? LoopStage::lowCutMagnitude (hz, band.frequency <= 20 ? 0 : band.frequency, DcBlocker::defaultCorner, rate)
+                : LoopStage::highCutMagnitude (hz, band.frequency >= 20000 ? 0 : band.frequency, band.gain / 12.0, rate);
+            return 20.0 * std::log10 (std::max (gain, 1.0e-10));
+        };
+        display.setDisplayHelp ("Drag Low Cut or Tone sideways. Drag Tone up for resonance. Fainter curves show later repeats.", "Frequency");
+    }
+
+    EditHistory& editHistory() override { return source.edits; }
+    double sampleRate() const override
+    {
+        const auto rate = source.state.processor.getSampleRate();
+        return rate > 0 ? rate : 48000.0;
+    }
+    const std::atomic<float>* globalBypass() const override { return source.bypass; }
+    AnalyzerSettings analyzerSettings() const override
+    {
+        AnalyzerSettings analyzer;
+        analyzer.showPreEq = source.input != nullptr;
+        analyzer.showPostEq = source.wet != nullptr;
+        analyzer.showSidechain = false;
+        return analyzer;
+    }
+    MeanTap* tapFor (eq::Tap tap) const
+    {
+        return tap == eq::Tap::preEq ? source.input : tap == eq::Tap::postEq ? source.wet : nullptr;
+    }
+    int analysisCapacity() const override { return source.input ? source.input->capacity() : 0; }
+    int readAnalysis (eq::Tap tap, float* out, int count) override
+    {
+        if (auto* ring = tapFor (tap)) return ring->pop (out, count);
+        return 0;
+    }
+    void skipAnalysis (eq::Tap tap) override
+    {
+        if (auto* ring = tapFor (tap)) ring->skip();
+    }
+
+    Bindings& source;
+    eq::BandParameters bands;
+    eq::BandEditing editing;
+    eq::EqDisplay display;
+};
+
+juce::Component& DelayVisualizer::frequencyDisplay() { return frequency->display; }
+
 DelayVisualizer::DelayVisualizer (Bindings config)
-    : TimeEffectView ("Visualizer", { "Trail", "Field", "Tone" }),
+    : TimeEffectView ("Visualizer", { "Trail", "Field", "Frequency" }),
       bindings (std::move (config)), noteLeft (bindings.note), timeLeft (bindings.milliseconds),
-      feedback (bindings.feedback), width (bindings.width), lowCut (bindings.lowCut), tone (bindings.tone),
+      feedback (bindings.feedback), width (bindings.width),
       history (longestSpan, mostReadings),
       // Where handles overlap, the one added later takes the press: Time over Feedback, the Width arrows over both.
       feedbackHandle (addHandle (feedback, "Feedback", Handle::Axis::vertical,
@@ -109,18 +180,9 @@ DelayVisualizer::DelayVisualizer (Bindings config)
           const auto range = width.getNormalisableRange();
           return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
       })),
-      // Tone's cutoffs, dragged along Frequency, each kept to its own range (Off at its end).
-      lowCutHandle (addHandle (lowCut, "Low Cut", Handle::Axis::horizontal,
-                               [this] (double from, float pixels, bool fine) {
-                                   const auto range = lowCut.getNormalisableRange();
-                                   return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end),
-                                                        loopFilter.draggedHz (from, pixels, fine));
-                               })),
-      toneHandle (addHandle (tone, "Tone", Handle::Axis::horizontal, [this] (double from, float pixels, bool fine) {
-          const auto range = tone.getNormalisableRange();
-          return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), loopFilter.draggedHz (from, pixels, fine));
-      }))
+      frequency (std::make_unique<Frequency> (bindings))
 {
+    addControl (frequency->display);
     // Taps: the lane over Trail's first span, on every tap's parameters.
     {
         taps = std::make_unique<TapLane> (*this, bindings.taps, bindings.tapCount);
@@ -134,14 +196,12 @@ DelayVisualizer::DelayVisualizer (Bindings config)
     widthLeft.setAccessible (false);
     widthLeft.setWantsKeyboardFocus (false);
     // What the view switch and each handle say in the help strip.
-    staple::setHelp (viewSwitch(), "Trail shows the echoes over time, Field their stereo spread, Tone the filter in the loop.", "View");
+    staple::setHelp (viewSwitch(), "Trail shows the echoes over time, Field their stereo spread, Frequency the filters on each repeat.", "View");
     staple::setHelp (feedbackHandle, "Drag up for more repeats; at the top they keep going.", "Feedback");
     staple::setHelp (timeHandle, "Drag sideways to set the time between echoes; right is longer.", "Time");
     for (auto* h : { &widthLeft, &widthRight })
         staple::setHelp (*h, "Drag outward to spread the echoes wider; inward narrows them.", "Width");
-    staple::setHelp (lowCutHandle, "Drag right to thin the echoes' lows; each repeat loses more.", "Low Cut");
-    staple::setHelp (toneHandle, "Drag left to darken the echoes; each repeat gets darker.", "Tone");
-    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle })
+    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight })
     {
         h->onValueChange = [this] {
             layOut();
@@ -160,6 +220,7 @@ DelayVisualizer::DelayVisualizer (Bindings config)
 
 DelayVisualizer::~DelayVisualizer()
 {
+    removeControl (frequency->display);
     removeControl (*taps);
 }
 
@@ -320,16 +381,9 @@ void DelayVisualizer::placeHandles()
         taps->setBounds (juce::Rectangle<float>::leftTopRightBottom (from, top, std::max (from + 1.0f, to), plot.getCentreY())
                              .getSmallestIntegerContainer());
     }
-    // Tone: the picture over the plot down to the slab's edge (its Frequency labels clear of the slab), a cutoff's
-    // handle on its one-pass curve.
-    const auto plot = tonePlot();
-    loopFilter.setSize (juce::roundToInt (plot.getWidth()), juce::roundToInt (plot.getHeight()));
-    loopFilter.setResponse (bindings.loopGain, tonePasses);
-    for (auto [handle, hz] : { std::pair { &lowCutHandle, lowCutHzShown() }, std::pair { &toneHandle, toneHzShown() } })
-    {
-        handle->setVisible (toneShown);
-        handle->place (plot.getPosition() + loopFilter.pointOn (hz));
-    }
+    const auto plot = openArea().withTop (plotArea().getY());
+    frequency->display.setBounds (plot.toNearestInt());
+    frequency->display.setVisible (toneShown);
     for (auto* arrow : { &widthLeft, &widthRight })
     {
         const bool right = arrow == &widthRight;
@@ -494,37 +548,17 @@ void DelayVisualizer::paintView (juce::Graphics& g)
 {
     if (view() == View::field)
         paintField (g);
-    else if (view() == View::tone)
-        paintTone (g);
-    else
+    else if (view() == View::trail)
         paintTrail (g);
 }
 
-juce::Rectangle<float> DelayVisualizer::tonePlot() const
+double DelayVisualizer::passDb (double hz, int pass) const
 {
-    auto plot = plotArea();
-    return plot.withBottom (std::min (plot.getBottom(), openArea().getBottom() - 4.0f));
-}
-
-double DelayVisualizer::lowCutHzShown() const { return settings.lowCutHz > 0.0 ? settings.lowCutHz : lowCut.getNormalisableRange().start; }
-double DelayVisualizer::toneHzShown() const { return settings.toneHz > 0.0 ? settings.toneHz : tone.getNormalisableRange().end; }
-
-void DelayVisualizer::paintTone (juce::Graphics& g)
-{
-    const juce::Graphics::ScopedSaveState saved (g);
-    g.setOrigin (tonePlot().getPosition().toInt());
-    loopFilter.paint (g, accent());
-}
-
-void DelayVisualizer::paintToneHandles (juce::Graphics& g)
-{
-    // Each cutoff's handle on the first pass's curve, its pill above it while lit: "Low Cut · 80 Hz", "Tone · 6.0 kHz".
-    for (auto [handle, hz] : { std::tuple { &lowCutHandle, lowCutHzShown() }, std::tuple { &toneHandle, toneHzShown() } })
-    {
-        paintHandle (g, *handle);
-        const auto at = handle->centre();
-        paintPill (g, { at.x, at.y - 24.0f }, handle->parameter().getName (32) + middleDot + ((handle == &lowCutHandle ? settings.lowCutHz : settings.toneHz) <= 0.0 ? juce::String ("Off") : valueText::frequency (hz)), handle->isLit());
-    }
+    const double rate = frequency->sampleRate();
+    double total = 0;
+    for (int slot = 1; slot <= frequency->bands.slots(); ++slot)
+        total += frequency->display.responseDb (frequency->bands.read (slot).eq, std::min (hz, rate * 0.4999), rate);
+    return total * std::clamp (pass, 1, frequency->display.passes);
 }
 
 void DelayVisualizer::paintTrail (juce::Graphics& g)
@@ -793,9 +827,7 @@ void DelayVisualizer::paintOverFades (juce::Graphics& g)
     // (plugkit's open Time-effect View).
     if (view() == View::field)
         paintFieldHandles (g);
-    else if (view() == View::tone)
-        paintToneHandles (g);
-    else
+    else if (view() == View::trail)
     {
         paintTrailHandles (g);
         if (taps->isVisible())

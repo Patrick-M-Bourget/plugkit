@@ -120,7 +120,7 @@ void BandEditing::beginDrag (std::vector<int> slotsToDrag)
     for (int slot : slotsToDrag)
     {
         const auto settings = band (slot).eq;
-        dragged.push_back ({ slot, settings.frequency, settings.gain, hasGain (settings.shape) && parameter (slot, field::gain) != nullptr });
+        dragged.push_back ({ slot, settings.frequency, settings.gain, (hasGain (settings.shape) || bands.gainMapping (slot).toDb) && parameter (slot, field::gain) != nullptr });
         if (auto* p = parameter (slot, field::frequency))
             p->beginChangeGesture();
         if (dragged.back().movesGain)

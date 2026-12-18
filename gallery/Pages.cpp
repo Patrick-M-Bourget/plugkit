@@ -933,7 +933,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
-                            "Drag the first echo for time and the tail for feedback. Tap and Sync sit at the upper corners of Time. In Dual, choose Left or Right above them. Open Duck and Gate beside Mix. The BPM readout controls the simulated host tempo.", shellWidth (930), shellHeight (510));
+                            "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. The study uses a simulated tempo and shows the curves alone. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -1029,7 +1029,7 @@ void delayPage (PageContext& page)
     delayTimingStudy (page);
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
-                            "A filter in a feedback loop, drawn after each pass, fading (delay1's Loop view). Drag Low Cut or Tone in the preview to change all four passes below.",
+                            "This isolated response plot shows four trips through the feedback filters. Drag Low Cut or Tone in Frequency to compare the passes here.",
                             460, 200);
         auto& response = s.keep (std::make_shared<plugkit::ui::LoopFilterResponse>());
         response.setResponse (page.processor.delayBindings().loopGain, 4);
