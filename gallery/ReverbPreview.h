@@ -7,6 +7,7 @@
 #include "plugkit/Ducker.h"
 #include "plugkit/EarlyReflections.h"
 #include "plugkit/Freeze.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/NoteValue.h"
 #include "plugkit/PitchShifter.h"
 #include "plugkit/ReverbTank.h"
@@ -72,6 +73,7 @@ public:
                           plugkit::ui::eq::BandParameters* filters = nullptr)
         : output (p), analysis (std::move (frames)), processor (p), bands (filters)
     {
+        inputStage.prepare (rate, 2);
         tank.prepare (rate, 2, 0.18);
         diffuser.prepare (rate, 2, 8);
         early.prepare (rate);
@@ -100,6 +102,7 @@ public:
         const bool infinite = decay >= 20;
         const double level = configureRoom (decay, distance, frozen, bypass);
         configureDynamics();
+        inputStage.setSettings (bypass ? InputSettings {} : InputSettings { read ("input_gain"), read ("input_pan") / 100.0 }, first);
         first = false;
         output.begin (bypass);
         const double width = read ("reverb_width") / 100, mix = read ("mix") / 100;
@@ -124,12 +127,22 @@ public:
                 // A short, repeatable hit with energy on both sides of the decay crossovers.
                 const double x = excite && t < 0.5 ? std::exp (-22 * t) * (0.24 * std::sin (630 * t)
                     + 0.22 * std::sin (4200 * t) + 0.14 * std::sin (39000 * t)) : 0;
-                dryPeak = std::max (dryPeak, std::abs (x));
-                key[i] = static_cast<float> (external ? keyGain * std::sin (1500 * t) : x);
+                dry[0][i] = static_cast<float> (x);
+                dry[1][i] = static_cast<float> (0.85 * x);
+                if (external)
+                    key[i] = static_cast<float> (keyGain * std::sin (1500 * t));
+            }
+            // As in Reverb1, input gain and balance precede the dry path, tank and internal key.
+            inputStage.process ({ input, 2, runSamples });
+            for (int i = 0; i < runSamples; ++i)
+            {
+                const float louder = std::abs (dry[0][i]) >= std::abs (dry[1][i]) ? dry[0][i] : dry[1][i];
+                dryPeak = std::max (dryPeak, std::abs (static_cast<double> (louder)));
+                if (! external)
+                    key[i] = louder;
                 const double send = freeze.next().input;
                 for (int ch = 0; ch < 2; ++ch)
                 {
-                    dry[ch][i] = static_cast<float> (ch == 0 ? x : 0.85 * x);
                     const auto value = send * dry[ch][i];
                     delay.write (ch, static_cast<float> (cut > 20 ? highPass[ch].highPass (hp, value) : value));
                 }
@@ -288,6 +301,7 @@ private:
     int sample = 0;
     double energy = 0, lastSpace = 0, lastSize = 0;
     bool limitInput = false;
+    plugkit::InputStage inputStage;
     plugkit::ReverbTank tank;
     plugkit::Diffuser diffuser;
     plugkit::EarlyReflections early;

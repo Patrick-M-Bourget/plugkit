@@ -249,7 +249,6 @@ public:
             return PluginFooter::Reading { gain.convertFrom0to1 (gain.getValue()), p.parameter ("bypass").getValue() > 0.5f };
         };
         c.popover.emplace();
-        c.popover->panRing = true;
         return c;
     }
 

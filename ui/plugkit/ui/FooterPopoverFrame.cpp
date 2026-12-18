@@ -69,17 +69,23 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
 
 void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
 {
-    readout.onClick = [this, &readout] {
+    // Only a readout with a panel gets a chevron. Match Advanced in both states.
+    const auto showState = [&readout] (bool open) {
+        readout.setChevron (staple::TextChip::Chevron { open ? staple::Icon::dropdown : staple::Icon::chevronUp, 10.0f, 8.0f, 0.6f });
+        readout.setOpen (open);
+    };
+    showState (false);
+    readout.onClick = [this, &readout, showState] {
         if (isOpen())
             close();
         else
         {
             openFrom (readout);
-            readout.setOpen (isOpen());
+            showState (isOpen());
         }
     };
-    onClose = [this, &readout, &footer] {
-        readout.setOpen (false);
+    onClose = [this, &footer, showState] {
+        showState (false);
         footer.addChildComponent (*this);
     };
     footer.addChildComponent (*this);

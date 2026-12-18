@@ -1,6 +1,7 @@
 #include "PluginFooter.h"
 
 #include "staple/Tokens.h"
+#include "staple/Help.h"
 #include "staple/controls/TextChip.h"
 
 #include <algorithm>
@@ -23,6 +24,8 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
         popover = std::make_unique<OutputPopover> (processor, state, *config.popover);
         popover->attachTo (output, *this);
     }
+    else
+        staple::setHelp (output, "Drag to adjust gain. Double-click to reset to 0 dB.", "Output");
     if (config.viewSwitch && session.offersCompactView())
         views = std::make_unique<ViewSwitch> (session);
     for (juce::Component* child : { static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
@@ -90,7 +93,7 @@ void PluginFooter::resized()
         views->setBounds (row.removeFromRight (views->idealWidth()));
         row.removeFromRight (footer::gap);
     }
-    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
+    output.setBounds (row.removeFromRight (output.preferredWidth()));
     layoutItems (row);
 }
 
