@@ -6,6 +6,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ### Added
 
+- `SpectralDenoiseStage::prepareUpdates` keeps latency fixed during profile changes. `NoiseProfileExchange` hands off learned measurements and immutable snapshots. `NoiseProfileCodec` validates portable V1 profiles.
+
 - `plugkit::dynamics::NoiseProfileLearner` measures a three-second noise-only interval for the spectral denoiser. A rejected or cancelled measurement leaves the accepted profile intact.
 
 - `plugkit::dynamics::DeHumStage.h`: the static notch bank (static de-hum): one finite-depth matched notch per harmonic of a fundamental, applied to every channel the same way, the depth gliding on the run grid, bypass bit for bit ([#477](https://github.com/Patrick-M-Bourget/plugkit/issues/477))

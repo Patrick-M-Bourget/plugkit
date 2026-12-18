@@ -51,6 +51,7 @@ add_executable(plugkit_dsp_tests
     MeasureTest.cpp
     ModulationTest.cpp
     NoiseProfileLearnerTest.cpp
+    NoiseProfileUpdateTest.cpp
     NoSubnormalsTest.cpp
     NonFiniteTest.cpp
     NoteValueTest.cpp
