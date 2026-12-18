@@ -98,6 +98,12 @@ void FooterReadout::mouseUp (const juce::MouseEvent& e)
     staple::TextChip::mouseUp (e);
 }
 
+void FooterReadout::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! draggable || ! isEnabled() || ! slider.applyWheelStep (e, wheel))
+        juce::Component::mouseWheelMove (e, wheel);
+}
+
 bool FooterReadout::keyPressed (const juce::KeyPress& key)
 {
     if (draggable && slider.keyPressed (key))

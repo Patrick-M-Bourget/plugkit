@@ -2,6 +2,8 @@
 
 With [local plugin checkouts](COMPONENTS.md#review-the-production-editors), the first card on each available plugin page runs its production editor, processor, engine and factory presets against the current PlugKit tree. Use this card for design review. The Gallery supplies deterministic signals and a playhead. Host automation, real sidechain routing and audio playback still need host testing.
 
+Scroll down a tall Gallery page with the pointer over a knob. The page should move without changing the sound. In Output, hold Shift and turn the wheel over Pan, then Gain. Each step moves only the highlighted value by 1% or 0.1 dB respectively. Try the same gesture on the closed footer readout and on a processing ring in the main panel. Undo each step and check both the live editor and its linked study.
+
 On each live editor, Tab to Output, press Return to open the panel, then press Return on Output Gain. Enter `-3.25 dB`. Check that the study follows, Undo restores both, and Escape in the field leaves the panel open. Repeat on the pan ring with the pointer resting on the gain face. On knobs that toggle power, F2 should edit the amount while Space and Return still switch power.
 
 On all six Output panels, move from the gain face to the pan ring and then onto its value. The helper and readout should both follow Pan. Tab to the ring and press an arrow. Check that the value appears briefly and clears when focus leaves. Double-click the readout and enter `40 L`, then check the study and undo the edit. Switch to M/S and try `25 S`. Reverb1 Input stays L/R. Check that the Comp1 Ceiling meter stays passive.

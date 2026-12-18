@@ -34,7 +34,7 @@ int OutputReadout::preferredWidth() const
 void OutputReadout::makeDraggable()
 {
     outputGain().setArrowSteps (1.0, 0.1);
-    FooterReadout::makeDraggable ("Output Gain", "Output: Drag or use arrows. Shift for fine control. Double-click to reset to 0 dB. Click for output controls.");
+    FooterReadout::makeDraggable ("Output Gain", "Output: Drag or use arrows. Hold Shift for fine steps with arrows or wheel. Double-click to reset to 0 dB. Click for output controls.");
 }
 
 } // namespace plugkit::ui

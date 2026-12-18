@@ -52,6 +52,10 @@ public:
     // What a type-in field starts with for a value shown as shown: shown without the value suffix.
     juce::String textToType (const juce::String& shown) const;
 
+    // Forwarded from a knob, its outer lane or a draggable footer value.
+    // False leaves the event to the enclosing viewport.
+    bool applyWheelStep (const juce::MouseEvent&, const juce::MouseWheelDetails&);
+
     bool keyPressed (const juce::KeyPress& key) override;
     bool keyStateChanged (bool isKeyDown) override;
     void focusGained (FocusChangeType cause) override;
@@ -96,6 +100,10 @@ private:
     std::unique_ptr<MouseDrag> mouseDrag;
     float along (const juce::MouseEvent& e) const;
 
+    void step (int direction, bool fine);
+    float wheelTravel = 0.0f;
+    juce::int64 lastWheelTime = 0;
+    bool wheelFine = false;
     void endHeldStep();
     void childrenChanged() override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
