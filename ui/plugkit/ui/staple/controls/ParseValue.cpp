@@ -8,7 +8,7 @@
 namespace staple
 {
 
-std::optional<double> parseValue (const juce::String& text, const juce::String& unit)
+static std::optional<double> parseQuantity (const juce::String& text, const juce::String& unit, bool allowImplicitUnit)
 {
     // A true minus sign (U+2212), as the editor writes one, is a minus.
     const auto t = text.trim().toLowerCase().replaceCharacter (',', '.').replaceCharacter (juce::juce_wchar (0x2212), '-');
@@ -35,6 +35,8 @@ std::optional<double> parseValue (const juce::String& text, const juce::String& 
     double value = number.getDoubleValue();
     const auto suffix = juce::String (p).trim();
     const auto base = unit.trim().toLowerCase();
+    if (base.isEmpty() && ! allowImplicitUnit && suffix.isNotEmpty())
+        return {};
     if (suffix.isEmpty() || suffix == base || (suffix == "hz" && base.isEmpty()) || (suffix == "db" && base.isEmpty()))
         return value;
     if ((suffix == "k" || suffix == "khz") && (base.isEmpty() || base == "hz"))
@@ -46,21 +48,40 @@ std::optional<double> parseValue (const juce::String& text, const juce::String& 
     return std::nullopt;
 }
 
+std::optional<double> parseValue (const juce::String& text, const juce::String& unit)
+{
+    return parseQuantity (text, unit, true);
+}
+
 void useUnitEntry (plugkit::ui::KeyboardSlider& dial, const juce::String& unit, const juce::String& alternate)
 {
-    jassert (unit.isNotEmpty());
     dial.typedValueHint = [unit] {
+        if (unit.isEmpty()) return juce::String ("Enter a number");
         if (unit == "ms" || unit == "s") return juce::String ("Use ms or s");
         if (unit == "Hz") return juce::String ("Use Hz or kHz");
         return "Enter " + unit;
     };
     dial.parseTypedValue = [unit, alternate] (const juce::String& text) -> std::optional<double> {
-        auto value = parseValue (text, unit);
+        auto value = parseQuantity (text, unit, false);
         if (! value && alternate.isNotEmpty())
             value = parseValue (text, alternate);
         if (! value || ! std::isfinite (*value) || ((unit == "ms" || unit == "s" || unit == "Hz") && *value < 0))
             return {};
         return value;
+    };
+}
+
+void useSemitoneEntry (plugkit::ui::KeyboardSlider& dial)
+{
+    dial.typedValueHint = [] { return "Try +7 or +12"; };
+    dial.parseTypedValue = [&dial] (const juce::String& text) -> std::optional<double> {
+        const auto semitones = parseValue (text, "st");
+        if (semitones && std::isfinite (*semitones))
+            for (int i = juce::roundToInt (dial.getMinimum()); i <= juce::roundToInt (dial.getMaximum()); ++i)
+                if (const auto interval = parseValue (dial.getTextFromValue (i), "st");
+                    interval && juce::exactlyEqual (*semitones, *interval))
+                    return static_cast<double> (i);
+        return {};
     };
 }
 

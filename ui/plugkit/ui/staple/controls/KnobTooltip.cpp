@@ -218,10 +218,18 @@ void KnobTooltip::stopEditing (bool commit)
     {
         knob.commitTypedText (text);
     }
-    knob.endKeyFeedback();
-    refresh();
+    // Confirm a keyboard edit like an arrow step. A pointer edit goes
+    // straight back to the face or ring currently under the pointer.
+    const bool confirmRing = commit && typingIntoRing && knob.keyFeedback == Knob::KeyFeedback::ring
+                             && knob.ring && knob.ring->isInteractive() && knob.showKeyFeedback (Knob::KeyFeedback::ring);
+    if (! confirmRing)
+    {
+        knob.endKeyFeedback();
+        refresh();
+    }
     if (returnToControl && origin && origin->isShowing() && origin->isEnabled())
         origin->grabKeyboardFocus();
+    if (confirmRing) return;
     juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<KnobTooltip> (this)] {
         if (safe != nullptr && ! safe->isEditing() && ! safe->isMouseOver (true))
             safe->knob.hideTooltipUnlessHovered (TipWatchdog::pointer().roundToInt());

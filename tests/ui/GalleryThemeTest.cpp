@@ -326,6 +326,16 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
         CHECK (decay->getLocalBounds().contains (decay->satellite()->getBounds()));
     }
     CHECK (juce::roundToInt (strip->bulgeHeight()) == staple::ControlStrip::bulgeHeightFor (wheel->knob().getDiameter()));
+    auto* pitchRing = harness::findChild<staple::ParameterRing> (*frame, [] (auto& r) { return r.getName() == "Shimmer Pitch"; });
+    REQUIRE (pitchRing != nullptr);
+    for (const auto& [text, index] : { std::pair { "-12 st", 0 }, { "+7", 1 }, { "12 st", 2 }, { "19", 3 }, { "+24 st", 4 } })
+    {
+        REQUIRE (pitchRing->commitTypedText (text));
+        CHECK (juce::roundToInt (pitchRing->getValue()) == index);
+    }
+    CHECK_FALSE (pitchRing->commitTypedText ("+9 st"));
+    CHECK_FALSE (pitchRing->commitTypedText ("7 dB"));
+    CHECK (juce::roundToInt (pitchRing->getValue()) == 4);
     CHECK_FALSE (wheel->knob().commitTypedText ("2 kHz"));
     REQUIRE (wheel->knob().commitTypedText ("1650 ms"));
     CHECK (std::abs (study->knob().getValue() - 1.65) < 0.001);
@@ -1718,6 +1728,11 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     };
     REQUIRE (ring ("Low Cut") != nullptr);
     CHECK (ring ("Low Cut")->ringValue() == "Off");
+    REQUIRE (ring ("Low Cut")->commitTypedText ("1.2 kHz"));
+    CHECK_FALSE (ring ("Low Cut")->commitTypedText ("30%"));
+    CHECK (std::abs (ring ("Low Cut")->getValue() - 1200.0) < 0.01);
+    REQUIRE (ring ("Low Cut")->commitTypedText ("Off"));
+    CHECK (ring ("Low Cut")->ringValue() == "Off");
     auto* tone = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.getName() == "Tone"; });
     REQUIRE (tone != nullptr);
     CHECK (tone->valueText() == "Off");
@@ -1740,7 +1755,8 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     CHECK_FALSE (start->isEnabled());
     REQUIRE (ring ("Spread") != nullptr);
     CHECK (ring ("Cross") == nullptr);
-    ring ("Spread")->setValue (20, juce::sendNotificationSync);
+    CHECK_FALSE (ring ("Spread")->commitTypedText ("1/8"));
+    REQUIRE (ring ("Spread")->commitTypedText ("0.02 s"));
     CHECK (std::abs (view->drawnEchoes().front().seconds - 0.395) < 0.001);
     p.set ("delay_mode", 1);
     CHECK (ring ("Spread") == nullptr);

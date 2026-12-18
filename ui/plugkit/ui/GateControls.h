@@ -69,7 +69,6 @@ inline void configurePanel (PanelControls c)
     staple::useUnitEntry (c.lookahead.knob(), "ms");
     staple::useUnitEntry (c.lowCut.knob(), "Hz");
     staple::useUnitEntry (c.highCut.knob(), "Hz");
-    staple::useUnitEntry (c.knee, "dB");
     c.ratio.knob().setNumericFace ([dial = &c.ratio] (double) { return dial->valueText(); });
     for (auto* dial : { &c.lowCut, &c.highCut })
         dial->knob().setNumericFace ([] (double hz) { return valueText::frequency (hz); });
