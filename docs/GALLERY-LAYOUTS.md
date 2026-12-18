@@ -16,6 +16,8 @@ On each live card, open Output, narrow the window, then widen it again. Check th
 
 Double-click a knob readout in each live editor. Enter an incompatible unit, press Return and check that the original value stays put and the selected text is ready to replace. Correct it and undo once. Try `2k` on EQ1 Frequency, `-18 dB` on Gate1 Depth, `0.22 s` on Comp1 Release and `3 dB` on Limiter1 Gain. Delay1 Time accepts `1/4t` in Sync and `250 ms` in free time. Reverb1 Decay accepts `1650 ms` and `Infinite`.
 
+Check an outer ring independently of its centre. Tab to the ring, press Return, try an incompatible unit and replace the selected text. Use `-4.5 dB` for EQ1 Dynamic Range, `4 dB` for Gate1 Hysteresis, `0.08 s` for Comp1 Hold, `62%` for Limiter1 Release Link or `8 ms` for Delay1 Spread in Single mode. For Reverb1 Shimmer Pitch try `+9 st`, then `+7 st`. The second entry selects a fifth. Verify the brief readout and unchanged face, then undo once. The linked studies follow the edit and undo. EQ1 keeps its fixed band examples independent.
+
 Compare a linked study with its live control at the same dial position and after a double-click. For example, turn off Sync in Delay1 and set the left time to half travel. Both should show about 63 ms. Reset to 375 ms. Switch between Delay1 and Reverb1 to check that Mix resets to 30% and 25% respectively.
 
 | Product | Check in the live editor | How the studies differ |

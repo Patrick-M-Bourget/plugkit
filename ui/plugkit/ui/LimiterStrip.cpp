@@ -117,16 +117,20 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
                            "How full it sounds; the ring, where in level it adds it");
     clipKnob = &addKnob (params.clip, "Clip", sizes.small, staple::Icon::clip, "How much of the peaks it clips before it limits");
 
+    staple::useUnitEntry (transientLinkKnob->knob(), "%");
+    staple::useUnitEntry (effectKnob->knob(), "%");
+
     // The multi-function knobs (Pat, Dec 14) on hairline rings: Release Link on Transients', Inflate Curve on Effect's.
     releaseLinkOnRing = std::make_unique<staple::ParameterRing> (transientLinkKnob->knob(), params.releaseLink);
     curveOnRing = std::make_unique<staple::ParameterRing> (effectKnob->knob(), params.inflateCurve, staple::ParameterRing::Fill::fromCentre);
+    staple::useUnitEntry (*curveOnRing, {});
     for (auto* ring : { releaseLinkOnRing.get(), curveOnRing.get() })
     {
         ring->setStyle (staple::ParameterRing::Style::hairline);
         addAndMakeVisible (*ring);
     }
-    staple::setHelp (*releaseLinkOnRing, "How much the two channels share their slow limiting", "Release Link");
-    staple::setHelp (*curveOnRing, "Where Inflate adds its fullness, low or high in level", "Inflate Curve");
+    staple::setHelp (*releaseLinkOnRing, "Link the slow gain reduction between channels. At 100% both sides recover together.", "Release Link");
+    staple::setHelp (*curveOnRing, "Choose whether Inflate adds fullness to quieter or louder sounds.", "Inflate Curve");
 
     // Auto, an icon above Release (Pat, Dec 14: a knob's toggles are icons above it).
     autoRelease.setClickingTogglesState (true);

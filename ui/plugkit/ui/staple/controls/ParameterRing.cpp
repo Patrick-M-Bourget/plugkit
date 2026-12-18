@@ -1,6 +1,7 @@
 // New in plugkit: the multi-function knob's second control, on RangeRing's lane and hint (RangeRing.cpp).
 
 #include "ParameterRing.h"
+#include "ParseValue.h"
 
 #include "../LookAndFeel.h"
 #include "../Tokens.h"
@@ -39,6 +40,23 @@ ParameterRing::ParameterRing (Knob& k, juce::RangedAudioParameter& parameter, Fi
         choices = choice->choices.size();
         // The arrows step one choice.
         setArrowSteps (1.0, 1.0);
+    }
+    else
+    {
+        // Use the parameter label even when the readout omits the unit. A
+        // float parameter's fallback parser can turn invalid text into zero.
+        const auto unit = parameter.getLabel().trim();
+        if (unit == "dB" || unit == "ms" || unit == "s" || unit == "Hz" || unit == "%")
+            useUnitEntry (*this, unit);
+        if (unit == "Hz")
+            parseTypedValue = [this, parse = parseTypedValue] (const juce::String& text) -> std::optional<double> {
+                if (text.trim().equalsIgnoreCase ("Off"))
+                {
+                    const auto low = spokenValue ? spokenValue (getMinimum()) : getTextFromValue (getMinimum());
+                    if (low.equalsIgnoreCase ("Off")) return getMinimum();
+                }
+                return parse (text);
+            };
     }
     knob.setRing (this, lane, offset, tokens::knob::ringHitWidth);
     knob.addKeyListener (this);

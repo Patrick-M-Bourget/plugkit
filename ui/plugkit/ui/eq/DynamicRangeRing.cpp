@@ -4,6 +4,7 @@
 #include "plugkit/ui/eq/DynamicRangeRing.h"
 
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include <cmath>
 
@@ -12,6 +13,7 @@ namespace plugkit::ui::eq
 
 DynamicRangeRing::DynamicRangeRing (EqHost& h, BandEditing& e, staple::Knob& gain) : RangeRing (gain, "Dynamic Range"), host (h), editing (e)
 {
+    staple::useUnitEntry (*this, "dB");
     liveValue = [this] { return liveGain(); };
     bypassed = [this] { return slot != 0 && editing.band (slot).dynamicsBypass; };
 }

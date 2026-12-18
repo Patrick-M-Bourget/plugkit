@@ -623,14 +623,6 @@ staple::HeroControl& heroDial (PageContext& page, Specimen& s, const char* id, c
     return hero;
 }
 
-staple::ParameterRing& heroRing (PageContext& page, Specimen& s, staple::HeroControl& hero, const char* id)
-{
-    auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter (id));
-    ring.setStyle (staple::ParameterRing::Style::hairline);
-    hero.addRing (ring);
-    return ring;
-}
-
 void fitStudy (Specimen& s, StudyFrame& frame, int width, int height)
 {
     frame.editor.study.setSize (width, height);
@@ -815,14 +807,13 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
         staple::setHelp (ring, help, page.parameter (id).getName (64));
         return ring;
     };
-    auto& spread = outer (time, "delay_spread", "Offset the two echo times in Single mode.");
-    auto& cross = outer (feedback, "delay_cross", "Set how much of each Ping-pong repeat crosses to the other side.");
+    auto& spread = outer (time, "delay_spread", "Offset the left and right echoes in Single mode.");
+    auto& cross = outer (feedback, "delay_cross", "Set how much of each repeat crosses to the other side in Ping-pong mode.");
     staple::useUnitEntry (feedback.knob(), "%");
     staple::useUnitEntry (mix.knob(), "%");
-    staple::useUnitEntry (spread, "ms");
     time.addRing (spread);
     feedback.addRing (cross);
-    mix.addRing (outer (mix, "width", "Narrow the stereo echoes or spread them across the field."));
+    mix.addRing (outer (mix, "width", "Set the stereo width of the echoes. At 0% they meet in the centre."));
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
     panel.threshold().describe (page.parameter ("delay_gate_threshold"));
     s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("delay_gate_threshold"), nullptr, nullptr);
@@ -860,7 +851,7 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     };
     auto& tone = dial (0, "delay_tone", "Tone", Icon::tone);
     tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
-    auto& low = outer (tone, "lowcut", "Remove bass from the echoes on each repeat.", Ring::Fill::band);
+    auto& low = outer (tone, "lowcut", "Remove bass from each repeat. Turn fully left for Off.", Ring::Fill::band);
     low.setBandScale ({ 20.0, 20000.0,
                         [] (double a, double b, double x) { return a * std::pow (b / a, x); },
                         [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
@@ -1795,8 +1786,16 @@ void reverbPage (PageContext& page)
             s.place (r, k.knob().getBounds() + k.getPosition());
             return r;
         };
-        ring (shimmer, "shimmer_pitch", "Choose the pitch interval of the rising tail.");
-        auto& duck = ring (mix, "reverb_duck", "Dip the reverb while the input plays.");
+        auto& pitchRing = ring (shimmer, "shimmer_pitch", "Shift the tail by -12, +7, +12, +19 or +24 semitones.");
+        // The live parameter adds "st" to its names. Keep the editor's
+        // compact signed readout on both the live and standalone studies.
+        pitchRing.textFromValueFunction = [&interval = page.parameter ("shimmer_pitch")] (double index) {
+            const auto name = interval.getText (interval.convertTo0to1 (static_cast<float> (index)), 32);
+            return name.upToFirstOccurrenceOf (" st", false, true).replaceCharacter ('-', juce::juce_wchar (0x2212));
+        };
+        pitchRing.spokenValue = pitchRing.textFromValueFunction;
+        staple::useSemitoneEntry (pitchRing);
+        auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the input plays so the dry sound stays clear.");
         duck.spokenValue = percent;
         auto& preSync = s.make<staple::SectionTab> ("Sync");
         preSync.setIcon (Icon::note);
@@ -1854,13 +1853,12 @@ void reverbPage (PageContext& page)
         auto& hold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold"));
         hold.setStyle (staple::ParameterRing::Style::hairline);
         hold.spokenValue = [] (double x) { return valueText::time (x); };
-        staple::setHelp (hold, "Set how long the gate stays open.", "Gate Hold");
+        staple::setHelp (hold, "Set how long the gate stays open before release begins.", "Gate Hold");
         auto& beatHold = s.make<staple::ParameterRing> (release, page.parameter ("reverb_hold_note"));
         beatHold.spokenValue = [] (double v) { return valueText::noteValue (plugkit::noteValueAt (juce::roundToInt (v), 18)); };
         beatHold.textFromValueFunction = beatHold.spokenValue;
-        staple::useUnitEntry (hold, "ms");
         staple::useNoteEntry (beatHold, page.parameter ("reverb_hold_note").getNumSteps());
-        staple::setHelp (beatHold, "Set the hold in note lengths at 120 BPM, up to one second.", "Gate Hold");
+        staple::setHelp (beatHold, "Set how long the gate stays open in beats, up to one second.", "Gate Hold");
         auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", Icon::note);
         sync.setTitle ("Gate Hold Sync");
         sync.setClickingTogglesState (true);
@@ -2427,7 +2425,7 @@ juce::Component& compressorAdvanced (PageContext& page, Specimen& s, plugkit::ui
             auto& range = s.make<staple::ParameterRing> (dial.knob(), page.parameter ("comp_gate_range"));
             range.setStyle (staple::ParameterRing::Style::hairline);
             dial.knob().setEndDotsVisible (false);
-            staple::setHelp (range, "Limit how far the gate closes.", "Gate Range");
+            staple::setHelp (range, "Limit how far the gate turns down quiet sounds.", "Gate Range");
         }
         const int offset = (86 - dial.knob().getIdealSize()) / 2;
         dial.setLabelGap (offset + 4);
@@ -2481,7 +2479,7 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
     auto& drive = knob (264, "comp_drive", "Drive", staple::Icon::clip, "Set the amount of saturation. Adjust Colour on the outer ring.");
     auto& colourRing = s.make<staple::ParameterRing> (drive.knob(), page.parameter ("comp_colour"));
     colourRing.setStyle (staple::ParameterRing::Style::hairline);
-    staple::setHelp (colourRing, "Set how much distortion the compressor style adds as it compresses.", "Colour");
+    staple::setHelp (colourRing, "Set how much distortion the selected style adds during compression.", "Colour");
     drive.addAndMakeVisible (colourRing);
     drive.alignInColumn (drive.getBounds(), 44, 85);
     colourRing.setBounds (drive.knob().getBounds());
@@ -2739,7 +2737,10 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     auto& release = heroDial (page, s, "comp_release", "Release", staple::Icon::release);
     staple::useUnitEntry (attack.knob(), "ms");
     staple::useUnitEntry (release.knob(), "ms");
-    staple::useUnitEntry (heroRing (page, s, release, "comp_hold"), "ms");
+    auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("comp_hold"));
+    hold.setStyle (staple::ParameterRing::Style::hairline);
+    staple::setHelp (hold, "Keep gain reduction steady for this long before release begins.", "Hold");
+    release.addRing (hold);
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Ratio", "Ratio", "", "");
     panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     panel.firstKnob().setBipolar (false);
@@ -2749,6 +2750,7 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     s.make<Attachment> (page.parameter ("ratio"), panel.firstKnob());
     auto& knee = s.make<staple::ParameterRing> (panel.firstKnob(), page.parameter ("knee"));
     knee.setStyle (staple::ParameterRing::Style::hairline);
+    staple::setHelp (knee, "Increase the knee for a gentler transition around the threshold.", "Knee");
     panel.addRing (knee);
     auto& follow = s.make<staple::PillButton> ("Follow");
     follow.setClickingTogglesState (true);

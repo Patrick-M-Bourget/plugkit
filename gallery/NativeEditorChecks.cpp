@@ -54,6 +54,8 @@ bool checkStudies (const LiveStudies& live)
         const auto expected = [&] (float value) { return binding.inverted ? 1.0f - value : value; };
         bool same = juce::approximatelyEqual (source.getNormalisableRange().interval, example->getNormalisableRange().interval)
                     && std::abs (expected (source.getDefaultValue()) - example->getDefaultValue()) < 1.0e-5f;
+        if (dynamic_cast<juce::AudioParameterFloat*> (example))
+            same = same && example->getLabel() == source.getLabel();
         for (int n = 0; n <= 16; ++n)
         {
             const auto position = static_cast<float> (n) / 16;
@@ -470,6 +472,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (card && label && card->titleText() == "Dynamic Range"
                            && card->getWidth() <= label->getWidth() + 2 * staple::tokens::bandPanel::knobGap, "range readout clears adjacent columns");
                 }
+                const auto* outer = dynamic_cast<const plugkit::ui::KeyboardSlider*> (knob->pointerHelpTarget());
                 save ("-processing-ring");
                 knob->endRingKeyFeedback();
                 editor->helpStrip().showHelpOf (nullptr);
@@ -478,6 +481,62 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
 
                 // The processor must see no gesture on a rejected unit. Verify
                 // the visible editor and the correction, then undo one edit.
+                const auto correct = [&] (staple::Knob& owner, const plugkit::ui::KeyboardSlider& target,
+                                         const juce::String& wrong, const juce::String& right,
+                                         double expected = 0, const char* linked = nullptr) {
+                    const bool ring = &owner != &target;
+                    const auto* study = linked ? studies.parameterState().getRawParameterValue (linked) : nullptr;
+                    if (linked) check (study != nullptr, "linked processing ring");
+                    if (! target.parseTypedValue || ! owner.editFromKeyboard (ring))
+                    {
+                        std::cerr << "Missing editor for " << target.getTitle() << std::endl;
+                        check (false, "processing edit");
+                        return;
+                    }
+                    editor->helpStrip().showHelpOf (&target);
+                    const auto original = target.getValue();
+                    const auto before = history.undoSteps();
+                    auto* card = owner.getKnobTooltip();
+                    auto* field = card ? card->getEditor() : nullptr;
+                    if (! field) { check (false, "processing field"); return; }
+                    field->setText (wrong);
+                    field->keyPressed (enter);
+                    pump (180);
+                    if (! card->getEditor()) { check (false, "rejected unit should stay editable"); return; }
+                    check (field->getHighlightedText() == wrong && history.undoSteps() == before
+                           && juce::approximatelyEqual (original, target.getValue()), "unit rejection preserves value and history");
+                    save (ring ? "-ring-retry" : "-unit-retry");
+                    field->insertTextAtCaret (right);
+                    pump (100);
+                    save (ring ? "-ring-entry" : "-unit-entry");
+                    field->keyPressed (enter);
+                    pump (100);
+                    check (! card->isEditing() && history.undoSteps() == before + 1
+                           && ! juce::approximatelyEqual (original, target.getValue()), "corrected parameter is one edit");
+                    if (ring)
+                    {
+                        check (std::abs (target.getValue() - expected) < 0.001 && juce::approximatelyEqual (face, owner.getValue()),
+                               "interval or amount applied to the outer ring only");
+                        if (study) check (std::abs (study->load() - expected) < 0.001, "study follows processing ring");
+                        check (owner.isRingLit() && owner.isTooltipShown() && owner.isTooltipOnRing()
+                               && card->valueText() == owner.tooltipValue(), "brief confirmation on the edited ring");
+                        save ("-ring-applied");
+                        owner.endRingKeyFeedback();
+                    }
+                    editor->helpStrip().showHelpOf (nullptr);
+                    if (history.undoSteps() > before) history.undo();
+                    pump (100);
+                    check (std::abs (original - target.getValue()) < 0.001, "undo corrected parameter");
+                    if (study) check (std::abs (study->load() - original) < 0.001, "study follows ring undo");
+                };
+                if (! outer || outer == knob) { check (false, "independent ring target"); return; }
+                if (info.slug == "reverb1") correct (*knob, *outer, "+9 st", "+7 st", 1, "shimmer_pitch");
+                if (info.slug == "delay1") correct (*knob, *outer, "1/8", "8 ms", 8, "delay_spread");
+                if (info.slug == "limiter1") correct (*knob, *outer, "3 dB", "62%", 62, "release_link");
+                if (info.slug == "comp1") correct (*knob, *outer, "3 dB", "0.08 s", 80, "comp_hold");
+                if (info.slug == "gate1") correct (*knob, *outer, "3 ms", "4 dB", 4, "hysteresis");
+                if (info.slug == "eq1") correct (*knob, *outer, "3 ms", "-4.5 dB", -4.5);
+
                 auto* dial = knob;
                 if (info.slug == "limiter1" || info.slug == "reverb1")
                 {
@@ -489,34 +548,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const juce::String right = info.slug == "comp1" ? "0.22 s" : info.slug == "gate1" ? "-32 dB"
                                          : info.slug == "limiter1" ? "3 dB" : info.slug == "reverb1" ? "1650 ms"
                                          : info.slug == "delay1" ? "1/4t" : "2 dB";
-                if (! dial->parseTypedValue || ! dial->editFromKeyboard (false))
-                {
-                    std::cerr << "Missing editor for " << dial->getTitle() << std::endl;
-                    check (false, "processing face edit");
-                    return;
-                }
-                const auto original = dial->getValue();
-                const auto before = history.undoSteps();
-                auto* card = dial->getKnobTooltip();
-                auto* field = card ? card->getEditor() : nullptr;
-                if (! field) { check (false, "processing field"); return; }
-                field->setText (wrong);
-                field->keyPressed (enter);
-                pump (180);
-                if (! card->getEditor()) { check (false, "rejected unit should stay editable"); return; }
-                check (field->getHighlightedText() == wrong && history.undoSteps() == before
-                       && juce::approximatelyEqual (original, dial->getValue()), "unit rejection preserves value and history");
-                save ("-unit-retry");
-                field->insertTextAtCaret (right);
-                pump (100);
-                save ("-unit-entry");
-                field->keyPressed (enter);
-                pump (100);
-                check (! card->isEditing() && history.undoSteps() == before + 1
-                       && ! juce::approximatelyEqual (original, dial->getValue()), "corrected face is one edit");
-                if (history.undoSteps() > before) history.undo();
-                pump (100);
-                check (std::abs (original - dial->getValue()) < 0.001, "undo corrected processing face");
+                correct (*dial, *dial, wrong, right);
             };
             const auto checkSlideOut = [&] (staple::Icon primary, std::optional<staple::Icon> secondary = {}) {
                 auto* slide = first<staple::SlideOutPanel> (*editor);

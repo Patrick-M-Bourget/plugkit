@@ -357,7 +357,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     staple::setHelp (*slope, "How steeply the curve rolls off beyond Frequency", "Slope");
     staple::setHelp (frequency, "The Band's centre or corner frequency", "Frequency");
     staple::setHelp (gain, "How much the Band boosts or cuts", "Gain");
-    staple::setHelp (ring, "Drag the ring to set how far Gain moves with the signal", "Dynamic Range");
+    staple::setHelp (ring, "Set how far the band can move from its gain. Negative values cut and positive values boost.", "Dynamic Range");
     staple::setHelp (q, "How sharply the curve bends around Frequency", "Q");
     staple::setHelp (placement, "Which part of the stereo signal the Band processes", "Stereo Placement");
     staple::setHelp (clearDynamics, "Puts every dynamics setting back, so the Band is no longer dynamic", "Clear Dynamics");

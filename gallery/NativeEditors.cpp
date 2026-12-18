@@ -355,6 +355,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
             return std::make_unique<juce::AudioParameterInt> (id, title, juce::roundToInt (range.start), juce::roundToInt (range.end),
                                                               juce::roundToInt (initial));
         return std::make_unique<juce::AudioParameterFloat> (id, title, range, initial, juce::AudioParameterFloatAttributes()
+            .withLabel (source.getLabel())
             .withStringFromValueFunction ([&source] (float v, int max) { return source.getText (source.convertTo0to1 (v), max); })
             .withValueFromStringFunction ([&source] (const juce::String& text) { return source.convertFrom0to1 (source.getValueForText (text)); }));
     });

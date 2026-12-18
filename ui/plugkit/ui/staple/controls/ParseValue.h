@@ -13,9 +13,11 @@ namespace plugkit::ui { class KeyboardSlider; }
 namespace staple
 {
 
-// Install a strict editor on a physical quantity. The optional alternate
+// An empty unit accepts bare numbers only. The optional alternate
 // label uses the same numeric scale (e.g. dBTP on Ceiling).
 void useUnitEntry (plugkit::ui::KeyboardSlider&, const juce::String& unit, const juce::String& alternate = {});
+// The positions on a pitch ring are choice indices. Type the displayed semitone interval.
+void useSemitoneEntry (plugkit::ui::KeyboardSlider&);
 void useNoteEntry (plugkit::ui::KeyboardSlider&, int noteCount);
 void useDecayEntry (plugkit::ui::KeyboardSlider&);
 
