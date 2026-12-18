@@ -211,7 +211,7 @@ void Knob::setArcOrigin (double value)
 
 void Knob::setRing (RingHandler* handler, float width, float offset, float hitWidth)
 {
-    endRingKeyFeedback();
+    endKeyFeedback();
     ringHitWidth = hitWidth;
     ring = handler;
     ringHovered = ringDragging = readoutOnRing = false;
@@ -466,7 +466,7 @@ void Knob::mouseEnter (const juce::MouseEvent& e)
 
 void Knob::mouseMove (const juce::MouseEvent& e)
 {
-    endRingKeyFeedback();
+    endKeyFeedback();
     const bool over = isEnabled() && isOnRingAsHit (e);
     if (over != ringHovered)
     {
@@ -502,7 +502,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown())
         return;
-    endRingKeyFeedback();
+    endKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.
     if (isInRingLane (e.position) && ! ring->isInteractive())
         return;
@@ -587,7 +587,21 @@ bool Knob::keyPressed (const juce::KeyPress& key)
         togglePower();
         return true;
     }
-    return plugkit::ui::KeyboardSlider::keyPressed (key);
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        return editFromKeyboard (false);
+    if (! plugkit::ui::KeyboardSlider::keyPressed (key)) return false;
+    // Numeric faces already show the changing value.
+    if (! paintFaceContent || hasPowerToggle())
+        showKeyFeedback (KeyFeedback::face);
+    else
+        endKeyFeedback();
+    return true;
+}
+
+void Knob::focusLost (FocusChangeType cause)
+{
+    plugkit::ui::KeyboardSlider::focusLost (cause);
+    endKeyFeedback();
 }
 
 void Knob::valueChanged()
@@ -678,22 +692,39 @@ const juce::Component* Knob::pointerHelpTarget() const
     return this;
 }
 
-void Knob::showRingKeyFeedback()
+bool Knob::editFromKeyboard (bool onRing)
 {
-    if (! isShowing() || ! isEnabled() || ! ring || isMouseDragging() || ringDragging || (tooltip && tooltip->isEditing()))
-        return;
-    ringKeyFeedback = true;
-    ringKeyUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
-    showTooltip();
-    if (! isTooltipShown()) ringKeyFeedback = false;
-    litChanged();
+    if (onRing && (! ring || ! ring->ringAcceptsTypedText() || ! ring->isInteractive()))
+        return false;
+    if (! showKeyFeedback (onRing ? KeyFeedback::ring : KeyFeedback::face))
+        return false;
+    auto* origin = juce::Component::getCurrentlyFocusedComponent();
+    if (origin != this && origin != dynamic_cast<juce::Component*> (ring))
+        origin = nullptr;
+    tooltip->startEditing (origin);
+    return tooltip->isEditing();
 }
 
-void Knob::endRingKeyFeedback()
+bool Knob::showKeyFeedback (KeyFeedback target)
 {
-    if (! ringKeyFeedback) return;
-    ringKeyFeedback = false;
-    if (tooltip && ! tooltip->isEditing())
+    if (! isShowing() || ! isEnabled() || (target == KeyFeedback::ring && ! ring)
+        || isMouseDragging() || ringDragging || (tooltip && tooltip->isEditing()))
+        return false;
+    keyFeedback = target;
+    keyUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+    showTooltip();
+    if (! isTooltipShown()) keyFeedback = KeyFeedback::none;
+    litChanged();
+    return keyFeedback != KeyFeedback::none;
+}
+
+void Knob::endKeyFeedback()
+{
+    // Opening a field transfers focus to it. Keep its original target lit
+    // while the pointer crosses the other part of the control.
+    if (keyFeedback == KeyFeedback::none || (tooltip && tooltip->isEditing())) return;
+    keyFeedback = KeyFeedback::none;
+    if (tooltip)
     {
         if (hovered) tooltip->refresh();
         else hideTooltip();
@@ -703,10 +734,10 @@ void Knob::endRingKeyFeedback()
 
 void Knob::watchTooltip (juce::Point<float> pointer)
 {
-    if (ringKeyFeedback)
+    if (keyFeedback != KeyFeedback::none)
     {
-        if (juce::Time::getMillisecondCounterHiRes() < ringKeyUntil) return;
-        endRingKeyFeedback();
+        if (juce::Time::getMillisecondCounterHiRes() < keyUntil) return;
+        endKeyFeedback();
     }
     if (isMouseButtonDown() || tooltip == nullptr || tooltip->isEditing())
     {

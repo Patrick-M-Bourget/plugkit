@@ -67,8 +67,8 @@ public:
     // and the same disabled opacity. Hit testing and the editable readout stay on the knob.
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> paintFaceContent;
     // The face and outer lane are separate targets. A drag owns its target until release.
-    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
-    bool isRingLit() const { return ringDragging || ringHovered || ringKeyFeedback; }
+    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown() || keyFeedback == KeyFeedback::face); }
+    bool isRingLit() const { return ringDragging || (keyFeedback == KeyFeedback::none ? ringHovered : keyFeedback == KeyFeedback::ring); }
     // A graph can point back to an edit target without claiming a mouse
     // gesture or opening a second value readout.
     void highlightFromGraph (bool highlight, bool outer)
@@ -171,11 +171,13 @@ public:
     // watchdog's checks (TipWatchdog::periodMs, so 480 ms) after the one that finds the pointer there. The way keeps
     // the Readout while the pointer crosses it, not while it rests there.
     static constexpr int restOnWayChecks = 6;
-    bool isTooltipOnRing() const { return ring != nullptr && (readoutOnRing || ringDragging || ringKeyFeedback); }
+    bool isTooltipOnRing() const { return ring != nullptr && (ringDragging || (keyFeedback == KeyFeedback::none ? readoutOnRing : keyFeedback == KeyFeedback::ring)); }
     // A ring receives gestures through the knob, but has its own help and value.
     const juce::Component* pointerHelpTarget() const;
-    void showRingKeyFeedback();
-    void endRingKeyFeedback();
+    void showRingKeyFeedback() { showKeyFeedback (KeyFeedback::ring); }
+    void endRingKeyFeedback() { endKeyFeedback(); }
+    // Return or F2 targets the focused part, regardless of where the pointer rests.
+    bool editFromKeyboard (bool onRing);
     juce::String tooltipValue();
     bool isTooltipShown() const;
     KnobTooltip* getKnobTooltip() const { return tooltip.get(); }
@@ -194,6 +196,7 @@ public:
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent&) override {}
     bool keyPressed (const juce::KeyPress& key) override;
+    void focusLost (FocusChangeType cause) override;
     void valueChanged() override;
     void enablementChanged() override;
     void parentHierarchyChanged() override;
@@ -254,8 +257,11 @@ private:
     bool readoutOnRing = false;
 
     bool ringDragging = false;
-    bool ringKeyFeedback = false;
-    double ringKeyUntil = 0;
+    enum class KeyFeedback { none, face, ring };
+    KeyFeedback keyFeedback = KeyFeedback::none;
+    double keyUntil = 0;
+    bool showKeyFeedback (KeyFeedback target);
+    void endKeyFeedback();
 
     // Where the watchdog last found the pointer on the way to the Readout, and only there, and its checks since then
     // with the pointer still at that whole pixel.

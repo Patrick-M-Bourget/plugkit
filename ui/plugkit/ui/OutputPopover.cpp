@@ -65,6 +65,25 @@ juce::String outputPanText (double pan, bool midSide)
 
 namespace
 {
+// Host gain parsers may treat malformed text as zero. Keep a typo or a
+// frequency suffix from changing level when editing the Output panel.
+std::optional<double> parseGain (const juce::String& text, bool silent, const juce::String& unit = {})
+{
+    auto t = text.trim().toLowerCase().replaceCharacter (juce::juce_wchar (0x2212), '-');
+    // A ceiling may include its reference in the readout, e.g. dBFS in comp1.
+    if (unit.startsWithIgnoreCase ("db") && t.endsWithIgnoreCase (unit))
+        t = t.dropLastCharacters (unit.length()).trimEnd();
+    else if (t.endsWith ("db"))
+        t = t.dropLastCharacters (2).trimEnd();
+    if (silent && (t == "-inf" || t == juce::String::fromUTF8 ("-∞")))
+        return outputGainSilentDb;
+    if (! t.containsOnly ("0123456789.,+-"))
+        return std::nullopt;
+    const auto value = staple::parseValue (t);
+    if (! value || ! std::isfinite (*value)) return std::nullopt;
+    return value;
+}
+
 // Accept the exact readout, a signed percentage, or a centre command.
 // Never turn an unrecognised direction into a positive pan or a reset.
 std::optional<double> parsePan (const juce::String& text, bool midSide)
@@ -144,6 +163,9 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     outputGain.setArrowSteps (1.0, 0.1);
     outputGainAttachment = std::make_unique<SliderAttachment> (state, ids.outputGain, outputGain);
     outputGain.describe (parameterOf (state, ids.outputGain));
+    outputGain.parseTypedValue = [this] (const juce::String& text) {
+        return parseGain (text, outputGain.getMinimum() <= outputGainSilentDb);
+    };
     if (options.panRing)
     {
         // Output Pan around Output Gain, from 12 o'clock either way, read as the slider's readout reads it.
@@ -187,6 +209,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         inputGain->setArrowSteps (1.0, 0.1);
         inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
         inputGain->describe (gain);
+        inputGain->parseTypedValue = [] (const juce::String& text) { return parseGain (text, false); };
         inputGain->setTitle (gain.getName (100));
         inputGain->setTooltip (options.input.gainTooltip);
         inputPan = std::make_unique<staple::ParameterRing> (*inputGain, parameterOf (state, options.input.pan), staple::ParameterRing::Fill::fromCentre);
@@ -202,6 +225,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         ceilingAttachment = std::make_unique<SliderAttachment> (state, extras.ceiling, *ceiling);
         auto& parameter = parameterOf (state, extras.ceiling);
         ceiling->describe (parameter);
+        ceiling->parseTypedValue = [unit = parameter.getLabel()] (const juce::String& text) { return parseGain (text, false, unit); };
         ceiling->setTitle (parameter.getName (100));
         // Made before the knob is put under the editor, as it joins the editor's tick with it.
         if (extras.limiterGainReduction != nullptr)
@@ -244,9 +268,9 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         };
     }
     // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
-    staple::setHelp (outputGain, "Drag up for louder. Arrows adjust by 1 dB, Shift by 0.1 dB. Double-click for 0 dB.", "Output Gain");
+    staple::setHelp (outputGain, "Drag up for louder. Return to type. Arrows move 1 dB, Shift moves 0.1 dB. Double-click for 0 dB.", "Output Gain");
     if (panRing != nullptr)
-        staple::setHelp (*panRing, "Drag the ring to balance the output. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Output Pan");
+        staple::setHelp (*panRing, "Drag the ring to balance the output. Return to type. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Output Pan");
     else
         staple::setHelp (outputPan, "Moves the output toward one side; double-click to centre", "Output Pan");
     staple::setHelp (*panMode, "Whether Output Pan balances Left against Right, or Mid against Side", "Pan Mode");
@@ -256,7 +280,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     if (inputGain != nullptr)
     {
         staple::setHelp (*inputGain, staple::helpLineOf (options.input.gainTooltip), inputGain->getTitle());
-        staple::setHelp (*inputPan, "Drag the ring to balance the input. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Input Pan");
+        staple::setHelp (*inputPan, "Drag the ring to balance the input. Return to type. Double-click to centre. Arrows move 5%, Shift moves 1%.", "Input Pan");
     }
     if (ceiling != nullptr)
         staple::setHelp (*ceiling, "The highest level the output may reach; drag down to leave more headroom", ceiling->getTitle());

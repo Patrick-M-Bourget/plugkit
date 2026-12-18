@@ -42,7 +42,7 @@ public:
     void appear();
     void disappear();
 
-    void startEditing();
+    void startEditing (juce::Component* keyboardOrigin = nullptr);
     bool isEditing() const { return editor != nullptr; }
     // The type-in field while it is open.
     juce::TextEditor* getEditor() const { return editor.get(); }
@@ -61,6 +61,8 @@ private:
     std::unique_ptr<juce::TextEditor> editor;
     // Whether the open field types into the knob's ring (Knob::RingHandler::ringCommitTypedText) rather than the knob.
     bool typingIntoRing = false;
+    juce::String initialText;
+    juce::Component::SafePointer<juce::Component> restoreFocus;
 };
 
 } // namespace staple

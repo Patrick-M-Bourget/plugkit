@@ -708,6 +708,84 @@ TEST_CASE ("Output pan help and the readout follow the active lane and return to
     CHECK (knob.pointerHelpTarget() == &knob);
 }
 
+TEST_CASE ("Output keyboard entry targets the focused knob or ring and returns focus after Enter or Escape")
+{
+    Footer host (true, {}, true);
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    REQUIRE (host.settleUntil ([&] { return ! host.popover.isTransformed(); }));
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    auto& pan = *host.popover.outputPanRing();
+    const juce::KeyPress enter (juce::KeyPress::returnKey);
+    const auto start = [&] (juce::Component& target, const juce::KeyPress& key) {
+        target.grabKeyboardFocus();
+        REQUIRE (host.press (key));
+        auto* tip = gain.getKnobTooltip();
+        REQUIRE (tip != nullptr);
+        REQUIRE (tip->isEditing());
+        CHECK (tip->titleText() == target.getTitle());
+        CHECK (gain.isRingLit() == (&target == &pan));
+        REQUIRE (tip->getEditor()->hasKeyboardFocus (false));
+        return tip->getEditor();
+    };
+    const auto lane = gain.getFaceCentre().translated (0, -gain.getFaceRadius() - 5);
+    gain.mouseEnter (harness::mouseEvent (gain, lane, {}));
+    host.set ("output_gain", -6.253f);
+    const auto before = host.undoSteps();
+    start (gain, enter);
+    REQUIRE (host.press (enter));
+    CHECK (gain.hasKeyboardFocus (false));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-6.253, 0.0001));
+    CHECK (host.undoSteps() == before);
+    start (gain, enter)->setText ("-12.5 dB");
+    REQUIRE (host.press (enter));
+    CHECK (gain.hasKeyboardFocus (false));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-12.5, 0.001));
+    CHECK (host.undoSteps() == before + 1);
+    gain.mouseMove (harness::mouseEvent (gain, gain.getFaceCentre(), {}));
+    start (pan, enter)->setText ("25 R");
+    REQUIRE (host.press (escape));
+    CHECK (pan.hasKeyboardFocus (false));
+    CHECK (host.popover.isOpen());
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (0, 0.001));
+    CHECK (host.undoSteps() == before + 1);
+    auto* panField = start (pan, juce::KeyPress (juce::KeyPress::F2Key));
+    auto delayedLoss = panField->onFocusLost;
+    panField->setText ("35 L");
+    REQUIRE (host.press (enter));
+    CHECK (pan.hasKeyboardFocus (false));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-35, 0.001));
+    CHECK (host.undoSteps() == before + 2);
+    auto* gainField = start (gain, enter);
+    gainField->setText ("9");
+    // The harness runs timers only. Deliver the queued JUCE focus callbacks explicitly.
+    delayedLoss();
+    REQUIRE (gain.getKnobTooltip()->getEditor() == gainField);
+    pan.grabKeyboardFocus();
+    gainField->onFocusLost();
+    CHECK (pan.hasKeyboardFocus (false));
+    CHECK_FALSE (gain.getKnobTooltip()->isEditing());
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-12.5, 0.001));
+    CHECK (host.undoSteps() == before + 2);
+}
+
+TEST_CASE ("Output gain rejects malformed values and unrelated units without moving gain or starting an edit")
+{
+    Footer host (true, {}, true);
+    host.openPopover();
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    host.set ("output_gain", -9.0f);
+    const auto before = host.undoSteps();
+    for (auto text : { "two", "4 kHz", "-6 dBFS", "7k", "1.2.3", "+inf", "NaN", "9%", "12 s", "--3" })
+        CHECK_FALSE (gain.commitTypedText (text));
+    CHECK_THAT (gain.getValue(), WithinAbs (-9, 0.001));
+    CHECK (host.undoSteps() == before);
+    CHECK (gain.commitTypedText ("-inf dB"));
+    CHECK_THAT (gain.getValue(), WithinAbs (gain.getMinimum(), 0.001));
+    CHECK (gain.commitTypedText ("-3,25 dB"));
+    CHECK_THAT (gain.getValue(), WithinAbs (-3.25, 0.001));
+}
+
 TEST_CASE ("Output pan readout stays attached while typing and an outside click still dismisses the panel")
 {
     Footer host (true, {}, true);
