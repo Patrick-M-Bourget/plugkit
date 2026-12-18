@@ -2,6 +2,7 @@
 // switch, state light, value pills and handles.
 
 #include "TimeEffectView.h"
+#include "staple/Help.h"
 #include "staple/LookAndFeel.h"
 
 #include "staple/Fonts.h"
@@ -21,6 +22,17 @@ namespace size = staple::tokens::size;
 
 juce::Font pillFont() { return staple::font (size::fs3, staple::Weight::semiBold); }
 } // namespace
+
+void TimeEffectView::configureFreeze (staple::IconButton& button, const juce::String& help)
+{
+    button.setTitle ("Freeze");
+    button.setIcon (staple::Icon::freeze);
+    button.setIconSize (15.0f);
+    button.setLitColour (colour::freeze);
+    button.setClickingTogglesState (true);
+    button.setMomentaryHold (true);
+    staple::setHelp (button, help + " Click to latch or hold and release.", "Freeze");
+}
 
 const char* TimeEffectView::missingSidechainText = "No sidechain connected. Send one from your DAW, or set Key to Input.";
 

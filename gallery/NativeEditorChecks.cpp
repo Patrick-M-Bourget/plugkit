@@ -5,6 +5,9 @@
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 
 #include <iostream>
 
@@ -13,12 +16,12 @@ namespace gallery
 namespace
 {
 template <typename T>
-T* first (juce::Component& parent)
+T* first (juce::Component& parent, const juce::String& name = {})
 {
     for (auto* c : parent.getChildren())
     {
-        if (auto* found = dynamic_cast<T*> (c)) return found;
-        if (auto* found = first<T> (*c)) return found;
+        if (auto* found = dynamic_cast<T*> (c); found && (name.isEmpty() || found->getName() == name)) return found;
+        if (auto* found = first<T> (*c, name)) return found;
     }
     return nullptr;
 }
@@ -136,6 +139,13 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
                 studies.set (id, 1);
                 pump (100);
                 check (momentary.read(), "momentary on");
+                if (info.slug != "gate1")
+                {
+                    auto* button = first<staple::IconButton> (*editor, "Freeze");
+                    check (button && button->getIcon() == staple::Icon::freeze && button->hasMomentaryHold()
+                               && button->getTitle() == "Freeze" && button->isLit(), "active Freeze icon");
+                    save ("-freeze");
+                }
                 momentary.write (false);
                 pump (100);
                 check (studies.parameter (id).getValue() < 0.5f, "momentary off");
@@ -181,6 +191,28 @@ bool verifyNativeEditors (GalleryProcessor& studies, const juce::File& folder)
             check (editor->findColour (Look::accentId) == colour::greenAccent && editor->findColour (Look::inkId) == colour::anSc
                    && editor->findColour (Look::fillId) == colour::refinedFaceMid, "independent theme roles");
             save ("-theme");
+            if (info.slug == "gate1")
+            {
+                auto* advanced = first<FooterAdvanced> (*editor);
+                auto* ratio = first<staple::LabelledKnob> (*editor, "Gate Ratio");
+                auto* knee = ratio ? first<staple::ParameterRing> (*ratio) : nullptr;
+                if (! advanced || ! ratio || ! knee) return false;
+                advanced->setToggleState (true, juce::sendNotificationSync);
+                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
+                studies.set ("gate_knee", 12);
+                pump (300);
+                check (ratio->knob().getGlyph() == staple::Icon::transients
+                           && knee->getStyle() == staple::ParameterRing::Style::hairline, "Ratio and Knee");
+                save ("-advanced-theme");
+                studies.set ("gate_mode", 1);
+                pump (150);
+                check (! ratio->knob().isEnabled() && ! knee->isEnabled(), "Duck disables Ratio and Knee");
+                save ("-duck");
+                studies.set ("gate_mode", 0);
+                pump (150);
+                check (ratio->knob().isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
+                advanced->setToggleState (false, juce::sendNotificationSync);
+            }
             auto* bypass = parameter ("global_bypass");
             if (! bypass) return false;
             studies.set ("bypass", 1);

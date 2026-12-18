@@ -22,6 +22,12 @@ Compare the Gallery and production editor at the same logical size, palette, par
 - **Reverb1** should keep the same decay time when switching visualizer views. Adjust Size, then freeze the tail from the study and release it in the live editor.
 - **Limiter1** should show different reduction on the alternating peaks. Confirm that Gain and Ceiling survive a Compact round trip and that the footer opens the loudness controls.
 
+### Gate and time effect controls
+
+Use `gate::configureAdvanced` for the seven dials and the Knee ring. Check the low and high cut shapes with each power switch off and on. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
+
+Use `TimeEffectView::configureFreeze` and `freezeBounds` on the shared IconButton. In Delay1 and Reverb1 the snowflake sits beside the view selector. A quick click latches Freeze and another click releases it. From off, hold for at least 300 ms and release to stop freezing. The lit snowflake and frozen display share the ice colour. Check that releasing restores the selected accent. Keyboard and accessibility activation toggle the latch.
+
 ## Window sizes at 100%
 
 The Gallery uses the default logical sizes in each plugin processor. A narrower card scales the whole window to fit. The footer UI scale still zooms inside the card. The studies adapt their existing content to the available space, so internal layouts can differ from the shipped editors.

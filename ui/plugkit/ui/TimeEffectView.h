@@ -11,6 +11,7 @@
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/Tween.h"
 #include "plugkit/ui/staple/Painting.h"
@@ -231,6 +232,13 @@ public:
     }
     // Where a pill on the top row starts in a view with no State Light: a light gap after the switch.
     static constexpr int afterSwitch (int switchRight) { return switchRight + lightGap; }
+    // Shared Freeze gesture and target beside either kind of view selector.
+    static void configureFreeze (staple::IconButton& button, const juce::String& help);
+    static juce::Rectangle<int> freezeBounds (juce::Rectangle<int> selector)
+    {
+        constexpr int side = 26;
+        return { afterSwitch (selector.getRight()), selector.getCentreY() - side / 2, side, side };
+    }
     // Whether the State Light is drawn: it has a running word.
     bool hasStateLight() const { return runningWord.isNotEmpty(); }
     // A handle's disc and how near it a press takes it; a value pill's height, the text's padding and its gap from the
