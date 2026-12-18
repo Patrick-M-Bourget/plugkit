@@ -508,3 +508,21 @@ TEST_CASE ("Prepared FFT matches independent complex bins and a round trip at bo
         check.operator()<double> (n);
     }
 }
+
+TEST_CASE ("Short FFTs stop at the last prepared butterfly stage")
+{
+    for (int n : { 1, 2, 4, 8, 16 })
+    {
+        SpectralAnalyzer<double> fft (n);
+        std::vector<double> input (n), output (n);
+        std::vector<std::complex<double>> spectrum (n);
+        input[n - 1] = 1.;
+        fft.forward (input.data(), spectrum.data());
+        fft.inverse (spectrum.data(), output.data());
+        for (int k = 0; k < n; ++k)
+        {
+            CHECK (std::abs (spectrum[k] - std::polar (1., 2 * std::numbers::pi * k / n)) < 1e-12);
+            CHECK (std::abs (input[k] - output[k]) < 1e-12);
+        }
+    }
+}

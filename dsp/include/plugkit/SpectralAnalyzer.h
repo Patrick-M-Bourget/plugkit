@@ -58,7 +58,7 @@ private:
     int size_;
     int log2Size_;
     std::vector<Scalar> window_; // size_ Hann weights
-    std::vector<std::complex<Scalar>> roots_; // One half-turn serves all radix-2 stages.
+    std::vector<std::complex<Scalar>> roots_;
     std::vector<int> bitRev_;    // size_ bit-reversed indices, precomputed
     std::vector<std::complex<Scalar>> inverseScratch_; // size_ scratch for the inverse's conjugate pass
 };
@@ -71,12 +71,15 @@ SpectralAnalyzer<Scalar>::SpectralAnalyzer (int size)
         throw std::invalid_argument ("SpectralAnalyzer size must be a power of two");
     for (int i = 0; i < size; ++i)
         window_[static_cast<std::size_t> (i)] = static_cast<Scalar> (0.5 * (1.0 - std::cos (2.0 * std::numbers::pi * i / size_)));
-    roots_.resize (static_cast<std::size_t> (size / 2));
-    for (int k = 0; k < size / 2; ++k)
-    {
-        const double angle = -2.0 * std::numbers::pi * k / size;
-        roots_[static_cast<std::size_t> (k)] = { static_cast<Scalar> (std::cos (angle)), static_cast<Scalar> (std::sin (angle)) };
-    }
+    // Pack each stage in traversal order. Adjacent butterflies can load
+    // adjacent twiddles, including the short stages with large strides.
+    roots_.resize (static_cast<std::size_t> (size));
+    for (int half = 1; half < size; half *= 2)
+        for (int k = 0; k < half; ++k)
+        {
+            const double angle = -2.0 * std::numbers::pi * (k * (size / (2 * half))) / size;
+            roots_[static_cast<std::size_t> (half + k)] = { static_cast<Scalar> (std::cos (angle)), static_cast<Scalar> (std::sin (angle)) };
+        }
     int n = size;
     while (n > 1) { n >>= 1; ++log2Size_; }
     for (int i = 0; i < size; ++i)
@@ -92,17 +95,39 @@ template <typename Scalar>
 void SpectralAnalyzer<Scalar>::butterflies (std::complex<Scalar>* buf) const
 {
     const int n = size_;
-    for (int size = 2; size <= n; size *= 2)
+    // The first stage always has unity twiddles. Handle the next
+    // stage separately so the general loop has at least four lanes.
+    if (n == 1) return;
+    for (int i = 0; i < n; i += 2)
+    {
+        const auto a = buf[i], b = buf[i + 1];
+        buf[i] = a + b;
+        buf[i + 1] = a - b;
+    }
+    if (n == 2) return;
+    for (int i = 0; i < n; i += 4)
+    {
+        const auto a = buf[i], b = buf[i + 2];
+        const auto c = buf[i + 1], d = buf[i + 3] * roots_[3];
+        buf[i] = a + b;
+        buf[i + 2] = a - b;
+        buf[i + 1] = c + d;
+        buf[i + 3] = c - d;
+    }
+    for (int size = 8; size <= n; size *= 2)
     {
         const int half = size / 2;
-        const int stride = n / size;
         for (int start = 0; start < n; start += size)
         {
             for (int k = 0; k < half; ++k)
             {
-                const auto twiddle = roots_[static_cast<std::size_t> (k * stride)];
+                const auto twiddle = roots_[static_cast<std::size_t> (half + k)];
                 const auto a = buf[static_cast<std::size_t> (start + k)];
-                const auto b = buf[static_cast<std::size_t> (start + k + half)] * twiddle;
+                const auto x = buf[static_cast<std::size_t> (start + k + half)];
+                // Separate products keep IEEE rounding at the original product boundaries.
+                const Scalar rr = x.real() * twiddle.real(), ii = x.imag() * twiddle.imag();
+                const Scalar ri = x.real() * twiddle.imag(), ir = x.imag() * twiddle.real();
+                const std::complex<Scalar> b { rr - ii, ri + ir };
                 buf[static_cast<std::size_t> (start + k)] = a + b;
                 buf[static_cast<std::size_t> (start + k + half)] = a - b;
             }
