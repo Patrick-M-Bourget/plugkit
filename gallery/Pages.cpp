@@ -40,6 +40,7 @@
 #include "plugkit/ui/eq/DetectionRangeBar.h"
 #include "plugkit/ui/eq/DynamicsSection.h"
 #include "plugkit/ui/AnalyzerPopover.h"
+#include "plugkit/ui/NoiseView.h"
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/DecayResponse.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
@@ -1949,6 +1950,35 @@ void reverbPage (PageContext& page)
     }
 }
 
+void noisePage (PageContext& page)
+{
+    auto& specimen = page.add ("Noise spectrum", "ui/plugkit/ui/NoiseView.h",
+                               "Synthetic input and a slow noise average in dBFS. Amber marks eight harmonics of 60 Hz.", 900, 300);
+    auto& view = specimen.make<plugkit::ui::NoiseView>();
+    view.prepare (48000);
+    view.showRolling();
+    view.setHum (60, 8, 0.94);
+    plugkit::MeanTap tap;
+    tap.prepare (48000);
+    juce::Random noise (20261217);
+    for (int frame = 0; frame < 120; ++frame)
+    {
+        for (int i = 0; i < 800; ++i)
+        {
+            const double t = juce::MathConstants<double>::twoPi * (800 * frame + i) / 48000;
+            double sample = 0.025 * (noise.nextDouble() - 0.5);
+            for (int h = 1; h <= 8; ++h)
+                sample += std::sin (60 * h * t) * 0.04 / h;
+            if (frame >= 114)
+                sample += 0.15 * std::sin (880 * t);
+            tap.push (float (sample));
+        }
+        view.advance (tap, 1.0 / 60);
+    }
+    specimen.place (view, specimen.stageBounds());
+    specimen.setFixed (true);
+}
+
 void eqPage (PageContext& page)
 {
     dynamicPage (page);
@@ -2888,6 +2918,7 @@ const std::vector<PageInfo>& pages()
         { "Knobs and rings", "knobs", "The Knob and what builds on it: labelled, refined, hero, and the rings.", knobsPage },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
+        { "Noise spectrum", "noise", "Input, profile, harmonics and confidence.", noisePage },
         { "Wheel", "wheel", "A strip's centre knob, with its satellite, choice dots, corner icons and split name.", wheelPage },
     };
     return all;

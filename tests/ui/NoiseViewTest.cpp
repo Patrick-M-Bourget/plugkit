@@ -1,0 +1,94 @@
+// Display-thread checks with deterministic tap input and a separate learned trace.
+#include "plugkit/ui/NoiseView.h"
+#include "plugkit/test/EditorHarness.h"
+#include <catch2/catch_test_macros.hpp>
+#include <numbers>
+
+namespace
+{
+using plugkit::ui::NoiseView;
+
+TEST_CASE ("NoiseView separates the input, rolling average, capture and accepted profile")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    plugkit::MeanTap input, capture;
+    input.prepare (48000);
+    capture.prepare (48000);
+    view.prepare (48000);
+    view.showRolling();
+    for (int frame = 0; frame < 180; ++frame)
+    {
+        for (int i = 0; i < 800; ++i)
+            input.push (float (0.5 * std::sin (2 * std::numbers::pi * 1500 * (800 * frame + i) / 48000)));
+        view.advance (input, 1.0 / 60);
+    }
+    CHECK (std::abs (view.inputDb (1500) + 6.02) < 0.1);
+    CHECK (std::abs (view.overlayDb (1500) + 7.12) < 0.2);
+    std::array<float, 513> bins {};
+    bins.fill (-65);
+    bins[32] = -22;
+    view.setProfile (bins, 48000);
+    bins[32] = -70;
+    CHECK (std::abs (view.overlayDb (1500) + 22) < 1e-5);
+    view.beginCapture();
+    for (int frame = 0; frame < 60; ++frame)
+    {
+        for (int i = 0; i < 800; ++i)
+            capture.push (float (0.25 * std::sin (2 * std::numbers::pi * 750 * (800 * frame + i) / 48000)));
+        view.advance (input, 1.0 / 60, &capture);
+    }
+    CHECK (view.overlayDb (750) > -20);
+    view.endCapture();
+    CHECK (std::abs (view.overlayDb (1500) + 22) < 1e-5);
+    view.clearProfile();
+    CHECK_FALSE (view.hasOverlay());
+    CHECK (view.inputDb (1500) < -45);
+}
+
+TEST_CASE ("NoiseView hides missing confidence and invalid profile data and paints a calibrated display")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    view.prepare (48000);
+    CHECK_FALSE (view.confidence());
+    view.setHum (60, 8, 0.94);
+    REQUIRE (view.confidence());
+    CHECK (std::abs (*view.confidence() - 0.94) < 1e-5);
+    CHECK (view.harmonics() == 8);
+    view.setSize (960, 280);
+    CHECK (view.createComponentSnapshot (view.getLocalBounds()).isValid());
+    harness::writeSnapshot (view, "noise-view");
+    view.setHum (50, 6, -1);
+    CHECK_FALSE (view.confidence());
+    view.setHum (0, 0, 0.7);
+    CHECK (view.harmonics() == 0);
+    CHECK_FALSE (view.confidence());
+    std::array<float, 513> bad {};
+    bad[2] = std::numeric_limits<float>::quiet_NaN();
+    view.setProfile (bad, 48000);
+    CHECK_FALSE (view.hasOverlay());
+}
+}
+
+TEST_CASE ("NoiseView reads the newest calibrated TapRing record and handles clear")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    plugkit::TapRing<NoiseView::ProfileRecord, 512> frames;
+    frames.prepare (48000);
+    NoiseView::ProfileRecord frame;
+    frame.sampleRate = 48000;
+    frame.count = 513;
+    frame.db.fill (-30);
+    frames.push (frame);
+    frame.db.fill (-50);
+    frames.push (frame);
+    view.readProfile (frames);
+    REQUIRE (view.hasOverlay());
+    CHECK (std::abs (view.overlayDb (1000) + 50) < 1e-5);
+    frame.count = 0;
+    frames.push (frame);
+    view.readProfile (frames);
+    CHECK_FALSE (view.hasOverlay());
+}

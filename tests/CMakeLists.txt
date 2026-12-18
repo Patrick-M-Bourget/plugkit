@@ -102,6 +102,7 @@ add_executable(plugkit_plugin_tests
     ui/DynamicsSectionTest.cpp
     ui/AnalyzerPopoverTest.cpp
     ui/AnalyzerSpectrumTest.cpp
+    ui/NoiseViewTest.cpp
     ui/AssumedSampleRateTest.cpp
     ui/CachedGradientFillTest.cpp
     ui/DisplayFadesTest.cpp

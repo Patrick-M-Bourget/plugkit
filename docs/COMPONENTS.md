@@ -22,6 +22,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 
 | Page | |
 |---|---|
+| Noise spectrum | ![NoiseView](gallery/noise.png) |
 | Tokens: colours, type, radii, spacing | ![Tokens](gallery/tokens.png) |
 | Icons and `IconButton` | ![Icons](gallery/icons.png) |
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
@@ -191,6 +192,7 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 
 | Piece | Header | Purpose |
 |---|---|---|
+| `NoiseView` | `NoiseView.h` | Feed `advance` from the editor tick with a live TapRing. Use `showRolling` for a slow average or `setProfile` for measured dB bins. `beginCapture` and `endCapture` switch a separate provisional tap. `setHum` adds harmonics and optional detector confidence. |
 | `DragHandle`, `handles::` | `staple/controls/DragHandle.h`, `HandlePainting.h` | Point, range and control handles on a display. |
 | `RangeBar` | `staple/controls/RangeBar.h` | A Frequency range between two pill handles (eq1's Detection Range). |
 | `ThresholdLine`, `DepthLine`, `CloseLine` | `ThresholdLine.h` | Lines dragged on the Level Graph: Threshold, Gate Range, Hysteresis. |
