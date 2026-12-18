@@ -40,14 +40,25 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 
 ### Review the production editors
 
-Check out PlugKit alongside any of `comp1`, `delay1`, `eq1`, `gate1`, `limiter1` and `reverb1`. Run these commands from PlugKit to open the Gallery and check each available editor at two widths. CMake lists the live editors it found. Repeat the first command after adding another checkout.
+Check out PlugKit alongside any of `comp1`, `delay1`, `eq1`, `gate1`, `limiter1`, `noise1` and `reverb1`. Run these commands from PlugKit to open the Gallery and check each available editor at two widths. CMake lists the live editors it found. Repeat the first command after adding another checkout.
 
 ```sh
 PLUGKIT_GALLERY_PLUGIN_ROOT="$(cd .. && pwd)" scripts/gallery.sh open
 scripts/gallery.sh verify build-gallery/live-editors
+scripts/gallery.sh verify build-gallery/noise-review noise1
 ```
 
 Each available product page starts with **Live editor**. It compiles the corresponding checkout’s editor, processor, engine and factory presets into the Gallery. Change a plugin source and rebuild the Gallery to see the change. No installed audio format, DAW or separate plugin build is needed. The CMake cache remembers the source folder. To return to a standalone build, run `PLUGKIT_GALLERY_PLUGIN_ROOT="" scripts/gallery.sh open`.
+
+**Noise1** appears in Plugin Composites when its checkout is present. The standalone Gallery retains **Noise spectrum** under Shared Components. The independent example uses a rolling average. The live editor runs Noise1's learner, the post-hum capture and the stored profile.
+
+| Noise1 study | Source | What to try |
+| --- | --- | --- |
+| Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | Choose Monitor, enable Denoise, press Learn and wait three seconds. Listen Removed switches the output meter to the removed signal. Cancel retains a prior profile. Clear removes it. |
+| Hum, Denoise and Expand | `noise1/plugin/Body.h` · `Controls` | The second instance shares the processor parameters, including the 50/60 Hz shortcuts and gated detector settings. Open Advanced independently in each instance. |
+| Quality, latency and Mix | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share quality, latency, mix, output gain and scale. Noise1 has gain only, with no pan or Auto Gain panel. |
+
+The Gallery feeds seeded stereo hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. After a Quality or Hum bank edit settles, the Gallery models a host restart between blocks. A DAW decides when to prepare the actual plugin. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
 
 Each processor runs a generated 48 kHz stereo loop with no audio device. Processors with a sidechain bus receive a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
 
@@ -59,7 +70,7 @@ On live pages, the Gallery builds directly linked study controls from the produc
 
 Edits to linked study parameters forward their gesture boundaries to the live processor. Use Undo or Redo in the live header to move both displays together. A drag counts as one edit. Passive refreshes, meter animation and the generated signal do not create history entries. The prototype headers retain their own histories.
 
-A vertical wheel step on a knob, editable ring or draggable footer readout uses its arrow step. Hold Shift for the fine step. Alt over a knob with an editable ring targets the ring. Meter rings never change the knob. In a scrolling container, including a long Gallery page, an unmodified wheel scrolls the page. Hold Shift to adjust a value in place. Horizontal swipes and trackpad momentum never edit these controls.
+Home resets the focused value to its double-click default without opening or closing a panel. A vertical wheel step on a knob, editable ring or draggable footer readout uses its arrow step. Hold Shift for the fine step. Alt over a knob with an editable ring targets the ring. Meter rings never change the knob. In a scrolling container, including a long Gallery page, an unmodified wheel scrolls the page. Hold Shift to adjust a value in place. Horizontal swipes and trackpad momentum never edit these controls.
 
 Tab to a knob or an editable ring. Return or F2 opens its value field with the current text selected. On a knob that also switches power, Return and Space still toggle power and F2 edits the amount. Return applies the edit and Escape cancels it. Both return focus to the control. Moving focus elsewhere discards the edit. Accepting untouched text leaves the underlying value at its original precision. Arrow adjustments on icon knobs briefly show their value.
 
@@ -336,7 +347,7 @@ Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters 
 
 ## Reverb time and space views
 
-The [playable layout audit](GALLERY-LAYOUTS.md) tracks the six editors. Reverb1 uses the 144 px `wheelCompact` size with the same 50 px satellite as the 168 px wheel. Turn Decay on the curved strip, adjust Size on its satellite or drag between the four Space dots. The isolated Decay study shares all three parameters. Shimmer’s ring selects pitch and the Mix ring sets Duck. Open Duck & Gate for the threshold and timing controls. The output meter estimates the mix from the generated hit and tail.
+The [playable layout audit](GALLERY-LAYOUTS.md) tracks the seven editors. Reverb1 uses the 144 px `wheelCompact` size with the same 50 px satellite as the 168 px wheel. Turn Decay on the curved strip, adjust Size on its satellite or drag between the four Space dots. The isolated Decay study shares all three parameters. Shimmer’s ring selects pitch and the Mix ring sets Duck. Open Duck & Gate for the threshold and timing controls. The output meter estimates the mix from the generated hit and tail.
 
 `plugkit::ui::ReverbVisualizer` in `ReverbVisualizer.h` takes nine parameter references. Pass pre-delay in milliseconds, decay in seconds (0.2–20, with 20 held indefinitely), tone in Hz, Character, Size, Distance and Width as percentages, then Low and High Decay as multipliers. The editor owns the parameters. Use `setOptions` for space, Freeze, gate, shimmer and duck. Select `View::room` with `Space::plate` for the plate geometry. Use `update ({ inputDb, keyDb, tailDb }, elapsedSeconds)` on the editor tick. The handles write to the same parameters as the knobs. For synced pre-delay pass the host-owned note choice in `Options::preDelayNote` and refresh `Options::bpm` with the host tempo. Note indices follow `plugkit/NoteValue.h`. The handle snaps to the closest duration on a logarithmic scale. The display caps pre-delay at two seconds. Clear the pointer to resume milliseconds. The Gallery uses 120 BPM and generates a hit every three seconds. Pre-delay sets the onset of the simulated tail. Decay sets the time to fall by 60 dB. Freeze holds the current tail level and bypass clears it. Hosts that own a frequency EQ can pass `true` as the second constructor argument and implement `layoutFrequency` to position their two EQ layers under the fourth tab.
 

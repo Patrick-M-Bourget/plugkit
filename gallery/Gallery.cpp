@@ -340,7 +340,6 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
         lookAndFeel.setColour (Look::fillId, fills[fill]);
         lookAndFeel.setColour (Look::accentId, accent);
         lookAndFeel.setColour (Look::inkId, ink);
-        lookAndFeel.setColour (juce::PopupMenu::backgroundColourId, fills[fill]);
         lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
         lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
         lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, fills[fill]);

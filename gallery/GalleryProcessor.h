@@ -26,11 +26,12 @@ public:
     using Param = std::unique_ptr<juce::RangedAudioParameter>;
     using Definition = std::function<Param (Param)>;
 
-    explicit GalleryProcessor (const Definition& definition = {})
+    enum class Output { full, gainOnly };
+    explicit GalleryProcessor (const Definition& definition = {}, Output output = Output::full)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-          state (*this, nullptr, "plugkit_gallery", layout (definition))
+          state (*this, nullptr, "plugkit_gallery", layout (definition, output))
     {
         setRateAndBufferSizeDetails (48000.0, 512);
     }
@@ -206,7 +207,7 @@ private:
         }
     };
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout (const Definition& definition)
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout (const Definition& definition, Output output)
     {
         LayoutBuilder l { definition, {} };
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
@@ -401,7 +402,12 @@ private:
                                                             juce::StringArray { "Off", "16 bit", "24 bit" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shaping", 1 }, "Noise Shaping",
                                                             juce::StringArray { "Flat", "Light", "Strong" }, 1));
-        plugkit::ui::addOutputParameters (l.parameters);
+        // A gain-only footer uses the product definition (including its
+        // own lower limit), without a pan ring, phase or Auto Gain.
+        if (output == Output::gainOnly)
+            l.add (number ("output_gain", "Output Gain", { -24, 24 }, 0, 2, "dB"));
+        else
+            plugkit::ui::addOutputParameters (l.parameters);
         return std::move (l.parameters);
     }
 

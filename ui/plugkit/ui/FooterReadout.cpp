@@ -106,7 +106,7 @@ void FooterReadout::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 
 bool FooterReadout::keyPressed (const juce::KeyPress& key)
 {
-    if (draggable && slider.keyPressed (key))
+    if (draggable && isEnabled() && slider.keyPressed (key))
     {
         staple::LookAndFeel::keyUsed (*this);
         return true;

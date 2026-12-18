@@ -1,5 +1,9 @@
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
+#if defined (PLUGKIT_GALLERY_NOISE1)
+#include "noise1/plugin/Body.h"
+#include "noise1/plugin/PluginEditor.h"
+#endif
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
@@ -156,17 +160,23 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false },
         { "gate1", 960, 680, "gate_threshold", "threshold", -36, false },
         { "limiter1", 1060, 660, "gain", "limiter_gain", 8, true },
-        { "reverb1", 1200, 760, "decay", "decay", 5, false }
+        { "reverb1", 1200, 760, "decay", "decay", 5, false },
+        { "noise1", 1200, 760, "mix", "mix", 67, false }
     };
     // Distinct gain offsets expose cross-talk between product sessions.
     const auto outputFor = [&cases] (const Test& test) { return -static_cast<float> (&test - cases + 1); };
     bool ok = true;
     LiveSessions sessions;
-    for (int pass = 0; pass < 2; ++pass)
+    const auto args = juce::JUCEApplication::getCommandLineParameterArray();
+    const int pageAt = args.indexOf ("--page");
+    const auto only = pageAt >= 0 ? args[pageAt + 1] : juce::String();
+    if (pageAt >= 0 && ! findProduct (only)) return false;
+    const bool menusOnly = args.contains ("--menus");
+    for (int pass = 0; pass < (menusOnly ? 1 : 2); ++pass)
         for (auto& info : pages())
         {
             const auto* product = findProduct (info.slug);
-            if (! product) continue;
+            if (! product || (only.isNotEmpty() && info.slug != only)) continue;
             auto test = std::find_if (std::begin (cases), std::end (cases), [&] (const Test& c) { return info.slug == c.slug; });
             if (test == std::end (cases)) return false;
             std::cout << "Checking " << info.slug << " pass " << pass + 1 << std::endl;
@@ -207,6 +217,38 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             };
             checkFit ("initial fit");
             save ("");
+            if (menusOnly)
+            {
+                auto* footer = first<PluginFooter> (*editor);
+                if (! footer) return false;
+                const auto captureMenu = [&] (const juce::String& suffix) {
+                    auto* window = juce::Component::getCurrentlyModalComponent();
+                    if (! window) return false;
+                    check (! window->isOpaque() || ! juce::Desktop::canUseSemiTransparentWindows(), "transparent popup corners");
+                    save (suffix, window);
+                    window->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+                    save (suffix + "-hover", window);
+                    juce::PopupMenu::dismissAllActiveMenus();
+                    return true;
+                };
+                if (info.slug == "limiter1")
+                {
+                    auto* reading = first<juce::Button> (*editor, "Loudness Reading");
+                    if (! reading) return false;
+                    clickReadout (*reading, 1);
+                    if (! captureMenu ("-reading")) return false;
+                    look.setColour (Look::accentId, colour::greenAccent);
+                    look.setColour (Look::fillId, colour::refinedFaceMid);
+                    page.sendLookAndFeelChange();
+                    clickReadout (*reading, 1);
+                    if (! captureMenu ("-reading-theme")) return false;
+                }
+                footer->uiScaleMenu().onClick();
+                if (! captureMenu ("-scale")) return false;
+                root.removeChildComponent (&page);
+                continue;
+            }
+
             auto* presetButton = first<PresetNameButton> (*editor);
             auto* browser = first<PresetBrowser> (*editor);
             if (! presetButton || ! browser) return false;
@@ -241,6 +283,114 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 save ("-library-drums");
             }
             dismissLibrary();
+#if defined (PLUGKIT_GALLERY_NOISE1)
+            if (info.slug == "noise1")
+            {
+                auto& processor = static_cast<noise1::PluginProcessor&> (*editor->getAudioProcessor());
+                auto* quality = first<staple::SegmentedSwitch> (*editor, "Quality");
+                auto* learn = first<juce::Button> (*editor, "Learn");
+                auto* clear = first<juce::Button> (*editor, "Clear");
+                auto* listen = first<juce::Button> (*editor, "Listen Removed");
+                auto* plot = first<NoiseView> (*editor);
+                auto* footer = first<PluginFooter> (*editor);
+                auto* advanced = first<FooterAdvanced> (*editor);
+                if (! quality || ! learn || ! clear || ! listen || ! plot || ! footer || ! advanced) return false;
+                const auto waitFor = [] (const auto& ready, int attempts = 50) {
+                    while (! ready() && attempts-- > 0) pump (40);
+                    return ready();
+                };
+                auto set = [&] (const char* id, float value) {
+                    auto* p = processor.parameterState().getParameter (id);
+                    p->setValueNotifyingHost (p->convertTo0to1 (value));
+                };
+                check (presets.size() == 4 && ! learn->isEnabled(), "Live and factory presets");
+                page.layOut (800);
+                checkFit ("narrow fit");
+                save ("-narrow", viewport);
+                page.layOut (pass == 0 ? 1550 : 930);
+                auto& output = footer->outputReadout();
+                studies.set ("output_gain", -6);
+                check (output.keyPressed (juce::KeyPress (juce::KeyPress::homeKey))
+                       && std::abs (processor.heldSettings().outputGainDb) < 0.01, "Output reset without a pan panel");
+                if (pass == 0)
+                {
+                    noise1::Controls* panelStudy = nullptr;
+                    noise1::Footer* footerStudy = nullptr;
+                    for (auto* c : page.getChildren())
+                    {
+                        if (first<EditorShell> (*c)) continue;
+                        if (auto* panel = first<noise1::Controls> (*c)) panelStudy = panel;
+                        if (auto* strip = first<noise1::Footer> (*c)) footerStudy = strip;
+                    }
+                    if (! panelStudy || ! footerStudy) return false;
+                    auto* studyQuality = first<staple::SegmentedSwitch> (*footerStudy, "Quality");
+                    auto* studyMode = first<staple::SegmentedSwitch> (*panelStudy, "Hum mode");
+                    auto* mode = first<staple::SegmentedSwitch> (*editor, "Hum mode");
+                    auto* studyAdvanced = first<FooterAdvanced> (*panelStudy);
+                    if (! studyQuality || ! studyMode || ! mode || ! studyAdvanced) return false;
+                    studyQuality->segment (1).onClick();
+                    set ("hum_enabled", 1);
+                    set ("denoise_enabled", 1);
+                    set ("expand_enabled", 1);
+                    set ("hum_frequency", 50);
+                    studyMode->segment (2).onClick();
+                    check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
+                        && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor and Hum reprepare");
+                    check (mode->chosen() == 2 && quality->chosen() == 1, "linked Hum and Quality studies");
+                    set ("hum_frequency", 60);
+                    check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
+                    learn->onClick();
+                    pump (1100);
+                    check (plot->isCapturing() && ! clear->isVisible(), "Learn in progress");
+                    save ("-learn");
+                    check (waitFor ([&] { return processor.display().activated && ! plot->isCapturing(); }, 150)
+                           && plot->hasOverlay(), "Learn accepts generated noise");
+                    save ("-profile");
+                    learn->onClick();
+                    pump (160);
+                    learn->onClick();
+                    pump (180);
+                    check (plot->hasOverlay() && ! plot->isCapturing(), "cancel retains profile");
+                    listen->setToggleState (true, juce::sendNotificationSync);
+                    pump (240);
+                    check (processor.listeningRemoved(), "Listen Removed");
+                    save ("-removed");
+                    studies.set ("bypass", 1);
+                    pump (520);
+                    check (! processor.listeningRemoved() && plot->hasOverlay() && ! learn->isEnabled()
+                           && EditorShell::signalActivity (*plot) <= 0, "quiet bypass retains profile");
+                    save ("-bypass");
+                    studies.set ("bypass", 0);
+                    pump (480);
+                    advanced->setToggleState (true, juce::sendNotificationSync);
+                    studyAdvanced->setToggleState (true, juce::sendNotificationSync);
+                    pump (160);
+                    check (panelStudy->getHeight() == 326, "expanded control study");
+                    save ("-advanced");
+                    save ("-studies", &page);
+                    look.setColour (Look::accentId, colour::greenAccent);
+                    look.setColour (Look::inkId, colour::anSc);
+                    look.setColour (Look::fillId, colour::refinedFaceMid);
+                    page.sendLookAndFeelChange();
+                    pump (180);
+                    save ("-theme");
+                    clear->onClick();
+                    pump (200);
+                    check (! plot->hasOverlay(), "clear profile");
+                    quality->segment (2).onClick();
+                    check (waitFor ([&] { return processor.getLatencySamples() == 4096 && studyQuality->chosen() == 2; }),
+                           "Studio latency and linked selection");
+                }
+                else
+                {
+                    studies.set ("mix", test->value);
+                    studies.set ("output_gain", outputFor (*test));
+                    pump (120);
+                }
+                root.removeChildComponent (&page);
+                continue;
+            }
+#endif
             auto& strip = editor->helpStrip();
             if (info.slug == "limiter1")
             {
@@ -339,6 +489,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             tip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
             check (pan->ringTextToType() == "40 L" && std::abs (studies.parameterState().getRawParameterValue ("output_pan")->load() + 40) < 0.001f,
                    "directional pan from editor to study");
+            check (pan->keyPressed (juce::KeyPress (juce::KeyPress::homeKey)) && std::abs (pan->getValue()) < 0.01
+                   && std::abs (gain->getValue()) < 0.001, "Home resets the focused ring");
+            session.editHistory().undo();
             pan->ringCommitTypedText ("20 M");
             check (pan->ringValue() == "40 L", "ignore a direction from the other pan mode");
             pump (120);
@@ -461,6 +614,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (linkedGain (-6), "undo Output reset");
             history.redo();
             check (linkedGain (0), "redo Output reset");
+            history.undo();
+            check (readout.keyPressed (juce::KeyPress (juce::KeyPress::homeKey)) && linkedGain (0)
+                   && ! readout.isOpen(), "Home resets Output with the panel closed");
             const auto stepGain = [&] (juce::Component& control, int key, bool fine, double expected) {
                 const auto mods = fine ? juce::ModifierKeys::shiftModifier : 0;
                 check (control.keyPressed (juce::KeyPress (key, mods, 0)), "accept gain key");
@@ -988,11 +1144,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             root.removeChildComponent (&page);
         }
+    if (menusOnly)
+    {
+        root.setLookAndFeel (nullptr);
+        return ok;
+    }
     // Return after visiting every other editor. Recreate the UI at a new
     // width and make sure the studies read from the right live processor.
     for (const auto& test : cases)
     {
-        if (! findProduct (test.slug)) continue;
+        if (! findProduct (test.slug) || (only.isNotEmpty() && only != test.slug)) continue;
         auto found = std::find_if (pages().begin(), pages().end(), [&] (const PageInfo& info) { return info.slug == test.slug; });
         if (found == pages().end()) return false;
         auto& instance = sessions.products.at (test.slug);

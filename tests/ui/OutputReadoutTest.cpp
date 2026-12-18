@@ -257,6 +257,25 @@ TEST_CASE ("A click on a draggable Output readout without a drag opens and close
     CHECK (host.undoSteps() == steps);
 }
 
+TEST_CASE ("Home resets the focused Output value once without opening or closing the panel")
+{
+    const bool alreadyOpen = GENERATE (false, true);
+    DraggableFooter host;
+    if (alreadyOpen) host.openPopover();
+    host.set (plugkit::test::TestProcessor::gainId, -6.0f);
+    const int steps = host.undoSteps();
+    const juce::KeyPress home (juce::KeyPress::homeKey);
+    CHECK_FALSE (host.output.keyPressed (juce::KeyPress (juce::KeyPress::homeKey, juce::ModifierKeys::shiftModifier, 0)));
+    CHECK (host.gain() == Catch::Approx (-6.0f).margin (1.0e-4));
+    CHECK (host.output.keyPressed (home));
+    CHECK (host.output.keyPressed (home));
+    CHECK (host.gain() == 0.0f);
+    CHECK (host.undoSteps() == steps + 1);
+    CHECK (host.popover.isOpen() == alreadyOpen);
+    host.output.setEnabled (false);
+    CHECK_FALSE (host.output.keyPressed (home));
+}
+
 TEST_CASE ("A double-click on a draggable Output readout resets once and preserves the original panel state")
 {
     const bool alreadyOpen = GENERATE (false, true);
