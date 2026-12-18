@@ -145,9 +145,10 @@ inline double reconstructionError (const std::vector<float>& dry, const std::vec
 // Align dry, wet and removed after the stage's declared latency has been flushed: the wet and removed are trimmed
 // by `latencySamples` samples from the start (the silence the stage pre-fills for its own latency) so that they read
 // the same timeline as the dry, from the fixture's first sample on. The dry keeps its own length; the wet and
-// removed keep as many samples as the flushed output holds. An incomplete render — a wet or removed shorter than
-// the declared latency, fewer samples than the fixture, or a dry shorter than the fixture — returns nullopt rather
-// than a silently shortened alignment, and the caller must reject it. The `trimmedSamples` field reports the cut.
+// removed keep as many samples as the flushed output holds. Empty containers (or an empty first channel) are
+// rejected before any access. An incomplete render — a wet or removed shorter than the declared latency, fewer samples
+// than the fixture, or a dry shorter than the fixture — returns nullopt rather than a silently shortened
+// alignment, and the caller must reject it. The `trimmedSamples` field reports the cut.
 struct Aligned
 {
     std::vector<float> dry;
@@ -159,6 +160,9 @@ struct Aligned
 inline std::optional<Aligned> alignAfterFlush (const Channels& dry, const Channels& wet, const Channels& removed, int latencySamples, int fixtureLength)
 {
     if (latencySamples < 0 || fixtureLength <= 0)
+        return std::nullopt;
+    // Empty channels are a caller error, not an alignment: reject before any .front() access.
+    if (dry.empty() || wet.empty() || removed.empty() || dry.front().empty() || wet.front().empty() || removed.front().empty())
         return std::nullopt;
     const auto& dryChannel = dry.front();
     const auto& wetChannel = wet.front();

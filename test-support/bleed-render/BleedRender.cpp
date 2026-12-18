@@ -9,8 +9,9 @@
 //
 // Verify is strict: it parses and validates the manifest, validates every WAV's structure before reading any
 // sample, checks all three WAVs against all three checksums recorded in the manifest, cross-checks the manifest's
-// metadata against the fixture it re-derives in-process, refuses incomplete alignments, rejects non-finite
-// metrics, and fails with a non-zero exit on any of it. The deliberate-failure-control gates are enforced for the
+// metadata against the fixture it re-derives in-process, regenerates the fixture and the frozen Gate output in-process
+// and compares every on-disk sample against them (the frozen baseline must match what the harness produces today),
+// refuses incomplete alignments, rejects non-finite metrics, and fails with a non-zero exit on any of it. The deliberate-failure-control gates are enforced for the
 // render's validity (alignment, startup/final, reconstruction, target loss, attack peak); the spill-reduction gate
 // is reported as informational, since the frozen baseline is deliberately un-tuned.
 
@@ -350,6 +351,11 @@ int verify (const std::string& dir, const std::string& manifestPath)
     consistent = crossCheck ("offsets", expectedOffsets, manifest.offsets) && consistent;
     const auto expectedAnnotations = std::to_string (fixture.targetOnset) + ":snare," + std::to_string (fixture.bleedOnset) + ":snare";
     consistent = crossCheck ("annotations", expectedAnnotations, manifest.annotations) && consistent;
+    // The fixture identity the manifest claims must be the synthetic fixture this harness produces.
+    consistent = crossCheck ("source", "synthetic", manifest.source) && consistent;
+    consistent = crossCheck ("channel-roles", "mono", manifest.channelRoles) && consistent;
+    consistent = crossCheck ("session-id", kFixtureId, manifest.sessionId) && consistent;
+    consistent = crossCheck ("split", "synthetic", manifest.split) && consistent;
     if (! consistent)
         return 1;
 
@@ -421,6 +427,42 @@ int verify (const std::string& dir, const std::string& manifestPath)
         std::fprintf (stderr, "bleed-render: removed.wav hash mismatch:\n  manifest: %s\n  file:     %s\n", manifest.removedChecksum.c_str(), removedHash.c_str());
         return 1;
     }
+
+    // The frozen baseline must be what the harness would regenerate today: the fixture and the frozen Gate
+    // output are rebuilt in-process and every sample is compared against the WAVs on disk. The checksum and
+    // metadata checks above catch individual-file tampering; this check catches a renderer regression whose
+    // output is internally consistent but wrong — e.g. a unity-output Gate with a correctly re-hashed manifest,
+    // which passes every gate and hashes identically. The tolerance is far above cross-platform float drift (the
+    // render runs on the same machine the verify reads) and orders of magnitude below any semantic difference.
+    constexpr double kSampleTolerance = 1.0e-4;
+    const auto expectedDry = fixture.mixture.audio;
+    const auto expectedGate = gateFixture (expectedDry);
+    const auto expectedRemoved = removedOf (expectedDry, expectedGate);
+    bool baselineMatches = true;
+    auto compareAgainstBaseline = [&] (const char* name, const plugkit::test::Channels& expected, const plugkit::test::Channels& actual) -> bool
+    {
+        if (expected.empty() || actual.empty() || expected.front().size() != actual.front().size())
+        {
+            std::fprintf (stderr, "bleed-render: %s does not match the frozen baseline: layout differs\n", name);
+            return false;
+        }
+        double worst = 0.0;
+        for (std::size_t i = 0; i < expected.front().size(); ++i)
+            worst = std::max (worst, std::abs (static_cast<double> (expected.front()[i]) - static_cast<double> (actual.front()[i])));
+        if (worst > kSampleTolerance)
+        {
+            std::fprintf (stderr, "bleed-render: %s does not match the frozen baseline: worst deviation %.6g (tolerance %.1g)\n", name, worst, kSampleTolerance);
+            return false;
+        }
+        return true;
+    };
+    baselineMatches = compareAgainstBaseline ("dry.wav", expectedDry, dryRead->audio) && baselineMatches;
+    baselineMatches = compareAgainstBaseline ("gate.wav", expectedGate, gateRead->audio) && baselineMatches;
+    baselineMatches = compareAgainstBaseline ("removed.wav", expectedRemoved, removedRead->audio) && baselineMatches;
+    if (! baselineMatches)
+        return 1;
+
+    std::printf ("verify: regenerated the fixture and the frozen Gate output in-process: the on-disk WAVs match the frozen baseline (tolerance 1.0e-4)\n");
 
     std::printf ("dry.wav:     %s\n", dryHash.c_str());
     std::printf ("gate.wav:    %s\n", gateHash.c_str());

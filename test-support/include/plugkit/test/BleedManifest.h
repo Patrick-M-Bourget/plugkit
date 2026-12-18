@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <limits>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -118,6 +119,44 @@ inline std::string trim (std::string_view value)
     return std::string (value.substr (begin, end - begin));
 }
 
+// Strict numeric parsing: the whole string must be consumed. A numeric field like "48000abc" or "0.6oops" is
+// malformed, never a silently-truncated number, so the parse helpers return nullopt rather than parse a prefix.
+inline std::optional<double> parseDouble (const std::string& text)
+{
+    if (text.empty())
+        return std::nullopt;
+    std::size_t consumed = 0;
+    try
+    {
+        const auto value = std::stod (text, &consumed);
+        if (consumed != text.size())
+            return std::nullopt;
+        return value;
+    }
+    catch (const std::exception&)
+    {
+        return std::nullopt;
+    }
+}
+
+inline std::optional<int> parseInt (const std::string& text)
+{
+    if (text.empty())
+        return std::nullopt;
+    std::size_t consumed = 0;
+    try
+    {
+        const auto value = std::stoi (text, &consumed);
+        if (consumed != text.size())
+            return std::nullopt;
+        return value;
+    }
+    catch (const std::exception&)
+    {
+        return std::nullopt;
+    }
+}
+
 struct Manifest
 {
     std::string version;         // the manifest format version, e.g. "1"
@@ -160,10 +199,11 @@ inline const std::vector<std::string> kManifestKeys ()
 inline std::string manifestTemplate ()
 {
     return R"(# Fixture manifest - replace every <placeholder> before use, then validate.
+# Permitted source values are "synthetic" and "session:<reference>"; everything else is rejected.
 # Synthetic fixtures may use permission: redistributable, split: synthetic, source: synthetic.
 # Real fixtures keep permission: private-pending until rights are cleared; never commit private audio.
 version: 1
-source: <synthetic | session-reference>
+source: <synthetic | session:<reference>>
 permission: <redistributable | private-pending | unavailable>
 authorized-by: <name or org>
 authorized-at: <ISO date or timestamp>
@@ -287,19 +327,11 @@ inline bool parseManifest (const std::string& text, Manifest& out, std::string& 
 // The duration of a manifest in samples, or -1 when it cannot be parsed.
 inline int manifestDurationSamples (const Manifest& manifest)
 {
-    double rate = 0.0, duration = 0.0;
-    try
-    {
-        rate = std::stod (manifest.sampleRate);
-        duration = std::stod (manifest.durationSeconds);
-    }
-    catch (const std::exception&)
-    {
+    const auto rate = parseDouble (manifest.sampleRate);
+    const auto duration = parseDouble (manifest.durationSeconds);
+    if (! rate || ! duration || *rate <= 0.0 || *duration <= 0.0)
         return -1;
-    }
-    if (rate <= 0.0 || duration <= 0.0)
-        return -1;
-    return static_cast<int> (std::llround (duration * rate));
+    return static_cast<int> (std::llround (*duration * *rate));
 }
 
 // Validate a parsed manifest. Returns the list of problems (empty = clean). Authorization and checksum rules are
@@ -308,19 +340,27 @@ inline std::vector<std::string> validateManifest (const Manifest& m)
 {
     std::vector<std::string> problems;
 
-    const auto isInt = [] (const std::string& text)
-    {
-        try { const auto value = std::stoi (text); (void) value; return true; } catch (const std::exception&) { return false; }
-    };
-
-    if (! isInt (m.version))
+    // The version must be an integer this harness actually supports; anything else is a manifest from a different
+    // schema, not a manifest to be trusted.
+    const auto version = parseInt (m.version);
+    if (! version)
         problems.push_back ("version must be an integer");
+    else if (*version != 1)
+        problems.push_back ("unsupported manifest version '" + m.version + "' (this harness supports version 1)");
+
+    // The source is either the synthetic tier or an explicit session reference; anything else (e.g. "live") is an
+    // unrecognized source class.
+    if (m.source != "synthetic" && m.source.rfind ("session:", 0) != 0)
+        problems.push_back ("source must be 'synthetic' or a 'session:<reference>'");
 
     if (m.permission != "redistributable" && m.permission != "private-pending" && m.permission != "unavailable")
         problems.push_back ("permission must be redistributable | private-pending | unavailable");
 
     if (m.split != "synthetic" && m.split != "dev" && m.split != "heldout" && m.split != "unavailable")
         problems.push_back ("split must be synthetic | dev | heldout | unavailable");
+
+    if (m.channelRoles != "mono" && m.channelRoles != "linked-stereo" && m.channelRoles != "dual-mono")
+        problems.push_back ("channel-roles must be mono | linked-stereo | dual-mono");
 
     if (m.source == "synthetic" && m.split != "synthetic")
         problems.push_back ("a synthetic source must use split: synthetic");
@@ -333,27 +373,17 @@ inline std::vector<std::string> validateManifest (const Manifest& m)
     if (m.permission == "private-pending" && m.split == "synthetic")
         problems.push_back ("private-pending material is not a synthetic fixture");
 
-    try
-    {
-        const double rate = std::stod (m.sampleRate);
-        if (rate <= 0.0)
-            problems.push_back ("sample-rate must be > 0");
-    }
-    catch (const std::exception&)
-    {
+    const auto rate = parseDouble (m.sampleRate);
+    if (! rate)
         problems.push_back ("sample-rate must be a number");
-    }
+    else if (*rate <= 0.0)
+        problems.push_back ("sample-rate must be > 0");
 
-    try
-    {
-        const double duration = std::stod (m.durationSeconds);
-        if (duration <= 0.0)
-            problems.push_back ("duration-seconds must be > 0");
-    }
-    catch (const std::exception&)
-    {
+    const auto duration = parseDouble (m.durationSeconds);
+    if (! duration)
         problems.push_back ("duration-seconds must be a number");
-    }
+    else if (*duration <= 0.0)
+        problems.push_back ("duration-seconds must be > 0");
 
     const auto durationSamples = manifestDurationSamples (m);
 
@@ -383,16 +413,11 @@ inline std::vector<std::string> validateManifest (const Manifest& m)
         problems.push_back ("gate-settings must not be empty");
 
     // The headroom gain is recorded in dB; it must parse as a finite number.
-    try
-    {
-        const auto gain = std::stod (m.headroomGainDb);
-        if (! std::isfinite (gain))
-            problems.push_back ("headroom-gain-db must be a finite number");
-    }
-    catch (const std::exception&)
-    {
+    const auto gain = parseDouble (m.headroomGainDb);
+    if (! gain)
         problems.push_back ("headroom-gain-db must be a number");
-    }
+    else if (! std::isfinite (*gain))
+        problems.push_back ("headroom-gain-db must be a finite number");
 
     // Annotations, when present, must be "<sample>:<label>" pairs with sample < durationSamples.
     if (m.annotations != "none")
@@ -416,16 +441,15 @@ inline std::vector<std::string> validateManifest (const Manifest& m)
                 }
                 const auto sampleText = trim (std::string_view (trimmed).substr (0, colon));
                 const auto label = trim (std::string_view (trimmed).substr (colon + 1));
-                int sample = -1;
-                try { sample = std::stoi (sampleText); }
-                catch (const std::exception&)
+                const auto sample = parseInt (sampleText);
+                if (! sample)
                 {
                     problems.push_back ("annotation '" + trimmed + "' has a non-numeric sample");
                     continue;
                 }
                 if (label.empty())
                     problems.push_back ("annotation '" + trimmed + "' has no label");
-                if (sample < 0 || sample >= durationSamples)
+                if (*sample < 0 || *sample >= durationSamples)
                     problems.push_back ("annotation '" + trimmed + "' has a sample out of range (0.." + std::to_string (durationSamples) + ")");
             }
         }

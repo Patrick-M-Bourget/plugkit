@@ -10,14 +10,18 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "plugkit/test/BleedManifest.h"
+
+#include <cstdio>
+
 #if defined(_WIN32)
-#include <process.h>
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -40,15 +44,21 @@ RunResult run (const std::string& args)
     RunResult result;
     const std::string command = "\"" + std::string (kRenderPath) + "\" " + args + " 2>&1";
     std::ostringstream output;
+#if defined(_WIN32)
+    FILE* pipe = _popen (command.c_str(), "r");
+#else
     FILE* pipe = popen (command.c_str(), "r");
+#endif
     REQUIRE (pipe != nullptr);
     char buffer[1024];
     while (fgets (buffer, sizeof (buffer), pipe) != nullptr)
         output << buffer;
-    const int status = pclose (pipe);
 #if defined(_WIN32)
+    const int status = _pclose (pipe);
+    // _pclose returns the exit code of the process run by the shell (or -1 on failure).
     result.exitCode = status == -1 ? -1 : status;
 #else
+    const int status = pclose (pipe);
     result.exitCode = status == -1 ? -1 : WEXITSTATUS (status);
 #endif
     result.output = output.str();
@@ -104,6 +114,49 @@ void silenceWavSamples (const std::filesystem::path& path)
         bytes[i] = 0;
     std::ofstream out (path, std::ios::binary | std::ios::trunc);
     out.write (bytes.data(), static_cast<std::streamsize> (bytes.size()));
+}
+
+// The sha256 of a file's bytes, as "sha256:<hex>" — the same format the manifest records.
+std::string fileHash (const std::filesystem::path& path)
+{
+    std::ifstream in (path, std::ios::binary | std::ios::in);
+    std::vector<char> bytes ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    return "sha256:" + plugkit::test::bleed::sha256Hex (reinterpret_cast<const std::uint8_t*> (bytes.data()), bytes.size());
+}
+
+// Rewrite one line's value in the manifest body: the line whose prefix is "<key>: " has its value replaced.
+std::string replaceManifestLine (const std::string& body, const std::string& key, const std::string& value)
+{
+    const auto prefix = key + ": ";
+    std::istringstream in (body);
+    std::ostringstream out;
+    std::string line;
+    while (std::getline (in, line))
+    {
+        if (line.substr (0, prefix.size()) == prefix)
+            out << prefix << value << "\n";
+        else
+            out << line << "\n";
+    }
+    return out.str();
+}
+
+// Extract one metric from a render/verify output line, e.g. ("render: spill reduction 0.18 dB, ...", "spill reduction ").
+std::optional<double> extractMetric (const std::string& output, const std::string& label)
+{
+    const auto at = output.find (label);
+    if (at == std::string::npos)
+        return std::nullopt;
+    const auto value = output.substr (at + label.size());
+    std::size_t consumed = 0;
+    try
+    {
+        return std::stod (value, &consumed);
+    }
+    catch (const std::exception&)
+    {
+        return std::nullopt;
+    }
 }
 
 } // namespace
@@ -315,13 +368,122 @@ TEST_CASE ("The verify rejects a WAV with a non-finite sample")
 TEST_CASE ("The render and the verify print the same metrics, and the manifest's checksums match the WAVs on disk")
 {
     const auto dir = freshDir ("metrics-match");
-    REQUIRE (renderFixture (dir).exitCode == 0);
+    const auto rendered = renderFixture (dir);
+    REQUIRE (rendered.exitCode == 0);
     const auto verified = verifyDir (dir);
     REQUIRE (verified.exitCode == 0);
 
+    // The render and the verify print the same numbers: spill reduction, target loss, reconstruction error, lag,
+    // startup, final and attack peak change. Both commands measure the same files, so they agree.
+    const auto spillRender = extractMetric (rendered.output, "spill reduction ");
+    const auto spillVerify = extractMetric (verified.output, "spill reduction ");
+    REQUIRE (spillRender.has_value());
+    REQUIRE (spillVerify.has_value());
+    CHECK (*spillRender == *spillVerify);
+
+    const auto targetRender = extractMetric (rendered.output, "target loss ");
+    const auto targetVerify = extractMetric (verified.output, "target loss ");
+    REQUIRE (targetRender.has_value());
+    REQUIRE (targetVerify.has_value());
+    CHECK (*targetRender == *targetVerify);
+
+    const auto reconstructionRender = extractMetric (rendered.output, "reconstruction error ");
+    const auto reconstructionVerify = extractMetric (verified.output, "reconstruction error ");
+    REQUIRE (reconstructionRender.has_value());
+    REQUIRE (reconstructionVerify.has_value());
+    CHECK (*reconstructionRender == *reconstructionVerify);
+
+    const auto lagRender = extractMetric (rendered.output, " lag ");
+    const auto lagVerify = extractMetric (verified.output, " lag ");
+    REQUIRE (lagRender.has_value());
+    REQUIRE (lagVerify.has_value());
+    CHECK (*lagRender == *lagVerify);
+
+    const auto startupRender = extractMetric (rendered.output, " startup ");
+    const auto startupVerify = extractMetric (verified.output, " startup ");
+    REQUIRE (startupRender.has_value());
+    REQUIRE (startupVerify.has_value());
+    CHECK (*startupRender == *startupVerify);
+
+    const auto finalRender = extractMetric (rendered.output, " final ");
+    const auto finalVerify = extractMetric (verified.output, " final ");
+    REQUIRE (finalRender.has_value());
+    REQUIRE (finalVerify.has_value());
+    CHECK (*finalRender == *finalVerify);
+
+    const auto attackRender = extractMetric (rendered.output, " attack peak ");
+    const auto attackVerify = extractMetric (verified.output, " attack peak ");
+    REQUIRE (attackRender.has_value());
+    REQUIRE (attackVerify.has_value());
+    CHECK (*attackRender == *attackVerify);
+
+    // The manifest's checksums match the WAVs on disk, as the verify prints them.
     const auto manifest = readManifestPairs (dir / "manifest");
     CHECK (verified.output.find (manifest.at ("checksum")) != std::string::npos);
     CHECK (verified.output.find (manifest.at ("gate-checksum")) != std::string::npos);
     CHECK (verified.output.find (manifest.at ("removed-checksum")) != std::string::npos);
     std::filesystem::remove_all (dir);
 }
+
+TEST_CASE ("The verify rejects a unity Gate output with consistent checksums")
+{
+    const auto dir = freshDir ("unity-output");
+    REQUIRE (renderFixture (dir).exitCode == 0);
+
+    // Simulate a broken renderer: the Gate output is the dry (a unity pass-through), the removed audio is silent,
+    // and every checksum in the manifest is re-computed so it matches the tampered files exactly. Every validity gate
+    // and every checksum is green — the only check left that can catch this is the regenerated frozen baseline.
+    std::filesystem::copy_file (dir / "dry.wav", dir / "gate.wav", std::filesystem::copy_options::overwrite_existing);
+    silenceWavSamples (dir / "removed.wav");
+
+    std::ifstream in (dir / "manifest");
+    std::stringstream text;
+    text << in.rdbuf();
+    auto body = text.str();
+    body = replaceManifestLine (body, "checksum", fileHash (dir / "dry.wav"));
+    body = replaceManifestLine (body, "gate-checksum", fileHash (dir / "gate.wav"));
+    body = replaceManifestLine (body, "removed-checksum", fileHash (dir / "removed.wav"));
+    std::ofstream out (dir / "manifest");
+    out << body;
+    out.close();
+
+    const auto verified = verifyDir (dir);
+    INFO ("verify output: " << verified.output);
+    CHECK (verified.exitCode != 0);
+    CHECK (verified.output.find ("frozen baseline") != std::string::npos);
+    std::filesystem::remove_all (dir);
+}
+
+TEST_CASE ("The verify rejects trailing-garbage numeric fields, an unsupported version and inconsistent fixture identity")
+{
+    const auto cases = std::vector<std::pair<std::string, std::string>> {
+        { "sample-rate: 48000", "sample-rate: 48000abc" },
+        { "duration-seconds: 0.6", "duration-seconds: 0.6oops" },
+        { "version: 1", "version: 99" },
+        { "channel-roles: mono", "channel-roles: stereo" },
+        { "source: synthetic", "source: live" },
+        { "session-id: synthetic/snare/48k/seed1,2", "session-id: session/abc" },
+        { "split: synthetic", "split: dev" },
+        { "split: synthetic", "split: heldout" },
+    };
+    for (const auto& [from, to] : cases)
+    {
+        const auto dir = freshDir ("strict-manifest");
+        REQUIRE (renderFixture (dir).exitCode == 0);
+        const auto manifestPath = dir / "manifest";
+        std::ifstream in (manifestPath);
+        std::stringstream text;
+        text << in.rdbuf();
+        auto body = text.str();
+        REQUIRE (body.find (from) != std::string::npos);
+        body.replace (body.find (from), from.size(), to);
+        std::ofstream out (manifestPath);
+        out << body;
+        out.close();
+        const auto verified = verifyDir (dir);
+        INFO ("verify output for '" << from << "' -> '" << to << "': " << verified.output);
+        CHECK (verified.exitCode != 0);
+        std::filesystem::remove_all (dir);
+    }
+}
+

@@ -473,6 +473,15 @@ TEST_CASE ("alignAfterFlush trims the declared latency and reports it")
 
     // A negative latency is a caller error, not an alignment.
     CHECK (! alignAfterFlush (dry, wet, removed, -1, 100).has_value());
+
+    // Empty containers (or an empty first channel) are a caller error too, rejected before any access.
+    CHECK (! alignAfterFlush (Channels {}, wet, removed, 4, 100).has_value());
+    CHECK (! alignAfterFlush (dry, Channels {}, removed, 4, 100).has_value());
+    CHECK (! alignAfterFlush (dry, wet, Channels {}, 4, 100).has_value());
+    const Channels emptyChannel { std::vector<float> {} };
+    CHECK (! alignAfterFlush (emptyChannel, wet, removed, 4, 100).has_value());
+    CHECK (! alignAfterFlush (dry, emptyChannel, removed, 4, 100).has_value());
+    CHECK (! alignAfterFlush (dry, wet, emptyChannel, 4, 100).has_value());
 }
 
 // --- The deliberate-failure controls ────────────────────────────────────────────────────────────────────────
