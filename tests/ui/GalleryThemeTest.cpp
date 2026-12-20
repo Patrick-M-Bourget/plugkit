@@ -438,6 +438,8 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     auto* sync = harness::findChild<staple::IconButton> (page, [] (auto& b) { return b.getTitle() == "Pre-delay Sync"; });
     REQUIRE (view != nullptr);
     REQUIRE (sync != nullptr);
+    auto* dial = harness::findChild<staple::Knob> (page, [] (auto& k) { return k.getTitle() == "Pre-delay"; });
+    REQUIRE (dial != nullptr);
     const auto original = view->preDelayReadout();
     processor.set ("reverb_sync", 1);
     REQUIRE (sync->getToggleState());
@@ -445,9 +447,13 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     REQUIRE_FALSE (sync->getToggleState());
     CHECK (view->preDelayReadout() == original);
     sync->setToggleState (true, juce::sendNotificationSync);
-    processor.set ("pre_delay_note", 10);
+    CHECK (dial->isVisible());
+    CHECK (dial->getTitle() == processor.parameter ("pre_delay_note").getName (64));
+    dial->setValue (10, juce::sendNotificationSync);
+    CHECK (processor.parameter ("pre_delay_note").convertFrom0to1 (processor.parameter ("pre_delay_note").getValue()) == 10.0f);
     CHECK (view->preDelayReadout() != original);
     sync->setToggleState (false, juce::sendNotificationSync);
+    CHECK (dial->getTitle() == "Pre-delay");
     CHECK (view->preDelayReadout() == original);
 }
 
