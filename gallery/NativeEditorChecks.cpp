@@ -33,12 +33,13 @@ namespace gallery
 namespace
 {
 template <typename T>
-T* first (juce::Component& parent, const juce::String& name = {})
+T* first (juce::Component& parent, const juce::String& name = {}, bool showingOnly = false)
 {
     for (auto* c : parent.getChildren())
     {
+        if (showingOnly && ! c->isShowing()) continue;
         if (auto* found = dynamic_cast<T*> (c); found && (name.isEmpty() || found->getName() == name)) return found;
-        if (auto* found = first<T> (*c, name)) return found;
+        if (auto* found = first<T> (*c, name, showingOnly)) return found;
     }
     return nullptr;
 }
@@ -786,6 +787,42 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 else
                     check (! slide->secondKnob().isShowing(), "single slide-out face");
                 save ("-slide");
+                if (info.slug == "delay1" || info.slug == "reverb1")
+                {
+                    const bool reverb = info.slug == "reverb1";
+                    const auto* gate = reverb ? "reverb_gate" : "gate_on";
+                    const bool wasOn = studies.parameter (gate).getValue() > 0.5f;
+                    auto& release = reverb ? slide->firstKnob() : slide->secondKnob();
+                    auto* sync = first<staple::IconButton> (*slide, "Gate Hold Sync", true);
+                    studies.set (gate, 0);
+                    pump (100);
+                    check (! slide->threshold().isEnabled() && ! release.isEnabled(), "gate off");
+                    if (reverb) check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
+                    else check (slide->firstKnob().isEnabled(), "Duck stays independent");
+                    studies.set (gate, 1);
+                    pump (100);
+                    check (slide->threshold().isEnabled(), "gate on");
+                    if (reverb)
+                    {
+                        const bool wasAuto = studies.parameter ("reverb_gate_auto").getValue() > 0.5f;
+                        studies.set ("reverb_gate_auto", 1);
+                        pump (100);
+                        check (sync && sync->isEnabled() && ! release.isEnabled(), "Auto keeps Hold Sync available");
+                        save ("-slide-auto");
+                        studies.set ("reverb_gate_auto", 0);
+                        pump (100);
+                        check (release.isEnabled(), "manual Release");
+                        save ("-slide-on");
+                        studies.set ("reverb_gate_auto", wasAuto ? 1 : 0);
+                    }
+                    else
+                    {
+                        check (release.isEnabled(), "gate Release");
+                        save ("-slide-on");
+                    }
+                    studies.set (gate, wasOn ? 1 : 0);
+                    pump (100);
+                }
                 return true;
             };
             if (info.slug != "eq1") checkPanelRing();
@@ -1050,6 +1087,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 trim->setValueNotifyingHost (0);
                 pump (90);
                 check (studies.parameter ("release").getValue() < high && trim->getValue() < 0.001f, "minimum release trim");
+            }
+            if (info.slug == "comp1" || info.slug == "limiter1")
+            {
+                auto* button = first<staple::IconButton> (*editor, "Auto Release", true);
+                auto* dial = first<staple::Knob> (*editor, "Release", true);
+                auto* automatic = parameter ("auto_release");
+                auto* release = parameter ("release");
+                if (! button || ! dial || ! automatic || ! release) return false;
+                const auto centre = editor->getLocalPoint (button, button->getLocalBounds().getCentre());
+                const auto face = editor->getLocalPoint (dial, dial->getFaceCentre().roundToInt());
+                check (centre.x > face.x && centre.y < face.y && editor->getComponentAt (centre) == button, "Auto Release corner target");
+                const auto before = release->getValue();
+                const auto on = button->getToggleState();
+                const int steps = history.undoSteps();
+                button->setToggleState (! on, juce::sendNotificationSync);
+                pump (180);
+                check (button->getToggleState() != on && (automatic->getValue() >= 0.5f) != on
+                       && (studies.parameter ("auto_release").getValue() >= 0.5f) != on, "Auto Release linked toggle");
+                check (juce::approximatelyEqual (release->getValue(), before), "Auto Release preserves manual time");
+                check (history.undoSteps() == steps + 1, "Auto Release single edit");
+                if (history.undoSteps() > steps) history.undo();
+                pump (180);
+                check (button->getToggleState() == on && (studies.parameter ("auto_release").getValue() >= 0.5f) == on,
+                       "Auto Release undo reaches study");
             }
             if (test->compact)
             {

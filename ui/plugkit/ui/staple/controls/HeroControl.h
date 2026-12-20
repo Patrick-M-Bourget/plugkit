@@ -30,7 +30,7 @@ public:
     void setValueText (const juce::String& text);
     void setHint (const juce::String& text);
     void setEnds (const juce::String& low, const juce::String& high);
-    // Two actions flank the knob at its upper corners. Other counts sit in a row above it.
+    // One action sits at the upper right. Two flank the upper corners. Larger groups use a row above the dial.
     void setTopIcons (std::vector<juce::Component*> icons);
     // A control over the knob that sets its ring (ParameterRing), kept on the knob's bounds.
     void addRing (juce::Component& ring);

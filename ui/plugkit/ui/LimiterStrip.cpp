@@ -132,8 +132,9 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     staple::setHelp (*releaseLinkOnRing, "Link the slow gain reduction between channels. At 100% both sides recover together.", "Release Link");
     staple::setHelp (*curveOnRing, "Choose whether Inflate adds fullness to quieter or louder sounds.", "Inflate Curve");
 
-    // Auto, an icon above Release (Pat, Dec 14: a knob's toggles are icons above it).
+    // Auto Release shares its corner placement with the compressor.
     autoRelease.setClickingTogglesState (true);
+    autoRelease.setIconSize (13.0f);
     autoRelease.setLitColour (staple::tokens::colour::curveMain);
     staple::setHelp (autoRelease, "Release follows the music", "Auto Release");
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (params.autoRelease, autoRelease);
@@ -243,9 +244,8 @@ void LimiterStrip::resized()
     releaseLinkOnRing->setBounds (getLocalArea (&transientLinkKnob->knob(), transientLinkKnob->knob().getLocalBounds()));
     curveOnRing->setBounds (getLocalArea (&effectKnob->knob(), effectKnob->knob().getLocalBounds()));
 
-    // Auto above Release; Style centred over Timing, at the strip's top.
-    const auto releaseDial = getLocalArea (&releaseKnob->knob(), releaseKnob->knob().getLocalBounds());
-    autoRelease.setBounds (juce::Rectangle<int> (autoIcon, autoIcon).withCentre ({ releaseDial.getCentreX(), releaseDial.getY() - autoGap - autoIcon / 2 }));
+    // Auto belongs to Release. Keep Style centred over the timing group.
+    autoRelease.setBounds (staple::Wheel::cornerBounds (releaseKnob->knob(), *this, staple::Wheel::Corner::upperRight));
     const int styleWidth = juce::roundToInt (staple::tokens::tab::selectorWidth);
     styleSelector.setBounds (x (2) - styleWidth / 2, bounds.getY() + 4, styleWidth, styleSelector.idealHeight());
 }

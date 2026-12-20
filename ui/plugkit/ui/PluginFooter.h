@@ -51,6 +51,12 @@ public:
         std::optional<OutputPopover::Options> popover;
         // The view icon, between the Output readout and the UI Scale menu.
         bool viewSwitch = true;
+
+        // Standard output section or a standalone gain parameter. The state must outlive the footer.
+        // A measured correction is read only when Auto Gain is enabled. Use read for custom estimates.
+        static Config standardOutput (juce::AudioProcessorValueTreeState& state, const juce::String& bypassId,
+                                      OutputPopover::Options options, std::function<double()> correctionDb = {});
+        static Config gainOnly (juce::AudioProcessorValueTreeState& state, const juce::String& gainId, const juce::String& bypassId);
     };
 
     PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config config);

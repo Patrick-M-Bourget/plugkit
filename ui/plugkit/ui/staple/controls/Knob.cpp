@@ -308,6 +308,17 @@ float Knob::arcStartProportion()
 }
 
 //==============================================================================
+void Knob::paintOuterRing (juce::Graphics& g, juce::Point<float> centre, float r)
+{
+    if (ring != nullptr)
+    {
+        const bool independent = ! isEnabled() && ringEnabled();
+        if (independent) g.endTransparencyLayer();
+        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+        if (independent) g.beginTransparencyLayer (tokens::motion::disabledAlpha);
+    }
+}
+
 void Knob::paint (juce::Graphics& g)
 {
     if (look == Look::refined)
@@ -320,8 +331,7 @@ void Knob::paint (juce::Graphics& g)
 
     const auto centre = getFaceCentre();
     const float r = getFaceRadius();
-    if (ring != nullptr)
-        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+    paintOuterRing (g, centre, r);
 
     // The face, inset 1 px, on its shadow, lit from 12 % below its top.
     const auto face = juce::Rectangle<float> (diameter, diameter).withCentre (centre).reduced (1.0f);
@@ -389,8 +399,7 @@ void Knob::paintRefined (juce::Graphics& g)
         }
     }
 
-    if (ring != nullptr)
-        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+    paintOuterRing (g, centre, r);
 
     // The face: flat navy, lit from its top, its rim inside its edge; lit, a soft glow round it.
     const auto face = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
@@ -460,14 +469,14 @@ void Knob::mouseEnter (const juce::MouseEvent& e)
 {
     mouseMove (e); // Resolve the lane before lighting the face or opening a readout.
     setHovered (true);
-    if (isEnabled())
+    if (isEnabled() || ringHovered)
         showTooltip();
 }
 
 void Knob::mouseMove (const juce::MouseEvent& e)
 {
     endKeyFeedback();
-    const bool over = isEnabled() && isOnRingAsHit (e);
+    const bool over = ringEnabled() && isOnRingAsHit (e);
     if (over != ringHovered)
     {
         ringHovered = over;
@@ -500,12 +509,12 @@ void Knob::mouseExit (const juce::MouseEvent& e)
 
 void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (isEnabled() && isScrollWheelEnabled() && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
+    if (isScrollWheelEnabled() && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
     {
         const bool outer = isInRingLane (e.position.roundToInt().toFloat()) || (ring && e.mods.isAltDown());
         auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
         // Never let a disabled, hidden or meter-only ring adjust the face.
-        if (target && (! outer || (ring->isInteractive() && ring->ringTakesAltDrag())) && target->applyWheelStep (e, wheel))
+        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled()) && target->applyWheelStep (e, wheel))
         {
             showKeyFeedback (outer ? KeyFeedback::ring : KeyFeedback::face);
             return;
@@ -516,14 +525,16 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
 
 void Knob::mouseDown (const juce::MouseEvent& e)
 {
-    if (! isEnabled() || ! e.mods.isLeftButtonDown())
+    // A separately enabled parameter ring (Hold in Auto) can outlive face editing.
+    const bool outer = isOnRingAsHit (e) || (ring && e.mods.isAltDown() && ring->ringTakesAltDrag());
+    if (! e.mods.isLeftButtonDown() || (outer ? ! ringEnabled() : ! isEnabled()))
         return;
     endKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.
     if (isInRingLane (e.position) && ! ring->isInteractive())
         return;
     // On the ring, or Alt held on the face of a knob whose ring takes it.
-    if (isOnRingAsHit (e) || (ring != nullptr && e.mods.isAltDown() && ring->ringTakesAltDrag()))
+    if (outer)
     {
         ringDragging = true;
         readoutOnRing = true;
@@ -696,7 +707,7 @@ void Knob::hideTooltipUnlessHovered (juce::Point<int> screenPosition)
 
 bool Knob::isOverKnobOrReadout (juce::Point<float> screenPosition)
 {
-    return (isEnabled() && TipWatchdog::isPointerOver (*this, screenPosition))
+    return ((isEnabled() || (ringHovered && ringEnabled())) && TipWatchdog::isPointerOver (*this, screenPosition))
            || (tooltip != nullptr && TipWatchdog::isPointerOver (*tooltip, screenPosition));
 }
 
@@ -723,7 +734,7 @@ bool Knob::editFromKeyboard (bool onRing)
 
 bool Knob::showKeyFeedback (KeyFeedback target)
 {
-    if (! isShowing() || ! isEnabled() || (target == KeyFeedback::ring && ! ring)
+    if (! isShowing() || (target == KeyFeedback::ring ? ! ringEnabled() : ! isEnabled())
         || isMouseDragging() || ringDragging || (tooltip && tooltip->isEditing()))
         return false;
     keyFeedback = target;

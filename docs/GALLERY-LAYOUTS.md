@@ -50,6 +50,8 @@ Compare the Gallery and production editor at the same logical size, palette, par
 
 Compare the range and loudness cards to the menus in the live editors. Pick a value on the card, then restore the original from the editor. Check that the other control follows, including the active row and full menu names. In Knobs and rings, compare the plain Wheel, satellite and four corner positions with the assembled examples. Reverb1’s Sync note belongs just outside the upper right of Pre-delay. In Delay1, keep Tap and Sync clear of both the Spread ring and the Dual channel selector.
 
+In both Duck & Gate panels, switch Gate off and check that Duck still responds. In Reverb1, enable Gate, drag Threshold to Auto, and drag the lit Hold ring around the dim Release face. Switch Sync on, choose a beat, then switch back. Hold should return to the previous time in milliseconds. Drag again and check that the stored beat stays unchanged. Repeat in the isolated studies. They use simulated keys and the Reverb1 study uses 120 BPM.
+
 Open EQ1 dynamics, Comp1’s compressor panel and Duck & Gate in both time effects. Check the small dials against the refined faces on the main row. In the Comp1 Saturation and stereo study, turn off saturation and adjust Colour on the outer ring of Drive. Check that Drive stays put and that the live editor shows the new Colour value. In Delay1 the Tone ring should leave Tone, Drive, Wow and Diffuse on the same axis and label line as the three main controls. Check again with Duck & Gate open at the narrower Gallery width. Tone’s Low Cut ring must stay fully reachable.
 
 ### Gate and time effect controls
