@@ -108,23 +108,40 @@ TEST_CASE_METHOD (Controls, "Shared reverb views follow onset, decay, width, hit
     CHECK (view.hits().empty());
 }
 
-TEST_CASE_METHOD (Controls, "Shared limiter strips expose the same controls in both layouts")
+TEST_CASE_METHOD (Controls, "The shared limiter strip keeps the same Gain wheel when Compact hides fine tuning")
 {
     LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("lookahead"), p ("limiter_attack"),
         p ("limiter_release"), p ("transient_link"), p ("release_link"), p ("inflate_effect"), p ("inflate_curve"),
         p ("clip"), p ("auto_release"), p ("true_peak"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
-    for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
+    CeilingLine ceiling (params.ceiling);
+    LimiterStrip strip (params, ceiling);
+    processor.set ("inflate_effect", 35);
+    processor.set ("clip", 1.5f);
+    auto* gain = &strip.gain().knob();
+    for (bool compact : { false, true, false })
     {
-        LimiterStrip strip (params, variant);
-        strip.setSize (variant == LimiterStrip::Variant::full ? 1200 : 960, strip.idealHeight());
+        strip.setCompact (compact);
+        strip.setSize (compact ? 184 : 1100, compact ? 340 : strip.idealHeight());
         CHECK (strip.gain().getBounds().getCentreX() == strip.getWidth() / 2);
-        CHECK (strip.ceiling().isVisible() == (variant == LimiterStrip::Variant::compact));
-        CHECK (strip.timingTab().isVisible());
-        CHECK (strip.knob ("limiter_attack") != nullptr);
-        CHECK_FALSE (strip.isParentOf (strip.knob ("limiter_attack")));
-        CHECK (strip.knob ("lookahead")->getRight() < strip.gain().getX());
+        CHECK (strip.gain().isVisible());
+        CHECK (strip.timingTab().isVisible() == ! compact);
+        CHECK (strip.releaseLinkRing().isVisible() == ! compact);
+        CHECK (strip.curveRing().isVisible() == ! compact);
+        CHECK (strip.knob ("lookahead")->isVisible() == ! compact);
         CHECK (strip.getLocalBounds().contains (strip.gain().getBounds()));
-        CHECK_FALSE (strip.releaseLinkRing().getBounds().intersects (strip.curveRing().getBounds()));
+        if (compact)
+        {
+            CHECK (strip.getDescription().contains ("Inflate 35%"));
+            CHECK (strip.getDescription().contains ("Clip 1.5 dB"));
+            REQUIRE (strip.tabOrder().size() == 1);
+            CHECK (strip.tabOrder().front() == gain);
+        }
+        else
+        {
+            CHECK (strip.getDescription().isEmpty());
+            CHECK (strip.knob ("lookahead")->getRight() < strip.gain().getX());
+            CHECK_FALSE (strip.releaseLinkRing().getBounds().intersects (strip.curveRing().getBounds()));
+        }
     }
 }
 

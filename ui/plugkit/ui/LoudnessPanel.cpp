@@ -247,7 +247,7 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     scales.text = [this] (int index) { return scaleText (static_cast<Scale> (index)); };
     scaleButton = std::make_unique<staple::ChoiceChip> ("Loudness Scale",
         juce::StringArray { "Target +9", "Target +18", "Absolute" }, scales);
-    staple::setHelp (*readingButton, "Choose Short Term (3 seconds), Momentary (0.4 seconds) or Integrated (since Restart).");
+    staple::setHelp (*readingButton, "Choose Short Term (3 seconds), Momentary (0.4 seconds) or Integrated (since Restart).", "Loudness reading");
     staple::setHelp (*scaleButton, "Use a scale around the target or a fixed scale from −36 to 0 LUFS.");
     addAndMakeVisible (*readingButton);
     addAndMakeVisible (*scaleButton);
@@ -261,8 +261,8 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
         source.restartLoudness();
         wake();
     };
-    staple::setHelp (pause, "Pauses the loudness meter, holding every reading where it stands. Press again to go on.");
-    staple::setHelp (restart, "Starts Integrated loudness, Loudness Range and true peak again.");
+    staple::setHelp (pause, "Hold the programme readings while audio continues. Press again to resume.");
+    staple::setHelp (restart, "Start a new measurement for Integrated, Range, Max true peak and Match.");
     addAndMakeVisible (pause);
     addAndMakeVisible (restart);
     follow();
@@ -424,6 +424,7 @@ void LoudnessPanel::resized()
         if (accessory) accessory->setBounds (bottom.removeFromRight (76));
         bottom.removeFromRight (8);
         if (targetChip) targetChip->setBounds (bottom.removeFromRight (100));
+        if (wrapProposal()) area.removeFromBottom (30);
         area.removeFromTop (30);
         auto middle = area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), 126));
         auto side = middle.removeFromLeft (getWidth() > 660 ? 144 : 108);
@@ -527,7 +528,7 @@ juce::String LoudnessPanel::matchPreview() const
         case State::noReading: return "Play 3 seconds to match";
         case State::monitoring: return "Exit monitoring to match";
         case State::aligned: return "On target";
-        case State::atMinimum: return getWidth() >= 670 && std::isfinite (latest.loudestShortTerm)
+        case State::atMinimum: return (wrapProposal() || getWidth() >= 670) && std::isfinite (latest.loudestShortTerm)
             ? "Max short term " + valueText::lufs (latest.loudestShortTerm) + "    Gain at minimum" : "Gain at minimum";
         case State::atMaximum: return "Gain at maximum";
         case State::ready:
@@ -535,7 +536,7 @@ juce::String LoudnessPanel::matchPreview() const
             auto text = valueText::signedDb (proposal.gainDb);
             if (proposal.limited) text += " (limit)";
             const auto peak = valueText::lufs (proposal.loudest);
-            return (getWidth() < 670 ? "Max " : "Max short term ") + peak + "   " + juce::String::charToString (0x2192) + "   Gain " + text;
+            return (getWidth() < 670 && ! wrapProposal() ? "Max " : "Max short term ") + peak + "   " + juce::String::charToString (0x2192) + "   Gain " + text;
         }
     }
     return {};
@@ -545,9 +546,9 @@ void LoudnessPanel::paintSummary (juce::Graphics& g) const
 {
     const auto dash = juce::String::charToString (0x2014);
     auto top = getLocalBounds().removeFromTop (30);
-    const int width = top.getWidth() / 3;
-    auto pair = [&] (const juce::String& label, const juce::String& value) {
-        auto row = top.removeFromLeft (width);
+    // The maximum peak has the longest label and unit. Give it extra width at narrow sizes.
+    const int width = std::min (top.getWidth() / 3, (top.getWidth() - 180) / 2);
+    auto pair = [&] (juce::Rectangle<int> row, const juce::String& label, const juce::String& value) {
         g.setFont (staple::readoutLabelFont());
         g.setColour (colour::text3);
         g.drawText (label, row.removeFromLeft (staple::textWidth (staple::readoutLabelFont(), label) + 10), juce::Justification::centredLeft, false);
@@ -557,15 +558,16 @@ void LoudnessPanel::paintSummary (juce::Graphics& g) const
     };
     const auto time = static_cast<int> (latest.seconds);
     const auto elapsed = juce::String (time / 60).paddedLeft ('0', 2) + ":" + juce::String (time % 60).paddedLeft ('0', 2);
-    pair ("Measured", elapsed);
-    pair ("Range", latest.rangeReady ? juce::String (latest.range, 1) + " LU" : dash);
-    pair ("Max true peak", latest.truePeak > 0 ? juce::String (juce::Decibels::gainToDecibels (latest.truePeak), 1) + " dBTP" : dash);
+    pair (top.removeFromLeft (width), "Measured", elapsed);
+    pair (top.removeFromLeft (width), "Range", latest.rangeReady ? juce::String (latest.range, 1) + " LU" : dash);
+    pair (top, "Max true peak", latest.truePeak > 0 ? juce::String (juce::Decibels::gainToDecibels (latest.truePeak), 1) + " dBTP" : dash);
     if (! targetChip || ! accessory) return;
     auto row = getLocalBounds().removeFromBottom (30).withLeft (scaleButton->getRight() + 8).withRight (targetChip->getX() - 8);
     g.setColour (colour::text2);
     g.setFont (staple::readoutLabelFont());
-    if (row.getWidth() > 290)
+    if (wrapProposal() || row.getWidth() > 290)
         g.drawText ("Target", row.removeFromRight (44), juce::Justification::centredRight, false);
+    if (wrapProposal()) row = getLocalBounds().removeFromBottom (60).removeFromTop (30);
     g.drawText (matchPreview(), row, juce::Justification::centred, false);
 }
 

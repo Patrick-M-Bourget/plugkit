@@ -42,9 +42,11 @@ public:
     void setGainReduction (double db);
     VuMeter& vuMeter() { return vu; }
     staple::SegmentedSwitch& views() { return tabs; }
+    // Apply a saved tab without writing a preference back to its owner.
+    void setView (int view);
     void showVu (bool enabled) { select (enabled ? 1 : 0); }
     void showLoudness (bool enabled) { select (enabled ? 2 : 0); }
-    std::function<void (bool)> onLoudnessChanged;
+    std::function<void (int)> onViewChanged;
     // Programme readings occupy the spare space to the left of Ceiling, outside the dB plot.
     void setLoudness (double shortTerm, double integrated, bool held);
     juce::String stateText() const { return state; }
@@ -71,6 +73,7 @@ private:
     void updateMonitorHelp();
     juce::Rectangle<int> topBar() const;
     juce::Rectangle<int> loudnessBounds() const;
+    bool wrapReadings = false;
     void paintLoudness (juce::Graphics&) const;
 
     void select (int view);

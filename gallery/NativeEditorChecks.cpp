@@ -1555,6 +1555,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (test->compact)
             {
                 const auto fullSize = editor->getLocalBounds();
+                auto* limiter = first<LimiterStrip> (*editor, {}, true);
+                auto* display = first<LimiterDisplay> (*editor, {}, true);
+                if (info.slug == "limiter1" && (! limiter || ! display)) return false;
+                const auto originalParameters = snapshot();
                 auto* toggle = first<ViewSwitch> (*editor);
                 if (! toggle || ! toggle->onClick) return false;
                 toggle->onClick();
@@ -1563,7 +1567,57 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                                                : editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
                 if (pass == 0) save ("-compact");
-                else if (info.slug == "comp1") save ("-compact-narrow", viewport);
+                else save ("-compact-narrow", viewport);
+                if (limiter && display)
+                {
+                    auto* drive = first<PeakMeter> (*editor, "Input", true);
+                    auto* gr = first<PeakMeter> (*editor, "Gain Reduction", true);
+                    auto* out = first<PeakMeter> (*editor, "Output", true);
+                    if (! drive || ! gr || ! out) return false;
+                    int strips = 0, meters = 0, displays = 0;
+                    for (auto* child : drive->getParentComponent()->getChildren())
+                    {
+                        if (dynamic_cast<LimiterStrip*> (child)) ++strips;
+                        if (dynamic_cast<PeakMeter*> (child)) ++meters;
+                        if (dynamic_cast<LimiterDisplay*> (child)) ++displays;
+                    }
+                    check (strips == 1 && displays == 1 && meters == 3 && limiter->isShowing() && display->isShowing(),
+                           "Compact reuses the Full controls and three meters");
+                    auto& dial = limiter->gain().knob();
+                    check (dial.isShowing() && ! limiter->timingTab().isShowing() && ! limiter->releaseLinkRing().isShowing()
+                           && ! limiter->curveRing().isShowing() && ! first<staple::LabelledKnob> (*limiter, {}, true),
+                           "Compact focuses on Gain");
+                    check (drive->getRight() <= limiter->getX() && limiter->getRight() <= display->getX()
+                           && display->getRight() <= gr->getX() && gr->getRight() <= out->getX()
+                           && out->getHeight() > out->getWidth(), "Compact meter positions");
+                    const auto facePoint = editor->getLocalPoint (&dial, dial.getFaceCentre().roundToInt());
+                    auto& limit = display->ceilingLine();
+                    const auto limitPoint = editor->getLocalPoint (&limit, limit.pillBounds().getCentre().roundToInt());
+                    check (editor->getComponentAt (facePoint) == &dial && editor->getComponentAt (limitPoint) == &limit,
+                           "Compact Gain and Ceiling hit areas");
+                    const auto choose = [&] (int index) {
+                        auto& item = display->views().segment (index);
+                        check (editor->getComponentAt (editor->getLocalPoint (&item, item.getLocalBounds().getCentre())) == &item,
+                               "Compact display choice is reachable");
+                        item.onClick();
+                        pump (200);
+                    };
+                    check (display->graph().isShowing() && display->speedSelector().isShowing()
+                           && display->rangeSelector().isShowing(), "Compact keeps Level and its footer");
+                    choose (1);
+                    check (display->vuMeter().isShowing() && ! display->graph().isShowing(), "Compact VU");
+                    save ("-compact-vu");
+                    choose (2);
+                    auto* loudness = first<LoudnessPanel> (*editor, {}, true);
+                    if (! loudness) return false;
+                    check (loudness->reading().seconds >= 3.0 && display->getLocalBounds().contains (loudness->getBounds())
+                           && loudness->barsArea().getWidth() > 0, "Compact keeps the ongoing measurement");
+                    save ("-compact-loudness");
+                    auto& range = display->rangeSelector().chip();
+                    range.pick (2);
+                    check (out->config().lowDb == -16.0, "Compact OUT zoom");
+                    check (snapshot() == originalParameters, "Compact navigation preserves audio settings");
+                }
                 if (info.slug == "comp1")
                 {
                     check (first<juce::Component> (*editor, "Level", true) != nullptr
@@ -1595,6 +1649,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (300);
                 check (editor->getLocalBounds() == fullSize, "restore Full size");
                 checkFit ("restored fit");
+                if (limiter && display)
+                {
+                    check (limiter->timingTab().isShowing() && display->views().chosen() == 2
+                           && first<LoudnessPanel> (*editor, {}, true) && display->rangeSelector().chip().choiceConfig().shown() == 2,
+                           "Full restores processing controls and retains the Compact tab and OUT range");
+                    check (snapshot() == originalParameters, "Full round trip preserves audio settings");
+                    display->rangeSelector().chip().pick (0);
+                    display->views().segment (0).onClick();
+                    pump (100);
+                }
             }
             look.setColour (Look::accentId, colour::greenAccent);
             look.setColour (Look::inkId, colour::anSc);

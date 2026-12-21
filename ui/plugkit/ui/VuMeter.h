@@ -2,6 +2,7 @@
 
 #include "FooterSelector.h"
 #include <array>
+#include <functional>
 
 namespace plugkit::ui
 {
@@ -15,6 +16,10 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     FooterSelector& calibration() { return reference; }
+    // Session restores do not fire the user edit callback.
+    void setReferenceIndex (int index);
+    int referenceIndexValue() const { return static_cast<int> (referenceIndex); }
+    std::function<void (int)> onReferenceChanged;
     float referenceDb() const { return references[referenceIndex]; }
     float readingDb (size_t channel) const;
 

@@ -1406,7 +1406,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
                                 "Open the quality summary at left for processing options. Drag Output or click for pan. The last two icons switch views and set UI scale.", width, height)
                      : page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
-                        "Compare Level, VU and Loudness at the same Gain. Choose a Target and preview Match using the loudest three-second window. The meter study uses a simulated stereo loop.", width, height);
+                        "Switch to Compact to focus on Gain and Ceiling. Level, VU and Loudness stay available in both layouts. This study uses a simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
@@ -1495,8 +1495,8 @@ void limiterPage (PageContext& page)
     using namespace plugkit::ui;
 
     {
-        auto& s = page.add ("limiter1   /   History, ceiling and loudness", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
-                            "Drag Gain and Ceiling here or in the editor. Open LUFS for a horizontal meter. Choose a target and click Match to adjust Gain from the loudest short-term reading.", 846, 326);
+        auto& s = page.add ("limiter1   /   Fader and meter study", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
+                            "These alternative faders share Gain and Ceiling with the editor. Open LUFS to compare horizontal and vertical meters. The editor uses the Loudness tab in both layouts.", 846, 326);
         auto& editor = s.keep (frame).editor;
         auto& feed = *editor.feed;
         auto& source = editor.source;
@@ -1563,16 +1563,14 @@ void limiterPage (PageContext& page)
         for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
             s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
     }
-    for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
     {
-        const bool compact = variant == LimiterStrip::Variant::compact;
-        const int width = compact ? 960 : t::layout::editorMediumWidth;
+        const int width = t::layout::editorMediumWidth;
         const int height = 232;
-        auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
+        auto& s = page.add ("limiter1   /   Gain and processing controls", "ui/plugkit/ui/LimiterStrip.h",
                             "Turn Gain to drive the limiter. Open Timing for Attack and Release. Option-drag Gain to lower Ceiling as Gain rises.",
                             width, height + 2);
         const auto params = preview::parameters (page.processor);
-        auto& strip = s.make<LimiterStrip> (params, variant);
+        auto& strip = s.make<LimiterStrip> (params, s.keep (frame).editor.display.ceilingLine());
         auto& holder = s.make<juce::Component>();
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
@@ -2885,7 +2883,7 @@ const std::vector<PageInfo>& pages()
     static const std::vector<PageInfo> all {
         { "eq1", "eq1", "Band editing, dynamics, detection and analyzer settings.", eqPage, true },
         { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
-        { "limiter1", "limiter1", "History, loudness, quality settings and linked strips.", limiterPage, true },
+        { "limiter1", "limiter1", "Level, VU and Loudness in Full and Compact, plus linked controls.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
         { "comp1", "comp1", "Compression, detector EQ, timing and transfer curve.", compPage, true },
         { "delay1", "delay1", "Ping-pong echoes, stereo field, loop response and tap controls.", delayPage, true },

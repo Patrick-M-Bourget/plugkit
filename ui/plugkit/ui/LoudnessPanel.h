@@ -125,7 +125,9 @@ private:
     bool lying() const { return settings.orientation == Orientation::lying; }
     juce::String scaleText (Scale mode) const;
     void follow();
-    bool spacious() const { return lying() && getWidth() >= 520 && getHeight() >= 144; }
+    bool spacious() const { return lying() && getWidth() >= 468 && getHeight() >= 144; }
+    // Place the proposal above the controls when its text would compete with Target.
+    bool wrapProposal() const { return spacious() && getWidth() < 670 && getHeight() >= 184; }
     void paintSummary (juce::Graphics&) const;
     MatchPlan proposal { MatchPlan::State::noReading };
 

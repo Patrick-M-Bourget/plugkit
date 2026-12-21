@@ -11,8 +11,12 @@ namespace colour = staple::tokens::colour;
 
 VuMeter::VuMeter()
     : reference ("0 VU", { "-20 dBFS", "-18 dBFS", "-14 dBFS", "-10 dBFS", "-8 dBFS" },
-                 [this] { return static_cast<int> (referenceIndex); },
-                 [this] (int i) { referenceIndex = static_cast<size_t> (i); updateDescription(); repaint(); },
+                 [this] { return referenceIndexValue(); },
+                 [this] (int index) {
+                     if (index == referenceIndexValue()) return;
+                     setReferenceIndex (index);
+                     if (onReferenceChanged) onReferenceChanged (index);
+                 },
                  nullptr, "VU Reference")
 {
     setName ("VU Meter");
@@ -21,6 +25,15 @@ VuMeter::VuMeter()
     staple::setHelp (reference.chip(), "Choose the sine peak level that reads 0 VU. This only changes the meter scale.", "VU Reference");
     addAndMakeVisible (reference);
     updateDescription();
+}
+
+void VuMeter::setReferenceIndex (int index)
+{
+    if (! juce::isPositiveAndBelow (index, static_cast<int> (references.size())) || index == referenceIndexValue()) return;
+    referenceIndex = static_cast<size_t> (index);
+    reference.chip().refresh();
+    updateDescription();
+    repaint();
 }
 
 float VuMeter::readingDb (size_t channel) const
