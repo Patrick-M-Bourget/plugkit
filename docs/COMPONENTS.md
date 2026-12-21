@@ -84,6 +84,12 @@ Use the live card to evaluate the shipping layout and gestures. The Quick protot
 
 Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `HeroRow`. A ring changes the space a control reserves, so align to the face centre and top of the label instead of the outer bounds. Gate1 and Delay1 use this in the product and Gallery. The smaller `SlideOutPanel` dials use the refined look. Set their glyphs when binding the controls, including the Release dial in Duck & Gate.
 
+### Meter captions and layout
+
+Use [MeterLabel::place](../ui/plugkit/ui/MeterLabel.h) to position a vertical meter and its caption in the same parent. The caption gets the bottom 14 px and ignores clicks. The meter owns focus and announces its reading. Reserve room for the longest caption so switching Noise1 from OUT to REMOVED leaves the bars in place. EQ1 keeps its optional, unlabelled meter next to the graph.
+
+[LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) positions the same controls in the Limiter1 editor and its Gallery study. In Full, hiding Loudness gives the graph the extra width. In Compact, switching the scale between peaks and loudness keeps both displays in the same area.
+
 ### Duck & Gate
 
 Delay1 and Reverb1 use `SlideOutPanel` and [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in both the production editor and the isolated Gallery study. The editor or study supplies the key level and source. The binding owns the attachments. Destroy it before the controls, and destroy the rings before their knob.

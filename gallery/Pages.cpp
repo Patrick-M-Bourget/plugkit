@@ -641,27 +641,13 @@ void fitStudy (Specimen& s, StudyFrame& frame, int width, int height)
     s.onFit = [&s, &frame, size] (int available) { s.fitWindow (available, frame.editor, frame, size.x, size.y); };
 }
 
-struct StudyOutput
+void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels)
 {
-    plugkit::ui::OutputMeter* meter = nullptr;
-    plugkit::ui::MeterLabel* label = nullptr;
-    void resize (int bottom)
-    {
-        label->setTopLeftPosition (label->getX(), bottom - label->getHeight());
-        meter->setSize (meter->getWidth(), label->getY());
-    }
-};
-
-StudyOutput& studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels)
-{
-    using namespace plugkit::ui;
-    auto& output = s.make<StudyOutput>();
-    auto area = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom);
-    output.label = &s.make<MeterLabel> ("Out");
-    output.meter = &s.make<OutputMeter> (levels);
-    s.place (*output.label, area.removeFromBottom (MeterLabel::lineHeight));
-    s.place (*output.meter, area);
-    return output;
+    auto& label = s.make<plugkit::ui::MeterLabel> ("Out");
+    auto& meter = s.make<plugkit::ui::OutputMeter> (levels);
+    s.place (label, {});
+    s.place (meter, {});
+    label.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom });
 }
 
 // The same production controls are used in the floating panel and the isolated study.
@@ -1190,16 +1176,14 @@ void metersPage (PageContext& page)
             g.fillRoundedRectangle (bounds.toFloat(), t::size::r3);
             g.setColour (colour::line2);
             g.drawVerticalLine (108, 20, 300);
-            g.setColour (colour::refinedLabel);
-            g.setFont (staple::font (refined::labelSize, staple::Weight::bold).withExtraKerningFactor (refined::labelTracking));
-            g.drawText ("SCALE", 0, 288, 108, 20, juce::Justification::centred);
-            g.drawText ("VALUE", 108, 288, 108, 20, juce::Justification::centred);
         });
         s.place (rail, s.stageBounds());
         for (bool numeric : { false, true })
         {
             const int width = t::layout::meterWidth;
-            const juce::Rectangle<int> bounds { (numeric ? 162 : 54) - width / 2, 16, width, 260 };
+            const int centre = numeric ? 162 : 54;
+            s.place (s.make<plugkit::ui::MeterLabel> (numeric ? "Value" : "Scale"), { centre - 54, 291, 108, plugkit::ui::MeterLabel::lineHeight });
+            const juce::Rectangle<int> bounds { centre - width / 2, 16, width, 260 };
             if (output)
             {
                 auto& meter = s.make<plugkit::ui::OutputMeter> (page.processor);
@@ -1800,10 +1784,8 @@ void reverbPage (PageContext& page)
             view.setView (next);
             layers.setVisible (next == ReverbVisualizer::View::frequency);
         };
-        auto meters = juce::Rectangle<int> (width - t::layout::meterWidth, 0, t::layout::meterWidth, bounds.getY());
-        s.place (s.make<MeterLabel> ("Out"), meters.removeFromBottom (MeterLabel::lineHeight));
         auto& feed = s.make<ReverbPreview> (view, page.processor, layers, post, analysis);
-        s.place (s.make<OutputMeter> (feed.field.output), meters);
+        studyMeter (s, width, bounds.getY(), feed.field.output);
         auto& panel = s.make<staple::ControlStrip>();
         s.place (panel, bounds);
         panel.setBulge (centre, refined::wheelCompact);
@@ -2230,16 +2212,12 @@ void gatePage (PageContext& page)
         constexpr int graphWidth = width - 2 * (meterWidth + gap);
         const int bottom = height - heroes.idealHeight();
         auto& source = s.make<preview::GateFeed> (page.processor);
-        auto& output = studyMeter (s, width, bottom, source.output);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
         auto& graph = s.make<LevelGraph> (history, &Record::inputDb, &Record::outputDb, &Record::gainReductionDb,
                                          page.processor, *page.processor.parameterState().getRawParameterValue ("bypass"));
         const juce::Rectangle<int> plot { 0, 0, graphWidth, bottom };
         s.place (graph, plot);
         auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", depth.getMaximum());
-        s.place (meter, { graphWidth + gap, 0, meterWidth, bottom - MeterLabel::lineHeight });
-        auto& grLabel = s.make<MeterLabel> ("GR");
-        s.place (grLabel, { graphWidth + gap, bottom - MeterLabel::lineHeight, meterWidth, MeterLabel::lineHeight });
         s.place (depth, plot);
         s.place (close, plot);
         s.place (line, plot);
@@ -2263,9 +2241,11 @@ void gatePage (PageContext& page)
         close.setBounds (area);
         line.setBounds (area);
         line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-        grLabel.setTopLeftPosition (grLabel.getX(), bounds.getY() - grLabel.getHeight());
-        meter.setSize (meter.getWidth(), bounds.getY() - grLabel.getHeight());
-        output.resize (bounds.getY());
+        auto& grLabel = s.make<MeterLabel> ("GR");
+        s.place (meter, {});
+        s.place (grLabel, {});
+        grLabel.place (meter, { graphWidth + gap, 0, meterWidth, bounds.getY() });
+        studyMeter (s, width, bounds.getY(), source.output);
         auto& frame = mountStudy (page, s, "gate1", &source.output);
         fitStudy (s, frame, width, height);
     }
@@ -2640,13 +2620,9 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         editor.footer.resized();
         quick.setVisible (simple);
         meters.setBounds (small ? compactMeters : juce::Rectangle<int> (906, 0, 94, simple ? 520 : 662));
-        auto lane = [&meters] (juce::Component& bar, MeterLabel& label, int x) {
-            auto area = juce::Rectangle<int> (x, 0, t::layout::meterWidth, meters.getHeight());
-            label.setBounds (area.removeFromBottom (MeterLabel::lineHeight));
-            bar.setBounds (area);
-        };
-        lane (meter, grLabel, 0);
-        lane (out, outLabel, meters.getWidth() - t::layout::meterWidth);
+        auto columns = meters.getLocalBounds();
+        grLabel.place (meter, columns.removeFromLeft (t::layout::meterWidth));
+        outLabel.place (out, columns.removeFromRight (t::layout::meterWidth));
         compact.setVisible (small);
         expanded.setVisible (! simple && ! small);
     };

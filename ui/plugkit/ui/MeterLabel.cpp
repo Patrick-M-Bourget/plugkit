@@ -16,7 +16,7 @@ juce::Font meterLabelFont() { return staple::labelFont().withExtraKerningFactor 
 
 MeterLabel::MeterLabel (const juce::String& text)
 {
-    setName (text.toUpperCase());
+    setText (text);
     setInterceptsMouseClicks (false, false);
     setAccessible (false);
 }

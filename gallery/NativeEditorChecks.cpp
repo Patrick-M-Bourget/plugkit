@@ -10,6 +10,7 @@
 #include "plugkit/ui/PresetBar.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterSelector.h"
@@ -384,14 +385,22 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     learn->onClick();
                     pump (180);
                     check (plot->hasOverlay() && ! plot->isCapturing(), "cancel retains profile");
+                    auto* caption = first<MeterLabel> (*editor, "OUT", true);
+                    auto* inputCaption = first<MeterLabel> (*editor, "IN", true);
+                    if (! caption || ! inputCaption) return false;
+                    const auto original = caption->getBounds();
                     listen->setToggleState (true, juce::sendNotificationSync);
                     pump (240);
                     check (processor.listeningRemoved(), "Listen Removed");
+                    check (caption->getName() == "REMOVED" && caption->getBounds() == original
+                           && caption->textWidth() <= caption->getWidth() && inputCaption->getRight() <= caption->getX(),
+                           "audition caption stays aligned and fits");
                     save ("-removed");
                     studies.set ("bypass", 1);
                     pump (520);
                     check (! processor.listeningRemoved() && plot->hasOverlay() && ! learn->isEnabled()
                            && EditorShell::signalActivity (*plot) <= 0, "quiet bypass retains profile");
+                    check (caption->getName() == "OUT", "bypass restores output caption");
                     save ("-bypass");
                     studies.set ("bypass", 0);
                     pump (480);

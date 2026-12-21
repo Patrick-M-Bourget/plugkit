@@ -19,6 +19,7 @@
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/MeterLabel.h"
+#include "plugkit/ui/LimiterMeterLayout.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
@@ -341,36 +342,11 @@ public:
         if (compact)
         {
             compactStrip.setBounds (area.removeFromTop (compactStrip.idealHeight()));
-            area.removeFromTop (10);
-            auto meters = area.reduced (12, 0);
-            scaleChip.setBounds (meters.removeFromLeft (std::max (92, scaleChip.getIdealWidth())).removeFromTop (staple::tokens::footer::itemHeight));
-            meters.removeFromLeft (20);
-            loudnessPanel.setBounds (meters);
-            compactPeak.setBounds (meters.removeFromTop (34));
-            meters.removeFromTop (10);
-            compactReduction.setBounds (meters.removeFromTop (34));
+            limiterMeters::compact (area, scaleChip, scaleChip.getIdealWidth(), compactPeak, compactReduction, loudnessPanel);
             return;
         }
         strip.setBounds (area.removeFromBottom (strip.idealHeight()));
-        area.removeFromBottom (12);
-        constexpr int gap = 8, wide = 34, narrow = 20;
-        auto input = area.removeFromLeft (narrow);
-        inLabel.setBounds (input.removeFromBottom (MeterLabel::lineHeight));
-        inputMeter.setBounds (input);
-        area.removeFromLeft (12);
-        const int levels = wide * 2 + gap;
-        auto meters = area.removeFromRight (levels + (standing.isVisible() ? gap + LoudnessPanel::standingWidth : 0));
-        auto placeMeter = [&meters] (PeakMeter& meter, MeterLabel& label, int widthPx) {
-            auto column = meters.removeFromLeft (widthPx);
-            label.setBounds (column.removeFromBottom (MeterLabel::lineHeight));
-            meter.setBounds (column);
-            meters.removeFromLeft (gap);
-        };
-        placeMeter (grMeter, grLabel, wide);
-        placeMeter (outputMeter, outLabel, wide);
-        if (standing.isVisible()) standing.setBounds (meters);
-        area.removeFromRight (12);
-        display.setBounds (area);
+        limiterMeters::full (area, display, inputMeter, inLabel, grMeter, grLabel, outputMeter, outLabel, standing);
     }
 
     std::shared_ptr<LoudnessFeed> feed;

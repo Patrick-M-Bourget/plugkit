@@ -586,6 +586,27 @@ TEST_CASE ("With the number above, the Gain Reduction meter reads as a number ov
     CHECK (lit > 10);
 }
 
+TEST_CASE ("A meter caption stays centred below the bar when the reading changes")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component meter;
+    MeterLabel label { "Out" };
+    for (int height : { 220, 420 })
+    {
+        const juce::Rectangle<int> column { 137, 12, 68, height };
+        label.place (meter, column);
+        label.setText ("Removed");
+        CHECK (label.getName() == "REMOVED");
+        CHECK (label.textWidth() <= label.getWidth());
+        CHECK (label.getBounds().getCentreX() == meter.getBounds().getCentreX());
+        CHECK (meter.getBottom() == label.getY());
+        CHECK (label.getBottom() == column.getBottom());
+        CHECK (label.getHeight() == MeterLabel::lineHeight);
+        CHECK_FALSE (label.hitTest (10, 5));
+        label.setText ("Out");
+    }
+}
+
 TEST_CASE ("A meter label is named by its text in uppercase, and is hidden from a screen reader")
 {
     juce::ScopedJuceInitialiser_GUI juce;
