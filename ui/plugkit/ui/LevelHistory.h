@@ -109,8 +109,8 @@ template <typename Record>
 class ShownLevel final : public LevelReading, private LevelHistory<Record>::Subscriber
 {
 public:
-    ShownLevel (LevelHistory<Record>& h, double Record::* r, double low, double high = std::numeric_limits<double>::infinity())
-        : history (h), reading (r), floor (low), ceiling (high), loudest (low)
+    ShownLevel (LevelHistory<Record>& h, double Record::* r, double low, double high = std::numeric_limits<double>::infinity(), bool smooth = true)
+        : history (h), reading (r), floor (low), ceiling (high), loudest (low), smoothing (smooth)
     {
         history.subscribe (*this);
     }
@@ -121,7 +121,8 @@ public:
 
     double next (double seconds) override
     {
-        const double level = std::clamp (ballistics.update (std::min (loudest, ceiling), seconds), floor, ceiling);
+        const double peak = std::min (loudest, ceiling);
+        const double level = smoothing ? std::clamp (ballistics.update (peak, seconds), floor, ceiling) : peak;
         loudest = floor;
         return level;
     }
@@ -138,6 +139,7 @@ private:
     const double floor, ceiling;
     LevelBallistics ballistics;
     double loudest; // since the last tick
+    bool smoothing; // PeakMeter handles decay separately from held maxima.
 };
 
 } // namespace plugkit::ui

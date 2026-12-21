@@ -1,8 +1,8 @@
 #pragma once
 
 // limiter1's display (the spec's "Level display"): plugkit's Peak History Graph filling the display, as eq1's and gate1's
-// graphs do, in its combined layout (one waveform of the louder channel, the Gain Reduction hanging from the top with its
-// tags, the Short-term loudness as an orange line), with one Ceiling Line across it to drag the Ceiling, and a gain reduction readout.
+// graphs do, in its combined layout. The louder channel rises from the bottom, gain reduction hangs from the top.
+// Drag the Ceiling line or edit its readout above the graph.
 // In a plugin shell, monitoring and history controls live in the footer.
 
 // Unity and Delta are the processor's, in no Preset, A/B side or undo step (PluginProcessor::setUnity, setDelta).
@@ -11,6 +11,8 @@
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
 #include "plugkit/ui/FooterSelector.h"
+#include "VuMeter.h"
+#include "staple/controls/SegmentedSwitch.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -36,6 +38,11 @@ public:
 
     // The State Light's word: the Gain Reduction shown now, in dB, or "Clear".
     void setGainReduction (double db);
+    VuMeter& vuMeter() { return vu; }
+    staple::SegmentedSwitch& views() { return tabs; }
+    void showVu (bool enabled);
+    // Programme readings occupy the spare space to the left of Ceiling, outside the dB plot.
+    void setLoudness (double shortTerm, double integrated, bool held);
     juce::String stateText() const { return state; }
     static juce::String stateTextFor (double gainReductionDb);
 
@@ -58,14 +65,19 @@ private:
     void tick (double seconds) override;
     void updateMonitorHelp();
     juce::Rectangle<int> topBar() const;
+    juce::Rectangle<int> loudnessBounds() const;
+    void paintLoudness (juce::Graphics&) const;
 
     Monitor monitor;
+    VuMeter vu;
+    staple::SegmentedSwitch tabs { "View", { "Level", "VU" }, [this] (int index) { showVu (index == 1); } };
     PeakHistoryGraph& peaks;
     plugkit::ui::CeilingLine ceiling;
     staple::PillButton unity { "Unity" }, delta { "Delta", staple::tokens::colour::dynRange };
     FooterSelector speed;
     juce::String state;
-    bool limiting = false;
+    bool limiting = false, programmeHeld = false;
+    juce::String shortTermText, integratedText;
 };
 
 } // namespace plugkit::ui

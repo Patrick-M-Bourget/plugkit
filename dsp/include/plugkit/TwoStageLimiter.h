@@ -209,6 +209,9 @@ public:
         catchStage.prepare (sampleRate, numChannels);
         catchStage.setOn (true, true);
         reduction = {};
+        stagePeaks.assign (static_cast<std::size_t> (maxBlock), 0.0);
+        for (auto* delay : { &meterFast, &meterSlow, &meterBoth })
+            delay->prepare (meterDelaySamples (largest, true));
 
         const double glide = glideTimeConstantSeconds * sampleRate;
         gain.configure (glide, arrivalTolerance);
@@ -248,11 +251,11 @@ public:
     // The latency in force now (after the next block, if the layout just changed).
     int latencySamples() const { return latencySamples (sampleRate, settings.oversampling, settings.lookaheadMs, settings.truePeak); }
 
-    // The most Gain Reduction of each stage, in dB, since the last take: the transient and release stages and the
-    // catch.
+    // Peak attenuation on the output timeline since the last take. The stage maxima are
+    // diagnostics only. totalDb combines gains applied together on one channel.
     struct Reduction
     {
-        double transientDb = 0.0, releaseDb = 0.0, catchDb = 0.0;
+        double transientDb = 0.0, releaseDb = 0.0, catchDb = 0.0, totalDb = 0.0;
     };
     Reduction takeReduction()
     {
@@ -275,6 +278,9 @@ public:
 
     // What Unity takes off now, in dB (0 or less), whether or not Unity is on.
     double unityOffsetDb() const { return unityDb.value(); }
+
+    // Include the glide back to the programme so metering can exclude the whole transition.
+    bool monitoring() const { return settings.unity || settings.delta || ! unityShare.isSettled() || ! deltaShare.isSettled(); }
 
     // Limits block in place. Never allocates.
     void process (AudioBlock block)
@@ -413,6 +419,14 @@ private:
         return { oversamplingInForce (settings.oversampling, sampleRate), lookaheadSamples (settings.lookaheadMs, sampleRate), settings.truePeak };
     }
 
+    // The gains already include lookahead and the up-filter delay. Match the remaining
+    // down-filter group delay, padding and catch reserve before pooling at the host rate.
+    int meterDelaySamples (Oversampling os, bool truePeak) const
+    {
+        return oversampling::filterDelayOversampled (os) / 2 + oversampling::internalPaddingSamples (os)
+               + (truePeak ? Limiter::reserveSamples (sampleRate) * factorOf (os) : 0);
+    }
+
     // Starts the limiter afresh at the current layout.
     void startLayout()
     {
@@ -423,6 +437,8 @@ private:
         marginGain = factor > 1 ? decibelsToGain (-oversampledMarginDb) : 1.0;
         const int direct = layout.lookahead + oversampling::pairDelaySamples (layout.oversampling);
         const int total = direct + (layout.truePeak ? Limiter::reserveSamples (sampleRate) : 0);
+        for (auto* delay : { &meterFast, &meterSlow, &meterBoth })
+            delay->clear (meterDelaySamples (layout.oversampling, layout.truePeak));
         for (std::size_t ch = 0; ch < oversamplers.size(); ++ch)
         {
             oversamplers[ch].setOversampling (layout.oversampling);
@@ -489,6 +505,7 @@ private:
 
         // The two stages, at the oversampled rate: each sample's residual, the limited sample less the one that went
         // in, both over the Lookahead, written back into up.
+        std::fill_n (stagePeaks.begin(), n, 0.0);
         for (int i = 0; i < osCount; ++i)
         {
             const auto at = static_cast<std::size_t> (i);
@@ -506,6 +523,7 @@ private:
             }
             autoRelease.hear (loudest > 0.0);
             const double release = autoRelease.release (releasePole);
+            double fastPeak = 0.0, slowPeak = 0.0, bothPeak = 0.0;
             for (int ch = 0; ch < count; ++ch)
             {
                 const auto c = static_cast<std::size_t> (ch);
@@ -524,14 +542,19 @@ private:
                     fast = 0.0;
                 const double transientDb = averaged[c].push (fast);
                 const double releaseDb = releaseDelay[c].push (slow);
-                reduction.transientDb = std::max (reduction.transientDb, transientDb);
-                reduction.releaseDb = std::max (reduction.releaseDb, releaseDb);
                 const double totalDb = transientDb + releaseDb;
+                fastPeak = std::max (fastPeak, transientDb);
+                slowPeak = std::max (slowPeak, releaseDb);
+                bothPeak = std::max (bothPeak, totalDb);
                 const double s = shapedDelay[c].push (shaped[c][at]);
                 const double u = upDelay[c].push (up[c][at]);
                 const double y = totalDb > 0.0 ? s * decibelsToGain (-totalDb) : s;
                 up[c][at] = y - u;
             }
+            reduction.transientDb = std::max (reduction.transientDb, meterFast.push (fastPeak));
+            reduction.releaseDb = std::max (reduction.releaseDb, meterSlow.push (slowPeak));
+            auto& peak = stagePeaks[static_cast<std::size_t> (i / factor)];
+            peak = std::max (peak, meterBoth.push (bothPeak));
         }
 
         // Down: the residual onto the input after Gain, delayed the same, so with nothing to do it is the input.
@@ -569,12 +592,15 @@ private:
             }
         }
 
-        // The catch.
-        double lowest = 1.0;
+        // The catch applies one gain to all channels per host sample. Combine it
+        // with that interval's two-stage peak before taking the maximum over time.
+        std::size_t sample = 0;
         catchStage.process ({ audio, count, n }, layout.truePeak ? Limiter::Path::highQuality : Limiter::Path::zeroLatency,
-                            [&lowest] (double g) { lowest = std::min (lowest, g); });
-        if (lowest < 1.0)
-            reduction.catchDb = std::max (reduction.catchDb, -gainToDecibels (lowest));
+                            [&] (double g) {
+                                const double catchDb = g < 1.0 ? -gainToDecibels (g) : 0.0;
+                                reduction.catchDb = std::max (reduction.catchDb, catchDb);
+                                reduction.totalDb = std::max (reduction.totalDb, stagePeaks[sample++] + catchDb);
+                            });
 
         // Unity and Delta.
         for (int i = 0; i < n; ++i)
@@ -632,6 +658,8 @@ private:
     std::vector<float*> deltaOutputChannels;
     Limiter catchStage;
     Reduction reduction;
+    Ring meterFast, meterSlow, meterBoth;
+    std::vector<double> stagePeaks;
 
     Smoother gain, ceilingDb, unityShare, deltaShare, unityDb;
     loudness::KWeighting weighting { 48000.0 };

@@ -1164,6 +1164,40 @@ struct Swell final : plugkit::ui::LevelReading
 
 void metersPage (PageContext& page)
 {
+    {
+        auto& s = page.add ("Stereo VU", "ui/plugkit/ui/VuMeter.h  +  plugkit/VuDetector.h",
+                            "Average output level on the same needles as Limiter1. Change the 0 VU reference to compare calibration. The stereo tones are simulated.", 646, 236);
+        auto& vu = s.make<plugkit::ui::VuMeter>();
+        s.place (vu, s.stageBounds());
+        struct Tones final : juce::Timer
+        {
+            explicit Tones (plugkit::ui::VuMeter& target) : meter (target)
+            {
+                detector.prepare (12000);
+                for (int i = 0; i < 12; ++i) timerCallback();
+                startTimerHz (30);
+            }
+            ~Tones() override { stopTimer(); }
+            void timerCallback() override
+            {
+                std::array<float, 400> left, right;
+                for (size_t i = 0; i < left.size(); ++i)
+                {
+                    const double time = static_cast<double> (sample++) / 12000.0;
+                    const auto tone = std::sin (juce::MathConstants<double>::twoPi * 440 * time);
+                    left[i] = static_cast<float> (tone * (0.15 + 0.08 * std::sin (time * 3.1)));
+                    right[i] = static_cast<float> (tone * (0.14 + 0.09 * std::sin (time * 3.7 + 0.6)));
+                }
+                const float* channels[] { left.data(), right.data() };
+                detector.process (channels, 2, 400);
+                meter.setLevels (detector.levels());
+            }
+            plugkit::ui::VuMeter& meter;
+            plugkit::VuDetector detector;
+            std::uint64_t sample = 0;
+        };
+        s.make<Tones> (vu);
+    }
     for (bool output : { true, false })
     {
         auto& s = page.add (output ? "OutputMeter" : "GainReductionMeter",
@@ -1468,8 +1502,7 @@ void limiterPage (PageContext& page)
         auto& source = editor.source;
         auto& history = editor.history;
         auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::rightOutput,
-                                                &PreviewPeak::input, &PreviewPeak::rightInput, page.processor, source.bypass);
-        graph.setLoudnessLine ([&feed] { return feed.readLoudness().shortTerm; });
+                                                &PreviewPeak::input, &PreviewPeak::rightInput, page.processor, source.bypass, &PreviewPeak::reduction);
         auto& display = s.make<LimiterDisplay> (graph, page.parameter ("ceiling"), LimiterDisplay::Monitor {
             [&source] { return source.unity; }, [&source] { return source.delta; }, [] { return false; },
             [&source] (bool on) { source.unity = on; }, [&source] (bool on) { source.delta = on; } });
@@ -1530,39 +1563,16 @@ void limiterPage (PageContext& page)
         for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
             s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
     }
-    {
-        auto& s = page.add ("limiter1   /   Gain and Ceiling", controls + "LinkedDrag.h + Wheel.h",
-                            "Option-drag Gain to move Ceiling in the opposite direction. True Peak switches the ceiling unit.", 414, 220);
-        auto& peak = s.make<staple::PillButton> ("True Peak");
-        peak.setClickingTogglesState (true);
-        peak.setToggleState (true, juce::dontSendNotification);
-        auto& gain = s.make<staple::Wheel> (page.parameter ("limiter_gain"), "Gain", refined::large,
-                                            [] (double db) { return valueText::signedDb (db); });
-        auto& ceiling = s.make<staple::Wheel> (page.parameter ("ceiling"), "Ceiling", refined::large,
-                                               [&peak] (double db) { return valueText::ceiling (db, peak.getToggleState()); });
-        for (auto* wheel : { &gain, &ceiling })
-        {
-            wheel->setLook (staple::Knob::Look::refined);
-            s.place (*wheel, juce::Rectangle<int> (wheel->idealWidth(), wheel->idealHeight()).withCentre ({ wheel == &gain ? 100 : 314, 88 }));
-        }
-        s.make<staple::LinkedDrag> (gain.knob(), ceiling.knob(), page.parameter ("ceiling"));
-        peak.onClick = [&ceiling] { ceiling.repaint(); };
-        s.place (peak, juce::Rectangle<int> (peak.idealWidth(), 24).withCentre ({ 314, 196 }));
-        auto& style = s.make<staple::ViewSelector> ("Style");
-        style.setChoices ({ "Transparent", "Punchy", "Dynamic", "Loud", "Safe" });
-        s.place (style, { 26, 181, 148, 30 });
-    }
     for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
     {
         const bool compact = variant == LimiterStrip::Variant::compact;
         const int width = compact ? 960 : t::layout::editorMediumWidth;
-        const int height = compact ? 232 : 184;
+        const int height = 232;
         auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
-                            "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
+                            "Turn Gain to drive the limiter. Open Timing for Attack and Release. Option-drag Gain to lower Ceiling as Gain rises.",
                             width, height + 2);
-        auto& history = s.keep (frame).session.editHistory();
         const auto params = preview::parameters (page.processor);
-        auto& strip = s.make<LimiterStrip> (params, variant, preview::chooseStyle (params, history));
+        auto& strip = s.make<LimiterStrip> (params, variant);
         auto& holder = s.make<juce::Component>();
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
@@ -2886,7 +2896,7 @@ const std::vector<PageInfo>& pages()
         { "Plugin footer", "footer", "Selectors, readouts and toggles with the complete editor below.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
-        { "Meters and footer", "meters", "Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
+        { "Meters and footer", "meters", "Stereo VU, Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
         { "Knobs and rings", "knobs", "From a single Knob to a Wheel with a value, satellite, dots and corner actions.", [](PageContext& page) { knobsPage (page); wheelExamples (page); } },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },

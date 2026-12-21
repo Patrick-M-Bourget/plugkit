@@ -12,10 +12,9 @@
 //
 // Combined (Pat, 2026-12-13: FabFilter Pro-L 2's display, "one combined waveform"): one plot of the louder channel, rising
 // from the bottom, 0 dBFS near the top: the output peak in the same amber, the peak before the limiter as a faint fill
-// behind it, and what the limiter took off hanging from the top in the gain-reduction red, as deep on the scale as it
-// took off. Each 0.5 s's deepest reduction of 0.3 dB or more carries a tag under it ("−2.4"), riding with the audio as
-// Pro-L 2's do. A loudness line (setLoudnessLine), the plugin's Short-term loudness as the records arrived, draws across
-// it in orange on the same scale. dB labels every 6 dB at the right, no L or R.
+// behind it, and gain reduction descending from zero at the top. When the source provides actual reduction,
+// the trace and its single largest visible reading use that stream, independently of input and output levels.
+// Other sources can estimate removal from the peak difference and optionally show a loudness line.
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/GlobalBypassFade.h"
@@ -51,10 +50,11 @@ public:
                       double Record::* leftInputDb,
                       double Record::* rightInputDb,
                       const juce::AudioProcessor& audioProcessor,
-                      const std::atomic<float>& globalBypass)
+                      const std::atomic<float>& globalBypass,
+                      double Record::* gainReductionDb = nullptr)
         : PeakHistoryGraph (audioProcessor, globalBypass)
     {
-        feed = std::make_unique<Feed<Record>> (*this, history, Members<Record> { leftOutputDb, rightOutputDb, leftInputDb, rightInputDb });
+        feed = std::make_unique<Feed<Record>> (*this, history, Members<Record> { leftOutputDb, rightOutputDb, leftInputDb, rightInputDb, gainReductionDb });
     }
     ~PeakHistoryGraph() override;
 
@@ -63,6 +63,7 @@ public:
 
     // Five seconds across at the medium speed (the default); each half from topDb at its outer edge to bottomDb at the middle.
     static constexpr double spanSeconds = 5.0, topDb = 3.0, bottomDb = -30.0;
+    static constexpr double reductionSpanDb = 12.0;
 
     // How fast it scrolls (plugkit#395, after Pro-L 2's display speeds): fast shows the last fastSpan seconds, medium
     // spanSeconds (as it always has), slow slowSpan; off holds the picture still and takes no records until it moves
@@ -114,7 +115,7 @@ public:
         double db;
     };
     static constexpr double tagSeconds = 0.5, tagLeastDb = 0.3;
-    // The tags the combined plot draws, newest first.
+    // Candidate peaks, newest first. The measured GR trace captions just the deepest visible one.
     std::vector<ReductionTag> reductionTags() const;
     static juce::String tagText (double db);
     // The loudness drawn runsAgo back, or not finite for none.
@@ -137,6 +138,8 @@ public:
     struct Peaks
     {
         double leftOutputDb = bottomDb, rightOutputDb = bottomDb, leftInputDb = bottomDb, rightInputDb = bottomDb;
+        // A negative value means the source has no measured reduction. Zero is a real measurement.
+        double gainReductionDb = -1.0;
     };
     // What the column secondsAgo from the right edge draws: the loudest of the records it covers.
     Peaks drawnAt (double secondsAgo) const;
@@ -157,6 +160,7 @@ private:
     {
         float leftOutputDb, rightOutputDb, leftInputDb, rightInputDb;
         float loudness = std::numeric_limits<float>::quiet_NaN();
+        float gainReductionDb = -1.0f;
     };
 
     template <typename Record>
@@ -166,6 +170,7 @@ private:
         double Record::* rightOutputDb;
         double Record::* leftInputDb;
         double Record::* rightInputDb;
+        double Record::* gainReductionDb;
     };
 
     struct FeedBase
@@ -194,7 +199,8 @@ private:
                               static_cast<float> (record.*members.rightOutputDb),
                               static_cast<float> (record.*members.leftInputDb),
                               static_cast<float> (record.*members.rightInputDb),
-                              loudness });
+                              loudness,
+                              members.gainReductionDb ? static_cast<float> (record.*members.gainReductionDb) : -1.0f });
             graph.taken += records.size();
             graph.repaint();
         }
@@ -236,8 +242,8 @@ private:
 
 // The Ceiling Line: the limiter's ceiling across both halves of a Peak History Graph, laid over the graph (at its bounds,
 // or taller with setGraphTop, so the readout pill has room above). Dragged up or down on its handle or on either line, it
-// sets the parameter in one undo step, a quarter as fast with Shift; a double-click returns the default; while hovered,
-// dragged or focused it shows "Ceiling · -1.0 dB". A screen reader finds it as a slider, as the Threshold Line.
+// sets the parameter in one undo step, a quarter as fast with Shift. Double-click returns the default.
+// In combined mode the value is always visible. Click it or press Return to type the ceiling.
 class CeilingLine : public KeyboardSlider
 {
 public:
@@ -249,6 +255,12 @@ public:
     // One line across a combined graph (PeakHistoryGraph::Layout::combined), up louder, rather than one in each half.
     void setCombined (bool combined);
     bool combined() const { return combinedOn; }
+    void setTruePeak (bool enabled);
+    void showLine (bool visible) { lineVisible = visible; repaint(); }
+    juce::String displayedValue() const;
+    bool keyPressed (const juce::KeyPress&) override;
+    void resized() override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     juce::Rectangle<float> plot() const;
 
     // Where the line draws in each half, or nothing while the ceiling is under the graph's scale.
@@ -273,7 +285,14 @@ public:
 private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
+    void beginEntry();
+    void finishEntry (bool apply);
+    juce::String valueWithUnit (double db) const;
+    std::optional<bool> truePeak;
+    std::unique_ptr<juce::TextEditor> field;
+    juce::String initialText;
     float graphTop = 0.0f;
+    bool lineVisible = true;
     bool combinedOn = false;
     bool draggingRight = false; // a drag on the bottom half's line: down is louder there
     juce::SliderParameterAttachment attachment;

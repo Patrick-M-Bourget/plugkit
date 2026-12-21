@@ -13,6 +13,8 @@
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/HandlePainting.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
+#include "plugkit/ui/staple/controls/TypeIn.h"
 
 #include <algorithm>
 #include <cmath>
@@ -138,8 +140,9 @@ std::vector<PeakHistoryGraph::ReductionTag> PeakHistoryGraph::reductionTags() co
             current = index;
         }
         const auto& p = heldAgo (ago);
-        const double removed = monoOn ? static_cast<double> (p.leftInputDb - p.leftOutputDb)
-                                      : std::max (static_cast<double> (p.leftInputDb - p.leftOutputDb), static_cast<double> (p.rightInputDb - p.rightOutputDb));
+        const auto removed = p.gainReductionDb >= 0.0f ? p.gainReductionDb
+                             : monoOn                  ? p.leftInputDb - p.leftOutputDb
+                                                       : std::max (p.leftInputDb - p.leftOutputDb, p.rightInputDb - p.rightOutputDb);
         if (removed > deepest.db)
             deepest = { ago, removed };
     }
@@ -225,7 +228,8 @@ PeakHistoryGraph::Peaks PeakHistoryGraph::peaksAgo (int runsAgo) const
 {
     jassert (runsAgo >= 0 && runsAgo < held);
     const auto& p = heldAgo (runsAgo);
-    return { .leftOutputDb = p.leftOutputDb, .rightOutputDb = p.rightOutputDb, .leftInputDb = p.leftInputDb, .rightInputDb = p.rightInputDb };
+    return { .leftOutputDb = p.leftOutputDb, .rightOutputDb = p.rightOutputDb, .leftInputDb = p.leftInputDb, .rightInputDb = p.rightInputDb,
+             .gainReductionDb = p.gainReductionDb };
 }
 
 PeakHistoryGraph::Peaks PeakHistoryGraph::column (int index, int columns) const
@@ -242,6 +246,7 @@ PeakHistoryGraph::Peaks PeakHistoryGraph::column (int index, int columns) const
         drawn.rightOutputDb = std::max (drawn.rightOutputDb, static_cast<double> (p.rightOutputDb));
         drawn.leftInputDb = std::max (drawn.leftInputDb, static_cast<double> (p.leftInputDb));
         drawn.rightInputDb = std::max (drawn.rightInputDb, static_cast<double> (p.rightInputDb));
+        drawn.gainReductionDb = std::max (drawn.gainReductionDb, static_cast<double> (p.gainReductionDb));
     }
     if (monoOn)
     {
@@ -269,6 +274,11 @@ juce::String PeakHistoryGraph::valueText() const
                                            .rightOutputDb = plugkit::levelFloorDb,
                                            .leftInputDb = plugkit::levelFloorDb,
                                            .rightInputDb = plugkit::levelFloorDb };
+    if (shownLayout == Layout::combined && latest.gainReductionDb >= 0.0)
+    {
+        const auto peak = monoOn ? latest.leftOutputDb : std::max (latest.leftOutputDb, latest.rightOutputDb);
+        return "Peak " + spokenLevel (peak) + ", " + juce::String (latest.gainReductionDb, 1) + " dB gain reduction";
+    }
     if (monoOn)
         return spokenChannel ("Peak", latest.leftOutputDb, latest.leftInputDb);
     if (shownLayout == Layout::combined)
@@ -366,13 +376,20 @@ void PeakHistoryGraph::paintHalf (juce::Graphics& g, juce::Rectangle<float> area
 void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> area, int columns, int width) const
 {
     // Each column the louder channel's: its output peak, its peak before the limiter, and what was taken off.
-    juce::Path output, input, removed;
+    juce::Path output, input, removed, reductionEdge;
+    const bool measured = heldAgo (0).gainReductionDb >= 0.0f;
+    const auto reductionY = [&] (double db) {
+        if (! measured)
+            return yOfCombined (topDb - db, area);
+        return area.getY() + area.getHeight() * static_cast<float> (std::clamp (db / reductionSpanDb, 0.0, 1.0));
+    };
     const auto xOf = [&area] (int c) { return area.getRight() - static_cast<float> (c) - 0.5f; };
     const auto at = [&] (int c) {
         const auto drawn = column (c, width);
         const double out = std::max (drawn.leftOutputDb, drawn.rightOutputDb), in = std::max (drawn.leftInputDb, drawn.rightInputDb);
-        // The most taken off either channel, so a hard hit on one side shows whole.
-        const double gone = std::max ({ 0.0, drawn.leftInputDb - drawn.leftOutputDb, drawn.rightInputDb - drawn.rightOutputDb });
+        // A difference between peaks can include trim, clipping and monitoring. Prefer the limiter's actual attenuation.
+        const double gone = drawn.gainReductionDb >= 0.0 ? drawn.gainReductionDb
+                                                        : std::max ({ 0.0, drawn.leftInputDb - drawn.leftOutputDb, drawn.rightInputDb - drawn.rightOutputDb });
         return std::tuple { out, in, gone };
     };
     for (int c = 0; c < columns; ++c)
@@ -387,7 +404,13 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         }
         output.lineTo (x, yOfCombined (out, area));
         input.lineTo (x, yOfCombined (in, area));
-        removed.lineTo (x, gone < removedTraceDb ? area.getY() : yOfCombined (topDb - gone, area));
+        const auto y = gone < removedTraceDb ? area.getY() : reductionY (gone);
+        removed.lineTo (x, y);
+        if (measured)
+        {
+            if (c == 0) reductionEdge.startNewSubPath (x, y);
+            else reductionEdge.lineTo (x, y);
+        }
     }
     const float newestX = xOf (0), oldestX = xOf (columns - 1);
 
@@ -414,8 +437,14 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
     // What was taken off, hanging from the top.
     removed.lineTo (oldestX, area.getY());
     removed.closeSubPath();
-    g.setColour (colour::dynRange.withAlpha (removedAlpha()));
+    // A deep reduction must leave the output trace legible. Keep the definition on the edge.
+    g.setColour (colour::dynRange.withAlpha (removedAlpha() * (measured && ! deltaOn ? 0.33f : 1.0f)));
     g.fillPath (removed);
+    if (measured)
+    {
+        g.setColour (colour::dynRange.withAlpha (bypassFade.dim (0.92f)));
+        g.strokePath (reductionEdge, juce::PathStrokeType (edgeLineWidth));
+    }
 
     // The loudness line, where the records carry one.
     if (loudnessNow)
@@ -446,12 +475,15 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
     // at slower speeds and fade them toward the history edge.
     float nextRight = area.getRight();
     g.setFont (staple::font (size::fs1, staple::Weight::semiBold));
-    for (const auto& tag : reductionTags())
+    const auto tags = reductionTags();
+    const auto largest = std::max_element (tags.begin(), tags.end(), [] (const ReductionTag& a, const ReductionTag& b) { return a.db < b.db; });
+    for (const auto& tag : tags)
     {
-        const auto text = tagText (tag.db);
+        if (measured && &tag != &*largest) continue;
+        const auto text = measured ? "GR " + juce::String (tag.db, 1) + " dB" : tagText (tag.db);
         const float w = static_cast<float> (staple::textWidth (staple::font (size::fs1, staple::Weight::semiBold), text)) + 10.0f;
         const float x = xOfRunsAgo (tag.runsAgo, area);
-        const float y = yOfCombined (topDb - tag.db, area) + tagGap;
+        const float y = std::min (reductionY (tag.db) + tagGap, area.getBottom() - tagHeight - edgeFades.bottom);
         const juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
         if (box.getRight() > nextRight || box.getX() < area.getX()) continue;
         nextRight = box.getX() - 40.0f;
@@ -561,10 +593,80 @@ CeilingLine::CeilingLine (juce::RangedAudioParameter& ceiling) : KeyboardSlider 
     setDoubleClickReturnValue (true, ceiling.convertFrom0to1 (ceiling.getDefaultValue()));
     setArrowSteps (0.1, 0.01);
     describe (ceiling);
+    staple::useUnitEntry (*this, "dB");
     onValueChange = [this] { repaint(); };
 }
 
-CeilingLine::~CeilingLine() = default;
+CeilingLine::~CeilingLine() { staple::closeTypeInField (field); }
+
+void CeilingLine::setTruePeak (bool enabled)
+{
+    if (truePeak == enabled) return;
+    truePeak = enabled;
+    staple::useUnitEntry (*this, "dB", enabled ? "dBTP" : "dBFS");
+    spokenValue = [this] (double db) { return valueWithUnit (db); };
+    repaint();
+}
+
+juce::String CeilingLine::valueWithUnit (double db) const
+{
+    const int decimals = std::abs (db * 10.0 - std::round (db * 10.0)) < 0.001 ? 1 : 2;
+    return valueText::signedDb (db, { .decimals = decimals, .unit = false })
+           + (! truePeak.has_value() ? " dB" : *truePeak ? " dBTP" : " dBFS");
+}
+
+juce::String CeilingLine::displayedValue() const { return valueWithUnit (getValue()); }
+
+void CeilingLine::beginEntry()
+{
+    if (field || ! isEnabled() || isMouseDragging()) return;
+    initialText = juce::String (getValue(), 2);
+    field = staple::makeTypeInField ("Ceiling value", initialText, [this] { finishEntry (true); }, [this] { finishEntry (false); });
+    addAndMakeVisible (*field);
+    field->setAccessible (true);
+    field->setBounds (pillBounds().toNearestInt());
+    staple::focusTypeInField (*field);
+    repaint();
+}
+
+void CeilingLine::finishEntry (bool apply)
+{
+    if (! field) return;
+    const bool restoreFocus = field->hasKeyboardFocus (true);
+    const auto text = field->getText();
+    if (apply && text != initialText && text.trim().isNotEmpty() && ! commitTypedText (text))
+    {
+        field->setTitle ("Ceiling value. Enter dB.");
+        field->setColour (juce::TextEditor::focusedOutlineColourId, colour::dynRange);
+        field->selectAll();
+        return;
+    }
+    staple::closeTypeInField (field);
+    if (restoreFocus && isShowing()) grabKeyboardFocus();
+    repaint();
+}
+
+void CeilingLine::resized()
+{
+    KeyboardSlider::resized();
+    if (field) field->setBounds (pillBounds().toNearestInt());
+}
+
+bool CeilingLine::keyPressed (const juce::KeyPress& key)
+{
+    if (combinedOn && isEnabled() && key == juce::KeyPress::returnKey)
+    {
+        beginEntry();
+        return true;
+    }
+    return KeyboardSlider::keyPressed (key);
+}
+
+void CeilingLine::mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (! applyWheelStep (event, wheel))
+        juce::Component::mouseWheelMove (event, wheel);
+}
 
 juce::String CeilingLine::pillText (double db)
 {
@@ -605,6 +707,9 @@ juce::Point<float> CeilingLine::handleCentre() const
 
 juce::Rectangle<float> CeilingLine::pillBounds() const
 {
+    // Keep the combined view's readout clear of the live graph. It stays put while the handle moves.
+    if (combinedOn && graphTop >= pillHeight)
+        return plot().withY (0).withHeight (pillHeight).removeFromRight (150.0f);
     // Above the handle, its right end just past it; below the line where above would leave the top.
     const auto centre = handleCentre();
     const float width = static_cast<float> (staple::textWidth (pillFont(), pillText (getValue()))) + 22.0f;
@@ -627,10 +732,29 @@ void CeilingLine::paint (juce::Graphics& g)
     // The line across each half, brighter while it is lit.
     g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withMultipliedAlpha (lit ? 0.95f : 0.7f));
     const float thickness = lit ? 2.0f : 1.0f;
-    for (const float y : { *top, *bottom })
-        g.fillRect (juce::Rectangle<float> (area.getX(), y - thickness / 2.0f, area.getWidth(), thickness));
-    // The pill, while lit: curve-main edge and text on menu, as the Threshold Line's.
-    if (lit)
+    const auto lineAt = [&] (float y) { g.fillRect (juce::Rectangle<float> (area.getX(), y - thickness / 2.0f, area.getWidth(), thickness)); };
+    if (lineVisible) lineAt (*top);
+    if (! combinedOn) lineAt (*bottom);
+    if (combinedOn)
+    {
+        auto pill = pillBounds();
+        if (lit || field)
+        {
+            g.setColour (colour::fill2);
+            g.fillRoundedRectangle (pill, 4.0f);
+        }
+        if (! field)
+        {
+            const auto label = pill.removeFromLeft (58.0f);
+            g.setColour (colour::text2);
+            g.setFont (staple::readoutLabelFont());
+            g.drawText ("Ceiling", label, juce::Justification::centredRight, false);
+            g.setColour (lit ? staple::LookAndFeel::accent (*this, colour::curveMain) : colour::text1);
+            g.setFont (staple::readoutValueFont());
+            g.drawText (displayedValue(), pill, juce::Justification::centred, false);
+        }
+    }
+    else if (lit)
     {
         const auto pill = pillBounds();
         g.setColour (colour::menu.withAlpha (0.92f));
@@ -640,7 +764,7 @@ void CeilingLine::paint (juce::Graphics& g)
         g.setFont (pillFont());
         g.drawText (pillText (getValue()), pill, juce::Justification::centred, false);
     }
-    staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f, staple::LookAndFeel::accent (*this, colour::curveMain) });
+    if (lineVisible) staple::handles::paint (g, handleCentre(), { handleRadius, dragging || hasKeyboardFocus (false), isMouseOver(), 1.0f, staple::LookAndFeel::accent (*this, colour::curveMain) });
 }
 
 bool CeilingLine::hitTest (int x, int y)
@@ -649,14 +773,21 @@ bool CeilingLine::hitTest (int x, int y)
     if (! top || ! bottom)
         return false;
     const juce::Point<float> p { static_cast<float> (x), static_cast<float> (y) };
+    if (! lineVisible) return pillBounds().contains (p);
     const auto area = plot();
     const bool across = p.x >= area.getX() && p.x <= area.getRight();
     return (across && (std::abs (p.y - *top) <= grabDistance || std::abs (p.y - *bottom) <= grabDistance))
-           || p.getDistanceFrom (handleCentre()) <= hitRadius || (isLit() && pillBounds().contains (p));
+           || p.getDistanceFrom (handleCentre()) <= hitRadius || ((combinedOn || isLit()) && pillBounds().contains (p));
 }
 
 void CeilingLine::mouseDown (const juce::MouseEvent& e)
 {
+    if (combinedOn && e.mods.isLeftButtonDown() && pillBounds().contains (e.position))
+    {
+        beginEntry();
+        return;
+    }
+    if (field) finishEntry (false);
     draggingRight = ! combinedOn && e.position.y > plot().getCentreY() && e.position.getDistanceFrom (handleCentre()) > hitRadius;
     if (isEnabled() && e.mods.isLeftButtonDown())
         startMouseDrag (e);

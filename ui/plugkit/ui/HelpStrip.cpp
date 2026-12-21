@@ -85,7 +85,7 @@ void HelpStrip::showHelpOf (const juce::Component* component)
         else if (auto* peak = dynamic_cast<const PeakMeter*> (component))
         {
             const bool reduction = peak->config().kind == PeakMeter::Kind::reduction;
-            reading = juce::String (reduction ? "Max " : "Peak ") + peak->numberText() + (reduction ? " dB" : " dBFS");
+            reading = juce::String (reduction ? "Max " : "Peak ") + peak->numberText() + " " + peak->unit();
         }
     }
     // JUCE SafePointer needs a non-const Component, even for observation.

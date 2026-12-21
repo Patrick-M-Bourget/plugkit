@@ -28,9 +28,9 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
 
     void push (const float* const* samples)
     {
-        if (paused) return;
+        if (paused || monitoring) return;
         meter.process (samples, 2, 16);
-        loudest = std::max (loudest, meter.reading().shortTerm);
+        if (meter.reading().seconds >= 3.0) loudest = std::max (loudest, meter.reading().shortTerm);
     }
     plugkit::loudness::Reading readLoudness() override { return meter.reading(); }
     void restartLoudness() override
@@ -41,6 +41,7 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
     double loudnessTargetLufs() const override { return levels.at (static_cast<size_t> (target.getIndex())); }
     plugkit::ui::MatchPlan plan() const
     {
+        if (monitoring) return { plugkit::ui::MatchPlan::State::monitoring };
         const auto& range = gain.getNormalisableRange();
         return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, gain.convertFrom0to1 (gain.getValue()), range.start, range.end);
     }
@@ -51,13 +52,14 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
         history.setAsOneEdit ({ { &gain, gain.convertTo0to1 (static_cast<float> (next.gainDb)) } });
         restartLoudness();
     }
-    bool canPauseLoudness() const override { return true; }
+    void setMonitoring (bool monitor) { monitoring = monitor; }
+    bool canPauseLoudness() const override { return ! monitoring; }
     void pauseLoudness (bool hold) override { paused = hold; }
-    bool loudnessPaused() const override { return paused; }
+    bool loudnessPaused() const override { return paused || monitoring; }
 
 private:
     plugkit::loudness::Meter meter;
-    bool paused = false;
+    bool monitoring = false, paused = false;
 };
 
 // Wiring only. The production LoudnessPanel owns the layout in both orientations.

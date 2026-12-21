@@ -17,6 +17,22 @@ struct Controls
     juce::RangedAudioParameter& p (const char* id) { return processor.parameter (id); }
 };
 
+TEST_CASE_METHOD (Controls, "VU display uses a common adjustable reference for independent channels")
+{
+    VuMeter meter;
+    meter.setSize (646, 236);
+    meter.setLevels ({ juce::Decibels::decibelsToGain (-14.0f), juce::Decibels::decibelsToGain (-20.0f) });
+    CHECK (std::abs (meter.readingDb (0)) < 0.001f);
+    CHECK (std::abs (meter.readingDb (1) + 6.0f) < 0.001f);
+    meter.calibration().chip().pick (1);
+    CHECK (meter.referenceDb() == -18.0f);
+    CHECK (std::abs (meter.readingDb (0) - 4.0f) < 0.001f);
+    CHECK (std::abs (meter.readingDb (1) + 2.0f) < 0.001f);
+    meter.setLevels ({ -1, 0 }, true);
+    CHECK (meter.getDescription().contains ("Mono below scale"));
+    CHECK_FALSE (meter.getDescription().contains ("right"));
+}
+
 TEST_CASE_METHOD (Controls, "Shared quality menu keeps shaping on Off and undoes a pair together")
 {
     QualityPopover::Parameters params { p ("true_peak"), p ("oversampling"), p ("dither"), p ("shaping"), p ("dc_filter") };
@@ -99,16 +115,14 @@ TEST_CASE_METHOD (Controls, "Shared limiter strips expose the same controls in b
         p ("clip"), p ("auto_release"), p ("true_peak"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
     for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
     {
-        int chosen = -1;
-        LimiterStrip strip (params, variant, [&] (int index) { chosen = index; });
+        LimiterStrip strip (params, variant);
         strip.setSize (variant == LimiterStrip::Variant::full ? 1200 : 960, strip.idealHeight());
-        CHECK (strip.gain().faceCaption() == "Gain");
-        CHECK (strip.ceiling().faceCaption() == "Ceiling");
-        strip.style().pick (2);
-        CHECK (chosen == 2);
-        CHECK (strip.tabOrder().size() == 12);
+        CHECK (strip.gain().getBounds().getCentreX() == strip.getWidth() / 2);
+        CHECK (strip.ceiling().isVisible() == (variant == LimiterStrip::Variant::compact));
+        CHECK (strip.timingTab().isVisible());
         CHECK (strip.knob ("limiter_attack") != nullptr);
-        CHECK (strip.getLocalBounds().contains (strip.ceiling().getBounds()));
+        CHECK_FALSE (strip.isParentOf (strip.knob ("limiter_attack")));
+        CHECK (strip.knob ("lookahead")->getRight() < strip.gain().getX());
         CHECK (strip.getLocalBounds().contains (strip.gain().getBounds()));
         CHECK_FALSE (strip.releaseLinkRing().getBounds().intersects (strip.curveRing().getBounds()));
     }

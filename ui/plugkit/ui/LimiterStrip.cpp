@@ -20,38 +20,6 @@ using staple::LabelledKnob;
 
 namespace
 {
-struct Sizes
-{
-    float large, medium, small;
-    int height;
-};
-
-Sizes sizesOf (LimiterStrip::Variant v)
-{
-    if (v == LimiterStrip::Variant::compact)
-        return { refined::largeCompact, 80.0f, 52.0f, 232 };
-    return { refined::large, refined::medium, refined::small, 184 };
-}
-
-// Where the controls sit, from the artboards (Full A at 1200 wide, Compact A at 960): Gain's and Ceiling's centres in
-// from the edges (a share of the width, within limits), and the six knobs between as one cluster centred on the strip,
-// their centres from Lookahead's (Lookahead, Attack, Release, Transients, Effect, Clip), with the hairline between Timing
-// and the rest. On a narrower window the cluster's pitches close up, never so far that knobs touch.
-struct Places
-{
-    float wheelShare, wheelMin, wheelMax;
-    std::array<float, 6> offsets;
-    float middleLine;
-    float narrowest;
-};
-
-Places placesOf (LimiterStrip::Variant v)
-{
-    if (v == LimiterStrip::Variant::compact)
-        return { 92 / 960.f, 70.0f, 92.0f, { 0, 98, 196, 322, 418, 504 }, 262, 0.9f };
-    return { 100 / 1200.f, 76.0f, 112.0f, { 0, 112, 224, 368, 482, 590 }, 306, 0.86f };
-}
-
 // A small or medium knob's reading, in eq1's readout look (plugkit::ui::valueText).
 juce::String readingOf (const LimiterStrip::Parameters& params, const juce::RangedAudioParameter& param, double plain)
 {
@@ -73,50 +41,32 @@ juce::String LimiterStrip::ceilingText (double db, bool truePeakOn)
     return valueText::signedDb (db, { .unit = false }) + (truePeakOn ? " dBTP" : " dBFS");
 }
 
-LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> chooseStyle)
+LimiterStrip::LimiterStrip (Parameters p, Variant v)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      params (p),
-      variant (v),
-      gainWheel (params.gain, "Gain", sizesOf (v).large, [] (double db) { return gainText (db); },
-                 "Alt/Option-drag moves Gain and Ceiling in opposite directions by the same dB amount. Check Ceiling afterwards."),
-      ceilingWheel (params.ceiling, "Ceiling", sizesOf (v).large,
-                    [this] (double db) { return ceilingText (db, params.truePeak.getValue() >= 0.5f); }, "The highest peak out")
+      params (p), variant (v),
+      gainWheel (params.gain, "Gain", refined::wheelCompact, [] (double db) { return gainText (db); },
+                 "Raise Gain to drive the limiter. Alt/Option-drag moves Ceiling the opposite way. Check Ceiling afterwards.")
 {
     setName ("LimiterStrip");
     addAndMakeVisible (ground);
-    const auto sizes = sizesOf (v);
-
-    // Gain and Ceiling: the large tier, their caption and value in the face.
-    for (auto* wheel : { &gainWheel, &ceilingWheel })
-    {
-        wheel->setLook (staple::Knob::Look::refined);
-        wheel->setFaceCaption (wheel->labelText());
-        addAndMakeVisible (*wheel);
-    }
-
+    gainWheel.setLook (staple::Knob::Look::refined);
+    addAndMakeVisible (gainWheel);
     staple::useUnitEntry (gainWheel.knob(), "dB");
-    staple::useUnitEntry (ceilingWheel.knob(), "dB", "dBTP");
+    ceilingValue.makeDraggable ("Ceiling", "Drag to set the peak limit. Shift for fine changes. Double-click to reset.");
+    ceilingAttachment = std::make_unique<juce::SliderParameterAttachment> (params.ceiling, ceilingValue.setting());
+    if (variant == Variant::compact)
+        addAndMakeVisible (ceilingValue);
 
-    // Style over Timing (the ViewSelector look; picking one sets its own Attack and Release with it, as one undo step,
-    // through the processor, so the selector drives the processor rather than the bare parameter).
-    styleSelector.setChoices (params.style.choices);
-    styleSelector.setCaption ("Style");
-    styleSelector.setChoiceHelp ({ "General use. Loads Attack and Release.", "Stronger attacks. Loads Attack and Release.",
-                                   "Preserves movement. Loads Attack and Release.", "Dense sound. Loads Attack and Release.",
-                                   "Conservative peaks. Loads Attack and Release." });
-    styleSelector.onChange = std::move (chooseStyle);
-    addAndMakeVisible (styleSelector);
-
-    lookaheadKnob = &addKnob (params.lookahead, "Lookahead", sizes.medium, staple::Icon::lookahead, "How far ahead it sees a peak coming");
-    attackKnob = &addKnob (params.attack, "Attack", sizes.medium, staple::Icon::attack, "How fast it grabs a peak");
-    releaseKnob = &addKnob (params.release, "Release", sizes.medium, staple::Icon::release, "How fast it lets go");
+    lookaheadKnob = &addKnob (params.lookahead, "Lookahead", refined::small, staple::Icon::lookahead, "How far ahead it sees a peak coming");
+    attackKnob = &addKnob (params.attack, "Attack", refined::small, staple::Icon::attack, "How quickly the slower limiting stage takes over");
+    releaseKnob = &addKnob (params.release, "Release", refined::small, staple::Icon::release, "How fast it lets go");
     for (auto* time : { lookaheadKnob, attackKnob, releaseKnob })
         staple::useUnitEntry (time->knob(), "ms");
-    transientLinkKnob = &addKnob (params.transientLink, "Transients", sizes.small, staple::Icon::transients,
+    transientLinkKnob = &addKnob (params.transientLink, "Link", 76.0f, staple::Icon::transients,
                                   "How much the two channels share their fast limiting; the ring, their slow");
-    effectKnob = &addKnob (params.inflateEffect, "Effect", sizes.small, staple::Icon::inflate,
+    effectKnob = &addKnob (params.inflateEffect, "Inflate", 76.0f, staple::Icon::inflate,
                            "How full it sounds; the ring, where in level it adds it");
-    clipKnob = &addKnob (params.clip, "Clip", sizes.small, staple::Icon::clip, "How much of the peaks it clips before it limits");
+    clipKnob = &addKnob (params.clip, "Clip", refined::small, staple::Icon::clip, "How much of the peaks it clips before it limits");
 
     staple::useUnitEntry (transientLinkKnob->knob(), "%");
     staple::useUnitEntry (effectKnob->knob(), "%");
@@ -139,10 +89,23 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     autoRelease.setLitColour (staple::tokens::colour::curveMain);
     staple::setHelp (autoRelease, "Auto adapts recovery to the music. Release sets the base time.", "Auto Release");
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (params.autoRelease, autoRelease);
-    addAndMakeVisible (autoRelease);
+    timingPanel.setCardSize (212, 122);
+    timingPanel.addAndMakeVisible (*attackKnob);
+    timingPanel.addAndMakeVisible (*releaseKnob);
+    timingPanel.addAndMakeVisible (autoRelease);
+    attackKnob->setExplicitFocusOrder (1);
+    releaseKnob->setExplicitFocusOrder (2);
+    autoRelease.setExplicitFocusOrder (3);
+    timing.setOpener ([this] (bool open) {
+        if (open) timingPanel.open (timing, staple::Popover::Placement::above);
+        else timingPanel.close();
+    });
+    timingPanel.onClose = [this] { timing.setOpen (false); };
+    staple::setHelp (timing, "Fine-tune Attack, Release and Auto Release for this style.", "Timing");
+    addAndMakeVisible (timing);
 
     // Alt-drag Gain moves the Ceiling the other way, 1:1 in dB, as one undo step.
-    linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceilingWheel.knob(), params.ceiling, 1.0);
+    linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceilingValue.setting(), params.ceiling, 1.0);
 
     int order = 0;
     for (auto* control : tabOrder())
@@ -150,7 +113,16 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     tick (0.0);
 }
 
-LimiterStrip::~LimiterStrip() = default;
+LimiterStrip::~LimiterStrip()
+{
+    timingPanel.onClose = nullptr;
+    timingPanel.close();
+}
+
+void LimiterStrip::visibilityChanged()
+{
+    if (! isShowing()) timing.setOpen (false);
+}
 
 LabelledKnob& LimiterStrip::addKnob (juce::RangedAudioParameter& param, const juce::String& label, float diameter, staple::Icon glyph, const juce::String& help)
 {
@@ -175,12 +147,13 @@ LabelledKnob* LimiterStrip::knob (const juce::String& parameterId)
 
 std::vector<juce::Component*> LimiterStrip::tabOrder()
 {
-    return { &gainWheel.knob(), &styleSelector, &lookaheadKnob->knob(), &attackKnob->knob(), &autoRelease, &releaseKnob->knob(),
-             &transientLinkKnob->knob(), releaseLinkOnRing.get(), &effectKnob->knob(), curveOnRing.get(), &clipKnob->knob(),
-             &ceilingWheel.knob() };
+    std::vector<juce::Component*> order { &timing, &lookaheadKnob->knob(), &transientLinkKnob->knob(), releaseLinkOnRing.get(),
+                                          &gainWheel.knob(), &effectKnob->knob(), curveOnRing.get(), &clipKnob->knob() };
+    if (variant == Variant::compact) order.push_back (&ceilingValue);
+    return order;
 }
 
-int LimiterStrip::idealHeight() const { return sizesOf (variant).height; }
+int LimiterStrip::idealHeight() const { return 232; }
 
 void LimiterStrip::lookAndFeelChanged()
 {
@@ -189,87 +162,41 @@ void LimiterStrip::lookAndFeelChanged()
 
 void LimiterStrip::tick (double)
 {
-    // Style follows the host, automation and a Preset; the Ceiling's face its unit as True Peak turns on or off.
-    const bool truePeak = params.truePeak.getValue() >= 0.5f;
-    if (const int style = params.style.getIndex(); style != styleSelector.getCurrent())
-        styleSelector.setCurrent (style);
-    if (truePeak != truePeakShown)
+    if (variant == Variant::compact)
     {
-        truePeakShown = truePeak;
-        ceilingWheel.repaint();
+        const auto text = "Ceiling  " + ceilingText (ceilingValue.setting().getValue(), params.truePeak.getValue() >= 0.5f);
+        if (ceilingValue.getButtonText() != text) ceilingValue.setButtonText (text);
     }
 }
 
 void LimiterStrip::resized()
 {
-    const auto bounds = getLocalBounds();
-    ground.setBounds (bounds);
-    ground.setBulge (0.0f, 0.0f);
-    const auto places = placesOf (variant);
-    const auto sizes = sizesOf (variant);
-    const float width = static_cast<float> (bounds.getWidth());
-    const float wheelX = juce::jlimit (places.wheelMin, places.wheelMax, places.wheelShare * width);
-    // The cluster's span from Lookahead's left edge to Clip's right, and the room between the wheels for it.
-    const float left = -sizes.medium / 2.0f, right = places.offsets.back() + sizes.small / 2.0f;
-    const float room = width - 2.0f * (wheelX + sizes.large / 2.0f + 16.0f);
-    const float pitch = juce::jlimit (places.narrowest, 1.0f, room / (right - left));
-    const float origin = width / 2.0f - pitch * (left + right) / 2.0f;
-    std::array<int, 8> centres {};
-    centres[0] = juce::roundToInt (wheelX);
-    for (size_t i = 0; i < 6; ++i)
-        centres[i + 1] = juce::roundToInt (origin + pitch * places.offsets[i]);
-    centres[7] = juce::roundToInt (width - wheelX);
-    const auto x = [&] (int i) { return centres[static_cast<size_t> (i)]; };
-    // Hairlines halfway between Gain and the cluster, Release and Transients, and the cluster and Ceiling.
-    lines = { juce::roundToInt ((wheelX + sizes.large / 2.0f + origin + pitch * left) / 2.0f),
-              juce::roundToInt (origin + pitch * places.middleLine),
-              juce::roundToInt ((origin + pitch * right + width - wheelX - sizes.large / 2.0f) / 2.0f) };
-
-    // Every name on one baseline near the strip's foot; each control's top follows from its own name line.
-    const int nameTop = bounds.getBottom() - bottomPad - LabelledKnob::labelHeight;
-    const auto placeWheel = [&] (staple::Wheel& w, int cx) {
-        const int wWidth = w.idealWidth(), wHeight = w.idealHeight();
-        w.setBounds (cx - wWidth / 2, nameTop - w.labelTop(), wWidth, wHeight);
+    if (timing.isOpen()) timing.setOpen (false);
+    const int centre = getWidth() / 2;
+    ground.setBounds (getLocalBounds());
+    ground.setBulge (static_cast<float> (centre), refined::wheelCompact);
+    const int nameTop = getHeight() - bottomPad - LabelledKnob::labelHeight;
+    gainWheel.setBounds (centre - gainWheel.idealWidth() / 2, nameTop - gainWheel.labelTop(),
+                         gainWheel.idealWidth(), gainWheel.idealHeight());
+    const auto place = [nameTop] (LabelledKnob& k, int cx) {
+        const int w = std::max (k.knob().getIdealSize() + 16, 104);
+        k.setBounds (cx - w / 2, nameTop - k.labelTop(), w, k.idealHeight());
     };
-    const auto placeKnob = [&] (LabelledKnob& k, int cx) {
-        const int kWidth = std::max (k.knob().getIdealSize() + 24, 96);
-        k.setBounds (cx - kWidth / 2, nameTop - k.labelTop(), kWidth, k.idealHeight());
-    };
-    placeWheel (gainWheel, x (0));
-    placeWheel (ceilingWheel, x (7));
-    const std::array<LabelledKnob*, 6> row { lookaheadKnob, attackKnob, releaseKnob, transientLinkKnob, effectKnob, clipKnob };
-    for (size_t i = 0; i < row.size(); ++i)
-        placeKnob (*row[i], x (static_cast<int> (i) + 1));
-
-    // The rings lie over their knobs' dials.
+    const int inner = 156, outer = 276;
+    place (*lookaheadKnob, centre - outer);
+    place (*transientLinkKnob, centre - inner);
+    place (*effectKnob, centre + inner);
+    place (*clipKnob, centre + outer);
     releaseLinkOnRing->setBounds (getLocalArea (&transientLinkKnob->knob(), transientLinkKnob->knob().getLocalBounds()));
     curveOnRing->setBounds (getLocalArea (&effectKnob->knob(), effectKnob->knob().getLocalBounds()));
-
-    // Auto belongs to Release. Keep Style centred over the timing group.
-    autoRelease.setBounds (staple::Wheel::cornerBounds (releaseKnob->knob(), *this, staple::Wheel::Corner::upperRight));
-    const int styleWidth = juce::roundToInt (staple::tokens::tab::selectorWidth);
-    styleSelector.setBounds (x (2) - styleWidth / 2, bounds.getY() + 4, styleWidth, styleSelector.idealHeight());
-}
-
-void LimiterStrip::paintOverChildren (juce::Graphics& g)
-{
-    // Over the strip's ground (a child, so this paints after it): hairlines between the groups, and the captions over Channel Linking and Inflate.
-    const float top = 22.0f, bottom = static_cast<float> (getHeight() - bottomPad);
-    const auto tint = staple::LookAndFeel::accent (*this, staple::tokens::colour::structure);
-    auto fade = juce::ColourGradient::vertical (tint.withAlpha (0.0f), top, tint.withAlpha (0.0f), bottom);
-    fade.addColour (0.5, tint.withAlpha (0.19f));
-    g.setGradientFill (fade);
-    for (int line : lines)
-        g.fillRect (juce::Rectangle<float> (static_cast<float> (line), top, 1.0f, bottom - top));
-
-    g.setFont (staple::capsLabelFont());
-    g.setColour (staple::tokens::colour::text3);
-    for (auto [knob, caption] : { std::pair { transientLinkKnob, "CHANNEL LINKING" }, std::pair { effectKnob, "INFLATE" } })
-    {
-        const auto dial = getLocalArea (&knob->knob(), knob->knob().getLocalBounds());
-        const int y = dial.getY() - 10 - captionHeight;
-        g.drawText (caption, juce::Rectangle<int> (dial.getCentreX() - 70, y, 140, captionHeight), juce::Justification::centred, false);
-    }
+    const int y = juce::roundToInt (ground.bulgeHeight()) + 2;
+    timing.setBounds (centre - outer - timing.idealWidth() / 2, y, timing.idealWidth(), timing.idealHeight());
+    if (variant == Variant::compact)
+        ceilingValue.setBounds (centre + outer - 85, y, 170, timing.getHeight());
+    auto card = timingPanel.getCardBounds().reduced (8);
+    attackKnob->setBounds (card.removeFromLeft (card.getWidth() / 2).withSizeKeepingCentre (96, attackKnob->idealHeight()));
+    releaseKnob->setBounds (card.withSizeKeepingCentre (96, releaseKnob->idealHeight()));
+    autoRelease.setBounds (staple::Wheel::cornerBounds (releaseKnob->knob(), timingPanel, staple::Wheel::Corner::upperRight));
 }
 
 } // namespace plugkit::ui
