@@ -15,6 +15,8 @@ namespace plugkit::ui
 {
 
 
+class PluginFooter;
+
 // What the footer's Analyzer button reads: the sources it shows of Pre and Post, "Pre + Post", "Pre",
 // "Post" or "Off".
 juce::String analyzerButtonText (const AnalyzerSettings& settings);
@@ -44,6 +46,9 @@ public:
     using Write = std::function<void (AnalyzerSettings)>;
     AnalyzerPopover (Read read, Write write);
     ~AnalyzerPopover() override;
+
+    // The footer owns layout. Its caller keeps the label, button and popover alive.
+    void attachTo (PluginFooter&, AnalyzerButton&, juce::Label&);
 
     // Opens above button, its left edge at alignTo's (the footer's "Analyzer" label).
     void openFrom (juce::Component& button, juce::Component& alignTo);

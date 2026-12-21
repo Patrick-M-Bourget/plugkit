@@ -9,6 +9,7 @@
 #include "staple/controls/ParameterRing.h"
 #include "staple/controls/ParseValue.h"
 #include "staple/controls/SlideOutPanel.h"
+#include "staple/controls/SectionTab.h"
 
 #include <functional>
 #include <utility>
@@ -21,6 +22,22 @@ namespace plugkit::ui
 class WetGateBinding final
 {
 public:
+    // The opener and its chevron share a help target. Only Reverb has a separate
+    // section bypass, with Duck on the Mix ring rather than inside the card.
+    static void attachTab (staple::SectionTab& tab, staple::SlideOutPanel& panel, TimeEffectView& display,
+                           std::function<void (bool)> onOpen = {})
+    {
+        tab.setOpener (std::move (onOpen));
+        const auto* help = tab.powerButton() != nullptr
+            ? "Opens Duck and the Gate. Drag the Mix ring to duck the reverb while you play."
+            : "Opens Duck and the Gate. Turn the echoes down while you play, or stop them when the key stops.";
+        staple::setHelp (tab.face(), help, "Duck & Gate");
+        staple::setHelp (*tab.openButton(), help, "Duck & Gate");
+        if (auto* power = tab.powerButton())
+            staple::setHelp (*power, "Bypass Duck and Gate without losing their settings.", "Duck & Gate Bypass");
+        tab.setCard (panel, tab, [&display] { return display.duckGateArea(); });
+    }
+
     struct Parameters
     {
         juce::RangedAudioParameter &gate, &threshold, &release;

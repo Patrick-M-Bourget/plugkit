@@ -15,6 +15,16 @@ namespace plugkit::ui::delay
 {
 inline constexpr auto timeHelp = "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.";
 
+inline void configureTaps (staple::IconButton& tapsButton)
+{
+    tapsButton.setClickingTogglesState (true);
+    tapsButton.setTitle ("Taps");
+    tapsButton.setIconSize (15.0f);
+    tapsButton.setLitColour (staple::tokens::colour::anSc);
+    staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
+                                 "double-click to add or remove one, right-click for patterns.", "Taps");
+}
+
 inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& feedback,
                             juce::RangedAudioParameter& style, staple::IconButton& tap, staple::IconButton& sync)
 {
@@ -23,6 +33,8 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
                         "How many times the echoes repeat.");
     staple::useUnitEntry (*wheel.satellite(), "%");
     wheel.setChoiceDots (style, "Choose the echo character and set Low Cut and Tone together.");
+    tap.setTitle ("Tap");
+    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);
     wheel.setCornerIcon (staple::Wheel::Corner::lowerRight, &sync);
 }

@@ -276,14 +276,17 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
-    auto* scale = harness::findChild<FooterReadout> (page, [] (auto& c) { return c.getTitle() == "Gain Scale"; });
+    auto* scale = harness::findChild<GainScaleReadout> (page);
     REQUIRE (scale != nullptr);
+    auto* isolated = harness::findChild<GainScaleReadout> (page, [scale] (auto& c) { return &c != scale; });
+    REQUIRE (isolated != nullptr);
     REQUIRE (scale->keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
     scale->keyStateChanged (false);
-    CHECK (scale->getButtonText() == "105%");
-    REQUIRE (scale->keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
-    scale->keyStateChanged (false);
-    CHECK (scale->getButtonText() == "104%");
+    CHECK (scale->text() == "105%");
+    CHECK (isolated->text() == "105%");
+    REQUIRE (isolated->keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    isolated->keyStateChanged (false);
+    CHECK (scale->text() == "104%");
     auto* display = harness::findChild<eq::EqDisplay> (page);
     REQUIRE (display != nullptr);
     auto* shell = display->findParentComponentOfClass<EditorShell>();
@@ -293,15 +296,15 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     const auto before = display->handlePlacements();
     processor.set ("gain_scale", 0);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > before; }));
-    CHECK (scale->getButtonText() == "0%");
+    CHECK (scale->text() == "0%");
     const auto zero = display->handlePlacements();
     processor.set ("gain_scale", 200);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > zero; }));
-    CHECK (scale->getButtonText() == "200%");
+    CHECK (scale->text() == "200%");
     const auto centre = scale->getLocalBounds().getCentre().toFloat();
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
-    CHECK (scale->getButtonText() == "100%");
+    CHECK (scale->text() == "100%");
     CHECK (processor.parameterState().getParameter ("eq_sweep") == nullptr);
     CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
     auto* panel = harness::findChild<eq::BandPanel> (page);
@@ -1711,10 +1714,12 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* view = harness::findChild<DelayVisualizer> (*frame);
         REQUIRE (view != nullptr);
         auto* taps = button ("Taps");
+        CHECK (staple::helpAt (taps).text.startsWith ("Adds taps between the echoes"));
         CHECK_FALSE (freeze->getBounds().intersects (taps->getBounds()));
         view->setView (DelayVisualizer::View::field);
         taps->setToggleState (true, juce::sendNotificationSync);
-        CHECK (view->view() == DelayVisualizer::View::trail);
+        CHECK (p.parameter ("delay_taps").getValue() > 0.5f);
+        CHECK (view->view() == DelayVisualizer::View::field);
         auto* sync = button ("Sync");
         auto* time = sync->findParentComponentOfClass<staple::Wheel>();
         REQUIRE (time != nullptr);
@@ -1733,7 +1738,8 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         CHECK (harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; }) == nullptr);
         auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
         REQUIRE (tempo != nullptr);
-        auto* tap = button ("Tap Tempo");
+        auto* tap = button ("Tap");
+        CHECK (tap->getTooltip().isEmpty());
         CHECK (time->cornerIcon (staple::Wheel::Corner::lowerLeft) == tap);
         CHECK (tap->getRight() <= sync->getX());
         auto* channels = harness::findChild<staple::SegmentedSwitch> (*frame, [] (auto& c) { return c.getName() == "Time Channel"; });
@@ -2191,6 +2197,13 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             CHECK (std::abs (ring->getMaximum() - 12) < 0.001);
             CHECK (std::abs (floor->getMaximum() - 90) < 0.001);
             CHECK (open->getBounds() == close->getBounds());
+            CHECK (open->getBounds() == floor->getBounds());
+            CHECK (staple::helpAt (open).title == "Gate Threshold");
+            for (auto* guide : std::initializer_list<juce::Component*> { open, close, floor })
+            {
+                CHECK_FALSE (guide->getWantsKeyboardFocus());
+                CHECK_FALSE (guide->isAccessible());
+            }
             const auto face = knob.getFaceCentre();
             const auto lane = face.translated (0, -knob.getFaceRadius() - staple::ParameterRing::offset);
             const auto edge = harness::mouseEvent (knob, lane, {}, lane);

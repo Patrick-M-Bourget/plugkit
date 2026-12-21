@@ -9,10 +9,20 @@
 #include "DisplayGeometry.h"
 #include "../staple/CachedLayer.h"
 
+#include <array>
 #include <vector>
 
 namespace plugkit::ui::display
 {
+
+// EQ and noise spectra share the same ticks and thin their labels at the same
+// width. Each display keeps its own frequency range and vertical scale.
+inline constexpr std::array majorFrequencies { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 };
+
+inline bool showFrequencyLabel (const DisplayGeometry& geometry, size_t index)
+{
+    return geometry.width >= geometry.narrowWidth || index % 2 == 0;
+}
 
 // The grid, behind the Analyzer, from 20 Hz to 20 kHz: major Frequency lines at 20, 50, 100 ... 20k,
 // minor ones between them (none below DisplayGeometry::narrowWidth), Gain lines a third of the Display

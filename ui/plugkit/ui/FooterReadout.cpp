@@ -3,6 +3,9 @@
 // (eq1#242), behind makeDraggable.
 
 #include "FooterReadout.h"
+#include "ValueText.h"
+#include "staple/Fonts.h"
+#include "staple/Light.h"
 #include "staple/Help.h"
 
 #include "staple/LookAndFeel.h"
@@ -15,7 +18,62 @@ namespace plugkit::ui
 namespace
 {
 namespace colour = staple::tokens::colour;
+namespace size = staple::tokens::size;
+constexpr int gainScaleWidth = 54, readoutPadding = 10;
+
+juce::Font readoutFont() { return staple::font (size::fs3); }
 } // namespace
+
+GainScaleReadout::GainScaleReadout() : KeyboardSlider ("Gain Scale")
+{
+    setSliderStyle (juce::Slider::LinearBarVertical);
+    setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    setArrowSteps (5.0, 1.0);
+    setDoubleClickReturnValue (true, 100.0);
+    setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+    staple::setHelp (*this, "Scales every Band's Gain and Dynamic Range. Drag vertically or double-click for 100%.");
+}
+
+void GainScaleReadout::setNotApplied (bool n)
+{
+    notApplied = n;
+    repaint();
+}
+
+juce::String GainScaleReadout::text() const { return valueText::percent (getValue()); }
+
+void GainScaleReadout::paint (juce::Graphics& g)
+{
+    g.setFont (readoutFont());
+    g.setColour ((notApplied ? colour::text4 : colour::text1).withMultipliedAlpha (staple::enabledAlpha (*this)));
+    g.drawText (text(), getLocalBounds().reduced (readoutPadding, 0), juce::Justification::centred, false);
+}
+
+void GainScaleReadout::mouseDown (const juce::MouseEvent& e)
+{
+    if (isEnabled() && e.mods.isLeftButtonDown())
+        startMouseDrag (e);
+}
+
+void GainScaleReadout::mouseDrag (const juce::MouseEvent& e)
+{
+    continueMouseDrag (e);
+}
+
+void GainScaleReadout::mouseUp (const juce::MouseEvent&)
+{
+    endMouseDrag();
+}
+
+double GainScaleReadout::valueDraggedBy (double from, float pixels, bool fine)
+{
+    return juce::jlimit (getMinimum(), getMaximum(), static_cast<double> (juce::roundToInt (from + pixels * (fine ? 0.25 : 1.0))));
+}
+
+int GainScaleReadout::getIdealWidth() const
+{
+    return std::max (gainScaleWidth, staple::textWidth (readoutFont(), "200%") + 2 * readoutPadding);
+}
 
 FooterReadout::FooterReadout (const juce::String& title, const juce::String& l, const juce::String& tooltip)
     : staple::TextChip ({}, Look::plain), label (l)

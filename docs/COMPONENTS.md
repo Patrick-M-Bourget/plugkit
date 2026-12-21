@@ -356,9 +356,10 @@ Open **Shared Components → Plugin footer** to try the five studies. Display, L
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |
-| One choice, such as Display, Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through choices. Use the parameter constructor for automated choices. Pass names and read/write callbacks for editor preferences or session state. Supply edit history for undoable settings such as Noise1 Quality. |
+| One choice, such as Display, Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through ordinary choices. Use `FooterSelector::presetChoice()` to require a menu pick when a choice recalls several settings. Use the parameter constructor for automated choices. Pass names and read/write callbacks for editor preferences or session state. Supply edit history for undoable settings such as Noise1 Quality. |
 | Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity, Delta and Loudness. |
-| Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix or Gain Scale. Double-click resets the value. |
+| Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix. Double-click resets the value. |
+| EQ Gain Scale | `GainScaleReadout` in `FooterReadout.h` | Drag 1% per pixel or 0.25% with Shift. Arrows step 5% or 1% with Shift. Double-click resets to 100%. |
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
@@ -391,7 +392,7 @@ None: every piece above is on main (2026-12-15). Add a row here for a piece in a
 
 ## Analyzer footer
 
-Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.h`. Supply a reader returning the session's `AnalyzerSettings` and a writer accepting the updated settings. Use `analyzerButtonText` to refresh the chip. Call `openFrom (button, alignmentComponent)` on open and `close()` on a second press. The popover follows restored settings on the editor tick without writing them back or creating undo gestures. Keep the settings and opener alive until the popover is destroyed.
+Pair `plugkit::ui::AnalyzerButton` with `AnalyzerPopover` from `AnalyzerPopover.h`. Supply a reader returning the session's `AnalyzerSettings` and a writer accepting the updated settings. Use `analyzerButtonText` to refresh the chip. Call `attachTo (footer, button, label)` to share the label, button sizing and popover alignment with EQ1. The popover follows restored settings on the editor tick without writing them back or creating undo gestures. Keep the settings and opener alive until the popover is destroyed.
 
 ## EQ detector controls
 

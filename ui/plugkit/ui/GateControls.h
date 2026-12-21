@@ -3,6 +3,7 @@
 #include "plugkit/ui/staple/controls/ParseValue.h"
 #include "DetectorActions.h"
 #include "ThresholdLine.h"
+#include "TimeEffectView.h"
 #include "staple/Fonts.h"
 #include "staple/controls/IconButton.h"
 #include "staple/controls/MainPanelRow.h"
@@ -220,8 +221,46 @@ inline void configureRow (staple::HeroRow& row, staple::HeroControl& character, 
     staple::setHelp (ring, "Set how far below Threshold the signal must fall to close the gate.", "Hysteresis");
 }
 
+inline constexpr float depthFloorFromBottom = 44.0f;
+
+struct MeterBounds
+{
+    juce::Rectangle<int> reduction, output;
+};
+
+// The graph fades behind the bell. Stop both meters at the slab and keep
+// all three guide hit areas on exactly the same scale as the traces.
+inline MeterBounds layOutGraph (juce::Rectangle<int> area, const staple::ControlSlab& slab, juce::Component& graph,
+                               ThresholdLine& open, CloseLine& close, DepthLine& floor, staple::EnvelopeInset& timing)
+{
+    namespace layout = staple::tokens::layout;
+    constexpr int width = layout::meterWidth, gap = layout::gap;
+    auto plot = area.withBottom (staple::ControlSlab::displayBottom (slab.getBounds()));
+    auto meters = plot.removeFromRight (2 * width + gap).withBottom (slab.getY());
+    plot.removeFromRight (gap);
+    graph.setBounds (plot);
+    open.setBounds (plot);
+    close.setBounds (plot);
+    floor.setBounds (plot);
+    timing.setBounds (plot.getX() + TimeEffectView::switchLeft, plot.getY() + TimeEffectView::switchTop,
+                      timing.idealWidth(), staple::EnvelopeInset::height);
+    open.keepPillClearOf (open.getLocalArea (&timing, timing.getLocalBounds()).toFloat());
+    floor.keepFloorAbove (depthFloorFromBottom);
+    return { meters.removeFromLeft (width), meters.withTrimmedLeft (gap) };
+}
+
 inline void linkGuides (staple::Knob& threshold, staple::Knob& depth, ThresholdLine& open, CloseLine& close, DepthLine& floor)
 {
+    // Tab and assistive technology already reach these values on their knobs.
+    for (auto* guide : std::initializer_list<KeyboardSlider*> { &open, &close, &floor })
+    {
+        guide->setAccessible (false);
+        guide->setWantsKeyboardFocus (false);
+    }
+    staple::setHelp (open, "Drag up or down. Sound under this line is turned down; higher gates more.", "Gate Threshold");
+    staple::setHelp (floor, "Drag down for deeper gaps between hits; full depth is silence.", "Depth");
+    staple::setHelp (close, "Drag down so the gate closes further under the threshold and doesn't chatter.", "Hysteresis");
+
     using SafeKnob = juce::Component::SafePointer<staple::Knob>;
     open.onGuideHover = [knob = SafeKnob (&threshold)] (bool on) { if (knob) knob->highlightFromGraph (on, false); };
     close.onGuideHover = [knob = SafeKnob (&threshold)] (bool on) { if (knob) knob->highlightFromGraph (on, true); };
