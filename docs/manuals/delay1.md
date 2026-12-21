@@ -39,7 +39,7 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 | Stereo setting | What plays | What to adjust |
 | --- | --- | --- |
 | Single | Both sides use the left time. | Turn the outer ring for Spread. It adds time to the left and subtracts the same amount from the right. |
-| Dual | Each side repeats at its own interval. | Select Left or Right and turn Time for each. The Spread ring is disabled. |
+| Dual | Each side repeats at its own interval. | Select Left or Right and turn Time for each. Hover or focus Time to check which side will change. The Spread ring is disabled. |
 | Ping-Pong | The input is summed to mono and the first repeat goes to the Start side. | Pick **Start** in the footer. The Time ring becomes Cross. At 100% each repeat crosses sides. Lower values keep some energy on its original side. |
 
 **Feel** offsets the timing in milliseconds. Negative values play early and positive values play late. **Width**, on the Mix ring, adjusts the stereo image of the wet signal. At zero the repeats meet in the centre. Check stereo effects on a stereo output.
