@@ -185,8 +185,11 @@ private:
         for (int ch = 0; ch < channels_; ++ch)
         {
             const double* samples = ring_.data() + ch * window_;
-            for (int i = 0; i < window_; ++i)
-                frame_[i] = samples[(oldest + i) % window_] * analyzer_->windowWeight (i);
+            const int first = window_ - oldest;
+            for (int i = 0; i < first; ++i)
+                frame_[i] = samples[oldest + i] * analyzer_->windowWeight (i);
+            for (int i = first; i < window_; ++i)
+                frame_[i] = samples[i - first] * analyzer_->windowWeight (i);
             analyzer_->forward (frame_.data(), spectrum_.data());
             for (std::size_t k = 0; k < power_.size(); ++k)
                 power_[k] += std::norm (spectrum_[k]);

@@ -659,3 +659,39 @@ TEST_CASE ("Hum detector attenuates acquired mains beneath harmonics and an unre
             CHECK (amplitude <= .05 * std::pow (10., -15. / 20));
         }
 }
+
+TEST_CASE ("Adaptive detector groups preserve stereo audio across split runs and fractional mains periods")
+{
+    for (int slots : { 1, 7, 8, 19, 32 })
+    {
+        AdaptiveDeHumStage whole, split;
+        for (auto* stage : { &whole, &split })
+        {
+            stage->prepare (44100., 2);
+            stage->setSettings (profile (57., slots), true);
+        }
+        Channels a (2, std::vector<float> (44100));
+        for (int i = 0; i < 44100; ++i)
+        {
+            a[0][i] = static_cast<float> (.2 * std::sin (2 * std::numbers::pi * 50 * i / 44100.));
+            a[1][i] = static_cast<float> (.4 * a[0][i] + .02 * std::cos (.17 * i));
+        }
+        auto b = a;
+        for (int pos = 0; pos < 44100; pos += runSamples)
+        {
+            whole.startRun();
+            split.startRun();
+            const int length = std::min (runSamples, 44100 - pos);
+            float* frame[] { a[0].data() + pos, a[1].data() + pos };
+            whole.process ({ frame, 2, length });
+            for (int j = 0; j < length; ++j)
+            {
+                float* sample[] { b[0].data() + pos + j, b[1].data() + pos + j };
+                split.process ({ sample, 2, 1 });
+            }
+        }
+        CHECK (a == b);
+        CHECK (whole.bankReadout().trackedFundamentalHz == split.bankReadout().trackedFundamentalHz);
+        CHECK (whole.bankReadout().confidence == split.bankReadout().confidence);
+    }
+}

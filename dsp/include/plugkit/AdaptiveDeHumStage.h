@@ -226,11 +226,8 @@ public:
         consecutiveConfident_ = 0;
         coefficients_.fill (BiquadCoefficients{});
         goertzelRc_.fill (0.0);
-        for (auto& pair : goertzels_)
-        {
-            pair[0] = 0.0;
-            pair[1] = 0.0;
-        }
+        slotFirst_.fill (0.0);
+        slotSecond_.fill (0.0);
         settings_ = AdaptiveDeHumSettings{};
         slotCount_ = 0;
         engagedCount_ = 0;
@@ -255,8 +252,8 @@ public:
             slotStates_[slot].profile = -120.0;
             slotStates_[slot].profileCount = 0;
             slotStates_[slot].hopsSinceStart = 0;
-            goertzels_[slot][0] = 0.0;
-            goertzels_[slot][1] = 0.0;
+            slotFirst_[slot] = 0.0;
+            slotSecond_[slot] = 0.0;
             if (snap)
                 depthSmoothers_[slot].reset (settings.enabled ? settings.depthDb : 0.0);
             else
@@ -304,34 +301,26 @@ public:
 
         if (settings_.enabled && slotCount_ > 0)
         {
-            for (int i = 0; i < main.numSamples; ++i)
+            // Stop at both detector boundaries. Each group of independent
+            // frequencies can then keep its recurrence in registers for the run.
+            double mono[runSamples];
+            for (int first = 0; first < main.numSamples;)
             {
-                double mix = 0.0;
-                for (int channel = 0; channel < channels; ++channel)
-                    mix += static_cast<double> (main.channels[channel][i]);
-                mix /= channels;
-
-                for (int slot = 0; slot < slotCount_; ++slot)
+                const int length = std::min ({ runSamples, main.numSamples - first,
+                                               detectorSamples_ - hopCount_, scanWindowSamples_ - scanWindowCount_ });
+                for (int i = 0; i < length; ++i)
                 {
-                    double& s1 = goertzels_[slot][0];
-                    double& s2 = goertzels_[slot][1];
-                    const double next = mix + goertzelRc_[slot] * s1 - s2;
-                    s2 = s1;
-                    s1 = next;
+                    double mix = 0.0;
+                    for (int channel = 0; channel < channels; ++channel)
+                        mix += static_cast<double> (main.channels[channel][first + i]);
+                    mono[i] = mix / channels;
+                    scanTotalPower_ += mono[i] * mono[i];
                 }
-
-                for (int bin = 0; bin < scanBinCount_; ++bin)
-                {
-                    double& s1 = scanFirst_[bin];
-                    double& s2 = scanSecond_[bin];
-                    const double next = mix + scanRc_[bin] * s1 - s2;
-                    s2 = s1;
-                    s1 = next;
-                }
-                scanTotalPower_ += mix * mix;
-                ++scanWindowCount_;
-
-                ++hopCount_;
+                detect (mono, length, goertzelRc_.data(), slotFirst_.data(), slotSecond_.data(), slotCount_);
+                detect (mono, length, scanRc_.data(), scanFirst_.data(), scanSecond_.data(), scanBinCount_);
+                first += length;
+                scanWindowCount_ += length;
+                hopCount_ += length;
                 if (hopCount_ >= detectorSamples_)
                 {
                     hopCount_ = 0;
@@ -349,18 +338,18 @@ public:
 
         if (settings_.enabled && slotCount_ > 0)
         {
-            for (int i = 0; i < main.numSamples; ++i)
+            for (int channel = 0; channel < channels; ++channel)
             {
-                for (int channel = 0; channel < channels; ++channel)
+                auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
+                auto* samples = main.channels[channel];
+                for (int slot = 0; slot < slotCount_; ++slot)
                 {
-                    auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
-                    auto* samples = main.channels[channel];
-                    for (int slot = 0; slot < slotCount_; ++slot)
+                    const auto& coeff = coefficients_[slot];
+                    if (coeff.b0 <= 0.0)
+                        continue;
+                    auto& state = chs[static_cast<std::size_t> (slot)];
+                    for (int i = 0; i < main.numSamples; ++i)
                     {
-                        if (coefficients_[slot].b0 <= 0.0)
-                            continue;
-                        const auto& coeff = coefficients_[slot];
-                        auto& state = chs[static_cast<std::size_t> (slot)];
                         const auto x = static_cast<double> (samples[i]);
                         samples[i] = static_cast<float> (biquadStep (coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2, x, state.s1, state.s2));
                     }
@@ -413,6 +402,34 @@ public:
     int latencySamples() const { return delaySamples_; }
 
 private:
+    static void detect (const double* mono, int length, const double* rc, double* first, double* second, int bins)
+    {
+        constexpr int width = 8;
+        int bin = 0;
+        for (; bin + width <= bins; bin += width)
+        {
+            double a[width], b[width];
+            std::copy_n (first + bin, width, a);
+            std::copy_n (second + bin, width, b);
+            for (int i = 0; i < length; ++i)
+                for (int j = 0; j < width; ++j)
+                {
+                    const double next = mono[i] + rc[bin + j] * a[j] - b[j];
+                    b[j] = a[j];
+                    a[j] = next;
+                }
+            std::copy_n (a, width, first + bin);
+            std::copy_n (b, width, second + bin);
+        }
+        for (; bin < bins; ++bin)
+            for (int i = 0; i < length; ++i)
+            {
+                const double next = mono[i] + rc[bin] * first[bin] - second[bin];
+                second[bin] = first[bin];
+                first[bin] = next;
+            }
+    }
+
     void configureScanBand ()
     {
         scanWindowSamples_ = std::max (256, static_cast<int> (std::round (adaptiveDeHumScanWindowSeconds * sampleRate_)));
@@ -465,13 +482,13 @@ private:
     {
         for (int slot = 0; slot < slotCount_; ++slot)
         {
-            const double s1 = goertzels_[slot][0];
-            const double s2 = goertzels_[slot][1];
+            const double s1 = slotFirst_[slot];
+            const double s2 = slotSecond_[slot];
             const double energy = s1 * s1 + s2 * s2 - goertzelRc_[slot] * s1 * s2;
             const double amplitude = 2.0 * std::sqrt (std::max (energy, 1.0e-30)) / static_cast<double> (detectorSamples_);
             const double read = 20.0 * std::log10 (std::max (amplitude, 1.0e-30));
-            goertzels_[slot][0] = 0.0;
-            goertzels_[slot][1] = 0.0;
+            slotFirst_[slot] = 0.0;
+            slotSecond_[slot] = 0.0;
 
             auto& state = slotStates_[slot];
             if (! state.hasRead)
@@ -689,8 +706,8 @@ private:
         {
             depthSmoothers_[slot].reset (0.0);
             goertzelRc_[slot] = 0.0;
-            goertzels_[slot][0] = 0.0;
-            goertzels_[slot][1] = 0.0;
+            slotFirst_[slot] = 0.0;
+            slotSecond_[slot] = 0.0;
             coefficients_[slot] = BiquadCoefficients{};
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
@@ -731,7 +748,7 @@ private:
     std::array<BiquadCoefficients, maxAdaptiveDeHumSlots> coefficients_ {};
     std::array<Smoother, maxAdaptiveDeHumSlots> depthSmoothers_ {};
     std::array<double, maxAdaptiveDeHumSlots> goertzelRc_ {};
-    std::array<std::array<double, 2>, maxAdaptiveDeHumSlots> goertzels_ {};
+    std::array<double, maxAdaptiveDeHumSlots> slotFirst_ {}, slotSecond_ {};
 
     // The band scan: one Goertzel per bin, over the same window, updated every sample. The notch centres
     // follow the peak; the band is fixed at prepare/setSettings time and the bins hold absolute frequencies.
