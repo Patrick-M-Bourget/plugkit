@@ -67,6 +67,8 @@ Unity and Delta are temporary listening switches. They are not saved with a sess
 
 ### Loudness and Match
 
+[Target off with Match unavailable](images/limiter1-target-off.png)
+
 Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **Short Term** the last 3 seconds and **Integrated** the programme measured since restart. Pause holds the readings without stopping audio. Restart clears the measurement history. The scale menu changes how the bars are displayed, with two target-relative scales and a fixed −36 to 0 LUFS scale.
 
 **Target** is a reference. Its built-in starting points are Streaming −14, Apple Music −16, Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are plugin presets. Check the actual delivery brief. Off disables Match.

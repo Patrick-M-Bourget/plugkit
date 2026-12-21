@@ -194,7 +194,9 @@ void DynamicsSection::show (int newSlot)
 void DynamicsSection::updateAudition()
 {
     const auto band = bands.read (slot);
-    const bool available = detector.audition && ! band.eq.bypass && ! band.dynamicsBypass;
+    setEnabled (! band.eq.bypass && ! band.dynamicsBypass);
+    detectionRange->setAlpha (isEnabled() ? 1.0f : staple::tokens::motion::disabledAlpha);
+    const bool available = detector.audition && isEnabled();
     if (! available)
         releaseAudition();
     audition.setEnabled (available);

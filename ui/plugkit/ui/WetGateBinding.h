@@ -35,7 +35,7 @@ public:
         staple::setHelp (tab.face(), help, "Duck & Gate");
         staple::setHelp (*tab.openButton(), help, "Duck & Gate");
         if (auto* power = tab.powerButton())
-            staple::setHelp (*power, "Bypass Duck and Gate without losing their settings.", "Duck & Gate Bypass");
+            staple::setHelp (*power, "Bypass Duck and Gate. Switch back on here to edit both.", "Duck & Gate Bypass");
         tab.setCard (panel, tab, [&display] { return display.duckGateArea(); });
     }
 
@@ -64,8 +64,9 @@ public:
         namespace colour = staple::tokens::colour;
         power.setTitle ("Gate");
         power.setClickingTogglesState (true);
-        power.setLitColour (colour::dynRange);
-        staple::setHelp (power, "Turns the Gate on or off.", "Gate");
+        power.setLitColour (colour::curveMain);
+        staple::setHelp (power, params.attack ? "Enable Gate to adjust threshold, range and timing."
+                                              : "Enable Gate to adjust threshold and timing. Duck works independently.", "Gate");
         gateButton = std::make_unique<juce::ButtonParameterAttachment> (params.gate, power);
         card.setIcons (clear, &power);
         card.setAccentColour (colour::dynRange);
@@ -102,6 +103,19 @@ public:
         release.textFromValueFunction = [] (double ms) { return valueText::time (ms); };
         staple::useUnitEntry (release, "ms");
         refresh();
+    }
+
+    // Section bypass belongs to Reverb only. Keep the opener, power switch and
+    // Mix face live. Gate and Auto still update their local flags under the
+    // disabled card so restoring the section honours automation and preset edits.
+    void bindSectionBypass (juce::RangedAudioParameter& bypass, staple::ParameterRing& duck)
+    {
+        sectionChanges = std::make_unique<juce::ParameterAttachment> (bypass, [this, &duck] (float value) {
+            const bool enabled = value < 0.5f;
+            card.setEnabled (enabled);
+            duck.setEnabled (enabled);
+        });
+        sectionChanges->sendInitialUpdate();
     }
 
     void bindDynamics (staple::ParameterRing& hold, PopoverSlider& range, juce::RangedAudioParameter& rangeParameter,
@@ -211,7 +225,7 @@ private:
     std::unique_ptr<staple::ThresholdAttachment> threshold;
     std::unique_ptr<juce::SliderParameterAttachment> releaseDial, duckDial, attackDial, rangeDial;
     juce::ParameterAttachment gateChanges;
-    std::unique_ptr<juce::ParameterAttachment> automaticChanges, syncChanges;
+    std::unique_ptr<juce::ParameterAttachment> automaticChanges, syncChanges, sectionChanges;
 };
 
 } // namespace plugkit::ui

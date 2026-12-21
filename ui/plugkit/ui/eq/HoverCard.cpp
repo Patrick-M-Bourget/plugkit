@@ -114,7 +114,7 @@ void HoverCard::Value::paint (juce::Graphics& g)
         g.fillRoundedRectangle (area, tokens::size::r1);
     }
     g.setFont (staple::font (tokens::size::fs3, kind == Kind::frequency ? staple::Weight::semiBold : staple::Weight::regular));
-    g.setColour (! isEnabled() ? colour::text3 : kind == Kind::q ? colour::text2 : colour::text1);
+    g.setColour (! isEnabled() && getAlpha() == 1.0f ? colour::text3 : kind == Kind::q ? colour::text2 : colour::text1);
     g.drawText (text(), area.withTrimmedLeft (4.0f), juce::Justification::centredLeft, false);
 }
 
@@ -170,6 +170,7 @@ void HoverCard::Value::closeField (bool commit)
 
 void HoverCard::Value::enablementChanged()
 {
+    if (! isEnabled()) stop();
     setMouseCursor (isEnabled() ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
@@ -431,7 +432,9 @@ void HoverCard::refresh()
     bypass.setToggleState (band.bypass, juce::dontSendNotification);
     bypass.setEnabled (editing.parameters().find (slot, field::bypass) != nullptr);
     deleteButton.setEnabled (editing.canDelete (slot));
-    shape->setEnabled (editing.canChangeShape (slot));
+    if (band.bypass && strip != nullptr && strip->isVisible()) closeStrip();
+    shape->setEnabled (! band.bypass && editing.canChangeShape (slot));
+    frequency->setEnabled (! band.bypass && frequency->hasParameter);
     if (shape->shown != band.shape || shape->iconColour != bandColour())
     {
         shape->shown = band.shape;
@@ -445,10 +448,10 @@ void HoverCard::refresh()
         frequency->readOnlyText = valueText::frequency (band.frequency, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
     }
     // Gain's place shows a Cut's Slope, or that the Shape has no Gain.
-    gain->setEnabled ((hasGain (band.shape) || gain->parameterText) && gain->hasParameter);
+    gain->setEnabled (! band.bypass && (hasGain (band.shape) || gain->parameterText) && gain->hasParameter);
     gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : hasGain (band.shape) ? valueText::signedDb (band.gain, { .decimals = 2 }) : "No Gain";
     // Flat Tilt's design ignores Q.
-    q->setEnabled (band.shape != Shape::FlatTilt && q->hasParameter);
+    q->setEnabled (! band.bypass && band.shape != Shape::FlatTilt && q->hasParameter);
     q->readOnlyText = q->hasParameter ? juce::String() : "Q " + valueText::q (band.q, band.q < 1.0 ? 3 : 2);
     if (editing.parameters().isFixed (slot) && isCut (band.shape) && ! q->hasParameter)
     {

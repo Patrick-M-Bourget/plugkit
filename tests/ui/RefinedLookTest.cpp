@@ -89,6 +89,7 @@ TEST_CASE ("A hairline ring takes the refined lane, defaults to refinedRing, and
     staple::Knob dial (refined::small, "Gain");
     dial.setLook (staple::Knob::Look::refined);
     staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setVisible (true);
     const int laneSize = dial.getIdealSize();
     CHECK (ring.getStyle() == staple::ParameterRing::Style::lane);
     ring.setStyle (staple::ParameterRing::Style::hairline);
@@ -263,6 +264,7 @@ TEST_CASE ("Outer ring hover highlights the hairline without changing the knob f
     staple::Knob dial (refined::small, "Gain");
     dial.setLook (staple::Knob::Look::refined);
     staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setVisible (true);
     ring.setStyle (staple::ParameterRing::Style::hairline);
     dial.setSize (dial.getIdealSize(), dial.getIdealSize());
     const auto centre = dial.getFaceCentre();

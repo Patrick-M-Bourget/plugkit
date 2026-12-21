@@ -489,12 +489,18 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     tab->face().onClick();
     CHECK (card->isVisible());
     CHECK_FALSE (tab->isActive());
+    CHECK_FALSE (key->isEnabled());
+    CHECK_FALSE (sync->isEnabled());
+    CHECK_FALSE (card->firstKnob().isEnabled());
+    CHECK (tab->powerButton()->isEnabled());
     CHECK (processor.parameter ("reverb_gate").getValue() > 0.5f);
     CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
     card->hideCard();
     CHECK_FALSE (tab->isOpen());
     tab->powerButton()->setToggleState (false, juce::sendNotificationSync);
     CHECK (tab->isActive());
+    CHECK (key->isEnabled());
+    CHECK (card->firstKnob().isEnabled());
     CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
     CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
 }

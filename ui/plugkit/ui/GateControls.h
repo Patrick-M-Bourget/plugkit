@@ -208,6 +208,9 @@ struct DetectorControls final : eq::EqHost
         low.setToggle (lowOn);
         high.setToggle (highOn);
         const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
+            const bool active = lowOn.getValue() >= 0.5f || highOn.getValue() >= 0.5f;
+            slope.setEnabled (active);
+            unit.setAlpha (active ? 1.0f : staple::tokens::motion::disabledAlpha);
             const double db = 12.0 * std::exp2 (steepness.convertFrom0to1 (steepness.getValue()));
             for (int slot : { 1, 2 })
             {
@@ -232,8 +235,8 @@ struct DetectorControls final : eq::EqHost
         unit.setText ("dB/oct", juce::dontSendNotification);
         staple::setHelp (low.face(), "Remove bass from the detector signal.", "Low Cut");
         staple::setHelp (high.face(), "Remove treble from the detector signal.", "High Cut");
-        staple::setHelp (listen, "Hear what the gate is listening to.", "Key Listen");
-        staple::setHelp (slope, "How steep the key filters cut.", "Slope");
+        staple::setHelp (listen, "Click to hear the detector. Click again to return to the mix.", "Key Listen");
+        staple::setHelp (slope, "Enable a cut to set the slope shared by both filters.", "Slope");
         staple::setHelp (views, "View level history or edit detector filters.", "Display");
     }
     EditHistory& editHistory() override { return edits; }

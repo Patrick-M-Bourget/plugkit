@@ -120,6 +120,7 @@ void BandEditing::beginDrag (std::vector<int> slotsToDrag)
     for (int slot : slotsToDrag)
     {
         const auto settings = band (slot).eq;
+        if (settings.bypass) continue;
         dragged.push_back ({ slot, settings.frequency, settings.gain, (hasGain (settings.shape) || bands.gainMapping (slot).toDb) && parameter (slot, field::gain) != nullptr });
         if (auto* p = parameter (slot, field::frequency))
             p->beginChangeGesture();
@@ -132,6 +133,12 @@ void BandEditing::dragBy (double frequencyRatio, double gainOffset)
 {
     if (dragged.empty())
         return;
+    for (const auto& d : dragged)
+        if (band (d.slot).eq.bypass)
+        {
+            endDrag();
+            return;
+        }
     gainOffset = storedGain (gainOffset);
     // The furthest the group can go before one of its Bands leaves a range.
     for (const auto& d : dragged)
@@ -186,7 +193,13 @@ void BandEditing::dragDynamicRangeTo (double heardEnd)
     const double gainScale = bands.gainScale();
     if (rangeDragged == 0 || gainScale < 0.01)
         return;
-    const double stored = heardEnd / gainScale - band (rangeDragged).eq.gain;
+    const auto current = band (rangeDragged);
+    if (current.eq.bypass || (isDynamic (current) && current.dynamicsBypass))
+    {
+        endDynamicRangeDrag();
+        return;
+    }
+    const double stored = heardEnd / gainScale - current.eq.gain;
     setWithinGesture (rangeDragged, field::dynamicRange, std::round (stored * 2.0) / 2.0);
 }
 
@@ -214,7 +227,7 @@ void BandEditing::scaleQ (const std::vector<int>& slotsToScale, double factor)
 {
     history.beginTransaction();
     for (int slot : slotsToScale)
-        scaleQ (slot, factor);
+        if (! band (slot).eq.bypass) scaleQ (slot, factor);
     history.endTransaction();
 }
 

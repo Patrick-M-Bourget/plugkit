@@ -61,10 +61,12 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 
 ### Duck & Gate
 
+[Gate off with Duck available](images/delay1-gate-off.png)
+
 Open **Duck & Gate** above Mix. Choose **Input** to follow the track or **Sidechain** to follow another routed track. The meter behind the threshold shows the key.
 
 - Raise **Duck** to push the wet sound down while the key is strong. You can duck with Gate switched off.
-- Enable **Gate** to pass repeats when the key rises above Threshold. **Release** sets how quickly they fade after the key falls. The switch leaves Duck available and disables the gate threshold and release when off.
+- Enable **Gate** to pass repeats when the key rises above Threshold. **Release** sets how quickly they fade after the key falls. With Gate off, Threshold and Release dim and stop accepting edits. Duck and Key remain available. Turn Gate back on to recall its settings.
 - Select Sidechain only after routing a signal in the host. With no connected sidechain, Duck applies no reduction and the gate stays open.
 
 ### Freeze and bypass

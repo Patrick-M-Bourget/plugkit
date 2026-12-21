@@ -1794,7 +1794,7 @@ void reverbPage (PageContext& page)
             timeEffect::configureTime (pre.knob(), target, synced, false);
             pre.knob().spokenValue = pre.knob().textFromValueFunction;
         }).sendInitialUpdate();
-        auto update = [&view, &note, &duck, &p = page.processor] (float) {
+        auto update = [&view, &note, &p = page.processor] (float) {
             // ParameterAttachment may run before the APVTS raw value has been updated.
             const auto read = [&p] (const char* id) {
                 auto& param = p.parameter (id);
@@ -1802,7 +1802,6 @@ void reverbPage (PageContext& page)
             };
             const bool synced = read ("reverb_sync") > 0.5f;
             const bool bypass = read ("reverb_gate_bypass") > 0.5f;
-            duck.setEnabled (! bypass);
             const double holdMs = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
                                                        juce::roundToInt (read ("reverb_hold_note")), 120);
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
@@ -1846,6 +1845,7 @@ void reverbPage (PageContext& page)
                                                 WetGateBinding::Parameters { page.parameter ("reverb_gate"), page.parameter ("reverb_threshold"),
                                                                              page.parameter ("reverb_release"), nullptr, &page.parameter ("reverb_gate_auto") },
                                                 history, &clear);
+        binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck);
         binding.bindHold (hold, beats, sync, page.parameter ("reverb_hold_sync"), page.parameter ("reverb_hold_note"));
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
@@ -2374,7 +2374,7 @@ staple::IconButton& autoReleaseAction (PageContext& page, Specimen& s)
     button.setTitle ("Auto Release");
     button.setIconSize (13.0f);
     button.setClickingTogglesState (true);
-    staple::setHelp (button, "Release follows the music", "Auto Release");
+    staple::setHelp (button, "Auto adapts recovery to the music. Release sets the base time.", "Auto Release");
     s.make<juce::ButtonParameterAttachment> (page.parameter ("auto_release"), button);
     return button;
 }
@@ -2556,10 +2556,15 @@ void compressorPreview (PageContext& page, const CompressorState& model)
             dial.setLook (staple::Knob::Look::refined, glyph);
             if (juce::String (id) == "detect_low")
                 plugkit::ui::eq::setBandGlyph (dial.knob(), plugkit::ui::eq::BandGlyph::frequency);
-            if (juce::String (id) == "comp_drive")
-                s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&dial] (float on) {
-                    dial.knob().setEnabled (on > 0.5f);
+            const juce::String target (id);
+            if (target == "comp_drive" || target == "gate_threshold" || target == "detect_low")
+            {
+                const bool inverted = target == "detect_low";
+                const auto* powerId = inverted ? "hp_bypass" : target == "comp_drive" ? "saturation" : "gate_on";
+                s.make<juce::ParameterAttachment> (page.parameter (powerId), [&dial, inverted] (float on) {
+                    dial.knob().setEnabled ((on > 0.5f) != inverted);
                 }).sendInitialUpdate();
+            }
             if (juce::String (id) == "comp_colour")
                 dial.setHint ("Turn up Colour for more saturation as gain reduction increases. Watch the Out meters.");
             if (juce::String (id) == "gate_threshold")

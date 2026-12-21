@@ -28,6 +28,13 @@ public:
     juce::String ringTitle() override { return getName(); }
     // The Band Slot whose Dynamic Range it sets, or 0 for none.
     void show (int slot);
+    // A power change during a gesture must release the automation gesture.
+    void enablementChanged() override
+    {
+        if (! isEnabled()) endMouseDrag();
+        staple::RangeRing::enablementChanged();
+    }
+    bool isInteractive() const override { return isEnabled(); }
     // The shown Band has a Dynamic Range parameter.
     bool hasParameter() const { return attachment != nullptr; }
 

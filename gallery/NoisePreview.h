@@ -45,7 +45,7 @@ struct NoisePreview
     void update (double rate, int block)
     {
         const auto state = owner.display();
-        controls->update (state.pending);
+        controls->update (state);
         learning = state.capture.state == noise1::PluginProcessor::Learner::State::capturing;
         // Model a host stopping and restarting after an edit settles. These
         // settings cannot be applied in processBlock. Keep Learn uninterrupted.

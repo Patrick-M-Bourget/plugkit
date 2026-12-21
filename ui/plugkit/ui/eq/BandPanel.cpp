@@ -18,6 +18,7 @@
 #include <cmath>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace plugkit::ui::eq
 {
@@ -378,14 +379,9 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     for (juce::Component* control : std::initializer_list<juce::Component*> { &q, &placement })
         control->setExplicitFocusOrder (++order);
 
-    fade.apply = [this] (float alpha) {
-        for (auto* c : faded())
-            c->setAlpha (alpha);
-        repaint();
-    };
+    // Each control paints its own disabled state. Fade only the panel's dividers and number.
+    fade.apply = [this] (float) { repaint(); };
 
-    // Reveal the group independently of bypass, which dims the individual
-    // controls. Either animation can finish first when a band is restored.
     iconFade.apply = [this] (float alpha) { dynamicsIcons.setAlpha (alpha); };
 
     slide.apply = [this] (float) {
@@ -417,7 +413,6 @@ void BandPanel::setDynamicsSection (std::unique_ptr<BandDynamicsSection> newSect
     {
         addChildComponent (*section);
         section->setExplicitFocusOrder (ring.getExplicitFocusOrder() + 1);
-        section->setAlpha (fade.value());
     }
     show (slot);
 }
@@ -426,15 +421,6 @@ void BandPanel::releaseSolo()
 {
     solo.setToggleState (false, juce::dontSendNotification);
     host.releaseSolo (EqHost::SoloHolder::panel);
-}
-
-std::vector<juce::Component*> BandPanel::faded()
-{
-    std::vector<juce::Component*> all { &solo,      &previous,      &next,           &shape,        slope.get(), &frequency, &gain, &q, &frequencyLabel,
-                                        &gainLabel, &qLabel,        &placement,      &clearDynamics, &dynamicsBypass, &dynamicsOpen };
-    if (section != nullptr)
-        all.push_back (section.get());
-    return all;
 }
 
 juce::Colour BandPanel::bandColour() const
@@ -539,6 +525,7 @@ BandPanel::Followed BandPanel::followed() const
     const auto band = editing.band (slot);
     return { .inUse = band.eq.inUse,
              .bypass = band.eq.bypass,
+             .dynamicsBypass = band.dynamicsBypass,
              .dynamic = isDynamic (band),
              .brickwallCut = isCut (band.eq.shape) && band.eq.brickwall,
              .stereo = host.isStereoPlacementAvailable(),
@@ -563,18 +550,24 @@ void BandPanel::updateAvailability()
             c->setEnabled (available);
     };
     // A control the Band set has no parameter for (a fixed Band's) is unavailable too.
-    offer ({ &gain, &gainLabel }, hasGain (band.shape) && has (field::gain));
-    offer ({ slope.get() }, hasSlope (band.shape) && has (field::slope));
+    const bool enabled = ! band.bypass;
+    if (! enabled) slope->closeList();
+    const bool dynamics = enabled && ! (shownBand.dynamic && shownBand.dynamicsBypass);
+    offer ({ &gain, &gainLabel }, enabled && hasGain (band.shape) && has (field::gain));
+    offer ({ slope.get() }, enabled && hasSlope (band.shape) && has (field::slope));
     // Flat Tilt's design ignores Q.
-    offer ({ &q, &qLabel }, band.shape != Shape::FlatTilt && has (field::q));
-    offer ({ &placement }, host.isStereoPlacementAvailable() && has (field::placement) && ! editing.parameters().isFixed (slot));
-    offer ({ &shape }, editing.canChangeShape (slot));
-    offer ({ &frequency, &frequencyLabel }, has (field::frequency));
+    offer ({ &q, &qLabel }, enabled && band.shape != Shape::FlatTilt && has (field::q));
+    offer ({ &placement }, enabled && host.isStereoPlacementAvailable() && has (field::placement) && ! editing.parameters().isFixed (slot));
+    offer ({ &shape }, enabled && editing.canChangeShape (slot));
+    offer ({ &frequency, &frequencyLabel }, enabled && has (field::frequency));
     offer ({ &bypass }, has (field::bypass));
     offer ({ &deleteButton }, editing.canDelete (slot));
     offer ({ &solo }, host.hasSolo());
     // The ring goes with Gain: Cut, Notch, Band Pass and All Pass keep their dynamics settings but
     // don't offer them.
+    offer ({ &clearDynamics, &dynamicsOpen }, dynamics);
+    offer ({ &dynamicsBypass }, enabled && has (field::dynamicsBypass));
+    ring.setEnabled (dynamics);
     ring.setVisible (ring.hasParameter());
     ring.setAvailable (hasGain (band.shape) && ring.hasParameter());
     showDynamics (true);

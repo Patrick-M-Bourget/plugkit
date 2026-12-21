@@ -222,6 +222,15 @@ void Knob::setRing (RingHandler* handler, float width, float offset, float hitWi
 
 void Knob::ringChanged()
 {
+    // A switch, preset or host edit can remove the ring during a gesture.
+    if (ring && ! ring->isInteractive() && (ringHovered || ringDragging || isTooltipOnRing()))
+    {
+        ringHovered = ringDragging = readoutOnRing = false;
+        ring->ringHover (*this, false);
+        endKeyFeedback();
+        hideTooltip();
+        litChanged();
+    }
     if (tooltip != nullptr && isTooltipOnRing())
         tooltip->refresh();
     repaint();
@@ -531,7 +540,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         return;
     endKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.
-    if (isInRingLane (e.position) && ! ring->isInteractive())
+    if (ring && ! ring->isInteractive() && (isInRingLane (e.position) || e.mods.isAltDown()))
         return;
     // On the ring, or Alt held on the face of a knob whose ring takes it.
     if (outer)

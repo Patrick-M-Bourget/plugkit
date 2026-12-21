@@ -402,6 +402,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     set ("denoise_enabled", 1);
                     set ("expand_enabled", 1);
                     set ("hum_frequency", 50);
+                    check (waitFor ([&] { return studyMode->isEnabled(); }), "Hum power enables mode");
                     studyMode->segment (2).onClick();
                     check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
                         && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor and Hum reprepare");
@@ -847,6 +848,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     studies.set (gate, 0);
                     pump (100);
                     check (! slide->threshold().isEnabled() && ! release.isEnabled(), "gate off");
+                    save ("-gate-off");
                     if (reverb) check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
                     else check (slide->firstKnob().isEnabled(), "Duck stays independent");
                     studies.set (gate, 1);
@@ -863,6 +865,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         pump (100);
                         check (release.isEnabled(), "manual Release");
                         save ("-slide-on");
+                        auto* duck = first<staple::ParameterRing> (*editor, "Duck", true);
+                        auto* tab = first<staple::SectionTab> (*editor, "Duck & Gate", true);
+                        studies.set ("reverb_gate_bypass", 1);
+                        pump (150);
+                        check (! slide->isEnabled() && duck && ! duck->isEnabled() && tab && tab->powerButton()
+                               && tab->powerButton()->isEnabled(), "Duck and Gate bypass leaves a way back");
+                        save ("-section-off");
+                        studies.set ("reverb_gate_bypass", 0);
+                        pump (150);
+                        check (slide->isEnabled() && duck && duck->isEnabled() && release.isEnabled(), "restore wet section");
                         studies.set ("reverb_gate_auto", wasAuto ? 1 : 0);
                     }
                     else
@@ -1223,6 +1235,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (90);
                 check (studies.parameter ("release").getValue() < high && trim->getValue() < 0.001f, "minimum release trim");
             }
+            if (info.slug == "limiter1")
+            {
+                auto* match = first<juce::Button> (*editor, "Match", true);
+                const auto previous = studies.parameter ("limiter_target").getValue();
+                studies.set ("limiter_target", 5);
+                pump (180);
+                check (match && ! match->isEnabled(), "target off disables Match");
+                save ("-target-off");
+                studies.set ("limiter_target", 0);
+                pump (180);
+                check (match && match->isEnabled(), "selecting a target restores Match");
+                studies.set ("limiter_target", studies.parameter ("limiter_target").convertFrom0to1 (previous));
+            }
             if (info.slug == "comp1" || info.slug == "limiter1")
             {
                 auto* button = first<staple::IconButton> (*editor, "Auto Release", true);
@@ -1240,7 +1265,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (180);
                 check (button->getToggleState() != on && (automatic->getValue() >= 0.5f) != on
                        && (studies.parameter ("auto_release").getValue() >= 0.5f) != on, "Auto Release linked toggle");
-                check (juce::approximatelyEqual (release->getValue(), before), "Auto Release preserves manual time");
+                check (dial->isEnabled() && juce::approximatelyEqual (release->getValue(), before), "Auto Release retains the editable base time");
                 check (history.undoSteps() == steps + 1, "Auto Release single edit");
                 if (history.undoSteps() > steps) history.undo();
                 pump (180);
@@ -1302,9 +1327,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (! ratio->isEnabled() && ratio->isShowing() && ! knee->isEnabled(), "Duck dims Ratio and Knee");
                 save ("-duck");
                 studies.set ("gate_mode", 0);
-                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
                 views->segment (1).onClick();
+                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 0);
                 pump (150);
+                auto* slope = first<staple::SegmentedSwitch> (*editor, "Key Filter Slope", true);
+                auto* ahead = first<FooterReadout> (*editor, "Gate Lookahead", true);
+                check (slope && ! slope->isEnabled() && ahead && ! ahead->isEnabled(), "unused detector slope and lookahead are inactive");
+                save ("-detector-off");
+                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
+                pump (150);
+                check (slope && slope->isEnabled() && ahead && ahead->isEnabled(), "detector controls restored");
                 check (ratio->isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
                 for (const char* name : { "Gate Lookahead On", "Low Cut", "High Cut" })
                 {
@@ -1370,6 +1402,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     display->selectBand (1);
                     pump (350);
                     savePalette();
+                    auto* bandPower = first<staple::IconButton> (*editor, "Bypass", true);
+                    auto* frequency = first<staple::Knob> (*editor, "Frequency", true);
+                    if (! bandPower || ! frequency) return false;
+                    bandPower->setToggleState (true, juce::sendNotificationSync);
+                    pump (250);
+                    check (! frequency->isEnabled() && bandPower->isEnabled(), "band bypass leaves power available");
+                    save ("-band-off");
+                    bandPower->setToggleState (false, juce::sendNotificationSync);
+                    pump (250);
+                    check (frequency->isEnabled(), "band power restores frequency");
                     if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
                 }

@@ -136,7 +136,7 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     autoRelease.setClickingTogglesState (true);
     autoRelease.setIconSize (13.0f);
     autoRelease.setLitColour (staple::tokens::colour::curveMain);
-    staple::setHelp (autoRelease, "Release follows the music", "Auto Release");
+    staple::setHelp (autoRelease, "Auto adapts recovery to the music. Release sets the base time.", "Auto Release");
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (params.autoRelease, autoRelease);
     addAndMakeVisible (autoRelease);
 

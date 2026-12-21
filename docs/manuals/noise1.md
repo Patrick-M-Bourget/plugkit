@@ -55,9 +55,13 @@ The graph compares Input with the profile. During Learn the capture trace is pro
 | Gate floor | −100 to −20 dB | −60 dB | Gated mode’s detection threshold. Raise it to engage fewer notches. |
 | Hum hysteresis | 0–12 dB | 3 dB | Detection margin in Gated and Adaptive modes. Increase if detection flickers. |
 
-Open **Advanced** at the right of the panel for the last three settings and the extra Expand controls. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. You can currently adjust settings with a stage off. Its power switch determines whether you hear that stage.
+Open **Advanced** at the right of the panel for the last three settings and the extra Expand controls. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. Switching Hum or Expand off dims and disables that section’s knobs, including its Advanced settings. Hum mode also follows Hum power. The power switches and Advanced remain accessible. Turning a section back on restores its current settings, including changes made by automation while it was off.
 
 ### Denoise
+
+[Learned profile](images/noise1-profile.png)
+
+Denoise power stays available in every quality mode. The algorithm selector and three knobs become active once Denoise is on and a compatible profile is processing in Monitor or Studio. You can Learn with Denoise off. If a quality change is pending, the current processing continues and a new Learn must wait until the host applies the change.
 
 **Wiener** and **Subtraction** use the same measured profile. Compare them on sustained vowels and quiet tails with the same settings. Choose the one that leaves less grain or warbling.
 
@@ -101,6 +105,7 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and check the marke
 | --- | --- |
 | Learn unavailable | Confirm Monitor or Studio is active, the plugin is processing and no setup change is pending. |
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
+| Denoise controls are dim | Check section power, select Monitor or Studio and play audio so a compatible profile can take effect. Learn or load a profile if needed. |
 | Ready. Denoise off | The profile exists. Switch Denoise on and check Amount. |
 | Hum changed. Relearn | Wait for Hum to settle, then capture the new background. |
 | Sample rate, channel or window mismatch | Restore the original configuration or learn again. An incompatible profile stays stored but cannot process the current signal. |
