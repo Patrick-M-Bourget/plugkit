@@ -232,11 +232,18 @@ void EditorShell::paintFooterBackground (juce::Graphics& g, const juce::Componen
                                 area.getHeight() / area.getWidth(), tint.withAlpha (0.26f));
 }
 
+void EditorShell::paintPanelBackground (juce::Graphics& g, const juce::Component& panel)
+{
+    const juce::Graphics::ScopedSaveState state (g);
+    g.setOrigin (panel.getLocalPoint (&contentComponent, juce::Point<int> {}));
+    const auto window = contentComponent.getLocalBounds().toFloat();
+    background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
+}
+
 void EditorShell::paint (juce::Graphics& g)
 {
     g.addTransform (juce::AffineTransform::scale (scale));
-    const auto window = contentComponent.getLocalBounds().toFloat();
-    background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
+    paintPanelBackground (g, contentComponent);
     // The footer can move when the help strip changes, independently of the cached window.
     if (footer != nullptr && footer->isVisible())
         paintFooterBackground (g, *footer, footer->getBounds().withBottom (help.isVisible() ? help.getBottom() : footer->getBottom()));

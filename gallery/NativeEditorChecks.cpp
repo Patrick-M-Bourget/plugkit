@@ -207,7 +207,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 ok = ok && good;
             };
             auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
-                if (pass != 0 && suffix != "-fit" && suffix != "-controls-narrow") return;
+                if (pass != 0 && suffix != "-fit" && suffix != "-compact-narrow" && suffix != "-controls-narrow") return;
                 auto* target = container ? container : editor;
                 const auto image = target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
@@ -1439,9 +1439,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (info.slug == "comp1" ? editor->getLocalBounds() == fullSize
                                                : editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
-                save ("-compact");
+                if (pass == 0) save ("-compact");
+                else if (info.slug == "comp1") save ("-compact-narrow", viewport);
                 if (info.slug == "comp1")
                 {
+                    check (first<juce::Component> (*editor, "Level", true) != nullptr
+                           && first<juce::Component> (*editor, "Gain Reduction", true) != nullptr
+                           && first<juce::Component> (*editor, "Detector", true) == nullptr, "Compact level and metering");
                     auto* learn = first<staple::IconButton> (*editor, "Learn Threshold", true);
                     if (! learn || ! learn->onClick) return false;
                     const auto before = snapshot();

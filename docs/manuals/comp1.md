@@ -107,22 +107,22 @@ In **Detector** choose Low Cut, Free Band or High Cut. Low Cut is the high-pass 
 
 ### Style and Compact view
 
-Full and Compact keep the same window size and UI scale. Full shows the detector and five main controls. Compact shows the style controls and a meter ring around Comp that tracks the detector level.
+Use the view icon in the footer to switch between Full and Compact. The window size and UI scale stay the same. Compact keeps the **Level** graph in view. Drag the threshold line down for more compression and watch **GR** to see how much gain comes off. Compare **IN** and **OUT** to check the level change. The ring around Comp tracks the detector level.
 
 Choosing a style in the editor loads a starting compression response, turns off Auto Threshold and turns on Follow and Auto Gain. It also resets Colour, the Gate and the output limiter. Vocal enables both Gate and Limiter. Other styles switch them off. Check these stages when comparing styles. Undo restores the previous settings. Saturation and its placement are separate choices.
 
-Use the footer view icon to switch to Compact. The centre Comp control stays available. The surrounding controls change with Style. Switch back to Full to reach the rest of the settings.
+Choose **Style** in the footer to change the controls on either side of Comp. The table lists each side from left to right. In Opto, **Range** sets the same limit as **Max GR** in Full. Switch back to Full for the five main controls, Gate and sidechain audition. Full returns to the last tab you used, including Curve or Detector.
 
 | Style | Compressor character | Compact left controls | Compact right controls |
 |---|---|---|---|
-| Clean | Clean | Attack, Knee | Release, Auto Release |
-| VCA | VCA | Attack, High-Pass switch | Release, Auto Release |
-| FET | FET | Attack, Colour | Release, Hold |
-| Opto | Opto | Colour, Range | High-Pass frequency and switch |
-| Vocal | Clean | Gate Threshold and switch | Release, Auto Release |
-| Instrument | Opto | Attack, Knee | Release, Auto Release |
-| Bus | VCA | Attack, High-Pass switch | Release, Auto Release |
-| Drums | FET | Attack, Hold | Drive, Saturation switch |
+| Clean | Clean | Knee, Attack | Release, Auto Release |
+| VCA | VCA | High-Pass switch, Attack | Release, Auto Release |
+| FET | FET | Colour, Attack | Release, Hold |
+| Opto | Opto | Range, Colour | High-Pass frequency and switch |
+| Vocal | Clean | Gate switch, Gate Threshold | Release, Auto Release |
+| Instrument | Opto | Knee, Attack | Release, Auto Release |
+| Bus | VCA | High-Pass switch, Attack | Release, Auto Release |
+| Drums | FET | Hold, Attack | Drive, Saturation switch |
 
 ### Stereo, quality and output
 
