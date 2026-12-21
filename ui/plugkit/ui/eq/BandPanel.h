@@ -53,7 +53,7 @@ public:
 // hidden while no Band is selected.
 //
 // Dynamics (eq1's HANDOFF.md §4, §5.3): Dynamic Range is a ring round the Gain knob (DynamicRangeRing). On a
-// Dynamic Band, Clear Dynamics, Dynamics Bypass and » show above Gain, and » opens and closes the
+// Dynamic Band, Dynamics Bypass and » show above Gain, and » opens and closes the
 // dynamics section between Gain and Q (DynamicsSection) with a slide, the panel widening by the
 // section's width about its centre and its slab growing upwards to hold it; nothing else changes its size. The section is open unless closed
 // by », for as long as the editor is open, and absent on a Band that isn't dynamic. The Band shown is
@@ -147,9 +147,9 @@ private:
     juce::Label frequencyLabel, gainLabel, qLabel;
 
     DynamicRangeRing ring;
-    // Above Gain on a Dynamic Band: Clear Dynamics, Dynamics Bypass and the section's chevron.
+    // Above Gain on a Dynamic Band: Dynamics Bypass and the section's chevron.
     juce::Component dynamicsIcons;
-    staple::IconButton clearDynamics { "Clear Dynamics", staple::Icon::close }, dynamicsBypass { "Dynamics Bypass", staple::Icon::power },
+    staple::IconButton dynamicsBypass { "Dynamics Bypass", staple::Icon::power },
         dynamicsOpen { "Dynamics", staple::Icon::dynamicsOpen };
     std::unique_ptr<BandDynamicsSection> section;
     bool sectionWanted = true; // open unless closed by », while the editor is open

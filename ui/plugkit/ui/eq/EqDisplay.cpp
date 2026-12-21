@@ -877,7 +877,11 @@ void EqDisplay::showMenu (const juce::MouseEvent& e)
 
 juce::PopupMenu EqDisplay::rightClickAt (juce::Point<float> position)
 {
-    const int slot = slotAt (position);
+    return menuForSlot (slotAt (position));
+}
+
+juce::PopupMenu EqDisplay::menuForSlot (int slot)
+{
     if (slot != 0 && ! selected.contains (slot))
         select ({ slot });
     const juce::Component::SafePointer<EqDisplay> display (this);
@@ -975,6 +979,17 @@ void EqDisplay::focusLost (FocusChangeType)
 
 bool EqDisplay::keyPressed (const juce::KeyPress& key)
 {
+    // Use the focused slot directly. Overlapping nodes cannot be resolved by pixel position.
+    if (key == juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0))
+    {
+        if (const int slot = focusedSlot(); slot != 0)
+        {
+            endHeldNudge();
+            plugkit::ui::showMenu (menuForSlot (slot), *this,
+                                   juce::PopupMenu::Options().withTargetComponent (juce::Component::getCurrentlyFocusedComponent()));
+            return true;
+        }
+    }
     if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && ! selected.empty())
     {
         // A Band with focus hands it to the next Band in Tab's order that is left, else the one before,

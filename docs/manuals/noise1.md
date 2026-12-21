@@ -66,7 +66,9 @@ The graph compares Input with the profile. During Learn the capture trace is pro
 | Gate floor | −100 to −20 dB | −60 dB | Gated mode’s detection threshold. Raise it to engage fewer notches. |
 | Hum hysteresis | 0–12 dB | 3 dB | Detection margin in Gated and Adaptive modes. Increase if detection flickers. |
 
-Open **Advanced** at the right of the panel for the last three settings and the extra Expand controls. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. Switching Hum or Expand off dims and disables that section’s knobs, including its Advanced settings. Hum mode also follows Hum power. The power switches and Advanced remain accessible. Turning a section back on restores its current settings, including changes made by automation while it was off.
+[Advanced controls grouped by stage](images/noise1-advanced.png)
+
+Open **Advanced** at the right of the panel. The lower row has two groups. **Hum** on the left contains Q, Gate floor and Hum hysteresis. **Expand** on the right contains Attack, Hold, Release and Hysteresis. Denoise uses only the main row. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. Switching Hum or Expand off dims and disables that section’s knobs, including its Advanced settings. Hum mode also follows Hum power. The power switches and Advanced remain accessible. Turning a section back on restores its current settings, including changes made by automation while it was off.
 
 ### Denoise
 
@@ -84,7 +86,7 @@ Denoise power stays available in every quality mode. The algorithm selector and 
 
 ### Expand
 
-Expand turns down sounds below Threshold. A moderate Range leaves a natural room sound between phrases.
+Expand turns down sounds below Threshold. Open **Advanced** for the timing and Hysteresis controls in the lower **Expand** group. A moderate Range leaves a natural room sound between phrases.
 
 | Control | Range | Default | Use |
 | --- | --- | --- | --- |

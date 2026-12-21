@@ -236,7 +236,7 @@ HoverCard::HoverCard (EqHost& h, BandEditing& e) : host (h), editing (e)
     staple::setHelp (*gain, "How much the Band boosts or cuts; drag, or double-click to type", "Gain");
     staple::setHelp (*q, "How sharply the curve bends around Frequency; drag, or double-click to type", "Q");
     staple::setHelp (deleteButton, "Removes the Band; its slot keeps the settings", "Delete");
-    staple::setHelp (more, "More for this Band, such as Split, Invert Gain, Copy and Paste", "Band menu");
+    staple::setHelp (more, "Open the menu for this band alone to clear dynamics, split, copy or paste.", "Band menu");
 
     // Its controls report entering and leaving it.
     addMouseListener (this, true);

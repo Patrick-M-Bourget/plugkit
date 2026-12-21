@@ -328,11 +328,6 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     addAndMakeVisible (ring);
 
     // The dynamics icons above Gain, and the section they open.
-    clearDynamics.setIconSize (10.0f);
-    clearDynamics.onClick = [this] {
-        if (slot != 0)
-            editing.clearDynamics ({ slot });
-    };
     dynamicsBypass.setClickingTogglesState (true);
     dynamicsBypass.setOffLook (true);
     dynamicsBypass.setRestColour (colour::text2);
@@ -343,7 +338,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         showDynamics (true);
     };
     int iconOrder = 0;
-    for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+    for (auto* button : { &dynamicsBypass, &dynamicsOpen })
     {
         button->setExplicitFocusOrder (++iconOrder);
         dynamicsIcons.addAndMakeVisible (*button);
@@ -353,21 +348,20 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
     // What each control does, for the help strip under the footer (plugkit's HelpStrip), named as on screen rather
     // than by its accessible title ("Band 4 Gain").
-    staple::setHelp (bypass, "Turns the Band off, keeping its settings", "Bypass");
+    staple::setHelp (bypass, "Switch the whole band off or on. Its EQ and dynamics settings are retained.", "Bypass");
     staple::setHelp (solo, "Hold the headphones or press and hold Space with focus here to hear this band. Release to return to the mix.", "Solo");
     staple::setHelp (previous, "Shows the next Band down in Frequency", "Previous Band");
     staple::setHelp (next, "Shows the next Band up in Frequency", "Next Band");
-    staple::setHelp (deleteButton, "Removes the Band; its slot keeps the settings", "Delete");
+    staple::setHelp (deleteButton, "Delete this band, including its dynamic correction.", "Delete");
     staple::setHelp (shape, "The kind of filter the Band applies", "Shape");
     staple::setHelp (*slope, "How steeply the curve rolls off beyond Frequency", "Slope");
     staple::setHelp (frequency, "The Band's centre or corner frequency", "Frequency");
     staple::setHelp (gain, "How much the Band boosts or cuts", "Gain");
-    staple::setHelp (ring, "Set how far the band can move from its gain. Negative values cut and positive values boost.", "Dynamic Range");
+    staple::setHelp (ring, "Drag the ring to set the maximum change from Gain. The moving arc shows the current change.", "Dynamic Range");
     staple::setHelp (q, "How sharply the curve bends around Frequency", "Q");
     staple::setHelp (placement, "Which part of the stereo signal the Band processes", "Stereo Placement");
-    staple::setHelp (clearDynamics, "Puts every dynamics setting back, so the Band is no longer dynamic", "Clear Dynamics");
-    staple::setHelp (dynamicsBypass, "Holds the Band at its Gain, keeping its dynamics settings", "Dynamics Bypass");
-    staple::setHelp (dynamicsOpen, "Shows or hides the dynamics section", "Dynamics");
+    staple::setHelp (dynamicsBypass, "Bypass only the dynamic correction. Static EQ stays active and the detector settings are kept.", "Dynamics Bypass");
+    staple::setHelp (dynamicsOpen, "Show or hide the detector and timing controls. Use the band menu to clear dynamics.", "Dynamics");
 
     // Tab's order: the top row, the left column, the knobs with the dynamics icons over Gain, its ring
     // and the dynamics section after it, then the right column, each as laid out.
@@ -518,7 +512,6 @@ void BandPanel::describe()
     }
     solo.setTitle (band + "Solo");
     deleteButton.setTitle (band + "Delete");
-    clearDynamics.setTitle (band + "Clear Dynamics");
 }
 
 BandPanel::Followed BandPanel::followed() const
@@ -566,7 +559,7 @@ void BandPanel::updateAvailability()
     offer ({ &solo }, host.hasSolo());
     // The ring goes with Gain: Cut, Notch, Band Pass and All Pass keep their dynamics settings but
     // don't offer them.
-    offer ({ &clearDynamics, &dynamicsOpen }, dynamics);
+    offer ({ &dynamicsOpen }, dynamics);
     offer ({ &dynamicsBypass }, enabled && has (field::dynamicsBypass));
     ring.setEnabled (dynamics);
     ring.setVisible (ring.hasParameter());
@@ -724,10 +717,10 @@ void BandPanel::resized()
             ring.setBounds (knob->getBounds());
             // The dynamics icons in a row above Gain, inside the bell.
             constexpr int icon = layout::dynamicsIcon, iconGap = layout::dynamicsIconGap;
-            const int rowWidth = 3 * icon + 2 * iconGap;
+            const int rowWidth = section != nullptr ? 2 * icon + iconGap : icon;
             dynamicsIcons.setBounds (x + (columnWidth - rowWidth) / 2, knobsTop - layout::dynamicsIconsAbove, rowWidth, icon);
             int iconX = 0;
-            for (auto* iconButton : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+            for (auto* iconButton : { &dynamicsBypass, &dynamicsOpen })
             {
                 iconButton->setBounds (iconX, 0, icon, icon);
                 iconX += icon + iconGap;
