@@ -26,7 +26,9 @@ Global bypass crossfades to the dry input, retaining processing latency. Local p
 
 ### Comp wheel, Follow and manual editing
 
-**Manual** shows the threshold in dB. Turning the Comp wheel engages **Follow**. Each style has a curve that maps the wheel’s percentage to a combination of Threshold and Ratio. A larger percentage gives more compression.
+[Manual threshold in Compact](images/comp1-compact.png)
+
+**Manual** shows the current threshold in dB in Full and Compact. Dragging **Comp** engages **Follow** and shows the amount as a percentage. To edit only Threshold, use the line in Full view’s Level display or the drawer fader. Each style has a curve that maps the wheel’s percentage to a combination of Threshold and Ratio. A larger percentage gives more compression.
 
 Use the chevron beside **Comp** to open the drawer. Drag the Threshold fader down for more compression or raise Ratio for stronger control above threshold. Touching either switches to manual control. The **Knee** ring around Ratio softens the transition. It stays independent of Follow.
 

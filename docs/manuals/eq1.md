@@ -28,14 +28,14 @@ Up to 24 bands process the input. Each band affects the selected stereo placemen
 - **Add and select.** A faint preview shows where a new Bell would go. Double-click to add it, or drag from a spectrum peak to grab that peak. Click a handle or its filled curve to select a band. Click empty space to deselect.
 - **Edit precisely.** Hover over a node for its card. Drag a value, or double-click the value, type and press Return. Escape cancels. The card edits that band alone.
 - **Edit together.** Drag a rectangle from empty space to select several nodes. Shift-click to change the selection. Drag the selection together or nudge it with arrow keys. The wheel over a node adjusts its Q. Away from a node it adjusts the selected bands.
-- **Organize.** Right-click a node for actions on the selection, including bypass, copy, cut, paste and split. Use Command+A on Mac or Ctrl+A on Windows to select all bands while the graph has focus. Delete removes the selection. Panel arrows step through bands in frequency order.
+- **Organize.** Right-click a node or focus it with Tab and press Shift+F10 for actions on the selection, including bypass, copy, cut, paste and split. Use Command+A on Mac or Ctrl+A on Windows to select all bands while the graph has focus. Delete removes the selection. Panel arrows step through bands in frequency order.
 - **Split.** In stereo, split a Stereo band into separate Left and Right bands. Drag one node away from the other to hear the difference. Each split requires a free slot. If space is limited, the lowest frequencies go first.
 
 ### Band power
 
 [Band bypassed](images/eq1-band-off.png)
 
-Switch a band off with its power icon to compare the result. Its settings stay stored. You can still select the node, navigate, copy or delete it, and turn it back on from the panel, hover card or node menu. Dragging, nudging and scrolling skip bypassed bands. Select active bands alone to use group processing commands.
+Switch a band off with the power icon at the left of its panel to compare the result. Its settings stay stored. You can still select the node, navigate, copy or delete it, and turn it back on from the panel, hover card or node menu. Dragging, nudging and scrolling skip bypassed bands. Select active bands alone to use group processing commands.
 
 **Dynamics Bypass** returns the band to its static gain and keeps the detector settings. You can still edit the static EQ. The range ring, graph range handle and detector controls resume when you restore dynamics. Global bypass in the header keeps active bands editable.
 
@@ -55,14 +55,23 @@ Switch a band off with its power icon to compare the result. Its settings stay s
 
 ### Dynamic bands
 
+[Band controls with dynamics open](images/eq1-slide.png)
+
 1. Select a gain-capable shape. Drag the **Gain outer ring** or the smaller handle below a selected static node to set **Dynamic Range**. Negative values cut and positive values boost. A starting gain of +2 dB with a range of −5 dB can reach −3 dB at 100% Gain Scale.
-2. Open the dynamics drawer once the range is nonzero. Watch the moving arc to see how much of the available change is being used.
+2. Once the range is nonzero, the chevron above Gain shows or hides the dynamics drawer. The ring sets the maximum change. Watch the moving arc for the actual correction.
 3. Leave **Threshold** on Auto for adaptive triggering. Drag down from the top step for a fixed threshold. Compare the incoming detection level with the thumb. Double-click the fader to return to Auto.
 4. Choose **Internal** for the main input or **External** for a host-routed sidechain. Hold **Detection Audition** to hear what triggers movement. It takes priority over Solo. With **Solo** or **Detection Audition** focused, hold Space to listen and release it to return. Moving focus away ends a keyboard audition. Neither listening mode is saved. Detection Audition is unavailable when the band or its dynamics are bypassed.
 5. **Band** follows the region being processed. **Free** exposes a bar above the panel. Drag its ends to narrow the trigger region or move the segment as a unit. This changes what the detector hears while the EQ stays put.
 6. **Attack** determines how quickly gain moves into the change. **Release** controls recovery. Both use percentages with 50% as automatic timing. Lower is faster and higher is slower.
 
-Use **Dynamics Bypass** to keep only the static EQ while retaining the detector setup. Double-click the outer ring or range handle to zero the range. **Clear Dynamics** resets the full dynamics setup. With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
+With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
+
+| Goal | Action |
+| --- | --- |
+| Compare with static EQ | Click the power above Gain. Click again to restore dynamics. |
+| Set range to zero | Double-click the Gain ring or range handle. Detector settings stay stored. |
+| Reset dynamics and detector settings | Choose **Clear Dynamics** in the node menu for the selection, or in the hover card menu for that band alone. Restore band and dynamics power first. Undo restores the setup in one step. |
+| Remove a band entirely | Use the × beside the band navigation arrows. |
 
 ### Display, analyzer and output
 

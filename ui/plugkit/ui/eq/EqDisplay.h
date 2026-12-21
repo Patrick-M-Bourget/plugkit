@@ -205,6 +205,7 @@ private:
     void copySelection();
     bool paste();
     void showMenu (const juce::MouseEvent& e);
+    juce::PopupMenu menuForSlot (int slot);
 
     EqHost& host;
     BandEditing& editing;

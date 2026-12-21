@@ -142,8 +142,8 @@ TEST_CASE ("A plugin's dynamics section opens between Gain and Q on a Dynamic Ba
     host.set ("band2_dynamic_range", -6.0f);
     host.panel().show (2);
     host.settleAnimations();
-    // Without a section: the icons show, but no chevron, and the panel keeps its width.
-    CHECK (host.control ("Band 2 Clear Dynamics").isShowing());
+    // Without a section: only dynamics bypass shows, and the panel keeps its width.
+    CHECK (host.control ("Band 2 Dynamics Bypass").isShowing());
     CHECK_FALSE (host.control ("Hide Band 2 dynamics").isVisible());
     CHECK (host.panel().getWidth() == eq::BandPanel::width);
 
@@ -165,7 +165,8 @@ TEST_CASE ("The dynamics buttons stay above Gain when switching from a static Ba
     host.panel().setDynamicsSection (std::make_unique<Section>());
     host.panel().show (2);
     host.settleAnimations (400);
-    auto& row = *host.control ("Band 2 Clear Dynamics").getParentComponent();
+    auto& row = *host.control ("Band 2 Dynamics Bypass").getParentComponent();
+    CHECK (row.getNumChildComponents() == 2);
     const auto expected = row.getBounds();
     REQUIRE (row.isShowing());
     host.panel().show (1);

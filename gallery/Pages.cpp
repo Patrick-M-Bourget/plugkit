@@ -1830,7 +1830,7 @@ void reverbPage (PageContext& page)
         card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
         auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
-        staple::setHelp (clear, "Reset Duck and turn off the gate.", "Clear Duck and Gate");
+        staple::setHelp (clear, "Reset Duck to zero and turn Gate off. Undo restores both.", "Clear Duck and Gate");
         s.stage().addChildComponent (card);
         auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
         tab.setPower (page.parameter ("reverb_gate_bypass"));
@@ -1855,7 +1855,7 @@ void reverbPage (PageContext& page)
                                                 WetGateBinding::Parameters { page.parameter ("reverb_gate"), page.parameter ("reverb_threshold"),
                                                                              page.parameter ("reverb_release"), nullptr, &page.parameter ("reverb_gate_auto") },
                                                 history, &clear);
-        binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck);
+        binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck, page.parameter ("reverb_duck"));
         binding.bindHold (hold, beats, sync, page.parameter ("reverb_hold_sync"), page.parameter ("reverb_hold_note"));
         clear.onClick = [&history, &p = page.processor] {
             history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
@@ -2452,8 +2452,12 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     };
     placeCompact (slab, row.slab);
     auto& wheel = s.make<staple::Wheel> (page.parameter ("comp"), "Comp", refined::large,
-                                         [model] (double v) { return model->value ("comp_follow") > 0.5 ? juce::String (v, 0) + "%" : juce::String ("Manual"); });
-    s.make<juce::ParameterAttachment> (page.parameter ("comp_follow"), [&wheel] (float) { wheel.repaint(); });
+                                         [model] (double v) { return model->value ("comp_follow") > 0.5 ? juce::String (v, 0) + "%" : plugkit::ui::valueText::signedDb (model->value ("comp_threshold")); });
+    s.make<juce::ParameterAttachment> (page.parameter ("comp_follow"), [&wheel] (float on) {
+        wheel.setFaceCaption (on > 0.5f ? "" : "Manual");
+        wheel.repaint();
+    }).sendInitialUpdate();
+    s.make<juce::ParameterAttachment> (page.parameter ("comp_threshold"), [&wheel] (float) { wheel.repaint(); });
     wheel.setLook (staple::Knob::Look::refined);
     placeCompact (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre (row.controls[1].getCentre()));
 

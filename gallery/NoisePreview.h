@@ -15,7 +15,7 @@ struct NoisePreview
     void mount (PageContext& page, const std::function<void()>& reflow)
     {
         auto& panel = page.add ("noise1   /   Hum, Denoise and Expand", "noise1/plugin/Body.h   Controls",
-                                "Open Advanced for notch Q, gated detection and expansion timing. Focus Frequency and press 5 or 6 for 50 or 60 Hz.", 1080, 218);
+                                "Open Advanced for Hum settings on the left and Expand timing on the right. Focus Frequency and press 5 or 6 for 50 or 60 Hz.", 1080, 218);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
         fit (panel, *controls, 1080, [c = controls] { return c->height (600); });

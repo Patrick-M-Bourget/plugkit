@@ -872,6 +872,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (slide->threshold().isEnabled(), "gate on");
                     if (reverb)
                     {
+                        auto* amount = first<FooterReadout> (*slide, "Duck amount", true);
+                        if (! amount) return false;
+                        const float beforeDuck = studies.parameter ("reverb_duck").getValue();
+                        amount->setting().setValue (42, juce::sendNotificationSync);
+                        pump (100);
+                        check (std::abs (studies.parameter ("reverb_duck").getValue() - 0.42f) < 0.001f, "Duck readout reaches the study");
+                        save ("-duck-amount");
+                        studies.set ("reverb_duck", studies.parameter ("reverb_duck").convertFrom0to1 (beforeDuck));
                         const bool wasAuto = studies.parameter ("reverb_gate_auto").getValue() > 0.5f;
                         studies.set ("reverb_gate_auto", 1);
                         pump (100);
@@ -885,7 +893,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         auto* tab = first<staple::SectionTab> (*editor, "Duck & Gate", true);
                         studies.set ("reverb_gate_bypass", 1);
                         pump (150);
-                        check (! slide->isEnabled() && duck && ! duck->isEnabled() && tab && tab->powerButton()
+                        check (! slide->isEnabled() && ! amount->isEnabled() && duck && ! duck->isEnabled() && tab && tab->powerButton()
                                && tab->powerButton()->isEnabled(), "Duck and Gate bypass leaves a way back");
                         save ("-section-off");
                         studies.set ("reverb_gate_bypass", 0);

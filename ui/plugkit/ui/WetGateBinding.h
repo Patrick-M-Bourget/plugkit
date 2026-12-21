@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditHistory.h"
+#include "FooterReadout.h"
 #include "PopoverSlider.h"
 #include "TimeEffectActions.h"
 #include "ValueText.h"
@@ -30,8 +31,8 @@ public:
     {
         tab.setOpener (std::move (onOpen));
         const auto* help = tab.powerButton() != nullptr
-            ? "Opens Duck and the Gate. Drag the Mix ring to duck the reverb while you play."
-            : "Opens Duck and the Gate. Turn the echoes down while you play, or stop them when the key stops.";
+            ? "Opens Duck and the Gate. Adjust Duck here or on the Mix ring. Tab power bypasses both."
+            : "Opens Duck and the Gate. Adjust Duck here. The Mix ring sets Width.";
         staple::setHelp (tab.face(), help, "Duck & Gate");
         staple::setHelp (*tab.openButton(), help, "Duck & Gate");
         if (auto* power = tab.powerButton())
@@ -108,8 +109,24 @@ public:
     // Section bypass belongs to Reverb only. Keep the opener, power switch and
     // Mix face live. Gate and Auto still update their local flags under the
     // disabled card so restoring the section honours automation and preset edits.
-    void bindSectionBypass (juce::RangedAudioParameter& bypass, staple::ParameterRing& duck)
+    void bindSectionBypass (juce::RangedAudioParameter& bypass, staple::ParameterRing& duck,
+                            juce::RangedAudioParameter& amount)
     {
+        // The existing one-ring card has a free row under Key. Share the Mix
+        // ring's host parameter, including automation, reset and undo.
+        namespace layout = staple::tokens::slideOut;
+        duckValue = std::make_unique<FooterReadout> ("Duck amount", "Duck", "");
+        auto& value = duckValue->setting();
+        duckAttachment = std::make_unique<juce::SliderParameterAttachment> (amount, value);
+        duckValue->makeDraggable ("Duck amount", "Drag to lower the reverb under the key. The Mix ring adjusts the same amount.");
+        value.setArrowSteps (1.0, 0.1);
+        value.onValueChange = [this] {
+            duckValue->setButtonText ("Duck " + valueText::percent (duckValue->setting().getValue()));
+        };
+        value.onValueChange();
+        card.addAndMakeVisible (*duckValue);
+        duckValue->setBounds (layout::paddingX + layout::faderWidth + layout::gap,
+                              layout::height - layout::paddingY - layout::icon, layout::columnWidth, layout::icon);
         sectionChanges = std::make_unique<juce::ParameterAttachment> (bypass, [this, &duck] (float value) {
             const bool enabled = value < 0.5f;
             card.setEnabled (enabled);
@@ -221,6 +238,8 @@ private:
     PopoverSlider* rangeControl = nullptr;
     staple::Knob& release;
     juce::Component *holdTime = nullptr, *holdNotes = nullptr, *holdSync = nullptr;
+    std::unique_ptr<FooterReadout> duckValue;
+    std::unique_ptr<juce::SliderParameterAttachment> duckAttachment;
     std::unique_ptr<juce::ButtonParameterAttachment> gateButton, syncButton;
     std::unique_ptr<staple::ThresholdAttachment> threshold;
     std::unique_ptr<juce::SliderParameterAttachment> releaseDial, duckDial, attackDial, rangeDial;
