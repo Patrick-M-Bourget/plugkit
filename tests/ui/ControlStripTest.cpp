@@ -5,6 +5,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -41,7 +42,7 @@ TEST_CASE ("A control strip spans its area, reaches up over the display by its b
     CHECK_FALSE (self);
     // The bulge's top at its centre, the line elsewhere.
     const auto edge = s.topEdge().getBounds();
-    CHECK_THAT (edge.getY(), WithinAbs (0.0, 0.5));
+    CHECK_THAT (edge.getY(), WithinAbs (4.0, 0.01));
     CHECK_THAT (edge.getBottom(), WithinAbs (s.bulgeHeight(), 0.5));
     CHECK_THAT (edge.getWidth(), WithinAbs (1200.0, 0.5));
     // No wheel, no bulge.
@@ -49,17 +50,54 @@ TEST_CASE ("A control strip spans its area, reaches up over the display by its b
     CHECK (s.bulgeHeight() == 0.0f);
 }
 
-TEST_CASE ("A flat control strip leaves the window visible on every edge")
+TEST_CASE ("A flat control strip fades to an opaque window colour on every edge")
 {
     staple::ControlStrip strip;
     strip.setSize (600, 150);
-    strip.setBulge (0, 0);
     const auto image = strip.createComponentSnapshot (strip.getLocalBounds());
-    CHECK (image.getPixelAt (300, 75).getAlpha() > 0);
-    CHECK (image.getPixelAt (0, 75).getAlpha() < 3);
-    CHECK (image.getPixelAt (599, 75).getAlpha() < 3);
-    CHECK (image.getPixelAt (300, 0).getAlpha() < 3);
-    CHECK (image.getPixelAt (300, 149).getAlpha() < 3);
+    CHECK (image.getPixelAt (300, 75) != colour::bg0);
+    for (auto point : { juce::Point<int> { 0, 75 }, { 599, 75 }, { 300, 0 }, { 300, 149 } })
+    {
+        const auto pixel = image.getPixelAt (point.x, point.y);
+        CHECK (pixel.isOpaque());
+        CHECK (std::abs (pixel.getBlue() - colour::bg0.getBlue()) <= 2);
+    }
+}
+
+TEST_CASE ("A control strip masks live traces below its crest and leaves the graph above it clear")
+{
+    staple::ControlStrip panel;
+    panel.setSize (960, 240);
+    for (const float diameter : { refined::wheelCompact, refined::wheel })
+    {
+        panel.setBulge (480.0f, diameter);
+        for (const float scale : { 0.75f, 1.0f, 1.25f, 2.0f })
+        {
+            CAPTURE (diameter, scale);
+            const auto image = panel.createComponentSnapshot (panel.getLocalBounds(), true, scale);
+            const int mid = image.getWidth() / 2;
+            CHECK (image.getPixelAt (mid, 0).getAlpha() < 40);
+            for (int x = mid - 12; x <= mid + 12; ++x)
+            {
+                CHECK (image.getPixelAt (x, juce::roundToInt (10 * scale)).isOpaque());
+                CHECK (image.getPixelAt (x, juce::roundToInt (120 * scale)).isOpaque());
+            }
+            CHECK (image.getPixelAt (20, 10).isTransparent());
+        }
+    }
+}
+
+TEST_CASE ("Control slabs mask the analyzer inside their outline")
+{
+    for (auto shape : { staple::ControlSlab::Shape::bell, staple::ControlSlab::Shape::flat })
+    {
+        staple::ControlSlab panel (shape);
+        panel.setSize (640, 170);
+        const auto image = panel.createComponentSnapshot (panel.getLocalBounds());
+        CHECK (image.getPixelAt (320, 6).isOpaque());
+        CHECK (image.getPixelAt (55, 60).isOpaque());
+        CHECK (image.getPixelAt (0, 0).isTransparent());
+    }
 }
 
 TEST_CASE ("A control strip paints its bulge brighter than the strip beside it")

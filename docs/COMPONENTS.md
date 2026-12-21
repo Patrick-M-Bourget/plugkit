@@ -132,7 +132,7 @@ Delay1 and its Gallery study share [DelayControls.h](../ui/plugkit/ui/DelayContr
 - `delay::attachTime` connects the active channel’s milliseconds or note value. `delay::selectRing` gives Time a Spread ring in Single and a Cross ring in Ping-Pong. Dual disables the ring and shows the channel switch above Feel.
 - `delay::layOut` positions the strip, wheel, controls and tab, then returns the display bounds with room for the output meter.
 
-Gate1 uses a floating `ControlSlab` with a `HeroRow`. Timing and Detector stay on either side of the main controls. Drag the timing inset for individual edits or turn Character for a coordinated change. Both studies share edits with the corresponding live editor.
+Gate1 uses a curved `ControlStrip` with a `HeroRow`. The timing inset sits on the Level graph and Detector has its own tab. Drag the timing inset for individual edits or turn Character for a coordinated change. Both studies share edits with the corresponding live editor.
 
 - In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. Time Change stays in the footer. Start appears there only in Ping-Pong. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. Lower Tone from Off to enable Resonance and see the result in the loop response.
 - In Gate1, adjust Attack, Hold and Release alongside the timing inset. Power each key filter independently and choose their shared slope. The headphones show the filtered detector peaks on the output trace and meter. Turn Ratio to its upper limit for a hard gate, use its ring for Knee and enable Lookahead to set the detector lead.
@@ -230,7 +230,8 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 
 | Piece | Header | Purpose |
 |---|---|---|
-| `ControlSlab` | `staple/controls/ControlSlab.h` | The slab the controls sit on. |
+| `ControlStrip` | `staple/controls/ControlStrip.h` | Paint the window background inside the panel outline before adding surface washes. Keep the full stroke and glow inside the panel bounds. |
+| `ControlSlab` | `staple/controls/ControlSlab.h` | Opaque raised panel with a flat or curved top. Graphs stay visible only outside the outline. |
 | `HeroRow` | `staple/controls/HeroRow.h` | Main knobs, each with its slide-out panel beside it (`add (hero, &panel, openerName, help)`). |
 | `mainPanel::layOut` | `staple/controls/MainPanelRow.h` | Main panel row geometry; hero column 92 px (`heroColumn`). Long end words can clip there. |
 | `compactRow::layOut` | `staple/controls/CompactRow.h` | Compact view's hero row and meters; column 160 px. Hero-size knobs need this, not `heroColumn`. |
@@ -310,7 +311,9 @@ Quick and Detail use the same `EqDisplay` as eq1. Drag the outer nodes horizonta
 
 Use the top-right header power button to bypass processing. It stays fixed and turns red. Live traces and meters settle while the shaded controls remain editable. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from 21 reference levels with timing corrections for the selected style. Mode switches between Quick and Detail. The footer icon toggles Compact.
 
-Switch to Detail to edit detection, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
+The live Comp1 editor keeps its Level graph, draggable threshold and IN, GR and OUT meters in Compact. A ControlStrip holds the style controls around Comp. Returning to Full restores the selected display tab.
+
+In the separate Quick prototype, switch to Detail to edit detection, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
 
 The production Comp1 editor groups Attack, Release, Comp, Ratio and Drive. Comp’s ring sets Max GR. Ratio’s ring sets Knee. The Comp footer selector chooses Threshold, Follow or Auto in both layouts. IN switches to KEY in Detector. Hold the headphones in any display tab to audition the filtered key. The separate Quick prototype keeps its gate controls visible in Detail. Use the power icon beside Gate to enable it. The face sets Threshold and its outer ring sets Gate Range. Attack, Hold and Release affect the gate only. Comp Range independently caps compressor gain reduction. HP Slope and LP Slope set the roll-off of the two detector cuts. Hold the headphones to monitor the filtered key on the output meters without Auto Gain. Release to resume processed metering. The Gallery is silent.
 

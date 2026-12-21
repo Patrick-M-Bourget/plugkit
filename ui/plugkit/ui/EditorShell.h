@@ -49,6 +49,8 @@ public:
     // Shared by every editor and by isolated footer studies in the Gallery.
     static void paintFooterBackground (juce::Graphics&, const juce::Component& theme, juce::Rectangle<int> bounds);
 
+    // Restore just the cached window under a panel, in the panel's local coordinates.
+    void paintPanelBackground (juce::Graphics&, const juce::Component& panel);
     void paint (juce::Graphics& g) override;
     void paintOverChildren (juce::Graphics&) override;
 

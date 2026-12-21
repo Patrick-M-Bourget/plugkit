@@ -768,7 +768,7 @@ void BandPanel::paint (juce::Graphics& g)
 
     // The slab: raised, with a wash of the Band's colour from the top centre (55 % of the width across,
     // 120 % of the height down).
-    g.setColour (staple::LookAndFeel::surface (*this, colour::raised));
+    g.setColour (staple::LookAndFeel::surface (*this, colour::raised).withAlpha (1.0f));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);

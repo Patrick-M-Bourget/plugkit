@@ -2423,7 +2423,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     using namespace plugkit::ui;
     constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
     auto& s = page.add ("comp1   /   Quick prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Gallery experiment. Pull Threshold down for more compression. Choose Detail for gate timing, key source, saturation and stereo processing. Levels are simulated.", width, height);
+                        "Simulated Quick, Detail and Compact layouts. Pull Threshold down for more compression. Use the live editor above for the shipping Compact layout and meters.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
     s.onFit = [&s, &frame] (int available) { s.fitWindow (available, frame.editor, frame, width, height); };
