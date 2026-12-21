@@ -1,9 +1,26 @@
 #include "NativeEditors.h"
 #include "CompressorPreview.h"
 #include "comp1/plugin/PluginProcessor.h"
+#include "comp1/plugin/PluginEditor.h"
+#include "comp1/plugin/LearnAction.h"
 
 namespace gallery
 {
+// The isolated controls observe the live editor’s detector, including cancellation
+// and progress, rather than calibrating from the study’s illustrative meter.
+void bindCompLearn (juce::Component& editor, Specimen& study, staple::HeroControl& comp)
+{
+    struct Mirror final : plugkit::ui::EditorTick::Client
+    {
+        Mirror (staple::HeroControl& control, comp1::LevelHistory& levels)
+            : Client (control), action (control.knob(), levels) { control.setTopIcons ({ &action.button }); }
+        void tick (double) override { action.refresh(); }
+        bool isActive() const override { return action.button.getToggleState(); }
+        comp1::LearnAction action;
+    };
+    study.make<Mirror> (comp, dynamic_cast<comp1::PluginEditor&> (editor).levelHistory());
+}
+
 namespace
 {
 void connectCompressor (juce::AudioProcessor& processor, GalleryProcessor& studies, StudyBindings& bindings)
