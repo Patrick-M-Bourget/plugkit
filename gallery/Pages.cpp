@@ -501,7 +501,7 @@ void wheelExamples (PageContext& page)
     }
     {
         auto& s = page.add ("Wheel   /   Corner actions", controls + "Wheel.h  setCornerIcon, setNameComponent; SplitReadout.h",
-                            "Four optional positions around one Knob. Delay1 uses the upper two for Tap and Sync. Try the split values below.", 280, 260);
+                            "Four optional positions around one Knob. Delay1 uses the lower two for Tap tempo and Sync. Try the split values below.", 280, 260);
         auto& wheel = s.make<staple::Wheel> (page.parameter ("predelay"), "Delay", refined::wheel);
         wheel.setLook (staple::Knob::Look::refined);
         int corner = 0;
@@ -592,7 +592,7 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     };
     if (name == "gate1")
     {
-        choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.", FooterSelector::presetChoice());
+        choice ("gate_source", "Source", "Resets timing, Ratio, Knee, Hysteresis and filters. Turns Lookahead off. Keeps Threshold and Depth.", FooterSelector::presetChoice());
         s.make<gate::Character> (p.parameter ("gate_character")).mount (footer);
         choice ("gate_mode", "Mode", "Gate cuts the gaps. Duck turns the sound down while the key plays.");
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.");
@@ -2280,7 +2280,7 @@ staple::HeroRow& compressorRow (PageContext&, Specimen&, const CompressorState&)
 
 void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, int centre, int y, int gap)
 {
-    for (auto [id, name] : { std::pair { "hp_bypass", "High-Pass" }, { "band3_bypass", "Bell" }, { "lp_bypass", "Low-Pass" } })
+    for (auto [id, name] : { std::pair { "hp_bypass", "Low Cut" }, { "band3_bypass", "Bell" }, { "lp_bypass", "High Cut" } })
     {
         auto& button = s.make<staple::PillButton> (name);
         button.setClickingTogglesState (true);
@@ -2614,12 +2614,12 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     add (0, true, "gate_threshold", "Gate Threshold", I::duck);
     add (0, false, "knee", "Knee", I::inflate);
     add (0, false, "comp_hold", "Hold", I::lookahead);
-    add (0, false, "hp_on", "High-Pass", I::tone);
+    add (0, false, "hp_on", "Low Cut", I::tone);
     add (0, false, "comp_colour", "Colour", I::character);
     add (0, false, "comp_range", "Range", I::distance);
     add (0, false, "gate_on", "Gate", I::duck);
     add (2, true, "comp_release", "Release", I::release);
-    add (2, true, "detect_low", "High-Pass", I::tone);
+    add (2, true, "detect_low", "Low Cut", I::tone);
     add (2, true, "comp_drive", "Drive", I::clip);
     add (2, false, "hp_on", "On", I::tone);
     add (2, false, "comp_hold", "Hold", I::lookahead);
@@ -2637,9 +2637,9 @@ void compressorDetection (PageContext& page, const CompressorState& model)
     auto& display = s.make<eq::EqDisplay> (*model, edit);
     s.place (display, { 0, 0, 632, 222 });
     int x = 1;
-    for (auto [id, label] : { std::pair { "detect_low", "High-Pass" }, { "comp_hp_slope", "Slope" },
+    for (auto [id, label] : { std::pair { "detect_low", "Low Cut" }, { "comp_hp_slope", "Slope" },
                               { "band3_frequency", "Frequency" }, { "band3_gain", "Gain" }, { "band3_q", "Q" },
-                              { "comp_lp_slope", "Slope" }, { "detect_high", "Low-Pass" } })
+                              { "comp_lp_slope", "Slope" }, { "detect_high", "High Cut" } })
     {
         auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
         dial.setLook (staple::Knob::Look::refined, juce::String (id) == "band3_gain" ? staple::Icon::inflate : staple::Icon::tone);

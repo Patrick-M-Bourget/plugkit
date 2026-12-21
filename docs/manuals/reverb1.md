@@ -69,6 +69,8 @@ If the reverb is boomy from the first reflection, raise Low Cut or use Post EQ. 
 
 [Gate off](images/reverb1-gate-off.png) · [Whole section bypassed](images/reverb1-section-off.png)
 
+**Duck** lives on the Mix ring. The tab’s power switches Duck and Gate together. The power inside the card switches Gate alone.
+
 Turn **Mix's outer ring** to duck the reverb under the source. Open **Duck & Gate** above Mix to inspect the key and set the Gate. Choose **Input** to follow the track, or route another track to the host's sidechain input and select **Sidechain**. The fader meter shows key level. A disconnected sidechain leaves the gate open and applies no ducking.
 
 - **Gate power** enables the wet gate. With Gate off its timing and threshold controls are unavailable. Duck can still work.

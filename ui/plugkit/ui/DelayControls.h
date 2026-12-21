@@ -18,11 +18,11 @@ inline constexpr auto timeHelp = "How far apart the echoes are. Tap sets it from
 inline void configureTaps (staple::IconButton& tapsButton)
 {
     tapsButton.setClickingTogglesState (true);
-    tapsButton.setTitle ("Taps");
+    tapsButton.setTitle ("Edit taps");
     tapsButton.setIconSize (15.0f);
     tapsButton.setLitColour (staple::tokens::colour::anSc);
     staple::setHelp (tapsButton, "Adds taps between the echoes, for a rhythm. On Trail, drag a tap for its time and level, "
-                                 "double-click to add or remove one, right-click for patterns.", "Taps");
+                                 "double-click to add or remove one, right-click for patterns.", "Edit taps");
 }
 
 inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& feedback,
@@ -33,8 +33,8 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
                         "How many times the echoes repeat.");
     staple::useUnitEntry (*wheel.satellite(), "%");
     wheel.setChoiceDots (style, "Choose the echo character and set Low Cut and Tone together.");
-    tap.setTitle ("Tap");
-    staple::setHelp (tap, "Tap the beat: the time between your taps sets Time.", "Tap");
+    tap.setTitle ("Tap tempo");
+    staple::setHelp (tap, "Tap the beat to set both channels. In Dual, turn Time to change only the selected side.", "Tap tempo");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);
     wheel.setCornerIcon (staple::Wheel::Corner::lowerRight, &sync);
 }

@@ -78,7 +78,7 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
       params (p),
       variant (v),
       gainWheel (params.gain, "Gain", sizesOf (v).large, [] (double db) { return gainText (db); },
-                 "How much louder it goes into the limiter. Alt-drag moves the Ceiling the other way, so the loudness stays level"),
+                 "Alt/Option-drag moves Gain and Ceiling in opposite directions by the same dB amount. Check Ceiling afterwards."),
       ceilingWheel (params.ceiling, "Ceiling", sizesOf (v).large,
                     [this] (double db) { return ceilingText (db, params.truePeak.getValue() >= 0.5f); }, "The highest peak out")
 {
@@ -101,8 +101,9 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v, std::function<void (int)> c
     // through the processor, so the selector drives the processor rather than the bare parameter).
     styleSelector.setChoices (params.style.choices);
     styleSelector.setCaption ("Style");
-    styleSelector.setChoiceHelp ({ "Clean, for most material", "Lets the transients hit harder", "Keeps the most movement",
-                                   "As loud as it goes", "Slow and gentle, for safety" });
+    styleSelector.setChoiceHelp ({ "General use. Loads Attack and Release.", "Stronger attacks. Loads Attack and Release.",
+                                   "Preserves movement. Loads Attack and Release.", "Dense sound. Loads Attack and Release.",
+                                   "Conservative peaks. Loads Attack and Release." });
     styleSelector.onChange = std::move (chooseStyle);
     addAndMakeVisible (styleSelector);
 
