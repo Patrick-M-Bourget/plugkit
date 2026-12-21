@@ -9,9 +9,13 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
 ## Quick start
 
 1. Insert Delay1 on a vocal or guitar. Loop a short phrase with a gap at the end so you can hear each repeat.
-2. In the footer, choose **Tape** and **Single**. Start with **Mix** near 20% on an insert. On a dedicated effects return, set Mix to 100% and use the send level to control how much signal reaches Delay1. Enable **Lock Mix** in the preset bar to keep that setting when loading presets.
+2. In the footer, choose **Tape** and **Single**. Set the blend for your routing.
+
+    - **Insert** — start with **Mix** near 20%.
+    - **Effects return** — set Mix to 100%, enable **Lock Mix** in the preset bar and adjust the send level.
+
 3. Turn **Sync** on beside Time. Set a dotted eighth note. At 120 BPM, the first repeat arrives 375 ms after the original when Feel and Spread are zero.
-4. Start with Feedback around 30%. Raise it until the repeats fill the gap, then ease it back if they obscure the next phrase.
+4. Start with Feedback around 30%. At zero you still hear the first echo and any enabled taps. Raise it until the repeats fill the gap, then ease it back if they obscure the next phrase.
 5. In **Trail**, pull the first echo sideways to try a different rhythm. Reduce **Tone** to move the repeats behind the original.
 
 ## Signal flow
@@ -25,7 +29,7 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 ### Time, Feedback and the wheel
 
 - **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. If a slow tempo stretches the selected note beyond 8 seconds, the Time helper shows the limit. Choose a shorter note or turn off Sync. The original note stays selected as the tempo changes.
-- **Tap**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
+- **Tap tempo**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% repeats can grow until the loop limits them. Reduce monitoring level before trying extreme values.
 - **Style dots** and the footer **Style** selector choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
@@ -57,7 +61,7 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 - **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and the edge arrows for Width.
 - **Frequency** shows how the filters shape four successive passes. Move the Low Cut and Tone handles directly. Use Resonance to change the peak.
 
-**Taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap** on the wheel sets tempo. **Taps** in the display edits the pattern.
+**Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
 
 ### Duck & Gate
 

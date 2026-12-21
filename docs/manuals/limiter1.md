@@ -73,7 +73,7 @@ Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **
 
 **Target** is a reference. Its built-in starting points are Streaming −14, Apple Music −16, Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are plugin presets. Check the actual delivery brief. Off disables Match.
 
-**Match uses the loudest short-term reading, not the integrated reading.** Play a representative loud section first. Match adds the difference between Target and the loudest measured short-term value to Gain, bounds the result to 0–24 dB and restarts measurement. One Undo reverses the Gain edit. For example, with Gain at +3 dB, a loudest short-term value of −17 LUFS and a target of −14 LUFS, Match sets Gain to +6 dB. Limiting can change the result. Measure again.
+**Match uses the loudest short-term reading, not the integrated reading.** Play a representative loud section first. Hover over Match or focus it to preview the reading and proposed Gain. The preview updates as louder material arrives. Pause to keep a reading while you decide. With Match unavailable, focus Target for the reason. Match adds the difference between Target and the loudest measured short-term value to Gain, bounds the result to 0–24 dB and restarts measurement only when Gain changes. If Gain cannot move or the target is already met, Match stays dim and preserves the reading. One Undo reverses the Gain edit. For example, with Gain at +3 dB, a loudest short-term value of −17 LUFS and a target of −14 LUFS, Match sets Gain to +6 dB. Limiting can change the result. Measure again.
 
 ### Quality and export
 
@@ -92,7 +92,7 @@ Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **
 
 ## Troubleshooting
 
-- **Match does nothing.** Check Target, pause status and whether a finite short-term reading exists. Gain may already be at its limit. To reduce a hot input further, lower the upstream level.
+- **Match is dim.** Choose Target and play a loud passage with measurement running. A paused reading remains usable. Gain may already be at its limit. To reduce a hot input further, lower the upstream level.
 - **The mix sounds thin or unexpectedly quiet.** Check Delta, Unity and global bypass. Confirm the output trim and pan.
 - **Peaks change after export.** Check True Peak, downstream processing and conversion. Measure the delivered file and leave additional headroom if necessary.
 - **The graph is missing.** Return to Full and choose a Display speed other than Off.

@@ -1,3 +1,4 @@
+#include "plugkit/ui/staple/Help.h"
 #include "ProductPalette.h"
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
@@ -1038,7 +1039,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (160);
                 check (studies.parameter ("gate_on").getValue() < 0.5f && ! gate->getToggleState(), "gate undo reaches panel");
                 gateTab->setOpen (false);
-                auto* spectrum = first<juce::Button> (*editor, "Spectrum", true);
+                auto* spectrum = first<juce::Button> (*editor, "Detector", true);
                 auto* level = first<juce::Button> (*editor, "Level", true);
                 auto* wheel = first<staple::Knob> (*editor, "Comp", true);
                 if (! spectrum || ! level || ! wheel || ! spectrum->onClick || ! level->onClick) return false;
@@ -1046,7 +1047,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 spectrum->onClick();
                 pump (360);
                 check (first<FooterReadout> (*editor, "Detection High-Pass Frequency", true) != nullptr, "detector frequency");
-                check (wheel->getScreenBounds() == before, "Spectrum keeps the row in place");
+                check (wheel->getScreenBounds() == before, "Detector keeps the row in place");
                 checkFit ("detection fit");
                 save ("-detection");
                 if (! checkAudition ("Detection Audition")) return false;
@@ -1258,10 +1259,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 studies.set ("limiter_target", 5);
                 pump (180);
                 check (match && ! match->isEnabled(), "target off disables Match");
+                const auto offHelp = match ? staple::helpAt (match).text : juce::String();
                 save ("-target-off");
                 studies.set ("limiter_target", 0);
                 pump (180);
-                check (match && match->isEnabled(), "selecting a target restores Match");
+                check (match && staple::helpAt (match).text != offHelp, "Match explains readiness after target selection");
                 studies.set ("limiter_target", studies.parameter ("limiter_target").convertFrom0to1 (previous));
             }
             if (info.slug == "comp1" || info.slug == "limiter1")

@@ -8,12 +8,23 @@ Use **Hum** for pitched buzz, **Denoise** for steady background noise and **Expa
 
 ## Quick start
 
-1. Loop a passage containing quiet words, a loud phrase and at least three uninterrupted seconds of room tone. Keep the loop boundary outside the part you will learn.
-2. For mains buzz, enable **Hum** first. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. Wait for the host to apply bank changes before learning.
-3. For hiss, choose **Monitor** under **Quality** in the footer. Check that the latency readout has stopped showing a pending change.
-4. Start playback on noise alone and press **Learn** at the beginning of the quiet section. Leave three full seconds free of speech, breaths, instruments and fades.
-5. Enable **Denoise** and try Wiener with Amount at 35%. Listen to a phrase. Switch on **Listen Removed** briefly. If you recognise words or cymbals in the removed signal, reduce Sensitivity or Amount. Turn audition off.
-6. Compare at the same perceived level using Output and the top-right bypass. If noise is distracting only in the gaps, try a little Expand before increasing Denoise.
+Choose the problem you hear. **Hum** and **Expand** work immediately in Live without a noise profile. If you also need Denoise, finish adjusting Hum first. Changing Hum later can invalidate the profile.
+
+### Pitched buzz
+
+Turn on **Hum**. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. Wait for the host to apply any pending Hum changes, then compare with Hum off. If bass notes lose body, reduce Depth.
+
+### Steady hiss
+
+1. Choose **Monitor** under **Quality** in the footer. Wait for the host to apply it. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
+2. Start playback and press **Learn** at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
+3. Once the profile is ready, turn on **Denoise** and try Wiener with Amount at 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click again to return to the mix.
+
+### Noise in pauses
+
+Turn on **Expand**. Start at 2:1 with 6 dB Range. Raise Threshold until the gaps quieten. If quiet syllables disappear, lower Threshold.
+
+For any route, match the perceived level using Output. Compare with the header power button on a loud phrase and a quiet one.
 
 In the Gallery, the example signal supplies noise alone during capture and restarts processing after changes to Quality or Hum. In a DAW, you supply the recording and the host controls when the pending setup takes effect.
 
@@ -106,7 +117,7 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and check the marke
 | Learn unavailable | Confirm Monitor or Studio is active, the plugin is processing and no setup change is pending. |
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
 | Denoise controls are dim | Check section power, select Monitor or Studio and play audio so a compatible profile can take effect. Learn or load a profile if needed. |
-| Ready. Denoise off | The profile exists. Switch Denoise on and check Amount. |
+| Profile ready. Turn on Denoise | The profile exists. Switch Denoise on and check Amount. |
 | Hum changed. Relearn | Wait for Hum to settle, then capture the new background. |
 | Sample rate, channel or window mismatch | Restore the original configuration or learn again. An incompatible profile stays stored but cannot process the current signal. |
 | The whole mix sounds strange | Exit Listen Removed. Check Output, compare each stage alone, then restore Mix. |

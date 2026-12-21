@@ -750,6 +750,10 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     studyTarget->pick (5);
     CHECK_FALSE (editor.fullTargets.match.isEnabled());
     CHECK_FALSE (editor.compactTargets.match.isEnabled());
+    CHECK (staple::helpAt (&editor.fullTargets.target).text.contains ("Choose a loudness target"));
+    const auto retained = editor.feed->loudest;
+    editor.fullTargets.match.onClick();
+    CHECK (juce::exactlyEqual (editor.feed->loudest, retained));
     CHECK_FALSE (std::isfinite (editor.feed->loudnessTargetLufs()));
     editor.compactTargets.target.pick (3);
     CHECK (editor.fullTargets.match.isEnabled());
@@ -765,6 +769,8 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
     CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
     CHECK_FALSE (std::isfinite (editor.feed->loudest));
+    REQUIRE (harness::settleUntil ([&] { return ! editor.fullTargets.match.isEnabled() && ! editor.compactTargets.match.isEnabled(); }));
+    CHECK (staple::helpAt (&editor.fullTargets.target).text.contains ("Play a loud passage"));
     editor.sessionRef.editHistory().undo();
     CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
     horizontal->restartButton().onClick();
@@ -1787,7 +1793,7 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         if (! delay) continue;
         auto* view = harness::findChild<DelayVisualizer> (*frame);
         REQUIRE (view != nullptr);
-        auto* taps = button ("Taps");
+        auto* taps = button ("Edit taps");
         CHECK (staple::helpAt (taps).text.startsWith ("Adds taps between the echoes"));
         CHECK_FALSE (freeze->getBounds().intersects (taps->getBounds()));
         view->setView (DelayVisualizer::View::field);
@@ -1812,7 +1818,7 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         CHECK (harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; }) == nullptr);
         auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
         REQUIRE (tempo != nullptr);
-        auto* tap = button ("Tap");
+        auto* tap = button ("Tap tempo");
         CHECK (tap->getTooltip().isEmpty());
         CHECK (time->cornerIcon (staple::Wheel::Corner::lowerLeft) == tap);
         CHECK (tap->getRight() <= sync->getX());

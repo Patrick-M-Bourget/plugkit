@@ -61,7 +61,7 @@ Open **Output** for gain, pan, phase and Auto Gain. Auto Gain measures loudness 
 
 ### Keep ghost notes on a snare
 
-Choose Drums. Try Character near 0.3, then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, enable Low Cut and move it up and hold **Key Listen** to check the result. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
+Choose Drums. Drag Character to **Fairly tight** (around 0.3), then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, enable Low Cut, raise its frequency and hold **Key Listen** to check the result. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
 
 ### Tidy a voice without clipping breaths
 
