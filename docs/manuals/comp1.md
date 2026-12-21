@@ -58,7 +58,7 @@ Open **Gate** above Attack and switch it on. Set the gate threshold with the ver
 
 Set **Key** to Internal or send another track to Comp1’s sidechain and choose External. Select **Detector** and hold the headphones beside the view tabs to hear the filtered key. With the button focused, hold **Space**. Release to return to the mix. The audition is temporary.
 
-In **Detector** choose Low Cut, Free Band or High Cut. Low Cut is the high-pass filter and High Cut the low-pass. Enable the band with its power control. Drag the handles to change frequency and the free band’s gain. Use the parameter readouts for precision. A high-pass reduces triggering by bass, and a low-pass reduces triggering by treble. Use a bell or shelf on the free band to favour or de-emphasize a region. Narrow a bell with higher Q. Press Return to accept a typed value or Escape to cancel.
+In **Detector** choose Low Cut, Free Band or High Cut. Low Cut is the high-pass filter and High Cut the low-pass. Click a dim handle to inspect its saved values. Turn on the selected band with its power control before editing. Turning it off keeps the settings. Drag the handles to change frequency and the free band’s gain. Scroll over Free Band or Alt-drag vertically to change Q. Use the parameter readouts for precision. A high-pass reduces triggering by bass, and a low-pass reduces triggering by treble. Use a bell or shelf on the free band to favour or de-emphasize a region. Narrow a bell with higher Q. Press Return to accept a typed value or Escape to cancel.
 
 ### Style and Compact view
 

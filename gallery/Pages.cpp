@@ -2278,6 +2278,15 @@ using CompressorState = std::shared_ptr<preview::Compressor>;
 
 staple::HeroRow& compressorRow (PageContext&, Specimen&, const CompressorState&);
 
+void followDetectorPower (PageContext& page, Specimen& s, juce::Component& control, const juce::String& id)
+{
+    const auto* bypass = id.startsWith ("band3_") ? "band3_bypass"
+                       : id == "detect_low" || id == "comp_hp_slope" ? "hp_bypass" : "lp_bypass";
+    s.make<juce::ParameterAttachment> (page.parameter (bypass), [&control] (float off) {
+        control.setEnabled (off < 0.5f);
+    }).sendInitialUpdate();
+}
+
 void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, int centre, int y, int gap)
 {
     for (auto [id, name] : { std::pair { "hp_bypass", "Low Cut" }, { "band3_bypass", "Bell" }, { "lp_bypass", "High Cut" } })
@@ -2425,6 +2434,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
         slope.setBounds (x, 0, 144, PopoverSlider::height);
         s.make<Attachment> (page.parameter (id), slope);
         slope.describe (page.parameter (id));
+        followDetectorPower (page, s, slope, id);
         staple::setHelp (slope, "Set the detector filter slope in decibels per octave.");
     }
     auto& strip = s.make<staple::ControlStrip>();
@@ -2634,7 +2644,7 @@ void compressorDetection (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
     auto& s = page.add ("comp1   /   Detection EQ", "EqDisplay + BandParameters + BandEditing",
-                        "Drag the cuts horizontally or move the bell in two dimensions. Scroll over the bell for Q. The filter shapes the detector feeding the transfer curve and meter.", 632, 372);
+                        "Enable Low Cut, Bell or High Cut below the graph to edit it. Drag cuts horizontally. Drag the bell for frequency and gain, or scroll for Q.", 632, 372);
     s.keep (model);
     staple::markOverlayLayer (s.stage());
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
@@ -2647,6 +2657,7 @@ void compressorDetection (PageContext& page, const CompressorState& model)
     {
         auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
         dial.setLook (staple::Knob::Look::refined, juce::String (id) == "band3_gain" ? staple::Icon::inflate : staple::Icon::tone);
+        followDetectorPower (page, s, dial.knob(), id);
         s.place (dial, { x, 272, 90, dial.idealHeight() });
         x += 90;
     }

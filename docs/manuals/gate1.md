@@ -25,7 +25,7 @@ Hold the headphones button to hear the filtered key. With the button focused, ho
 
 ### Source, Character and timing
 
-Choosing **Source** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims, sets Ratio, Knee, Hysteresis and key filters, and turns Lookahead off. Threshold and Depth stay where you put them. Undo restores the previous setup in one step.
+Choosing **Source** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims, sets Ratio, Knee, Hysteresis and key filters. It sets the shared slope to 12 dB/oct and turns Lookahead off without changing its time. Threshold and Depth stay where you put them. Undo restores the previous setup in one step.
 
 Drag **Character** toward Tight for shorter times or Natural for a smoother fade. The timing path depends on Source. Then refine individual times with the knobs or the three handles in the Level view.
 
@@ -51,7 +51,7 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 Choose **Key** independently of Source. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. With no connected sidechain, External leaves the gate open and does not duck. A connected silent channel can still close a gate.
 
-Select **Detector** and enable Low Cut or High Cut. Drag the nodes horizontally. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
+Select **Detector**. You can select a dimmed node without changing its frequency. Turn on **Low Cut** or **High Cut** to move its node horizontally by dragging or using the arrow keys. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
 

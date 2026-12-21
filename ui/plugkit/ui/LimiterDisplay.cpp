@@ -44,6 +44,9 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
         pill->setClickingTogglesState (true);
         addAndMakeVisible (*pill);
     }
+    unity.setToggleState (monitor.unityOn(), juce::dontSendNotification);
+    delta.setToggleState (monitor.deltaOn(), juce::dontSendNotification);
+    peaks.setDelta (delta.getToggleState());
     updateMonitorHelp();
     unity.onClick = [this] {
         monitor.setUnity (unity.getToggleState());
@@ -87,9 +90,11 @@ void LimiterDisplay::setGainReduction (double db)
 
 void LimiterDisplay::updateMonitorHelp()
 {
-    staple::setHelp (unity, unity.getToggleState() ? "Click again for the actual output level. Unity also affects Delta."
+    unity.setButtonText (unity.getToggleState() ? "Unity On" : "Unity");
+    delta.setButtonText (delta.getToggleState() ? "Delta On" : "Delta");
+    staple::setHelp (unity, unity.getToggleState() ? "Stays on after closing. Click again to remove level compensation, including in Delta."
                                                   : "Reduce louder output for comparison. Allow about three seconds to settle.", "Unity");
-    staple::setHelp (delta, delta.getToggleState() ? "Lower your listening level, then click again to hear the processed signal."
+    staple::setHelp (delta, delta.getToggleState() ? "Stays on after closing. Lower your listening level, then click again for normal output."
                                                   : "Hear the difference made by limiting, Inflate and Clip.", "Delta");
 }
 
@@ -114,10 +119,19 @@ juce::Rectangle<int> LimiterDisplay::topBar() const
     return { 0, topBarTop, getWidth(), PillButton::compactHeight };
 }
 
+// Reserve the active label so the next control stays under the pointer in both layouts.
+static int monitorWidth (const PillButton& button)
+{
+    if (button.getToggleState()) return button.idealWidth();
+    const auto font = staple::labelFont();
+    return button.idealWidth() + staple::textWidth (font, button.getButtonText() + " On")
+                               - staple::textWidth (font, button.getButtonText());
+}
+
 void LimiterDisplay::attachFooter (PluginFooter& footer, staple::PillButton& loudness)
 {
-    footer.addLeft (unity, [this] { return unity.idealWidth(); });
-    footer.addLeft (delta, [this] { return delta.idealWidth(); });
+    footer.addLeft (unity, [this] { return monitorWidth (unity); });
+    footer.addLeft (delta, [this] { return monitorWidth (delta); });
     footer.addLeft (speed);
     footer.addLeft (loudness, [&loudness] { return loudness.idealWidth(); });
     resized();
@@ -138,8 +152,8 @@ void LimiterDisplay::resized()
     int x = bar.getX() + staple::stateLightWordInset + word + pillGap * 2;
     for (auto* pill : { &unity, &delta })
     {
-        pill->setBounds (x, bar.getY(), pill->idealWidth(), PillButton::compactHeight);
-        x += pill->idealWidth() + pillGap;
+        pill->setBounds (x, bar.getY(), monitorWidth (*pill), PillButton::compactHeight);
+        x += monitorWidth (*pill) + pillGap;
     }
     const int speedWidth = speed.getIdealWidth();
     speed.setBounds (bar.getRight() - speedWidth, bar.getY(), speedWidth, PillButton::compactHeight);

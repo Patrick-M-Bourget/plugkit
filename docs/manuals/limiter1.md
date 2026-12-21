@@ -63,7 +63,7 @@ Output gain, pan and polarity come before a final peak catch. A positive output 
 | Quality summary | Click the abbreviated readout, such as TP · 4x · DC, to open the quality settings. |
 | Output | Adjust level, the pan ring, L/R or M/S balance and polarity. There is no Auto Gain here. Use Unity for listening comparisons. |
 
-Click **Unity** or **Delta** in the footer to switch it on. Click again to turn it off. Both stay available in Compact. Closing the editor leaves the switches as you set them. Loading a preset or session resets them. Turn both off before rendering.
+Click **Unity** or **Delta** in the footer to switch it on. The active labels read **Unity On** and **Delta On**, even in Compact with help collapsed. Click again to turn each one off. Closing the editor or temporarily bypassing the plugin leaves the switches as you set them. Loading a preset or session resets them. Turn both off before rendering.
 
 ### Loudness and Match
 

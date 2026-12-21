@@ -47,10 +47,6 @@ DetectionHandles::DetectionHandles (EditHistory& edits, Parameter& hpOn, Paramet
         h = std::make_unique<staple::DragHandle> (static_cast<staple::DragHandle::Owner&> (*this), juce::String (nameOf (band)) + " handle", hitRadius,
                                                   band == Band::freeBand ? juce::MouseCursor::DraggingHandCursor
                                                                          : juce::MouseCursor::LeftRightResizeCursor);
-        staple::setHelp (*h, band == Band::freeBand ? "Drag to move the detector's band and set its Gain; scroll for Q."
-                             : band == Band::highPass ? "Drag right so the detector hears less bass, and pumps less."
-                                                      : "Drag left so the detector hears fewer highs, and bright hits push it less.",
-                         juce::String (nameOf (band)));
         addAndMakeVisible (*h);
     }
 }
@@ -95,6 +91,14 @@ void DetectionHandles::layOutHandles()
         const auto reach = juce::roundToInt (std::max (hitRadius, staple::handles::paintedReach (radius * 1.375f)));
         h.setSize (2 * reach, 2 * reach);
         h.place ({ x, y });
+        h.setMouseCursor (! isOn (band) ? juce::MouseCursor::PointingHandCursor
+                          : band == Band::freeBand ? juce::MouseCursor::DraggingHandCursor
+                                                   : juce::MouseCursor::LeftRightResizeCursor);
+        staple::setHelp (h, ! isOn (band) ? "Select this band and turn on its power to edit."
+                             : band == Band::freeBand ? "Drag to move the detector's band and set its Gain; scroll for Q."
+                             : band == Band::highPass ? "Drag right so the detector hears less bass, and pumps less."
+                                                      : "Drag left so the detector hears fewer highs, and bright hits push it less.",
+                         juce::String (nameOf (band)));
     }
     const std::array<float, 8> now { highPassOn.getValue(), highPassFrequency.getValue(), lowPassOn.getValue(), lowPassFrequency.getValue(),
                                      free.enabled.getValue(), free.frequency.getValue(),
@@ -110,6 +114,7 @@ void DetectionHandles::tick (double)
     const std::array<float, 8> now { highPassOn.getValue(), highPassFrequency.getValue(), lowPassOn.getValue(), lowPassFrequency.getValue(),
                                      free.enabled.getValue(), free.frequency.getValue(),
                                      free.gain.getValue(), free.q.getValue() };
+    if (drag && ! isOn (drag->band)) letGo();
     if (now != followed) layOutHandles();
 }
 
@@ -193,10 +198,12 @@ void DetectionHandles::anchorAt (const juce::MouseEvent& e)
 void DetectionHandles::grab (staple::DragHandle& handle, const juce::MouseEvent& e)
 {
     const auto band = whichIs (handle);
+    if (onSelect) onSelect (band);
+    if (! isOn (band))
+        return;
     drag = Drag { .band = band, .setting = band == Band::freeBand && e.mods.isAltDown() ? Setting::q : Setting::frequency };
     beginEdit();
     fine = e.mods.isShiftDown();
-    if (onSelect) onSelect (band);
     anchorAt (e);
     repaint();
 }
@@ -205,6 +212,11 @@ void DetectionHandles::dragTo (const juce::MouseEvent& e)
 {
     if (! drag)
         return;
+    if (! isOn (drag->band))
+    {
+        letGo();
+        return;
+    }
     // Shift or Alt pressed or let go mid-drag carries on from where the band is, at the new speed or setting.
     const auto settingNow = drag->band == Band::freeBand && e.mods.isAltDown() ? Setting::q : Setting::frequency;
     if (std::exchange (fine, e.mods.isShiftDown()) != e.mods.isShiftDown() || settingNow != drag->setting)
@@ -237,7 +249,7 @@ void DetectionHandles::letGo()
 
 void DetectionHandles::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.originalComponent != handles[static_cast<std::size_t> (Band::freeBand)].get() || drag || juce::exactlyEqual (wheel.deltaY, 0.0f))
+    if (! isOn (Band::freeBand) || e.originalComponent != handles[static_cast<std::size_t> (Band::freeBand)].get() || drag || juce::exactlyEqual (wheel.deltaY, 0.0f))
     {
         Component::mouseWheelMove (e, wheel);
         return;
