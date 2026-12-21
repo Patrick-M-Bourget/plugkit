@@ -29,7 +29,8 @@ namespace plugkit::ui
 // that view's size and limits while it shows; layOutBody lays out for the view the window shows (showsCompactView). It owns the one tick its components follow the processor on
 // (EditorTick), and follows the window's size and UI Scale on it itself, so a restored session shows its own.
 //
-// A plugin's editor derives from it: it adds its components to content() (and its footer's), numbers their Tab order
+// For one body, call open (body, footer) to share focus order and sizing.
+// An editor with multiple sections adds its components to content() (and its footer's), numbers their Tab order
 // from firstFocusOrder, lays them out in layOutBody, and calls open (footer) last in its constructor.
 class EditorShell : public juce::AudioProcessorEditor, public EditorTick::Host, private EditorTick::Client
 {
@@ -99,10 +100,11 @@ protected:
     // bottom, after them in Tab's order, then takes the LookAndFeel, takes in every control for the editor-wide keys
     // (KeyboardControl) and sizes the window (applyUiScale).
     void open (juce::Component& footer);
+    void open (juce::Component& body, juce::Component& footer);
 
     // Lays out the plugin's components in area: content()'s logical pixels between the header and the footer, inside
     // the window's padding, with a gap above and below. A component may reach outside it (to the window's edge).
-    virtual void layOutBody (juce::Rectangle<int> area) = 0;
+    virtual void layOutBody (juce::Rectangle<int> area);
 
 private:
     // Follows the window's size and UI Scale, restored with the plugin's state.
@@ -125,6 +127,7 @@ private:
     // Only explicit displayTip requests may use this overlay. Hover descriptions
     // belong to HelpStrip. KnobTooltip manages editable values independently.
     staple::TooltipWindow tooltips { &contentComponent, [] (juce::Component&) { return juce::String {}; } };
+    juce::Component* singleBody = nullptr; // owned by the derived editor, like the footer
     juce::Component* footer = nullptr; // the plugin's, once open
     HelpStrip help { contentComponent };
     float scale = 1.0f;

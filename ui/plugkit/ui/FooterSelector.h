@@ -25,6 +25,14 @@ public:
     FooterSelector (const juce::String& label, juce::StringArray names, std::function<int()> read, std::function<void (int)> write,
                     EditHistory* history = nullptr, const juce::String& accessibleTitle = {});
 
+    // A choice that recalls several settings needs a deliberate menu pick. Keep
+    // Space and Return available without applying intermediate presets on arrow keys.
+    static staple::ChoiceChip::Config presetChoice (staple::ChoiceChip::Config options = {})
+    {
+        options.steps = false;
+        return options;
+    }
+
     // The label, the gap and the box as wide as its widest choice, so it keeps one width whichever it shows.
     int getIdealWidth() const;
     staple::ChoiceChip& chip() { return box; }

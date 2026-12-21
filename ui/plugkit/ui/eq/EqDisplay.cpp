@@ -2,6 +2,8 @@
 
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/DetectionRangeBar.h"
+#include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 
 #include "plugkit/ui/display/AnalyzerLayer.h"
 #include "plugkit/ui/display/DisplayFades.h"
@@ -1030,6 +1032,29 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress ('v', juce::ModifierKeys::commandModifier, 0))
         return paste();
     return false;
+}
+
+void connectBandControls (EqDisplay& display, BandPanel& panel, DetectionRangeBar& detection, staple::DisplayRangeChip& zoom)
+{
+    display.onSelectionChanged = [target = juce::Component::SafePointer<BandPanel> (&panel)] (int slot) {
+        if (target != nullptr) target->show (slot);
+    };
+    panel.onSelectBand = [target = juce::Component::SafePointer<EqDisplay> (&display)] (int slot) {
+        if (target != nullptr) target->selectBand (slot);
+    };
+    display.setDisplayHelp ("Double-click to add a Band, drag across Bands to pick several, right-click for more", "EQ Display");
+    staple::setHelp (zoom, "How many dB above and below 0 the display shows. The sound doesn't change.", "Display Range");
+    staple::setHelp (detection, "Drag the ends to choose which frequencies the Band's detector listens to.", "Detection Range");
+}
+
+void layOutBandControls (const EqDisplay& display, BandPanel& panel, DetectionRangeBar& detection, staple::DisplayRangeChip& zoom)
+{
+    constexpr int right = 6, top = 8, height = 24, panelClearance = 36;
+    const auto area = display.getBounds();
+    const int width = zoom.getIdealWidth();
+    zoom.setBounds (area.getRight() - right - width, area.getY() + top, width, height);
+    panel.setAnchor ({ area.getCentreX(), area.getBottom() - panelClearance });
+    detection.setDisplayBounds (area);
 }
 
 } // namespace plugkit::ui::eq

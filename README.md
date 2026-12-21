@@ -69,6 +69,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 - **Latency to the host:** `LatencyReporter.h` (a latency the audio thread posts, lock-free, handed to the host's `setLatencySamples()` from the message thread when it changes).
 - **Keys, values and accessibility:** `KeyboardSlider.h`, `KeyboardControl.h` (the editor-wide keys), `ValueText.h` (values as the editor writes them, in eq1's style: frequency, dB, slope, percent, time, ratio, multiplier, plain number, note value), `Accessibility.h` (a value as a screen reader says it), `ShowMenu.h` (a popup menu placed for its owner).
 - **Delay controls** use `DelayControls.h` to share Delay1’s curved strip, Time wheel, Feedback satellite, Style dots and stereo ring between the editor and Gallery.
+- **Detector actions** use `DetectorActions.h` for latched key switches and hold-to-listen audition.
 - **Gate controls** include `GateControls.h` for the main knob row, linked graph guides and envelope timing.
 - **Limiter meters** use `LimiterMeterLayout.h` for the Full and Compact meter positions, channel labels, scales and held peak colours.
 - **Meters:** `OutputMeter.h`, `OutputLevelSource.h` (what the processor implements for it), `ClipLights.h`, `LevelBallistics.h` (rise at once, fall at 20 dB/s), `LevelHistory.h` (a processor's level records read once a tick and handed to subscribers, and `ShownLevel`, one reading of them with the meter ballistics), `GainReductionMeter.h` (its scale is 24 dB unless the plugin sets another; a limiter shows its number above it instead, `showNumberAbove`, as `OutputMeter` can too), `MeterNumber.h` (a meter's reading as a number above its bar, one look for every meter), `LoudnessMeter.h` (Short-term loudness on a bar with Momentary over it and the Target marked, the whole reading in its tooltip, a click to restart) and `LoudnessSource.h` (what the processor implements for it, over a loudness Tap), `MeterLabel.h` and `GainReductionShading.h` (the alpha a display shades Gain Reduction at), `LevelGraph.h` (the Level and Gain Reduction Graph: Input and Output Level and Gain Reduction over the last 5 s), `ThresholdLine.h` (the Threshold Line, Depth Line and Close Line dragged on that graph), `PeakHistoryGraph.h` (the Peak History Graph: a limiter's output peaks and what it removed over the last 5 s, each channel in a mirrored half, or combined, Pro-L 2's look, with the input behind, what it removed hanging from the top with a tag on the deepest reduction each half second, and a short-term loudness line; with the Ceiling Line dragged on it), `PeakMeter.h` (level or Gain Reduction bars standing or lying flat, with a held tick and a held number a click resets), `LoudnessPanel.h` (the full Loudness Meter: Short-term, Momentary and Integrated bars, the big LUFS number coloured against the Target, its reading and scale chips, pause and restart, standing or lying flat, with the plugin's Target chip on it) and `TimingResponseInset.h` (editable attack and release over sampled reduction curves), `TransferCurveGraph.h` (the Transfer Curve drawn with its detection level).
@@ -172,29 +173,24 @@ A plugin's editor derives from `plugkit::ui::EditorShell`, which lays out the St
 - **Full and Compact views:** a plugin may offer a Compact view by giving its Session a `compactWindow` (its size and limits; limits equal to the size hold it there, not resizable). The UI Scale menu then has a "View" section, Full and Compact; a pick is `Session::setView`, saved with the session, not in Presets, not undoable, and a new instance opens Full. Each view keeps its own size. The plugin's `layOutBody` lays out for the view the window shows (`showsCompactView()`): in Compact, its main controls on `staple::compactRow` and its meters, nothing else.
 - **The keys:** Cmd-Z undoes, Shift-Cmd-Z and Cmd-Y redo, Cmd-B toggles Global Bypass as one undo step (Ctrl on Windows), and with nothing focused Tab focuses the first control and Shift+Tab the last. KeyboardControl takes in every control.
 
-The plugin passes the processor, its Session and an `EditorShell::Config`: `wordmark`, its name, and `globalBypassId`, the parameter shared by the top-right `HeaderBypass` power button and Cmd-B (`global_bypass` by default). It adds its components to `content()`, numbering their Tab order from `firstFocusOrder`, lays them out in `layOutBody`, and calls `open (footer)` last:
+The plugin passes the processor, its Session and an `EditorShell::Config`: `wordmark`, its name, and `globalBypassId`, the parameter shared by the top-right `HeaderBypass` power button and Cmd-B (`global_bypass` by default). For a single body, call `open (display, footer)` to set Tab order and fill the space between header and footer. Editors with several sections can add them to `content()`, number them from `firstFocusOrder`, override `layOutBody` and call `open (footer)`.
 
 ```cpp
 class PluginEditor final : public plugkit::ui::EditorShell
 {
 public:
-    explicit PluginEditor (PluginProcessor& p) : EditorShell (p, p.session(), { "comp1" }), footer (p)
+    explicit PluginEditor (PluginProcessor& p) : EditorShell (p, p.session(), { "delay1" }), display (p), footer (p)
     {
-        content().addAndMakeVisible (display);
-        display.setExplicitFocusOrder (firstFocusOrder);
-        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-        open (footer); // along the bottom, last in Tab's order
+        open (display, footer);
     }
 
 private:
-    void layOutBody (juce::Rectangle<int> area) override { display.setBounds (area); }
-
     Display display;
     Footer footer;
 };
 ```
 
-The display and the meters are the plugin's own. The footer's pieces are shared (below), and every footer puts them in one order: any `FooterSelector` (every mode or type choice a plugin has, such as limiter1's Style and Target, goes here as a dropdown, never on the control slab), then on the right `FooterAdvanced` (when the plugin has an advanced row), the readouts and the UI Scale menu, spaced by `staple::tokens::footer`. The template's footer shows how.
+Use `FooterSelector::presetChoice()` for choices that recall multiple settings, such as Delay Style or Gate Source. Space and Return open the menu. Ordinary choices still support arrow keys. Keep product options inline, followed by Output, the optional ViewSwitch and UI Scale. The helper strip sits underneath.
 
 ## The footer's readouts
 

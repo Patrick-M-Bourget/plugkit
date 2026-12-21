@@ -19,14 +19,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     : EditorShell (p, p.session(), { "@PRODUCT@", parameters::globalBypassId }), footerComponent (p)
 {
     bodyComponent.setName ("Body");
-    content().addAndMakeVisible (bodyComponent);
-    bodyComponent.setExplicitFocusOrder (firstFocusOrder);
-    open (footerComponent);
-}
-
-void PluginEditor::layOutBody (juce::Rectangle<int> area)
-{
-    bodyComponent.setBounds (area);
+    open (bodyComponent, footerComponent);
 }
 
 } // namespace @NAME@

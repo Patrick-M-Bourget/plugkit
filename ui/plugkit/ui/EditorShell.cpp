@@ -60,6 +60,21 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     ticker.add (*this);
 }
 
+void EditorShell::open (juce::Component& body, juce::Component& plugins)
+{
+    singleBody = &body;
+    content().addAndMakeVisible (body);
+    body.setExplicitFocusOrder (firstFocusOrder);
+    open (plugins);
+}
+
+void EditorShell::layOutBody (juce::Rectangle<int> area)
+{
+    jassert (singleBody != nullptr);
+    if (singleBody != nullptr)
+        singleBody->setBounds (area);
+}
+
 void EditorShell::open (juce::Component& plugins)
 {
     footer = &plugins;

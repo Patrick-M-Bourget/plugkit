@@ -1,6 +1,7 @@
 #pragma once
 
 #include "plugkit/ui/staple/controls/ParseValue.h"
+#include "DetectorActions.h"
 #include "ThresholdLine.h"
 #include "staple/Fonts.h"
 #include "staple/controls/IconButton.h"
@@ -89,6 +90,12 @@ struct PanelControls
 
 inline void configurePanel (PanelControls c)
 {
+    staple::setHelp (c.lowOn, "Turns the low cut on what the gate listens to on or off.", "Low cut");
+    staple::setHelp (c.highOn, "Turns the high cut on what the gate listens to on or off.", "High cut");
+    staple::setHelp (c.listen, "Hear what the gate is listening to.", "Key Listen");
+    staple::setHelp (c.aheadOn, "Turns Lookahead on or off. On adds latency.", "Lookahead");
+    staple::setHelp (c.mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
+    staple::setHelp (c.slope, "How steep the key filters cut.", "Slope");
     for (auto* dial : { &c.attack, &c.hold, &c.release, &c.lookahead, &c.ratio, &c.lowCut, &c.highCut })
         dial->setLook (staple::Knob::Look::refined);
     c.knee.setStyle (staple::ParameterRing::Style::hairline);

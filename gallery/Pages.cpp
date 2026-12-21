@@ -583,21 +583,21 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     auto config = PluginFooter::Config::standardOutput (p.parameterState(), "bypass", outputOptions,
                                                        [levels] { return levels ? levels->autoGainDb() : 0.0; });
     auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, std::move (config));
-    auto choice = [&] (const char* id, const char* label, const char* help) -> FooterSelector& {
-        auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label);
+    auto choice = [&] (const char* id, const char* label, const char* help, staple::ChoiceChip::Config options = {}) -> FooterSelector& {
+        auto& item = s.make<FooterSelector> (p.parameter (id), frame.session.editHistory(), label, options);
         staple::setHelp (item, help, label);
         footer.addLeft (item);
         return item;
     };
     if (name == "gate1")
     {
-        choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.");
+        choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.", FooterSelector::presetChoice());
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.");
     }
     if (name == "delay1")
     {
         auto& history = frame.session.editHistory();
-        staple::ChoiceChip::Config options;
+        auto options = FooterSelector::presetChoice();
         options.choose = [&p, &history] (int index) {
             // Delay1's Style voicings, with the end stops representing disabled filters.
             constexpr float cuts[] { 20, 80, 120, 300 }, tones[] { 20000, 6000, 3500, 3000 };
@@ -830,7 +830,7 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     };
     for (auto id : { "delay_duck", "gate_on" })
         s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
-    tab.setCard (panel, tab, [&view] { return view.getBounds().reduced (t::layout::gap).withTrimmedTop (36); });
+    tab.setCard (panel, tab, [&view] { return view.duckGateArea(); });
     for (auto* target : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
         staple::setHelp (*target, "Show or hide Duck, Gate threshold and release.", "Duck & Gate");
     s.place (tab, {});
@@ -869,7 +869,7 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
 }
 
 staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* name, const char* id, staple::Icon icon,
-                                  int centreX, int centreY, const char* help)
+                                  juce::Rectangle<int> bounds, const char* help)
 {
     auto& button = s.make<staple::IconButton> (name, icon);
     if (icon == staple::Icon::freeze)
@@ -889,7 +889,7 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
         staple::setHelp (button, help, name);
         s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
     }
-    s.place (button, { centreX - 13, centreY - 13, 26, 26 });
+    s.place (button, bounds);
     return button;
 }
 
@@ -906,12 +906,10 @@ void delayPage (PageContext& page)
         s.place (view, { 0, 0, 930 - t::layout::meterWidth - t::layout::gap, 368 });
         auto& audio = s.make<preview::DelayOutput> (page.processor);
         using Icon = staple::Icon;
-        const auto& views = view.viewSwitch();
-        const int start = TimeEffectView::freezeBounds (views.getBounds()).getCentreX();
-        const int row = views.getBounds().getCentreY();
+        const auto freeze = view.freezeTarget();
         view.setFrozenCaption ("FROZEN");
-        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, start, row, "Holds the echoes playing now.");
-        auto& taps = effectToggle (page, s, "Taps", "delay_taps", Icon::predelay, start + 32, row,
+        effectToggle (page, s, "Freeze", "delay_freeze", Icon::freeze, freeze, "Holds the echoes playing now.");
+        auto& taps = effectToggle (page, s, "Taps", "delay_taps", Icon::predelay, view.tapsTarget(),
                                    "Show early echoes on Trail. Drag a tap to change time and level.");
         taps.onClick = [&view, &taps] {
             if (taps.getToggleState()) view.setView (DelayVisualizer::View::trail);
@@ -924,7 +922,7 @@ void delayPage (PageContext& page)
         s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
         tempo.setting().onValueChange = [&tempo] { tempo.setButtonText (juce::String (juce::roundToInt (tempo.setting().getValue())) + " BPM"); };
         tempo.setting().onValueChange();
-        s.place (tempo, { view.getWidth() - TimeEffectView::cornerRight - 82, row - 13, 82, 26 });
+        s.place (tempo, { view.getRight() - TimeEffectView::cornerRight - 82, freeze.getY(), 82, freeze.getHeight() });
         auto& tap = s.make<staple::IconButton> ("Tap Tempo", Icon::tap);
         tap.setTitle ("Tap Tempo");
         tap.setTooltip ("Tap Tempo");
@@ -1328,7 +1326,6 @@ void dynamicPage (PageContext& page)
     // EQ1 extends its display through the shell's left padding.
     constexpr int width = 1200 - t::layout::outerPadding, height = 760 - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
-    constexpr int panelBottom = height - 36; // eq1's bandPanelAboveBottom
     auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", 1200, shellHeight (height));
@@ -1345,12 +1342,11 @@ void dynamicPage (PageContext& page)
     auto& display = s.make<eq::EqDisplay> (live, live.editing);
     s.place (display, { 0, 0, plotWidth, height });
     auto& zoom = s.make<staple::DisplayRangeChip> ([&live] { return live.rangeDb; }, [&live] (int db) { live.rangeDb = db; });
-    s.place (zoom, { plotWidth - zoom.getIdealWidth() - 6, 8, zoom.getIdealWidth(), 24 });
+    s.place (zoom, {});
     choiceStudy (page, zoom, "eq1   /   Display range", "DisplayRangeChip.h  +  ChoiceChip.h",
                  "Choose ±6, ±12 or ±30 dB to zoom the gain axis. In the live editor, a gain edit beyond the scale zooms out automatically.");
     auto& panel = s.make<eq::BandPanel> (live, live.editing);
     s.stage().addChildComponent (panel);
-    panel.setAnchor ({ plotWidth / 2, panelBottom });
     eq::DynamicsSection::Detector detector {
         [&live] (int slot) { return slot > 0 && slot <= live.editing.slots() ? live.envelopes[static_cast<size_t> (slot)].level : -80.0; },
         [&live] (int slot) { live.auditionSlot = slot; }
@@ -1358,12 +1354,8 @@ void dynamicPage (PageContext& page)
     panel.setDynamicsSection (std::make_unique<eq::DynamicsSection> (live.parameters, live.history, std::move (detector)));
     auto& range = s.make<eq::DetectionRangeBar> (live.parameters, panel);
     s.stage().addChildComponent (range);
-    range.setDisplayBounds (display.getBounds());
-    display.onSelectionChanged = [target = juce::Component::SafePointer<eq::BandPanel> (&panel)] (int slot) {
-        if (target != nullptr)
-            target->show (slot);
-    };
-    panel.onSelectBand = [&display] (int slot) { display.selectBand (slot); };
+    eq::connectBandControls (display, panel, range, zoom);
+    eq::layOutBandControls (display, panel, range, zoom);
     display.selectBand (3);
     auto& meter = s.make<plugkit::ui::OutputMeter> (output);
     s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, height });
@@ -1371,9 +1363,7 @@ void dynamicPage (PageContext& page)
         meter.setVisible (output.shown);
         const int right = output.shown ? meter.getX() - t::layout::gap : meter.getRight();
         display.setSize (right, display.getHeight());
-        zoom.setTopLeftPosition (right - zoom.getWidth() - 6, zoom.getY());
-        panel.setAnchor ({ right / 2, panelBottom });
-        range.setDisplayBounds (display.getBounds());
+        eq::layOutBandControls (display, panel, range, zoom);
     };
     output.startPreview();
     for (auto* child : panel.getChildren())
@@ -1768,9 +1758,7 @@ void reverbPage (PageContext& page)
             page.parameter ("reverb_width"), page.parameter ("low_decay"), page.parameter ("high_decay") }, true);
         s.place (view, { 0, 0, displayWidth, line });
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
-        const auto& views = view.viewSwitch();
-        auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze,
-                                     TimeEffectView::freezeBounds (views.getBounds()).getCentreX(), views.getBounds().getCentreY(),
+        auto& freeze = effectToggle (page, s, "Freeze", "reverb_freeze", Icon::freeze, view.freezeTarget(),
                                      "Holds the current reverb tail.");
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
@@ -1870,7 +1858,7 @@ void reverbPage (PageContext& page)
         tab.isOn = [&p = page.processor] { return p.parameter ("reverb_duck").getValue() > 0 || p.parameter ("reverb_gate").getValue() > 0; };
         for (auto id : { "reverb_duck", "reverb_gate" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
-        tab.setCard (card, tab, [&view] { return view.getBounds().reduced (t::layout::gap).withTrimmedTop (36); });
+        tab.setCard (card, tab, [&view] { return view.duckGateArea(); });
         for (auto* target : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
             staple::setHelp (*target, "Show or hide Gate settings. Drag the Mix ring to set Duck.", "Duck & Gate");
         staple::setHelp (*tab.powerButton(), "Bypass Duck and Gate without losing their settings.", "Bypass");
@@ -2127,14 +2115,11 @@ void gatePanel (PageContext& page, Specimen& s, staple::ControlSlab& slab, stapl
     auto dial = [&] (const char* id, const char* label, const char* hint, staple::LabelledKnob::Reading format) -> auto& {
         return place (s.make<staple::LabelledKnob> (page.parameter (id), label, gate::sideDiameter, format, hint));
     };
-    auto toggle = [&] (const char* id, Icon icon, const char* hint) -> auto& {
+    auto toggle = [&] (const char* id, Icon icon) -> auto& {
         auto& param = page.parameter (id);
         const auto name = param.getName (64);
         auto& b = place (s.make<staple::IconButton> (name, icon));
-        b.setTitle (name);
-        b.setClickingTogglesState (true);
-        b.setLitColour (colour::curveMain);
-        staple::setHelp (b, hint, name);
+        detector::configureSwitch (b, true);
         s.make<juce::ButtonParameterAttachment> (param, b);
         return b;
     };
@@ -2146,8 +2131,6 @@ void gatePanel (PageContext& page, Specimen& s, staple::ControlSlab& slab, stapl
     };
     auto& mode = place (s.make<staple::SegmentedSwitch> (page.parameter ("gate_mode")));
     auto& slope = place (s.make<staple::SegmentedSwitch> (page.parameter ("gate_slope")));
-    staple::setHelp (mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
-    staple::setHelp (slope, "Set both key filter slopes in dB per octave.", "Slope");
     auto& attack = dial ("attack", "Attack", "Set how quickly the gate opens.", gate::timeText);
     auto& hold = dial ("hold", "Hold", "Keep the gate open after the signal falls.", gate::timeText);
     auto& release = dial ("release", "Release", "Set how quickly the gate closes.", gate::timeText);
@@ -2163,14 +2146,15 @@ void gatePanel (PageContext& page, Specimen& s, staple::ControlSlab& slab, stapl
     };
     auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("gate_knee"));
     staple::setHelp (knee, "Soften the transition across Threshold.", "Knee");
-    auto& aheadOn = toggle ("gate_ahead_on", Icon::power, "Enable detector lookahead.");
-    auto& lowOn = toggle ("gate_hp_on", Icon::power, "Enable low cut in the detector.");
-    auto& highOn = toggle ("gate_lp_on", Icon::power, "Enable high cut in the detector.");
-    auto& listen = toggle ("gate_listen", Icon::headphones, "Show the filtered key signal on the output trace and meter.");
+    auto& aheadOn = toggle ("gate_ahead_on", Icon::power);
+    auto& lowOn = toggle ("gate_hp_on", Icon::power);
+    auto& highOn = toggle ("gate_lp_on", Icon::power);
+    auto& listen = toggle ("gate_listen", Icon::headphones);
     gate::PanelControls group { slab, heroes, mode, attack, hold, release, ahead, ratio, low, high, knee,
                                    aheadOn, lowOn, highOn, listen, slope, place (s.make<juce::Label>()),
                                    place (s.make<juce::Label>()), place (s.make<juce::Label>()) };
     gate::configurePanel (group);
+    staple::setHelp (listen, "Show the filtered key signal on the output trace and meter.", "Key Listen");
     gateTimes (page, s, { &attack, &hold, &release });
     gate::layOutPanel (group, area);
     enable ("gate_hp_on", low);
@@ -2361,19 +2345,12 @@ void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, 
 void detectorListen (Specimen& s, juce::Component& parent, CompressorState model, int x, int y)
 {
     auto& listen = s.make<staple::IconButton> ("Detection Audition", staple::Icon::headphones);
-    listen.setTitle ("Detection Audition");
-    listen.setClickingTogglesState (false);
-    listen.setWantsKeyboardFocus (true);
-    listen.onStateChange = [&listen, model] {
-        const bool held = listen.getState() == juce::Button::buttonDown;
-        if (held == listen.getToggleState()) return;
+    plugkit::ui::detector::configureAudition (listen, [&listen, model] (bool held) {
         if (held) model->listen = &listen;
         else if (model->listen.getComponent() == &listen) model->listen = nullptr;
-        listen.setToggleState (held, juce::dontSendNotification);
-    };
+    }, "Hold to see the filtered detector on the output meters. Gallery audio is silent.");
     parent.addAndMakeVisible (listen);
     listen.setBounds (x, y, 28, 24);
-    staple::setHelp (listen, "Hold to see the filtered detector on the output meters. Gallery audio is silent.", "Detection Audition");
 }
 
 constexpr int detailWidth = 764;
