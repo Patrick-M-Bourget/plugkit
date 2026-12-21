@@ -13,7 +13,7 @@
 namespace plugkit::ui
 {
 
-// One choice with a quiet label and upward chevron. The chip owns keyboard focus, menu and accessible
+// One choice with a quiet label and down chevron. The chip owns keyboard focus, menu and accessible
 // name for both parameters and editor preferences. A disabled choice dims its label too.
 class FooterSelector final : public juce::Component
 {

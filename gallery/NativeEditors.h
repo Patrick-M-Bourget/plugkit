@@ -4,8 +4,12 @@
 #include <map>
 #include "plugkit/ui/Session.h"
 
+namespace staple { class HeroControl; class SlideOutPanel; }
+
 namespace gallery
 {
+juce::Component& liveCompPanel (juce::Component&, Specimen&);
+
 // Generated factories isolate each product's JUCE definitions. Freeze and Key
 // Listen are momentary states on the processor, outside the saved parameter tree.
 struct Momentary

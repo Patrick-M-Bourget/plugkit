@@ -77,13 +77,13 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK_FALSE (panel.secondKnob().isVisible());
     // The fader where it was; the icons and the control centred down their column.
     CHECK (panel.threshold().getBounds() == juce::Rectangle<int> (10, 14, slideOut::faderWidth, slideOut::faderTrack));
-    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 29, slideOut::icon, slideOut::icon));
-    CHECK (host.left.getBounds() == juce::Rectangle<int> (76, 29, slideOut::icon, slideOut::icon));
-    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 55, slideOut::columnWidth, slideOut::buttonHeight));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (89, 27, slideOut::icon, slideOut::icon));
+    CHECK (host.left.getBounds() == juce::Rectangle<int> (59, 27, slideOut::icon, slideOut::icon));
+    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 57, slideOut::columnWidth, slideOut::buttonHeight));
     // The knob in the column right of them, its ring's lane inside the panel and clear of the control's column.
     const auto centre = panel.firstKnob().getBounds().getCentre();
     CHECK (centre == juce::Point<int> (166, 48));
-    const float reach = staple::tokens::knob::small / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane;
+    const float reach = panel.firstKnob().getFaceRadius() + staple::ParameterRing::offset + staple::ParameterRing::lane;
     const auto ringBox = juce::Rectangle<float> (2.0f * reach, 2.0f * reach).withCentre (centre.toFloat());
     CHECK (juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (panel.getWidth()), static_cast<float> (panel.getHeight())).contains (ringBox));
     CHECK (ringBox.getX() >= static_cast<float> (host.middle.getRight()));
@@ -97,11 +97,34 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK (ring.getBounds() == panel.firstKnob().getBounds());
     CHECK (static_cast<float> (panel.firstKnob().getWidth()) >= 2.0f * reach);
 
+    juce::Component readout;
+    panel.setLower (&readout);
+    CHECK (host.left.getBottom() < host.middle.getY());
+    CHECK (host.middle.getBottom() < readout.getY());
+    CHECK (readout.getBounds().getCentreX() == host.middle.getBounds().getCentreX());
+    CHECK (panel.getLocalBounds().contains (readout.getBounds()));
+    CHECK (readout.getExplicitFocusOrder() == 5);
     panel.setKnobs (staple::SlideOutPanel::Knobs::two);
+    CHECK_FALSE (readout.isVisible());
+    CHECK (panel.firstKnob().getDiameter() == staple::tokens::knob::small);
     CHECK (panel.getWidth() == slideOut::width);
     CHECK (panel.secondKnob().isVisible());
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
+}
+
+TEST_CASE ("A single switch shares the selector row without squeezing its text or moving into the dials")
+{
+    Panel host;
+    auto& panel = host.panel;
+    panel.setIcons (nullptr, &host.right);
+    CHECK (host.middle.getWidth() == slideOut::columnWidth);
+    CHECK (host.middle.getRight() < host.right.getX());
+    CHECK (host.middle.getBounds().getCentreY() == host.right.getBounds().getCentreY());
+    CHECK (host.middle.getBottom() < panel.firstKnob().getBounds().getCentreY() - panel.firstKnob().getFaceRadius());
+    CHECK (panel.getLocalBounds().contains (host.right.getBounds()));
+    panel.setIcons (&host.left, &host.right);
+    CHECK (panel.getWidth() == slideOut::width);
 }
 
 TEST_CASE ("A threshold fader and a ring use only their own columns when the actions are absent")
@@ -385,7 +408,7 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     panel.setIcons (nullptr, &host.right);
     CHECK (host.left.getParentComponent() == nullptr);
     CHECK (host.right.getParentComponent() == &panel);
-    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 6, 22, 22));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (128, 7, 22, 22));
     CHECK (panel.threshold().getExplicitFocusOrder() == 1);
     CHECK (host.right.getExplicitFocusOrder() == 2);
     CHECK (host.middle.getExplicitFocusOrder() == 3);

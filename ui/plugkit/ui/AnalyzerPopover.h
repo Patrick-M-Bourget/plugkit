@@ -26,7 +26,7 @@ juce::String analyzerButtonText (const AnalyzerSettings& settings);
 double nextAnalyzerTilt (double tilt);
 
 // The footer's Analyzer button: a filled chip 28 tall reading analyzerButtonText,
-// with an up chevron, at least 92 px wide. A click opens and closes the Analyzer popover.
+// with a down chevron, at least 92 px wide. A click opens and closes the Analyzer popover.
 class AnalyzerButton final : public staple::TextChip
 {
 public:

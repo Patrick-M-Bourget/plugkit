@@ -114,7 +114,6 @@ public:
     {
         // The existing one-ring card has a free row under Key. Share the Mix
         // ring's host parameter, including automation, reset and undo.
-        namespace layout = staple::tokens::slideOut;
         duckValue = std::make_unique<FooterReadout> ("Duck amount", "Duck", "");
         auto& value = duckValue->setting();
         duckAttachment = std::make_unique<juce::SliderParameterAttachment> (amount, value);
@@ -124,9 +123,7 @@ public:
             duckValue->setButtonText ("Duck " + valueText::percent (duckValue->setting().getValue()));
         };
         value.onValueChange();
-        card.addAndMakeVisible (*duckValue);
-        duckValue->setBounds (layout::paddingX + layout::faderWidth + layout::gap,
-                              layout::height - layout::paddingY - layout::icon, layout::columnWidth, layout::icon);
+        card.setLower (duckValue.get());
         sectionChanges = std::make_unique<juce::ParameterAttachment> (bypass, [this, &duck] (float value) {
             const bool enabled = value < 0.5f;
             card.setEnabled (enabled);

@@ -77,7 +77,7 @@ void Session::setMixLocked (bool locked)
 
 juce::Point<int> Session::editorSize (View which) const
 {
-    if (which == View::compact && offersCompactView())
+    if (which == View::compact && offersCompactView() && ! config.sharedViewSize)
         return { compactWidth.load(), compactHeight.load() };
     return { editorWidth.load(), editorHeight.load() };
 }
@@ -86,7 +86,7 @@ void Session::setEditorSize (juce::Point<int> logical, View which)
 {
     if (logical.x <= 0 || logical.y <= 0)
         return;
-    if (which == View::compact)
+    if (which == View::compact && ! config.sharedViewSize)
     {
         if (offersCompactView())
         {
@@ -142,8 +142,8 @@ juce::ValueTree Session::saved() const
         state.setProperty (uiScaleProperty, percent, nullptr);
     if (offersCompactView())
     {
-        state.setProperty (compactWidthProperty, compactWidth.load(), nullptr);
-        state.setProperty (compactHeightProperty, compactHeight.load(), nullptr);
+        state.setProperty (compactWidthProperty, editorSize (View::compact).x, nullptr);
+        state.setProperty (compactHeightProperty, editorSize (View::compact).y, nullptr);
     }
     if (view() == View::compact)
         state.setProperty (viewProperty, compactViewText, nullptr);
@@ -166,7 +166,11 @@ bool Session::restore (juce::ValueTree state, const ViewReader& readView)
         setEditorSize ({ juce::roundToInt (restoredNumber (state.getProperty (editorWidthProperty, defaultSize.x), defaultSize.x, minimum.x, maximum.x)),
                          juce::roundToInt (restoredNumber (state.getProperty (editorHeightProperty, defaultSize.y), defaultSize.y, minimum.y, maximum.y)) });
     }
-    if (offersCompactView())
+    // For older sessions with independent sizes, keep the size of the layout saved on screen.
+    const bool savedCompact = state.getProperty (formerViewProperty).toString() == compactViewText
+                           || state.getProperty (viewProperty).toString() == compactViewText;
+    if (offersCompactView() && (! config.sharedViewSize || (savedCompact && state.hasProperty (compactWidthProperty)
+                                                           && state.hasProperty (compactHeightProperty))))
     {
         const auto& [defaultSize, minimum, maximum] = config.compactWindow;
         setEditorSize ({ juce::roundToInt (restoredNumber (state.getProperty (compactWidthProperty, defaultSize.x), defaultSize.x, minimum.x, maximum.x)),

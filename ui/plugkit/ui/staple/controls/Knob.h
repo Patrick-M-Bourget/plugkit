@@ -42,6 +42,7 @@ public:
     explicit Knob (float diameter, const juce::String& name = {});
     ~Knob() override;
 
+    void setDiameter (float size) { diameter = size; repaint(); }
     float getDiameter() const { return diameter; }
     // The side of the square it needs: its face, the shadow under it and its ring lane.
     int getIdealSize() const;

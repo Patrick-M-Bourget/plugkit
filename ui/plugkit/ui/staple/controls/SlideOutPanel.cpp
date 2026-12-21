@@ -281,7 +281,7 @@ void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
         if (icon != nullptr)
             addAndMakeVisible (*icon);
     putInOrder();
-    if (shown == Knobs::oneWithRing) setSize (idealWidth(), idealHeight());
+    setSize (idealWidth(), idealHeight());
     resized();
 }
 
@@ -293,8 +293,18 @@ void SlideOutPanel::setMiddle (juce::Component* control)
     if (middle != nullptr)
         addAndMakeVisible (*middle);
     putInOrder();
-    if (shown == Knobs::oneWithRing) setSize (idealWidth(), idealHeight());
+    setSize (idealWidth(), idealHeight());
     resized();
+}
+
+void SlideOutPanel::setLower (juce::Component* control)
+{
+    if (lower != nullptr && lower != control)
+        removeChildComponent (lower);
+    lower = control;
+    if (lower != nullptr)
+        addChildComponent (lower);
+    setKnobs (shown);
 }
 
 void SlideOutPanel::setAccentColour (juce::Colour colour)
@@ -307,6 +317,8 @@ void SlideOutPanel::setKnobs (Knobs knobs)
 {
     shown = knobs;
     const bool two = shown == Knobs::two;
+    first.setDiameter (two ? tokens::knob::small : 40.0f);
+    if (lower) lower->setVisible (! two);
     second.setVisible (two);
     secondLabel.setVisible (two);
     // Unused, it needs no help line (staple::controlsWithoutHelp passes it).
@@ -353,16 +365,18 @@ void SlideOutPanel::addSecondRing (juce::Component& r, int middleRowHeight, int 
 
 int SlideOutPanel::idealHeight() const
 {
-    return slideOut::height + (secondRing ? 2 * slideOut::gap + middleHeight : 0);
+    return slideOut::height + (secondRing ? slideOut::gap + middleHeight : 0);
 }
 
 int SlideOutPanel::idealWidth() const
 {
     if (secondRing)
         return slideOut::width - slideOut::columnWidth + std::max (2 * ringColumn, leftWidth + slideOut::iconGap + slideOut::icon);
-    if (shown == Knobs::two) return slideOut::width;
+    // A single switch shares the selector row. Keep the full selector width.
+    if (shown == Knobs::two)
+        return slideOut::width + (middle && ! leftIcon && rightIcon ? slideOut::iconGap + slideOut::icon : 0);
     // A lone ring with a threshold fader (Gate1) needs no empty action column.
-    const int actions = (leftIcon || rightIcon || middle) ? slideOut::columnWidth + slideOut::gap : 0;
+    const int actions = (leftIcon || rightIcon || middle || lower) ? slideOut::columnWidth + slideOut::gap : 0;
     return slideOut::width - slideOut::columnWidth + actions + ringColumn;
 }
 
@@ -370,7 +384,7 @@ void SlideOutPanel::putInOrder()
 {
     int order = 0;
     juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, knobIcon, &first, ring, secondShown, secondRing })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, secondShown ? nullptr : lower, knobIcon, &first, ring, secondShown, secondRing })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
@@ -488,26 +502,32 @@ void SlideOutPanel::resized()
     fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
     area.removeFromLeft (slideOut::gap);
     const int actions = shown == Knobs::oneWithRing ? area.getWidth() - ringColumn : slideOut::columnWidth;
-    auto column = area.removeFromLeft (secondRing ? area.getWidth() : std::min (actions, slideOut::columnWidth));
+    auto column = area.removeFromLeft (shown == Knobs::two ? area.getWidth() : std::min (actions, slideOut::columnWidth));
     const int knob = static_cast<int> (tokens::knob::small);
 
     if (shown == Knobs::oneWithRing)
     {
-        // The icons and the control under them centred down the column; the knob in its own column at the right, its
-        // face at the panel's middle and its label under its ring's lane.
-        const int stack = slideOut::icon + slideOut::iconGap + slideOut::buttonHeight;
+        // Centre the occupied rows together. A readout (e.g. Duck) gets its own row,
+        // so it never depends on hand-positioned bounds in the editor.
+        const int icons = (leftIcon ? 1 : 0) + (rightIcon ? 1 : 0);
+        const int gap = slideOut::iconGap * 2;
+        const int rows = (icons ? 1 : 0) + (middle ? 1 : 0) + (lower ? 1 : 0);
+        const int stack = (icons ? slideOut::icon : 0) + (middle ? slideOut::buttonHeight : 0)
+                        + (lower ? slideOut::icon : 0) + std::max (0, rows - 1) * gap;
         column = column.withSizeKeepingCentre (column.getWidth(), stack);
-        auto toggles = column.removeFromTop (slideOut::icon);
-        if (rightIcon != nullptr)
-            rightIcon->setBounds (toggles.removeFromRight (slideOut::icon));
-        toggles.removeFromRight (slideOut::iconGap);
-        if (leftIcon != nullptr)
-            leftIcon->setBounds (toggles.removeFromRight (slideOut::icon));
-        if (middle != nullptr)
-            middle->setBounds (column.removeFromBottom (slideOut::buttonHeight));
+        if (icons)
+        {
+            auto toggles = column.removeFromTop (slideOut::icon).withSizeKeepingCentre (
+                icons * slideOut::icon + (icons - 1) * gap, slideOut::icon);
+            if (leftIcon) leftIcon->setBounds (toggles.removeFromLeft (slideOut::icon));
+            if (rightIcon) rightIcon->setBounds (toggles.removeFromRight (slideOut::icon));
+            column.removeFromTop (gap);
+        }
+        if (middle) middle->setBounds (column.removeFromTop (slideOut::buttonHeight));
+        if (lower) lower->setBounds (column.removeFromBottom (slideOut::icon));
         if (actions > 0) area.removeFromLeft (slideOut::gap);
         auto ringArea = area.removeFromLeft (ringColumn);
-        const int reach = knob / 2 + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
+        const int reach = juce::roundToInt (first.getFaceRadius()) + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
         const juce::Point<int> centre { ringArea.getCentreX(), ringArea.getCentreY() - (slideOut::knobLabelGap + slideOut::knobLabelHeight) / 2 };
         const int side = first.getIdealSize();
         first.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
@@ -520,20 +540,32 @@ void SlideOutPanel::resized()
         return;
     }
 
-    if (secondRing)
+    if (secondRing || column.getWidth() > slideOut::columnWidth)
     {
-        auto top = column.removeFromTop (slideOut::icon);
-        if (rightIcon) rightIcon->setBounds (top.removeFromRight (slideOut::icon));
+        auto top = column.removeFromTop (slideOut::buttonHeight);
+        if (rightIcon) rightIcon->setBounds (top.removeFromRight (slideOut::icon).withSizeKeepingCentre (slideOut::icon, slideOut::icon));
         if (leftIcon) leftIcon->setBounds (top.removeFromLeft (leftWidth));
-        column.removeFromTop (slideOut::iconGap);
-        if (middle) middle->setBounds (column.removeFromTop (middleHeight));
+        if (middle)
+        {
+            if (secondRing)
+            {
+                column.removeFromTop (slideOut::iconGap);
+                middle->setBounds (column.removeFromTop (middleHeight));
+            }
+            else
+                middle->setBounds (top.removeFromLeft (slideOut::columnWidth));
+        }
+        // Group the captions with the faces, including the outer lane on Release.
+        const int lane = secondRing ? juce::roundToInt (ParameterRing::offset + ParameterRing::lane) : 0;
+        const int group = knob + 2 * lane + slideOut::knobLabelGap + slideOut::knobLabelHeight;
+        column = column.withSizeKeepingCentre (column.getWidth(), group);
         auto labels = column.removeFromBottom (slideOut::knobLabelHeight);
         firstLabel.setBounds (labels.removeFromLeft (labels.getWidth() / 2));
         secondLabel.setBounds (labels);
         const int centre = column.getCentreY();
         first.setBounds (juce::Rectangle<int> (first.getIdealSize(), first.getIdealSize()).withCentre ({ firstLabel.getBounds().getCentreX(), centre }));
         second.setBounds (juce::Rectangle<int> (second.getIdealSize(), second.getIdealSize()).withCentre ({ secondLabel.getBounds().getCentreX(), centre }));
-        secondRing->setBounds (second.getBounds());
+        if (secondRing) secondRing->setBounds (second.getBounds());
         if (ring) ring->setBounds (first.getBounds());
         return;
     }

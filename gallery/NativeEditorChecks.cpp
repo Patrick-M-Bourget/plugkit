@@ -207,7 +207,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 ok = ok && good;
             };
             auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
-                if (pass != 0 && suffix != "-fit") return;
+                if (pass != 0 && suffix != "-fit" && suffix != "-controls-narrow") return;
                 auto* target = container ? container : editor;
                 const auto image = target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
@@ -866,18 +866,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (studies.parameter ("gate_listen").getValue() < 0.5f, "Key Listen ends in study");
                 return true;
             };
-            const auto checkSlideOut = [&] (staple::Icon primary, std::optional<staple::Icon> secondary = {}) {
+            const auto checkSlideOut = [&] (std::optional<staple::Icon> primary, std::optional<staple::Icon> secondary = {}) {
                 auto* slide = first<staple::SlideOutPanel> (*editor);
                 if (! slide || ! slide->isShowing()) return false;
                 const auto matches = [] (staple::Knob& dial, staple::Icon icon) {
                     return dial.isShowing() && dial.getLook() == staple::Knob::Look::refined && dial.getGlyph() == icon;
                 };
-                check (matches (slide->firstKnob(), primary), "refined slide-out face");
+                if (primary) check (matches (slide->firstKnob(), *primary), "refined slide-out face");
+                else check (slide->firstKnob().isShowing() && slide->firstKnob().paintFaceContent != nullptr, "numeric ratio");
                 if (secondary)
                     check (matches (slide->secondKnob(), *secondary), "refined second slide-out face");
                 else
                     check (! slide->secondKnob().isShowing(), "single slide-out face");
-                save ("-slide");
+                save (pass == 0 ? "-slide" : "-controls-narrow", pass == 0 ? nullptr : viewport);
                 if (info.slug == "delay1" || info.slug == "reverb1")
                 {
                     const bool reverb = info.slug == "reverb1";
@@ -1055,7 +1056,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (140);
                 check (first<staple::ThresholdFader> (*editor, "Gate Threshold", true) != nullptr, "Gate fader");
                 check (first<staple::ParameterRing> (*editor, "Gate Hold", true) != nullptr, "Gate Hold ring");
-                for (const auto* name : { "Range", "Gate Attack", "Gate Release" })
+                for (const auto* name : { "Ratio", "Gate Attack", "Gate Release" })
                 {
                     auto* dial = first<staple::Knob> (*editor, name);
                     check (dial && dial->isShowing(), "shared compressor and gate panel");
@@ -1076,6 +1077,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* wheel = first<staple::Knob> (*editor, "Comp", true);
                 if (! spectrum || ! level || ! wheel || ! spectrum->onClick || ! level->onClick) return false;
                 const auto before = wheel->getScreenBounds();
+                if (! checkAudition ("Detection Audition")) return false;
+                auto* curveTab = first<juce::Button> (*editor, "Curve", true);
+                if (! curveTab || ! curveTab->onClick) return false;
+                curveTab->onClick();
+                pump (200);
+                if (! checkAudition ("Detection Audition")) return false;
+                save ("-curve");
                 spectrum->onClick();
                 pump (360);
                 check (first<FooterReadout> (*editor, "Detection High-Pass Frequency", true) != nullptr, "detector frequency");
@@ -1225,12 +1233,44 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (history.undoSteps() > steps) history.undo();
                     pump (200);
                     check (before == snapshot(), "undo restores pre-Learn settings");
+
+                    auto* automatic = first<staple::IconButton> (*editor, "Auto Threshold", true);
+                    auto* mode = parameter ("auto_threshold");
+                    if (! automatic || ! mode) return false;
+                    check (! automatic->getToggleState() && mode->getValue() < 0.5f, "Auto starts off");
+                    const auto stored = parameter ("threshold")->getValue();
+                    automatic->setToggleState (true, juce::sendNotificationSync);
+                    pump (200);
+                    check (mode->getValue() > 0.5f && read ("comp_follow") < 0.5f, "Auto owns Threshold");
+                    const auto autoState = snapshot();
+                    const float initialDb = read ("comp_threshold");
+                    for (int n = 0; n < 100 && std::abs (read ("comp_threshold") - initialDb) < 2; ++n)
+                        pump (100);
+                    check (std::abs (read ("comp_threshold") - initialDb) >= 2, "study tracks detector-driven movement");
+                    check (autoState == snapshot() && history.undoSteps() == steps + 1
+                           && parameter ("threshold")->getValue() == stored, "Auto leaves host values and undo history still");
+                    editor->helpStrip().showHelpOf (automatic);
+                    save ("-auto");
+                    const float moving = read ("comp_threshold");
+                    automatic->setToggleState (false, juce::sendNotificationSync);
+                    pump (250);
+                    check (mode->getValue() < 0.5f && std::abs (read ("comp_threshold") - moving) < 1.0f
+                           && history.undoSteps() == steps + 2, "Auto off retains the moving threshold");
+                    history.undo();
+                    pump (180);
+                    check (automatic->getToggleState(), "undo restores Auto");
+                    edit ("comp_threshold", -29);
+                    check (! automatic->getToggleState() && std::abs (read ("comp_threshold") + 29) < 0.01f
+                           && history.undoSteps() == steps + 2, "manual study grab leaves Auto in one edit");
+                    for (int n = history.undoSteps() - steps; n > 0; --n) history.undo();
+                    pump (180);
+                    check (before == snapshot(), "undo restores pre-Auto settings");
                 }
-                auto* opener = first<staple::IconButton> (*editor, "Compressor Panel");
-                if (! opener || ! opener->onClick) return false;
-                opener->onClick();
-                pump (350);
-                if (! checkSlideOut (staple::Icon::transients)) return false;
+                auto* ratioDial = first<staple::Knob> (*editor, "Ratio", true);
+                check (ratioDial && ratioDial->paintFaceContent && first<staple::ParameterRing> (*editor, "Knee", true)
+                       && first<staple::ParameterRing> (*editor, "Max GR", true), "main ratio and dynamics rings");
+                check (! first<staple::IconButton> (*editor, "Compressor Panel"), "no Comp drawer");
+                save (pass == 0 ? "-controls" : "-controls-narrow", pass == 0 ? nullptr : viewport);
                 const auto start = history.undoSteps();
                 groupedChoice ([&] { edit ("comp_style", 2); });
                 check (parameter ("style")->getCurrentValueAsText() == "FET" && read ("comp_follow") > 0.5f, "production style");
@@ -1265,8 +1305,6 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (100);
                 check (std::isinf (read ("ratio")) && parameter ("style")->getCurrentValueAsText() == "FET", "undo Quick profile");
                 for (int n = history.undoSteps() - start; n > 0; --n) history.undo();
-                opener->onClick();
-                pump (350);
             }
             if (info.slug == "delay1" || info.slug == "reverb1" || info.slug == "gate1")
             {
@@ -1398,7 +1436,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (! toggle || ! toggle->onClick) return false;
                 toggle->onClick();
                 pump (300);
-                check (editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
+                check (info.slug == "comp1" ? editor->getLocalBounds() == fullSize
+                                               : editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
                 save ("-compact");
                 if (info.slug == "comp1")
@@ -1413,6 +1452,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     learn->onClick();
                     pump (140);
                     check (! learn->getToggleState() && before == snapshot(), "Compact cancellation");
+                    auto* automatic = first<staple::IconButton> (*editor, "Auto Threshold", true);
+                    if (! automatic) return false;
+                    automatic->setToggleState (true, juce::sendNotificationSync);
+                    pump (250);
+                    check (automatic->getToggleState(), "Compact Auto");
+                    save ("-compact-auto");
+                    history.undo();
+                    pump (200);
+                    check (before == snapshot(), "undo Compact Auto");
                 }
                 openLibrary ("-compact-library");
                 dismissLibrary();

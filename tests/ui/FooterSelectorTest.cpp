@@ -47,6 +47,21 @@ TEST_CASE ("A footer selector is its label, then its choice in a filled box, the
     CHECK (f.selector.getNumChildComponents() == 1);
 }
 
+TEST_CASE ("Footer chevrons indicate a dropdown in both states and use colour for an open panel")
+{
+    for (const auto gap : { 8.0f, 10.0f })
+    {
+        const auto closed = staple::TextChip::footerChevron (gap);
+        const auto open = staple::TextChip::footerChevron (gap, true);
+        CHECK (closed.icon == staple::Icon::dropdown);
+        CHECK (open.icon == closed.icon);
+        CHECK (open.size == closed.size);
+        CHECK (open.gap == closed.gap);
+        CHECK_FALSE (closed.expanded);
+        CHECK (open.expanded);
+    }
+}
+
 TEST_CASE ("A footer selector's box shows the parameter's choice and picks one as a ChoiceChip does")
 {
     Footer f;
@@ -72,7 +87,7 @@ TEST_CASE ("A footer selector's choice and look come from its config")
     host.editor->removeChildComponent (&selector);
 }
 
-TEST_CASE ("A footer selector's box is filled whatever its config, padded around its text and an up chevron, and read as a value")
+TEST_CASE ("A footer selector's box is filled whatever its config, padded around its text and a down chevron, and read as a value")
 {
     Footer f;
     auto& box = f.selector.chip();

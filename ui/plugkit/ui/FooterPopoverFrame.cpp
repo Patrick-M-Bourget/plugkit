@@ -67,7 +67,7 @@ void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& foot
 {
     // Only a readout with a panel gets a chevron. Match Advanced in both states.
     const auto showState = [&readout] (bool open) {
-        readout.setChevron (staple::TextChip::Chevron { open ? staple::Icon::dropdown : staple::Icon::chevronUp, 10.0f, 8.0f, 0.6f });
+        readout.setChevron (staple::TextChip::footerChevron (8.0f, open));
         readout.setOpen (open);
     };
     showState (false);

@@ -15,7 +15,7 @@ namespace staple
 
 // Staple's text button (HANDOFF.md §1.2). Filled: fill1 with r2 corners, its text in fs2 or fs3 at 500,
 // with an optional chevron after it (the Display Range chip's 8 px dropdown, the Analyzer button's
-// chevron up). Plain: text only, with a fill1 box on hover (A/B Compare, Copy, the footer readouts, the
+// 10 px dropdown). Plain: text only, with a fill1 box on hover (A/B Compare, Copy, the footer readouts, the
 // Preset browser's actions). Numbers keep their width (Manrope's tabular figures). Hover lights it
 // (staple::lit); disabled, it dims to 35 %. A screen reader reads it as a button by its title, or,
 // for a chip whose text is a value (setTextIsValue), reads that text as its value.
@@ -33,7 +33,14 @@ public:
     {
         Icon icon = Icon::dropdown;
         float size = 8.0f, gap = 5.0f, alpha = 0.55f;
+        bool expanded = false;
     };
+
+    // Menu placement follows available space. The indicator always points down.
+    static Chevron footerChevron (float gap, bool expanded = false)
+    {
+        return { Icon::dropdown, 10.0f, gap, 0.6f, expanded };
+    }
 
     TextChip (const juce::String& text, Look look, float fontSize = tokens::size::fs3, Weight weight = Weight::medium);
 

@@ -100,7 +100,9 @@ const Definition definitions[numIcons] = {
     { "inflate", 16, 16, "M1 12 Q8 1 15 12" },
     { "clip", 16, 16, "M0 13 L4 5 H12 L16 13" },
     { "compactView", 16, 16, "M2 3 H14 M4 8 H12 V13 H4 Z" },
-    { "fullView", 16, 16, "M2 2.5 H14 V13.5 H2 Z M2 6 H14" }
+    { "fullView", 16, 16, "M2 2.5 H14 V13.5 H2 Z M2 6 H14" },
+    // Learn uses a four-point glint and a smaller companion. Keep Search and Shimmer distinct.
+    { "learn", 16, 16, "M6.25 3.5 Q6.95 8.3 11.75 9 Q6.95 9.7 6.25 14.5 Q5.55 9.7 0.75 9 Q5.55 8.3 6.25 3.5 Z M12.5 1 V5.5 M10.25 3.25 H14.75" }
 };
 
 const Definition& definitionOf (Icon icon)

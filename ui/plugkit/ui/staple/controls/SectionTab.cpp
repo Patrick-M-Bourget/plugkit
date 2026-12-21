@@ -143,7 +143,7 @@ void SectionTab::setOpener (std::function<void (bool open)> onOpenChange)
     openChanged = std::move (onOpenChange);
     if (chevron == nullptr)
     {
-        chevron = std::make_unique<IconButton> ("Show " + section, Icon::chevronUp);
+        chevron = std::make_unique<IconButton> ("Show " + section, Icon::dropdown);
         chevron->setIconSize (13.0f);
         chevron->onClick = [this] { setOpen (! opened); };
         chevron->onStateChange = [this] { repaint(); };
@@ -183,7 +183,6 @@ void SectionTab::showOpen()
     if (chevron == nullptr)
         return;
     chevron->setTitle ((opened ? "Hide " : "Show ") + section);
-    chevron->setIconRotation (opened ? juce::MathConstants<float>::pi : 0.0f);
     chevron->setRestColour (opened ? colour::text1 : colour::refinedLabel);
 }
 

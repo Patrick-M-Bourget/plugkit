@@ -18,25 +18,14 @@ inline void configureCompFace (staple::Knob& dial, std::function<bool()> followi
 {
     dial.spokenValue = [following, &threshold] (double percent) {
         return following() ? valueText::percent (percent)
-                           : "Manual " + valueText::signedDb (threshold.convertFrom0to1 (threshold.getValue()));
+                           : "Threshold " + valueText::signedDb (threshold.convertFrom0to1 (threshold.getValue()));
     };
     dial.setGlyph (std::nullopt);
     dial.paintFaceContent = [&dial, follows = std::move (following), &threshold] (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
         const bool linked = follows();
         const auto reading = linked ? valueText::percent (dial.getValue()) : valueText::signedDb (threshold.convertFrom0to1 (threshold.getValue()));
-        staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, reading, linked ? "" : "Manual");
+        staple::paintWheelReadout (g, face.getCentre(), dial.getDiameter(), ink, reading, {});
     };
 }
 
-// Keep the timing controls to the left of Comp. The existing drawer exposes
-// independent Threshold and Ratio without replacing the style's Comp curve.
-inline void addMainRow (staple::HeroRow& row, staple::HeroControl& attack, staple::HeroControl& release,
-                        staple::HeroControl& comp, staple::SlideOutPanel& panel, std::function<bool()> following,
-                        juce::RangedAudioParameter& threshold)
-{
-    configureCompFace (comp.knob(), std::move (following), threshold);
-    row.add (attack);
-    row.add (release);
-    row.add (comp, &panel, "Compressor Panel", "Open Threshold, Ratio and Knee");
-}
 } // namespace plugkit::ui::compressor
