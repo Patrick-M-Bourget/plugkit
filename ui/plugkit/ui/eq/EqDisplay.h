@@ -27,8 +27,13 @@
 #include <set>
 #include <vector>
 
+namespace staple { class DisplayRangeChip; }
+
 namespace plugkit::ui::eq
 {
+class BandPanel;
+class DetectionRangeBar;
+
 
 // The EQ curve with a handle per Band, over the Analyzer's pre-EQ, post-EQ and Sidechain spectra.
 // Double-click adds a Bell; a ghost Bell follows the mouse over empty space to show where. Click a
@@ -282,5 +287,10 @@ private:
     // stall); true while any of them moved.
     bool stepFades (double seconds);
 };
+
+// EQ1's full editor and its Gallery study share the same selection, help and overlay anchoring.
+// Embedded EQ displays can still supply their own editing controls.
+void connectBandControls (EqDisplay&, BandPanel&, DetectionRangeBar&, staple::DisplayRangeChip&);
+void layOutBandControls (const EqDisplay&, BandPanel&, DetectionRangeBar&, staple::DisplayRangeChip&);
 
 } // namespace plugkit::ui::eq

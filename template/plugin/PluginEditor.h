@@ -30,9 +30,6 @@ public:
     juce::Component& body() { return bodyComponent; }
     Footer& footer() { return footerComponent; }
 
-protected:
-    void layOutBody (juce::Rectangle<int> area) override;
-
 private:
     juce::Component bodyComponent;
     Footer footerComponent;

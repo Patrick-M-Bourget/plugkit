@@ -187,9 +187,7 @@ public:
         const auto children = stage.getChildren();
         for (auto* child : children)
             study.addChildComponent (child);
-        content().addAndMakeVisible (study);
-        study.setExplicitFocusOrder (firstFocusOrder);
-        open (footer);
+        open (study, footer);
     }
     void layOutBody (juce::Rectangle<int> area) override
     {
@@ -396,12 +394,10 @@ public:
 
     CompressorEditor (GalleryProcessor& p, Session& session, Compressor& model)
         : PreviewShell (p, session, { "comp1", "bypass" }), footer (p, p.parameterState(), session, footerConfig (model)),
-          source (p.parameter ("comp_source"), session.editHistory(), "Source"),
-          style (p.parameter ("comp_style"), session.editHistory(), "Style"),
+          source (p.parameter ("comp_source"), session.editHistory(), "Source", FooterSelector::presetChoice()),
+          style (p.parameter ("comp_style"), session.editHistory(), "Style", FooterSelector::presetChoice()),
           view (p.parameter ("comp_view"), session.editHistory(), "Mode")
     {
-        content().addAndMakeVisible (body);
-        body.setExplicitFocusOrder (firstFocusOrder);
         staple::setHelp (source, "Load timing and detector settings for the source while keeping Threshold.");
         staple::setHelp (style, "Choose how the compressor responds to peaks and recovers.");
         staple::setHelp (view, "Switch between the Quick fader and detailed compressor controls.");
@@ -409,7 +405,7 @@ public:
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
-        open (footer);
+        open (body, footer);
     }
 
     void layOutBody (juce::Rectangle<int> area) override

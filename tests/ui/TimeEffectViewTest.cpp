@@ -224,6 +224,24 @@ TEST_CASE ("A Time-effect View has a switch of two or three views, titled with t
     CHECK (three.viewSwitch().chosen() == 0);
 }
 
+TEST_CASE ("Time effect actions and the Duck & Gate card follow an inset display")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field", "Frequency" });
+    view.setBounds (17, 23, 700, 320);
+    const auto selector = view.viewSwitch().getBounds() + view.getPosition();
+    const auto freeze = view.freezeTarget();
+    const auto taps = view.tapsTarget();
+    CHECK (freeze == TimeEffectView::freezeBounds (selector));
+    CHECK (taps == freeze.translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
+    const auto card = view.duckGateArea();
+    constexpr int gap = staple::tokens::layout::gap;
+    CHECK (card.getY() == taps.getBottom() + gap);
+    CHECK (card.getBottom() == view.getBottom());
+    CHECK (card.getX() == view.getX() + gap);
+    CHECK (card.getRight() == view.getRight() - gap);
+}
+
 TEST_CASE ("A view with no state words draws no State Light, its top row clear right of the switch")
 {
     Editor host;

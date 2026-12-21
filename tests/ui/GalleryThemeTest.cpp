@@ -21,6 +21,8 @@
 #include "../../gallery/GatePreview.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/DetectionRangeBar.h"
+#include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 #include "plugkit/ui/eq/BandPanel.h"
 #include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/staple/controls/Knob.h"
@@ -304,6 +306,13 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
     auto* panel = harness::findChild<eq::BandPanel> (page);
     REQUIRE (panel != nullptr);
+    auto* zoom = harness::findChild<staple::DisplayRangeChip> (*shell);
+    auto* detection = harness::findChild<eq::DetectionRangeBar> (*shell);
+    REQUIRE (zoom != nullptr);
+    REQUIRE (detection != nullptr);
+    CHECK (staple::helpAt (zoom).title == "Display Range");
+    CHECK (staple::helpAt (detection).title == "Detection Range");
+    CHECK (zoom->getRight() == display->getRight() - 6);
     CHECK (panel->getBottom() == display->getBottom() - 36);
     CHECK (display->getBottom() == display->getParentHeight());
     auto* button = harness::findChild<AnalyzerButton> (page);
@@ -329,6 +338,7 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     toggle->setToggleState (false, juce::sendNotificationSync);
     CHECK_FALSE (meter->isVisible());
     CHECK (display->getWidth() > width);
+    CHECK (zoom->getRight() == display->getRight() - 6);
     toggle->setToggleState (true, juce::sendNotificationSync);
     CHECK (meter->isVisible());
     CHECK (display->getWidth() == width);
@@ -1845,6 +1855,8 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* channel = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Time Channel"; });
     REQUIRE (start != nullptr);
     REQUIRE (channel != nullptr);
+    CHECK_FALSE (selector ("Style")->chip().choiceConfig().steps);
+    CHECK (selector ("Stereo")->chip().choiceConfig().steps);
     CHECK (selector ("Style")->getX() < selector ("Stereo")->getX());
     REQUIRE (start->isVisible());
     CHECK_FALSE (channel->isVisible());
@@ -1976,6 +1988,9 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         CHECK (harness::findChild<FooterAdvanced> (*frame) == nullptr);
+        auto* sourceMenu = harness::findChild<FooterSelector> (*frame, [] (auto& c) { return c.getName() == "Source"; });
+        REQUIRE (sourceMenu != nullptr);
+        CHECK_FALSE (sourceMenu->chip().choiceConfig().steps);
         auto* panel = harness::findChild<staple::ControlSlab> (*frame);
         auto* heroes = harness::findChild<staple::HeroRow> (*frame);
         REQUIRE (panel != nullptr);
@@ -2664,4 +2679,28 @@ TEST_CASE ("Gallery output follows the production gain, mute, Auto Gain and bypa
     CHECK (std::abs (simple.read().outputDb + 6) < 0.01);
     noise.set ("bypass", 1);
     CHECK (simple.read().notApplied);
+}
+
+TEST_CASE ("Detector audition releases on button up while Gate Key Listen stays latched")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    staple::IconButton key ("Key Listen", staple::Icon::headphones);
+    staple::IconButton audition ("Detection Audition", staple::Icon::headphones);
+    plugkit::ui::detector::configureSwitch (key, true);
+    int transitions = 0;
+    plugkit::ui::detector::configureAudition (audition, [&] (bool held) {
+        ++transitions;
+        CHECK (held == audition.isLit());
+    });
+    CHECK (key.getClickingTogglesState());
+    CHECK_FALSE (audition.getClickingTogglesState());
+    CHECK (audition.getTooltip().isEmpty());
+    key.setToggleState (true, juce::dontSendNotification);
+    audition.setState (juce::Button::buttonDown);
+    CHECK (audition.isLit());
+    audition.setState (juce::Button::buttonOver);
+    CHECK_FALSE (audition.isLit());
+    audition.setState (juce::Button::buttonNormal);
+    CHECK (transitions == 2);
+    CHECK (key.isLit());
 }

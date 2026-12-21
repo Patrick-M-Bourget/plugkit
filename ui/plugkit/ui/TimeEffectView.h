@@ -239,6 +239,20 @@ public:
         constexpr int side = 26;
         return { afterSwitch (selector.getRight()), selector.getCentreY() - side / 2, side, side };
     }
+    // Sibling controls live in the view's parent. The Duck & Gate card can use the
+    // whole display below the actions, down to the line where the strip begins.
+    juce::Rectangle<int> freezeTarget() const { return freezeBounds (views.getBounds() + getPosition()); }
+    juce::Rectangle<int> tapsTarget() const
+    {
+        const auto freeze = freezeTarget();
+        return freeze.translated (freeze.getWidth() + lightGap / 2, 0);
+    }
+    juce::Rectangle<int> duckGateArea() const
+    {
+        constexpr int gap = staple::tokens::layout::gap;
+        const int top = freezeTarget().getBottom() + gap;
+        return getBounds().reduced (gap, 0).withTop (juce::jmin (top, getBottom()));
+    }
     // Whether the State Light is drawn: it has a running word.
     bool hasStateLight() const { return runningWord.isNotEmpty(); }
     // A handle's disc and how near it a press takes it; a value pill's height, the text's padding and its gap from the
