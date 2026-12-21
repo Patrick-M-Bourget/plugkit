@@ -54,6 +54,7 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
     REQUIRE (section.openButton() != nullptr);
     CHECK (section.idealWidth() > 2 * static_cast<int> (staple::tokens::tab::sideIcon));
     CHECK (section.openButton()->getTitle() == "Show Duck & Gate");
+    CHECK (section.openButton()->getIcon() == staple::Icon::dropdown);
     CHECK_FALSE (section.isLit());
     on = true;
     CHECK (section.isLit());
@@ -64,6 +65,7 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
     CHECK (opens == 1);
     CHECK (section.isLit());
     CHECK (section.openButton()->getTitle() == "Hide Duck & Gate");
+    CHECK (section.openButton()->getIcon() == staple::Icon::dropdown);
     section.openButton()->onClick();
     host.settle();
     CHECK_FALSE (section.isOpen());

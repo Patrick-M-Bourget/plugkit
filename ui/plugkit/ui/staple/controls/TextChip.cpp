@@ -94,9 +94,9 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const float alpha = enabledAlpha (*this);
     const auto bounds = getLocalBounds().toFloat();
-    // The upward selectors in the footer share its surface, like Output.
+    // The selectors in the footer share its surface, like Output.
     // Keep their existing padding, value ink and menu affordance.
-    const bool footerChoice = chevron && chevron->icon == Icon::chevronUp && inFooter (*this);
+    const bool footerChoice = chevron && inFooter (*this);
     if (look == Look::filled && ! footerChoice)
     {
         const auto refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
@@ -119,7 +119,7 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
     auto area = bounds.withTrimmedLeft (paddingLeft).withTrimmedRight (paddingRight);
     if (chevron)
     {
-        const bool expanded = chevron->icon == Icon::dropdown && inFooter (*this);
+        const bool expanded = chevron->expanded && footerChoice;
         const auto arrow = expanded ? staple::LookAndFeel::accent (*this, ink).withMultipliedAlpha (alpha) : ink;
         drawIcon (g, chevron->icon, area.removeFromRight (chevron->size).withSizeKeepingCentre (chevron->size, chevron->size),
                   arrow.withMultipliedAlpha (expanded ? 0.9f : chevron->alpha));

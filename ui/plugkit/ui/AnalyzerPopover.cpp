@@ -87,7 +87,7 @@ AnalyzerButton::AnalyzerButton() : staple::TextChip (analyzerButtonText ({}), Lo
     setTitle ("Analyzer");
     setTextIsValue (true);
     staple::setHelp (*this, "What the spectrum behind the curves shows; click for its settings");
-    setChevron (Chevron { .icon = staple::Icon::chevronUp, .size = 10.0f, .gap = 10.0f, .alpha = 0.6f });
+    setChevron (footerChevron (10.0f));
     setPadding (buttonPaddingLeft, buttonPaddingRight);
 }
 

@@ -96,9 +96,6 @@
 
 namespace gallery
 {
-#if defined (PLUGKIT_GALLERY_COMP1)
-void bindCompLearn (juce::Component&, Specimen&, staple::HeroControl&);
-#endif
 
 namespace
 {
@@ -828,7 +825,7 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     s.place (low, {});
     s.place (widthRing, {});
     s.place (channels, {});
-    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "DUCK", "Gate Release", "REL");
     s.stage().addChildComponent (panel);
     auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
     tab.isOn = [&p = page.processor] {
@@ -1846,7 +1843,7 @@ void reverbPage (PageContext& page)
                          "reverb_hold_sync", "reverb_hold_note", "pre_delay_note", "delay_tempo" })
             s.make<juce::ParameterAttachment> (page.parameter (id), update);
         update (0);
-        auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "Release", "", "");
+        auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "RELEASE", "", "");
         card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
         auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
@@ -2339,7 +2336,7 @@ staple::SlideOutPanel& compressorGate (PageContext& page, Specimen& s, const Com
 {
     using namespace plugkit::ui;
     auto& enabled = page.parameter ("gate_on");
-    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Gate Attack", "Attack", "Gate Release", "Release");
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Gate Attack", "ATK", "Gate Release", "REL");
     auto& power = s.make<staple::IconButton> ("Gate", staple::Icon::power);
     auto& hold = s.make<staple::ParameterRing> (panel.secondKnob(), page.parameter ("comp_gate_hold"));
     auto& range = s.make<PopoverSlider> (PopoverSlider::Fill::fromLeft, "Gate Range");
@@ -2698,34 +2695,23 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     staple::setHelp (hold, "Keep gain reduction steady for this long before release begins.", "Hold");
     release.addRing (hold);
     release.setTopIcons ({ &autoReleaseAction (page, s) });
-    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Ratio", "Ratio", "", "");
-    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
-    panel.firstKnob().setBipolar (false);
-    panel.threshold().describe (page.parameter ("comp_threshold"));
-    s.make<staple::ThresholdAttachment> (panel.threshold(), page.parameter ("comp_threshold"), nullptr, nullptr);
-    refine (panel.firstKnob(), staple::Icon::transients);
-    s.make<Attachment> (page.parameter ("ratio"), panel.firstKnob());
-    auto& knee = s.make<staple::ParameterRing> (panel.firstKnob(), page.parameter ("knee"));
-    knee.setStyle (staple::ParameterRing::Style::hairline);
-    staple::setHelp (knee, "Increase the knee for a gentler transition around the threshold.", "Knee");
-    panel.addRing (knee);
-    auto& follow = s.make<staple::PillButton> ("Follow");
-    follow.setClickingTogglesState (true);
-    panel.setMiddle (&follow);
-    auto& label = s.make<juce::Label>();
-    label.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
-    label.setJustificationType (juce::Justification::centred);
-    label.setColour (juce::Label::textColourId, colour::refinedLabel);
-    label.setInterceptsMouseClicks (false, false);
-    panel.addAndMakeVisible (label);
+    auto& range = s.make<staple::ParameterRing> (comp.knob(), page.parameter ("comp_range"));
+    range.setTitle ("Max GR");
+    range.setStyle (staple::ParameterRing::Style::hairline);
+    comp.addRing (range);
     auto& row = s.make<staple::HeroRow>();
-    plugkit::ui::compressor::addMainRow (row, attack, release, comp, panel, [model] { return model->value ("comp_follow") > 0.5; },
-                                          page.parameter ("comp_threshold"));
-   #if defined (PLUGKIT_GALLERY_COMP1)
-    if (page.liveEditor) bindCompLearn (*page.liveEditor, s, comp);
-   #endif
-    s.make<juce::ParameterAttachment> (page.parameter ("comp_threshold"), [&comp] (float) { comp.knob().repaint(); });
-    row.add (heroDial (page, s, "comp_range", "Range", staple::Icon::distance, compressor::plainDiameter));
+    compressor::configureCompFace (comp.knob(), [model] { return model->value ("comp_follow") > 0.5; }, page.parameter ("comp_threshold"));
+    row.add (attack);
+    row.add (release);
+    row.add (comp);
+    auto& ratio = heroDial (page, s, "ratio", "Ratio", staple::Icon::transients, compressor::ringDiameter);
+    ratio.knob().setNumericFace (plugkit::ui::valueText::ratio);
+    auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("knee"));
+    knee.setStyle (staple::ParameterRing::Style::hairline);
+    ratio.addRing (knee);
+    row.add (ratio);
+    for (auto id : { "comp_follow", "comp_threshold" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), [&comp] (float) { comp.knob().repaint(); });
     auto& drive = heroDial (page, s, "comp_drive", "Drive", staple::Icon::clip, compressor::ringDiameter);
     auto& colourRing = s.make<staple::ParameterRing> (drive.knob(), page.parameter ("comp_colour"));
     colourRing.setStyle (staple::ParameterRing::Style::hairline);
@@ -2742,31 +2728,25 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
         drive.knob().setEnabled (on > 0.5f);
     }).sendInitialUpdate();
     row.add (drive);
-    label.setBounds (follow.getBounds().translated (0, -26));
-    s.make<juce::ParameterAttachment> (page.parameter ("comp_follow"), [&comp, &follow] (float on) {
-        comp.knob().repaint();
-        follow.setToggleState (on > 0.5f, juce::dontSendNotification);
-    }).sendInitialUpdate();
-    auto& threshold = page.parameter ("comp_threshold");
-    s.make<juce::ParameterAttachment> (threshold, [&threshold, &label] (float) {
-        label.setText (threshold.getCurrentValueAsText(), juce::dontSendNotification);
-    }).sendInitialUpdate();
-    follow.onClick = [model, &follow, live = page.hasLiveEditor] {
-        const bool enable = follow.getToggleState();
-        if (enable && ! live)
-            model->follow (static_cast<float> (model->value ("comp")));
-        model->processor.set ("comp_follow", enable ? 1 : 0);
-    };
     return row;
 }
 
 void compressorStudy (PageContext& page, const CompressorState& model)
 {
-    auto& s = page.add ("comp1   /   Main controls", controls + "HeroRow.h + SlideOutPanel.h",
-                        page.hasLiveEditor ? "Learn Threshold uses the live detector. Open the drawer to fine-tune it. Turning Comp resumes Follow and adjusts threshold and ratio together."
-                                           : "Turn Comp to adjust threshold and ratio together. Open the drawer to adjust them independently.", 860, 200);
+    auto& s = page.add ("comp1   /   Main controls", "comp1 / MainPanel.h",
+                        page.hasLiveEditor ? "Choose Threshold, Follow or Auto in the editor footer. Use the Comp ring for Max GR and the Ratio ring for Knee."
+                                           : "Simulated macro. Turn Comp for linked compression or adjust Ratio directly.", 860, 222);
+   #if defined (PLUGKIT_GALLERY_COMP1)
+    if (page.liveEditor)
+    {
+        auto& panel = liveCompPanel (*page.liveEditor, s);
+        s.place (panel, panel.getLocalBounds().withCentre ({ 430, 111 }));
+        s.setHoverTarget (panel);
+        return;
+    }
+   #endif
     auto& row = compressorRow (page, s, model);
-    s.place (row, { 0, (200 - row.idealHeight()) / 2, 860, row.idealHeight() });
+    s.place (row, { 0, (222 - row.idealHeight()) / 2, 860, row.idealHeight() });
     s.setHoverTarget (row);
     if (page.hasLiveEditor) return; // The product supplies the curve and handles Follow.
     for (auto id : { "comp_threshold", "ratio" })

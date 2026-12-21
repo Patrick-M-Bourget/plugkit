@@ -41,10 +41,10 @@ enum class Icon
     // (Release); and a music note (a tempo Sync, Pat's choice over the metronome for reverb1)
     predelay, character, shimmer, distance, tone, width, mix, duck, release, note,
     lookahead, attack, transients, inflate, clip,
-    compactView, fullView
+    compactView, fullView, learn
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::fullView) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::learn) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);

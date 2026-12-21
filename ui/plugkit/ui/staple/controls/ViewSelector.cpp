@@ -234,7 +234,7 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.setColour (isEnabled() ? colour::text1 : colour::text3);
         g.setFont (font (staple::tokens::size::selectorValue, Weight::semiBold));
         g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
-        drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
+        drawIcon (g, Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
         return;
     }
     if (lit)
@@ -247,11 +247,8 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
     g.setColour (ink);
     g.setFont (font (tokens::size::fs4, Weight::semiBold));
     g.drawText (currentName(), box.reduced (26.0f, 0.0f), juce::Justification::centred, false);
-    // The chevron, pinned 10 px in from the right, turned up while open.
+    // Keep the chevron down. The underline indicates an open menu.
     const auto chevron = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ box.getRight() - 16.0f, box.getCentreY() });
-    juce::Graphics::ScopedSaveState state (g);
-    if (menuOpen)
-        g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi, chevron.getCentreX(), chevron.getCentreY()));
     drawIcon (g, Icon::dropdown, chevron, ink);
 }
 

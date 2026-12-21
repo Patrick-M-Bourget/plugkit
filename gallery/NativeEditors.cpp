@@ -174,10 +174,13 @@ private:
         // out. Alternate harder and softer peaks to exercise Limiter recovery.
         const double fall = delay || name == "reverb1" || name == "gate1" ? 24 : 7;
         const bool limiting = name == "limiter1";
+        const bool compressor = name == "comp1";
         constexpr auto tau = juce::MathConstants<double>::twoPi;
         for (int run = 0; run < 4; ++run)
         {
-            const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : 1.0;
+            // Six-second phrases keep the rhythm identical across a 12 dB recording-level change.
+            const double phraseGain = compressor && (samples / (6 * static_cast<int> (rate))) % 2 != 0 ? 0.25 : 1.0;
+            const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : phraseGain;
             buffer.clear();
 #if defined (PLUGKIT_GALLERY_NOISE1)
             if (noise) noise->fill (buffer, samples, rate);
@@ -397,7 +400,8 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     auto& editor = *playback->editor;
     page.liveEditor = &editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
-                           product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Gallery supplies noise during capture and restarts after Quality or Hum edits."
+                           product == "comp1" ? "Generated phrases change level every six seconds. Try A on Comp with Internal Key, then compare Learn. The offbeat sidechain stays steady."
+                           : product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Gallery supplies noise during capture and restarts after Quality or Hum edits."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());

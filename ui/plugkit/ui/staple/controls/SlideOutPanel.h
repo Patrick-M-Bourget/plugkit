@@ -140,6 +140,8 @@ public:
     void setIcons (juce::Component* left, juce::Component* right);
     // The control under the icons, slideOut::buttonHeight high across the column; the caller owns it.
     void setMiddle (juce::Component* control);
+    // Optional readout below the middle control in the single-ring layout. Caller owns it.
+    void setLower (juce::Component* control);
     // The knobs' arcs (eq1's Band colour).
     void setAccentColour (juce::Colour colour);
     // Which knobs show; Knobs::two unless set. Sets the panel's size to its idealWidth.
@@ -192,7 +194,7 @@ private:
     juce::Component::SafePointer<juce::Component> keysFrom, opener;
 
     ThresholdFader fader;
-    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr, *knobIcon = nullptr;
+    juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *lower = nullptr, *ring = nullptr, *knobIcon = nullptr;
     juce::Component* secondRing = nullptr;
     int middleHeight = tokens::slideOut::buttonHeight, leftWidth = tokens::slideOut::icon;
     Knob first, second;

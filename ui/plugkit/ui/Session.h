@@ -86,6 +86,8 @@ public:
         // Non-parameter settings shared by Presets, A/B Compare and undo.
         // A settings-only Preset preserves these. A session replaces them.
         PresetData presetData {};
+        // Keep a single logical window when both layouts have identical size limits.
+        bool sharedViewSize = false;
     };
 
     // The editor's two views, as FabFilter Pro-L 2 has them (Pat, 2026-12-13). Full, every plugin's and the one a new

@@ -41,7 +41,7 @@ FooterSelector::FooterSelector (const juce::String& l, juce::StringArray names, 
 void FooterSelector::initialise()
 {
     setName (label);
-    box.setChevron (staple::TextChip::Chevron { .icon = staple::Icon::chevronUp, .size = 10.0f, .gap = 10.0f, .alpha = 0.6f });
+    box.setChevron (staple::TextChip::footerChevron (10.0f));
     box.setPadding (tokens::footer::selectorPaddingLeft, tokens::footer::selectorPaddingRight);
     box.setTextIsValue (true);
     addAndMakeVisible (box);

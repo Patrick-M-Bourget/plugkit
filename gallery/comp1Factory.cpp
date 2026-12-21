@@ -3,22 +3,17 @@
 #include "comp1/plugin/PluginProcessor.h"
 #include "comp1/plugin/PluginEditor.h"
 #include "comp1/plugin/LearnAction.h"
+#include "comp1/plugin/MainPanel.h"
 
 namespace gallery
 {
-// The isolated controls observe the live editor’s detector, including cancellation
-// and progress, rather than calibrating from the study’s illustrative meter.
-void bindCompLearn (juce::Component& editor, Specimen& study, staple::HeroControl& comp)
+juce::Component& liveCompPanel (juce::Component& editor, Specimen& study)
 {
-    struct Mirror final : plugkit::ui::EditorTick::Client
-    {
-        Mirror (staple::HeroControl& control, comp1::LevelHistory& levels)
-            : Client (control), action (control.knob(), levels) { control.setTopIcons ({ &action.button }); }
-        void tick (double) override { action.refresh(); }
-        bool isActive() const override { return action.button.getToggleState(); }
-        comp1::LearnAction action;
-    };
-    study.make<Mirror> (comp, dynamic_cast<comp1::PluginEditor&> (editor).levelHistory());
+    auto& native = dynamic_cast<comp1::PluginEditor&> (editor);
+    auto& processor = static_cast<comp1::PluginProcessor&> (*native.getAudioProcessor());
+    auto& panel = study.make<comp1::MainPanel> (processor, native.levelHistory());
+    panel.setSize (panel.idealWidth(), panel.idealHeight());
+    return panel;
 }
 
 namespace
@@ -65,8 +60,7 @@ void connectCompressor (juce::AudioProcessor& processor, GalleryProcessor& studi
             auto* p = state.getParameter (id);
             return plugkit::ui::NewValue { p, p->convertTo0to1 (v) };
         };
-        const auto threshold = state.getParameter ("comp_follow")->getValue() > 0.5f
-                                 ? static_cast<float> (comp.followedThresholdDb()) : state.getRawParameterValue ("threshold")->load();
+        const auto threshold = static_cast<float> (comp.playedCurve().thresholdDb);
         history.beginTransaction();
         comp.chooseStyle (static_cast<comp1::Style> (profile.style));
         comp.stopFollowingComp();
@@ -96,7 +90,7 @@ void connectCompressor (juce::AudioProcessor& processor, GalleryProcessor& studi
         show ("comp_style", read ("style"));
         show ("comp_follow", follow ? 1 : 0);
         show ("comp", read ("comp"));
-        show ("comp_threshold", follow ? comp.followedThresholdDb() : read ("threshold"));
+        show ("comp_threshold", comp.playedCurve().thresholdDb);
         show ("ratio", follow ? comp.followedRatio() : read ("ratio"));
     };
 }
