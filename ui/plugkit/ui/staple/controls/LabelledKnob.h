@@ -51,6 +51,8 @@ public:
     LabelledKnob (juce::RangedAudioParameter& parameter, const juce::String& label, float diameter, Reading reading = {},
                   const juce::String& hint = {});
 
+    // Move the dial to a different parameter without changing the visible control or Tab order.
+    void retarget (juce::RangedAudioParameter& next, Reading format = {});
     Knob& knob() { return dial; }
     juce::String labelText() const { return label; }
     juce::String valueText() const;
@@ -83,9 +85,9 @@ public:
     int labelTop() const { return dial.getIdealSize() + labelGap; }
 
 private:
-    juce::RangedAudioParameter& parameter;
+    juce::RangedAudioParameter* parameter;
     Knob dial;
-    juce::SliderParameterAttachment attachment;
+    std::optional<juce::SliderParameterAttachment> attachment;
     juce::String label, hint;
     Reading reading;
     juce::Colour accent;

@@ -944,6 +944,38 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (auto* named = dynamic_cast<juce::RangedAudioParameter*> (p); named && named->paramID == id) return named;
                 return nullptr;
             };
+            if (info.slug == "delay1" || info.slug == "reverb1")
+            {
+                const bool reverb = info.slug == "reverb1";
+                auto* sync = first<staple::IconButton> (*editor, "Sync", true);
+                auto* productSync = parameter (reverb ? "pre_delay_sync" : "sync");
+                if (! sync || ! productSync) return false;
+                const auto* syncId = reverb ? "reverb_sync" : "delay_sync";
+                const auto* msId = reverb ? "pre_delay_ms" : "echo_ms";
+                const auto* noteId = reverb ? "pre_delay_note" : "echo_note";
+                const bool original = sync->getToggleState();
+                const float ms = studies.parameter (msId).getValue();
+                const float beat = studies.parameter (noteId).getValue();
+                check (sync->getIcon() == staple::Icon::note && ! sync->hasMomentaryHold(), "Sync is a latching note");
+                sync->setToggleState (! original, juce::sendNotificationSync);
+                pump (120);
+                check ((studies.parameter (syncId).getValue() > 0.5f) != original, "Sync from editor to study");
+                for (bool on : { false, true })
+                {
+                    studies.set (syncId, on ? 1 : 0);
+                    pump (120);
+                    check (sync->getToggleState() == on && (productSync->getValue() > 0.5f) == on, "Sync from study to editor");
+                    const auto* time = parameter (reverb ? (on ? "pre_delay_note" : "pre_delay")
+                                                         : (on ? "note_left" : "time_left"));
+                    check (time && first<staple::Knob> (*editor, time->getName (64), true), "time knob targets visible unit");
+                    save (on ? "-sync" : "-free");
+                }
+                studies.set (syncId, original ? 1 : 0);
+                pump (110);
+                check (juce::approximatelyEqual (studies.parameter (msId).getValue(), ms)
+                           && juce::approximatelyEqual (studies.parameter (noteId).getValue(), beat),
+                       "switching units preserves both settings");
+            }
             auto* value = parameter (test->nativeId);
             if (! value) return false;
             const int priorSteps = history.undoSteps();
@@ -1052,6 +1084,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (button && button->getIcon() == staple::Icon::freeze && button->hasMomentaryHold()
                                && button->getTitle() == "Freeze" && button->isLit(), "active Freeze icon");
                     save ("-freeze");
+                    if (button)
+                    {
+                        button->setToggleState (false, juce::sendNotificationSync);
+                        pump (120);
+                        check (! momentary.read() && studies.parameter (id).getValue() < 0.5f, "release Freeze from editor");
+                        button->setToggleState (true, juce::sendNotificationSync);
+                        pump (120);
+                        check (momentary.read() && studies.parameter (id).getValue() > 0.5f, "latch Freeze from editor");
+                    }
                 }
                 momentary.write (false);
                 pump (100);

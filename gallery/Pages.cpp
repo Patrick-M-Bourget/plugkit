@@ -78,7 +78,7 @@
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/controls/RangeRing.h"
 #include "plugkit/ui/GateControls.h"
-#include "plugkit/ui/TimeEffectView.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/eq/ShapeIcon.h"
 #include "plugkit/ui/staple/controls/LevelRing.h"
 #include "plugkit/ui/staple/controls/SectionIcons.h"
@@ -262,6 +262,19 @@ void tokensPage (PageContext& page)
     }
 }
 
+void configureIconExample (staple::IconButton& button, staple::Icon icon)
+{
+    if (icon == staple::Icon::freeze)
+        plugkit::ui::TimeEffectView::configureFreeze (button, "Holds the current sound.");
+    else if (icon == staple::Icon::note)
+        plugkit::ui::timeEffect::configureSync (button);
+    else
+    {
+        button.setClickingTogglesState (true);
+        button.setLitColour (colour::curveMain);
+    }
+}
+
 void iconsPage (PageContext& page)
 {
     constexpr int columns = 8, cellWidth = 118, cellHeight = 62;
@@ -298,13 +311,7 @@ void iconsPage (PageContext& page)
                                    std::tuple { staple::Icon::mirror, false, false } })
     {
         auto& b = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
-        if (icon == staple::Icon::freeze)
-            plugkit::ui::TimeEffectView::configureFreeze (b, "Holds the current sound.");
-        else
-        {
-            b.setClickingTogglesState (true);
-            b.setLitColour (colour::curveMain);
-        }
+        configureIconExample (b, icon);
         b.setOffLook (off);
         b.setToggleState (lit || off, juce::dontSendNotification);
         buttons.place (b, { x, 9, 26, 26 });
@@ -394,7 +401,7 @@ void knobsPage (PageContext& page)
         hero.setEnds ("Tight", "Natural");
         auto& sync = s.make<staple::IconButton> ("Sync", staple::Icon::note);
         auto& tap = s.make<staple::IconButton> ("Tap", staple::Icon::tap);
-        sync.setLitColour (colour::curveMain);
+        plugkit::ui::timeEffect::configureSync (sync);
         sync.setToggleState (true, juce::dontSendNotification);
         hero.setTopIcons ({ &tap, &sync });
         auto& ring = s.make<staple::ParameterRing> (hero.knob(), page.parameter ("hysteresis"), staple::ParameterRing::Fill::fromStart);
@@ -501,8 +508,7 @@ void wheelExamples (PageContext& page)
                                    std::pair { "Ping-Pong", staple::Icon::next }, std::pair { "Mode", staple::Icon::restart } })
         {
             auto& b = s.make<staple::IconButton> (name, icon);
-            b.setLitColour (colour::curveMain);
-            b.setClickingTogglesState (true);
+            configureIconExample (b, icon);
             const staple::Wheel::Corner corners[] { staple::Wheel::Corner::upperLeft, staple::Wheel::Corner::upperRight,
                                                      staple::Wheel::Corner::lowerLeft, staple::Wheel::Corner::lowerRight };
             wheel.setCornerIcon (corners[corner++], &b);
@@ -768,9 +774,7 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
             return [] (double hz) { return hz >= 20000 ? juce::String ("Off") : text::frequency (hz); };
         if (id == "lowcut")
             return [] (double hz) { return hz <= 20 ? juce::String ("Off") : text::frequency (hz); };
-        if (id == "echo_note" || id == "echo_right")
-            return [] (double index) { return text::noteValue (plugkit::noteValueAt (juce::roundToInt (index), plugkit::ui::DelayVisualizer::noteCount)); };
-        if (id == "echo_ms" || id == "echo_right_ms" || id == "delay_spread")
+        if (id == "delay_spread")
             return [] (double ms) { return text::time (ms); };
         return [] (double value) { return text::percent (value); };
     };
@@ -859,22 +863,16 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     row.onWidthChange();
     if (page.state == State::hover) row.showPanel (mix, true, false);
     auto& binding = s.make<std::unique_ptr<Attachment>>();
-    auto update = [reading, &p = page.processor, &time, &binding, &spread, &cross, &channels] (float) {
+    auto update = [&p = page.processor, &time, &binding, &spread, &cross, &channels] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
         const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
         auto& param = p.parameter (id);
-        time.knob().spokenValue = reading (id);
-        time.knob().setNumericFace (time.knob().spokenValue);
         binding.reset();
         binding = std::make_unique<Attachment> (param, time.knob());
-        time.knob().setTitle (param.getName (64));
+        plugkit::ui::timeEffect::configureTime (time.knob(), param, synced, true);
         channels.setVisible (mode == 1);
-        if (synced)
-            staple::useNoteEntry (time.knob(), plugkit::ui::DelayVisualizer::noteCount);
-        else
-            staple::useUnitEntry (time.knob(), "ms");
         spread.setEnabled (mode == 0);
         cross.setEnabled (mode == 2);
     };
@@ -888,7 +886,13 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
 {
     auto& button = s.make<staple::IconButton> (name, icon);
     if (icon == staple::Icon::freeze)
-        plugkit::ui::TimeEffectView::configureFreeze (button, help);
+    {
+        auto& state = page.parameter (id);
+        plugkit::ui::timeEffect::bindFreeze (button, help, state.getValue() > 0.5f, [&p = page.processor, id] (bool on) {
+            p.set (id, on ? 1 : 0);
+        });
+        s.make<juce::ParameterAttachment> (state, [&button] (float on) { plugkit::ui::timeEffect::showFreeze (button, on > 0.5f); });
+    }
     else
     {
         button.setTitle (name);
@@ -896,8 +900,8 @@ staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* na
         button.setIconSize (15.0f);
         button.setLitColour (colour::curveMain);
         staple::setHelp (button, help, name);
+        s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
     }
-    s.make<juce::ButtonParameterAttachment> (page.parameter (id), button);
     s.place (button, { centreX - 13, centreY - 13, 26, 26 });
     return button;
 }
@@ -929,10 +933,7 @@ void delayPage (PageContext& page)
         };
         // The BPM readout stands in for the host. Tap and Sync belong to Time.
         auto& sync = s.make<staple::IconButton> ("Sync", Icon::note);
-        sync.setTitle ("Sync");
-        sync.setClickingTogglesState (true);
-        staple::setHelp (sync, "Switch between tempo divisions and milliseconds.", "Sync");
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("delay_sync"), sync);
+        s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (sync, page.parameter ("delay_sync"), timeEffect::Target::delay));
         auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
         tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
         s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
@@ -1817,8 +1818,7 @@ void reverbPage (PageContext& page)
             s.place (k, { at (offset) - w / 2, nameTop - k.labelTop(), w, k.idealHeight() });
             return k;
         };
-        auto& ms = dial (-reach, "pre_delay_ms", "Pre-delay", Icon::predelay, "Set the gap before the space starts.", [] (double x) { return valueText::time (x); });
-        auto& beat = dial (-reach, "pre_delay_note", "Pre-delay", Icon::predelay, "Set the gap in musical divisions.", {});
+        auto& pre = dial (-reach, "pre_delay_ms", "Pre-delay", Icon::predelay, "Set the gap before the space starts.", {});
         dial (-s2, "character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
         auto& shimmer = dial (-s1, "reverb_shimmer", "Shimmer", Icon::shimmer, "Set the amount of pitch-shifted reverb.", percent);
         dial (-m, "distance", "Distance", Icon::distance, "Move the source nearer or farther away.", percent, refined::medium);
@@ -1845,16 +1845,17 @@ void reverbPage (PageContext& page)
         auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the input plays so the dry sound stays clear.");
         duck.spokenValue = percent;
         auto& preSync = s.make<staple::IconButton> ("Sync", Icon::note);
-        preSync.setClickingTogglesState (true);
-        preSync.setTitle ("Pre-delay Sync");
-        preSync.setLitColour (colour::dynRange);
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("reverb_sync"), preSync);
-        staple::setHelp (preSync, "Switch pre-delay between milliseconds and note lengths at 120 BPM.", "Sync");
-        s.place (preSync, staple::Wheel::cornerBounds (ms.knob(), s.stage(), staple::Wheel::Corner::upperRight));
-        staple::useUnitEntry (ms.knob(), "ms");
-        staple::useNoteEntry (beat.knob(), page.parameter ("pre_delay_note").getNumSteps());
+        s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (preSync, page.parameter ("reverb_sync"), timeEffect::Target::preDelay));
+        s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
-        auto update = [&view, &ms, &beat, &note, &duck, &p = page.processor] (float) {
+        s.make<juce::ParameterAttachment> (page.parameter ("reverb_sync"), [&pre, &p = page.processor] (float on) {
+            const bool synced = on > 0.5f;
+            auto& target = p.parameter (synced ? "pre_delay_note" : "pre_delay_ms");
+            pre.retarget (target);
+            timeEffect::configureTime (pre.knob(), target, synced, false);
+            pre.knob().spokenValue = pre.knob().textFromValueFunction;
+        }).sendInitialUpdate();
+        auto update = [&view, &note, &duck, &p = page.processor] (float) {
             // ParameterAttachment may run before the APVTS raw value has been updated.
             const auto read = [&p] (const char* id) {
                 auto& param = p.parameter (id);
@@ -1862,8 +1863,6 @@ void reverbPage (PageContext& page)
             };
             const bool synced = read ("reverb_sync") > 0.5f;
             const bool bypass = read ("reverb_gate_bypass") > 0.5f;
-            ms.setVisible (! synced);
-            beat.setVisible (synced);
             duck.setEnabled (! bypass);
             const double holdMs = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
                                                        juce::roundToInt (read ("reverb_hold_note")), 120);

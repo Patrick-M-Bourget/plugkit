@@ -58,7 +58,9 @@ Open EQ1 dynamics, Comp1’s compressor panel and Duck & Gate in both time effec
 
 Use `gate::configurePanel` and `gate::layOutPanel` in the editor and the studies. Keep Timing on the left, Character, Threshold and Depth in the centre and Detector on the right. Check the Low Cut and High Cut readouts with each power switch off and on. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
 
-Use `TimeEffectView::configureFreeze` and `freezeBounds` on the shared IconButton. Delay1 and Reverb1 use the display’s own segmented tabs with the snowflake beside them. Visit each view without opening a menu. Reverb1’s Frequency tab exposes Post EQ and Decay EQ. A quick click latches Freeze and another click releases it. From off, hold for at least 300 ms and release to stop freezing. The lit snowflake and frozen display share the ice colour. Check that releasing restores the selected accent. Keyboard and accessibility activation toggle the latch.
+Use [TimeEffectActions](../ui/plugkit/ui/TimeEffectActions.h) for the shared IconButton bindings. Sync uses the active accent and follows host automation. Turn Sync on and off from the study and the live editor. The same knob should keep focus, with separate values for milliseconds and beats. Try both channels in Delay1 Dual. In Reverb1, Pre-delay Sync and Gate Hold Sync work independently.
+
+Use `timeEffect::bindFreeze` and `TimeEffectView::freezeBounds` for Freeze. Loading a preset releases Freeze. Delay1 and Reverb1 use the display’s own segmented tabs with the snowflake beside them. Visit each view without opening a menu. Reverb1’s Frequency tab exposes Post EQ and Decay EQ. A quick click latches Freeze and another click releases it. From off, hold for at least 300 ms and release to stop freezing. The lit snowflake and frozen display share the ice colour. Check that releasing restores the selected accent. Keyboard and accessibility activation toggle the latch.
 
 ## Window sizes at 100%
 

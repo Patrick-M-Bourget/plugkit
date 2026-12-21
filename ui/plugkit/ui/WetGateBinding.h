@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditHistory.h"
+#include "TimeEffectActions.h"
 #include "ValueText.h"
 #include "staple/Help.h"
 #include "staple/controls/IconButton.h"
@@ -80,11 +81,7 @@ public:
         staple::useNoteEntry (notes, noteParameter.getNumSteps());
         staple::setHelp (time, "Set how long the gate stays open before release begins.", "Gate Hold");
         staple::setHelp (notes, "Set Hold in beats, up to one second.", "Gate Hold");
-        sync.setTitle ("Gate Hold Sync");
-        sync.setClickingTogglesState (true);
-        sync.setLitColour (staple::tokens::colour::dynRange);
-        staple::setHelp (sync, "Switch Hold between milliseconds and note lengths.", "Gate Hold Sync");
-        syncButton = std::make_unique<juce::ButtonParameterAttachment> (syncParameter, sync);
+        syncButton = timeEffect::bindSync (sync, syncParameter, timeEffect::Target::gateHold);
         card.setKnobIcon (&sync);
         holdTime = &time;
         holdNotes = &notes;
