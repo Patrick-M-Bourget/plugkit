@@ -44,6 +44,9 @@ private:
 class OutputMeter final : public juce::Component, public juce::SettableTooltipClient, private EditorTick::Client
 {
 public:
+    // Shared rail insets for matching a neighbouring reduction meter to the clip lights and bar ends.
+    static constexpr int paddingTop = 10, paddingBottom = 12;
+
     explicit OutputMeter (OutputLevelSource& source);
     ~OutputMeter() override;
 

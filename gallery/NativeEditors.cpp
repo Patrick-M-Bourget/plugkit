@@ -287,7 +287,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
     }
     else if (name == "comp1")
     {
-        for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_range", "gate_attack", "gate_hold", "gate_release" })
+        for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_position", "gate_range", "gate_attack", "gate_hold", "gate_release" })
             link (id, juce::String ("comp_") + id);
         for (const auto* id : { "knee", "auto_release", "saturation", "gate_threshold" })
             link (id, id);

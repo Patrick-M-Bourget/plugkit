@@ -1,4 +1,5 @@
 #include "AnalyzerPopover.h"
+#include "PluginFooter.h"
 
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -58,6 +59,26 @@ double nextAnalyzerTilt (double tilt)
         if (listed > tilt + 1.0e-6)
             return listed;
     return listedTilts.front();
+}
+
+void AnalyzerPopover::attachTo (PluginFooter& footer, AnalyzerButton& button, juce::Label& label)
+{
+    label.setText ("Analyzer", juce::dontSendNotification);
+    label.setFont (staple::font (size::fs3));
+    label.setColour (juce::Label::textColourId, colour::text2);
+    label.setBorderSize ({});
+    label.setInterceptsMouseClicks (false, false);
+    label.setAccessible (false);
+    footer.addLeft (label, [&label] { return staple::textWidth (label.getFont(), label.getText()); });
+    footer.addLeft (button);
+    button.onClick = [this, &button, &label] {
+        if (isOpen()) close();
+        else openFrom (button, label);
+    };
+    onClose = [owner = juce::Component::SafePointer<PluginFooter> (&footer), this] {
+        if (owner != nullptr) owner->addChildComponent (*this);
+    };
+    footer.addChildComponent (*this);
 }
 
 AnalyzerButton::AnalyzerButton() : staple::TextChip (analyzerButtonText ({}), Look::filled)

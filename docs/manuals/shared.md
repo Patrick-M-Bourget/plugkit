@@ -1,0 +1,45 @@
+# Shared controls
+
+[All manuals](README.md)
+
+## Compare a change without losing your starting point
+
+1. Click the preset name in the header to browse presets. Use search to narrow the list and Return to load the highlighted result. Escape closes the browser. The arrows beside the name step through presets.
+2. With your starting sound on A, use **Copy** to put it on B. Copy overwrites the other side. If B already holds a sound you want to keep, save it first.
+3. Switch to B, make one change, and match Output to A by ear. Click **A/B** to compare the two. Copy always goes from the current side to the other side.
+4. Use the curved arrows for Undo and Redo. With the editor receiving keystrokes, try Cmd+Z on macOS or Ctrl+Z on Windows. Add Shift to redo. Some hosts intercept shortcuts.
+5. Save a user preset from the preset browser if you want to recall the result in another session. A DAW session can remember more than an individual preset, such as the comparison state.
+
+## Adjust a control
+
+| Action | How |
+| --- | --- |
+| Discover a control | Hover or focus it. Read the help strip below the footer. Use the chevron to reopen it. |
+| Turn a knob | Drag vertically, up to increase and down to decrease. Hold Shift for finer moves. |
+| Adjust the outer ring | Start on the arc outside the face. On editable parameter rings, Alt or Option-drag on the knob also targets the ring. A moving meter arc can be display-only. |
+| Enter a number | Focus an editable knob and press Return or F2. Confirm with Return or cancel with Escape. A knob with a built-in power action may use Return to switch instead. |
+| Step a value | With a slider focused, use Up or Right to increase, Down or Left to decrease. Hold Shift for finer steps. |
+| Reset | On controls with a default reset, double-click or press Home while focused. Check the individual manual for graph-specific actions. |
+| Navigate | Tab moves forward, Shift+Tab moves back. Return or Space operates a focused button. Escape closes an open panel or menu. |
+
+The outer control can have a different purpose from the centre. In Comp1, switching Saturation off dims Drive. The Colour ring still adjusts the compressor character. In EQ1, a moving gain indication shows what the detector is doing. A meter reading and the stored range can differ.
+
+## Power and bypass
+
+The power symbol at the far right of the **header** bypasses the whole plugin. A red power icon and dimmed editor indicate bypass. Live displays settle. You can still edit settings, so check levels before turning processing back on. Host bypass can behave differently if the DAW stops sending audio to the plugin.
+
+A power icon beside a knob or in a section controls that local process. Settings are retained when switching it off. Some processors allow changes to inactive settings, while others disable the affected control. Check the product guide if a control is dim. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
+
+## Read the meters
+
+**IN** and **OUT** identify the input and output. **GR** is gain reduction. A larger reduction means more gain is being taken away. Peak readings in dBFS, true peak in dBTP and loudness in LUFS answer different questions. Use the reading named by the meter. A held maximum can remain after the signal drops.
+
+For a fair comparison, adjust Output until the two versions sound equally loud. Listen through a loud passage and a quiet one. If a peak light comes on, reduce the relevant gain before resetting the light.
+
+## Window and Gallery scale
+
+Use the footer’s **UI Scale** menu for the plugin itself. Where available, the small view icon beside Output switches between Full and Compact. Its help names the destination. A compact layout exposes fewer controls and retains the other settings.
+
+The Gallery has a second, independent scale. Choose **Size → 100%** and set plugin UI Scale to **100%** for a one-to-one view. Scroll if the editor is larger than the page. **Fit** applies a common zoom across the standard window sizes. A smaller plugin will occupy less space.
+
+The Gallery opens in Graphite. To compare the proposed product colours, choose **Plugin palette** under Surface fill and **Match fill** for both Accent and Knob ink. These choices affect the Gallery preview only.

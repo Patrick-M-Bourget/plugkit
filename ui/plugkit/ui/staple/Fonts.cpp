@@ -46,6 +46,18 @@ juce::Font readoutValueFont() { return font (tokens::size::fs4); }
 juce::Font readoutHeroValueFont() { return font (tokens::size::fs5); }
 juce::Font captionFont() { return font (tokens::size::fs2, Weight::bold).withExtraKerningFactor (tokens::size::capsTracking); }
 
+juce::Font wheelValueFont (float diameter)
+{
+    return font (diameter * tokens::knob::refined::wheelValue, Weight::semiBold);
+}
+
+juce::Font numericFaceFont (float diameter, float availableWidth)
+{
+    if (diameter >= tokens::knob::refined::wheelCompact)
+        return wheelValueFont (diameter);
+    return font (availableWidth < 40.0f ? tokens::size::fs4 : tokens::size::dialValue, Weight::semiBold);
+}
+
 int textWidth (const juce::Font& font, const juce::String& text)
 {
     return static_cast<int> (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));

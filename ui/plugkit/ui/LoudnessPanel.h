@@ -1,5 +1,7 @@
 #pragma once
 
+#include "staple/Tokens.h"
+
 // New in plugkit, for limiter1 (Pat, 2026-12-13: "let's get closer to these layouts/features", FabFilter Pro-L 2's
 // loudness meter): the whole Loudness Meter as Pro-L 2 lays it out, standing at the right of a Full view or lying along
 // the bottom of a Compact one.
@@ -106,7 +108,7 @@ public:
     staple::IconButton& restartButton() { return restart; }
 
     // The big number's size, and the panel's width standing (the meter column's) and height lying.
-    static constexpr float numberSize = 24.0f;
+    static constexpr float numberSize = staple::tokens::size::loudnessValue;
     static constexpr int standingWidth = 104, lyingHeight = 76;
 
     void resized() override;

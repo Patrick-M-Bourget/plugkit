@@ -39,7 +39,7 @@ namespace
 constexpr double bottomDb = -60.0, topDb = 6.0, tickStepDb = 6.0;
 // The rail (HANDOFF.md §4, "Window"): padded 10 at the top and 12 at the bottom, its contents centred
 // with an 8 px gap between the Clip Lights and the bars.
-constexpr float paddingTop = 10.0f, paddingBottom = 12.0f, gap = 8.0f;
+constexpr float gap = 8.0f;
 constexpr float barWidth = 6.0f, barGap = 3.0f, corner = 1.0f, clipLightHeight = 4.0f;
 constexpr float tickWidth = 4.0f, tickLeftOfBars = 7.0f;
 constexpr float peakAlpha = 0.45f;

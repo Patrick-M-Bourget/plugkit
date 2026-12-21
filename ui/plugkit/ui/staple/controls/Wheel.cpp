@@ -586,36 +586,30 @@ void Wheel::setFaceCaption (const juce::String& newCaption)
     repaint();
 }
 
+void paintWheelReadout (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour ink,
+                        const juce::String& value, const juce::String& caption, bool refined)
+{
+    const auto valueFont = refined ? wheelValueFont (diameter) : readoutHeroValueFont();
+    const float drop = caption.isEmpty() ? 0.0f : (refined ? 8.0f : 5.0f);
+    const auto valueArea = juce::Rectangle<float> (diameter * 0.8f, valueFont.getHeight() + 4.0f)
+                               .withCentre (centre.translated (0.0f, drop));
+    g.setFont (valueFont);
+    g.setColour (ink);
+    g.drawText (value, valueArea, juce::Justification::centred, false);
+    if (caption.isNotEmpty())
+    {
+        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
+        g.setColour (tokens::readout::label);
+        const auto line = valueArea.withHeight (size::fs1 + 2.0f);
+        g.drawText (caption.toUpperCase(), line.translated (0.0f, -line.getHeight()), juce::Justification::centred, false);
+    }
+}
+
 void Wheel::paintOverChildren (juce::Graphics& g)
 {
-    // The value always in the face, and the chosen dot's name small over it.
-    const auto centre = faceCentre();
     const bool isRefined = look == Knob::Look::refined;
-    const float width = dial.getDiameter() * 0.8f;
-    const auto valueFont = isRefined ? font (dial.getDiameter() * knobTokens::refined::wheelValue, Weight::semiBold)
-                                     : readoutHeroValueFont();
-    const float valueHeight = valueFont.getHeight() + 4.0f;
-    g.setFont (valueFont);
     const auto valueInk = isRefined ? staple::LookAndFeel::ink (*this, accent) : accent;
-    g.setColour (valueInk);
-    const bool captioned = dots == nullptr && caption.isNotEmpty();
-    const float drop = dots != nullptr || captioned ? (isRefined ? 8.0f : 5.0f) : 0.0f;
-    const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
-    g.drawText (valueText(), valueArea, juce::Justification::centred, false);
-    if (dots != nullptr)
-    {
-        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
-        g.setColour (tokens::readout::label);
-        g.drawText (dots->chosenName().toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
-                    juce::Justification::centred, false);
-    }
-    else if (captioned)
-    {
-        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
-        g.setColour (tokens::readout::label);
-        g.drawText (caption.toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
-                    juce::Justification::centred, false);
-    }
+    paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->chosenName() : caption, isRefined);
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();

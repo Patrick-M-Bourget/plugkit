@@ -2,13 +2,13 @@
 #include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/FooterAdvanced.h"
+#include "plugkit/ui/PopoverSlider.h"
 #include "../../gallery/DelayPreview.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "../../gallery/EqPreview.h"
 #include "../../gallery/ReverbPreview.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
-#include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
@@ -166,6 +166,52 @@ TEST_CASE ("Gallery footer studies share display, loudness, output and view with
     CHECK (editor.compactStrip.isVisible());
 }
 
+TEST_CASE ("Gallery actual size scrolls both ways, survives page changes and preserves plugin UI Scale")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    juce::PropertySet settings;
+    const auto& pages = gallery::pages();
+    const auto entry = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "editor"; });
+    REQUIRE (entry != pages.end());
+    const auto index = static_cast<int> (entry - pages.begin());
+    const auto findSize = [] (auto& view) {
+        return harness::findChild<staple::SegmentedSwitch> (view, [] (auto& c) { return c.getName() == "Preview size"; });
+    };
+    {
+        gallery::GalleryView view (processor, &settings);
+        view.setSize (960, 600);
+        view.show (index, gallery::State::rest);
+        auto* sizes = findSize (view);
+        auto* outer = harness::findChild<juce::Viewport> (view);
+        auto* frame = harness::findChild<gallery::preview::Frame> (view);
+        REQUIRE (sizes != nullptr);
+        REQUIRE (outer != nullptr);
+        REQUIRE (frame != nullptr);
+        CHECK_FALSE (frame->editor.getTransform().isIdentity());
+        sizes->segment (1).onClick();
+        CHECK (frame->editor.getTransform().isIdentity());
+        outer->setViewPosition (120, 120);
+        CHECK (outer->getViewPositionX() > 0);
+        CHECK (outer->getViewPositionY() > 0);
+        frame->editor.footer.uiScaleMenu().pick (150);
+        sizes->segment (0).onClick();
+        CHECK_FALSE (frame->editor.getTransform().isIdentity());
+        CHECK (frame->session.uiScalePercent() == 150);
+        sizes->segment (1).onClick();
+        CHECK (frame->editor.getTransform().isIdentity());
+        CHECK (frame->session.uiScalePercent() == 150);
+        view.show (0, gallery::State::rest);
+        view.show (index, gallery::State::rest);
+        auto* reopened = harness::findChild<gallery::preview::Frame> (view);
+        REQUIRE (reopened != nullptr);
+        CHECK (reopened->editor.getTransform().isIdentity());
+    }
+    gallery::GalleryView next (processor, &settings);
+    REQUIRE (findSize (next) != nullptr);
+    CHECK (findSize (next)->chosen() == 1);
+}
+
 TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays in a narrow window")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -276,14 +322,17 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
-    auto* scale = harness::findChild<FooterReadout> (page, [] (auto& c) { return c.getTitle() == "Gain Scale"; });
+    auto* scale = harness::findChild<GainScaleReadout> (page);
     REQUIRE (scale != nullptr);
+    auto* isolated = harness::findChild<GainScaleReadout> (page, [scale] (auto& c) { return &c != scale; });
+    REQUIRE (isolated != nullptr);
     REQUIRE (scale->keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
     scale->keyStateChanged (false);
-    CHECK (scale->getButtonText() == "105%");
-    REQUIRE (scale->keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
-    scale->keyStateChanged (false);
-    CHECK (scale->getButtonText() == "104%");
+    CHECK (scale->text() == "105%");
+    CHECK (isolated->text() == "105%");
+    REQUIRE (isolated->keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    isolated->keyStateChanged (false);
+    CHECK (scale->text() == "104%");
     auto* display = harness::findChild<eq::EqDisplay> (page);
     REQUIRE (display != nullptr);
     auto* shell = display->findParentComponentOfClass<EditorShell>();
@@ -293,15 +342,15 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     const auto before = display->handlePlacements();
     processor.set ("gain_scale", 0);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > before; }));
-    CHECK (scale->getButtonText() == "0%");
+    CHECK (scale->text() == "0%");
     const auto zero = display->handlePlacements();
     processor.set ("gain_scale", 200);
     REQUIRE (harness::settleUntil ([&] { return display->handlePlacements() > zero; }));
-    CHECK (scale->getButtonText() == "200%");
+    CHECK (scale->text() == "200%");
     const auto centre = scale->getLocalBounds().getCentre().toFloat();
     scale->mouseDown (harness::mouseEvent (*scale, centre, juce::ModifierKeys::leftButtonModifier, centre, 2));
     scale->mouseUp (harness::mouseEvent (*scale, centre, {}, centre, 2));
-    CHECK (scale->getButtonText() == "100%");
+    CHECK (scale->text() == "100%");
     CHECK (processor.parameterState().getParameter ("eq_sweep") == nullptr);
     CHECK (harness::findChild<juce::Slider> (page, [] (auto& c) { return c.getName() == "Simulated input level"; }) == nullptr);
     auto* panel = harness::findChild<eq::BandPanel> (page);
@@ -734,27 +783,21 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         if (info.slug != "comp1" && info.slug != "gate1") continue;
         gallery::Page page (info, processor, gallery::State::rest, 1080);
         page.applyState();
-        auto* row = harness::findChild<staple::HeroRow> (page);
-        REQUIRE (row != nullptr);
-        int count = 0;
-        for (auto* child : row->getChildren())
-            if (auto* hero = dynamic_cast<staple::HeroControl*> (child))
-            {
-                ++count;
-                CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == row->faceCentreY());
-                CHECK (hero->getY() + hero->knob().getLabel()->getBottom() == row->idealHeight());
-            }
-        CHECK (count == 3);
         if (info.slug == "gate1")
         {
-            auto centre = [row] (const juce::String& title) {
-                auto* hero = harness::findChild<staple::HeroControl> (*row, [&] (auto& c) { return c.getTitle() == title; });
+            auto* wheel = harness::findChild<staple::Wheel> (page);
+            REQUIRE (wheel != nullptr);
+            auto* parent = wheel->getParentComponent();
+            REQUIRE (parent != nullptr);
+            auto centre = [parent] (const juce::String& title) {
+                auto* hero = harness::findChild<staple::HeroControl> (*parent, [&] (auto& c) { return c.getTitle() == title; });
                 REQUIRE (hero != nullptr);
                 return hero->getBounds().getCentreX();
             };
-            CHECK (centre ("Character") < centre ("Threshold"));
-            CHECK (centre ("Threshold") == row->getWidth() / 2);
-            CHECK (centre ("Threshold") < centre ("Depth"));
+            CHECK (wheel->labelText().equalsIgnoreCase ("Threshold"));
+            CHECK (centre ("Ratio") < wheel->getBounds().getCentreX());
+            CHECK (wheel->getBounds().getCentreX() == parent->getWidth() / 2);
+            CHECK (wheel->getBounds().getCentreX() < centre ("Depth"));
             CHECK (std::abs (read ("gate_source")) < 0.001);
             CHECK (std::abs (read ("attack") - 0.05) < 0.001);
             processor.set ("gate_source", 1);
@@ -782,6 +825,19 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (std::abs (read ("release") - 40) < 0.01);
             continue;
         }
+        auto* row = harness::findChild<staple::HeroRow> (page);
+        REQUIRE (row != nullptr);
+        int count = 0;
+        for (auto* child : row->getChildren())
+            if (auto* hero = dynamic_cast<staple::HeroControl*> (child))
+            {
+                ++count;
+                const int sideY = row->idealHeight() - staple::HeroControl::titleHeight - staple::mainPanel::wheelSideCentreToLabel;
+                const int axis = hero->getTitle() == "Comp" ? row->faceCentreY() : sideY;
+                CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == axis);
+                CHECK (hero->getY() + hero->knob().getLabel()->getBottom() == row->idealHeight());
+            }
+        CHECK (count == 5);
         auto* follow = harness::findChild<staple::PillButton> (*row, [] (auto& b) { return b.getTitle() == "Follow"; });
         REQUIRE (follow != nullptr);
         processor.set ("comp_style", 0);
@@ -818,8 +874,8 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     auto* frame = harness::findChild<gallery::preview::CompressorFrame> (page);
     REQUIRE (frame != nullptr);
     auto& editor = frame->editor;
-    CHECK (editor.getWidth() == 1400);
-    CHECK (editor.getHeight() == 860);
+    CHECK (editor.getWidth() == 1100);
+    CHECK (editor.getHeight() == 700);
     CHECK (frame->getWidth() <= 960);
     CHECK (editor.source.isVisible());
     CHECK_FALSE (editor.style.isVisible());
@@ -883,18 +939,13 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK (harness::findChild<plugkit::ui::FooterAdvanced> (editor.footer) == nullptr);
     p.set ("comp_view", 1);
     REQUIRE (expanded->isVisible());
-    auto* details = harness::findChild<juce::Component> (*expanded, [] (auto& c) { return c.getName() == "Gate and detection"; });
-    REQUIRE (details != nullptr);
     auto* mainRow = harness::findChild<staple::HeroRow> (*expanded);
     REQUIRE (mainRow != nullptr);
     CHECK (mainRow->isVisible());
-    CHECK_FALSE (mainRow->getBounds().intersects (details->getBounds()));
-    CHECK (details->isVisible());
-    auto* key = harness::findChild<staple::ChoiceChip> (*details);
-    REQUIRE (key != nullptr);
-    key->pick (1);
+    REQUIRE (editor.key.isVisible());
+    editor.key.chip().pick (1);
     CHECK (value ("comp_key") == 1);
-    auto* listen = harness::findChild<staple::IconButton> (*details, [] (auto& c) { return c.getTitle() == "Detection Audition"; });
+    auto* listen = harness::findChild<staple::IconButton> (*expanded, [] (auto& c) { return c.getTitle() == "Detection Audition"; });
     REQUIRE (listen != nullptr);
     listen->setState (juce::Button::buttonDown);
     CHECK (listen->getToggleState());
@@ -902,19 +953,34 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK_FALSE (listen->getToggleState());
     for (auto [id, name] : { std::pair { "comp_hp_slope", "High-Pass Slope" }, { "comp_lp_slope", "Low-Pass Slope" } })
     {
-        auto* slope = harness::findChild<staple::LabelledKnob> (*details, [name] (auto& c) { return c.getName() == name; });
+        auto* slope = harness::findChild<plugkit::ui::PopoverSlider> (*expanded, [name] (auto& c) { return c.getTitle() == name; });
         REQUIRE (slope != nullptr);
-        slope->knob().setValue (36, juce::sendNotificationSync);
+        slope->setValue (36, juce::sendNotificationSync);
         CHECK (value (id) == 36);
     }
-    auto* gateHold = harness::findChild<staple::LabelledKnob> (*details, [] (auto& c) { return c.getName() == "Gate Hold"; });
+    auto* gate = harness::findChild<staple::SectionTab> (*expanded);
+    REQUIRE (gate != nullptr);
+    CHECK_FALSE (gate->isOpen());
+    gate->setOpen (true);
+    auto* gateHold = harness::findChild<staple::ParameterRing> (*expanded, [] (auto& c) { return c.getName() == "Gate Hold"; });
     REQUIRE (gateHold != nullptr);
-    auto* copy = harness::findChild<staple::LabelledKnob> (page, [gateHold] (auto& c) {
+    auto* card = gateHold->findParentComponentOfClass<staple::SlideOutPanel>();
+    REQUIRE (card != nullptr);
+    CHECK (card->isCard());
+    CHECK_FALSE (card->getBounds().intersects (mainRow->getBounds()));
+    CHECK (gateHold->getBounds() == card->secondKnob().getBounds());
+    auto* position = harness::findChild<staple::ChoiceChip> (*card);
+    REQUIRE (position != nullptr);
+    position->pick (1);
+    CHECK (value ("comp_gate_position") == 1);
+    p.set ("gate_on", 1);
+    REQUIRE (gateHold->isEnabled());
+    auto* copy = harness::findChild<staple::ParameterRing> (page, [gateHold] (auto& c) {
         return &c != gateHold && c.getName() == "Gate Hold";
     });
     REQUIRE (copy != nullptr);
-    gateHold->knob().setValue (87, juce::sendNotificationSync);
-    CHECK (std::abs (copy->knob().getValue() - 87) < 0.01);
+    gateHold->setValue (87, juce::sendNotificationSync);
+    CHECK (std::abs (copy->getValue() - 87) < 0.01);
     CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
     auto* outMeter = harness::findChild<plugkit::ui::OutputMeter> (editor);
     REQUIRE (outMeter != nullptr);
@@ -933,6 +999,11 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK (sat->getWidth() > 0);
     sat->onClick();
     CHECK (sat->isOpen());
+    p.set ("saturation", 0);
+    CHECK_FALSE (sat->setting().isEnabled());
+    CHECK (sat->isEnabled());
+    p.set ("saturation", 1);
+    CHECK (sat->setting().isEnabled());
     sat->setting().setValue (19, juce::sendNotificationSync);
     CHECK (std::abs (value ("comp_drive") - 19) < 0.01);
     CHECK (outMeter->getParentComponent()->isVisible());
@@ -941,7 +1012,7 @@ TEST_CASE ("Gallery compressor shares all eight styles and manual edits across c
     CHECK_FALSE (sat->isVisible());
     CHECK_FALSE (sat->isOpen());
     p.set ("comp_view", 1);
-    CHECK (details->isVisible());
+    CHECK_FALSE (gate->isOpen());
     CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
     CHECK (mainRow->isVisible());
     editor.footer.viewSwitch().onClick();
@@ -1711,10 +1782,12 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* view = harness::findChild<DelayVisualizer> (*frame);
         REQUIRE (view != nullptr);
         auto* taps = button ("Taps");
+        CHECK (staple::helpAt (taps).text.startsWith ("Adds taps between the echoes"));
         CHECK_FALSE (freeze->getBounds().intersects (taps->getBounds()));
         view->setView (DelayVisualizer::View::field);
         taps->setToggleState (true, juce::sendNotificationSync);
-        CHECK (view->view() == DelayVisualizer::View::trail);
+        CHECK (p.parameter ("delay_taps").getValue() > 0.5f);
+        CHECK (view->view() == DelayVisualizer::View::field);
         auto* sync = button ("Sync");
         auto* time = sync->findParentComponentOfClass<staple::Wheel>();
         REQUIRE (time != nullptr);
@@ -1733,7 +1806,8 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         CHECK (harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Gate threshold"; }) == nullptr);
         auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
         REQUIRE (tempo != nullptr);
-        auto* tap = button ("Tap Tempo");
+        auto* tap = button ("Tap");
+        CHECK (tap->getTooltip().isEmpty());
         CHECK (time->cornerIcon (staple::Wheel::Corner::lowerLeft) == tap);
         CHECK (tap->getRight() <= sync->getX());
         auto* channels = harness::findChild<staple::SegmentedSwitch> (*frame, [] (auto& c) { return c.getName() == "Time Channel"; });
@@ -1954,23 +2028,13 @@ TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters in
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         REQUIRE (harness::findChild<OutputMeter> (*frame) != nullptr);
-        if (info.slug == "delay1")
-        {
-            auto* wheel = harness::findChild<staple::Wheel> (*frame);
-            auto* strip = harness::findChild<staple::ControlStrip> (*frame);
-            REQUIRE (wheel != nullptr);
-            REQUIRE (strip != nullptr);
-            CHECK (strip->getBounds().getCentreX() == wheel->getBounds().getCentreX());
-            CHECK (wheel->getParentComponent()->getLocalBounds().contains (wheel->getBounds()));
-        }
-        else
-        {
-            auto* row = harness::findChild<staple::HeroRow> (*frame);
-            auto* slab = harness::findChild<staple::ControlSlab> (*frame);
-            REQUIRE (row != nullptr);
-            REQUIRE (slab != nullptr);
-            CHECK (slab->getBounds().contains (row->getBounds()));
-        }
+        auto* wheel = harness::findChild<staple::Wheel> (*frame);
+        auto* strip = harness::findChild<staple::ControlStrip> (*frame);
+        REQUIRE (wheel != nullptr);
+        REQUIRE (strip != nullptr);
+        CHECK (strip->getBounds().getCentreX() == wheel->getBounds().getCentreX());
+        CHECK (wheel->getParentComponent()->getLocalBounds().contains (wheel->getBounds()));
+        CHECK (juce::roundToInt (wheel->knob().getDiameter()) == juce::roundToInt (staple::tokens::knob::refined::wheelCompact));
         CHECK (frame->getWidth() <= 760);
     }
 }
@@ -1991,41 +2055,44 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         auto* sourceMenu = harness::findChild<FooterSelector> (*frame, [] (auto& c) { return c.getName() == "Source"; });
         REQUIRE (sourceMenu != nullptr);
         CHECK_FALSE (sourceMenu->chip().choiceConfig().steps);
-        auto* panel = harness::findChild<staple::ControlSlab> (*frame);
-        auto* heroes = harness::findChild<staple::HeroRow> (*frame);
+        auto* panel = harness::findChild<staple::ControlStrip> (*frame);
+        auto* wheel = harness::findChild<staple::Wheel> (*frame);
         REQUIRE (panel != nullptr);
-        REQUIRE (heroes != nullptr);
+        REQUIRE (wheel != nullptr);
         const auto find = [frame] (const char* name) {
             return harness::findChild<staple::LabelledKnob> (*frame, [name] (auto& k) { return k.getName() == name; });
         };
         auto* attack = find ("Attack");
-        auto* depth = harness::findChild<staple::HeroControl> (*heroes, [] (auto& c) { return c.getTitle() == "Depth"; });
+        auto* depth = harness::findChild<staple::HeroControl> (*frame, [] (auto& c) { return c.getTitle() == "Depth"; });
         REQUIRE (depth != nullptr);
         CHECK_FALSE (depth->knob().commitTypedText ("2k"));
         REQUIRE (depth->knob().commitTypedText ("-18 dB"));
         CHECK (std::abs (depth->knob().getValue() - 18.0) < 0.01);
-        auto* ratio = find ("Gate Ratio");
+        auto* ratio = harness::findChild<staple::Knob> (*frame, [] (auto& k) { return k.getName() == "Gate Ratio"; });
         REQUIRE (attack != nullptr);
         REQUIRE (ratio != nullptr);
-        CHECK (attack->getRight() <= heroes->getX());
-        CHECK (ratio->getX() >= heroes->getRight());
+        CHECK (attack->getRight() <= wheel->getX());
+        auto* release = find ("Release");
+        REQUIRE (release != nullptr);
+        CHECK (release->getX() >= depth->getRight());
+        CHECK (harness::findChild<staple::ParameterRing> (*release) != nullptr);
         const auto bounds = panel->getBounds();
         CHECK (bounds.contains (attack->getBounds()));
-        CHECK (bounds.contains (ratio->getBounds()));
+        CHECK (bounds.contains (release->getBounds()));
         auto* copy = harness::findChild<staple::LabelledKnob> (page, [attack] (auto& k) { return &k != attack && k.getName() == "Attack"; });
         REQUIRE (copy != nullptr);
         attack->knob().setValue (0.1, juce::sendNotificationSync);
         CHECK (copy->valueText() == "0.10 ms");
         copy->knob().setValue (0.05, juce::sendNotificationSync);
         CHECK (attack->valueText() == "0.05 ms");
-        REQUIRE (ratio->knob().commitTypedText ("2.5:1"));
-        CHECK (ratio->valueText() == "2.5:1");
+        REQUIRE (ratio->commitTypedText ("2.5:1"));
+        CHECK (ratio->textFromValueFunction (ratio->getValue()) == "2.5:1");
         processor.set ("gate_mode", 1);
-        CHECK_FALSE (ratio->knob().isEnabled());
+        CHECK_FALSE (ratio->isEnabled());
         CHECK (panel->getBounds() == bounds);
         processor.set ("gate_mode", 0);
-        CHECK (ratio->knob().isEnabled());
-        CHECK (ratio->valueText() == "2.5:1");
+        CHECK (ratio->isEnabled());
+        CHECK (ratio->textFromValueFunction (ratio->getValue()) == "2.5:1");
     }
 }
 
@@ -2174,11 +2241,11 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
         }
         if (info.slug == "gate1")
         {
-            auto* hero = harness::findChild<staple::HeroControl> (*frame, [] (auto& k) { return k.getTitle() == "Threshold"; });
+            auto* hero = harness::findChild<staple::Wheel> (*frame);
             REQUIRE (hero != nullptr);
             auto& knob = hero->knob();
-            REQUIRE (knob.paintFaceContent != nullptr);
-            auto before = centre (knob);
+            const auto reading = [&] { return hero->createComponentSnapshot (knob.getBounds().withSizeKeepingCentre (100, 36)); };
+            auto before = reading();
             auto* ring = harness::findChild<staple::RangeRing> (*hero);
             auto* open = harness::findChild<plugkit::ui::ThresholdLine> (*frame);
             auto* close = harness::findChild<plugkit::ui::CloseLine> (*frame);
@@ -2191,6 +2258,13 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             CHECK (std::abs (ring->getMaximum() - 12) < 0.001);
             CHECK (std::abs (floor->getMaximum() - 90) < 0.001);
             CHECK (open->getBounds() == close->getBounds());
+            CHECK (open->getBounds() == floor->getBounds());
+            CHECK (staple::helpAt (open).title == "Gate Threshold");
+            for (auto* guide : std::initializer_list<juce::Component*> { open, close, floor })
+            {
+                CHECK_FALSE (guide->getWantsKeyboardFocus());
+                CHECK_FALSE (guide->isAccessible());
+            }
             const auto face = knob.getFaceCentre();
             const auto lane = face.translated (0, -knob.getFaceRadius() - staple::ParameterRing::offset);
             const auto edge = harness::mouseEvent (knob, lane, {}, lane);
@@ -2212,9 +2286,9 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             close->mouseExit (guide);
             CHECK_FALSE (knob.ringHighlighted());
             processor.set ("hysteresis", 3);
-            CHECK (changedPixels (before, centre (knob)) == 0);
+            CHECK (changedPixels (before, reading()) == 0);
             processor.set ("threshold", -64);
-            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (changedPixels (before, reading()) > 5);
         }
         else
         {
@@ -2320,10 +2394,10 @@ TEST_CASE ("Gallery Comp1 gate hold keeps the gate open through a short gap")
     p.set ("comp_gate_hold", 250);
     p.set ("comp_gate_release", 5);
     c.detector = -10;
-    c.gateLoss (0.1);
+    c.gateLoss (0.1, c.detector);
     c.detector = -60;
-    CHECK (c.gateLoss (0.1) < 0.1);
-    CHECK (c.gateLoss (0.3) > 19);
+    CHECK (c.gateLoss (0.1, c.detector) < 0.1);
+    CHECK (c.gateLoss (0.3, c.detector) > 19);
 }
 
 TEST_CASE ("Gallery stereo output uses separate taps, pan, clipping and bypass")
@@ -2394,18 +2468,16 @@ TEST_CASE ("Gallery Comp1 keeps Colour on the Drive ring with saturation off")
         gallery::GalleryProcessor p;
         gallery::Page page (info, p, gallery::State::rest, 1060);
         page.applyState();
-        auto* row = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Saturation and stereo"; });
-        REQUIRE (row != nullptr);
-        auto* drive = harness::findChild<staple::LabelledKnob> (*row, [] (auto& k) { return k.getName() == "Drive"; });
+        auto* drive = harness::findChild<staple::HeroControl> (page, [] (auto& k) { return k.getTitle() == "Drive"; });
         REQUIRE (drive != nullptr);
         auto* ring = harness::findChild<staple::ParameterRing> (*drive);
         REQUIRE (ring != nullptr);
         CHECK (ring->getBounds() == drive->knob().getBounds());
         CHECK (drive->knob().getGlyph() == staple::Icon::clip);
-        auto* power = harness::findChild<staple::IconButton> (*row, [] (auto& c) { return c.getTitle() == "Saturation"; });
+        auto* power = harness::findChild<staple::IconButton> (*drive, [] (auto& c) { return c.getTitle() == "Saturation"; });
         REQUIRE (power != nullptr);
-        CHECK (power->getX() > drive->getBounds().getCentreX());
-        CHECK (row->getLocalBounds().contains (power->getBounds()));
+        CHECK (power->getX() > drive->getLocalBounds().getCentreX());
+        CHECK (drive->getLocalBounds().contains (power->getBounds()));
         auto* release = harness::findChild<staple::HeroControl> (page, [] (auto& c) { return c.getTitle() == "Release"; });
         REQUIRE (release != nullptr);
         auto* automatic = harness::findChild<staple::IconButton> (*release, [] (auto& c) { return c.getTitle() == "Auto Release"; });
@@ -2418,14 +2490,17 @@ TEST_CASE ("Gallery Comp1 keeps Colour on the Drive ring with saturation off")
         CHECK_FALSE (automatic->getToggleState());
         CHECK (juce::approximatelyEqual (p.parameter ("comp_hold").getValue(), hold));
         p.set ("saturation", 0);
-        CHECK (drive->valueText() == "Off");
+        CHECK_FALSE (power->getToggleState());
+        CHECK (power->isEnabled());
+        CHECK_FALSE (drive->knob().isEnabled());
         CHECK (ring->isEnabled());
         const auto original = drive->knob().getValue();
         ring->ringCommitTypedText ("42");
         CHECK (std::abs (p.parameterState().getRawParameterValue ("comp_colour")->load() - 42) < 0.01f);
         CHECK (juce::approximatelyEqual (drive->knob().getValue(), original));
         p.set ("saturation", 1);
-        CHECK (drive->valueText() != "Off");
+        CHECK (power->getToggleState());
+        CHECK (drive->knob().isEnabled());
         CHECK (std::abs (ring->getValue() - 42) < 0.01);
     }
 }
@@ -2515,11 +2590,22 @@ TEST_CASE ("Gallery fits production window sizes inside narrow cards without cha
         auto* editor = harness::findChild<gallery::preview::PreviewShell> (page);
         REQUIRE (editor != nullptr);
         const bool comp = info.slug == "comp1", limiter = info.slug == "limiter1", gate = info.slug == "gate1";
-        CHECK (editor->getWidth() == (comp ? 1400 : limiter ? 1060 : gate ? 960 : 1200));
-        CHECK (editor->getHeight() == (comp ? 860 : limiter ? 660 : gate ? 680 : 760));
+        CHECK (editor->getWidth() == ((comp || limiter) ? 1100 : gate ? 960 : 1200));
+        CHECK (editor->getHeight() == ((comp || limiter) ? 700 : gate ? 640 : 760));
         auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
         REQUIRE (viewport != nullptr);
         const auto narrow = viewport->getLocalBounds();
+        constexpr int padding = 2 * (gallery::Page::margin + gallery::Specimen::pad);
+        for (int width : { 760, 1080, 1200, 1276, 1550 })
+        {
+            page.layOut (width);
+            const int available = width - padding;
+            const float expected = available >= 1200 ? 1.0f : static_cast<float> (available - 1) / 1200.0f;
+            CHECK (editor->getTransform() == juce::AffineTransform::scale (expected));
+            CHECK (viewport->getWidth() <= available);
+            CHECK_FALSE (viewport->getHorizontalScrollBar().isVisible());
+            CHECK_FALSE (viewport->getVerticalScrollBar().isVisible());
+        }
         const auto logical = editor->getLocalBounds();
         page.layOut (1550);
         CHECK (viewport->getLocalBounds() == logical);
@@ -2703,4 +2789,52 @@ TEST_CASE ("Detector audition releases on button up while Gate Key Listen stays 
     audition.setState (juce::Button::buttonNormal);
     CHECK (transitions == 2);
     CHECK (key.isLit());
+}
+
+TEST_CASE ("Gallery plugin palette follows navigation and keeps explicit ink overrides")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    gallery::GalleryView view (processor);
+    auto choose = [&] (const juce::String& name, const juce::String& value) {
+        auto* box = harness::findChild<juce::ComboBox> (view, [&] (auto& c) { return c.getName() == name; });
+        REQUIRE (box);
+        box->setText (value, juce::sendNotificationSync);
+        REQUIRE (box->getSelectedId() != 0);
+    };
+    auto show = [&] (const juce::String& slug) {
+        const auto& pages = gallery::pages();
+        auto it = std::find_if (pages.begin(), pages.end(), [&] (auto& item) { return item.slug == slug; });
+        REQUIRE (it != pages.end());
+        view.show (static_cast<int> (it - pages.begin()), gallery::State::rest);
+    };
+    show ("delay1");
+    CHECK (view.findColour (Look::fillId) == colour::graphite);
+    choose ("Surface fill", "Plugin palette");
+    CHECK (view.findColour (Look::inkId) == colour::anSc);
+    CHECK (view.findColour (Look::fillId) == colour::refinedFaceMid);
+    choose ("Knob icons and values", "Green");
+    show ("comp1");
+    CHECK (view.findColour (Look::accentId) == colour::curveMain);
+    CHECK (view.findColour (Look::inkId) == colour::greenAccent);
+    choose ("Knob icons and values", "Match fill");
+    CHECK (view.findColour (Look::inkId) == colour::text1);
+    choose ("Surface fill", "Graphite");
+    CHECK (view.findColour (Look::accentId) == colour::text1);
+}
+
+TEST_CASE ("Gallery manual follows each product and uses the index on component pages")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    gallery::GalleryView view (processor);
+    int count = 0;
+    for (const auto& page : gallery::pages())
+    {
+        if (! page.plugin && page.slug != "knobs") continue;
+        view.show (static_cast<int> (&page - gallery::pages().data()), gallery::State::rest);
+        CHECK (view.manualName() == (page.plugin ? page.slug : juce::String ("README")));
+        if (page.plugin) ++count;
+    }
+    CHECK (count >= 6);
 }

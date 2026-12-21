@@ -214,7 +214,7 @@ public:
 class Editor final : public PreviewShell
 {
 public:
-    static constexpr int width = 1060, height = 660;
+    static constexpr int width = staple::tokens::layout::editorMediumWidth, height = staple::tokens::layout::editorMediumHeight;
 
     static Session::Config commonConfig (GalleryProcessor& galleryProcessor)
     {
@@ -370,7 +370,7 @@ public:
 class CompressorEditor final : public PreviewShell
 {
 public:
-    static constexpr int width = 1400, height = 860, compactWidth = 680;
+    static constexpr int width = Editor::width, height = Editor::height, compactWidth = 680;
 
     static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
     {
@@ -396,14 +396,17 @@ public:
         : PreviewShell (p, session, { "comp1", "bypass" }), footer (p, p.parameterState(), session, footerConfig (model)),
           source (p.parameter ("comp_source"), session.editHistory(), "Source", FooterSelector::presetChoice()),
           style (p.parameter ("comp_style"), session.editHistory(), "Style", FooterSelector::presetChoice()),
+          key (p.parameter ("comp_key"), session.editHistory(), "Key"),
           view (p.parameter ("comp_view"), session.editHistory(), "Mode")
     {
         staple::setHelp (source, "Load timing and detector settings for the source while keeping Threshold.");
         staple::setHelp (style, "Choose how the compressor responds to peaks and recovers.");
+        staple::setHelp (key, "Listen to the track or a simulated external kick at 120 BPM.", "Detection Source");
         staple::setHelp (view, "Switch between the Quick fader and detailed compressor controls.");
         slot.addAndMakeVisible (source);
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
+        footer.addLeft (key, [this] { return key.isVisible() ? key.getIdealWidth() : 0; });
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
         open (body, footer);
     }
@@ -414,6 +417,7 @@ public:
         const bool quick = ! compact && quickMode;
         source.setVisible (quick);
         style.setVisible (! quick);
+        key.setVisible (! quick && ! compact);
         view.setVisible (! compact);
         footer.resized();
         if (showControls) showControls (quick, compact);
@@ -436,7 +440,7 @@ public:
     juce::Component body;
     PluginFooter footer;
     SelectorSlot slot;
-    FooterSelector source, style, view;
+    FooterSelector source, style, key, view;
 };
 
 // Fit 100% in the card. Larger host scale settings scroll inside it instead of clipping the footer.

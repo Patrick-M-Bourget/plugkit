@@ -8,6 +8,22 @@ namespace
 {
 using plugkit::ui::NoiseView;
 
+TEST_CASE ("NoiseView keeps the labelled band calibrated while sharing EQ frequency ticks")
+{
+    namespace display = plugkit::ui::display;
+    const auto axis = NoiseView::frequencyAxis (900);
+    const auto ticks = display::gridLines (axis).majorX;
+    REQUIRE (ticks.size() == 10);
+    CHECK (std::abs (ticks.front()) < 0.001f);
+    CHECK (std::abs (ticks.back() - 900) < 0.001f);
+    CHECK (std::abs (axis.frequencyAt (300) - 200) < 0.001);
+    CHECK (std::abs (axis.xOf (2000) - 600) < 0.001f);
+    CHECK (display::showFrequencyLabel (axis, 1));
+    const auto narrow = NoiseView::frequencyAxis (640);
+    CHECK_FALSE (display::showFrequencyLabel (narrow, 1));
+    CHECK (display::showFrequencyLabel (narrow, 2));
+}
+
 TEST_CASE ("NoiseView separates the input, rolling average, capture and accepted profile")
 {
     juce::ScopedJuceInitialiser_GUI gui;

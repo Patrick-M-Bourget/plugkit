@@ -104,6 +104,22 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
 }
 
+TEST_CASE ("A threshold fader and a ring use only their own columns when the actions are absent")
+{
+    Panel host;
+    auto& panel = host.panel;
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    const int fullWidth = panel.getWidth();
+    panel.setMiddle (nullptr);
+    CHECK (panel.getWidth() == fullWidth);
+    panel.setIcons (nullptr, nullptr);
+    CHECK (panel.getWidth() == fullWidth - slideOut::columnWidth - slideOut::gap);
+    CHECK (panel.getLocalBounds().contains (panel.firstKnob().getBounds()));
+    CHECK (panel.firstKnob().getX() >= panel.threshold().getRight());
+    panel.setMiddle (&host.middle);
+    CHECK (panel.getWidth() == fullWidth);
+}
+
 TEST_CASE ("Sync sits at the upper right of the ring without shifting the knob or its focus order")
 {
     Panel host;

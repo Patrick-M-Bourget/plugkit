@@ -124,6 +124,12 @@ namespace size
     constexpr float fs3 = 12.0f;
     constexpr float fs4 = 13.0f;
     constexpr float fs5 = 16.0f;
+    // Roles outside the body text scale, in logical units at 100% UI scale.
+    constexpr float arcEndpoint = 9.0f;
+    constexpr float selectorValue = 14.0f;
+    constexpr float dialValue = 15.0f;
+    constexpr float galleryTitle = 20.0f;
+    constexpr float loudnessValue = 24.0f;
     // Uppercase text's letter-spacing, 0.08 em (design-system/tokens.json, the "section" style's letterSpacing), as a
     // juce::Font extra kerning factor. Mixed-case text has none.
     constexpr float capsTracking = 0.08f;
@@ -139,6 +145,10 @@ namespace size
 // window's padding and the gap between its rows, the header's and footer's height and the Output Meter rail's width.
 namespace layout
 {
+    // Default full editors in logical pixels at 100% UI scale. Session retains each plugin's resize limits and saved size.
+    constexpr int editorSmallWidth = 960, editorSmallHeight = 640;
+    constexpr int editorMediumWidth = 1100, editorMediumHeight = 700;
+    constexpr int editorLargeWidth = 1200, editorLargeHeight = 760;
     constexpr int outerPadding = 14, gap = 12;
     constexpr int headerHeight = 52, footerHeight = 44, meterWidth = 40;
     // A plugin's body under the control row (gate1, delay1, reverb1): a meter's column (Output, Gain Reduction, Key,

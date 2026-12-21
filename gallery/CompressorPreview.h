@@ -222,7 +222,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
 
     // Comp1 defaults to Pre. The simulated detection level already includes
     // the detector EQ, so feed it through GateStage with a flat key filter.
-    double gateLoss (double seconds)
+    double gateLoss (double seconds, double keyDb)
     {
         using namespace plugkit::dynamics;
         if (value ("gate_on") < 0.5)
@@ -241,7 +241,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         gateRunning = true;
         std::array<float, plugkit::runSamples> block;
         float* channel = block.data();
-        const float key = static_cast<float> (plugkit::decibelsToGain (detector));
+        const float key = static_cast<float> (plugkit::decibelsToGain (std::max (-100.0, keyDb)));
         const int runs = std::max (1, juce::roundToInt (seconds * 48000 / plugkit::runSamples));
         for (int i = 0; i < runs; ++i)
         {
@@ -272,7 +272,8 @@ struct Compressor final : plugkit::ui::eq::EqHost
             output = input;
             return detector;
         }
-        gateReduction = gateLoss (seconds);
+        const bool gateAfter = value ("comp_gate_position") > 0.5;
+        gateReduction = gateAfter ? 0 : gateLoss (seconds, detector);
         detector -= gateReduction;
         // Use the same panned carrier and quadrature component as the stereo meter.
         const double balance = rightBalance();
@@ -311,6 +312,8 @@ struct Compressor final : plugkit::ui::eq::EqHost
             rightReduction = reduction;
             rightHold = hold;
         }
+        if (gateAfter)
+            gateReduction = gateLoss (seconds, external ? detector : detector - reduction);
         output = input - gateReduction - reduction + outputTrim();
         return detector;
     }
@@ -373,16 +376,18 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         const bool audition = model.auditioning();
         const double amplitude = plugkit::decibelsToGain (audition ? model.detector : model.input);
         const double gate = plugkit::decibelsToGain (-model.gateReduction);
+        const bool gateAfter = model.value ("comp_gate_position") > 0.5;
         const double leftGain = plugkit::decibelsToGain (-model.reduction);
         const double rightGain = plugkit::decibelsToGain (-model.rightReduction);
         const double balance = model.rightBalance();
         auto leftColour = colourFor (model.reduction);
         auto rightColour = colourFor (model.rightReduction);
         auto process = [=] (double sample, double gain, Colour& colour) {
-            sample *= gate;
+            if (! gateAfter) sample *= gate;
             if (saturate && before) sample = plugkit::saturation::shape (sample * drive) / drive;
             sample = colour.apply (sample * gain);
-            return saturate && ! before ? plugkit::saturation::shape (sample * drive) / drive : sample;
+            if (saturate && ! before) sample = plugkit::saturation::shape (sample * drive) / drive;
+            return gateAfter ? sample * gate : sample;
         };
         constexpr int count = 240;
         std::array<float, count> left, right;

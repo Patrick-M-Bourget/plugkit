@@ -6,6 +6,7 @@
 #include "AnalyzerSpectrum.h"
 #include "EditorShell.h"
 #include "ValueText.h"
+#include "display/GridLayer.h"
 #include "staple/Fonts.h"
 #include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
@@ -102,10 +103,17 @@ public:
         repaint();
     }
 
+    // Noise covers exactly the labelled band. EQ leaves additional room at both ends.
+    static display::DisplayGeometry frequencyAxis (int width)
+    {
+        return { .width = width, .lowestFrequency = display::majorFrequencies.front(),
+                 .highestFrequency = display::majorFrequencies.back() };
+    }
+
     void setHum (double hz, int count, double certainty = -1)
     {
-        fundamental = std::isfinite (hz) && hz >= 20 && hz <= 20000 ? hz : 0;
-        markers = fundamental > 0 ? std::clamp (count, 0, std::min (128, int (20000 / fundamental))) : 0;
+        fundamental = std::isfinite (hz) && hz >= display::majorFrequencies.front() && hz <= display::majorFrequencies.back() ? hz : 0;
+        markers = fundamental > 0 ? std::clamp (count, 0, std::min (128, int (display::majorFrequencies.back() / fundamental))) : 0;
         confidenceValue.reset();
         if (markers && certainty >= 0 && certainty <= 1)
             confidenceValue = certainty;
@@ -165,7 +173,8 @@ public:
         constexpr int left = staple::tokens::layout::outerPadding;
         const int width = getWidth() - left - 54, height = getHeight() - 30;
         if (width < 1 || height < 1) return;
-        auto x = [=] (double hz) { return float (left + width * std::log10 (hz / 20) / 3); };
+        const auto axis = frequencyAxis (width);
+        auto x = [&axis] (double hz) { return float (left) + axis.xOf (hz); };
         auto y = [=] (double db) { return float (height * std::clamp (-db / 90, 0.0, 1.0)); };
         g.setFont (staple::captionFont());
         for (int db = 0; db >= -90; db -= 15)
@@ -176,14 +185,17 @@ public:
             g.setColour (text3);
             g.drawText (valueText::signedDb (db, { 0, false }), left + width, row - 10, 42, 20, juce::Justification::centredRight);
         }
-        for (int hz : { 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000 })
+        for (size_t i = 0; i < display::majorFrequencies.size(); ++i)
         {
-            const int column = int (x (hz));
+            const double hz = display::majorFrequencies[i];
+            const int column = juce::roundToInt (x (hz));
             g.setColour (gridMajor);
             g.fillRect (column, 10, 1, height);
+            if (! display::showFrequencyLabel (axis, i)) continue;
             g.setColour (text3);
             g.drawText (valueText::frequencyLabel (hz), std::max (0, column - 20), height + 10, 40, 20, juce::Justification::centred);
         }
+        g.setColour (text3);
         g.drawText ("Hz", left + width, height + 10, 42, 20, juce::Justification::centredRight);
         // A stored profile is a reference. Only the live traces and
         // confidence reading follow the same bypass fade as the meters.
@@ -195,7 +207,7 @@ public:
             juce::Path path;
             for (int i = 0; i <= width; ++i)
             {
-                const double hz = 20 * std::pow (1000.0, double (i) / width);
+                const double hz = axis.frequencyAt (float (i));
                 const float row = 10 + y (layer ? overlayDb (hz) : inputDb (hz));
                 if (i == 0) path.startNewSubPath (float (left), row);
                 else path.lineTo (float (left + i), row);

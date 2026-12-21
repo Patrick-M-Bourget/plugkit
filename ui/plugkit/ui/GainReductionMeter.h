@@ -66,12 +66,13 @@ public:
     // The bar's width with the number above it: the Loudness Meter's.
     static constexpr float numberBarWidth = 10.0f;
 
+    // Where the bar runs, from 0 dB at its top to scaleDb() at its bottom.
+    juce::Rectangle<float> barArea() const;
+
 private:
     void tick (double seconds) override;
     bool isActive() const override { return shown > 0.0; }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-    // Where the bar runs, from 0 dB at its top to scaleDb() at its bottom.
-    juce::Rectangle<float> barArea() const;
 
     std::unique_ptr<LevelReading> reading; // the stage's Gain Reduction
     double scale = defaultScaleDb, labelStep = labelStepFor (defaultScaleDb);

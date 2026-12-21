@@ -2,16 +2,24 @@
 
 #include "plugkit/ui/staple/controls/ParseValue.h"
 #include "DetectorActions.h"
+#include "eq/BandEditing.h"
+#include "eq/EqDisplay.h"
+#include "eq/EqHost.h"
+#include "staple/controls/SectionTab.h"
+#include "FooterReadout.h"
+#include "PluginFooter.h"
 #include "ThresholdLine.h"
+#include "TimeEffectView.h"
 #include "staple/Fonts.h"
 #include "staple/controls/IconButton.h"
-#include "staple/controls/MainPanelRow.h"
+#include "staple/controls/ControlStrip.h"
 #include "staple/controls/SegmentedSwitch.h"
 #include "ValueText.h"
 #include "staple/Help.h"
 #include "staple/controls/EnvelopeInset.h"
 #include "staple/controls/HeroControl.h"
-#include "staple/controls/HeroRow.h"
+#include "staple/controls/Wheel.h"
+#include "staple/controls/MainPanelRow.h"
 #include "staple/controls/LabelledKnob.h"
 #include "staple/controls/ParameterRing.h"
 #include "staple/controls/RangeRing.h"
@@ -72,134 +80,277 @@ inline std::vector<staple::EnvelopeInset::Part> timingParts (juce::RangedAudioPa
 }
 
 // One layout for the product and Gallery. All dimensions are logical pixels.
-inline constexpr int windowWidth = 960, windowHeight = 680;
-inline constexpr float sideDiameter = 46.0f;
+inline constexpr int windowWidth = staple::tokens::layout::editorSmallWidth, windowHeight = staple::tokens::layout::editorSmallHeight;
+inline constexpr float sideDiameter = 66.0f;
 inline constexpr int buttonSize = 24;
+inline constexpr float wheelDiameter = staple::tokens::knob::refined::wheelCompact, heroDiameter = 76.0f;
+inline juce::String thresholdText (double db) { return valueText::signedDb (db); }
+
+struct MainControls
+{
+    staple::HeroControl& ratio;
+    staple::Wheel& threshold;
+    staple::HeroControl& depth;
+};
+
+// The model binds the same controls in both the product and the Gallery.
+struct Response
+{
+    staple::HeroControl hero { "Ratio", "Set expansion below Threshold. The outer ring adjusts Knee.", heroDiameter };
+    staple::ParameterRing knee;
+    juce::SliderParameterAttachment ratio;
+    juce::ParameterAttachment mode;
+
+    Response (juce::RangedAudioParameter& strength, juce::RangedAudioParameter& softness,
+              juce::RangedAudioParameter& gateMode, std::function<juce::String (double)> reading)
+        : knee (hero.knob(), softness), ratio (strength, hero.knob()),
+          mode (gateMode, [this] (float index) { hero.setEnabled (index < 0.5f); })
+    {
+        auto& dial = hero.knob();
+        dial.setLook (staple::Knob::Look::refined);
+        dial.setNumericFace (reading);
+        dial.setName ("Gate Ratio");
+        dial.setTitle ("Gate Ratio");
+        dial.textFromValueFunction = reading;
+        knee.setStyle (staple::ParameterRing::Style::hairline);
+        knee.textFromValueFunction = [] (double db) { return valueText::signedDb (db, { .plus = false }); };
+        knee.spokenValue = knee.textFromValueFunction;
+        hero.addRing (knee);
+        staple::setHelp (knee, "Soften the transition around the threshold.", "Knee");
+        staple::setHelp (dial, "Set the amount of expansion below Threshold. The outer ring adjusts Knee.", "Gate Ratio");
+        mode.sendInitialUpdate();
+    }
+};
+
+struct Character
+{
+    FooterReadout readout { "Gate Character", "Character", "" };
+    juce::SliderParameterAttachment attachment;
+
+    explicit Character (juce::RangedAudioParameter& parameter)
+        : attachment (parameter, readout.setting())
+    {
+        readout.makeDraggable ("Gate Character", "Move Attack, Hold and Release together from Tight to Natural for the selected source.");
+        auto& slider = readout.setting();
+        slider.setArrowSteps (0.05, 0.01);
+        slider.onValueChange = [this] { readout.setButtonText ("Character    " + characterText (readout.setting().getValue())); };
+        slider.onValueChange();
+    }
+    void mount (PluginFooter& footer) { footer.addLeft (readout, [] { return 162; }); }
+};
+
+struct Lookahead
+{
+    staple::IconButton power { "Gate Lookahead On", staple::Icon::power };
+    FooterReadout time { "Gate Lookahead", "Lookahead", "" };
+    std::unique_ptr<juce::SliderParameterAttachment> duration;
+    std::unique_ptr<juce::ButtonParameterAttachment> enabled;
+    juce::ParameterAttachment state;
+
+    Lookahead (juce::RangedAudioParameter& on, juce::RangedAudioParameter& ms)
+        : state (on, [this] (float v) { time.setEnabled (v > 0.5f); })
+    {
+        detector::configureSwitch (power, true);
+        power.setIconSize (13);
+        enabled = std::make_unique<juce::ButtonParameterAttachment> (on, power);
+        time.makeDraggable ("Gate Lookahead", "Drag to open before a transient. Adds latency.");
+        duration = std::make_unique<juce::SliderParameterAttachment> (ms, time.setting());
+        time.setting().onValueChange = [this] { time.setButtonText ("Lookahead    " + timeText (time.setting().getValue())); };
+        time.setting().onValueChange();
+        staple::setHelp (power, "Enable Lookahead to anticipate transients. Adds latency.", "Lookahead");
+        state.sendInitialUpdate();
+    }
+    void mount (PluginFooter& footer)
+    {
+        footer.addLeft (power, [] { return 20; });
+        footer.addLeft (time, [] { return 132; });
+    }
+};
+
+// The same fixed-band EQ surface as Delay and Reverb. The detector has two
+// independent enables and one shared slope choice, with no gain or Q parameters.
+struct DetectorControls final : eq::EqHost
+{
+    using Param = juce::RangedAudioParameter;
+    juce::AudioProcessorValueTreeState& state;
+    EditHistory& edits;
+    const std::atomic<float>& bypass;
+    std::function<int (float*, int)> read;
+    std::function<void()> skip;
+    int capacity;
+    eq::BandParameters bands;
+    eq::BandEditing editing;
+    staple::SegmentedSwitch views, slope;
+    staple::SectionTab low { "Low Cut" }, high { "High Cut" };
+    staple::IconButton listen { "Key Listen", staple::Icon::headphones };
+    juce::Label unit;
+    std::function<void (bool)> change;
+    std::array<std::unique_ptr<juce::ParameterAttachment>, 3> updates;
+    eq::EqDisplay display;
+
+    DetectorControls (juce::AudioProcessorValueTreeState& source, EditHistory& history, const std::atomic<float>& global,
+                      Param& lowOn, Param& lowHz, Param& highOn, Param& highHz, Param& steepness,
+                      int samples = 0, std::function<int (float*, int)> reader = {}, std::function<void()> discard = {})
+        : state (source), edits (history), bypass (global), read (std::move (reader)), skip (std::move (discard)), capacity (samples),
+          bands (source, 2, [&lowHz, &highHz] (int slot, const juce::String& field) -> juce::String {
+              if (field == eq::field::frequency) return (slot == 1 ? lowHz : highHz).getParameterID();
+              return {};
+          }), editing (bands, history),
+          views ("Display", { "Level", "Detector" }, [this] (int index) {
+              views.setChosen (index);
+              if (change) change (index == 1);
+          }), slope (steepness), display (*this, editing)
+    {
+        views.setRefined (true);
+        views.setChosen (0);
+        slope.setRefined (true);
+        detector::configureSwitch (listen, true);
+        low.setToggle (lowOn);
+        high.setToggle (highOn);
+        const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
+            const double db = 12.0 * std::exp2 (steepness.convertFrom0to1 (steepness.getValue()));
+            for (int slot : { 1, 2 })
+            {
+                BandSettings cut;
+                cut.shape = slot == 1 ? Shape::LowCut : Shape::HighCut;
+                cut.bypass = (slot == 1 ? lowOn : highOn).getValue() < 0.5f;
+                cut.slope = db;
+                cut.q = 0.7071067811865476;
+                bands.setFixed (slot, cut);
+            }
+        };
+        const std::array inputs { &lowOn, &highOn, &steepness };
+        for (size_t i = 0; i < inputs.size(); ++i)
+            updates[i] = std::make_unique<juce::ParameterAttachment> (*inputs[i], refresh);
+        refresh (0);
+        display.setDisplayHelp ("Drag either cut horizontally to change what the gate hears. Use Low Cut or High Cut to switch it on.", "Detector");
+        unit.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
+        unit.setBorderSize ({});
+        unit.setColour (juce::Label::textColourId, staple::tokens::colour::text2);
+        unit.setAccessible (false);
+        unit.setInterceptsMouseClicks (false, false);
+        unit.setText ("dB/oct", juce::dontSendNotification);
+        staple::setHelp (low.face(), "Remove bass from the detector signal.", "Low Cut");
+        staple::setHelp (high.face(), "Remove treble from the detector signal.", "High Cut");
+        staple::setHelp (listen, "Hear what the gate is listening to.", "Key Listen");
+        staple::setHelp (slope, "How steep the key filters cut.", "Slope");
+        staple::setHelp (views, "View level history or edit detector filters.", "Display");
+    }
+    EditHistory& editHistory() override { return edits; }
+    double sampleRate() const override
+    {
+        const auto rate = state.processor.getSampleRate();
+        return rate > 0 ? rate : 48000;
+    }
+    const std::atomic<float>* globalBypass() const override { return &bypass; }
+    AnalyzerSettings analyzerSettings() const override
+    {
+        AnalyzerSettings settings;
+        settings.showPreEq = false;
+        settings.showPostEq = bool (read);
+        settings.showSidechain = false;
+        return settings;
+    }
+    int analysisCapacity() const override { return capacity; }
+    int readAnalysis (eq::Tap tap, float* out, int n) override { return tap == eq::Tap::postEq && read ? read (out, n) : 0; }
+    void skipAnalysis (eq::Tap tap) override { if (tap == eq::Tap::postEq && skip) skip(); }
+
+    void mount (juce::Component& parent)
+    {
+        for (auto* c : std::initializer_list<juce::Component*> { &display, &views, &listen, &low, &high, &slope, &unit })
+            parent.addAndMakeVisible (*c);
+    }
+    void layout (juce::Rectangle<int> plot, staple::EnvelopeInset& inset)
+    {
+        auto top = plot.reduced (12, 0).removeFromTop (36).withTrimmedTop (8);
+        views.setBounds (top.removeFromLeft (views.idealWidth()).withSizeKeepingCentre (views.idealWidth(), views.height));
+        top.removeFromLeft (8);
+        listen.setBounds (top.removeFromLeft (24));
+        for (auto* tab : { &high, &low })
+        {
+            const int width = tab->idealWidth();
+            tab->setBounds (top.removeFromRight (width).withSizeKeepingCentre (width, staple::SectionTab::idealHeight()));
+            top.removeFromRight (8);
+        }
+        top.removeFromRight (12);
+        unit.setBounds (top.removeFromRight (40));
+        top.removeFromRight (6);
+        slope.setBounds (top.removeFromRight (slope.idealWidth()).withSizeKeepingCentre (slope.idealWidth(), slope.height));
+        display.setBounds (plot.withTrimmedTop (40));
+        inset.setTopLeftPosition (plot.getX() + 12, plot.getY() + 38);
+    }
+    void show (bool filters, std::initializer_list<juce::Component*> levels)
+    {
+        for (auto* c : levels) c->setVisible (! filters);
+        for (auto* c : std::initializer_list<juce::Component*> { &display, &low, &high, &slope, &unit })
+            c->setVisible (filters);
+    }
+};
 
 struct PanelControls
 {
-    staple::ControlSlab& slab;
-    staple::HeroRow& heroes;
-    staple::SegmentedSwitch& mode;
-    staple::LabelledKnob &attack, &hold, &release, &lookahead, &ratio, &lowCut, &highCut;
-    staple::ParameterRing& knee;
-    staple::IconButton &aheadOn, &lowOn, &highOn, &listen;
-    staple::SegmentedSwitch& slope;
-    juce::Label &timing, &detector, &unit;
+    staple::ControlStrip& slab;
+    MainControls heroes;
+    staple::LabelledKnob &attack, &release;
+    staple::ParameterRing& hold;
 };
 
 inline void configurePanel (PanelControls c)
 {
-    staple::setHelp (c.lowOn, "Turns the low cut on what the gate listens to on or off.", "Low cut");
-    staple::setHelp (c.highOn, "Turns the high cut on what the gate listens to on or off.", "High cut");
-    staple::setHelp (c.listen, "Hear what the gate is listening to.", "Key Listen");
-    staple::setHelp (c.aheadOn, "Turns Lookahead on or off. On adds latency.", "Lookahead");
-    staple::setHelp (c.mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
-    staple::setHelp (c.slope, "How steep the key filters cut.", "Slope");
-    for (auto* dial : { &c.attack, &c.hold, &c.release, &c.lookahead, &c.ratio, &c.lowCut, &c.highCut })
+    for (auto* dial : { &c.attack, &c.release })
+    {
         dial->setLook (staple::Knob::Look::refined);
-    c.knee.setStyle (staple::ParameterRing::Style::hairline);
-    // Time trims read the resulting time, including the selected source and Character.
-    for (auto* dial : { &c.attack, &c.hold, &c.release })
         dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
-    c.lookahead.knob().setNumericFace (timeText);
-    staple::useUnitEntry (c.lookahead.knob(), "ms");
-    staple::useUnitEntry (c.lowCut.knob(), "Hz");
-    staple::useUnitEntry (c.highCut.knob(), "Hz");
-    c.ratio.knob().setNumericFace ([dial = &c.ratio] (double) { return dial->valueText(); });
-    for (auto* dial : { &c.lowCut, &c.highCut })
-        dial->knob().setNumericFace ([] (double hz) { return valueText::frequency (hz); });
-    const auto caption = [] (juce::Label& label, const juce::String& text, bool unit = false) {
-        label.setText (text, juce::dontSendNotification);
-        label.setJustificationType (juce::Justification::centredLeft);
-        label.setBorderSize ({});
-        label.setColour (juce::Label::textColourId, staple::tokens::colour::refinedLabel);
-        label.setFont (unit ? staple::font (10.0f, staple::Weight::medium) : staple::captionFont());
-        label.setInterceptsMouseClicks (false, false);
-        label.setAccessible (false);
+    }
+    int order = 1;
+    for (auto* cpt : std::initializer_list<juce::Component*> { &c.attack, &c.heroes.ratio, &c.heroes.threshold,
+                                                               &c.heroes.depth, &c.release })
+        cpt->setExplicitFocusOrder (order++);
+    c.hold.setStyle (staple::ParameterRing::Style::hairline);
+    c.release.addAndMakeVisible (c.hold);
+    staple::setHelp (c.hold, "Keep the gate open before Release begins.", "Hold");
+}
+
+inline constexpr int nameInset = 6 + staple::Wheel::labelHeight;
+
+// A fixed centre and shared label baseline for the editor and the isolated study.
+inline void layOutRow (MainControls controls, juce::Rectangle<int> area)
+{
+    auto [ratio, wheel, depth] = controls;
+    const int x = area.getCentreX(), names = area.getBottom() - nameInset;
+    // The wheel has no satellite or corner actions. Its face and ring own the centre column.
+    constexpr int wheelWidth = 174;
+    wheel.setBounds (x - wheelWidth / 2, names - wheel.labelTop(), wheelWidth, wheel.idealHeight());
+    const auto hero = [names] (staple::HeroControl& dial, int centre) {
+        constexpr int width = 106;
+        dial.setBounds (centre - width / 2, names - dial.titleTop(), width, dial.idealHeight());
     };
-    caption (c.timing, "TIMING");
-    caption (c.detector, "DETECTOR");
-    caption (c.unit, "dB/oct", true);
-    c.mode.setRefined (true);
-    c.slope.setRefined (true);
-    c.ratio.addAndMakeVisible (c.knee);
-    // The hero row orders its own knobs. Follow the three groups from left to right.
-    int order = 0;
-    for (auto* item : std::initializer_list<juce::Component*> {
-             &c.attack.knob(), &c.hold.knob(), &c.release.knob(), &c.aheadOn, &c.lookahead.knob(),
-             &c.mode, &c.heroes, &c.listen, &c.slope, &c.ratio.knob(), &c.knee, &c.lowOn, &c.lowCut.knob(),
-             &c.highOn, &c.highCut.knob() })
-        item->setExplicitFocusOrder (++order);
+    hero (ratio, x - 140);
+    hero (depth, x + 140);
 }
 
 inline void layOutPanel (PanelControls c, juce::Rectangle<int> area)
 {
-    namespace panel = staple::mainPanel;
-    using Slab = staple::ControlSlab;
-    // Equal wings keep Threshold centred, including at the minimum window size.
-    constexpr int wing = 268, heading = buttonSize + 4;
-    const int heroes = c.heroes.idealWidth();
-    const auto bounds = Slab::floatingBounds (area, panel::rowWidth (wing, heroes, wing), heading + c.heroes.idealHeight());
-    c.slab.setBounds (bounds);
-    const auto content = Slab::contentArea (bounds);
-    const int faceY = content.getY() + heading + c.heroes.faceCentreY();
-    auto row = panel::layOut (content, wing, heroes, wing, faceY, buttonSize);
-    for (auto& d : row.dividers) d -= bounds.getPosition();
-    c.slab.setDividers (std::move (row.dividers));
-    c.heroes.setBounds (row.heroes.withTrimmedTop (heading));
-
-    const int y = content.getY();
-    c.mode.setBounds (juce::Rectangle<int> (c.mode.idealWidth(), c.mode.height).withCentre ({ content.getCentreX(), y + buttonSize / 2 }));
-    c.timing.setBounds (row.left.getX(), y, wing, buttonSize);
-    auto top = juce::Rectangle<int> (row.right.getX(), y, wing, buttonSize);
-    c.unit.setBounds (top.removeFromRight (37));
-    top.removeFromRight (4);
-    const int slopeWidth = std::min (108, c.slope.idealWidth());
-    c.slope.setBounds (top.removeFromRight (slopeWidth).withSizeKeepingCentre (slopeWidth, c.slope.height));
-    top.removeFromLeft (8);
-    c.detector.setBounds (top.removeFromLeft (72));
-    c.listen.setBounds (top.removeFromLeft (buttonSize));
-
-    const int labelY = content.getBottom() - staple::HeroControl::titleHeight;
-    const auto dial = [=] (staple::LabelledKnob& k, juce::Rectangle<int> column) {
-        k.alignInColumn (column, faceY, labelY);
-    };
-    const auto switched = [&] (staple::IconButton& power, staple::LabelledKnob& k, juce::Rectangle<int> column) {
-        power.setBounds (column.removeFromLeft (buttonSize).withSizeKeepingCentre (buttonSize, buttonSize));
-        dial (k, column);
-    };
-    auto left = row.left;
-    dial (c.attack, left.removeFromLeft (56));
-    dial (c.hold, left.removeFromLeft (56));
-    dial (c.release, left.removeFromLeft (56));
-    c.aheadOn.setBounds (left.removeFromLeft (20));
-    dial (c.lookahead, left);
-    auto right = row.right;
-    dial (c.ratio, right.removeFromLeft (76));
-    c.knee.setBounds (c.ratio.knob().getBounds());
-    switched (c.lowOn, c.lowCut, right.removeFromLeft (96));
-    switched (c.highOn, c.highCut, right);
+    using Strip = staple::ControlStrip;
+    layOutRow (c.heroes, area);
+    const int centre = area.getCentreX(), names = area.getBottom() - nameInset;
+    const int line = c.heroes.threshold.getY() - 8 + Strip::bulgeHeightFor (wheelDiameter);
+    c.slab.setBounds (Strip::bounds (area, area.getBottom() - line, wheelDiameter));
+    c.slab.setBulge (static_cast<float> (centre - area.getX()), wheelDiameter);
+    c.attack.alignInColumn ({ centre - 308, 0, 110, 0 }, names - staple::mainPanel::wheelSideCentreToLabel, names);
+    c.release.alignInColumn ({ centre + 198, 0, 110, 0 }, names - staple::mainPanel::wheelSideCentreToLabel, names);
+    c.hold.setBounds (c.release.knob().getBounds());
 }
 
-// Both owners supply the same existing controls and attach their own parameters.
-inline void configureRow (staple::HeroRow& row, staple::HeroControl& character, staple::HeroControl& threshold,
-                          staple::HeroControl& depth, staple::RangeRing& ring, juce::RangedAudioParameter& hysteresis)
+inline void configureRow (MainControls controls, staple::RangeRing& ring, juce::RangedAudioParameter& hysteresis)
 {
-    for (auto* hero : { &character, &threshold, &depth })
-    {
-        hero->knob().setLook (staple::Knob::Look::refined);
-        row.add (*hero);
-    }
-    character.knob().textFromValueFunction = characterText;
-    character.knob().spokenValue = characterText;
+    auto& threshold = controls.threshold;
+    auto& depth = controls.depth;
+    threshold.setLook (staple::Knob::Look::refined);
+    depth.knob().setLook (staple::Knob::Look::refined);
     depth.knob().spokenValue = [] (double value) { return valueText::signedDb (-value); };
-    character.knob().setGlyph (staple::Icon::character);
-    character.setEnds ("Tight", "Natural");
-    character.setHint ("Move Attack, Hold and Release together for the selected source.");
     depth.knob().setGlyph (staple::Icon::distance);
     depth.setHint ("Set the maximum attenuation in Gate or Duck mode.");
-    threshold.knob().setDecibelFace();
     staple::useUnitEntry (threshold.knob(), "dB");
     staple::useUnitEntry (ring, "dB");
     // Depth is stored as a positive attenuation and displayed as a cut.
@@ -208,7 +359,7 @@ inline void configureRow (staple::HeroRow& row, staple::HeroControl& character, 
         if (auto value = parse (text)) return std::abs (*value);
         return {};
     };
-    threshold.setHint ("Set the opening level. Drag the outer ring to adjust hysteresis.");
+    staple::setHelp (threshold.knob(), "Set the opening level. Drag the outer ring to adjust hysteresis.", "Gate Threshold");
     ring.describe (hysteresis);
     ring.textFromValueFunction = [] (double db) { return valueText::signedDb (db, { .plus = false }); };
     ring.spokenValue = ring.textFromValueFunction;
@@ -220,8 +371,48 @@ inline void configureRow (staple::HeroRow& row, staple::HeroControl& character, 
     staple::setHelp (ring, "Set how far below Threshold the signal must fall to close the gate.", "Hysteresis");
 }
 
+// Depth is grabbed at the right edge, beyond the centre bulge. Leave room
+// for its caption and hit target while retaining the full -50 dB position.
+inline constexpr float depthFloorFromBottom = 16.0f;
+
+struct MeterBounds
+{
+    juce::Rectangle<int> reduction, output;
+};
+
+// The graph fades behind the bell. Stop both meters at the slab and keep
+// all three guide hit areas on exactly the same scale as the traces.
+inline MeterBounds layOutGraph (juce::Rectangle<int> area, const staple::ControlStrip& slab, juce::Component& graph,
+                               ThresholdLine& open, CloseLine& close, DepthLine& floor, staple::EnvelopeInset& timing)
+{
+    namespace layout = staple::tokens::layout;
+    constexpr int width = layout::meterWidth, gap = layout::gap;
+    auto plot = area.withBottom (staple::ControlStrip::displayBottom (slab.getBounds(), wheelDiameter));
+    auto meters = plot.removeFromRight (2 * width + gap).withBottom (slab.getY());
+    plot.removeFromRight (gap);
+    graph.setBounds (plot);
+    open.setBounds (plot);
+    close.setBounds (plot);
+    floor.setBounds (plot);
+    timing.setBounds (plot.getX() + TimeEffectView::switchLeft, plot.getY() + TimeEffectView::switchTop,
+                      timing.idealWidth(), staple::EnvelopeInset::height);
+    open.keepPillClearOf (open.getLocalArea (&timing, timing.getLocalBounds()).toFloat());
+    floor.keepFloorAbove (depthFloorFromBottom);
+    return { meters.removeFromLeft (width), meters.withTrimmedLeft (gap) };
+}
+
 inline void linkGuides (staple::Knob& threshold, staple::Knob& depth, ThresholdLine& open, CloseLine& close, DepthLine& floor)
 {
+    // Tab and assistive technology already reach these values on their knobs.
+    for (auto* guide : std::initializer_list<KeyboardSlider*> { &open, &close, &floor })
+    {
+        guide->setAccessible (false);
+        guide->setWantsKeyboardFocus (false);
+    }
+    staple::setHelp (open, "Drag up or down. Sound under this line is turned down; higher gates more.", "Gate Threshold");
+    staple::setHelp (floor, "Drag down for deeper gaps between hits; full depth is silence.", "Depth");
+    staple::setHelp (close, "Drag down so the gate closes further under the threshold and doesn't chatter.", "Hysteresis");
+
     using SafeKnob = juce::Component::SafePointer<staple::Knob>;
     open.onGuideHover = [knob = SafeKnob (&threshold)] (bool on) { if (knob) knob->highlightFromGraph (on, false); };
     close.onGuideHover = [knob = SafeKnob (&threshold)] (bool on) { if (knob) knob->highlightFromGraph (on, true); };

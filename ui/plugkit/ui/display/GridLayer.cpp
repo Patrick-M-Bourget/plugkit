@@ -16,7 +16,6 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-constexpr double majorFrequencies[] = { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 };
 constexpr double minorFrequencies[] = { 30.0,   40.0,   60.0,   70.0,   80.0,   90.0,   300.0,  400.0,  600.0,
                                         700.0,  800.0,  900.0,  3000.0, 4000.0, 6000.0, 7000.0, 8000.0, 9000.0 };
 // At this Display Range minor Gain lines sit halfway between the Gain lines: at each odd dB.
@@ -70,10 +69,10 @@ std::vector<Label> frequencyLabels (const DisplayGeometry& geometry)
 {
     std::vector<Label> labels;
     const auto bottom = static_cast<float> (geometry.height) - frequencyLabelAboveBottom;
-    const int last = static_cast<int> (std::size (majorFrequencies)) - 1;
-    for (int i = 0; i <= last; ++i)
+    const auto last = majorFrequencies.size() - 1;
+    for (size_t i = 0; i <= last; ++i)
     {
-        if (narrow (geometry) && i % 2 != 0)
+        if (! showFrequencyLabel (geometry, i))
             continue;
         const double f = majorFrequencies[i];
         const float x = geometry.xOf (f);
