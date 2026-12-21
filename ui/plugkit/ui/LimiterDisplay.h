@@ -56,6 +56,7 @@ public:
 private:
     // Follows the processor: Unity and Delta as a load or another editor left them, and mono.
     void tick (double seconds) override;
+    void updateMonitorHelp();
     juce::Rectangle<int> topBar() const;
 
     Monitor monitor;

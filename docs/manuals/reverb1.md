@@ -31,9 +31,11 @@ The wet sound then passes through the additional Post EQ bands, Width, Gate and 
 
 ### The main strip
 
+The Gallery runs Reverb1 at 120 BPM. At this tempo even the dotted half note fits within the two-second pre-delay limit. In a host, try that note at 60 BPM to see the limit in the helper strip.
+
 | Control | What to listen for |
 | --- | --- |
-| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. Switch Sync off to set milliseconds. |
+| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the Pre-delay helper shows the limit. Try a shorter note. The selected note stays intact as the tempo changes. |
 | Character | Low values sound steady. Higher values add motion and a chorus-like quality. Listen to sustained notes for pitch movement. |
 | Shimmer | Sends part of the tail through a pitch shifter on each pass. Turn the outer ring for the interval. At zero amount, changing the interval has no audible effect. |
 | Distance | Near brings early reflections forward. Far softens them, brings up the tail and slows its build. It does not delay the dry sound. |

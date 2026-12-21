@@ -184,7 +184,7 @@ struct DetectorControls final : eq::EqHost
     staple::SectionTab low { "Low Cut" }, high { "High Cut" };
     staple::IconButton listen { "Key Listen", staple::Icon::headphones };
     juce::Label unit;
-    std::function<void (bool)> change;
+    std::function<void (bool)> change, onListen;
     std::array<std::unique_ptr<juce::ParameterAttachment>, 3> updates;
     eq::EqDisplay display;
 
@@ -204,7 +204,7 @@ struct DetectorControls final : eq::EqHost
         views.setRefined (true);
         views.setChosen (0);
         slope.setRefined (true);
-        detector::configureSwitch (listen, true);
+        detector::configureAudition (listen, [this] (bool held) { if (onListen) onListen (held); });
         low.setToggle (lowOn);
         high.setToggle (highOn);
         const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
@@ -235,9 +235,18 @@ struct DetectorControls final : eq::EqHost
         unit.setText ("dB/oct", juce::dontSendNotification);
         staple::setHelp (low.face(), "Remove bass from the detector signal.", "Low Cut");
         staple::setHelp (high.face(), "Remove treble from the detector signal.", "High Cut");
-        staple::setHelp (listen, "Click to hear the detector. Click again to return to the mix.", "Key Listen");
         staple::setHelp (slope, "Enable a cut to set the slope shared by both filters.", "Slope");
         staple::setHelp (views, "View level history or edit detector filters.", "Display");
+    }
+    ~DetectorControls() override
+    {
+        releaseListen();
+        listen.onStateChange = nullptr;
+    }
+    void releaseListen()
+    {
+        if (listen.isDown())
+            listen.setState (juce::Button::buttonNormal);
     }
     EditHistory& editHistory() override { return edits; }
     double sampleRate() const override

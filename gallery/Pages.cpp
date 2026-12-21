@@ -849,13 +849,23 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     };
     auto& mirror = pitchSwitch ("delay_mirror", Icon::mirror, "Shift the right echo in the opposite direction.");
     auto& loop = pitchSwitch ("delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
-    auto update = [&p = page.processor, &time, &spread, &cross, &channels] (float) {
+    auto timeHint = [&p = page.processor, &time, read = page.processor.delayBindings().read] (float) {
+        const auto settings = read();
+        const bool right = staple::choiceOf (p.parameter ("delay_mode")) == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
+        const auto note = right ? settings.noteRight : settings.noteLeft;
+        constexpr double limit = 8.0;
+        plugkit::ui::timeEffect::showTimeHelp (time.knob(), controls::timeHelp, settings.sync && plugkit::noteSeconds (note, settings.tempo) > limit, limit);
+    };
+    for (auto id : { "delay_tempo", "echo_note", "echo_right" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), timeHint);
+    auto update = [&p = page.processor, &time, &spread, &cross, &channels, timeHint] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
         const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
         auto& param = p.parameter (id);
         controls::attachTime (time, param, synced);
+        timeHint (0);
         channels.setVisible (mode == 1);
         controls::selectRing (time, spread, cross, mode == 0, mode == 2);
     };
@@ -2111,7 +2121,7 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
         auto& slab = s.make<staple::ControlStrip>();
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
@@ -2145,7 +2155,10 @@ void gatePage (PageContext& page)
             *page.processor.parameterState().getRawParameterValue ("bypass"), page.parameter ("gate_hp_on"),
             page.parameter ("gate_hp"), page.parameter ("gate_lp_on"), page.parameter ("gate_lp"), page.parameter ("gate_slope"));
         detector.mount (body);
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_listen"), detector.listen);
+        detector.onListen = [&processor = page.processor] (bool held) { processor.set ("gate_listen", held ? 1.0f : 0.0f); };
+        s.make<juce::ParameterAttachment> (page.parameter ("gate_listen"), [&detector] (float active) {
+            detector.listen.setToggleState (active > 0.5f, juce::dontSendNotification);
+        }).sendInitialUpdate();
         detector.change = [&detector, &graph, &depth, &line, &close, &inset] (bool filters) {
             detector.show (filters, { &graph, &depth, &close, &line, &inset });
         };

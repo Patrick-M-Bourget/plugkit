@@ -38,23 +38,21 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     peaks.setLayout (plugkit::ui::PeakHistoryGraph::Layout::combined);
     ceiling.setCombined (true);
 
-    // Unity: hear the limiting at the level that went in. Delta: hear only what it takes away.
-    // What each does shows in the help strip under the footer (staple::setHelp).
-    for (auto [pill, help] : { std::pair { &unity, "Hear it at the level it went in, to judge the sound, not the loudness" },
-                               std::pair { &delta, "Hear only what the limiter takes away" } })
+    for (auto* pill : { &unity, &delta })
     {
         pill->setCompact (std::nullopt);
-        staple::setHelp (*pill, help, pill->getButtonText());
+        pill->setClickingTogglesState (true);
         addAndMakeVisible (*pill);
     }
-    unity.setClickingTogglesState (true);
-    delta.setClickingTogglesState (true);
-    unity.setToggleState (monitor.unityOn(), juce::dontSendNotification);
-    delta.setToggleState (monitor.deltaOn(), juce::dontSendNotification);
-    unity.onClick = [this] { monitor.setUnity (unity.getToggleState()); };
+    updateMonitorHelp();
+    unity.onClick = [this] {
+        monitor.setUnity (unity.getToggleState());
+        updateMonitorHelp();
+    };
     delta.onClick = [this] {
         monitor.setDelta (delta.getToggleState());
         peaks.setDelta (delta.getToggleState());
+        updateMonitorHelp();
     };
 
     staple::setHelp (speed.chip(), "How fast the history scrolls by", "Display Speed");
@@ -87,13 +85,23 @@ void LimiterDisplay::setGainReduction (double db)
     repaint (topBar());
 }
 
+void LimiterDisplay::updateMonitorHelp()
+{
+    staple::setHelp (unity, unity.getToggleState() ? "Click again for the actual output level. Unity also affects Delta."
+                                                  : "Reduce louder output for comparison. Allow about three seconds to settle.", "Unity");
+    staple::setHelp (delta, delta.getToggleState() ? "Lower your listening level, then click again to hear the processed signal."
+                                                  : "Hear the difference made by limiting, Inflate and Clip.", "Delta");
+}
+
 void LimiterDisplay::tick (double)
 {
-    // A load or a Preset turns Unity and Delta off (PluginProcessor's migrate): the pills follow.
-    if (unity.getToggleState() != monitor.unityOn())
+    // Preset recall can reset the listening modes without a click.
+    if (unity.getToggleState() != monitor.unityOn() || delta.getToggleState() != monitor.deltaOn())
+    {
         unity.setToggleState (monitor.unityOn(), juce::dontSendNotification);
-    if (delta.getToggleState() != monitor.deltaOn())
         delta.setToggleState (monitor.deltaOn(), juce::dontSendNotification);
+        updateMonitorHelp();
+    }
     if (peaks.delta() != monitor.deltaOn())
         peaks.setDelta (monitor.deltaOn());
     if (const bool mono = monitor.mono(); peaks.mono() != mono)

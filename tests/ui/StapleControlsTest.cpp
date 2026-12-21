@@ -445,6 +445,33 @@ TEST_CASE ("A value typed into a Knob's tooltip commits as one undo step on Ente
     CHECK (kit.history.undoSteps() == 2);
 }
 
+TEST_CASE ("Space holds only audition buttons and releases on key up, focus loss, hide or disable")
+{
+    Kit kit;
+    staple::IconButton listen ("Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    const juce::KeyPress space (juce::KeyPress::spaceKey);
+    CHECK_FALSE (listen.keyPressed (space));
+    listen.setSpaceHoldEnabled (true);
+    CHECK (listen.getWantsKeyboardFocus());
+    CHECK_FALSE (listen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0)));
+    for (int reason = 0; reason < 4; ++reason)
+    {
+        listen.setVisible (true);
+        listen.setEnabled (true);
+        REQUIRE (listen.keyPressed (space));
+        CHECK (listen.keyPressed (space));
+        CHECK (listen.isDown());
+        if (reason == 0) CHECK (listen.keyStateChanged (false));
+        if (reason == 1) listen.focusLost (juce::Component::focusChangedByTabKey);
+        if (reason == 2) listen.setVisible (false);
+        if (reason == 3) listen.setEnabled (false);
+        CHECK_FALSE (listen.isDown());
+        CHECK_FALSE (listen.keyStateChanged (false));
+    }
+    CHECK_FALSE (listen.keyPressed (space));
+}
+
 TEST_CASE ("A momentary IconButton is lit only while held, and reports its press and release")
 {
     Kit kit;

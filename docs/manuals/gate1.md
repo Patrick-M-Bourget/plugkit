@@ -19,7 +19,7 @@ Use Gate1 to turn down spill between drum hits, soften room tone between phrases
 
 The key comes from the main input or an external sidechain. Low Cut and High Cut shape the key. The louder detected channel controls a common gain change across the main channels, preserving the stereo image. The main audio passes through the lookahead delay when enabled, then gain reduction and output processing.
 
-The headphone button plays the filtered key for inspection. Turn it off to hear the result. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
+Hold the headphones button to hear the filtered key. With the button focused, hold **Space**. Release to hear the mix again. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
 
 ## Controls
 
@@ -51,7 +51,7 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 Choose **Key** independently of Source. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. With no connected sidechain, External leaves the gate open and does not duck. A connected silent channel can still close a gate.
 
-Select **Detector** and enable Low Cut or High Cut. Drag the nodes horizontally. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Listen with headphones to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
+Select **Detector** and enable Low Cut or High Cut. Drag the nodes horizontally. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
 
@@ -61,7 +61,7 @@ Open **Output** for gain, pan, phase and Auto Gain. Auto Gain measures loudness 
 
 ### Keep ghost notes on a snare
 
-Choose Drums. Try Character near 0.3, then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, enable Low Cut and move it up while listening to the key. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
+Choose Drums. Try Character near 0.3, then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, enable Low Cut and move it up and hold **Key Listen** to check the result. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
 
 ### Tidy a voice without clipping breaths
 
@@ -69,7 +69,7 @@ Choose Vocals. Start at 2:1 with 6 dB Knee and 6–12 dB Depth. Move Character t
 
 ### Duck a music bed under speech
 
-Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals, External and Duck. Try 6 dB Depth. Use Key Listen to confirm the voice arrives, then switch it off. Set Threshold so each phrase triggers reduction. Increase Hold to bridge short pauses and lengthen Release until music returns smoothly.
+Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals, External and Duck. Try 6 dB Depth. Hold **Key Listen** to confirm the voice arrives, then release it. Set Threshold so each phrase triggers reduction. Increase Hold to bridge short pauses and lengthen Release until music returns smoothly.
 
 ## Troubleshooting
 
@@ -79,7 +79,7 @@ Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals,
 | Late or missing attacks | Lower Threshold, shorten Attack or enable a little Lookahead. |
 | No reduction | Check bypass, Depth, mode and sidechain routing. Audition the key. |
 | Timing changes after choosing Source | Source loads a response and clears trims. Undo, then adjust Character instead. |
-| Only the trigger is audible | Switch off Key Listen. |
+| Only the trigger is audible | Release the headphones button or Space. |
 
 ## Reference
 

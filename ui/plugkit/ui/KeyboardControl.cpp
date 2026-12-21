@@ -3,6 +3,7 @@
 #include "KeyboardControl.h"
 
 #include "staple/LookAndFeel.h"
+#include "staple/controls/IconButton.h"
 
 namespace plugkit::ui
 {
@@ -57,6 +58,10 @@ bool KeyboardControl::keyPressed (const juce::KeyPress& key, juce::Component* or
             click (*button);
             return true;
         }
+        // An audition owns the entire Space gesture, including cancellation on focus loss.
+        // Do not synthesize another click when the key comes up.
+        if (auto* icon = dynamic_cast<staple::IconButton*> (button); icon && icon->keyPressed (key))
+            return true;
         if (pressed == nullptr)
         {
             heldIn = origin;

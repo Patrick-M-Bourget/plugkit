@@ -826,6 +826,21 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                                          : info.slug == "delay1" ? "1/4t" : "2 dB";
                 correct (*dial, *dial, wrong, right);
             };
+            const auto checkAudition = [&] (const char* name) {
+                auto* listen = first<staple::IconButton> (*editor, name, true);
+                if (! listen || ! listen->isEnabled()) return false;
+                const bool accepted = listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+                pump (100);
+                check (accepted && listen->isLit(), "audition on while Space held");
+                if (info.slug == "gate1")
+                    check (studies.parameter ("gate_listen").getValue() > 0.5f, "Key Listen reaches study");
+                listen->keyStateChanged (false);
+                pump (100);
+                check (! listen->isLit(), "audition off on release");
+                if (info.slug == "gate1")
+                    check (studies.parameter ("gate_listen").getValue() < 0.5f, "Key Listen ends in study");
+                return true;
+            };
             const auto checkSlideOut = [&] (staple::Icon primary, std::optional<staple::Icon> secondary = {}) {
                 auto* slide = first<staple::SlideOutPanel> (*editor);
                 if (! slide || ! slide->isShowing()) return false;
@@ -1034,6 +1049,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (wheel->getScreenBounds() == before, "Spectrum keeps the row in place");
                 checkFit ("detection fit");
                 save ("-detection");
+                if (! checkAudition ("Detection Audition")) return false;
                 level->onClick();
                 pump (360);
             }
@@ -1334,6 +1350,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* ahead = first<FooterReadout> (*editor, "Gate Lookahead", true);
                 check (slope && ! slope->isEnabled() && ahead && ! ahead->isEnabled(), "unused detector slope and lookahead are inactive");
                 save ("-detector-off");
+                if (! checkAudition ("Key Listen")) return false;
                 for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
                 pump (150);
                 check (slope && slope->isEnabled() && ahead && ahead->isEnabled(), "detector controls restored");
@@ -1409,11 +1426,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (250);
                     check (! frequency->isEnabled() && bandPower->isEnabled(), "band bypass leaves power available");
                     save ("-band-off");
+                    if (! checkAudition ("Solo")) return false;
                     bandPower->setToggleState (false, juce::sendNotificationSync);
                     pump (250);
                     check (frequency->isEnabled(), "band power restores frequency");
                     if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
+                    if (! checkAudition ("Detection Audition")) return false;
                 }
             }
             if (pass == 1)
@@ -1421,6 +1440,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 studies.set (test->studyId, test->value);
                 studies.set ("output_gain", outputFor (*test));
                 if (info.slug == "delay1") studies.set ("delay_tempo", 95);
+                if (info.slug == "gate1") studies.set ("gate_listen", 1);
                 pump (120);
             }
             root.removeChildComponent (&page);
@@ -1455,6 +1475,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         if (! editor || editor->getAudioProcessor() != instance.processor.get()
             || std::abs (value (test.studyId) - test.value) > 0.01f
             || std::abs (value ("output_gain") - outputFor (test)) > 0.01f
+            || (found->slug == "gate1" && value ("gate_listen") > 0.5f)
             || (found->slug == "delay1" && std::abs (value ("delay_tempo") - 95.0f) > 0.01f))
         {
             std::cerr << test.slug << " failed to restore session" << std::endl;

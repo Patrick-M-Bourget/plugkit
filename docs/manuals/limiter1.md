@@ -56,14 +56,14 @@ Output gain, pan and polarity come before a final peak catch. A positive output 
 
 | Control | Behaviour |
 |---|---|
-| Unity | Uses a roughly three-second loudness comparison to reduce the level advantage of the processed signal. Give it time to settle. |
+| Unity | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |
 | Delta | Plays the difference between the gain-adjusted reference and the processed result. Inflate and Clip can contribute to what you hear. Lower monitoring level before switching back. |
 | Display | Fast, Medium, Slow or Off changes history scrolling. Off leaves processing active. |
 | Loudness | Shows or hides the Full view loudness panel. Hiding it leaves more room for history. |
 | Quality summary | Click the abbreviated readout, such as TP · 4x · DC, to open the quality settings. |
 | Output | Adjust level, the pan ring, L/R or M/S balance and polarity. There is no Auto Gain here. Use Unity for listening comparisons. |
 
-Unity and Delta are temporary listening switches. They are not saved with a session. Switch them off before rendering.
+Click **Unity** or **Delta** in the footer to switch it on. Click again to turn it off. Both stay available in Compact. Closing the editor leaves the switches as you set them. Loading a preset or session resets them. Turn both off before rendering.
 
 ### Loudness and Match
 

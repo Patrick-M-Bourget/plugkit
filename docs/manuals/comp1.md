@@ -54,7 +54,7 @@ Open **Gate** above Attack and switch it on. Set the gate threshold with the ver
 
 ### Key and Spectrum
 
-Set **Key** to Internal or send another track to Comp1’s sidechain and choose External. Hold the headphones button to audition the detection signal. Release it to return to the mix. The audition is temporary.
+Set **Key** to Internal or send another track to Comp1’s sidechain and choose External. Hold the headphones button to audition the detection signal. With the button focused, hold **Space**. Release to return to the mix. The audition is temporary.
 
 In Spectrum choose High-Pass, Free Band or Low-Pass. Enable the band with its power control. Drag the handles to change frequency and the free band’s gain. Use the parameter readouts for precision. A high-pass reduces triggering by bass, and a low-pass reduces triggering by treble. Use a bell or shelf on the free band to favour or de-emphasize a region. Narrow a bell with higher Q. Press Return to accept a typed value or Escape to cancel.
 

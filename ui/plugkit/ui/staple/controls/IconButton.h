@@ -41,6 +41,13 @@ public:
     void setOffLook (bool offLook);
     void setMomentary (bool momentary);
 
+    // For auditions driven by buttonDown. Only the focused button receives Space.
+    void setSpaceHoldEnabled (bool enabled);
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool isKeyDown) override;
+    void focusLost (FocusChangeType) override;
+    void visibilityChanged() override;
+
     // A click latches and a long press lets go on release (Freeze).
     // setMomentary is for press-only controls such as audition.
     void setMomentaryHold (bool shouldHold) { hold.enabled = shouldHold; }
@@ -60,6 +67,8 @@ public:
 
 private:
     void setHeld (bool nowHeld);
+    void releaseSpace();
+    bool spaceEnabled = false, spaceHeld = false;
 
     ButtonHold hold;
     Icon icon;

@@ -116,10 +116,63 @@ void IconButton::mouseUp (const juce::MouseEvent& e)
     setHeld (false);
 }
 
+void IconButton::setSpaceHoldEnabled (bool enabled)
+{
+    spaceEnabled = enabled;
+    if (enabled)
+        setWantsKeyboardFocus (true);
+    else
+        releaseSpace();
+}
+
+bool IconButton::keyPressed (const juce::KeyPress& key)
+{
+    if (! spaceEnabled || key != juce::KeyPress::spaceKey)
+        return juce::Button::keyPressed (key);
+    if (! isEnabled() || ! isShowing())
+        return false;
+    if (! spaceHeld && ! isDown())
+    {
+        spaceHeld = true;
+        setState (buttonDown);
+    }
+    return true;
+}
+
+bool IconButton::keyStateChanged (bool down)
+{
+    if (! spaceHeld || down || juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey))
+        return false;
+    releaseSpace();
+    return true;
+}
+
+void IconButton::releaseSpace()
+{
+    if (! spaceHeld) return;
+    spaceHeld = false;
+    setState (buttonNormal);
+}
+
+void IconButton::focusLost (FocusChangeType cause)
+{
+    releaseSpace();
+    juce::Button::focusLost (cause);
+}
+
+void IconButton::visibilityChanged()
+{
+    if (! isShowing()) releaseSpace();
+    juce::Button::visibilityChanged();
+}
+
 void IconButton::enablementChanged()
 {
     if (! isEnabled())
+    {
+        releaseSpace();
         setHeld (false);
+    }
     juce::Button::enablementChanged();
 }
 

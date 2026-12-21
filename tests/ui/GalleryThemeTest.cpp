@@ -2309,6 +2309,10 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             processor.set ("echo_note", 22);
             CHECK (changedPixels (before, reading()) > 5);
             CHECK (knob.tooltipValue().contains ("dotted"));
+            processor.set ("delay_tempo", 60);
+            CHECK (staple::helpAt (&knob).text.startsWith ("Limited to 8.00 s"));
+            processor.set ("delay_tempo", 120);
+            CHECK_FALSE (staple::helpAt (&knob).text.startsWith ("Limited"));
             before = reading();
             processor.set ("delay_sync", 0);
             CHECK (changedPixels (before, reading()) > 5);
@@ -2773,21 +2777,23 @@ TEST_CASE ("Gallery output follows the production gain, mute, Auto Gain and bypa
     CHECK (simple.read().notApplied);
 }
 
-TEST_CASE ("Detector audition releases on button up while Gate Key Listen stays latched")
+TEST_CASE ("Gate Key Listen and compressor audition both release on button up")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     staple::IconButton key ("Key Listen", staple::Icon::headphones);
     staple::IconButton audition ("Detection Audition", staple::Icon::headphones);
-    plugkit::ui::detector::configureSwitch (key, true);
+    bool listening = false;
+    plugkit::ui::detector::configureAudition (key, [&] (bool held) { listening = held; });
     int transitions = 0;
     plugkit::ui::detector::configureAudition (audition, [&] (bool held) {
         ++transitions;
         CHECK (held == audition.isLit());
     });
-    CHECK (key.getClickingTogglesState());
+    CHECK_FALSE (key.getClickingTogglesState());
     CHECK_FALSE (audition.getClickingTogglesState());
     CHECK (audition.getTooltip().isEmpty());
-    key.setToggleState (true, juce::dontSendNotification);
+    key.setState (juce::Button::buttonDown);
+    CHECK (listening);
     audition.setState (juce::Button::buttonDown);
     CHECK (audition.isLit());
     audition.setState (juce::Button::buttonOver);
@@ -2795,6 +2801,9 @@ TEST_CASE ("Detector audition releases on button up while Gate Key Listen stays 
     audition.setState (juce::Button::buttonNormal);
     CHECK (transitions == 2);
     CHECK (key.isLit());
+    key.setState (juce::Button::buttonNormal);
+    CHECK_FALSE (listening);
+    CHECK_FALSE (key.isLit());
 }
 
 TEST_CASE ("Gallery plugin palette follows navigation and keeps explicit ink overrides")
