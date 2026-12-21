@@ -47,9 +47,11 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 ### Detector and output
 
+[Both detector filters off](images/gate1-detector-off.png)
+
 Choose **Key** independently of Source. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. With no connected sidechain, External leaves the gate open and does not duck. A connected silent channel can still close a gate.
 
-Select **Detector** and enable Low Cut or High Cut. Drag the nodes horizontally. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts. Listen with headphones to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
+Select **Detector** and enable Low Cut or High Cut. Drag the nodes horizontally. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Listen with headphones to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
 

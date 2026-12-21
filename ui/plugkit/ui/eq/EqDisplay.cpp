@@ -741,6 +741,7 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         heldSlot = slot;
         heldSince = juce::Time::getMillisecondCounter();
     }
+    if (editing.band (slot).eq.bypass) return;
     editing.beginDrag (std::vector<int> (selected.begin(), selected.end()));
     dragging = true;
 }

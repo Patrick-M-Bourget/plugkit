@@ -50,7 +50,7 @@ Turn Follow off to keep the current effective threshold and ratio as editable va
 Open **Gate** above Attack and switch it on. Set the gate threshold with the vertical fader. Range limits how far quiet passages drop. Attack controls opening speed. Hold on the Release ring delays closing. Release smooths the fade. Turning the Gate off keeps its settings.
 
 - **Gate Pre** affects both Dry and Wet. **Gate Post** affects only Wet, after compression. With Internal, Post listens to the compressed signal. For parallel compression, use Post to leave the dry performance intact.
-- **Saturation Pre** feeds the saturated sound into the compressor and its internal detector. **Saturation Post** adds texture after compression. Use the footer selector to choose placement. The power icon controls Drive, independently of placement. Switching off preserves Drive’s setting. In Compact, open the SAT readout for the switch, placement and Drive.
+- **Saturation Pre** feeds the saturated sound into the compressor and its internal detector. **Saturation Post** adds texture after compression. Use the footer selector to choose placement. The power icon controls Drive, independently of placement. Switching off preserves Drive’s setting. In Compact, open the SAT readout for the switch, placement and Drive. Turning Saturation off disables Drive in both views. The Drums slot follows the same switch.
 
 ### Key and Spectrum
 
@@ -80,6 +80,8 @@ Use the footer view icon to switch to Compact. The centre Comp control stays ava
 - **Stereo** applies compression to both channels. At 100% Link both follow the larger reduction. At 0% they respond independently, which can shift the image. Mid processes the centre and Side the difference. Link applies in Stereo. Mono uses a single channel.
 - **Zero Latency** suits tracking. Switch to **High Quality** for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing in nonlinear processing and uses more CPU. High Quality reserves a fixed delay at each sample rate, even at zero Lookahead. The host receives that latency.
 - **Output** opens Dry, Wet, Auto Gain, gain, pan, phase and limiter controls. Auto Gain estimates compensation from compression settings on the Wet path. Match by ear afterwards. Dry and Wet have separate gains, so summing them can raise output level. The limiter’s Ceiling ring sets the final limit. Zero Latency limits sample peaks and High Quality limits true peaks.
+
+In Compact, turn on the Opto High-Pass to edit its frequency. In Vocal, turn on Gate to adjust Gate Threshold. A High-Pass switch paired with Attack affects only the detector filter. Attack stays editable.
 
 ## Workflows
 

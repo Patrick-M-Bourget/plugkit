@@ -40,7 +40,8 @@ std::vector<DynamicRangeHandle> dynamicRangeHandles (const DisplayGeometry& geom
         if (! band.eq.inUse)
             continue;
         const bool alone = frame.selected.size() == 1 && frame.selected.contains (slot);
-        const bool shown = alone ? hasGain (band.eq.shape) && ! band.eq.bypass : isDynamic (band) && ! band.dynamicsBypass;
+        const bool shown = ! band.eq.bypass && ! (isDynamic (band) && band.dynamicsBypass)
+                           && (alone ? hasGain (band.eq.shape) : isDynamic (band));
         if (! shown)
             continue;
         const auto centre = handleOf (geometry, band.eq);

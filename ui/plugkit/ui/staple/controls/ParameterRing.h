@@ -100,7 +100,8 @@ public:
     juce::String ringTitle() override;
     juce::String ringValue() override;
     bool ringAcceptsTypedText() const override { return true; }
-    bool enabledWithoutFace() const override { return isEnabled() && isVisible(); }
+    bool isInteractive() const override { return isEnabled() && isVisible(); }
+    bool enabledWithoutFace() const override { return isInteractive(); }
     bool ringTakesAltDrag() const override { return isEnabled() && isVisible(); }
     juce::String ringTextToType() override;
     void ringCommitTypedText (const juce::String& text) override;

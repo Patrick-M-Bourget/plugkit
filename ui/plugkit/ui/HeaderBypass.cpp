@@ -11,6 +11,9 @@ HeaderBypass::HeaderBypass (juce::AudioProcessorValueTreeState& state, const juc
     setName ("Global Bypass");
     power.setClickingTogglesState (true);
     power.setOffLook (true);
+    // Only the global bypass carries a red alert. Local power follows the product accent.
+    power.setColour (juce::TextButton::textColourOnId, staple::tokens::colour::stateOff);
+    power.setColour (juce::TextButton::buttonOnColourId, staple::tokens::colour::stateOffBg);
     power.setIconSize (14.0f);
     attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (state, globalBypassId, power);
     if (auto* parameter = state.getParameter (globalBypassId))

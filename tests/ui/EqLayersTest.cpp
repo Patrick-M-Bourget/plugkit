@@ -207,6 +207,15 @@ TEST_CASE ("Dynamic Range Handles show for the selected Band with Gain unless By
     CHECK_THAT (dynamicRangeHandleOf (handles, 2)->alpha, WithinAbs (0.55, 1.0e-6));
     CHECK_THAT (dynamicRangeHandleOf (handles, 3)->alpha, WithinAbs (1.0, 1.0e-6));
 
+    // Selection cannot make a bypassed range editable. A bypassed unselected
+    // band must also lose its range handle, even when its dynamic range is stored.
+    f.selected = { 4 };
+    f.band (2).eq.bypass = true;
+    handles = eq::dynamicRangeHandles (geometry, f.frame);
+    CHECK_FALSE (dynamicRangeHandleOf (handles, 4));
+    CHECK_FALSE (dynamicRangeHandleOf (handles, 2));
+    f.selected = { 1 };
+
     // The selected Band Bypassed, or with a Shape without Gain, has none.
     f.band (1).eq.bypass = true;
     CHECK_FALSE (dynamicRangeHandleOf (eq::dynamicRangeHandles (geometry, f.frame), 1));

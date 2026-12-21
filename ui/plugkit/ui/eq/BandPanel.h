@@ -25,7 +25,6 @@
 #include <memory>
 #include <optional>
 #include <utility>
-#include <vector>
 
 namespace plugkit::ui::eq
 {
@@ -50,8 +49,8 @@ public:
 // and Frequency, Gain and Q knobs sit between them, each attached to its host parameter. Controls a
 // Band's Shape or the track doesn't offer dim and are disabled, so Tab skips them: Gain on Shapes without
 // Gain, Slope on Shapes without one, Q on Flat Tilt and Stereo Placement on mono. A Bypassed Band's
-// panel fades to 38 % but Bypass and Delete, and stays editable. The panel is hidden while no Band is
-// selected.
+// parameters dim and lock. Navigation, Solo, Bypass and Delete remain available. The panel is
+// hidden while no Band is selected.
 //
 // Dynamics (eq1's HANDOFF.md §4, §5.3): Dynamic Range is a ring round the Gain knob (DynamicRangeRing). On a
 // Dynamic Band, Clear Dynamics, Dynamics Bypass and » show above Gain, and » opens and closes the
@@ -106,7 +105,7 @@ private:
     // What updateAvailability() follows of the Band and the track: it runs again only when this changes.
     struct Followed
     {
-        bool inUse = false, bypass = false, dynamic = false, brickwallCut = false, stereo = false;
+        bool inUse = false, bypass = false, dynamicsBypass = false, dynamic = false, brickwallCut = false, stereo = false;
         Shape shape = Shape::Bell;
         bool fixed = false;
         bool operator== (const Followed&) const = default;
@@ -121,8 +120,6 @@ private:
     // The dynamics icons and section for the Band as it is now, sliding the section if animate.
     void showDynamics (bool animate);
     void placeAtSize();
-    // The controls that fade while the Band is Bypassed: all but Bypass and Delete.
-    std::vector<juce::Component*> faded();
     void lookAndFeelChanged() override;
     void updateTheme();
     juce::Colour bandColour() const;

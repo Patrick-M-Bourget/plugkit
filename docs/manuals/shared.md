@@ -28,7 +28,7 @@ The outer control can have a different purpose from the centre. In Comp1, switch
 
 The power symbol at the far right of the **header** bypasses the whole plugin. A red power icon and dimmed editor indicate bypass. Live displays settle. You can still edit settings, so check levels before turning processing back on. Host bypass can behave differently if the DAW stops sending audio to the plugin.
 
-A power icon beside a knob or in a section controls that local process. Settings are retained when switching it off. Some processors allow changes to inactive settings, while others disable the affected control. Check the product guide if a control is dim. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
+A power icon beside a knob or in a section controls that local process. Settings are retained when switching it off. An active local power icon uses the product accent. An inactive section dims its dependent controls and skips them in keyboard navigation. Its power switch remains available. Some controls are shared. Turning off Gate in a delay leaves Duck available, and turning off Saturation leaves the compressor’s independent Colour setting intact. If a control stays dim after you switch on, check the mode, routing or profile required in the product guide. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
 
 ## Read the meters
 

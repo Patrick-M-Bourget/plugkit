@@ -667,6 +667,15 @@ TEST_CASE ("A disabled parameter ring takes no drag")
     p.host.set (TestProcessor::mixId, 20.0f);
     REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
     p.ring->setEnabled (false);
+    CHECK_FALSE (p.knob.isOnRing (p.onLane()));
+    const auto face = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    const auto end = face.translated (0, -40);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, face, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, end, mods, face));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, end, mods, face));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    CHECK_FALSE (p.ring->isInteractive());
     p.dragLane (staple::tokens::knob::dragPixels / 4.0f);
     CHECK (p.host.value (TestProcessor::mixId) == 20.0f);
 }

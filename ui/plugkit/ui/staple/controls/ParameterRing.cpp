@@ -347,7 +347,7 @@ void ParameterRing::enablementChanged()
 {
     if (! isEnabled())
         endMouseDrag();
-    knob.repaint();
+    knob.ringChanged();
 }
 
 } // namespace staple

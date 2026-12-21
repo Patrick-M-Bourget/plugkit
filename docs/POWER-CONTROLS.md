@@ -1,6 +1,6 @@
 # Local power and bypass review
 
-[Product manuals](manuals/README.md) document current behaviour. This review distinguishes the changes made to Comp1 from proposals for the other products.
+[Product manuals](manuals/README.md) document current behaviour. Use these rules when wiring a production editor or an isolated Gallery example.
 
 ## Interaction rule
 
@@ -12,17 +12,21 @@ Switch off the controls that no longer affect sound. Determine that separately f
 - Global bypass keeps the existing header behaviour. The whole editor remains editable while the body dims and meters settle. Audition and Freeze change what the user hears. Sync changes the unit or source. Treat these separately from local power.
 - Share the dependency logic with isolated studies. Use the same parameter state for a host change, preset, A/B, undo or button click. Check mode restrictions together with power when restoring controls.
 
-## Product findings and next steps
+## What remains available
 
-| Product | Current evidence | Recommended action |
+| Product | Local power or dependency | Controls that remain available |
 | --- | --- | --- |
-| Comp1 | Saturation now disables Drive in the main row, compact Drums slot and SAT panel. The separate style Colour ring remains available. Pre/Post still selects routing. | Keep this separation. Clean and Vocal use a character with no Colour contribution. Consider disabling the ring in those styles, with a help hint explaining why. |
-| Gate1 | Lookahead already disables its time control. Duck removes the Ratio and Knee adjustment. Detector Listen latches, while Comp1 uses press and hold. | Use Lookahead as the model. Align the headphone gesture with Comp1 or explicitly say “Click again to stop” in the helper. Correct the Depth helper to describe the 90 dB maximum. |
-| EQ1 | A bypassed band fades while its parameters remain editable. Shape-based restrictions are separate. | Keep band selection, navigation, delete and power available. If local bypass locks editing, lock panel and graph together. For dynamics-only bypass, leave static Gain and Q working. Preserve an explicit way to reactivate an inactive node. |
-| Delay1 | Shared Gate power disables threshold and release. Duck can still work without Gate. | Keep Duck and key routing available. Describe Gate power as Gate only. Keep timing changes, sync and Freeze independent. |
-| Reverb1 | The Gate switch and the separate Duck & Gate bypass have different scope. Auto can disable the Release face with Hold still active. | Retain the independent ring. Distinguish the two power scopes in the helper. Check that a section bypass cannot strand a user with no active restore target. Update Shimmer help to include intervals other than rising octaves. |
-| Limiter1 | Automatic release uses the selected Release time as a base. Match depends on a loudness target. | Keep Release editable in Auto. Explain the dependency in the helper. Keep Match unavailable without a target and identify which setting enables it. |
-| Noise1 | Hum, Denoise and Expand power are connected to processing. Most section controls remain editable with power off. Live quality excludes spectral processing. | First priority after Comp1. Disable each inactive group including its advanced controls. Preserve Quality, Learn and Clear where valid. Combine Hum power with mode restrictions. Explain a missing measurement or pending quality change without locking the recovery path. |
+| [Comp1](manuals/comp1.md) | Saturation controls Drive, Gate controls its threshold and detector high-pass controls its cutoff. Compact follows the current slot assignment. | Colour belongs to the character. Pre/Post sets routing. Auto Release still uses the Release time. |
+| [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Each filter has its own switch. Listen latches until clicked again. |
+| [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
+| [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
+| [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
+| [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
+| [Noise1](manuals/noise1.md) | Hum and Expand govern their own controls including Advanced. Denoise also requires a compatible active profile in Monitor or Studio. | Power, Advanced and Quality stay reachable. Learn works with Denoise off when quality and preparation allow it. |
+
+## Follow-up checks
+
+Review whether Comp1 should allow staging Colour for characters that contribute no colour. Compare Gate1's latched Listen with Comp1's momentary audition before changing either gesture.
 
 ## Regression checks
 

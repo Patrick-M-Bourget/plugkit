@@ -31,6 +31,14 @@ Up to 24 bands process the input. Each band affects the selected stereo placemen
 - **Organize.** Right-click a node for actions on the selection, including bypass, copy, cut, paste and split. Use Command+A on Mac or Ctrl+A on Windows to select all bands while the graph has focus. Delete removes the selection. Panel arrows step through bands in frequency order.
 - **Split.** In stereo, split a Stereo band into separate Left and Right bands. Drag one node away from the other to hear the difference. Each split requires a free slot. If space is limited, the lowest frequencies go first.
 
+### Band power
+
+[Band bypassed](images/eq1-band-off.png)
+
+Switch a band off with its power icon to compare the result. Its settings stay stored. You can still select the node, navigate, copy or delete it, and turn it back on from the panel, hover card or node menu. Dragging, nudging and scrolling skip bypassed bands. Select active bands alone to use group processing commands.
+
+**Dynamics Bypass** freezes the dynamic correction while leaving the static EQ controls available. The range ring, graph range handle and detector controls resume when you restore dynamics. Global bypass in the header keeps active bands editable.
+
 ### Band panel
 
 | Control | What to listen for |

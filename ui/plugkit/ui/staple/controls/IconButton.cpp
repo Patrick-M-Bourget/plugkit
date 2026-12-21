@@ -75,12 +75,16 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const auto iconArea = square.withSizeKeepingCentre (iconSide, iconSide);
 
     juce::Colour ink;
+    const bool localPower = icon == Icon::power && ! isColourSpecified (juce::TextButton::textColourOnId);
     if (isOff())
     {
-        g.setColour (lit (colour::stateOffBg, highlighted, down).withMultipliedAlpha (alpha));
+        const auto tint = localPower ? colour::fill1 : findColour (juce::TextButton::buttonOnColourId);
+        g.setColour (lit (tint, highlighted, down).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (square, tokens::size::r2);
-        ink = lit (colour::stateOff, highlighted, down);
+        ink = lit (localPower ? colour::text3 : findColour (juce::TextButton::textColourOnId), highlighted, down);
     }
+    else if (localPower && (offLook || isLit()))
+        ink = lit (staple::LookAndFeel::accent (*this, colour::curveMain), highlighted, down);
     else if (isLit())
         ink = lit (litColour == colour::curveMain ? staple::LookAndFeel::accent (*this, litColour) : litColour, highlighted, down);
     else

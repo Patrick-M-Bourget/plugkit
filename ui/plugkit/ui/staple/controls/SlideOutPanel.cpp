@@ -107,6 +107,10 @@ void ThresholdFader::tick (double seconds)
 
 void ThresholdFader::paint (juce::Graphics& g)
 {
+    const bool dimmed = ! isEnabled();
+    if (dimmed)
+        g.beginTransparencyLayer (tokens::motion::disabledAlpha);
+
     // The track, with the meter's colours faint behind it and the level filling it.
     const auto bar = track();
     juce::Path shape;
@@ -141,6 +145,8 @@ void ThresholdFader::paint (juce::Graphics& g)
         g.setColour (colour::thumbLine);
         g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (thumb.getCentre()), slideOut::faderThumbLineRadius);
     }
+    if (dimmed)
+        g.endTransparencyLayer();
 }
 
 void ThresholdFader::mouseDown (const juce::MouseEvent& e)
