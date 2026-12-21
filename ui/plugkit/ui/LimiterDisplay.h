@@ -12,6 +12,7 @@
 #include "plugkit/ui/PeakHistoryGraph.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "VuMeter.h"
+#include "PeakMeter.h"
 #include "staple/controls/SegmentedSwitch.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
@@ -20,6 +21,7 @@
 namespace plugkit::ui
 {
 class PluginFooter;
+class LoudnessPanel;
 
 class LimiterDisplay final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
@@ -30,7 +32,7 @@ public:
         std::function<bool()> unityOn, deltaOn, mono;
         std::function<void (bool)> setUnity, setDelta;
     };
-    LimiterDisplay (PeakHistoryGraph& graph, juce::RangedAudioParameter& ceilingDb, Monitor monitor);
+    LimiterDisplay (PeakHistoryGraph& graph, juce::RangedAudioParameter& ceilingDb, Monitor monitor, LoudnessPanel* panel = nullptr);
     ~LimiterDisplay() override;
 
     void paintOverChildren (juce::Graphics& g) override;
@@ -40,7 +42,9 @@ public:
     void setGainReduction (double db);
     VuMeter& vuMeter() { return vu; }
     staple::SegmentedSwitch& views() { return tabs; }
-    void showVu (bool enabled);
+    void showVu (bool enabled) { select (enabled ? 1 : 0); }
+    void showLoudness (bool enabled) { select (enabled ? 2 : 0); }
+    std::function<void (bool)> onLoudnessChanged;
     // Programme readings occupy the spare space to the left of Ceiling, outside the dB plot.
     void setLoudness (double shortTerm, double integrated, bool held);
     juce::String stateText() const { return state; }
@@ -50,7 +54,8 @@ public:
     plugkit::ui::CeilingLine& ceilingLine() { return ceiling; }
     staple::PillButton& unityButton() { return unity; }
     staple::PillButton& deltaButton() { return delta; }
-    void attachFooter (PluginFooter&, staple::PillButton& loudness);
+    void attachFooter (PluginFooter&, PeakMeter& output);
+    FooterSelector& rangeSelector() { return range; }
     // Display speed: Fast, Medium, Slow or Off, the editor's own choice.
     FooterSelector& speedSelector() { return speed; }
 
@@ -68,13 +73,18 @@ private:
     juce::Rectangle<int> loudnessBounds() const;
     void paintLoudness (juce::Graphics&) const;
 
+    void select (int view);
     Monitor monitor;
+    LoudnessPanel* programme;
     VuMeter vu;
-    staple::SegmentedSwitch tabs { "View", { "Level", "VU" }, [this] (int index) { showVu (index == 1); } };
+    staple::SegmentedSwitch tabs;
     PeakHistoryGraph& peaks;
     plugkit::ui::CeilingLine ceiling;
     staple::PillButton unity { "Unity" }, delta { "Delta", staple::tokens::colour::dynRange };
     FooterSelector speed;
+    juce::Component::SafePointer<PeakMeter> out;
+    int rangeIndex = 0;
+    FooterSelector range;
     juce::String state;
     bool limiting = false, programmeHeld = false;
     juce::String shortTermText, integratedText;

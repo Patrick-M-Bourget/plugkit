@@ -34,7 +34,7 @@ public:
     // The reading shown, as last read.
     const loudness::Reading& shownReading() const { return shown; }
     // The whole reading as words: the tooltip and what a screen reader says.
-    static juce::String describe (const loudness::Reading& reading);
+    static juce::String describe (const loudness::Reading& reading, bool clickToRestart = true);
     // Short-term's number, as drawn above the bar.
     static juce::String numberText (double lufs);
 

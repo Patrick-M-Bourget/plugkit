@@ -8,6 +8,7 @@
 
 #include "EditorTick.h"
 #include "LoudnessSource.h"
+#include "LoudnessMatch.h"
 #include "staple/controls/IconButton.h"
 #include "staple/controls/ChoiceChip.h"
 
@@ -72,6 +73,8 @@ public:
     // The plugin's Target chip and accessory, laid out by the panel and owned by the plugin; nullptr for none.
     void setTargetChip (juce::Component* chip);
     void setAccessory (juce::Component* accessory);
+    void setMatchPlan (MatchPlan plan);
+    juce::String matchPreview() const;
 
     Shown shown() const { return shownReading; }
     void setShown (Shown reading);
@@ -122,6 +125,9 @@ private:
     bool lying() const { return settings.orientation == Orientation::lying; }
     juce::String scaleText (Scale mode) const;
     void follow();
+    bool spacious() const { return lying() && getWidth() >= 520 && getHeight() >= 144; }
+    void paintSummary (juce::Graphics&) const;
+    MatchPlan proposal { MatchPlan::State::noReading };
 
     LoudnessSource& source;
     const Config settings;

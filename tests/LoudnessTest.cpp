@@ -473,3 +473,57 @@ TEST_CASE ("The loudness tap publishes on prepare, and at once when a reset is a
     tap.process (zeros, 2, 1);
     CHECK (tap.takeLatest() == nullptr);
 }
+
+TEST_CASE ("Programme restart starts a fresh step even partway through a block of loud audio")
+{
+    const double rate = GENERATE (44100.0, 48000.0, 96000.0);
+    loudness::Meter meter;
+    meter.prepare (rate, 2);
+    const auto before = measure (meter, tones ({ { -3, 3.15 } }, rate), 8192);
+    REQUIRE (before.rangeReady);
+    meter.resetIntegrated();
+    CHECK (meter.reading().shortTerm == before.shortTerm);
+    CHECK (meter.reading().loudestShortTerm == loudness::silence);
+    CHECK_FALSE (meter.reading().rangeReady);
+    const auto partial = measure (meter, tones ({ { -42, 0.35 } }, rate));
+    CHECK (partial.integrated == loudness::silence);
+    CHECK (partial.seconds == Catch::Approx (0.3));
+    const auto first = measure (meter, tones ({ { -42, 0.05 } }, rate));
+    CHECK (first.integrated == Catch::Approx (-42).margin (0.1));
+    const auto three = measure (meter, tones ({ { -42, 2.60 } }, rate), 8192);
+    CHECK (three.loudestShortTerm == Catch::Approx (-42).margin (0.1));
+    CHECK_FALSE (three.rangeReady);
+    const auto ready = measure (meter, tones ({ { -42, 0.1 } }, rate));
+    CHECK (ready.rangeReady);
+    CHECK (ready.range < 0.1);
+}
+
+TEST_CASE ("The loudest short-term window is independent of host block boundaries")
+{
+    const auto signal = tones ({ { -6, 3.0 }, { -42, 1.0 } }, 48000);
+    for (const int block : { 128, 16384, 192000 })
+    {
+        const auto reading = measure (signal, 48000, block);
+        CHECK (reading.loudestShortTerm == Catch::Approx (-6.0).margin (0.1));
+        CHECK (reading.shortTerm < reading.loudestShortTerm - 1.5);
+    }
+    CHECK_FALSE (measure (tones ({ { -100, 4.0 } }, 48000), 48000).rangeReady);
+}
+
+TEST_CASE ("A last-sample peak reaches the programme readout before a transport pause")
+{
+    loudness::Tap tap;
+    tap.prepare (48000, 1);
+    REQUIRE (tap.takeLatest() != nullptr);
+    std::array<float, 32> samples {};
+    samples.back() = -0.75f;
+    const float* p = samples.data();
+    tap.process (&p, 1, 32);
+    const auto* latest = tap.takeLatest();
+    REQUIRE (latest != nullptr);
+    CHECK (latest->truePeak == 0.75);
+    CHECK (latest->seconds == 0.0);
+    tap.setPaused (true);
+    tap.process (&p, 1, 32);
+    CHECK (tap.takeLatest() == nullptr);
+}

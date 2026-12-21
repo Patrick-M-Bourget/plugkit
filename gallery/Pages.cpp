@@ -1406,7 +1406,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
                                 "Open the quality summary at left for processing options. Drag Output or click for pan. The last two icons switch views and set UI scale.", width, height)
                      : page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
-                        "Drive Gain, then change Style or Release to see how quickly the limiter recovers. Delta isolates what it removes. The real limiter processes a generated stereo loop silently.", width, height);
+                        "Compare Level, VU and Loudness at the same Gain. Choose a Target and preview Match using the loudest three-second window. The meter study uses a simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
@@ -1430,7 +1430,7 @@ void footerPage (PageContext& page)
         auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
                             "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Source use this same selector.", 290, 56);
         auto& graph = s.keep (frame).editor.graph;
-        auto& speed = s.make<FooterSelector> ("Display", PeakHistoryGraph::speedNames(),
+        auto& speed = s.make<FooterSelector> ("Scroll", PeakHistoryGraph::speedNames(),
             [&graph] { return static_cast<int> (graph.speed()); },
             [&graph] (int index) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed");
         place (s, speed, speed.getIdealWidth());
@@ -1448,13 +1448,13 @@ void footerPage (PageContext& page)
     }
     {
         auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
-                            "Show or hide the loudness meter in the full editor below. Unity and Delta use the same control.", 290, 56);
+                            "Switch Unity on in the editor below for a level comparison. Delta uses the same control.", 290, 56);
         auto& editor = s.keep (frame).editor;
-        auto& button = s.make<staple::PillButton> ("Loudness");
+        auto& button = s.make<staple::PillButton> ("Unity");
         button.setCompact (std::nullopt);
         button.setClickingTogglesState (true);
-        button.getToggleStateValue().referTo (editor.showLoudness.getToggleStateValue());
-        button.onClick = [&editor] { editor.resized(); };
+        button.getToggleStateValue().referTo (editor.display.unityButton().getToggleStateValue());
+        button.onClick = [&editor] { editor.display.unityButton().onClick(); };
         place (s, button, button.idealWidth());
     }
     {
@@ -1488,9 +1488,9 @@ using preview::PreviewPeak;
 void limiterPage (PageContext& page)
 {
     auto frame = editorPage (page, true);
-    choiceStudy (page, frame->editor.standing.readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
+    choiceStudy (page, frame->editor.programme.readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
                  "Choose the main loudness reading. Momentary covers 400 ms, Short Term covers 3 seconds and Integrated measures since reset.");
-    choiceStudy (page, frame->editor.standing.scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
+    choiceStudy (page, frame->editor.programme.scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
                  "Choose +9 or +18 for headroom above the target. Absolute uses a fixed scale. Changing the scale leaves the target alone.");
     using namespace plugkit::ui;
 

@@ -7,7 +7,7 @@
 
 namespace plugkit::ui::limiterMeters
 {
-constexpr int gap = 8, width = 54, inputWidth = 54, grWidth = 56;
+constexpr int gap = 8, width = 60, inputWidth = 54, grWidth = 56;
 constexpr int rowHeight = 34, rowGap = 10;
 
 inline PeakMeter::Config inputConfig()
@@ -27,6 +27,7 @@ inline PeakMeter::Config outputConfig (PeakMeter::Orientation orientation, std::
     auto config = inputConfig();
     config.orientation = orientation;
     config.highDb = 0.0;
+    config.scaleStepDb = 6.0;
     config.peakDb = std::move (peakDb);
     config.truePeak = std::move (truePeak);
     if (orientation == PeakMeter::Orientation::lying)
@@ -61,18 +62,14 @@ inline PeakMeter::Config reductionConfig (PeakMeter::Orientation orientation)
 // Keep the driven input and output readouts aligned with the GR rail.
 inline void full (juce::Rectangle<int> area, juce::Component& display,
                   juce::Component& input, MeterLabel& inLabel, juce::Component& reduction, MeterLabel& grLabel,
-                  juce::Component& output, MeterLabel& outLabel, juce::Component& loudness)
+                  juce::Component& output, MeterLabel& outLabel)
 {
     constexpr int margin = staple::tokens::layout::gap;
     area.removeFromBottom (margin);
     inLabel.place (input, area.removeFromLeft (inputWidth));
     area.removeFromLeft (margin);
-    if (loudness.isVisible())
-    {
-        loudness.setBounds (area.removeFromRight (LoudnessPanel::standingWidth));
-        area.removeFromRight (gap);
-    }
     outLabel.place (output, area.removeFromRight (width));
+    outLabel.setBounds (outLabel.getBounds().withTrimmedLeft (22));
     area.removeFromRight (gap);
     grLabel.place (reduction, area.removeFromRight (grWidth));
     grLabel.setBounds (grLabel.getBounds().withTrimmedLeft (22));

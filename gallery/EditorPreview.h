@@ -283,15 +283,15 @@ public:
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass, &PreviewPeak::reduction),
+          programme (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
-              [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }),
+              [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }, &programme),
           grMeter (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::standing)),
           inputMeter (history, { &PreviewPeak::input, &PreviewPeak::rightInput }, "Input",
                       limiterMeters::inputConfig()),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        limiterOutput (p, PeakMeter::Orientation::standing)),
-          standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
           strip (parameters (p), LimiterStrip::Variant::full),
           style (p.parameter ("limiter_style"), session.editHistory(), "Style",
                  FooterSelector::presetChoice ({ .choose = chooseStyle (parameters (p), session.editHistory()) })),
@@ -300,7 +300,7 @@ public:
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", limiterOutput (p, PeakMeter::Orientation::lying)),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::lying)),
           loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
-          fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
+          fullTargets (programme, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
           scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
               scaleIndex = index;
               compactPeak.setScale (scales.at (static_cast<size_t> (index)));
@@ -312,10 +312,6 @@ public:
           qualityCard (qualityParameters, session.editHistory()),
           followBypass (p.parameter ("bypass"), [this] (float value) { source.bypass.store (value); })
     {
-        showLoudness.setCompact (std::nullopt);
-        showLoudness.setClickingTogglesState (true);
-        staple::setHelp (showLoudness, "Show or hide the loudness meter", "Loudness");
-        showLoudness.onClick = [this] { resized(); };
         qualityCard.attachTo (quality, footer);
         quality.setButtonText (qualityText (qualityParameters));
         footer.addLeft (style);
@@ -329,14 +325,13 @@ public:
         source.display = &display;
         source.loudness = feed.get();
 
-
         int order = firstFocusOrder;
-        for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip, &standing, &compactStrip, &scaleChip, &compactPeak, &compactReduction, &loudnessPanel })
+        for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &strip, &compactStrip, &scaleChip, &compactPeak, &compactReduction, &loudnessPanel })
         {
             content().addAndMakeVisible (*child);
             child->setExplicitFocusOrder (order++);
         }
-        display.attachFooter (footer, showLoudness);
+        display.attachFooter (footer, outputMeter);
         open (footer);
     }
 
@@ -344,10 +339,10 @@ public:
     {
         const bool compact = sessionRef.view() == Session::View::compact;
         const bool loudness = scales.at (static_cast<size_t> (scaleIndex)).loudness;
-        for (auto* control : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip })
+        for (auto* control : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &strip })
             control->setVisible (! compact);
         display.speedSelector().setVisible (! compact);
-        standing.setVisible (! compact && showLoudness.getToggleState());
+        display.rangeSelector().setVisible (! compact);
         compactStrip.setVisible (compact);
         scaleChip.setVisible (compact);
         compactPeak.setVisible (compact && ! loudness);
@@ -360,18 +355,17 @@ public:
             return;
         }
         strip.setBounds (area.removeFromBottom (strip.idealHeight()));
-        limiterMeters::full (area, display, inputMeter, inLabel, grMeter, grLabel, outputMeter, outLabel, standing);
+        limiterMeters::full (area, display, inputMeter, inLabel, grMeter, grLabel, outputMeter, outLabel);
     }
 
     std::shared_ptr<LoudnessFeed> feed;
     PreviewHistory source;
     LevelHistory<PreviewPeak> history;
     PeakHistoryGraph graph;
+    LoudnessPanel programme;
     LimiterDisplay display;
     PeakMeter grMeter, inputMeter, outputMeter;
     MeterLabel grLabel { "GR" }, inLabel { "Drive" }, outLabel { "Out" };
-    LoudnessPanel standing;
-    staple::PillButton showLoudness { "Loudness" };
     LimiterStrip strip;
     FooterSelector style;
     Session& sessionRef;

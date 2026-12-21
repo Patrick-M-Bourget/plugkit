@@ -321,3 +321,23 @@ TEST_CASE ("The Loudness Panel scale with no Target and past its ends: fixed for
     CHECK_THAT (panel.position (-32.0), WithinAbs (0.0, 1.0e-9));
     CHECK_THAT (panel.position (-33.0), WithinAbs (0.0, 1.0e-9));
 }
+
+TEST_CASE ("Loudness shows the proposed Gain and advances measured time on a steady signal")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& panel = editorOf (host).lying;
+    panel.setSize (700, 180);
+    host.processor.playing = loud (-18.0, -18.0, -18.0);
+    REQUIRE (host.settleUntil ([&] { return panel.reading().seconds == 20.0; }));
+    host.processor.playing.seconds = 21.0;
+    REQUIRE (host.settleUntil ([&] { return panel.reading().seconds == 21.0; }));
+    panel.setMatchPlan (plugkit::ui::planMatch (-14, -18, 2));
+    CHECK (panel.matchPreview().contains ("18.0 LUFS"));
+    CHECK (panel.matchPreview().contains ("+6.0 dB"));
+    CHECK (panel.barsArea().getBottom() <= panel.pauseButton().getY());
+    CHECK_FALSE (panel.numberArea().intersects (panel.barsArea()));
+    panel.setMatchPlan ({ plugkit::ui::MatchPlan::State::monitoring });
+    CHECK_FALSE (panel.matchPreview().contains ("Gain"));
+    CHECK (panel.matchPreview().contains ("monitoring"));
+}

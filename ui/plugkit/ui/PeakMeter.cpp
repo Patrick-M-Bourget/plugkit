@@ -64,7 +64,7 @@ double PeakMeter::position (double db) const
 
 juce::String PeakMeter::numberText() const
 {
-    if (! reduction() && held <= settings.lowDb)
+    if (! reduction() && held <= rest())
         return meterNumberText (-std::numeric_limits<double>::infinity());
     return meterNumberText (held);
 }
@@ -106,7 +106,7 @@ void PeakMeter::tick (double seconds)
             if (i == 0) held = rest();
             ticks[i] = level;
         }
-        if (std::abs (level - shown[i]) > 0.01)
+        if (std::abs (level - shown[i]) > 0.01 && (position (level) > 0.0 || position (shown[i]) > 0.0))
             changed = true;
         shown[i] = level;
         // The tick holds the highest peak a second, then falls as the bar does, never below it.
@@ -118,8 +118,8 @@ void PeakMeter::tick (double seconds)
         }
         else if ((tickHeldFor[i] += seconds) > holdSeconds)
         {
-            ticks[i] = std::max (level, ticks[i] - 20.0 * seconds);
-            changed = true;
+            changed |= position (ticks[i]) > 0.0;
+            ticks[i] = std::max (level, ticks[i] - LevelBallistics::fallDbPerSecond * seconds);
         }
         if (activity >= 1 && peak > held)
         {
@@ -234,7 +234,7 @@ void PeakMeter::paint (juce::Graphics& g)
         // The held-peak tick, a pixel across the bar.
         if (position (tickDb (b)) > 0.0)
         {
-            const float at = std::floor (along (tickDb (b)));
+            const float at = std::min (std::floor (along (tickDb (b))), (lying() ? bar.getRight() : bar.getBottom()) - 1.0f);
             g.setColour (colour::text1);
             g.fillRect (lying() ? juce::Rectangle<float> (at, bar.getY(), 1.0f, bar.getHeight()) : juce::Rectangle<float> (bar.getX(), at, bar.getWidth(), 1.0f));
         }
@@ -247,9 +247,7 @@ void PeakMeter::paint (juce::Graphics& g)
         g.setColour (colour::text3);
         const double from = reduction() ? 0.0 : settings.lowDb, to = reduction() ? std::abs (settings.lowDb) : settings.highDb;
         const double offset = reduction() ? 0.0 : settings.labelOffsetDb;
-        for (double label = std::ceil ((from + offset) / settings.scaleStepDb) * settings.scaleStepDb; label - offset <= to + 1.0e-6;
-             label += settings.scaleStepDb)
-        {
+        const auto drawLabel = [&] (double label) {
             const double db = label - offset;
             const float at = along (db);
             const auto text = label == std::floor (label) ? juce::String (juce::roundToInt (label)) : meterNumberText (label);
@@ -258,7 +256,13 @@ void PeakMeter::paint (juce::Graphics& g)
                             juce::Justification::centred, false);
             else
                 g.drawText (text, juce::Rectangle<float> (scale.getX(), at - 6.0f, scale.getWidth() - 3.0f, 12.0f).constrainedWithin (scale), juce::Justification::centredRight, false);
-        }
+        };
+        for (double label = std::ceil ((from + offset) / settings.scaleStepDb) * settings.scaleStepDb; label - offset <= to + 1.0e-6;
+             label += settings.scaleStepDb)
+            drawLabel (label);
+        // The first dB of limiting matters. Keep its label clear of the zero mark on shorter rails.
+        if (reduction() && ! lying() && settings.scaleStepDb >= 2.0 && along (1.0) - along (0.0) >= 18.0f)
+            drawLabel (1.0);
     }
 
     if (settings.showsNumber)
@@ -280,7 +284,7 @@ void PeakMeter::paint (juce::Graphics& g)
         else
         {
             auto readout = box;
-            if (reduction() && settings.scaleStepDb > 0.0)
+            if (settings.scaleStepDb > 0.0)
                 readout = readout.withTrimmedLeft (juce::roundToInt (scaleWidth));
             const auto ink = settings.numberColour ? settings.numberColour (held) : colour::text2;
             paintMeterNumber (g, readout, numberText(), ink);
@@ -310,7 +314,7 @@ juce::String PeakMeter::describe() const
     const auto spoken = [this] (double db) {
         if (reduction())
             return juce::String (std::max (0.0, db), 1) + " dB";
-        return (db <= settings.lowDb ? juce::String ("-inf") : valueText::signedDb (db, { .unit = false })) + " " + unit();
+        return (db <= rest() ? juce::String ("-inf") : valueText::signedDb (db, { .unit = false })) + " " + unit();
     };
     for (int b = 0; b < bars(); ++b)
         parts.add ((b < settings.barNames.size() ? settings.barNames[b] + " " : juce::String()) + spoken (shownDb (b)));
