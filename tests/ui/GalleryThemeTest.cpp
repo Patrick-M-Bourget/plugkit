@@ -533,6 +533,16 @@ TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwritin
     dial->setValue (10, juce::sendNotificationSync);
     CHECK (processor.parameter ("pre_delay_note").convertFrom0to1 (processor.parameter ("pre_delay_note").getValue()) == 10.0f);
     CHECK (view->preDelayReadout() != original);
+    auto* tempo = harness::findChild<FooterReadout> (page, [] (auto& c) { return c.getName() == "Tempo"; });
+    REQUIRE (tempo != nullptr);
+    dial->setValue (16, juce::sendNotificationSync); // dotted half
+    const auto requested = view->preDelayReadout();
+    for (int bpm : { 60, 120 })
+    {
+        tempo->setting().setValue (bpm, juce::sendNotificationSync);
+        CHECK (view->preDelayReadout() == requested);
+        CHECK (staple::helpAt (dial).text.contains ("Limited to") == (bpm == 60));
+    }
     sync->setToggleState (false, juce::sendNotificationSync);
     CHECK (dial->getTitle() == "Pre-delay");
     CHECK (view->preDelayReadout() == original);

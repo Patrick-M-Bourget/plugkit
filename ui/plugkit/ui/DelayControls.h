@@ -13,7 +13,17 @@
 
 namespace plugkit::ui::delay
 {
-inline constexpr auto timeHelp = "How far apart the echoes are. Tap sets it from your taps, Sync locks it to the beat.";
+inline constexpr auto timeHelp = "How far apart the echoes are. Turn the outer ring for Spread between left and right.";
+
+inline constexpr const char* timeHint (bool dual, bool right, bool pingPong)
+{
+    if (dual)
+        return right ? "Turn Time to change Right only. Tap tempo sets both channels."
+                     : "Turn Time to change Left only. Tap tempo sets both channels.";
+    if (pingPong)
+        return "Set the repeat interval. Turn the outer ring for Cross to send repeats to the opposite side.";
+    return timeHelp;
+}
 
 inline void configureTaps (staple::IconButton& tapsButton)
 {

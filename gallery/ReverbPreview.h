@@ -250,7 +250,7 @@ private:
         freeze.setFrozen (frozen);
         freeze.setBypassed (bypass);
         const double seconds = read ("reverb_sync") > 0
-            ? std::min (2.0, noteSeconds (noteValueAt (juce::roundToInt (read ("pre_delay_note")), 18), 120))
+            ? std::min (2.0, noteSeconds (noteValueAt (juce::roundToInt (read ("pre_delay_note")), 18), read ("delay_tempo")))
             : read ("pre_delay_ms") / 1000;
         const double onset = 1 + std::round (seconds * rate);
         pre.setTarget (onset);
@@ -283,7 +283,7 @@ private:
         using namespace plugkit;
         const bool live = read ("reverb_gate_bypass") < 0.5;
         const double hold = gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0,
-                                        juce::roundToInt (read ("reverb_hold_note")), 120);
+                                        juce::roundToInt (read ("reverb_hold_note")), read ("delay_tempo"));
         gate.setSettings (dynamics::wetGateSettings (live && read ("reverb_gate") > 0, read ("reverb_threshold"),
                           read ("reverb_release"), hold, read ("reverb_gate_auto") > 0),
                           dynamics::DetectionSource::External, {}, first);

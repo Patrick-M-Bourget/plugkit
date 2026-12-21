@@ -37,7 +37,7 @@ Up to 24 bands process the input. Each band affects the selected stereo placemen
 
 Switch a band off with the power icon at the left of its panel to compare the result. Its settings stay stored. You can still select the node, navigate, copy or delete it, and turn it back on from the panel, hover card or node menu. Dragging, nudging and scrolling skip bypassed bands. Select active bands alone to use group processing commands.
 
-**Dynamics Bypass** returns the band to its static gain and keeps the detector settings. You can still edit the static EQ. The range ring, graph range handle and detector controls resume when you restore dynamics. Global bypass in the header keeps active bands editable.
+**Dynamics Bypass** returns the band to its static gain and keeps the detector settings. Switching it on mid-drag stops the ring at its last setting and clears its highlight. You can still edit static Gain on the face. The ring, graph range handle and detector controls resume when you restore dynamics. Global bypass in the header keeps active bands editable.
 
 ### Band panel
 

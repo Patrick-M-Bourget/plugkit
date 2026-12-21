@@ -91,7 +91,7 @@ public:
         : definitions (live), gallery (*live.studies), factory (live.factory), name (factory.name), delay (name == "delay1"),
           processor (live.instance.processor), tempo (live.instance.tempo)
     {
-        if (delay)
+        if (delay || name == "reverb1")
             gallery.set ("delay_tempo", static_cast<float> (tempo));
         momentary = factory.momentary (*processor);
         processor->setPlayHead (this);
@@ -157,7 +157,7 @@ private:
         if (noise) noise->update (rate, block);
 #endif
         if (extra.refresh) extra.refresh();
-        if (delay)
+        if (delay || name == "reverb1")
             tempo = gallery.parameterState().getRawParameterValue ("delay_tempo")->load();
         if (momentary.read)
         {

@@ -111,7 +111,7 @@ A manual threshold in dB on Comp1’s centre wheel looks like a threshold contro
 
 **Acceptance.** Set both returns to 100% wet, lock Mix, browse presets, duck the vocal with Gate off and verify Width stays put. In Reverb1 use Auto, adjust Hold with Release inactive, then bypass the section and verify Mix remains editable. Compare low-frequency boom at the start with a tail that rings too long. Use Low Cut for the former and Decay EQ for the latter. Verify Freeze, Infinite, bypass and the end of a bounce.
 
-**Gallery gap.** Reverb1 currently runs at 120 BPM. Its longest dotted half note is 1.5 seconds there. The two-second limit cannot be demonstrated at that tempo. Add 60 and 120 BPM cases to the existing Gallery playback harness. At 60 BPM the requested three seconds should reach the two-second cap. Do not add a tempo control to the shipping plugin.
+**Gallery check.** In the Space study, drag BPM to 60. A dotted half note requests three seconds, so Pre-delay should stop at two and the helper should explain the limit. Double-click BPM to return to 120. The same note should now play at 1.5 seconds. Check both the study and the embedded editor. The tempo readout belongs only in the Gallery.
 
 ## 05 / Cleanup and delivery
 

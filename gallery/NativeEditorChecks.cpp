@@ -1125,6 +1125,26 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (time && first<staple::Knob> (*editor, time->getName (64), true), "time knob targets visible unit");
                     save (on ? "-sync" : "-free");
                 }
+                auto* note = parameter (reverb ? "pre_delay_note" : "note_left");
+                if (! note) return false;
+                auto* dial = first<staple::Knob> (*editor, note->getName (64), true);
+                if (! dial) return false;
+                // Dotted half (Reverb) or dotted two bars (Delay). Both fit at 120 BPM.
+                const float requested = reverb ? 16.0f : 22.0f;
+                const auto startTempo = studies.parameterState().getRawParameterValue ("delay_tempo")->load();
+                studies.set (noteId, requested);
+                for (int bpm : { 60, 120 })
+                {
+                    studies.set ("delay_tempo", static_cast<float> (bpm));
+                    pump (320);
+                    check (note->convertFrom0to1 (note->getValue()) == requested, "tempo keeps requested note");
+                    check (staple::helpAt (dial).text.contains ("Limited to") == (bpm == 60), "host tempo limit follows transport");
+                    editor->helpStrip().showHelpOf (dial);
+                    pump (100);
+                    save (bpm == 60 ? "-tempo60" : "-tempo120");
+                }
+                studies.set ("delay_tempo", startTempo);
+                studies.set (noteId, studies.parameter (noteId).convertFrom0to1 (beat));
                 studies.set (syncId, original ? 1 : 0);
                 pump (110);
                 check (juce::approximatelyEqual (studies.parameter (msId).getValue(), ms)
@@ -1499,7 +1519,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             {
                 studies.set (test->studyId, test->value);
                 studies.set ("output_gain", outputFor (*test));
-                if (info.slug == "delay1") studies.set ("delay_tempo", 95);
+                if (info.slug == "delay1" || info.slug == "reverb1") studies.set ("delay_tempo", 95);
                 if (info.slug == "gate1") studies.set ("gate_listen", 1);
                 pump (120);
             }
@@ -1536,7 +1556,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             || std::abs (value (test.studyId) - test.value) > 0.01f
             || std::abs (value ("output_gain") - outputFor (test)) > 0.01f
             || (found->slug == "gate1" && value ("gate_listen") > 0.5f)
-            || (found->slug == "delay1" && std::abs (value ("delay_tempo") - 95.0f) > 0.01f))
+            || ((found->slug == "delay1" || found->slug == "reverb1") && std::abs (value ("delay_tempo") - 95.0f) > 0.01f))
         {
             std::cerr << test.slug << " failed to restore session" << std::endl;
             ok = false;

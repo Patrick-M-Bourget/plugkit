@@ -31,7 +31,7 @@ The wet sound then passes through the additional Post EQ bands, Width, Gate and 
 
 ### The main strip
 
-The Gallery runs Reverb1 at 120 BPM. At this tempo even the dotted half note fits within the two-second pre-delay limit. In a host, try that note at 60 BPM to see the limit in the helper strip.
+In the Gallery, drag the **BPM** readout at the upper right of the Space study to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the requested three seconds reach the two-second limit. Check the helper strip, then double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
 
 | Control | What to listen for |
 | --- | --- |
@@ -69,14 +69,14 @@ If the reverb is boomy from the first reflection, raise Low Cut or use Post EQ. 
 
 [Duck amount](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png) · [Whole section bypassed](images/reverb1-section-off.png)
 
-Drag **Duck** below the key selector in **Duck & Gate**, or turn the Mix ring. Both edit the same amount. The tab’s power switches Duck and Gate together. The power inside the card switches Gate alone.
+Drag **Duck** below the key selector in **Duck & Gate**, or turn the Mix ring. Both edit the same amount. Leave Mix at 100% on a return and adjust Duck without changing Width or Mix. The tab’s power switches Duck and Gate together. The power inside the card switches Gate alone.
 
 Open **Duck & Gate** above Mix to inspect the key and set the Gate. Choose **Input** to follow the track, or route another track to the host's sidechain input and select **Sidechain**. The fader meter shows key level. A disconnected sidechain leaves the gate open and applies no ducking.
 
 - **Gate power** enables the wet gate. With Gate off its timing and threshold controls are unavailable. Duck can still work.
 - **Auto** on the threshold fader follows key level and derives timing from **Hold**. Use the ring around Release to set Hold even when the central Release knob is disabled. Use Hold Sync for a tempo-based duration.
 - For manual control, drag the fader away from Auto to a threshold in dBFS. After the key falls below that threshold, Hold keeps the gate open and Release fades the wet signal down. Drag back to Auto to resume automatic behaviour.
-- **Section power** on the tab bypasses both Duck and Gate while preserving settings. You can open the card to inspect its settings and still turn the Mix face. To edit the card or Duck ring again, switch the section back on at the tab. **Clear** in the card sets Duck to zero and switches Gate off in one undo step. Use section power to compare, Clear to start again.
+- **Section power** on the tab bypasses both Duck and Gate while preserving settings. You can open the card to inspect its settings and still turn the Mix face. To edit the card or Duck ring again, switch the section back on above Mix. The Mix helper points you there while the section is bypassed. **Clear** in the card sets Duck to zero and switches Gate off in one undo step. Use section power to compare, Clear to start again.
 
 ### Freeze, Infinite and bypass
 

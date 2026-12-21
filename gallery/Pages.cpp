@@ -851,10 +851,11 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     auto& loop = pitchSwitch ("delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
     auto timeHint = [&p = page.processor, &time, read = page.processor.delayBindings().read] (float) {
         const auto settings = read();
-        const bool right = staple::choiceOf (p.parameter ("delay_mode")) == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
+        const int mode = staple::choiceOf (p.parameter ("delay_mode"));
+        const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
         const auto note = right ? settings.noteRight : settings.noteLeft;
         constexpr double limit = 8.0;
-        plugkit::ui::timeEffect::showTimeHelp (time.knob(), controls::timeHelp, settings.sync && plugkit::noteSeconds (note, settings.tempo) > limit, limit);
+        plugkit::ui::timeEffect::showTimeHelp (time.knob(), controls::timeHint (mode == 1, right, mode == 2), settings.sync && plugkit::noteSeconds (note, settings.tempo) > limit, limit);
     };
     for (auto id : { "delay_tempo", "echo_note", "echo_right" })
         s.make<juce::ParameterAttachment> (page.parameter (id), timeHint);
@@ -891,6 +892,19 @@ staple::IconButton& freezeButton (PageContext& page, Specimen& s, const char* id
     return button;
 }
 
+// Each live session retains its own simulated playhead. This never edits a plugin parameter.
+plugkit::ui::FooterReadout& hostTempo (PageContext& page, Specimen& s, juce::Component& view, juce::Rectangle<int> freeze)
+{
+    using namespace plugkit::ui;
+    auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
+    tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
+    s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
+    tempo.setting().onValueChange = [&tempo] { tempo.setButtonText (juce::String (juce::roundToInt (tempo.setting().getValue())) + " BPM"); };
+    tempo.setting().onValueChange();
+    s.place (tempo, { view.getRight() - TimeEffectView::cornerRight - 82, freeze.getY(), 82, freeze.getHeight() });
+    return tempo;
+}
+
 void delayPage (PageContext& page)
 {
     {
@@ -914,12 +928,7 @@ void delayPage (PageContext& page)
         // The BPM readout stands in for the host. Tap and Sync belong to Time.
         auto& sync = s.make<staple::IconButton> ("Sync", Icon::note);
         s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (sync, page.parameter ("delay_sync"), timeEffect::Target::delay));
-        auto& tempo = s.make<FooterReadout> ("Tempo", "BPM", "");
-        tempo.makeDraggable ("Tempo", "Drag to change the simulated host tempo. Double-click for 120 BPM.");
-        s.make<Attachment> (page.parameter ("delay_tempo"), tempo.setting());
-        tempo.setting().onValueChange = [&tempo] { tempo.setButtonText (juce::String (juce::roundToInt (tempo.setting().getValue())) + " BPM"); };
-        tempo.setting().onValueChange();
-        s.place (tempo, { view.getRight() - TimeEffectView::cornerRight - 82, freeze.getY(), 82, freeze.getHeight() });
+        auto& tempo = hostTempo (page, s, view, freeze);
         auto& tap = s.make<staple::IconButton> ("Tap", Icon::tap);
         s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
         for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_duck",
@@ -1719,7 +1728,7 @@ void reverbPage (PageContext& page)
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Generated stereo hits feed the meters and Frequency view at 120 BPM.",
+                            "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Drag BPM to simulate host tempo. Try a dotted half note at 60 BPM with Pre-delay Sync on.",
                             shellWidth (width), shellHeight (height));
         constexpr int centre = width / 2;
         constexpr int reach = strip::mediumToWheel + strip::toMedium + 2 * strip::smallPitch;
@@ -1741,6 +1750,7 @@ void reverbPage (PageContext& page)
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         auto& freeze = freezeButton (page, s, "reverb_freeze", view.freezeTarget(),
                                      "Holds the current reverb tail.");
+        hostTempo (page, s, view, freeze.getBounds());
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
         s.place (layers, { 0, 0, displayWidth, bounds.getY() });
@@ -1791,8 +1801,12 @@ void reverbPage (PageContext& page)
         };
         pitchRing.spokenValue = pitchRing.textFromValueFunction;
         staple::useSemitoneEntry (pitchRing);
-        auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the input plays so the dry sound stays clear.");
+        auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the selected key plays. Also available in Duck & Gate.");
         duck.spokenValue = percent;
+        s.make<juce::ParameterAttachment> (page.parameter ("reverb_gate_bypass"), [&mix] (float off) {
+            mix.setHint (off > 0.5f ? "Blend dry and wet. Switch Duck & Gate back on above Mix to edit the ring."
+                                   : "Blend dry and wet. Use 100% on a return. The outer ring sets Duck.");
+        }).sendInitialUpdate();
         auto& preSync = s.make<staple::IconButton> ("Sync", Icon::note);
         s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (preSync, page.parameter ("reverb_sync"), timeEffect::Target::preDelay));
         s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
@@ -1804,7 +1818,7 @@ void reverbPage (PageContext& page)
             timeEffect::configureTime (pre.knob(), target, synced, false);
             pre.knob().spokenValue = pre.knob().textFromValueFunction;
         }).sendInitialUpdate();
-        auto update = [&view, &note, &p = page.processor] (float) {
+        auto update = [&view, &note, &pre, &p = page.processor] (float) {
             // ParameterAttachment may run before the APVTS raw value has been updated.
             const auto read = [&p] (const char* id) {
                 auto& param = p.parameter (id);
@@ -1813,17 +1827,20 @@ void reverbPage (PageContext& page)
             const bool synced = read ("reverb_sync") > 0.5f;
             const bool bypass = read ("reverb_gate_bypass") > 0.5f;
             const double holdMs = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
-                                                       juce::roundToInt (read ("reverb_hold_note")), 120);
+                                                       juce::roundToInt (read ("reverb_hold_note")), read ("delay_tempo"));
+            const double bpm = read ("delay_tempo");
+            const bool limited = synced && plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), bpm) > 2.0;
+            timeEffect::showTimeHelp (pre.knob(), "Gap before the space", limited, 2.0);
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
                                .freeze = read ("reverb_freeze") > 0.5f, .gateOn = ! bypass && read ("reverb_gate") > 0.5f,
                                .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = holdMs,
                                .gateReleaseMs = read ("reverb_release"), .gateThresholdDb = read ("reverb_threshold"),
                                .shimmer = read ("reverb_shimmer") / 100.0, .duck = bypass ? 0.0 : read ("reverb_duck") / 100.0,
-                               .preDelayNote = synced ? &note : nullptr });
+                               .preDelayNote = synced ? &note : nullptr, .bpm = bpm });
         };
         for (auto id : { "reverb_space", "reverb_sync", "reverb_freeze", "reverb_shimmer", "reverb_duck", "reverb_gate",
                          "reverb_gate_auto", "reverb_gate_bypass", "reverb_threshold", "reverb_hold", "reverb_release",
-                         "reverb_hold_sync", "reverb_hold_note" })
+                         "reverb_hold_sync", "reverb_hold_note", "pre_delay_note", "delay_tempo" })
             s.make<juce::ParameterAttachment> (page.parameter (id), update);
         update (0);
         auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "Release", "", "");

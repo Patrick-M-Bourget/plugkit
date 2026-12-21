@@ -102,8 +102,19 @@ double RangeRing::hintAt (double value, double range) const
     return value + range;
 }
 
+void RangeRing::enablementChanged()
+{
+    // Host automation can switch off the ring while the face remains editable.
+    if (! isEnabled())
+        endMouseDrag();
+    KeyboardSlider::enablementChanged();
+    knob.ringChanged();
+}
+
 void RangeRing::setActive (bool on)
 {
+    if (! on)
+        endMouseDrag();
     active = on;
     knob.ringChanged();
 }
