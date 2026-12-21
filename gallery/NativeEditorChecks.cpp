@@ -1203,6 +1203,29 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         check (juce::approximatelyEqual (study.convertFrom0to1 (travel), native->convertFrom0to1 (travel)), id);
                     check (juce::approximatelyEqual (study.getDefaultValue(), native->getDefaultValue()), "compressor reset point");
                 }
+                if (pass == 0)
+                {
+                    auto* learn = first<staple::IconButton> (*editor, "Learn Threshold", true);
+                    if (! learn || ! learn->onClick) return false;
+                    const auto before = snapshot();
+                    const auto steps = history.undoSteps();
+                    learn->onClick();
+                    pump (900);
+                    check (learn->getToggleState(), "Learn starts");
+                    editor->helpStrip().showHelpOf (learn);
+                    save ("-learning");
+                    for (int n = 0; n < 120 && learn->getToggleState(); ++n) pump (80);
+                    pump (200);
+                    check (! learn->getToggleState() && history.undoSteps() == steps + 1, "Learn commits once");
+                    check (read ("comp_follow") < 0.5f && std::abs (read ("comp_threshold")
+                           - parameter ("threshold")->convertFrom0to1 (parameter ("threshold")->getValue())) < 0.01f,
+                           "study mirrors learned threshold");
+                    check (editor->helpStrip().shown().text.startsWith ("Threshold set"), "Learn completion replaces cancel help");
+                    save ("-learned");
+                    if (history.undoSteps() > steps) history.undo();
+                    pump (200);
+                    check (before == snapshot(), "undo restores pre-Learn settings");
+                }
                 auto* opener = first<staple::IconButton> (*editor, "Compressor Panel");
                 if (! opener || ! opener->onClick) return false;
                 opener->onClick();
@@ -1378,6 +1401,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
                 save ("-compact");
+                if (info.slug == "comp1")
+                {
+                    auto* learn = first<staple::IconButton> (*editor, "Learn Threshold", true);
+                    if (! learn || ! learn->onClick) return false;
+                    const auto before = snapshot();
+                    learn->onClick();
+                    pump (400);
+                    check (learn->getToggleState(), "Compact Learn starts");
+                    save ("-compact-learning");
+                    learn->onClick();
+                    pump (140);
+                    check (! learn->getToggleState() && before == snapshot(), "Compact cancellation");
+                }
                 openLibrary ("-compact-library");
                 dismissLibrary();
                 toggle->onClick();

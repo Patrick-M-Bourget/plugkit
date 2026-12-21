@@ -96,6 +96,9 @@
 
 namespace gallery
 {
+#if defined (PLUGKIT_GALLERY_COMP1)
+void bindCompLearn (juce::Component&, Specimen&, staple::HeroControl&);
+#endif
 
 namespace
 {
@@ -2718,6 +2721,9 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     auto& row = s.make<staple::HeroRow>();
     plugkit::ui::compressor::addMainRow (row, attack, release, comp, panel, [model] { return model->value ("comp_follow") > 0.5; },
                                           page.parameter ("comp_threshold"));
+   #if defined (PLUGKIT_GALLERY_COMP1)
+    if (page.liveEditor) bindCompLearn (*page.liveEditor, s, comp);
+   #endif
     s.make<juce::ParameterAttachment> (page.parameter ("comp_threshold"), [&comp] (float) { comp.knob().repaint(); });
     row.add (heroDial (page, s, "comp_range", "Range", staple::Icon::distance, compressor::plainDiameter));
     auto& drive = heroDial (page, s, "comp_drive", "Drive", staple::Icon::clip, compressor::ringDiameter);
@@ -2757,7 +2763,8 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
 void compressorStudy (PageContext& page, const CompressorState& model)
 {
     auto& s = page.add ("comp1   /   Main controls", controls + "HeroRow.h + SlideOutPanel.h",
-                        "Comp sets threshold and ratio along the current style curve. Open the chevron to adjust them independently. Knee surrounds Ratio. Hold surrounds Release. Range limits reduction and the Drive ring adjusts Colour.", 860, 200);
+                        page.hasLiveEditor ? "Learn Threshold uses the live detector. Open the drawer to fine-tune it. Turning Comp resumes Follow and adjusts threshold and ratio together."
+                                           : "Turn Comp to adjust threshold and ratio together. Open the drawer to adjust them independently.", 860, 200);
     auto& row = compressorRow (page, s, model);
     s.place (row, { 0, (200 - row.idealHeight()) / 2, 860, row.idealHeight() });
     s.setHoverTarget (row);

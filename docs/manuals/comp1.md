@@ -1,6 +1,6 @@
 # Comp1
 
-Comp1 controls level differences, from gentle vocal levelling to aggressive drum compression. Start with the centre wheel for a quick setting, then open the drawer beside it to adjust Threshold, Ratio and Knee independently.
+Comp1 controls level differences, from gentle vocal levelling to aggressive drum compression. Play a representative phrase and use Learn Threshold to find a starting point. You can also turn Comp to set the amount by hand.
 
 ![Comp1 editor](images/comp1.png)
 
@@ -10,7 +10,7 @@ Comp1 controls level differences, from gentle vocal levelling to aggressive drum
 
 1. Insert Comp1 on your track. Loop a quiet phrase and a loud one.
 2. Choose **Style** in the footer. Try Vocal for a voice or Clean for transparent control. Choose first, before editing timing or gates. Vocal also enables Gate and the output limiter. Check the quietest words.
-3. Drag **Comp** up for more compression. This engages Follow and changes Threshold and Ratio together. To adjust Threshold alone, drag the line in Level. Watch **GR** for the amount being taken off. Try 2–4 dB on the louder words as a starting point.
+3. Click the magnifying glass at the upper right of **Comp**. Keep playing until **Learn** finishes. The wheel returns to **Manual** and shows the learned threshold in dB. Watch **GR** on louder words. In Full view, drag the Level line down for more compression or up for less. Turning **Comp** instead switches back to the style’s Follow curve.
 4. If the result loses punch, lengthen Attack. If the next phrase starts too quietly, shorten Release or Hold.
 5. Open Output and match the perceived level to the original. Toggle the header power button to compare at similar loudness.
 
@@ -23,6 +23,18 @@ The detector decides when to compress. With Internal it listens to the track. Wi
 Global bypass crossfades to the dry input, retaining processing latency. Local power buttons affect only their own stages.
 
 ## Controls
+
+### Learn Threshold
+
+[Learning in Full](images/comp1-learning.png) · [Learning in Compact](images/comp1-compact-learning.png)
+
+Choose the style and key first. Click **Learn Threshold** in Full or Compact and play a typical loud passage. The wheel shows progress. Click the same corner again to cancel. Switching between Full and Compact keeps the measurement running.
+
+Learn measures three seconds of active signal through the detector, including its EQ. With External selected, play the sidechain too. Silence pauses progress. If too little signal arrives within 15 seconds, the settings stay unchanged. Closing the editor or changing processing settings cancels the measurement.
+
+Learn aims for about 3 dB of reduction on louder moments, subject to Range and the available threshold limits. Actual GR also depends on timing and the material. It keeps the current ratio, switches Follow off and sets a fixed threshold. Quiet sections stay quiet without the threshold chasing them. Use Undo once to restore the previous settings.
+
+**To keep the learned setting**, fine-tune Threshold in Level or in the Full view drawer. Turning Comp re-engages Follow and replaces the learned operating point. Auto Gain and Auto Release keep their own settings.
 
 ### Comp wheel, Follow and manual editing
 
@@ -89,7 +101,7 @@ In Compact, turn on the Opto High-Pass to edit its frequency. In Vocal, turn on 
 
 ### Level a vocal
 
-Choose Vocal and check the quietest syllables. If words disappear, turn Gate off while setting compression. Use Comp for a first pass, then open the drawer and reduce Ratio for gentler control. Enable Gate only if needed. Raise its threshold slowly and use a modest Gate Range to retain natural breaths.
+Choose Vocal and check the quietest syllables. If words disappear, turn Gate off while setting compression. Try Learn Threshold on a louder phrase, then open the drawer and reduce Ratio for gentler control. Enable Gate only if needed. Raise its threshold slowly and use a modest Gate Range to retain natural breaths.
 
 ### Keep a drum bus punchy
 
@@ -105,6 +117,7 @@ Insert Comp1 on bass. Route the kick into its sidechain and choose External. Hol
 
 | Symptom | Check |
 |---|---|
+| Learn does not start or finish | Turn on Comp1, raise Range above zero and use a Ratio above 1:1. Check Key and playback. If the signal is too quiet, check input level. |
 | No GR | Check bypass, Range, ratio and threshold. With External and no sidechain, the detector receives silence. |
 | Threshold or ratio seems to move by itself | Check Follow and host automation. Open the drawer to edit either manually. |
 | Drive is dim | Enable Saturation with the power icon. Its placement selector only chooses where it operates. |

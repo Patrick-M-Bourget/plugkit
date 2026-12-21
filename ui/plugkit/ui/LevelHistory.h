@@ -41,7 +41,7 @@ public:
 // levelHistoryCapacity() records, and hands every record read to every subscriber, oldest first; it keeps the tick at
 // its active rate while records arrive.
 template <typename Record>
-class LevelHistory final : public EditorTick::Client
+class LevelHistory : public EditorTick::Client
 {
 public:
     class Subscriber

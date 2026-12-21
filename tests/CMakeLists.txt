@@ -42,6 +42,7 @@ add_executable(plugkit_dsp_tests
     GateTest.cpp
     InflateTest.cpp
     LatestValueTest.cpp
+    LevelLearnerTest.cpp
     LfoTest.cpp
     LimiterTest.cpp
     LookaheadTest.cpp
