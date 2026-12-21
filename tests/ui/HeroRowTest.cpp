@@ -104,6 +104,8 @@ TEST_CASE ("A panel with one knob and its ring opens wider, and the row takes it
 {
     Row host;
     auto& row = host.row;
+    juce::TextButton middle ("Range");
+    host.panel.setMiddle (&middle);
     host.panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     const int closedWidth = row.idealWidth();
     row.showPanel (host.second, true, false);

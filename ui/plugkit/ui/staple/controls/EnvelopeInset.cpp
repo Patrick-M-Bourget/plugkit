@@ -146,7 +146,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
         const juce::Rectangle<float> caption { plot.getX() + static_cast<float> (i) * part, plot.getBottom() + 6.0f, part, 13.0f };
         const bool lit = hovered == i || dragging == i;
         namespace style = tokens::knob::refined;
-        g.setFont (refined ? font (style::labelSize - 1.0f, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
+        g.setFont (refined ? font (staple::tokens::size::fs1, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
         g.setColour (refined ? colour::refinedLabel : lit ? colour::text1 : tokens::readout::label);
         g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)

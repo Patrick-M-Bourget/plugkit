@@ -27,9 +27,9 @@ Compare a linked study with its live control at the same dial position and after
 | Noise1 | Choose Monitor, enable Hum in Adaptive mode and Denoise, then Learn. Cancel a replacement and check that the profile survives bypass. Switch to Studio and check the new latency. | The panel and footer attach to the real processor. The Gallery supplies noise alone during Learn and prepares the processor after configuration edits settle. |
 | Reverb1 | Drag the Decay wheel and Size satellite, blend spaces, edit the post EQ, then try Freeze and Duck & Gate. | The Space study uses a simplified tank and its own visualizer state. Decay, Freeze, post EQ and mapped controls share edits. |
 | Delay1 | Adjust Trail, Field and Frequency, switch Sync, edit taps, change routing and try Freeze. | Tap and Sync flank the lower corners of Time. Feedback sits at the upper right. Dual adds the channel selector above Feel. Frequency uses the shared EQ display with fixed Low Cut and Tone nodes. Drag Tone vertically for Resonance. The live editor shows input and wet spectra. The study shows the same four filter curves without audio, uses a simplified repeat envelope and adds a BPM readout to set the simulated host tempo. |
-| Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history and Advanced layout. |
+| Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history. Detector uses the same two fixed EQ cuts, with a live key spectrum in the production editor. |
 | EQ1 | Add bands, edit the dynamics and detection range and open the analyzer and Output settings. | The examples keep independent bands and detector signals so their intended cuts and boosts stay visible. Gain Scale, Bypass and output parameters are linked. |
-| Comp1 | Switch between Level, Curve and Spectrum, open the compressor slide-out, edit the gate, then try Detection and Compact. | Quick and Detail are prototypes. Picking a Quick source changes the simulated signal and applies starting settings to the live editor. Live Undo restores the settings. The simulated source stays selected. |
+| Comp1 | Switch between Level, Curve and Spectrum, open the compressor slide-out, edit the gate, then edit the detector in Spectrum and try Compact. | Quick and Detail are prototypes. Picking a Quick source changes the simulated signal and applies starting settings to the live editor. Live Undo restores the settings. The simulated source stays selected. |
 | Limiter1 | Drive Gain, change Ceiling, inspect loudness, then switch to Compact. | The metering study has a separate history, loudness measurement and monitor state. Matching gain, timing, quality and output controls share edits. |
 
 ## Checking a shared interaction
@@ -64,14 +64,17 @@ Use `timeEffect::bindFreeze` and `TimeEffectView::freezeBounds` for Freeze. Load
 
 ## Window sizes at 100%
 
-The Gallery uses the default logical sizes in each plugin processor. A narrower card scales the whole window to fit. The footer UI scale still zooms inside the card. The studies adapt their existing content to the available space, so internal layouts can differ from the shipped editors.
+Use **Size → 100%** in the Gallery toolbar to compare typography at the same scale. Set each plugin’s footer **UI Scale** to 100% as well. If a preview exceeds the viewport, scroll horizontally or vertically to see the rest. **Fit** uses one zoom factor across all three size tiers, based on the 1200-pixel editor. Smaller windows keep their proportions. Manually widened editors beyond 1200 pixels can shrink further to fit. The Gallery remembers this choice across pages and launches. Switching between Fit and 100% preserves the active editor and its own UI Scale.
 
-| Editor | Expanded | Compact |
-| --- | --- | --- |
-| EQ1, Reverb1, Delay1, Noise1 | 1200 × 760 | — |
-| Gate1 | 960 × 680 | — |
-| Comp1 | 1400 × 860 | 960 × 520 |
-| Limiter1 | 1060 × 660 | 960 × 520 |
+The table lists each plugin’s default logical window size. The individual studies can use different layouts from the production editor.
+
+The [PlugKit layout tokens](../ui/plugkit/ui/staple/Tokens.h) set the default size of new instances. Restored windows keep their saved size within the plugin’s resize limits.
+
+| Tier | Editor | Full | Compact |
+| --- | --- | --- | --- |
+| Small | Gate1 | 960 × 640 | — |
+| Medium | Comp1, Limiter1 | 1100 × 700 | 960 × 520 |
+| Large | EQ1, Reverb1, Delay1, Noise1 | 1200 × 760 | — |
 
 ## Checks for future changes
 

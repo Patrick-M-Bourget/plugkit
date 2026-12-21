@@ -99,7 +99,7 @@ void ArcSlider::paint (juce::Graphics& g)
     g.setColour (accent);
     g.strokePath (value, stroke (valueWidth));
 
-    g.setFont (font (9.0f, Weight::medium).withExtraKerningFactor (0.06f));
+    g.setFont (font (staple::tokens::size::arcEndpoint, Weight::medium).withExtraKerningFactor (0.06f));
     for (const bool low : { true, false })
     {
         const auto& mark = low ? lowestMark : highestMark;

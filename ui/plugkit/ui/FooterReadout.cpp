@@ -117,7 +117,7 @@ double FooterReadout::Setting::valueDraggedBy (double from, float pixels, bool f
 void FooterReadout::mouseDown (const juce::MouseEvent& e)
 {
     staple::TextChip::mouseDown (e);
-    if (! draggable || ! isEnabled() || ! e.mods.isLeftButtonDown())
+    if (! draggable || ! isEnabled() || ! slider.isEnabled() || ! e.mods.isLeftButtonDown())
         return;
     if (e.getNumberOfClicks() == 1)
     {
@@ -136,7 +136,7 @@ void FooterReadout::mouseDown (const juce::MouseEvent& e)
 void FooterReadout::mouseDrag (const juce::MouseEvent& e)
 {
     staple::TextChip::mouseDrag (e);
-    if (! draggable || ! isEnabled() || ! e.mods.isLeftButtonDown() || ! e.mouseWasDraggedSinceMouseDown())
+    if (! draggable || ! isEnabled() || ! slider.isEnabled() || ! e.mods.isLeftButtonDown() || ! e.mouseWasDraggedSinceMouseDown())
         return;
     // A drag counts from the press, once it has moved far enough not to be a click.
     if (! slider.isMouseDragging())

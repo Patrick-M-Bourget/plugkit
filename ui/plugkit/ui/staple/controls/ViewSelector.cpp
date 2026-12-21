@@ -232,7 +232,7 @@ void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
         auto label = centre.reduced (10, 0);
         const auto arrow = label.removeFromRight (14).withSizeKeepingCentre (11, 11);
         g.setColour (isEnabled() ? colour::text1 : colour::text3);
-        g.setFont (font (14, Weight::semiBold));
+        g.setFont (font (staple::tokens::size::selectorValue, Weight::semiBold));
         g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
         drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
         return;

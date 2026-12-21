@@ -100,6 +100,7 @@ target_sources(plugkit-ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayGeometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayRange.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/EdgeFadeLayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DetectionHandles.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandClipboard.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandEditing.cpp

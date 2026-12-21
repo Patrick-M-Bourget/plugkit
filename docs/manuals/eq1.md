@@ -1,0 +1,99 @@
+# EQ1
+
+Use EQ1 to shape tone, remove a resonance or make space for another track when it plays. Start on the graph. Select a band to open its panel, then reach for the outer ring only when you want the correction to follow the signal.
+
+![EQ1 editor](images/eq1.png)
+
+See [Shared controls](shared.md) for presets, undo, A/B, global bypass and scaling.
+
+## Quick start
+
+1. Loop a passage that contains the problem. Double-click in the graph just below the centre line to create a small cut.
+2. Drag the node left or right to find the frequency. Drag vertically to set gain. Scroll over the node to narrow or widen the band with Q.
+3. Hold **Solo** on the band panel to hear the region you picked. Release it to judge the whole sound.
+4. Click the band's power icon to compare with that band bypassed. Leave it enabled if the correction helps.
+5. If the cut helps only on loud notes, return Gain to 0 dB and pull the outer ring of Gain down to about −3 dB. The band can now cut up to 3 dB when triggered.
+6. Match the listening level with Output, then compare using the header power button.
+
+## Signal flow
+
+Up to 24 bands process the input. Each band affects the selected stereo placement. A dynamic band uses the main input or external sidechain to decide how much gain to apply. The key signal controls the band without being mixed into the output.
+
+**Gain Scale** multiplies band gain and dynamic range in dB. **Auto Gain** estimates a correction from the EQ settings. Output gain, pan and polarity follow. Global bypass crossfades to the original input, including bypassing the output adjustments.
+
+## Controls
+
+### Graph and band editing
+
+- **Add and select.** A faint preview shows where a new Bell would go. Double-click to add it, or drag from a spectrum peak to grab that peak. Click a handle or its filled curve to select a band. Click empty space to deselect.
+- **Edit precisely.** Hover over a node for its card. Drag a value, or double-click the value, type and press Return. Escape cancels. The card edits that band alone.
+- **Edit together.** Drag a rectangle from empty space to select several nodes. Shift-click to change the selection. Drag the selection together or nudge it with arrow keys. The wheel over a node adjusts its Q. Away from a node it adjusts the selected bands.
+- **Organize.** Right-click a node for actions on the selection, including bypass, copy, cut, paste and split. Use Command+A on Mac or Ctrl+A on Windows to select all bands while the graph has focus. Delete removes the selection. Panel arrows step through bands in frequency order.
+- **Split.** In stereo, split a Stereo band into separate Left and Right bands. Drag one node away from the other to hear the difference. Each split requires a free slot. If space is limited, the lowest frequencies go first.
+
+### Band panel
+
+| Control | What to listen for |
+|---|---|
+| Frequency | The centre of a Bell or the corner of a cut or shelf. |
+| Gain | Positive boosts and negative cuts. The knob controls the starting gain even when dynamics are active. |
+| Q | Higher values concentrate the effect around the chosen frequency. On a cut, listen for resonance near the corner. |
+| Slope | Controls the steepness of supported shapes. Low Cut and High Cut offer Brickwall. Start gently and check transients. |
+| Stereo Placement | Stereo processes both sides. Left or Right isolates a channel. Mid addresses common material and Side addresses differences. Placement options depend on the channel format. |
+| Band power | Bypasses the whole band and retains its settings. The dimmed band remains selectable. |
+| Solo | Hold to isolate the region of the input affected by this band. Release to resume normal monitoring. |
+
+**Shape guide.** Bell emphasizes or reduces a local region. Low Shelf and High Shelf change the level below or above the corner. Tilt Shelf and Flat Tilt rebalance lows against highs around a pivot. Flat Tilt ignores Q and Slope. Bell ignores Slope. Low Cut removes lows and High Cut removes highs. Notch rejects a narrow region, Band Pass keeps a region, and All Pass shifts phase. Cuts, Notch, Band Pass and All Pass ignore Gain and dynamics but remember those settings when you switch back.
+
+### Dynamic bands
+
+1. Select a gain-capable shape. Drag the **Gain outer ring** or the smaller handle below a selected static node to set **Dynamic Range**. Negative values cut and positive values boost. A starting gain of +2 dB with a range of −5 dB can reach −3 dB at 100% Gain Scale.
+2. Open the dynamics drawer once the range is nonzero. Watch the moving arc to see how much of the available change is being used.
+3. Leave **Threshold** on Auto for adaptive triggering. Drag down from the top step for a fixed threshold. Compare the incoming detection level with the thumb. Double-click the fader to return to Auto.
+4. Choose **Internal** for the main input or **External** for a host-routed sidechain. Hold **Detection Audition** to hear what triggers movement. It takes priority over Solo. Neither listening mode is saved. Detection Audition is unavailable when the band or its dynamics are bypassed.
+5. **Band** follows the region being processed. **Free** exposes a bar above the panel. Drag its ends to narrow the trigger region or move the segment as a unit. This changes what the detector hears while the EQ stays put.
+6. **Attack** determines how quickly gain moves into the change. **Release** controls recovery. Both use percentages with 50% as automatic timing. Lower is faster and higher is slower.
+
+Use **Dynamics Bypass** to keep only the static EQ while retaining the detector setup. Double-click the outer ring or range handle to zero the range. **Clear Dynamics** resets the full dynamics setup. With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
+
+### Display, analyzer and output
+
+The display range menu offers ±6, ±12 and ±30 dB. The graph zooms out when an edited gain exceeds the current view. It stays there until you choose a smaller range. Dynamic movement alone does not change the zoom.
+
+Open **Analyzer** in the footer. Pre shows the input, Post the result and Sidechain the external feed. Peak Hold retains peaks. Range changes visible depth, Resolution changes spectral detail, Speed changes responsiveness and Tilt changes the visual weighting of highs. These settings affect the display only.
+
+Drag **Gain Scale** to vary the overall correction. Double-click to restore 100%. At 0% gain-based changes disappear, but filters such as cuts remain. Use global bypass for a complete comparison.
+
+Drag the **Output** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Check the output meter for headroom. The Output Meter switch in this panel hides or restores the meter. Pan and Pan Mode are disabled on mono tracks.
+
+## Workflows
+
+**Tame an occasional vocal resonance.** Grab the offending peak, use Solo to confirm it, then set a Bell to 0 dB with −3 dB of dynamic range. Narrow Q until nearby vowels stay natural. If consonants still jump out, speed up Attack slightly. If the next word sounds dull, shorten Release.
+
+**Make space for a vocal in a guitar bus.** Insert EQ1 on the guitars. Route the vocal to EQ1's sidechain in the host. Start with a broad Bell near 2 kHz, 0 dB Gain and −2 dB range. Choose External. Audition the detector and use Free to exclude low rumble. Confirm the guitars recover between phrases.
+
+**Check low-end width.** Select Side on a stereo low shelf. Try a small low-frequency cut. Compare in stereo and mono before increasing it. Leave Mid untouched to preserve centred bass.
+
+## Troubleshooting
+
+- **No dynamic movement.** Check the shape, nonzero range, both bypass states, Gain Scale and threshold. For External, audition the sidechain. An unconnected external feed supplies no trigger.
+- **Can't add or split.** Check the 24-slot limit. Bypassed bands still occupy slots. Delete unused bands to free them.
+- **A sound seems isolated.** Release Solo or Detection Audition. Confirm the monitor source with the header bypass.
+- **Band and graph gains differ.** Check Gain Scale and live dynamic movement. The graph reflects the scaled gain. Live gain is limited to ±30 dB.
+
+## Reference
+
+| Setting | Range or choices | Initial setting |
+|---|---|---|
+| Bands | Up to 24 | None active |
+| Frequency | 10 Hz–30 kHz | Set by insertion point |
+| Gain | −30 to +30 dB | Set by insertion point |
+| Q | 0.025–40 | 1 |
+| Slope | 0–96 dB/oct, subject to shape limits | 12 dB/oct |
+| Dynamic Range | −30 to +30 dB | 0 dB |
+| Threshold | −60 to 0 dB or Auto | Auto |
+| Detection | Internal or External, Band or Free | Internal, Band |
+| Free limits | Graph handles span 20 Hz–20 kHz | 20 Hz and 20 kHz |
+| Attack and Release | 0–100% | 50% each |
+| Gain Scale | 0–200% | 100% |
+| Output | Silence to +36 dB | 0 dB, pan centred, Auto Gain off |

@@ -150,6 +150,9 @@ public:
     // A control over the first knob that sets its ring (ParameterRing), kept on the knob's bounds and next after it in
     // Tab's order; the caller owns it.
     void addRing (juce::Component& ring);
+    // Two-dial cards may give the second dial a ring. Reserve room for its
+    // lane and for wider controls in the top and middle slots.
+    void addSecondRing (juce::Component& ring, int middleHeight, int leftWidth);
     // With oneWithRing, place the caller's icon at the upper right of the ring.
     void setKnobIcon (juce::Component* icon);
     int idealHeight() const;
@@ -190,6 +193,8 @@ private:
 
     ThresholdFader fader;
     juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *ring = nullptr, *knobIcon = nullptr;
+    juce::Component* secondRing = nullptr;
+    int middleHeight = tokens::slideOut::buttonHeight, leftWidth = tokens::slideOut::icon;
     Knob first, second;
     juce::Label firstLabel, secondLabel;
     Knobs shown = Knobs::two;

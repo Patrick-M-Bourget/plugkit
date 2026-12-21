@@ -1,3 +1,4 @@
+#include "ProductPalette.h"
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
 #if defined (PLUGKIT_GALLERY_NOISE1)
@@ -21,6 +22,7 @@
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
@@ -157,14 +159,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         float value;
         bool compact;
     };
+    namespace sizes = staple::tokens::layout;
     constexpr Test cases[] {
-        { "comp1", 1400, 860, "attack", "comp_attack", 12, true },
-        { "delay1", 1200, 760, "feedback", "feedback", 65, false },
-        { "eq1", 1200, 760, "gain_scale", "gain_scale", 130, false },
-        { "gate1", 960, 680, "gate_threshold", "threshold", -36, false },
-        { "limiter1", 1060, 660, "gain", "limiter_gain", 8, true },
-        { "reverb1", 1200, 760, "decay", "decay", 5, false },
-        { "noise1", 1200, 760, "mix", "mix", 67, false }
+        { "comp1", sizes::editorMediumWidth, sizes::editorMediumHeight, "attack", "comp_attack", 12, true },
+        { "delay1", sizes::editorLargeWidth, sizes::editorLargeHeight, "feedback", "feedback", 65, false },
+        { "eq1", sizes::editorLargeWidth, sizes::editorLargeHeight, "gain_scale", "gain_scale", 130, false },
+        { "gate1", sizes::editorSmallWidth, sizes::editorSmallHeight, "gate_threshold", "threshold", -36, false },
+        { "limiter1", sizes::editorMediumWidth, sizes::editorMediumHeight, "gain", "limiter_gain", 8, true },
+        { "reverb1", sizes::editorLargeWidth, sizes::editorLargeHeight, "decay", "decay", 5, false },
+        { "noise1", sizes::editorLargeWidth, sizes::editorLargeHeight, "mix", "mix", 67, false }
     };
     // Distinct gain offsets expose cross-talk between product sessions.
     const auto outputFor = [&cases] (const Test& test) { return -static_cast<float> (&test - cases + 1); };
@@ -201,7 +204,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 ok = ok && good;
             };
             auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
-                if (pass != 0) return;
+                if (pass != 0 && suffix != "-fit") return;
                 auto* target = container ? container : editor;
                 const auto image = target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
@@ -219,7 +222,39 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                        && viewport->getWidth() - actual.getWidth() <= 1 && viewport->getHeight() - actual.getHeight() <= 1, label);
             };
             checkFit ("initial fit");
+            if (pass == 1)
+            {
+                const auto fitted = editor->getTransform();
+                const auto originalSize = editor->getLocalBounds();
+                constexpr int available = 930 - 2 * (Page::margin + Specimen::pad);
+                const float shared = static_cast<float> (available - 1) / sizes::editorLargeWidth;
+                check (fitted == juce::AffineTransform::scale (shared), "all editor tiers use the same Fit scale");
+                save ("-fit", viewport);
+                page.setActualSize (true);
+                check (editor->getTransform().isIdentity() && page.getWidth() >= editor->getWidth(), "100% native size");
+                checkFit ("actual size viewport");
+                page.setActualSize (false);
+                check (editor->getLocalBounds() == originalSize && editor->getTransform() == fitted, "Fit restores preview without resizing editor");
+                checkFit ("restored fit");
+            }
             save ("");
+            auto savePalette = [&] {
+                if (pass != 0) return;
+                const auto oldFill = look.findColour (Look::fillId);
+                const auto oldAccent = look.findColour (Look::accentId);
+                const auto oldInk = look.findColour (Look::inkId);
+                const auto palette = productPalette (info.slug);
+                look.setColour (Look::fillId, palette.fill);
+                look.setColour (Look::accentId, palette.accent);
+                look.setColour (Look::inkId, palette.ink);
+                page.sendLookAndFeelChange();
+                save ("-palette");
+                look.setColour (Look::fillId, oldFill);
+                look.setColour (Look::accentId, oldAccent);
+                look.setColour (Look::inkId, oldInk);
+                page.sendLookAndFeelChange();
+            };
+            if (info.slug != "eq1") savePalette();
             auto checkChoice = [&] (const juce::String& title) {
                 auto* control = first<staple::ChoiceChip> (*editor, title);
                 auto* study = first<staple::ChoiceChip> (page, title + " study");
@@ -691,7 +726,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             // Check a real processing control away from the shared footer.
             // EQ needs a band selected, so exercise it after loading the preset.
             const auto checkPanelRing = [&] {
-                auto* time = info.slug == "delay1" ? first<staple::Wheel> (*editor, {}, true) : nullptr;
+                auto* time = (info.slug == "delay1" || info.slug == "gate1") ? first<staple::Wheel> (*editor, {}, true) : nullptr;
                 auto* knob = time ? &time->knob() : firstEditableRing (*editor);
                 check (knob && ! footer->isParentOf (knob), "visible processing ring");
                 if (! knob) return;
@@ -941,7 +976,26 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             if (info.slug == "comp1")
             {
-                for (const auto* name : { "Range", "Gate Threshold", "Gate Attack", "Gate Hold", "Gate Release" })
+                auto* drive = first<staple::Knob> (*editor, "Drive", true);
+                auto* colourRing = first<staple::ParameterRing> (*editor, "Colour", true);
+                if (! drive || ! colourRing) return false;
+                const auto initialPower = studies.parameter ("saturation").getValue();
+                studies.set ("saturation", 0);
+                pump (80);
+                check (! drive->isEnabled() && colourRing->isEnabled(), "Saturation off keeps Colour independent");
+                save ("-saturation-off");
+                studies.set ("saturation", 1);
+                pump (80);
+                check (drive->isEnabled() && colourRing->isEnabled(), "Saturation on restores Drive");
+                save ("-saturation-on");
+                studies.set ("saturation", initialPower);
+                auto* gateTab = first<staple::SectionTab> (*editor, "Gate", true);
+                if (! gateTab) return false;
+                gateTab->setOpen (true);
+                pump (140);
+                check (first<staple::ThresholdFader> (*editor, "Gate Threshold", true) != nullptr, "Gate fader");
+                check (first<staple::ParameterRing> (*editor, "Gate Hold", true) != nullptr, "Gate Hold ring");
+                for (const auto* name : { "Range", "Gate Attack", "Gate Release" })
                 {
                     auto* dial = first<staple::Knob> (*editor, name);
                     check (dial && dial->isShowing(), "shared compressor and gate panel");
@@ -956,15 +1010,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (history.undoSteps() > initial) history.undo();
                 pump (160);
                 check (studies.parameter ("gate_on").getValue() < 0.5f && ! gate->getToggleState(), "gate undo reaches panel");
-                auto* detection = first<juce::Button> (*editor, "Detection");
-                if (! detection || ! detection->onClick) return false;
-                detection->onClick();
+                gateTab->setOpen (false);
+                auto* spectrum = first<juce::Button> (*editor, "Spectrum", true);
+                auto* level = first<juce::Button> (*editor, "Level", true);
+                auto* wheel = first<staple::Knob> (*editor, "Comp", true);
+                if (! spectrum || ! level || ! wheel || ! spectrum->onClick || ! level->onClick) return false;
+                const auto before = wheel->getScreenBounds();
+                spectrum->onClick();
                 pump (360);
-                auto* frequency = first<staple::Knob> (*editor, "Detection High-Pass Frequency");
-                check (frequency && frequency->isShowing() && frequency->paintFaceContent != nullptr, "detector frequency");
+                check (first<FooterReadout> (*editor, "Detection High-Pass Frequency", true) != nullptr, "detector frequency");
+                check (wheel->getScreenBounds() == before, "Spectrum keeps the row in place");
                 checkFit ("detection fit");
                 save ("-detection");
-                detection->onClick();
+                level->onClick();
                 pump (360);
             }
             auto& processor = *editor->getAudioProcessor();
@@ -1191,7 +1249,6 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             if (test->compact)
             {
-                // Detection can grow the full window to keep the graph readable.
                 const auto fullSize = editor->getLocalBounds();
                 auto* toggle = first<ViewSwitch> (*editor);
                 if (! toggle || ! toggle->onClick) return false;
@@ -1229,23 +1286,34 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             pump (160);
             if (info.slug == "gate1")
             {
-                auto* advanced = first<FooterAdvanced> (*editor);
-                auto* ratio = first<staple::LabelledKnob> (*editor, "Gate Ratio");
-                auto* knee = ratio ? first<staple::ParameterRing> (*ratio) : nullptr;
-                if (advanced || ! ratio || ! knee || ! ratio->isShowing()) return false;
-                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
+                auto* character = first<FooterReadout> (*editor, "Gate Character", true);
+                auto* views = first<staple::SegmentedSwitch> (*editor, "Display", true);
+                if (first<FooterAdvanced> (*editor) || ! character || ! character->isDraggable() || ! views) return false;
+                studies.set ("gate_mode", 0);
                 studies.set ("gate_knee", 12);
                 pump (300);
-                check (ratio->knob().paintFaceContent != nullptr
-                           && knee->getStyle() == staple::ParameterRing::Style::hairline, "Ratio and Knee");
-                save ("-detector-theme");
+                auto* ratio = first<staple::Knob> (*editor, "Gate Ratio", true);
+                auto* knee = ratio ? first<staple::ParameterRing> (*ratio->getParentComponent()) : nullptr;
+                if (! ratio || ! knee) return false;
+                check (ratio->paintFaceContent != nullptr && knee->getStyle() == staple::ParameterRing::Style::hairline, "Ratio and Knee");
+                save ("-ratio-theme");
                 studies.set ("gate_mode", 1);
-                pump (150);
-                check (! ratio->knob().isEnabled() && ! knee->isEnabled(), "Duck disables Ratio and Knee");
+                pump (300);
+                check (! ratio->isEnabled() && ratio->isShowing() && ! knee->isEnabled(), "Duck dims Ratio and Knee");
                 save ("-duck");
                 studies.set ("gate_mode", 0);
+                for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
+                views->segment (1).onClick();
                 pump (150);
-                check (ratio->knob().isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
+                check (ratio->isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
+                for (const char* name : { "Gate Lookahead On", "Low Cut", "High Cut" })
+                {
+                    auto* button = first<juce::Button> (*editor, name, true);
+                    check (button && button->isEnabled() && button->getToggleState(), name);
+                }
+                check (first<eq::EqDisplay> (*editor, "EQ Display", true) != nullptr, "shared detector EQ");
+                save ("-detector-theme");
+                views->segment (0).onClick();
             }
             auto* bypass = parameter ("global_bypass");
             if (! bypass) return false;
@@ -1301,6 +1369,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! display) return false;
                     display->selectBand (1);
                     pump (350);
+                    savePalette();
                     if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
                 }

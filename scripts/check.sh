@@ -336,6 +336,8 @@ hooks() {
     "$PLUGKIT_DIR/scripts/header-index.test.sh"
     step "Shared UI theme colours"
     bash "$PLUGKIT_DIR/scripts/gallery-theme.test.sh"
+    step "Shared UI font sizes"
+    bash "$PLUGKIT_DIR/scripts/font-audit.test.sh"
     step "Staple tokens JSON"
     "$PLUGKIT_DIR/scripts/tokens-json.test.sh"
 }

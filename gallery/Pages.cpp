@@ -1,3 +1,4 @@
+#include "plugkit/ui/CompressorControls.h"
 #include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/WetGateBinding.h"
 #include "plugkit/ui/staple/controls/Popover.h"
@@ -458,7 +459,7 @@ void knobsPage (PageContext& page)
             using Placement = staple::RangeRing::Placement;
             auto& values = s.make<Painted> ([&k, &ring, placement] (juce::Graphics& g, juce::Rectangle<int> area) {
                 const auto name = placement == Placement::fromValue ? "ABOVE" : placement == Placement::belowValue ? "BELOW" : "CENTRED";
-                g.setFont (staple::font (refined::labelSize - 1.0f, staple::Weight::medium).withExtraKerningFactor (refined::labelTracking));
+                g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium).withExtraKerningFactor (refined::labelTracking));
                 g.setColour (colour::refinedLabel);
                 g.drawText (name, area.removeFromTop (18), juce::Justification::centred);
                 g.setFont (staple::readoutLabelFont());
@@ -549,7 +550,7 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
             if (freeze.isValid()) freeze.setProperty ("value", 0, nullptr);
         };
     }
-    config.window = { { 1200, 760 }, { 960, 600 }, { 2560, 1600 } };
+    config.window = { { t::layout::editorLargeWidth, t::layout::editorLargeHeight }, { 960, 600 }, { 2560, 1600 } };
     if (name == "gate1")
         config.window.defaultSize = { plugkit::ui::gate::windowWidth, plugkit::ui::gate::windowHeight };
     static constexpr char shortTail[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="decay" value="0.7"/><PARAM id="reverb_sync" value="0"/><PARAM id="pre_delay_ms" value="12"/></plugkit_gallery>)";
@@ -592,7 +593,10 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     if (name == "gate1")
     {
         choice ("gate_source", "Source", "Change the input pattern, detector and timing. Threshold and Depth stay fixed.", FooterSelector::presetChoice());
+        s.make<gate::Character> (p.parameter ("gate_character")).mount (footer);
+        choice ("gate_mode", "Mode", "Gate cuts the gaps. Duck turns the sound down while the key plays.");
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.");
+        s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead")).mount (footer);
     }
     if (name == "delay1")
     {
@@ -663,7 +667,7 @@ juce::Component& delayTimingRow (PageContext& page, Specimen& s)
     auto label = [&] (juce::String name, int x, int y, int width) {
         auto& text = s.make<juce::Label>();
         text.setText (name, juce::dontSendNotification);
-        text.setFont (staple::font (10, staple::Weight::medium));
+        text.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium));
         text.setColour (juce::Label::textColourId, colour::refinedLabel);
         text.setJustificationType (juce::Justification::centred);
         text.setInterceptsMouseClicks (false, false);
@@ -998,7 +1002,7 @@ void delayPage (PageContext& page)
         auto& width = s.make<staple::ArcSlider> (43.0f, 239.0f, 301.0f, "Width");
         auto& marks = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
             g.setColour (colour::refinedLabel);
-            g.setFont (staple::font (10.0f, staple::Weight::medium).withExtraKerningFactor (0.05f));
+            g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium).withExtraKerningFactor (0.05f));
             g.drawText ("STEREO", bounds.removeFromTop (16), juce::Justification::centredRight);
             g.drawText ("MONO", bounds.removeFromBottom (16), juce::Justification::centredRight);
         });
@@ -1083,10 +1087,11 @@ void switchesPage (PageContext& page)
     }
     {
         auto& s = page.add ("SegmentedSwitch", controls + "SegmentedSwitch.h",
-                            "A few choices in view at once, on a choice parameter.", 300, 44);
+                            "Choose a space. The accent follows the selected label. Hover another choice to preview its feedback.", 300, 44);
         auto& sw = s.make<staple::SegmentedSwitch> (page.parameter ("space"));
         sw.setRefined (true);
-        s.place (sw, { 0, 10, sw.idealWidth(), 26 });
+        s.place (sw, { 0, 10, sw.idealWidth(), staple::SegmentedSwitch::height });
+        s.setHoverTarget (sw.segment (sw.chosen() == 1 ? 0 : 1));
     }
     {
         auto& s = page.add ("PillButton", controls + "PillButton.h  setCompact (Icon)",
@@ -1290,11 +1295,11 @@ void dynamicPage (PageContext& page)
 {
     namespace eq = plugkit::ui::eq;
     // EQ1 extends its display through the shell's left padding.
-    constexpr int width = 1200 - t::layout::outerPadding, height = 760 - shellHeight (0);
+    constexpr int width = t::layout::editorLargeWidth - t::layout::outerPadding, height = t::layout::editorLargeHeight - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", 1200, shellHeight (height));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", t::layout::editorLargeWidth, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
@@ -1531,7 +1536,7 @@ void limiterPage (PageContext& page)
     for (auto variant : { LimiterStrip::Variant::full, LimiterStrip::Variant::compact })
     {
         const bool compact = variant == LimiterStrip::Variant::compact;
-        const int width = compact ? 960 : 1200;
+        const int width = compact ? 960 : t::layout::editorMediumWidth;
         const int height = compact ? 232 : 184;
         auto& s = page.add (compact ? "Compact strip" : "Full strip", "ui/plugkit/ui/LimiterStrip.h",
                             "Both layouts share parameters. Style sets Attack and Release together. Option-drag Gain to move Ceiling inversely.",
@@ -2030,17 +2035,26 @@ staple::EnvelopeInset& gateEnvelope (Specimen& s, PageContext& page)
     return s.make<staple::EnvelopeInset> (plugkit::ui::gate::timingParts (attack, hold, release, travel));
 }
 
-staple::HeroRow& gateRow (PageContext& page, Specimen& s, plugkit::ui::ThresholdLine* open = nullptr,
+plugkit::ui::gate::MainControls gateRow (PageContext& page, Specimen& s, plugkit::ui::ThresholdLine* open = nullptr,
                           plugkit::ui::CloseLine* close = nullptr, plugkit::ui::DepthLine* floor = nullptr)
 {
-    auto& threshold = heroDial (page, s, "threshold", "Threshold", staple::Icon::duck);
+    namespace gate = plugkit::ui::gate;
+    auto& threshold = s.make<staple::Wheel> (page.parameter ("threshold"), "Threshold", gate::wheelDiameter, gate::thresholdText);
     auto& offset = page.parameter ("hysteresis");
     auto& ring = s.make<staple::RangeRing> (threshold.knob(), "Hysteresis");
     s.make<Attachment> (offset, ring);
-    auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance, t::knob::frequency);
-    auto& character = heroDial (page, s, "gate_character", "Character", staple::Icon::character, t::knob::q);
-    auto& row = s.make<staple::HeroRow>();
-    plugkit::ui::gate::configureRow (row, character, threshold, depth, ring, offset);
+    auto& depth = heroDial (page, s, "range", "Depth", staple::Icon::distance, gate::heroDiameter);
+    using namespace plugkit::ui;
+    auto& strength = page.parameter ("gate_strength");
+    auto& response = s.make<gate::Response> (strength, page.parameter ("gate_knee"),
+                                             page.parameter ("gate_mode"), [] (double v) {
+        return valueText::ratio (v >= 1 ? std::numeric_limits<double>::infinity() : 1.0 / (1.0 - v));
+    });
+    response.hero.knob().parseTypedValue = [&strength] (const juce::String& text) {
+        return strength.convertFrom0to1 (strength.getValueForText (text));
+    };
+    gate::MainControls row { response.hero, threshold, depth };
+    plugkit::ui::gate::configureRow (row, ring, offset);
     if (open && close && floor)
         plugkit::ui::gate::linkGuides (threshold.knob(), depth.knob(), *open, *close, *floor);
     return row;
@@ -2048,93 +2062,47 @@ staple::HeroRow& gateRow (PageContext& page, Specimen& s, plugkit::ui::Threshold
 
 // The studies bind absolute times. Show the departure from the selected source's
 // untrimmed envelope and reset each dial to that same time on double-click.
-void gateTimes (PageContext& page, Specimen& s, std::array<staple::LabelledKnob*, 3> times)
+void gateTimes (PageContext& page, Specimen& s, staple::LabelledKnob& attack, staple::LabelledKnob& release,
+                staple::ParameterRing& hold)
 {
-    const auto update = [times, &processor = page.processor] (float) {
+    const auto update = [&attack, &release, &hold, &processor = page.processor] (float) {
         const auto read = [&processor] (const char* id) {
             auto& parameter = processor.parameter (id);
             return parameter.convertFrom0to1 (parameter.getValue());
         };
         using namespace plugkit::gateSource;
         const auto base = timingAt (static_cast<Source> (juce::roundToInt (read ("gate_source"))), read ("gate_character"));
-        const double defaults[] { base.attackMs, base.holdMs, base.releaseMs };
-        for (size_t i = 0; i < times.size(); ++i)
-        {
-            auto& knob = times[i]->knob();
-            knob.setArcOrigin (defaults[i]);
-            knob.setDoubleClickReturnValue (true, defaults[i]);
-        }
+        attack.knob().setArcOrigin (base.attackMs);
+        attack.knob().setDoubleClickReturnValue (true, base.attackMs);
+        hold.setDoubleClickReturnValue (true, base.holdMs);
+        release.knob().setArcOrigin (base.releaseMs);
+        release.knob().setDoubleClickReturnValue (true, base.releaseMs);
     };
-    for (auto* dial : times)
-    {
-        dial->setLook (staple::Knob::Look::refined);
-        dial->knob().setNumericFace (plugkit::ui::gate::timeText);
-    }
+    hold.textFromValueFunction = plugkit::ui::gate::timeText;
+    hold.spokenValue = hold.textFromValueFunction;
     s.make<juce::ParameterAttachment> (page.parameter ("gate_source"), update);
     s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), update).sendInitialUpdate();
 }
 
-void gatePanel (PageContext& page, Specimen& s, staple::ControlSlab& slab, staple::HeroRow& heroes, juce::Rectangle<int> area)
+void gatePanel (PageContext& page, Specimen& s, staple::ControlStrip& slab, plugkit::ui::gate::MainControls heroes, juce::Rectangle<int> area)
 {
     using namespace plugkit::ui;
-    using Icon = staple::Icon;
     s.place (slab, {});
-    s.place (heroes, {});
+    s.place (heroes.ratio, {});
+    s.place (heroes.threshold, {});
+    s.place (heroes.depth, {});
     auto place = [&s] (auto& item) -> auto& { s.place (item, {}); return item; };
     auto dial = [&] (const char* id, const char* label, const char* hint, staple::LabelledKnob::Reading format) -> auto& {
         return place (s.make<staple::LabelledKnob> (page.parameter (id), label, gate::sideDiameter, format, hint));
     };
-    auto toggle = [&] (const char* id, Icon icon) -> auto& {
-        auto& param = page.parameter (id);
-        const auto name = param.getName (64);
-        auto& b = place (s.make<staple::IconButton> (name, icon));
-        detector::configureSwitch (b, true);
-        s.make<juce::ButtonParameterAttachment> (param, b);
-        return b;
-    };
-    auto enable = [&] (const char* id, staple::LabelledKnob& control) {
-        s.make<juce::ParameterAttachment> (page.parameter (id), [&control] (float v) {
-            control.knob().setEnabled (v > 0.5f);
-            control.repaint();
-        }).sendInitialUpdate();
-    };
-    auto& mode = place (s.make<staple::SegmentedSwitch> (page.parameter ("gate_mode")));
-    auto& slope = place (s.make<staple::SegmentedSwitch> (page.parameter ("gate_slope")));
     auto& attack = dial ("attack", "Attack", "Set how quickly the gate opens.", gate::timeText);
-    auto& hold = dial ("hold", "Hold", "Keep the gate open after the signal falls.", gate::timeText);
-    auto& release = dial ("release", "Release", "Set how quickly the gate closes.", gate::timeText);
-    auto& ahead = dial ("gate_ahead", "Lookahead", "Let the detector anticipate transients.", gate::timeText);
-    auto& low = dial ("gate_hp", "Low cut", "Ignore bass below this frequency.", [] (double hz) { return valueText::frequency (hz); });
-    auto& high = dial ("gate_lp", "High cut", "Ignore highs above this frequency.", [] (double hz) { return valueText::frequency (hz); });
-    auto& ratio = dial ("gate_strength", "Ratio", "Choose gentle expansion or full gating. Drag the ring for Knee.", [] (double v) {
-        return valueText::ratio (v >= 1 ? std::numeric_limits<double>::infinity() : 1.0 / (1.0 - v));
-    });
-    auto& strength = page.parameter ("gate_strength");
-    ratio.knob().parseTypedValue = [&strength] (const juce::String& text) {
-        return strength.convertFrom0to1 (strength.getValueForText (text));
-    };
-    auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("gate_knee"));
-    staple::setHelp (knee, "Soften the transition across Threshold.", "Knee");
-    auto& aheadOn = toggle ("gate_ahead_on", Icon::power);
-    auto& lowOn = toggle ("gate_hp_on", Icon::power);
-    auto& highOn = toggle ("gate_lp_on", Icon::power);
-    auto& listen = toggle ("gate_listen", Icon::headphones);
-    gate::PanelControls group { slab, heroes, mode, attack, hold, release, ahead, ratio, low, high, knee,
-                                   aheadOn, lowOn, highOn, listen, slope, place (s.make<juce::Label>()),
-                                   place (s.make<juce::Label>()), place (s.make<juce::Label>()) };
+    auto& release = dial ("release", "Release", "Set how quickly the gate closes. Drag the ring for Hold.", gate::timeText);
+    auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("hold"));
+    gate::PanelControls group { slab, heroes, attack, release, hold };
     gate::configurePanel (group);
-    staple::setHelp (listen, "Show the filtered key signal on the output trace and meter.", "Key Listen");
-    gateTimes (page, s, { &attack, &hold, &release });
+    gateTimes (page, s, attack, release, hold);
     gate::layOutPanel (group, area);
-    enable ("gate_hp_on", low);
-    enable ("gate_lp_on", high);
-    enable ("gate_ahead_on", ahead);
-    s.make<juce::ParameterAttachment> (page.parameter ("gate_mode"), [&ratio, &knee] (float modeIndex) {
-        ratio.knob().setEnabled (modeIndex < 0.5f);
-        knee.setEnabled (modeIndex < 0.5f);
-        ratio.repaint();
-    }).sendInitialUpdate();
-    s.setHoverTarget (heroes);
+    s.setHoverTarget (heroes.threshold.knob());
 }
 
 void gatePage (PageContext& page)
@@ -2143,13 +2111,13 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or turn Character to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Output trims the processed trace.", gate::windowWidth, gate::windowHeight);
-        auto& slab = s.make<staple::ControlSlab>();
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
+        auto& slab = s.make<staple::ControlStrip>();
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
         auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
         auto& line = s.make<ThresholdLine> (threshold);
-        auto& heroes = gateRow (page, s, &line, &close, &depth);
+        auto heroes = gateRow (page, s, &line, &close, &depth);
         constexpr int width = gate::windowWidth - shellWidth (0), height = gate::windowHeight - shellHeight (0);
         auto& source = s.make<preview::GateFeed> (page.processor);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
@@ -2172,25 +2140,40 @@ void gatePage (PageContext& page)
         studyMeter (s, columns.output.getRight(), columns.output.getBottom(), source.output);
         history.tick (0);
         auto& frame = mountStudy (page, s, "gate1", &source.output);
+        auto& body = frame.editor.study;
+        auto& detector = s.make<gate::DetectorControls> (page.processor.parameterState(), frame.session.editHistory(),
+            *page.processor.parameterState().getRawParameterValue ("bypass"), page.parameter ("gate_hp_on"),
+            page.parameter ("gate_hp"), page.parameter ("gate_lp_on"), page.parameter ("gate_lp"), page.parameter ("gate_slope"));
+        detector.mount (body);
+        s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_listen"), detector.listen);
+        detector.change = [&detector, &graph, &depth, &line, &close, &inset] (bool filters) {
+            detector.show (filters, { &graph, &depth, &close, &line, &inset });
+        };
+        detector.change (false);
+        detector.layout (graph.getBounds().withBottom (slab.getY()), inset);
+        line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
         fitStudy (s, frame, width, height);
     }
     {
-        auto& s = page.add ("gate1   /   Control panel", "GateControls.h + ControlSlab + HeroRow",
-                            "Adjust Timing on the left. Use the Threshold ring for Hysteresis and the Ratio ring for Knee. Listen checks the key filters. Duck disables Ratio and Knee.",
-                            plugkit::ui::gate::windowWidth - shellWidth (0), 230);
-        auto& slab = s.make<staple::ControlSlab>();
-        auto& heroes = gateRow (page, s);
+        auto& s = page.add ("gate1   /   Control panel", "GateControls.h + ControlStrip + Wheel",
+                            "Use the Threshold ring for Hysteresis and the Release ring for Hold. Adjust Knee on the Ratio ring in Gate mode.",
+                            plugkit::ui::gate::windowWidth - shellWidth (0), 240);
+        auto& slab = s.make<staple::ControlStrip>();
+        auto heroes = gateRow (page, s);
         gatePanel (page, s, slab, heroes, s.stageBounds());
     }
     {
-        auto& s = page.add ("gate1   /   Main controls", controls + "HeroRow.h",
-                            "Threshold carries hysteresis on its ring. Choose a source, then turn Character to move the three envelope times together.", 326, 208);
-        auto& row = gateRow (page, s);
-        s.place (row, { 0, 12, 326, row.idealHeight() });
+        auto& s = page.add ("gate1   /   Main controls", controls + "Wheel.h",
+                            "Threshold carries Hysteresis on its ring. Ratio carries Knee. Choose a source to set the envelope.", 420, 262);
+        auto row = gateRow (page, s);
+        s.place (row.ratio, {});
+        s.place (row.threshold, {});
+        s.place (row.depth, {});
+        plugkit::ui::gate::layOutRow (row, { 0, 0, 420, 220 });
         auto& source = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("gate_source"));
         auto& selector = s.make<staple::ViewSelector> ("Source");
         selector.attach (source);
-        s.place (selector, { 71, 174, 184, 30 });
+        s.place (selector, { 118, 224, 184, 30 });
 #if defined (PLUGKIT_GALLERY_EDITORS)
         if (! findProduct ("gate1"))
 #endif
@@ -2199,7 +2182,7 @@ void gatePage (PageContext& page)
             s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
             s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
         }
-        s.setHoverTarget (row);
+        s.setHoverTarget (row.threshold.knob());
     }
     {
         auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
@@ -2209,17 +2192,23 @@ void gatePage (PageContext& page)
         s.fitStage();
     }
     {
-        auto& s = page.add ("Timing controls", controls + "LabelledKnob.h",
-                            "Edit the same times as the envelope handles. Double-click to return to the current Character setting.", 260, 114);
-        std::array<staple::LabelledKnob*, 3> times;
-        size_t index = 0;
-        for (auto [id, label] : { std::pair { "attack", "Attack" }, std::pair { "hold", "Hold" }, std::pair { "release", "Release" } })
-        {
-            auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, plugkit::ui::gate::sideDiameter, plugkit::ui::gate::timeText);
-            times[index] = &dial;
-            s.place (dial, { 4 + 84 * static_cast<int> (index++), 6, 84, dial.idealHeight() });
-        }
-        gateTimes (page, s, times);
+        auto& s = page.add ("Timing controls", controls + "LabelledKnob.h + ParameterRing.h",
+                            "Adjust Hold on the Release ring. Double-click to restore the time set by Character.", 260, 130);
+        auto timingDial = [&] (const char* id, const char* name, int x) -> staple::LabelledKnob& {
+            auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, plugkit::ui::gate::sideDiameter,
+                                                       plugkit::ui::gate::timeText);
+            dial.setLook (staple::Knob::Look::refined);
+            dial.knob().setNumericFace (plugkit::ui::gate::timeText);
+            s.place (dial, { x, 6, 110, dial.idealHeight() });
+            return dial;
+        };
+        auto& attack = timingDial ("attack", "Attack", 10);
+        auto& release = timingDial ("release", "Release", 140);
+        auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("hold"));
+        hold.setStyle (staple::ParameterRing::Style::hairline);
+        release.addAndMakeVisible (hold);
+        hold.setBounds (release.knob().getBounds());
+        gateTimes (page, s, attack, release, hold);
     }
 }
 
@@ -2304,52 +2293,21 @@ void detectorListen (Specimen& s, juce::Component& parent, CompressorState model
     listen.setBounds (x, y, 28, 24);
 }
 
-constexpr int detailWidth = 764;
-juce::Component& compressorDetails (PageContext& page, Specimen& s, plugkit::ui::EditHistory& history, CompressorState model)
+staple::SlideOutPanel& compressorGate (PageContext& page, Specimen& s, const CompressorState& model)
 {
-    using I = staple::Icon;
-    auto& row = s.make<juce::Component> ("Gate and detection");
-    row.setSize (detailWidth, 148);
-    auto& key = s.make<staple::ChoiceChip> (page.parameter ("comp_key"), history, staple::ChoiceChip::Config {});
-    row.addAndMakeVisible (key);
-    key.setBounds (12, 2, 120, 24);
-    staple::setHelp (key, "Listen to the track or a simulated external kick at 120 BPM.", "Detection Source");
-    detectionButtons (page, s, row, 234, 14, 190);
-    detectorListen (s, row, model, 720, 2);
-    auto& power = s.make<staple::IconButton> ("Gate", I::power);
-    power.setTitle ("Gate");
-    power.setClickingTogglesState (true);
-    s.make<juce::ButtonParameterAttachment> (page.parameter ("gate_on"), power);
-    row.addAndMakeVisible (power);
-    power.setBounds (6, 67, 24, 24);
-    staple::setHelp (power, "Enable the gate before compression.", "Gate");
-    auto knob = [&] (int x, const char* id, const char* label, I icon, const char* hint) {
-        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
-        dial.setLook (staple::Knob::Look::refined, icon);
-        dial.setHint (hint);
-        row.addAndMakeVisible (dial);
-        if (juce::String (id).startsWith ("comp_gate_"))
-            dial.knob().setNumericFace (plugkit::ui::gate::timeText);
-        if (juce::String (id) == "gate_threshold")
-        {
-            dial.knob().setDecibelFace();
-            auto& range = s.make<staple::ParameterRing> (dial.knob(), page.parameter ("comp_gate_range"));
-            range.setStyle (staple::ParameterRing::Style::hairline);
-            dial.knob().setEndDotsVisible (false);
-            staple::setHelp (range, "Limit how far the gate turns down quiet sounds.", "Gate Range");
-        }
-        const int offset = (86 - dial.knob().getIdealSize()) / 2;
-        dial.setLabelGap (offset + 4);
-        dial.setBounds (x - 50, 36 + offset, 100, dial.idealHeight());
-    };
-    knob (80, "gate_threshold", "Gate", I::duck, "Set gate threshold. Drag the outer ring for gate range.");
-    knob (180, "comp_gate_attack", "Attack", I::attack, "Set how quickly the gate opens.");
-    knob (280, "comp_gate_hold", "Hold", I::lookahead, "Keep the gate open after the key falls.");
-    knob (380, "comp_gate_release", "Release", I::release, "Set how quickly the gate closes.");
-    knob (504, "comp_range", "Comp Range", I::distance, "Limit compressor gain reduction independently of the gate.");
-    knob (604, "comp_hp_slope", "HP Slope", I::lowCut, "Set detector roll-off below the high-pass cut.");
-    knob (704, "comp_lp_slope", "LP Slope", I::highCut, "Set detector roll-off above the low-pass cut.");
-    return row;
+    using namespace plugkit::ui;
+    auto& enabled = page.parameter ("gate_on");
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Gate Attack", "Attack", "Gate Release", "Release");
+    auto& power = s.make<staple::IconButton> ("Gate", staple::Icon::power);
+    auto& hold = s.make<staple::ParameterRing> (panel.secondKnob(), page.parameter ("comp_gate_hold"));
+    auto& range = s.make<PopoverSlider> (PopoverSlider::Fill::fromLeft, "Gate Range");
+    auto& position = s.make<staple::ChoiceChip> (page.parameter ("comp_gate_position"), model->history, staple::ChoiceChip::Config {});
+    auto& binding = s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters {
+        enabled, page.parameter ("gate_threshold"), page.parameter ("comp_gate_release"),
+        nullptr, nullptr, &page.parameter ("comp_gate_attack") }, model->history);
+    binding.bindDynamics (hold, range, page.parameter ("comp_gate_range"), position, power);
+    panel.threshold().readLevel = [model] { return model->input; };
+    return panel;
 }
 
 juce::Component& compressorStereo (PageContext& page, Specimen& s)
@@ -2371,7 +2329,7 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
         choice.setBounds (juce::Rectangle<int> (std::min (width, choice.idealWidth()), choice.height).withCentre ({ x, 44 }));
         auto& label = s.make<juce::Label>();
         label.setText (name, juce::dontSendNotification);
-        label.setFont (staple::font (10, staple::Weight::medium));
+        label.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium));
         label.setColour (juce::Label::textColourId, colour::refinedLabel);
         label.setJustificationType (juce::Justification::centred);
         row.addAndMakeVisible (label);
@@ -2386,7 +2344,7 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
         dial.alignInColumn ({ x - 54, 0, 108, row.getHeight() }, 44, 85);
         return dial;
     };
-    selector (120, 170, "comp_position", "SATURATION", "Before affects detection. After shapes the compressed signal.");
+    selector (120, 170, "comp_position", "SATURATION", "Pre adds saturation before compression. Post adds it after compression.");
     auto& drive = knob (264, "comp_drive", "Drive", staple::Icon::clip, "Set the amount of saturation. Adjust Colour on the outer ring.");
     auto& colourRing = s.make<staple::ParameterRing> (drive.knob(), page.parameter ("comp_colour"));
     colourRing.setStyle (staple::ParameterRing::Style::hairline);
@@ -2398,10 +2356,12 @@ juce::Component& compressorStereo (PageContext& page, Specimen& s)
                                                  static_cast<float> (colourRing.getWidth()) / 2).constrainedWithin (row.getLocalBounds()));
     selector (440, 216, "comp_placement", "PROCESSING", "Process both channels, the centre, or the stereo difference.");
     auto& link = knob (604, "comp_link", "Stereo Link", staple::Icon::distance, "At 100% both channels follow the louder key.");
-    // Colour belongs to the compressor style. Keep it available with saturation off,
-    // and let the user prepare the next Drive setting just as in the live editor.
+    // Colour belongs to the compressor style and stays available with saturation off.
     drive.off = [&on = page.parameter ("saturation")] { return on.getValue() < 0.5f; };
-    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive] (float) { drive.repaint(); }).sendInitialUpdate();
+    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive] (float on) {
+        drive.knob().setEnabled (on > 0.5f);
+        drive.repaint();
+    }).sendInitialUpdate();
     s.make<juce::ParameterAttachment> (page.parameter ("comp_placement"), [&link] (float mode) {
         link.setEnabled (mode < 0.5f);
     }).sendInitialUpdate();
@@ -2438,20 +2398,37 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto& expanded = s.make<juce::Component> ("Expanded controls");
     place (compact, { 0, 0, 564, 316 });
     place (expanded, { 0, 0, 884, 662 });
-    auto& stereo = compressorStereo (page, s);
-    expanded.addAndMakeVisible (stereo);
-    stereo.setTopLeftPosition (110, 550);
     staple::markOverlayLayer (expanded);
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& eqView = s.make<eq::EqDisplay> (*model, edit);
     expanded.addAndMakeVisible (eqView);
-    eqView.setBounds (0, 0, 884, 234);
+    eqView.setBounds (0, 36, 884, 386);
+    detectionButtons (page, s, expanded, 274, 16, 157);
+    detectorListen (s, expanded, model, 844, 4);
+    for (const auto& [id, x] : { std::pair { "comp_hp_slope", 12 }, { "comp_lp_slope", 684 } })
+    {
+        auto& slope = s.make<PopoverSlider> (PopoverSlider::Fill::fromLeft, page.parameter (id).getName (64));
+        expanded.addAndMakeVisible (slope);
+        slope.setBounds (x, 0, 144, PopoverSlider::height);
+        s.make<Attachment> (page.parameter (id), slope);
+        slope.describe (page.parameter (id));
+        staple::setHelp (slope, "Set the detector filter slope in decibels per octave.");
+    }
+    auto& strip = s.make<staple::ControlStrip>();
+    expanded.addAndMakeVisible (strip);
+    strip.setBounds (0, 404, 884, 258);
+    strip.setBulge (442.0f, refined::wheelCompact);
     auto& fullRow = compressorRow (page, s, model);
     expanded.addAndMakeVisible (fullRow);
-    fullRow.setBounds (160, 252, 564, fullRow.idealHeight());
-    auto& details = compressorDetails (page, s, frame.session.editHistory(), model);
-    expanded.addAndMakeVisible (details);
-    details.setTopLeftPosition ((884 - detailWidth) / 2, 400);
+    fullRow.setBounds (12, 648 - fullRow.idealHeight(), 860, fullRow.idealHeight());
+    auto& gate = compressorGate (page, s, model);
+    expanded.addChildComponent (gate);
+    auto& tab = s.make<staple::SectionTab> ("Gate");
+    expanded.addAndMakeVisible (tab);
+    WetGateBinding::attachTab (tab, gate, [&eqView] { return eqView.getBounds(); });
+    tab.setBounds (872 - tab.idealWidth(), 431, tab.idealWidth(), staple::SectionTab::idealHeight());
+    tab.isOn = [model] { return model->value ("gate_on") > 0.5; };
+    s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&tab] (float) { tab.repaint(); });
     if (page.state == State::hover) page.processor.set ("comp_view", 1);
     auto& layout = page.parameter ("comp_view");
     const auto row = staple::compactRow::layOut ({ 0, 12, preview::CompressorEditor::compactWidth, 286 }, 3, 222, 94);
@@ -2505,7 +2482,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     s.make<staple::ThresholdAttachment> (fader.fader(), threshold, nullptr, nullptr);
     s.make<juce::ParameterAttachment> (threshold, [&fader] (float) { fader.repaint(); });
     s.setHoverTarget (fader.fader());
-    // Compact has no processing row. Use the same controls in a footer popover.
+    // Keep the less-used stereo and drive order controls in a footer popover.
     auto& processing = s.make<FooterReadout> ("Saturation and stereo", "SAT", "");
     auto& popup = s.make<staple::Popover>();
     auto& options = compressorStereo (page, s);
@@ -2517,7 +2494,8 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     auto refresh = [&processing, &p = page.processor] (float) {
         const auto& drive = p.parameter ("comp_drive");
         const auto db = juce::String (drive.convertFrom0to1 (drive.getValue()), 1);
-        processing.setButtonText (p.parameter ("saturation").getValue() > 0.5f ? "SAT +" + db + " dB" : juce::String ("SAT Off"));
+        processing.setting().setEnabled (p.parameter ("saturation").getValue() > 0.5f);
+        processing.setButtonText (processing.setting().isEnabled() ? "SAT +" + db + " dB" : juce::String ("SAT Off"));
     };
     for (auto id : { "comp_drive", "saturation" })
         s.make<juce::ParameterAttachment> (page.parameter (id), refresh).sendInitialUpdate();
@@ -2531,10 +2509,11 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     };
     popup.onClose = [&processing] { processing.setOpen (false); };
     editor.footer.addRight (processing, [&processing] { return processing.isVisible() ? 108 : 0; });
-    editor.showControls = [&compact, &expanded, &quick, &meters, &processing, &popup, &editor, &meter, &out, &grLabel, &outLabel,
+    editor.showControls = [&compact, &expanded, &tab, &quick, &meters, &processing, &popup, &editor, &meter, &out, &grLabel, &outLabel,
                            compactMeters = row.meters.reduced (0, 14)] (bool simple, bool small) {
-        if (! small && popup.isOpen()) popup.close();
-        processing.setVisible (small);
+        if (popup.isOpen()) popup.close();
+        if (simple || small) tab.setOpen (false);
+        processing.setVisible (! simple);
         editor.footer.resized();
         quick.setVisible (simple);
         meters.setBounds (small ? compactMeters : juce::Rectangle<int> (906, 0, 94, simple ? 520 : 662));
@@ -2577,6 +2556,10 @@ void compressorPreview (PageContext& page, const CompressorState& model)
             dial.setLook (staple::Knob::Look::refined, glyph);
             if (juce::String (id) == "detect_low")
                 plugkit::ui::eq::setBandGlyph (dial.knob(), plugkit::ui::eq::BandGlyph::frequency);
+            if (juce::String (id) == "comp_drive")
+                s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&dial] (float on) {
+                    dial.knob().setEnabled (on > 0.5f);
+                }).sendInitialUpdate();
             if (juce::String (id) == "comp_colour")
                 dial.setHint ("Turn up Colour for more saturation as gain reduction increases. Watch the Out meters.");
             if (juce::String (id) == "gate_threshold")
@@ -2651,9 +2634,10 @@ void compressorDetection (PageContext& page, const CompressorState& model)
 
 staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const CompressorState& model)
 {
-    auto& comp = heroDial (page, s, "comp", "Comp", staple::Icon::transients);
-    auto& attack = heroDial (page, s, "comp_attack", "Attack", staple::Icon::attack);
-    auto& release = heroDial (page, s, "comp_release", "Release", staple::Icon::release);
+    namespace compressor = plugkit::ui::compressor;
+    auto& comp = heroDial (page, s, "comp", "Comp", staple::Icon::transients, refined::wheelCompact);
+    auto& attack = heroDial (page, s, "comp_attack", "Attack", staple::Icon::attack, compressor::plainDiameter);
+    auto& release = heroDial (page, s, "comp_release", "Release", staple::Icon::release, compressor::ringDiameter);
     staple::useUnitEntry (attack.knob(), "ms");
     staple::useUnitEntry (release.knob(), "ms");
     auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("comp_hold"));
@@ -2676,19 +2660,35 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
     follow.setClickingTogglesState (true);
     panel.setMiddle (&follow);
     auto& label = s.make<juce::Label>();
-    label.setFont (staple::font (11, staple::Weight::medium));
+    label.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
     label.setJustificationType (juce::Justification::centred);
     label.setColour (juce::Label::textColourId, colour::refinedLabel);
     label.setInterceptsMouseClicks (false, false);
     panel.addAndMakeVisible (label);
     auto& row = s.make<staple::HeroRow>();
-    row.add (comp, &panel, "Compressor panel", "Show Threshold, Ratio and Knee");
-    row.add (attack);
-    row.add (release);
-    row.showPanel (comp, true, false);
+    plugkit::ui::compressor::addMainRow (row, attack, release, comp, panel, [model] { return model->value ("comp_follow") > 0.5; },
+                                          page.parameter ("comp_threshold"));
+    s.make<juce::ParameterAttachment> (page.parameter ("comp_threshold"), [&comp] (float) { comp.knob().repaint(); });
+    row.add (heroDial (page, s, "comp_range", "Range", staple::Icon::distance, compressor::plainDiameter));
+    auto& drive = heroDial (page, s, "comp_drive", "Drive", staple::Icon::clip, compressor::ringDiameter);
+    auto& colourRing = s.make<staple::ParameterRing> (drive.knob(), page.parameter ("comp_colour"));
+    colourRing.setStyle (staple::ParameterRing::Style::hairline);
+    staple::setHelp (colourRing, "Set how much distortion the style adds during compression.", "Colour");
+    drive.addRing (colourRing);
+    auto& saturation = s.make<staple::IconButton> ("Saturation", staple::Icon::power);
+    saturation.setTitle ("Saturation");
+    saturation.setIconSize (13.0f);
+    saturation.setClickingTogglesState (true);
+    staple::setHelp (saturation, "Switch saturation on or off.", "Saturation");
+    s.make<juce::ButtonParameterAttachment> (page.parameter ("saturation"), saturation);
+    drive.setTopIcons ({ &saturation });
+    s.make<juce::ParameterAttachment> (page.parameter ("saturation"), [&drive] (float on) {
+        drive.knob().setEnabled (on > 0.5f);
+    }).sendInitialUpdate();
+    row.add (drive);
     label.setBounds (follow.getBounds().translated (0, -26));
     s.make<juce::ParameterAttachment> (page.parameter ("comp_follow"), [&comp, &follow] (float on) {
-        comp.setValueText (on > 0.5f ? "" : "Manual");
+        comp.knob().repaint();
         follow.setToggleState (on > 0.5f, juce::dontSendNotification);
     }).sendInitialUpdate();
     auto& threshold = page.parameter ("comp_threshold");
@@ -2707,9 +2707,9 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s, const Compressor
 void compressorStudy (PageContext& page, const CompressorState& model)
 {
     auto& s = page.add ("comp1   /   Main controls", controls + "HeroRow.h + SlideOutPanel.h",
-                        "Comp sets threshold and ratio along the current style curve. Open the chevron to adjust them independently. Knee surrounds Ratio. Hold surrounds Release, with Auto Release at its upper right.", 530, 170);
+                        "Comp sets threshold and ratio along the current style curve. Open the chevron to adjust them independently. Knee surrounds Ratio. Hold surrounds Release. Range limits reduction and the Drive ring adjusts Colour.", 860, 200);
     auto& row = compressorRow (page, s, model);
-    s.place (row, { 0, (170 - row.idealHeight()) / 2, 530, row.idealHeight() });
+    s.place (row, { 0, (200 - row.idealHeight()) / 2, 860, row.idealHeight() });
     s.setHoverTarget (row);
     if (page.hasLiveEditor) return; // The product supplies the curve and handles Follow.
     for (auto id : { "comp_threshold", "ratio" })
@@ -2728,11 +2728,11 @@ void compPage (PageContext& page)
     auto model = std::make_shared<preview::Compressor> (page.processor);
     compressorPreview (page, model);
     {
-        auto& detailStudy = page.add ("comp1   /   Gate and detection", "ParameterRing + ChoiceChip",
-                                "Adjust both slopes and hold headphones to meter the key. Turn Gate on and drag its outer ring to limit attenuation. Comp Range limits compression separately.", detailWidth, 148);
-        detailStudy.keep (model);
-        auto& detailRow = compressorDetails (page, detailStudy, model->history, model);
-        detailStudy.place (detailRow, detailRow.getLocalBounds());
+        auto& study = page.add ("comp1   /   Gate", "SlideOutPanel + WetGateBinding",
+                                "Switch Gate on to adjust its threshold and range. Hold surrounds Release. Choose Pre or Post to gate before or after compression.", 212, 180);
+        study.keep (model);
+        auto& card = compressorGate (page, study, model);
+        study.place (card, card.getLocalBounds().withCentre (study.stageBounds().getCentre()));
     }
     {
         auto& study = page.add ("comp1   /   Saturation and stereo", "SegmentedSwitch + LabelledKnob",

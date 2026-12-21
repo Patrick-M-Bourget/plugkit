@@ -14,7 +14,7 @@ namespace size = tokens::size;
 
 namespace
 {
-juce::Font segmentFont() { return font (size::fs3, Weight::semiBold); }
+juce::Font segmentFont (bool selected = true) { return font (size::fs3, selected ? Weight::semiBold : Weight::medium); }
 } // namespace
 
 class SegmentedSwitch::Segment final : public juce::Button
@@ -27,11 +27,18 @@ public:
         setWantsKeyboardFocus (true);
     }
 
-    void paintButton (juce::Graphics& g, bool highlighted, bool) override
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const bool on = getToggleState();
-        g.setColour ((on ? colour::text1 : (highlighted ? colour::text2 : colour::text3)).withMultipliedAlpha (enabledAlpha (*this)));
-        g.setFont (segmentFont());
+        const auto alpha = enabledAlpha (*this);
+        if (! on && highlighted && isEnabled())
+        {
+            g.setColour (colour::text1.withAlpha (down ? 0.09f : 0.04f));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), tokens::controls::segmentFocusRadius);
+        }
+        const auto ink = on || down ? colour::text1 : highlighted ? colour::text2 : colour::text3;
+        g.setColour (ink.withMultipliedAlpha (alpha));
+        g.setFont (segmentFont (on));
         g.drawText (getName(), getLocalBounds(), juce::Justification::centred, false);
         // EditorShell already provides the keyboard outline on adopted controls.
         if (! hasFocusOutline() && hasKeyboardFocus (false))
@@ -109,25 +116,38 @@ void SegmentedSwitch::resized()
 
 void SegmentedSwitch::paint (juce::Graphics& g)
 {
-    const auto track = getLocalBounds().toFloat();
-    const float radius = track.getHeight() / 2.0f;
-    const float alpha = enabledAlpha (*this);
-    g.setColour (colour::faderTrack.withMultipliedAlpha (alpha));
-    g.fillRoundedRectangle (track, radius);
-    g.setColour (colour::line2.withMultipliedAlpha (alpha));
-    g.drawRoundedRectangle (track.reduced (0.5f), radius, 1.0f);
-    if (segments.empty())
+    if (segments.empty() || getWidth() <= 4 || getHeight() <= 4)
         return;
-    // The chosen segment raised: a lighter face, a curveMain hairline around it.
-    const auto thumb = segments[static_cast<size_t> (choice)]->getBounds().toFloat();
+
+    // A quiet recess keeps the choices together without outlining every edge.
+    const auto track = getLocalBounds().toFloat();
+    const auto radius = tokens::controls::segmentFocusRadius;
+    const auto alpha = enabledAlpha (*this);
+    g.setColour (colour::faderTrack.withMultipliedAlpha (0.72f * alpha));
+    g.fillRoundedRectangle (track, radius + 2.0f);
+
+    const auto& selected = *segments[static_cast<size_t> (choice)];
+    const auto thumb = selected.getBounds().toFloat();
+    if (thumb.isEmpty()) return;
     const bool themed = refined || LookAndFeel::usesRefinedSurfaces (*this);
-    const auto top = themed ? LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop;
-    const auto mid = themed ? LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::knobFaceMid;
-    g.setGradientFill (juce::ColourGradient (top.withMultipliedAlpha (alpha), thumb.getX(), thumb.getY(),
-                                             mid.withMultipliedAlpha (alpha), thumb.getX(), thumb.getBottom(), false));
-    g.fillRoundedRectangle (thumb, thumb.getHeight() / 2.0f);
-    g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (0.75f * alpha));
-    g.drawRoundedRectangle (thumb.reduced (0.5f), thumb.getHeight() / 2.0f, 1.0f);
+    const auto surface = themed ? LookAndFeel::surface (*this, colour::refinedFaceTop) : colour::knobFaceTop;
+    const auto accent = LookAndFeel::accent (*this, colour::curveMain);
+    const auto face = surface.interpolatedWith (accent, 0.045f);
+    g.setGradientFill (juce::ColourGradient (face.withAlpha (0.90f * alpha), 0, thumb.getY(),
+                                             face.withAlpha (0.48f * alpha), 0, thumb.getBottom(), false));
+    g.fillRoundedRectangle (thumb, radius);
+
+    // Centre the accent under the word. Soft ends keep short choices like
+    // L/R and numeric slopes visually balanced with longer view names.
+    const auto length = std::min (thumb.getWidth() * 0.8f, static_cast<float> (textWidth (segmentFont(), selected.getName())) + 16.0f);
+    const auto x = thumb.getCentreX() - length * 0.5f;
+    const auto y = thumb.getBottom() - 1.0f;
+    const auto clear = accent.withAlpha (0.0f);
+    juce::ColourGradient line (clear, x, y, clear, x + length, y, false);
+    line.addColour (0.32, accent.withAlpha (0.82f * alpha));
+    line.addColour (0.68, accent.withAlpha (0.82f * alpha));
+    g.setGradientFill (line);
+    g.fillRect (x, y, length, 1.0f);
 }
 
 } // namespace staple

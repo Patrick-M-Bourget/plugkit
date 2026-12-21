@@ -1,4 +1,6 @@
+#include "ProductPalette.h"
 #include "Gallery.h"
+#include <limits>
 #if defined (PLUGKIT_GALLERY_EDITORS)
 #include "NativeEditors.h"
 #endif
@@ -100,11 +102,13 @@ juce::Component& Specimen::place (juce::Component& piece, juce::Rectangle<int> b
 
 void Specimen::fitWindow (int available, juce::Component& editor, juce::Component& frame, int width, int height)
 {
-    const int shown = std::min (width, available);
-    // Leave a pixel for outward rounding of transformed JUCE bounds.
-    const float scale = shown == width ? 1.0f : static_cast<float> (shown - 1) / static_cast<float> (width);
+    // One zoom for every standard editor. Preserve the size difference between tiers.
+    // Wider user-resized windows still have to fit. Allow for JUCE rounding bounds outwards.
+    const int reference = std::max (width, staple::tokens::layout::editorLargeWidth);
+    const float scale = available >= reference ? 1.0f : static_cast<float> (available - 1) / static_cast<float> (reference);
     editor.setTransform (juce::AffineTransform::scale (scale));
-    stageArea.setSize (shown, static_cast<int> (std::ceil (static_cast<float> (height) * scale)));
+    const auto scaled = [scale] (int n) { return static_cast<int> (std::ceil (static_cast<float> (n) * scale)); };
+    stageArea.setSize (scaled (width), scaled (height));
     frame.setBounds (stageBounds());
     if (auto* parent = editor.getParentComponent()) parent->childBoundsChanged (&editor);
 }
@@ -169,7 +173,7 @@ void Specimen::resized() { stageArea.setTopLeftPosition ((getWidth() - stageArea
 // Page ----------------------------------------------------------------------------------------------------------------
 
 Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, LiveSessions* sessions)
-    : info (i), state (s),
+    : info (i), state (s), layoutWidth (width),
 #if defined (PLUGKIT_GALLERY_EDITORS)
       live (info.plugin ? makeLiveStudies (info.slug, sessions) : nullptr),
       processor (live ? *live->studies : fallback),
@@ -187,7 +191,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
                              return specimen;
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
-    if (live) addNativeEditor (context, *live, [this] { layOut (getWidth()); });
+    if (live) addNativeEditor (context, *live, [this] { layOut (layoutWidth); });
 #else
     juce::ignoreUnused (sessions);
 #endif
@@ -201,12 +205,24 @@ Page::~Page()
     specimens.clear();
 }
 
+void Page::setActualSize (bool actual)
+{
+    if (actualSize == actual) return;
+    actualSize = actual;
+    layOut (layoutWidth);
+}
+
 void Page::layOut (int width)
 {
+    // The viewport width controls wrapping even when a native-size editor
+    // widens the page. A plugin resize must not reuse that wider content width.
+    layoutWidth = width;
+    int contentWidth = width;
+    const int available = actualSize ? std::numeric_limits<int>::max() : width - 2 * (margin + Specimen::pad);
     int x = margin, y = margin + headerHeight, rowHeight = 0;
     for (auto& specimen : specimens)
     {
-        if (specimen->onFit) specimen->onFit (width - 2 * (margin + Specimen::pad));
+        if (specimen->onFit) specimen->onFit (available);
         specimen->fitStage();
         specimen->setSize (specimen->idealWidth(), specimen->idealHeight());
         if (x > margin && x + specimen->getWidth() > width - margin)
@@ -216,10 +232,11 @@ void Page::layOut (int width)
             rowHeight = 0;
         }
         specimen->setTopLeftPosition (x, y);
+        if (actualSize) contentWidth = std::max (contentWidth, specimen->getRight() + margin);
         x += specimen->getWidth() + gap;
         rowHeight = std::max (rowHeight, specimen->getHeight());
     }
-    setSize (width, y + rowHeight + margin);
+    setSize (contentWidth, y + rowHeight + margin);
 }
 
 void Page::applyState()
@@ -258,7 +275,7 @@ void Page::paint (juce::Graphics& g)
     g.fillAll (colour::bg0);
     auto header = getLocalBounds().reduced (margin, 0).withTrimmedTop (margin).removeFromTop (headerHeight);
     g.setColour (colour::text1);
-    g.setFont (staple::font (staple::tokens::size::fs5 + 4.0f, staple::Weight::bold));
+    g.setFont (staple::font (staple::tokens::size::galleryTitle, staple::Weight::bold));
     g.drawText (info.name, header.removeFromTop (26), juce::Justification::centredLeft);
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs3));
@@ -300,7 +317,7 @@ public:
 
 } // namespace
 
-GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
+GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) : processor (p)
 {
     lookAndFeel.setRefinedSurfaces (true);
 
@@ -310,7 +327,7 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     {
         auto& button = *pageButtons.emplace_back (std::make_unique<PageButton> (pages()[static_cast<size_t> (i)].name));
         const auto& info = pages()[static_cast<size_t> (i)];
-        staple::setHelp (button, info.description, info.name);
+        staple::setHelp (button, info.description + " Press F1 for the manual.", info.name);
         button.onClick = [this, i] { show (i, state); };
         addAndMakeVisible (button);
     }
@@ -319,6 +336,19 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     states->setRefined (true);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
+    actualSize = preferences != nullptr && preferences->getBoolValue ("actualSize");
+    auto sizes = std::make_unique<staple::SegmentedSwitch> ("Preview size", juce::StringArray { "Fit", "100%" },
+        [this, preferences] (int picked) {
+            actualSize = picked == 1;
+            if (preferences != nullptr) preferences->setValue ("actualSize", actualSize);
+            if (page != nullptr) page->setActualSize (actualSize);
+        });
+    sizes->setRefined (true);
+    sizes->setChosen (actualSize ? 1 : 0);
+    sizes->segment (1).setTitle ("100% actual size");
+    staple::setHelp (*sizes, "Fit all standard editors at one scale or show them at actual size. Plugin UI Scale stays unchanged.", "Preview size");
+    sizeSwitch = std::move (sizes);
+    addAndMakeVisible (*sizeSwitch);
     fillChoice.setName ("Surface fill");
     accents.setName ("Accent");
     inkChoice.setName ("Knob icons and values");
@@ -327,22 +357,27 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     accents.addItemList (colours, 1);
     inkChoice.addItemList (colours, 1);
     inkChoice.addItem ("Follow accent", colours.size() + 1);
+    fillChoice.addSeparator();
+    fillChoice.addItem ("Plugin palette", 6);
     const auto applyTheme = [this] {
+        const auto palette = productPalette (pages()[static_cast<size_t> (current)].slug);
         using Look = staple::LookAndFeel;
         const juce::Colour fills[] { colour::graphite, colour::refinedFaceMid, juce::Colour (0xff28221e),
                                      juce::Colour (0xff162621), juce::Colour (0xff291e2b) };
         const juce::Colour coloursByFill[] { colour::text1, colour::structureLit, colour::curveMain,
                                              colour::greenAccent, colour::dynRange.brighter (0.4f), colour::anSc };
+        const bool product = fillChoice.getSelectedId() == 6;
         const int fill = juce::jlimit (0, 4, fillChoice.getSelectedItemIndex());
+        const auto surface = product ? palette.fill : fills[fill];
         const auto resolve = [&] (int id) { return coloursByFill[id < 2 ? fill : id - 2]; };
-        const auto accent = resolve (accents.getSelectedId());
-        const auto ink = inkChoice.getSelectedId() == 8 ? accent : resolve (inkChoice.getSelectedId());
-        lookAndFeel.setColour (Look::fillId, fills[fill]);
+        const auto accent = product && accents.getSelectedId() == 1 ? palette.accent : resolve (accents.getSelectedId());
+        const auto ink = product && inkChoice.getSelectedId() == 1 ? palette.ink : inkChoice.getSelectedId() == 8 ? accent : resolve (inkChoice.getSelectedId());
+        lookAndFeel.setColour (Look::fillId, surface);
         lookAndFeel.setColour (Look::accentId, accent);
         lookAndFeel.setColour (Look::inkId, ink);
         lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
         lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
-        lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, fills[fill]);
+        lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, surface);
         lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
         if (page != nullptr)
             page->sendLookAndFeelChange();
@@ -356,10 +391,10 @@ GalleryView::GalleryView (GalleryProcessor& p) : processor (p)
     }
     applyTheme();
     staple::setHelp (*stateSwitch, "Preview controls at rest, hovered or disabled.", "State");
-    staple::setHelp (fillChoice, "Choose the background colour for panels and knob faces.", "Surface fill");
+    staple::setHelp (fillChoice, "Choose a surface or follow each plugin’s palette. Match fill uses its suggested accent and ink.", "Surface fill");
     staple::setHelp (inkChoice, "Choose the colour of knob icons and values.", "Knob ink");
     staple::setHelp (accents, "Choose the colour of highlights, handles and rings.", "Accent");
-    viewport.setScrollBarsShown (true, false);
+    viewport.setScrollBarsShown (true, true);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
     show (0, State::rest);
@@ -382,6 +417,8 @@ void GalleryView::show (int pageIndex, State newState)
     static_cast<staple::SegmentedSwitch&> (*stateSwitch).setChosen (static_cast<int> (state));
     viewport.setViewedComponent (nullptr, false);
     page.reset(); // Disconnect the outgoing page before the next Page resets the processor.
+    if (fillChoice.getSelectedId() == 6)
+        fillChoice.onChange();
     LiveSessions* live = nullptr;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     if (! sessions) sessions = std::make_unique<LiveSessions>();
@@ -389,6 +426,7 @@ void GalleryView::show (int pageIndex, State newState)
 #endif
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
                                    std::max (720, viewport.getWidth() - viewport.getScrollBarThickness()), live);
+    page->setActualSize (actualSize);
     viewport.setViewedComponent (page.get(), false);
     page->sendLookAndFeelChange();
     page->applyState();
@@ -420,6 +458,7 @@ void GalleryView::paint (juce::Graphics& g)
     g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
     g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
+    g.drawText ("Size", sizeSwitch->getX() - 42, 0, 34, topBarHeight, juce::Justification::centredRight);
     g.drawText ("Accent", accents.getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);
 }
 
@@ -439,10 +478,13 @@ void GalleryView::resized()
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
     stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
-    accents.setBounds (top.reduced (20, 0).removeFromRight (166).withSizeKeepingCentre (166, 28));
+    auto& sizes = static_cast<staple::SegmentedSwitch&> (*sizeSwitch);
+    sizeSwitch->setBounds (stateSwitch->getRight() + 60, (topBarHeight - 26) / 2, sizes.idealWidth(), 26);
+    const int accentWidth = std::min (166, top.getRight() - 20 - sizeSwitch->getRight() - 80);
+    accents.setBounds (top.reduced (20, 0).removeFromRight (accentWidth).withSizeKeepingCentre (accentWidth, 28));
     viewport.setBounds (area);
     const int width = std::max (720, viewport.getWidth() - viewport.getScrollBarThickness());
-    if (page != nullptr && page->getWidth() != width)
+    if (page != nullptr)
         page->layOut (width);
 }
 

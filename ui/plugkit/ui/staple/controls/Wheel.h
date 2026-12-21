@@ -14,6 +14,10 @@
 namespace staple
 {
 
+// The same value and optional caption for wheels and wheel-sized hero knobs.
+void paintWheelReadout (juce::Graphics&, juce::Point<float> centre, float diameter, juce::Colour ink,
+                        const juce::String& value, const juce::String& caption, bool refined = true);
+
 // A choice parameter as a dot per choice in an arc round a Wheel's rim: the chosen one lit and larger, a click on a dot
 // picks it (one gesture, one undo step), and with focus the arrow keys step the choice. A screen reader reads it as
 // its parameter's name and the chosen choice's name, as a ranged value it can step. It follows the host.

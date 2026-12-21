@@ -70,3 +70,25 @@ if(PLUGKIT_GALLERY_PLUGIN_ROOT)
         "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
     target_compile_definitions(plugkit_gallery PRIVATE PLUGKIT_GALLERY_EDITORS=1)
 endif()
+
+# F1 works offline, including when the app is moved out of the build tree.
+set(manual_source "${CMAKE_CURRENT_SOURCE_DIR}/../docs/manuals")
+if(APPLE)
+    set(manual_destination "$<TARGET_BUNDLE_CONTENT_DIR:plugkit_gallery>/Resources/manuals")
+else()
+    set(manual_destination "$<TARGET_FILE_DIR:plugkit_gallery>/manuals")
+endif()
+file(GLOB_RECURSE manual_files CONFIGURE_DEPENDS "${manual_source}/*.md" "${manual_source}/*.png")
+set_property(TARGET plugkit_gallery APPEND PROPERTY LINK_DEPENDS "${manual_files}")
+add_custom_command(TARGET plugkit_gallery POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${manual_source}" "${manual_destination}"
+    VERBATIM)
+# The plain guides are always bundled. Add linked HTML when Python-Markdown is available.
+find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    set(manual_script "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/manuals.py")
+    set_property(TARGET plugkit_gallery APPEND PROPERTY LINK_DEPENDS "${manual_script}")
+    add_custom_command(TARGET plugkit_gallery POST_BUILD
+        COMMAND "${Python3_EXECUTABLE}" "${manual_script}" --output "${manual_destination}" --optional
+        VERBATIM)
+endif()

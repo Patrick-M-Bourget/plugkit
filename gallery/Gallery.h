@@ -138,6 +138,7 @@ public:
     // Shows the state: hovers or disables each specimen's piece. Call once it is on screen (or on the desktop).
     void applyState();
     void layOut (int width);
+    void setActualSize (bool actual);
     void paint (juce::Graphics& g) override;
 
     static constexpr int margin = 24, gap = 16, headerHeight = 64;
@@ -145,6 +146,8 @@ public:
 private:
     const PageInfo& info;
     State state;
+    int layoutWidth = 0;
+    bool actualSize = false;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     std::unique_ptr<LiveStudies> live;
 #endif
@@ -157,9 +160,14 @@ private:
 class GalleryView final : public juce::Component
 {
 public:
-    explicit GalleryView (GalleryProcessor& processor);
+    explicit GalleryView (GalleryProcessor& processor, juce::PropertySet* preferences = nullptr);
     ~GalleryView() override;
     void show (int pageIndex, State state);
+    juce::String manualName() const
+    {
+        const auto& info = pages()[static_cast<size_t> (current)];
+        return info.plugin ? info.slug : juce::String ("README");
+    }
     void paint (juce::Graphics& g) override;
     void resized() override;
 
@@ -169,7 +177,8 @@ private:
     GalleryProcessor& processor;
     staple::LookAndFeel lookAndFeel;
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
-    std::unique_ptr<juce::Component> stateSwitch;
+    std::unique_ptr<juce::Component> stateSwitch, sizeSwitch;
+    bool actualSize = false;
     juce::ComboBox accents;
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;

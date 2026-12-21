@@ -317,6 +317,28 @@ TEST_CASE ("A segmented switch inherits the editor surface and dims its selectio
     sw.setLookAndFeel (nullptr);
 }
 
+TEST_CASE ("The segmented switch accent sits below the active label and follows selection")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    staple::SegmentedSwitch sw ("View", { "Level", "Detector" }, [] (int) {});
+    sw.setRefined (true);
+    sw.setSize (sw.idealWidth(), staple::SegmentedSwitch::height);
+    sw.setColour (staple::LookAndFeel::accentId, juce::Colours::limegreen);
+    const auto hasAccent = [&] (int index, bool top = false) {
+        const auto area = sw.segment (index).getBounds();
+        const auto pixel = sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (
+            area.getCentreX(), top ? area.getY() : area.getBottom() - 1);
+        return pixel.getGreen() > pixel.getRed() + 60;
+    };
+    CHECK (hasAccent (0));
+    CHECK_FALSE (hasAccent (0, true));
+    CHECK_FALSE (hasAccent (1));
+    sw.setChosen (1);
+    CHECK_FALSE (hasAccent (0));
+    CHECK (hasAccent (1));
+    CHECK_FALSE (hasAccent (1, true));
+}
+
 TEST_CASE ("A segmented switch on plain choices calls picked and shows what its owner sets")
 {
     Editor host;

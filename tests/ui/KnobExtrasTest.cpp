@@ -6,6 +6,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/controls/ArcSlider.h"
 #include "plugkit/ui/staple/controls/KnobSideButtons.h"
@@ -481,4 +482,20 @@ TEST_CASE ("Timeless-style controls snapshot: an arc beside a knob, power toggle
 
     harness::writeSnapshot (board, "timeless-controls");
     host.editor->removeChildComponent (&board);
+}
+
+TEST_CASE ("Numeric faces use wheel typography at wheel sizes and keep small values legible")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::SharedResourcePointer<staple::Typefaces> fonts;
+    namespace knobs = staple::tokens::knob::refined;
+    for (auto diameter : { knobs::wheelCompact, knobs::wheel })
+    {
+        const auto face = staple::numericFaceFont (diameter, diameter - 20.0f);
+        CHECK (face == staple::wheelValueFont (diameter));
+        CHECK_THAT (face.getHeightInPoints(), WithinAbs (diameter * knobs::wheelValue, 0.001));
+        CHECK (staple::textWidth (face, "-60.0 dB") < diameter - 20.0f);
+    }
+    CHECK_THAT (staple::numericFaceFont (50, 34).getHeightInPoints(), WithinAbs (staple::tokens::size::fs4, 0.001));
+    CHECK_THAT (staple::numericFaceFont (76, 60).getHeightInPoints(), WithinAbs (staple::tokens::size::dialValue, 0.001));
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditHistory.h"
+#include "PopoverSlider.h"
 #include "TimeEffectActions.h"
 #include "ValueText.h"
 #include "staple/Help.h"
@@ -38,16 +39,26 @@ public:
         tab.setCard (panel, tab, [&display] { return display.duckGateArea(); });
     }
 
+    static void attachTab (staple::SectionTab& tab, staple::SlideOutPanel& panel, std::function<juce::Rectangle<int>()> area)
+    {
+        tab.setOpener (nullptr);
+        tab.face().setTitle ("Gate controls");
+        for (auto* button : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
+            staple::setHelp (*button, "Adjust Gate threshold, range, timing and position.", "Gate");
+        tab.setCard (panel, tab, std::move (area));
+    }
+
     struct Parameters
     {
         juce::RangedAudioParameter &gate, &threshold, &release;
         juce::RangedAudioParameter* duck = nullptr; // Delay: Duck and Release side by side
         juce::RangedAudioParameter* automatic = nullptr; // Reverb: Release with Hold on the ring
+        juce::RangedAudioParameter* attack = nullptr; // Compressor: Attack and Release, with Hold on its ring
     };
 
     WetGateBinding (staple::SlideOutPanel& panel, staple::IconButton& power, Parameters params,
                     EditHistory& history, juce::Component* clear = nullptr)
-        : card (panel), controls (params), release (params.duck ? panel.secondKnob() : panel.firstKnob()),
+        : card (panel), controls (params), release ((params.duck || params.attack) ? panel.secondKnob() : panel.firstKnob()),
           gateChanges (params.gate, [this] (float) { refresh(); })
     {
         namespace colour = staple::tokens::colour;
@@ -67,7 +78,8 @@ public:
         }
         fader.setName (params.threshold.getName (64));
         fader.setTitle (fader.getName());
-        staple::setHelp (fader, params.automatic ? "The bar shows the key. Drag to Auto to follow the key and derive Release from Hold."
+        staple::setHelp (fader, params.attack ? "Set the level below which the gate closes. The bar shows the input peak."
+                                                : params.automatic ? "The bar shows the key. Drag to Auto to follow the key and derive Release from Hold."
                                                : "Stops the echoes when the key falls under this. The bar is the key's level.",
                          "Gate Threshold");
         threshold = std::make_unique<staple::ThresholdAttachment> (fader, params.threshold, params.automatic, &history);
@@ -79,9 +91,40 @@ public:
             dial.textFromValueFunction = [] (double v) { return valueText::percent (v); };
             staple::useUnitEntry (dial, "%");
         }
+        if (params.attack)
+        {
+            auto& dial = card.firstKnob();
+            attackDial = bindDial (dial, *params.attack, staple::Icon::attack, "How fast the gate opens.");
+            dial.textFromValueFunction = [] (double ms) { return valueText::time (ms); };
+            staple::useUnitEntry (dial, "ms");
+        }
         releaseDial = bindDial (release, params.release, staple::Icon::release, "How fast the gate closes once the key stops.");
         release.textFromValueFunction = [] (double ms) { return valueText::time (ms); };
         staple::useUnitEntry (release, "ms");
+        refresh();
+    }
+
+    void bindDynamics (staple::ParameterRing& hold, PopoverSlider& range, juce::RangedAudioParameter& rangeParameter,
+                       staple::ChoiceChip& position, staple::IconButton& power)
+    {
+        hold.setStyle (staple::ParameterRing::Style::hairline);
+        hold.setHasFocusOutline (true);
+        range.setHasFocusOutline (true);
+        hold.setColour (staple::tokens::colour::dynRange);
+        hold.textFromValueFunction = [] (double ms) { return valueText::time (ms); };
+        hold.spokenValue = hold.textFromValueFunction;
+        holdTime = &hold;
+        rangeControl = &range;
+        rangeDial = std::make_unique<juce::SliderParameterAttachment> (rangeParameter, range);
+        range.describe (rangeParameter);
+        range.setArrowSteps (1, 0.1);
+        range.readout = [] (double db) { return PopoverSlider::Readout { "Range", {}, juce::String (db, 1) + " dB" }; };
+        staple::setHelp (hold, "How long the gate stays open before closing.", "Gate Hold");
+        staple::setHelp (range, "How far the gate turns down the signal.", "Gate Range");
+        staple::setHelp (position, "Place the gate before or after compression.", "Gate Position");
+        card.setIcons (&position, &power);
+        card.setMiddle (&range);
+        card.addSecondRing (hold, PopoverSlider::height, position.widestIdealWidth());
         refresh();
     }
 
@@ -152,6 +195,8 @@ private:
     {
         const bool enabled = controls.gate.getValue() >= 0.5f;
         card.threshold().setEnabled (enabled);
+        if (controls.attack) card.firstKnob().setEnabled (enabled);
+        if (rangeControl) rangeControl->setEnabled (enabled);
         release.setEnabled (enabled && (! controls.automatic || controls.automatic->getValue() < 0.5f));
         for (auto* control : { holdTime, holdNotes, holdSync })
             if (control != nullptr) control->setEnabled (enabled);
@@ -159,11 +204,12 @@ private:
 
     staple::SlideOutPanel& card;
     Parameters controls;
+    PopoverSlider* rangeControl = nullptr;
     staple::Knob& release;
     juce::Component *holdTime = nullptr, *holdNotes = nullptr, *holdSync = nullptr;
     std::unique_ptr<juce::ButtonParameterAttachment> gateButton, syncButton;
     std::unique_ptr<staple::ThresholdAttachment> threshold;
-    std::unique_ptr<juce::SliderParameterAttachment> releaseDial, duckDial;
+    std::unique_ptr<juce::SliderParameterAttachment> releaseDial, duckDial, attackDial, rangeDial;
     juce::ParameterAttachment gateChanges;
     std::unique_ptr<juce::ParameterAttachment> automaticChanges, syncChanges;
 };
