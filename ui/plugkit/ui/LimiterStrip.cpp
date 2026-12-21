@@ -12,9 +12,6 @@
 
 namespace plugkit::ui
 {
-
-
-
 namespace refined = staple::tokens::knob::refined;
 using staple::LabelledKnob;
 
@@ -36,14 +33,9 @@ juce::String readingOf (const LimiterStrip::Parameters& params, const juce::Rang
 
 juce::String LimiterStrip::gainText (double db) { return valueText::signedDb (db); }
 
-juce::String LimiterStrip::ceilingText (double db, bool truePeakOn)
-{
-    return valueText::signedDb (db, { .unit = false }) + (truePeakOn ? " dBTP" : " dBFS");
-}
-
-LimiterStrip::LimiterStrip (Parameters p, Variant v)
+LimiterStrip::LimiterStrip (Parameters p, juce::Slider& ceiling)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      params (p), variant (v),
+      params (p),
       gainWheel (params.gain, "Gain", refined::wheelCompact, [] (double db) { return gainText (db); },
                  "Raise Gain to drive the limiter. Alt/Option-drag moves Ceiling the opposite way. Check Ceiling afterwards.")
 {
@@ -52,11 +44,6 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v)
     gainWheel.setLook (staple::Knob::Look::refined);
     addAndMakeVisible (gainWheel);
     staple::useUnitEntry (gainWheel.knob(), "dB");
-    ceilingValue.makeDraggable ("Ceiling", "Drag to set the peak limit. Shift for fine changes. Double-click to reset.");
-    ceilingAttachment = std::make_unique<juce::SliderParameterAttachment> (params.ceiling, ceilingValue.setting());
-    if (variant == Variant::compact)
-        addAndMakeVisible (ceilingValue);
-
     lookaheadKnob = &addKnob (params.lookahead, "Lookahead", refined::small, staple::Icon::lookahead, "How far ahead it sees a peak coming");
     attackKnob = &addKnob (params.attack, "Attack", refined::small, staple::Icon::attack, "How quickly the slower limiting stage takes over");
     releaseKnob = &addKnob (params.release, "Release", refined::small, staple::Icon::release, "How fast it lets go");
@@ -105,7 +92,7 @@ LimiterStrip::LimiterStrip (Parameters p, Variant v)
     addAndMakeVisible (timing);
 
     // Alt-drag Gain moves the Ceiling the other way, 1:1 in dB, as one undo step.
-    linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceilingValue.setting(), params.ceiling, 1.0);
+    linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceiling, params.ceiling, 1.0);
 
     int order = 0;
     for (auto* control : tabOrder())
@@ -147,10 +134,25 @@ LabelledKnob* LimiterStrip::knob (const juce::String& parameterId)
 
 std::vector<juce::Component*> LimiterStrip::tabOrder()
 {
-    std::vector<juce::Component*> order { &timing, &lookaheadKnob->knob(), &transientLinkKnob->knob(), releaseLinkOnRing.get(),
-                                          &gainWheel.knob(), &effectKnob->knob(), curveOnRing.get(), &clipKnob->knob() };
-    if (variant == Variant::compact) order.push_back (&ceilingValue);
-    return order;
+    if (compact) return { &gainWheel.knob() };
+    return { &timing, &lookaheadKnob->knob(), &transientLinkKnob->knob(), releaseLinkOnRing.get(),
+             &gainWheel.knob(), &effectKnob->knob(), curveOnRing.get(), &clipKnob->knob() };
+}
+
+void LimiterStrip::setCompact (bool enabled)
+{
+    if (compact == enabled) return;
+    const bool moveFocus = enabled && (hasKeyboardFocus (true) || timingPanel.hasKeyboardFocus (true));
+    timing.setOpen (false);
+    compact = enabled;
+    for (auto* control : std::initializer_list<juce::Component*> {
+             &ground, &timing, lookaheadKnob, transientLinkKnob, effectKnob, clipKnob,
+             releaseLinkOnRing.get(), curveOnRing.get() })
+        control->setVisible (! compact);
+    if (moveFocus && isShowing()) gainWheel.knob().grabKeyboardFocus();
+    resized();
+    tick (0);
+    repaint();
 }
 
 int LimiterStrip::idealHeight() const { return 232; }
@@ -162,16 +164,47 @@ void LimiterStrip::lookAndFeelChanged()
 
 void LimiterStrip::tick (double)
 {
-    if (variant == Variant::compact)
+    if (! compact)
     {
-        const auto text = "Ceiling  " + ceilingText (ceilingValue.setting().getValue(), params.truePeak.getValue() >= 0.5f);
-        if (ceilingValue.getButtonText() != text) ceilingValue.setButtonText (text);
+        if (activeProcessing.isNotEmpty())
+        {
+            activeProcessing.clear();
+            setDescription ({});
+        }
+        return;
     }
+    // A hidden processor can still affect the sound. Only show active amounts.
+    juce::String next;
+    const auto inflate = effectKnob->knob().getValue();
+    const auto clip = clipKnob->knob().getValue();
+    if (inflate > 0.0) next = "Inflate " + readingOf (params, params.inflateEffect, inflate);
+    if (clip > 0.0)
+    {
+        if (next.isNotEmpty()) next += juce::String::fromUTF8 ("   ·   ");
+        next += "Clip " + readingOf (params, params.clip, clip);
+    }
+    if (activeProcessing == next) return;
+    activeProcessing = next;
+    setDescription (next);
+    repaint();
+}
+
+void LimiterStrip::paint (juce::Graphics& g)
+{
+    if (! compact || activeProcessing.isEmpty()) return;
+    g.setFont (staple::readoutLabelFont());
+    g.setColour (staple::tokens::colour::text3);
+    g.drawText (activeProcessing, 0, gainWheel.getBottom() + 10, getWidth(), 18, juce::Justification::centred, false);
 }
 
 void LimiterStrip::resized()
 {
     if (timing.isOpen()) timing.setOpen (false);
+    if (compact)
+    {
+        gainWheel.setBounds (getLocalBounds().withSizeKeepingCentre (gainWheel.idealWidth(), gainWheel.idealHeight()));
+        return;
+    }
     const int centre = getWidth() / 2;
     ground.setBounds (getLocalBounds());
     ground.setBulge (static_cast<float> (centre), refined::wheelCompact);
@@ -191,8 +224,6 @@ void LimiterStrip::resized()
     curveOnRing->setBounds (getLocalArea (&effectKnob->knob(), effectKnob->knob().getLocalBounds()));
     const int y = juce::roundToInt (ground.bulgeHeight()) + 2;
     timing.setBounds (centre - outer - timing.idealWidth() / 2, y, timing.idealWidth(), timing.idealHeight());
-    if (variant == Variant::compact)
-        ceilingValue.setBounds (centre + outer - 85, y, 170, timing.getHeight());
     auto card = timingPanel.getCardBounds().reduced (8);
     attackKnob->setBounds (card.removeFromLeft (card.getWidth() / 2).withSizeKeepingCentre (96, attackKnob->idealHeight()));
     releaseKnob->setBounds (card.withSizeKeepingCentre (96, releaseKnob->idealHeight()));

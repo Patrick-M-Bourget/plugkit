@@ -341,3 +341,27 @@ TEST_CASE ("Loudness shows the proposed Gain and advances measured time on a ste
     CHECK_FALSE (panel.matchPreview().contains ("Gain"));
     CHECK (panel.matchPreview().contains ("monitoring"));
 }
+
+TEST_CASE ("Loudness keeps the Match preview and controls clear of the meters in Compact")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    auto& panel = editor.lying;
+    panel.setMatchPlan (plugkit::ui::planMatch (-14, -18, 2));
+    for (int width : { 468, 528, 564 })
+    {
+        CAPTURE (width);
+        panel.setSize (width, 300);
+        panel.setShown (LoudnessPanel::Shown::integrated);
+        CHECK (panel.matchPreview().contains ("Max short term"));
+        CHECK (panel.matchPreview().contains ("+6.0 dB"));
+        CHECK (panel.barsArea().getBottom() + 30 <= panel.pauseButton().getY());
+        CHECK (panel.scaleChip().getRight() + 44 <= editor.lyingTarget.getX());
+        CHECK (editor.lyingTarget.getRight() <= editor.lyingMatch.getX());
+        CHECK (editor.lyingMatch.getRight() <= panel.getWidth());
+        CHECK (panel.readingChip().getRight() <= panel.barsArea().getX());
+        CHECK (panel.readingChip().getWidth() >= panel.readingChip().getIdealWidth());
+        CHECK (panel.barArea (LoudnessPanel::Shown::shortTerm).getWidth() > 150.0f);
+    }
+}

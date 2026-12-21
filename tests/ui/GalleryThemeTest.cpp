@@ -163,7 +163,10 @@ TEST_CASE ("Gallery footer studies share display, loudness, output and view with
     auto* view = harness::findChild<ViewSwitch> (page);
     REQUIRE (view != nullptr);
     view->onClick();
-    CHECK (editor.compactStrip.isVisible());
+    CHECK (editor.sessionRef.view() == Session::View::compact);
+    CHECK (editor.strip.gain().isVisible());
+    CHECK (editor.strip.getExplicitFocusOrder() < editor.display.getExplicitFocusOrder());
+    CHECK_FALSE (editor.strip.timingTab().isVisible());
 }
 
 TEST_CASE ("Gallery actual size scrolls both ways, survives page changes and preserves plugin UI Scale")
@@ -242,32 +245,36 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.source.bypass.load() > 0.5f);
     session.editHistory().undo();
     CHECK (editor.source.bypass.load() < 0.5f);
+    editor.display.rangeSelector().chip().pick (2);
+    editor.display.views().segment (1).onClick();
+    const auto fullDisplay = editor.display.getBounds();
+    const auto steps = session.editHistory().undoSteps();
     editor.footer.viewSwitch().onClick();
-    CHECK (editor.compactStrip.isVisible());
-    CHECK (editor.compactPeak.isVisible());
-    const auto peaks = editor.compactPeak.getBounds();
-    const auto reduction = editor.compactReduction.getBounds();
-    CHECK (peaks.getBottom() < reduction.getY());
-    CHECK (peaks.getX() > editor.scaleChip.getRight());
-    CHECK (peaks.getWidth() == reduction.getWidth());
-    const auto originalScale = editor.scaleIndex;
-    const auto loudness = std::find_if (editor.scales.begin(), editor.scales.end(), [] (const auto& scale) { return scale.loudness; });
-    REQUIRE (loudness != editor.scales.end());
-    editor.scaleChip.pick (static_cast<int> (loudness - editor.scales.begin()));
-    CHECK (editor.loudnessPanel.isVisible());
-    CHECK_FALSE (editor.compactPeak.isVisible());
-    CHECK_FALSE (editor.compactReduction.isVisible());
-    CHECK (editor.loudnessPanel.getBounds() == peaks.getUnion (reduction));
-    editor.scaleChip.pick (originalScale);
-    CHECK_FALSE (editor.loudnessPanel.isVisible());
-    CHECK (editor.compactPeak.getBounds() == peaks);
-    CHECK (editor.compactReduction.getBounds() == reduction);
-    CHECK_FALSE (editor.display.isVisible());
     CHECK (editor.getWidth() == 960);
     CHECK (editor.getHeight() == 520);
+    CHECK (editor.strip.gain().isVisible());
+    CHECK_FALSE (editor.strip.timingTab().isVisible());
+    CHECK (editor.display.isVisible());
+    CHECK (editor.display.vuMeter().isVisible());
+    CHECK (editor.inputMeter.isVisible());
+    CHECK (editor.outputMeter.isVisible());
+    CHECK (editor.grMeter.isVisible());
+    CHECK (editor.inputMeter.getRight() <= editor.strip.getX());
+    CHECK (editor.strip.getRight() <= editor.display.getX());
+    CHECK (editor.display.getRight() <= editor.grMeter.getX());
+    CHECK (editor.grMeter.getRight() <= editor.outputMeter.getX());
+    CHECK (editor.outputMeter.config().lowDb == -16.0);
+    editor.display.views().segment (2).onClick();
+    CHECK (editor.programme.isVisible());
+    CHECK_FALSE (editor.display.vuMeter().isVisible());
     editor.footer.viewSwitch().onClick();
-    CHECK (editor.strip.isVisible());
-    CHECK_FALSE (editor.compactStrip.isVisible());
+    CHECK (editor.display.getBounds() == fullDisplay);
+    CHECK (editor.display.getExplicitFocusOrder() < editor.strip.getExplicitFocusOrder());
+    CHECK (editor.strip.timingTab().isVisible());
+    CHECK (editor.programme.isVisible());
+    CHECK (editor.outputMeter.config().lowDb == -16.0);
+    CHECK (session.editHistory().undoSteps() == steps);
+    CHECK (std::abs (gain() - first) < 0.01f);
     editor.footer.uiScaleMenu().pick (150);
     CHECK (editor.getWidth() == gallery::preview::Editor::width * 3 / 2);
     CHECK (frame->viewport.getHorizontalScrollBar().isVisible());
@@ -729,7 +736,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (true, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
-    REQUIRE (harness::settleUntil ([&] { return editor.feed->loudnessPaused() && ! editor.fullTargets.match.isEnabled(); }));
+    REQUIRE (harness::settleUntil ([&] { return editor.feed->loudnessPaused() && ! editor.targets.match.isEnabled(); }));
     CHECK (editor.feed->plan().state == MatchPlan::State::monitoring);
     study->deltaButton().setToggleState (false, juce::dontSendNotification);
     study->deltaButton().onClick();
@@ -750,7 +757,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     CHECK (editor.programme.getParentComponent() == &editor.display);
     CHECK (editor.display.getLocalBounds().contains (editor.programme.getBounds()));
     auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
-        return &c != horizontal && &c != &frame->editor.loudnessPanel && &c != &frame->editor.programme;
+        return &c != horizontal && &c != &frame->editor.programme;
     });
     REQUIRE (horizontal != nullptr);
     REQUIRE (vertical != nullptr);
@@ -763,31 +770,36 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical, [] (auto& c) { return c.getName() == "Target"; });
     REQUIRE (studyTarget != nullptr);
     studyTarget->pick (5);
-    CHECK_FALSE (editor.fullTargets.match.isEnabled());
-    CHECK_FALSE (editor.compactTargets.match.isEnabled());
-    CHECK (staple::helpAt (&editor.fullTargets.target).text.contains ("Choose a loudness target"));
+    CHECK_FALSE (editor.targets.match.isEnabled());
+    editor.footer.viewSwitch().onClick();
+    CHECK (editor.programme.isVisible());
+    CHECK_FALSE (editor.targets.match.isEnabled());
+    CHECK (staple::helpAt (&editor.targets.target).text.contains ("Choose a loudness target"));
     const auto retained = editor.feed->loudest;
-    editor.fullTargets.match.onClick();
+    editor.targets.match.onClick();
     CHECK (juce::exactlyEqual (editor.feed->loudest, retained));
     CHECK_FALSE (std::isfinite (editor.feed->loudnessTargetLufs()));
-    editor.compactTargets.target.pick (3);
-    CHECK (editor.fullTargets.match.isEnabled());
+    editor.targets.target.pick (3);
+    CHECK (editor.targets.match.isEnabled());
     REQUIRE (harness::settleUntil ([&] {
-        return editor.fullTargets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
+        return editor.targets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
     }));
     CHECK (std::abs (editor.feed->loudnessTargetLufs() + 23) < 0.001);
     const auto measured = editor.feed->loudest;
     REQUIRE (std::isfinite (measured));
     const auto previous = gain->fader().getValue();
-    editor.fullTargets.match.onClick();
+    editor.targets.match.onClick();
     const auto expectedGain = juce::jlimit (0.0, 24.0, previous - 23 - measured);
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
     CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
     CHECK_FALSE (std::isfinite (editor.feed->loudest));
-    REQUIRE (harness::settleUntil ([&] { return ! editor.fullTargets.match.isEnabled() && ! editor.compactTargets.match.isEnabled(); }));
-    CHECK (staple::helpAt (&editor.fullTargets.target).text.contains ("Play a loud passage"));
+    REQUIRE (harness::settleUntil ([&] { return ! editor.targets.match.isEnabled(); }));
+    CHECK (staple::helpAt (&editor.targets.target).text.contains ("Play a loud passage"));
     editor.sessionRef.editHistory().undo();
     CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
+    editor.footer.viewSwitch().onClick();
+    CHECK (editor.programme.isVisible());
+    CHECK (editor.programme.pauseButton().getToggleState());
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
@@ -1266,6 +1278,26 @@ TEST_CASE ("Gallery product studies load example presets and release overlays wh
         footer->outputReadout().onClick();
         REQUIRE (footer->outputPopover().isOpen());
         // Destruction with the popover still open must be safe.
+    }
+}
+
+TEST_CASE ("Gallery limiter output follows the True Peak setting")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    gallery::preview::PreviewHistory source (processor);
+    std::array<gallery::preview::PreviewPeak, 200> records {};
+    for (const bool enabled : { false, true, false })
+    {
+        processor.set ("true_peak", enabled ? 1 : 0);
+        const auto count = source.readLevels (records.data(), static_cast<int> (records.size()));
+        REQUIRE (count > 0);
+        CHECK (source.truePeak == enabled);
+        double samplePeak = plugkit::levelFloorDb;
+        for (int i = 0; i < count; ++i)
+            samplePeak = std::max (samplePeak, records[static_cast<size_t> (i)].output);
+        CHECK (source.outputPeaks[0] >= samplePeak - 0.001);
+        if (! enabled) CHECK (std::abs (source.outputPeaks[0] - samplePeak) < 0.001);
     }
 }
 

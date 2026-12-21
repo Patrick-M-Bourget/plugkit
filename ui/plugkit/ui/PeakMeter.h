@@ -84,9 +84,8 @@ public:
 
     const Config& config() const { return settings; }
 
-    // A level meter's scale, picked by its owner (plugkit#396, after Pro-L 2's meter scale menu; limiter1's lying meters
-    // in Compact). loudness asks the owner to show loudness in place of the peaks (its LoudnessPanel's); the meter only
-    // reports it. Give the meter the widest scale's lowDb at construction: its bars rest there.
+    // The owner chooses a scale and handles any request to display loudness in place of peaks.
+    // Construct the meter with the widest scale's lowDb so the bars can rest there.
     struct Scale
     {
         juce::String name;

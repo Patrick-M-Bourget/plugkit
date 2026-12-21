@@ -1,6 +1,6 @@
 #pragma once
 
-#include "LoudnessPanel.h"
+#include "LimiterStrip.h"
 #include "MeterLabel.h"
 #include "PeakMeter.h"
 #include "staple/Tokens.h"
@@ -8,7 +8,6 @@
 namespace plugkit::ui::limiterMeters
 {
 constexpr int gap = 8, width = 60, inputWidth = 54, grWidth = 56;
-constexpr int rowHeight = 34, rowGap = 10;
 
 inline PeakMeter::Config inputConfig()
 {
@@ -60,14 +59,23 @@ inline PeakMeter::Config reductionConfig (PeakMeter::Orientation orientation)
 }
 
 // Keep the driven input and output readouts aligned with the GR rail.
-inline void full (juce::Rectangle<int> area, juce::Component& display,
+inline void layout (bool compact, juce::Rectangle<int> area, LimiterStrip& strip, juce::Component& display,
                   juce::Component& input, MeterLabel& inLabel, juce::Component& reduction, MeterLabel& grLabel,
                   juce::Component& output, MeterLabel& outLabel)
 {
     constexpr int margin = staple::tokens::layout::gap;
+    strip.setCompact (compact);
+    if (! compact) strip.setBounds (area.removeFromBottom (strip.idealHeight()));
     area.removeFromBottom (margin);
     inLabel.place (input, area.removeFromLeft (inputWidth));
-    area.removeFromLeft (margin);
+    if (compact)
+    {
+        // The wheel owns a narrow column next to the driven signal. Use the same
+        // display and meters in both layouts, including their holds and zoom.
+        strip.setBounds (area.removeFromLeft (184));
+    }
+    else
+        area.removeFromLeft (margin);
     outLabel.place (output, area.removeFromRight (width));
     outLabel.setBounds (outLabel.getBounds().withTrimmedLeft (22));
     area.removeFromRight (gap);
@@ -77,17 +85,4 @@ inline void full (juce::Rectangle<int> area, juce::Component& display,
     display.setBounds (area);
 }
 
-inline void compact (juce::Rectangle<int> area, juce::Component& scale, int scaleWidth,
-                     juce::Component& output, juce::Component& reduction, juce::Component& loudness)
-{
-    constexpr int rows = std::max (2 * rowHeight + rowGap, LoudnessPanel::lyingHeight);
-    area.removeFromTop (std::max (0, (area.getHeight() - rows) / 2));
-    auto meters = area.removeFromTop (rows).reduced (staple::tokens::layout::gap, 0);
-    scale.setBounds (meters.removeFromLeft (std::max (92, scaleWidth)).removeFromTop (staple::tokens::footer::itemHeight));
-    meters.removeFromLeft (rowGap * 2);
-    loudness.setBounds (meters);
-    output.setBounds (meters.removeFromTop (rowHeight));
-    meters.removeFromTop (rowGap);
-    reduction.setBounds (meters.removeFromTop (rowHeight));
-}
 } // namespace plugkit::ui::limiterMeters

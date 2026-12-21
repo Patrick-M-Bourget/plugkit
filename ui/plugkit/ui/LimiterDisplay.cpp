@@ -51,6 +51,10 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     addAndMakeVisible (tabs);
     staple::setHelp (tabs, programme ? "Level shows peaks, VU tracks average output and Loudness measures the programme."
                                       : "Level shows peak history and reduction. VU follows average output level.", "View");
+    staple::setHelp (tabs.segment (0), "Follow the output and gain reduction. Hover over a hit to inspect it.", "Level");
+    staple::setHelp (tabs.segment (1), "Compare average output levels. Choose a reference below the needles.", "VU");
+    if (programme)
+        staple::setHelp (tabs.segment (2), "Measure loudness and preview Gain before matching the target.", "Loudness");
     addAndMakeVisible (ceiling);
     staple::setHelp (ceiling, "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
@@ -99,9 +103,20 @@ juce::String LimiterDisplay::stateTextFor (double gainReductionDb)
 
 void LimiterDisplay::select (int view)
 {
-    if (view == 2 && ! programme) return;
-    const bool wasProgramme = tabs.chosen() == 2;
+    const int previous = tabs.chosen();
+    setView (view);
+    if (tabs.chosen() != previous && onViewChanged) onViewChanged (tabs.chosen());
+}
+
+void LimiterDisplay::setView (int view)
+{
+    if (! juce::isPositiveAndBelow (view, programme ? 3 : 2) || view == tabs.chosen()) return;
+    // Session restore can switch views while a child of the old view has focus.
+    const bool leavingControl = (view != 1 && vu.hasKeyboardFocus (true))
+                             || (view != 2 && programme && programme->hasKeyboardFocus (true))
+                             || (view != 0 && speed.hasKeyboardFocus (true));
     tabs.setChosen (view);
+    if (leavingControl && tabs.isShowing()) tabs.segment (view).grabKeyboardFocus();
     peaks.setVisible (view == 0);
     vu.setVisible (view == 1);
     if (programme) programme->setVisible (view == 2);
@@ -109,7 +124,6 @@ void LimiterDisplay::select (int view)
     speed.setEnabled (view == 0);
     staple::setHelp (ceiling, view == 0 ? "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
                                        : "Click the value or press Return to enter the peak limit.", "Ceiling");
-    if (wasProgramme != (view == 2) && onLoudnessChanged) onLoudnessChanged (view == 2);
     repaint();
 }
 
@@ -143,15 +157,19 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
     if (programmeHeld == held && shortTermText == nextShort && integratedText == nextIntegrated) return;
     shortTermText = nextShort;
     integratedText = nextIntegrated;
+    const bool holdChanged = programmeHeld != held;
     programmeHeld = held;
     peaks.setDescription ("Short Term " + shortTermText + ", Integrated " + integratedText + (held ? ", Held" : ""));
-    repaint (loudnessBounds());
+    if (holdChanged && (wrapReadings || tabs.chosen() == 2)) repaint (loudnessBounds());
+    if (tabs.chosen() != 2)
+        repaint (wrapReadings ? peaks.getBounds().withY (ceiling.getY() + ceilingRoom).withHeight (ceilingRoom)
+                              : loudnessBounds());
 }
 
 void LimiterDisplay::paintLoudness (juce::Graphics& g) const
 {
     auto row = loudnessBounds();
-    if (shortTermText.isEmpty() || row.isEmpty()) return;
+    if (shortTermText.isEmpty()) return;
     if (programmeHeld)
     {
         g.setFont (staple::readoutLabelFont());
@@ -159,6 +177,8 @@ void LimiterDisplay::paintLoudness (juce::Graphics& g) const
         g.drawText ("Held", row.removeFromLeft (34), juce::Justification::centredLeft, false);
     }
     if (tabs.chosen() == 2) return;
+    if (wrapReadings)
+        row = { tabs.getX(), ceiling.getY() + ceilingRoom, getWidth() - tabs.getX(), static_cast<int> (CeilingLine::pillHeight) };
     const bool narrow = row.getWidth() < 310;
     const auto draw = [&] (const juce::String& label, const juce::String& value) {
         if (row.getWidth() < (narrow ? 98 : 148)) return;
@@ -230,13 +250,19 @@ void LimiterDisplay::resized()
     const int rowY = unity.getParentComponent() != this ? topBarTop : topBar().getBottom() + 6;
     tabs.setBounds (juce::roundToInt (PeakHistoryGraph::labelsLeft), rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
     if (programme) programme->setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (16, 4));
-    vu.setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (6, 0));
     if (unity.getParentComponent() != this)
     {
-        peaks.setBounds (getLocalBounds().withTrimmedTop (ceilingRoom + topBarTop));
         ceiling.setBounds (getLocalBounds().withTrimmedTop (topBarTop));
+        // Keep the Ceiling entry on the tab row. Reserve another row when two
+        // abbreviated readings (98 + 4 + 98 px) and Held cannot fit beside it.
+        wrapReadings = programme && loudnessBounds().getWidth() < 234;
+        const int offset = wrapReadings ? 2 * ceilingRoom : ceilingRoom;
+        ceiling.setGraphTop (static_cast<float> (offset));
+        peaks.setBounds (getLocalBounds().withTrimmedTop (offset + topBarTop));
+        vu.setBounds (peaks.getBounds().reduced (6, 0));
         return;
     }
+    vu.setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (6, 0));
     const auto bar = topBar().reduced (topBarSide, 0);
     // The pills after the State Light, its gap after the longest word it can show ("24.0 dB"), so they stay put as it
     // changes.
