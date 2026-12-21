@@ -571,7 +571,8 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     return s.make<StudyFrame> (page.processor, std::move (config), name);
 }
 
-StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, preview::StereoOutput* levels = nullptr)
+StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, preview::StereoOutput* levels = nullptr,
+                        staple::WheelDots* styleDots = nullptr)
 {
     using namespace plugkit::ui;
     auto& frame = studyFrame (page, s, name);
@@ -608,6 +609,7 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
             setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
             history.endTransaction();
         };
+        if (styleDots) styleDots->onPick = options.choose;
         auto& style = s.make<FooterSelector> (p.parameter ("delay_style"), history, "Style", options);
         staple::setHelp (style, "Choose the echo character and set Low Cut and Tone together.", "Style");
         footer.addLeft (style);
@@ -747,8 +749,9 @@ double sidechainLevel (int tick)
     return std::max (-90.0, -5.0 - ((tick + 8) % 15) * 8.0);
 }
 
-staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, int height,
-                                   staple::IconButton& tap, staple::IconButton& sync)
+std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page, Specimen& s, int width, int height,
+                                   staple::IconButton& tap, staple::IconButton& sync,
+                                   plugkit::ui::DelayVisualizer& view, preview::StereoOutput& levels)
 {
     using Icon = staple::Icon;
     auto reading = [] (juce::String id) -> staple::LabelledKnob::Reading {
@@ -766,17 +769,13 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
         return [] (double value) { return text::percent (value); };
     };
     using Ring = staple::ParameterRing;
-    auto& slab = s.make<staple::ControlSlab>();
-    auto& time = s.make<staple::HeroControl> ("Time", "Set the echo interval. In Dual, choose the channel beside Sync.", t::knob::gain);
-    time.setTopIcons ({ &tap, &sync });
+    namespace controls = plugkit::ui::delay;
+    auto& strip = s.make<staple::ControlStrip>();
+    auto& time = s.make<staple::Wheel> (page.parameter ("echo_ms"), "Time", refined::wheelCompact);
+    controls::configureWheel (time, page.parameter ("feedback"), page.parameter ("delay_style"), tap, sync);
     auto& channels = s.make<staple::SegmentedSwitch> (page.parameter ("delay_channel"));
     channels.setRefined (true);
     staple::setHelp (channels, "Choose the side that Time adjusts in Dual mode.", "Time Channel");
-    refine (time.knob(), Icon::lookahead);
-    auto& feedback = heroDial (page, s, "feedback", "Feedback", Icon::restart);
-    auto& mix = heroDial (page, s, "mix", "Mix", Icon::mix);
-    feedback.setHint ("Set repeat strength. Above 100% repeats build up.");
-    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
     auto outer = [&] (auto& control, const char* id, const char* help, Ring::Fill fill = Ring::Fill::fromStart) -> Ring& {
         auto& ring = s.make<Ring> (control.knob(), page.parameter (id), fill);
         ring.setStyle (Ring::Style::hairline);
@@ -785,51 +784,56 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
         return ring;
     };
     auto& spread = outer (time, "delay_spread", "Offset the left and right echoes in Single mode.");
-    auto& cross = outer (feedback, "delay_cross", "Set how much of each repeat crosses to the other side in Ping-pong mode.");
-    staple::useUnitEntry (feedback.knob(), "%");
-    staple::useUnitEntry (mix.knob(), "%");
-    time.addRing (spread);
-    feedback.addRing (cross);
-    mix.addRing (outer (mix, "width", "Set the stereo width of the echoes. At 0% they meet in the centre."));
-    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
-    auto& row = s.make<staple::HeroRow>();
-    row.add (time);
-    row.add (feedback);
-    row.add (mix, &panel, "Duck & Gate", "Open Duck, Gate threshold and release.");
-    row.setSectionOn (mix, [&p = page.processor] {
-        return p.parameter ("delay_duck").getValue() > 0 || p.parameter ("gate_on").getValue() > 0.5f;
-    }, colour::dynRange);
-    std::array<staple::LabelledKnob*, 7> effects {};
+    auto& cross = outer (time, "delay_cross", "Set how much of each repeat crosses to the other side in Ping-pong mode.");
+    std::array<staple::LabelledKnob*, 8> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, 44.0f, reading (id));
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, index == 3 || index == 4 ? refined::medium : refined::small, reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         effects[static_cast<size_t> (index)] = &knob;
         return knob;
     };
-    auto& feel = dial (0, "delay_feel", "Feel", Icon::lookahead);
+    auto& feel = dial (3, "delay_feel", "Feel", Icon::lookahead);
     feel.knob().setBipolar (true);
     feel.setHint ("Push echoes earlier or later.");
-    auto& tone = dial (1, "delay_tone", "Tone", Icon::tone);
+    auto& tone = dial (4, "delay_tone", "Tone", Icon::tone);
     tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
     auto& low = outer (tone, "lowcut", "Remove bass from each repeat. Turn fully left for Off.", Ring::Fill::band);
     low.setBandScale ({ 20.0, 20000.0,
                         [] (double a, double b, double x) { return a * std::pow (b / a, x); },
                         [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
-    auto& resonance = dial (2, "delay_resonance", "Resonance", Icon::tone);
+    auto& resonance = dial (5, "delay_resonance", "Resonance", Icon::tone);
     resonance.setHint ("Emphasise the cutoff on each pass.");
-    auto& pitch = dial (6, "delay_pitch", "Pitch", Icon::shimmer);
+    auto& pitch = dial (0, "delay_pitch", "Pitch", Icon::shimmer);
     pitch.setHint ("Shift repeats in semitones.");
     pitch.knob().setBipolar (true);
     for (auto* dialToRead : { &pitch, &resonance })
         dialToRead->knob().setNumericFace ([dialToRead] (double) { return dialToRead->valueText(); });
-    dial (3, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
-    dial (4, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
-    dial (5, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
-    s.place (slab, {});
-    s.place (row, {});
+    dial (6, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
+    dial (1, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
+    dial (2, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
+    auto& mix = dial (7, "mix", "Mix", Icon::mix);
+    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
+    staple::useUnitEntry (mix.knob(), "%");
+    auto& widthRing = outer (mix, "width", "Set the stereo width of the echoes. At 0% they meet in the centre.");
+    s.place (strip, {});
+    s.place (time, {});
     for (auto* k : effects) s.place (*k, {});
     s.place (low, {});
+    s.place (widthRing, {});
     s.place (channels, {});
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "Duck", "Gate Release", "Release");
+    s.stage().addChildComponent (panel);
+    auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
+    tab.setOpener ([] (bool) {});
+    tab.isOn = [&p = page.processor] {
+        return p.parameter ("delay_duck").getValue() > 0 || p.parameter ("gate_on").getValue() > 0.5f;
+    };
+    for (auto id : { "delay_duck", "gate_on" })
+        s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
+    tab.setCard (panel, tab, [&view] { return view.getBounds().reduced (t::layout::gap).withTrimmedTop (36); });
+    for (auto* target : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
+        staple::setHelp (*target, "Show or hide Duck, Gate threshold and release.", "Duck & Gate");
+    s.place (tab, {});
     const auto pitchSwitch = [&] (const char* id, Icon icon, const char* hint) -> staple::IconButton& {
         const auto title = page.parameter (id).getName (64);
         auto& button = s.make<staple::IconButton> (title, icon);
@@ -844,28 +848,24 @@ staple::SlideOutPanel& delayDials (PageContext& page, Specimen& s, int width, in
     };
     auto& mirror = pitchSwitch ("delay_mirror", Icon::mirror, "Shift the right echo in the opposite direction.");
     auto& loop = pitchSwitch ("delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
-    row.onWidthChange = [&row, &slab, effects, &low, width, height, &mirror, &loop, &channels, &sync] {
-        plugkit::ui::delay::layOut ({ 0, 0, width, height }, slab, row, effects, low, sync, channels, mirror, loop);
-    };
-    row.onWidthChange();
-    if (page.state == State::hover) row.showPanel (mix, true, false);
-    auto& binding = s.make<std::unique_ptr<Attachment>>();
-    auto update = [&p = page.processor, &time, &binding, &spread, &cross, &channels] (float) {
+    auto update = [&p = page.processor, &time, &spread, &cross, &channels] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
         const auto* id = right ? (synced ? "echo_right" : "echo_right_ms") : (synced ? "echo_note" : "echo_ms");
         auto& param = p.parameter (id);
-        binding.reset();
-        binding = std::make_unique<Attachment> (param, time.knob());
-        plugkit::ui::timeEffect::configureTime (time.knob(), param, synced, true);
+        controls::attachTime (time, param, synced);
         channels.setVisible (mode == 1);
-        spread.setEnabled (mode == 0);
-        cross.setEnabled (mode == 2);
+        controls::selectRing (time, spread, cross, mode == 0, mode == 2);
     };
     for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
-        s.make<juce::ParameterAttachment> (page.parameter (id), update).sendInitialUpdate();
-    return panel;
+        s.make<juce::ParameterAttachment> (page.parameter (id), update);
+    update (0);
+    view.setBounds (controls::layOut ({ 0, 0, width, height }, strip, time, effects, low, widthRing, channels, mirror, loop, tab));
+    view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
+    studyMeter (s, width, strip.getY(), levels);
+    if (page.state == State::hover) s.setOnShown ([&tab] { tab.setOpen (true); });
+    return { panel, time };
 }
 
 staple::IconButton& effectToggle (PageContext& page, Specimen& s, const char* name, const char* id, staple::Icon icon,
@@ -897,16 +897,14 @@ void delayPage (PageContext& page)
 {
     {
         using namespace plugkit::ui;
-        auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h",
+        auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
                             "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. The study uses a simulated tempo and shows the curves alone. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
-        s.place (view, { 0, 0, 876, 368 });
-        view.setCoveredBottom (staple::ControlSlab::coveredDisplay);
+        s.place (view, { 0, 0, 930 - t::layout::meterWidth - t::layout::gap, 368 });
         auto& audio = s.make<preview::DelayOutput> (page.processor);
-        studyMeter (s, 930, 310, audio.output);
         using Icon = staple::Icon;
         const auto& views = view.viewSwitch();
         const int start = TimeEffectView::freezeBounds (views.getBounds()).getCentreX();
@@ -978,8 +976,8 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        auto& panel = delayDials (page, s, 930, 510, tap, sync);
-        auto& frame = mountStudy (page, s, "delay1", &audio.output);
+        auto [panel, time] = delayDials (page, s, 930, 510, tap, sync, view, audio.output);
+        auto& frame = mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
         s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters { page.parameter ("gate_on"), page.parameter ("delay_gate_threshold"),
                                                                          page.parameter ("delay_release"), &page.parameter ("delay_duck") },
@@ -2066,20 +2064,13 @@ void eqPage (PageContext& page)
 
 staple::EnvelopeInset& gateEnvelope (Specimen& s, PageContext& page)
 {
-    using Part = staple::EnvelopeInset::Part;
-    const auto& attack = page.parameter ("attack").getNormalisableRange();
-    const auto& release = page.parameter ("release").getNormalisableRange();
-    const auto travel = plugkit::ui::gate::timingTravel (attack.start, attack.end, page.parameter ("hold").getNormalisableRange().end,
-                                                        release.start, release.end);
-    const auto part = [&page] (const char* id, const char* name, Part::Kind kind, juce::NormalisableRange<double> range) {
-        return Part { name, &page.parameter (id), kind,
-                      [range] (double time) { return static_cast<float> (range.convertTo0to1 (time)); },
-                      [range] (float position) { return range.convertFrom0to1 (position); } };
-    };
-    return s.make<staple::EnvelopeInset> (std::vector<Part> {
-        part ("attack", "Attack", Part::Kind::rise, travel[0]),
-        part ("hold", "Hold", Part::Kind::hold, travel[1]),
-        part ("release", "Release", Part::Kind::fall, travel[2]) });
+    auto& attack = page.parameter ("attack");
+    auto& hold = page.parameter ("hold");
+    auto& release = page.parameter ("release");
+    const auto& rise = attack.getNormalisableRange();
+    const auto& fall = release.getNormalisableRange();
+    const auto travel = plugkit::ui::gate::timingTravel (rise.start, rise.end, hold.getNormalisableRange().end, fall.start, fall.end);
+    return s.make<staple::EnvelopeInset> (plugkit::ui::gate::timingParts (attack, hold, release, travel));
 }
 
 staple::HeroRow& gateRow (PageContext& page, Specimen& s, plugkit::ui::ThresholdLine* open = nullptr,

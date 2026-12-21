@@ -4,6 +4,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/GateControls.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/EnvelopeInset.h"
 
@@ -77,6 +78,22 @@ struct Host : harness::OpenEditor<InsetProcessor>
 };
 
 } // namespace
+
+TEST_CASE ("Gate timing parts share handle travel and preserve fast attack precision")
+{
+    namespace gate = plugkit::ui::gate;
+    Host host;
+    auto& p = host.processor;
+    const auto parts = gate::timingParts (p.parameterOf (TestProcessor::depthId), p.parameterOf (TestProcessor::mixId),
+                                          p.parameterOf (TestProcessor::thresholdId), gate::timingTravel (0.01, 100.0, 500.0, 5.0, 2000.0));
+    REQUIRE (parts.size() == 3);
+    CHECK (parts[0].text (0.01) == "0.01 ms");
+    CHECK_THAT (parts[0].timeAt (-0.1f), WithinAbs (0.01, 1.0e-6));
+    CHECK_THAT (parts[1].timeAt (0.5f), WithinAbs (50.0, 1.0e-4));
+    CHECK_THAT (parts[2].timeAt (1.1f), WithinAbs (2000.0, 1.0e-4));
+    for (const auto& part : parts)
+        CHECK_THAT (part.positionOf (part.timeAt (0.37f)), WithinAbs (0.37, 1.0e-5));
+}
 
 TEST_CASE ("The Envelope Inset places each part's handle along its part by the caller's mapping, at the top after a rise or hold and the bottom after a fall")
 {

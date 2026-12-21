@@ -691,7 +691,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             // Check a real processing control away from the shared footer.
             // EQ needs a band selected, so exercise it after loading the preset.
             const auto checkPanelRing = [&] {
-                auto* knob = firstEditableRing (*editor);
+                auto* time = info.slug == "delay1" ? first<staple::Wheel> (*editor, {}, true) : nullptr;
+                auto* knob = time ? &time->knob() : firstEditableRing (*editor);
                 check (knob && ! footer->isParentOf (knob), "visible processing ring");
                 if (! knob) return;
                 const auto start = history.undoSteps();
@@ -840,30 +841,18 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 return true;
             };
             if (info.slug != "eq1") checkPanelRing();
-            if (info.slug == "reverb1")
-            {
-                auto* tab = first<staple::SectionTab> (*editor, "Duck & Gate");
-                if (! tab) return false;
-                const auto open = tab->isOpen();
-                tab->setOpen (true);
-                pump (320);
-                if (! checkSlideOut (staple::Icon::release)) return false;
-                tab->setOpen (open);
-            }
-            if (info.slug == "delay1")
-            {
-                auto* opener = first<staple::IconButton> (*editor, "Duck & Gate");
-                if (! opener || ! opener->onClick) return false;
-                const auto open = opener->getToggleState();
-                if (! open) opener->onClick();
-                pump (350);
-                if (! checkSlideOut (staple::Icon::duck, staple::Icon::release)) return false;
-                if (! open) opener->onClick();
-                pump (350);
-            }
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
+                auto* gateTab = first<staple::SectionTab> (*editor, "Duck & Gate", true);
+                if (! gateTab) return false;
+                const auto open = gateTab->isOpen();
+                gateTab->setOpen (true);
+                pump (350);
+                if (reverb ? ! checkSlideOut (staple::Icon::release)
+                           : ! checkSlideOut (staple::Icon::duck, staple::Icon::release)) return false;
+                gateTab->setOpen (open);
+                pump (350);
                 auto* tabs = first<staple::SegmentedSwitch> (*editor, "View");
                 auto* freeze = first<staple::IconButton> (*editor, "Freeze");
                 if (! tabs || ! tabs->isShowing() || ! freeze) return false;
@@ -885,6 +874,37 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (! first<FooterAdvanced> (*editor), "no Advanced footer");
             if (info.slug == "delay1")
             {
+                using Wheel = staple::Wheel;
+                auto* time = first<Wheel> (*editor, {}, true);
+                auto* style = first<FooterSelector> (*editor, "Style", true);
+                if (! time || ! style || ! time->satellite() || ! time->choiceDots()) return false;
+                check (time->labelText().equalsIgnoreCase ("Time") && time->satellite()->isShowing()
+                       && time->satellite()->getName() == "Feedback", "Time wheel with Feedback satellite");
+                const auto corner = [&] (Wheel::Corner location, const char* name) {
+                    auto* icon = time->cornerIcon (location);
+                    return icon && icon->isShowing() && icon->getName() == name;
+                };
+                check (corner (Wheel::Corner::lowerLeft, "Tap") && corner (Wheel::Corner::lowerRight, "Sync"),
+                       "Tap and Sync at the lower corners of Time");
+                auto* dots = time->choiceDots();
+                const auto beforeStyle = history.undoSteps();
+                const int originalStyle = dots->chosen();
+                const int targetStyle = originalStyle == 1 ? 0 : 1;
+                dots->pick (targetStyle);
+                pump (160);
+                const auto voice = studies.delayBindings().read();
+                check (dots->chosen() == targetStyle && style->chip().getButtonText() == dots->chosenName()
+                       && std::abs (voice.lowCutHz - (targetStyle ? 80 : 0)) < 0.1
+                       && std::abs (voice.toneHz - (targetStyle ? 6000 : 0)) < 0.1
+                       && history.undoSteps() == beforeStyle + 1, "dot updates Style and both filters in one edit");
+                if (history.undoSteps() > beforeStyle) history.undo();
+                pump (160);
+                check (dots->chosen() == originalStyle && style->chip().getButtonText() == dots->chosenName(), "undo restores Style");
+                const auto activeRing = [&] (const char* name, bool enabled) {
+                    auto* ring = first<staple::ParameterRing> (*time, name, true);
+                    return ring && ring->isEnabled() == enabled;
+                };
+                check (activeRing ("Spread", true), "Single enables Spread on Time");
                 for (const juce::String name : { "Feel", "Pitch", "Resonance" })
                 {
                     auto* knob = first<staple::Knob> (*editor, name);
@@ -899,6 +919,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 stereo->chip().pick (2);
                 pump (160);
                 check (start->isShowing() && start->getX() > change->getRight(), "Ping-Pong exposes first side");
+                check (activeRing ("Cross", true), "Ping-Pong enables Cross on Time");
                 start->chip().pick (1);
                 change->chip().pick (2);
                 pump (180);
@@ -913,6 +934,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 stereo->chip().pick (1);
                 pump (160);
                 check (! start->isShowing(), "Dual hides Ping-Pong start");
+                check (activeRing ("Spread", false), "Dual disables Spread on Time");
                 save ("-dual");
                 history.undo();
                 pump (140);
