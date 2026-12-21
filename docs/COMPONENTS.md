@@ -96,7 +96,7 @@ Check the drawer at actual size and fitted into a narrow Gallery window. Verify 
 
 Use [MeterLabel::place](../ui/plugkit/ui/MeterLabel.h) to position a vertical meter and its caption in the same parent. The caption gets the bottom 14 px and ignores clicks. The meter owns focus and announces its reading. Reserve room for the longest caption so switching Noise1 from OUT to REMOVED leaves the bars in place. EQ1 keeps its optional, unlabelled meter next to the graph.
 
-[LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) shares the meter scales, channel names, live ceiling colour and positioning between the Limiter1 editor and its Gallery study. In Full, hiding Loudness gives the graph the extra width. In Compact, switching the scale between peaks and loudness keeps both displays in the same area.
+[LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) shares the meter scales, channel names, live ceiling colour and positioning between the Limiter1 editor and its Gallery study. Level, VU and Loudness occupy the same area between stationary meters. In Compact, switching the scale between peaks and loudness keeps both displays in the same area.
 
 ### Duck & Gate
 
@@ -124,7 +124,7 @@ To compare two complete sets of scale-1 captures, run `python3 scripts/gallery-r
 
 The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer and output meter fill the editor behind the band panel. A generated signal drives them automatically. The gate1 graph feeds generated drum hits, vocal bursts, guitar plucks or sustained bass through GateStage. Output trim shifts the processed trace. Key Listen monitors the filtered detector on both channels. Bypass plays the dry signal and clears the reduction reading. With lookahead on, bypass retains the 10 ms production latency. On reverb1, switch between Post EQ and Decay EQ to compare filter edits with the tail length at each frequency. The shelves share their multipliers with Space and the tail follows the Decay wheel.
 
-In Limiter1, DRIVE sits left of Level or VU. GR, OUT and optional Loudness sit right. Unity and Delta stay in the footer. Open Loudness in Full or choose Loudness from the Compact meter scale. Match uses the loudest short-term reading since restart. Unity, Delta and bypass hold programme measurement. The isolated FaderColumn and DisplayTray examples show alternative control arrangements with a simulated signal.
+In Limiter1, DRIVE sits left of Level, VU or Loudness. GR and OUT sit right. Scroll changes the history speed. OUT zooms the output meter without resetting the held peak. Unity and Delta stay in the footer. Open Loudness in Full or choose Loudness from the Compact meter scale. Match uses the loudest short-term reading since restart. Unity, Delta and bypass hold programme measurement. The isolated FaderColumn and DisplayTray examples show alternative control arrangements with a simulated signal.
 
 Delay1 and its Gallery study share [DelayControls.h](../ui/plugkit/ui/DelayControls.h). The curved `ControlStrip` centres Time where Reverb1 puts Decay. Pitch, Wow, Diffuse and Feel sit to the left. Tone, Resonance, Drive and Mix sit to the right. Open Duck & Gate above Mix for Key, Duck, Gate Threshold and Release. The card floats over the display so the row stays still.
 
@@ -236,7 +236,7 @@ tab.setCard (panel, tab, [this] { return cardArea(); });
 | `mainPanel::layOut` | `staple/controls/MainPanelRow.h` | Main panel row geometry; hero column 92 px (`heroColumn`). Long end words can clip there. |
 | `compactRow::layOut` | `staple/controls/CompactRow.h` | Compact view's hero row and meters; column 160 px. Hero-size knobs need this, not `heroColumn`. |
 | `ControlGroups` | `staple/controls/ControlGroups.h` | Captioned groups with hairlines, for a tray or Compact strip; keep cells about 64 px. |
-| `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at a display's bottom-left sliding out a card of controls (limiter1). |
+| `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at the bottom left of the isolated Limiter1 fader study reveals a card of controls. |
 | `FaderColumn` | `staple/controls/FaderColumn.h` | Edge fader at a display's left; `setValueRides` puts the value on a tag beside the thumb. |
 | `EnvelopeInset` | `staple/controls/EnvelopeInset.h` | An envelope's rise/hold/fall in a display corner with a handle per part (gate1's Timing inset). |
 | `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
@@ -363,18 +363,18 @@ Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measure
 
 ## Plugin footer
 
-Open **Shared Components → Plugin footer** to try the five studies. Display, Loudness, Output, view and scale control the editor below them. Mix is an independent example. On the Noise1 page, Mix and Quality share the editor’s production processor and its prepared latency.
+Open **Shared Components → Plugin footer** to try the five studies. Scroll, Unity, Output, view and scale control the editor below them. Mix is an independent example. On the Noise1 page, Mix and Quality share the editor’s production processor and its prepared latency.
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |
 | One choice, such as Display, Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through ordinary choices. Use `FooterSelector::presetChoice()` to require a menu pick when a choice recalls several settings. Use the parameter constructor for automated choices. Pass names and read/write callbacks for editor preferences or session state. Supply edit history for undoable settings such as Noise1 Quality. |
-| Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity, Delta and Loudness. |
+| Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity and Delta. |
 | Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix. Double-click resets the value. |
 | EQ Gain Scale | `GainScaleReadout` in `FooterReadout.h` | Drag 1% per pixel or 0.25% with Shift. Arrows step 5% or 1% with Shift. Double-click resets to 100%. |
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
-Keep the label separate from the selected value. The same selector shows Display in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
+Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
 
 Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. Use `gainOnly` for a finite gain control without a popover, as in Noise1 and the starter template. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
 
@@ -420,7 +420,7 @@ The [playable layout audit](GALLERY-LAYOUTS.md) tracks the seven editors. Reverb
 ## Limiter controls
 
 - `QualityPopover.h` supplies `QualityPopover` and `qualityText`. Pass the True Peak, oversampling, depth, shaping and DC parameters with the editor's `EditHistory`. Depth choices must be Off, 16, 24 and shaping choices Flat, Light, Strong. A menu pick writes depth and shaping as one edit. Off leaves shaping untouched. Wire a `FooterReadout` with `attachTo` and update its label when the settings change.
-- `LimiterDisplay.h` takes the editor's PeakHistoryGraph, Ceiling parameter and monitoring callbacks. Pass measured GR in each history record. Set Short Term, Integrated and hold state with `setLoudness`. The Level and VU views share an editable Ceiling readout.
+- `LimiterDisplay.h` takes the editor's PeakHistoryGraph, Ceiling parameter and monitoring callbacks. Pass measured GR in each history record. Set Short Term, Integrated and hold state with `setLoudness`. Pass the existing horizontal LoudnessPanel for the third view. Its panel expands to show the three readings and a programme summary. Supply the processor MatchPlan with `setMatchPlan`. All three views share the editable Ceiling readout.
 - `LimiterStrip.h` centres Gain between Lookahead, Link, Inflate and Clip in Full and Compact. Use Timing for Attack, Release and Auto Release. Option-drag Gain to move Ceiling inversely. Style belongs in a FooterSelector and applies both timing values with one edit.
 
 - [VuMeter](../ui/plugkit/ui/VuMeter.h) takes linear envelope levels from [VuDetector](../dsp/include/plugkit/VuDetector.h). Call `prepare` with the sample rate, process final output samples, then publish `levels()` to the editor safely. Use `setLevels(levels, mono)` on the UI thread. Stereo and mono use the same sine-peak reference. The reference changes the scale only.

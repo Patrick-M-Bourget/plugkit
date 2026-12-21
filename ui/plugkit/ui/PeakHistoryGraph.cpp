@@ -97,6 +97,8 @@ void PeakHistoryGraph::setLayout (Layout l)
 {
     if (std::exchange (shownLayout, l) != l)
     {
+        inspection.reset();
+        setInterceptsMouseClicks (l == Layout::combined, false);
         repaint();
         if (auto* handler = getAccessibilityHandler())
             handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
@@ -152,7 +154,8 @@ std::vector<PeakHistoryGraph::ReductionTag> PeakHistoryGraph::reductionTags() co
 
 float PeakHistoryGraph::xOfRunsAgo (int runsAgo, juce::Rectangle<float> area) const
 {
-    return area.getRight() - static_cast<float> (runsAgo) / static_cast<float> (spanRecords()) * area.getWidth() - 0.5f;
+    const double index = std::floor (static_cast<double> (runsAgo) * area.getWidth() / spanRecords());
+    return area.getRight() - static_cast<float> (index) - 0.5f;
 }
 
 void PeakHistoryGraph::setDelta (bool shouldShowDelta)
@@ -165,6 +168,7 @@ void PeakHistoryGraph::setMono (bool shouldShowMono)
 {
     if (std::exchange (monoOn, shouldShowMono) != shouldShowMono)
     {
+        inspection.reset();
         repaint();
         if (auto* handler = getAccessibilityHandler())
             handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
@@ -179,6 +183,7 @@ void PeakHistoryGraph::setSpeed (Speed speed)
 {
     if (std::exchange (shownSpeed, speed) == speed)
         return;
+    inspection.reset();
     if (speed != Speed::off)
         spanNow = speed == Speed::fast ? fastSpan : speed == Speed::slow ? slowSpan : spanSeconds;
     sizeFor (sampleRate());
@@ -232,13 +237,13 @@ PeakHistoryGraph::Peaks PeakHistoryGraph::peaksAgo (int runsAgo) const
              .gainReductionDb = p.gainReductionDb };
 }
 
-PeakHistoryGraph::Peaks PeakHistoryGraph::column (int index, int columns) const
+PeakHistoryGraph::Peaks PeakHistoryGraph::column (int index, int columns, double floorDb) const
 {
     // The runs it covers, ago, from its right edge to its left: those whose time ago falls in it.
     const double perColumn = spanRecords() / columns;
     const int from = static_cast<int> (std::ceil (index * perColumn));
     const int to = std::min (held, static_cast<int> (std::ceil ((index + 1) * perColumn)));
-    Peaks drawn;
+    Peaks drawn { floorDb, floorDb, floorDb, floorDb };
     for (int ago = from; ago < to; ++ago)
     {
         const auto& p = heldAgo (ago);
@@ -264,6 +269,61 @@ PeakHistoryGraph::Peaks PeakHistoryGraph::drawnAt (double secondsAgo) const
     const int columns = std::max (1, static_cast<int> (plot().getWidth()));
     const int index = static_cast<int> (std::floor (secondsAgo * sampleRate() / plugkit::runSamples / (spanRecords() / columns)));
     return column (std::clamp (index, 0, columns - 1), columns);
+}
+
+void PeakHistoryGraph::mouseMove (const juce::MouseEvent& e)
+{
+    const auto area = plot();
+    if (shownLayout != Layout::combined || ! area.contains (e.position) || ! isEnabled())
+    {
+        mouseExit (e);
+        return;
+    }
+    const int width = static_cast<int> (area.getWidth());
+    const int index = std::clamp (static_cast<int> (std::ceil (area.getRight() - e.position.x)) - 1, 0, width - 1);
+    // Inspect the real sample peak even if the trace has fallen below the plot.
+    const auto hit = column (index, width, plugkit::levelFloorDb);
+    if (hit.gainReductionDb < 0.0)
+    {
+        mouseExit (e);
+        return;
+    }
+    const auto ago = static_cast<std::uint64_t> (std::ceil (index * (spanRecords() / width)));
+    inspection = Inspection { taken - ago, std::max (hit.leftOutputDb, hit.rightOutputDb), hit.gainReductionDb };
+    repaint();
+}
+
+void PeakHistoryGraph::mouseExit (const juce::MouseEvent&)
+{
+    if (std::exchange (inspection, std::nullopt)) repaint();
+}
+
+juce::String PeakHistoryGraph::inspectionText() const
+{
+    if (! inspection || taken - inspection->record >= static_cast<std::uint64_t> (held)
+        || static_cast<double> (taken - inspection->record) >= spanRecords())
+        return {};
+    const auto peak = deltaOn ? juce::String() : "Peak " + spokenLevel (inspection->peakDb) + "    ";
+    return peak + "GR " + juce::String (inspection->reductionDb, 1) + " dB";
+}
+
+void PeakHistoryGraph::paintInspection (juce::Graphics& g, juce::Rectangle<float> area) const
+{
+    const auto text = inspectionText();
+    if (text.isEmpty()) return;
+    const float x = xOfRunsAgo (static_cast<int> (taken - inspection->record), area);
+    const auto font = staple::labelFont();
+    const float width = static_cast<float> (staple::textWidth (font, text)) + 18.0f;
+    if (area.getWidth() < width + 8.0f || area.getHeight() < 60.0f) return;
+    const auto box = juce::Rectangle<float> (x - width * 0.5f, area.getBottom() - 29.0f, width, 21.0f)
+                         .constrainedWithin (area.reduced (4.0f));
+    g.setColour (colour::text1.withAlpha (0.36f));
+    g.drawLine (x, area.getY(), x, box.getY());
+    g.setColour (colour::menu.withAlpha (0.96f));
+    g.fillRoundedRectangle (box, 6.0f);
+    g.setFont (font);
+    g.setColour (colour::text1);
+    g.drawText (text, box, juce::Justification::centred, false);
 }
 
 juce::String PeakHistoryGraph::valueText() const
@@ -471,6 +531,8 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         g.strokePath (line, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
+    // Inspection temporarily replaces the automatic maximum.
+    if (inspectionText().isNotEmpty()) return;
     // Keep peak measurements intact. Give visible readouts breathing room
     // at slower speeds and fade them toward the history edge.
     float nextRight = area.getRight();
@@ -483,8 +545,13 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         const auto text = measured ? "GR " + juce::String (tag.db, 1) + " dB" : tagText (tag.db);
         const float w = static_cast<float> (staple::textWidth (staple::font (size::fs1, staple::Weight::semiBold), text)) + 10.0f;
         const float x = xOfRunsAgo (tag.runsAgo, area);
-        const float y = std::min (reductionY (tag.db) + tagGap, area.getBottom() - tagHeight - edgeFades.bottom);
-        const juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
+        const float edge = reductionY (tag.db);
+        const float y = edge + tagGap + tagHeight <= area.getBottom() - edgeFades.bottom
+                            ? edge + tagGap : edge - tagGap - tagHeight;
+        juce::Rectangle<float> box (x - w / 2.0f, y, w, tagHeight);
+        if (measured && area.getWidth() >= w + edgeFades.left + edgeFades.right)
+            box = box.constrainedWithin (area.withTrimmedLeft (edgeFades.left).withTrimmedRight (edgeFades.right)
+                                             .withTrimmedBottom (edgeFades.bottom));
         if (box.getRight() > nextRight || box.getX() < area.getX()) continue;
         nextRight = box.getX() - 40.0f;
         const float age = juce::jlimit (0.0f, 1.0f, (x - area.getX()) / area.getWidth());
@@ -542,6 +609,8 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         // The plot's edges dissolve into the window: no box.
     });
     fades.paint (g, *this, area.toNearestIntEdges());
+    if (inspection)
+        EditorShell::paintSignal (*this, g, [&] { paintInspection (g, area); });
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.
     std::vector<display::Label> text;

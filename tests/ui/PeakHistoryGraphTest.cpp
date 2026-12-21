@@ -692,3 +692,34 @@ TEST_CASE ("Footer selector shows the editor choice separately from its label an
     chip.pick (9); // out of range: nothing
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
 }
+
+TEST_CASE ("Peak History Graph inspection follows the chosen hit until it leaves the plot")
+{
+    Host host;
+    PeakHistoryGraph measured (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                               &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    measured.setBounds (host.graph().getBounds());
+    measured.setLayout (PeakHistoryGraph::Layout::combined);
+    const auto area = measured.plot();
+    const juce::Point<float> at { area.getRight() - 0.5f, area.getCentreY() };
+    const auto point = [&] { measured.mouseMove (harness::mouseEvent (measured, at, {})); };
+    point();
+    CHECK (measured.inspectionText().isEmpty());
+    host.feed ({ .leftOutputDb = -40, .rightOutputDb = -37.5, .reductionDb = 14.5 }, 1);
+    host.feed ({ .leftOutputDb = -40, .rightOutputDb = -38.0, .reductionDb = 3.0 }, 4);
+    point();
+    const auto text = measured.inspectionText();
+    CHECK (text.contains ("37.5 dBFS"));
+    CHECK (text.contains ("GR 14.5 dB"));
+    host.feed (steady (-1.0), Host::runsIn (0.3));
+    CHECK (measured.inspectionText() == text);
+    CHECK_FALSE (paintGraph (measured).isNull());
+    measured.setDelta (true);
+    CHECK (measured.inspectionText() == "GR 14.5 dB");
+    measured.mouseExit (harness::mouseEvent (measured, at, {}));
+    CHECK (measured.inspectionText().isEmpty());
+    point();
+    CHECK (measured.inspectionText() == "GR 0.0 dB");
+    host.feed (steady (-4), Host::runsIn (measured.span()));
+    CHECK (measured.inspectionText().isEmpty());
+}

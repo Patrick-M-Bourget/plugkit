@@ -30,7 +30,7 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
     {
         if (paused || monitoring) return;
         meter.process (samples, 2, 16);
-        if (meter.reading().seconds >= 3.0) loudest = std::max (loudest, meter.reading().shortTerm);
+        loudest = meter.reading().loudestShortTerm;
     }
     plugkit::loudness::Reading readLoudness() override { return meter.reading(); }
     void restartLoudness() override
@@ -53,7 +53,7 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
         restartLoudness();
     }
     void setMonitoring (bool monitor) { monitoring = monitor; }
-    bool canPauseLoudness() const override { return ! monitoring; }
+    bool canPauseLoudness() const override { return true; }
     void pauseLoudness (bool hold) override { paused = hold; }
     bool loudnessPaused() const override { return paused || monitoring; }
 
@@ -84,7 +84,7 @@ struct LoudnessBindings
 
     LoudnessBindings (plugkit::ui::LoudnessPanel& panel, LoudnessFeed& feed, plugkit::ui::EditHistory& history)
         : target (feed.target, history, labels (feed)),
-          source (feed), follow (feed.target, [this] (float) { refresh(); })
+          source (feed), display (panel), follow (feed.target, [this] (float) { refresh(); })
     {
         match.setCompact (std::nullopt);
         match.onClick = [&feed, &history] { feed.match (history); };
@@ -103,6 +103,8 @@ struct LoudnessBindings
         const auto next = source.plan();
         if (last == next) return;
         last = next;
+        display.setMatchPlan (next);
+        display.pauseButton().setEnabled (next.state != plugkit::ui::MatchPlan::State::monitoring);
         match.setEnabled (next.state == plugkit::ui::MatchPlan::State::ready);
         const auto help = plugkit::ui::matchHelp (next);
         staple::setHelp (match, help, "Match");
@@ -111,6 +113,7 @@ struct LoudnessBindings
     staple::ChoiceChip target;
     staple::PillButton match { "Match" };
     LoudnessFeed& source;
+    plugkit::ui::LoudnessPanel& display;
     std::optional<plugkit::ui::MatchPlan> last;
     juce::ParameterAttachment follow;
     Refresh poll { *this };

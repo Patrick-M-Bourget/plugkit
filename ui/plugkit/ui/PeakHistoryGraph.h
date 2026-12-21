@@ -148,6 +148,10 @@ public:
     int recordsHeld() const { return held; }
     Peaks peaksAgo (int runsAgo) const;
 
+    // Point at a measured column to inspect the hit as it travels through the history.
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    juce::String inspectionText() const;
     juce::String valueText() const;
 
     float globalBypassFade() const { return bypassFade.value(); }
@@ -219,7 +223,14 @@ private:
     double sampleRate() const;
     double spanRecords() const;
     void sizeFor (double rate);
-    Peaks column (int index, int columns) const;
+    Peaks column (int index, int columns, double floorDb = bottomDb) const;
+    struct Inspection
+    {
+        std::uint64_t record;
+        double peakDb, reductionDb;
+    };
+    std::optional<Inspection> inspection;
+    void paintInspection (juce::Graphics&, juce::Rectangle<float>) const;
     const Held& heldAgo (int runsAgo) const;
     void paintHalf (juce::Graphics& g, juce::Rectangle<float> plotArea, Half half, int columns, int width) const;
     void paintCombined (juce::Graphics& g, juce::Rectangle<float> plotArea, int columns, int width) const;

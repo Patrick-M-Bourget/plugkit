@@ -124,7 +124,7 @@ TEST_CASE ("Limiter display and study meter scales share one live ceiling")
         CHECK (out.showsNumber);
         CHECK (out.barNames == input.barNames);
         CHECK (out.lowDb == (compact ? -32 : -48));
-        CHECK (out.scaleStepDb == (compact ? 4 : 0));
+        CHECK (out.scaleStepDb == (compact ? 4 : 6));
         CHECK (gr.kind == PeakMeter::Kind::reduction);
         CHECK (gr.lowDb == (compact ? -32 : -12));
         CHECK (gr.scaleStepDb == (compact ? 0 : 3));
@@ -403,4 +403,26 @@ TEST_CASE ("Resetting peak history cannot relatch the old bar while it is decayi
     host.processor.play ({ .leftDb = -35.0, .rightDb = -38.0 }, 8);
     REQUIRE (host.settleUntil ([&] { return levels.heldDb() > -36; }));
     CHECK_THAT (levels.heldDb(), WithinAbs (-35, 1.0e-6));
+}
+
+TEST_CASE ("Peak Meter zoom preserves the actual held level even below the visible bars")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& meter = editorOf (host).strip;
+    const auto scales = PeakMeter::standardScales();
+    meter.setScale (scales[2]);
+    meter.reset();
+    host.processor.play ({ .leftDb = -45.0, .rightDb = -39.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() > -45; }));
+    CHECK (meter.numberText() == minus + "39.0");
+    CHECK (meter.position (meter.heldDb()) == 0.0);
+    meter.setScale (scales[0]);
+    CHECK (meter.position (meter.heldDb()) > 0.0);
+    CHECK (meter.numberText() == minus + "39.0");
+    meter.setScale (scales[2]);
+    meter.reset();
+    meter.setScale (scales[0]);
+    CHECK (meter.numberText() == minus + "inf");
+    CHECK (meter.position (meter.tickDb (0)) == 0.0);
 }

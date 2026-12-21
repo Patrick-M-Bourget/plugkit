@@ -132,7 +132,7 @@ private:
     {
         std::vector<std::unique_ptr<LevelReading>> readings;
         for (const auto member : members)
-            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? config.lowDb : 0.0,
+            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? plugkit::levelFloorDb : 0.0,
                                                                       std::numeric_limits<double>::infinity(), false));
         return readings;
     }
@@ -143,7 +143,8 @@ private:
     juce::String describe() const;
     bool lying() const { return settings.orientation == Orientation::lying; }
     bool reduction() const { return settings.kind == Kind::reduction; }
-    double rest() const { return reduction() ? 0.0 : settings.lowDb; }
+    // A zoom changes only the bar scale. Never latch the bottom of a previous scale as a peak.
+    double rest() const { return reduction() ? 0.0 : plugkit::levelFloorDb; }
 
     std::vector<std::unique_ptr<LevelReading>> readings;
     Config settings;

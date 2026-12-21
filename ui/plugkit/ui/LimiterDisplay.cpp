@@ -1,5 +1,6 @@
 #include "plugkit/ui/EditorShell.h"
 #include "LimiterDisplay.h"
+#include "LoudnessPanel.h"
 #include "PluginFooter.h"
 #include "staple/LookAndFeel.h"
 
@@ -21,19 +22,35 @@ using staple::PillButton;
 
 LimiterDisplay::~LimiterDisplay() { removeChildComponent (&peaks); }
 
-LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParameter& ceilingDb, Monitor callbacks)
+LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParameter& ceilingDb, Monitor callbacks, LoudnessPanel* panel)
     : EditorTick::Client (static_cast<juce::Component&> (*this)),
-      monitor (std::move (callbacks)), peaks (plot), ceiling (ceilingDb),
-      speed ("Display", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
-             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed")
+      monitor (std::move (callbacks)), programme (panel),
+      tabs ("View", panel ? juce::StringArray { "Level", "VU", "Loudness" } : juce::StringArray { "Level", "VU" },
+            [this] (int view) { select (view); }), peaks (plot), ceiling (ceilingDb),
+      speed ("Scroll", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
+             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed"),
+      range ("OUT", [] {
+          auto scales = PeakMeter::standardScales();
+          std::erase_if (scales, [] (const auto& choice) { return choice.loudness; });
+          return PeakMeter::scaleNames (scales);
+      }(), [this] { return rangeIndex; }, [this] (int index) {
+          rangeIndex = index;
+          if (out) out->setScale (PeakMeter::standardScales().at (static_cast<size_t> (index)));
+      }, nullptr, "Output meter range")
 {
     setName ("LimiterDisplay");
     addAndMakeVisible (peaks);
     addChildComponent (vu);
+    if (programme)
+    {
+        addChildComponent (programme);
+        programme->setExplicitFocusOrder (7);
+    }
     tabs.setRefined (true);
     tabs.setChosen (0);
     addAndMakeVisible (tabs);
-    staple::setHelp (tabs, "Level shows peak history and reduction. VU follows average output level.", "View");
+    staple::setHelp (tabs, programme ? "Level shows peaks, VU tracks average output and Loudness measures the programme."
+                                      : "Level shows peak history and reduction. VU follows average output level.", "View");
     addAndMakeVisible (ceiling);
     staple::setHelp (ceiling, "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
@@ -80,13 +97,19 @@ juce::String LimiterDisplay::stateTextFor (double gainReductionDb)
     return valueText::signedDb (gainReductionDb, { .decimals = 1, .plus = false });
 }
 
-void LimiterDisplay::showVu (bool enabled)
+void LimiterDisplay::select (int view)
 {
-    tabs.setChosen (enabled ? 1 : 0);
-    peaks.setVisible (! enabled);
-    vu.setVisible (enabled);
-    ceiling.showLine (! enabled);
-    speed.setEnabled (! enabled);
+    if (view == 2 && ! programme) return;
+    const bool wasProgramme = tabs.chosen() == 2;
+    tabs.setChosen (view);
+    peaks.setVisible (view == 0);
+    vu.setVisible (view == 1);
+    if (programme) programme->setVisible (view == 2);
+    ceiling.showLine (view == 0);
+    speed.setEnabled (view == 0);
+    staple::setHelp (ceiling, view == 0 ? "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
+                                       : "Click the value or press Return to enter the peak limit.", "Ceiling");
+    if (wasProgramme != (view == 2) && onLoudnessChanged) onLoudnessChanged (view == 2);
     repaint();
 }
 
@@ -135,6 +158,7 @@ void LimiterDisplay::paintLoudness (juce::Graphics& g) const
         g.setColour (colour::text2);
         g.drawText ("Held", row.removeFromLeft (34), juce::Justification::centredLeft, false);
     }
+    if (tabs.chosen() == 2) return;
     const bool narrow = row.getWidth() < 310;
     const auto draw = [&] (const juce::String& label, const juce::String& value) {
         if (row.getWidth() < (narrow ? 98 : 148)) return;
@@ -190,19 +214,22 @@ static int monitorWidth (const PillButton& button)
                                - staple::textWidth (font, button.getButtonText());
 }
 
-void LimiterDisplay::attachFooter (PluginFooter& footer, staple::PillButton& loudness)
+void LimiterDisplay::attachFooter (PluginFooter& footer, PeakMeter& output)
 {
+    out = &output;
+    staple::setHelp (range.chip(), "Zoom the OUT meter. K-14 places zero at −14 dBFS. The held peak stays in its original units.", "Output meter range");
     footer.addLeft (unity, [this] { return monitorWidth (unity); });
     footer.addLeft (delta, [this] { return monitorWidth (delta); });
     footer.addLeft (speed);
-    footer.addLeft (loudness, [&loudness] { return loudness.idealWidth(); });
+    footer.addLeft (range);
     resized();
 }
 
 void LimiterDisplay::resized()
 {
     const int rowY = unity.getParentComponent() != this ? topBarTop : topBar().getBottom() + 6;
-    tabs.setBounds (PeakHistoryGraph::labelsLeft, rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
+    tabs.setBounds (juce::roundToInt (PeakHistoryGraph::labelsLeft), rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
+    if (programme) programme->setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (16, 4));
     vu.setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (6, 0));
     if (unity.getParentComponent() != this)
     {

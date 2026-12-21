@@ -16,6 +16,7 @@
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/LimiterDisplay.h"
+#include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/ViewSwitch.h"
@@ -137,6 +138,14 @@ void pump (int ms)
         juce::Thread::sleep (10);
     }
 }
+
+// Wait for an actual short-term window, including on slower rendering machines.
+bool hasShortTermWindow (const plugkit::ui::LoudnessPanel& panel)
+{
+    for (int n = 0; n < 110 && panel.reading().seconds < 3.2; ++n) pump (50);
+    const auto& reading = panel.reading();
+    return reading.seconds >= 3.0 && std::isfinite (reading.integrated) && std::isfinite (reading.shortTerm);
+}
 } // namespace
 
 bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
@@ -222,7 +231,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 ok = ok && good;
             };
             auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
-                if (pass != 0 && suffix != "-fit" && suffix != "-compact-narrow" && suffix != "-controls-narrow") return;
+                if (pass != 0 && suffix != "-fit" && suffix != "-compact-narrow" && suffix != "-controls-narrow" && suffix != "-loudness-narrow") return;
                 auto* target = container ? container : editor;
                 const auto image = target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
@@ -306,13 +315,53 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 screen->views().segment (0).onClick();
                 pump (260);
                 check (! vu.isShowing() && screen->graph().isShowing(), "return to Level");
-                auto* show = first<staple::PillButton> (*editor, "Loudness", true);
-                if (! show) return false;
-                if (! show->getToggleState()) show->setToggleState (true, juce::sendNotificationSync);
-                pump (150);
-                save ("-loudness");
+                auto& trace = screen->graph();
+                const auto probe = pointerAt (trace, { 0.85f * static_cast<float> (trace.getWidth()), 0.6f * static_cast<float> (trace.getHeight()) }, {});
+                trace.mouseMove (probe);
+                check (trace.inspectionText().contains ("GR"), "Level history inspection");
+                save ("-inspect");
+                trace.mouseExit (probe);
+                auto& loudnessTab = screen->views().segment (2);
+                check (screen->getComponentAt (screen->getLocalPoint (&loudnessTab, loudnessTab.getLocalBounds().getCentre())) == &loudnessTab,
+                       "Loudness tab hit area");
+                const auto original = screen->getBounds();
+                loudnessTab.onClick();
+                pump (160);
+                auto* panel = first<LoudnessPanel> (*editor, {}, true);
+                if (! panel) return false;
+                check (screen->getBounds() == original && ! vu.isShowing() && ! screen->graph().isShowing()
+                       && screen->getLocalBounds().contains (screen->getLocalArea (panel, panel->getLocalBounds())),
+                       "Loudness replaces history inside the same display");
+                check (hasShortTermWindow (*panel), "Loudness follows the generated programme");
+                if (pass == 0)
+                {
+                    const auto prior = studies.parameter ("limiter_target").getValue();
+                    studies.set ("limiter_target", 4);
+                    pump (240);
+                    check (panel->matchPreview().contains ("Gain") && panel->matchPreview().contains ("LUFS"),
+                           "Match previews loudest window and gain");
+                    save ("-loudness");
+                    studies.set ("limiter_target", studies.parameter ("limiter_target").convertFrom0to1 (prior));
+                    pump (160);
+                }
+                else save ("-loudness-narrow", viewport);
                 checkChoice ("Loudness Reading");
                 checkChoice ("Loudness Scale");
+                if (! menusOnly)
+                {
+                    auto& pause = panel->pauseButton();
+                    pause.setToggleState (true, juce::sendNotificationSync);
+                    pump (180);
+                    const auto held = panel->reading().seconds;
+                    pump (250);
+                    check (pause.getToggleState() && juce::exactlyEqual (panel->reading().seconds, held), "Pause holds programme time");
+                    pause.setToggleState (false, juce::sendNotificationSync);
+                    pump (360);
+                    check (panel->reading().seconds > held, "Resume continues the same measurement");
+                    screen->views().segment (0).onClick();
+                    pump (120);
+                    check (screen->graph().isShowing() && ! panel->isShowing(), "Level returns after Loudness");
+                }
             }
             if (menusOnly)
             {
@@ -518,7 +567,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const auto captionName = juce::String (name) == "Input" ? "DRIVE" : juce::String (name) == "Output" ? "OUT" : "GR";
                     auto* label = first<MeterLabel> (*editor, captionName, true);
                     check (label && label->getParentComponent() == peak->getParentComponent()
-                           && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX() + (juce::String (captionName) == "GR" ? 11 : 0)
+                           && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX() + (juce::String (captionName) == "DRIVE" ? 0 : 11)
                            && label->textWidth() <= label->getWidth(), "Full meter caption fits below its own bar");
                     strip.showHelpOf (peak);
                     pump (160);
@@ -1404,10 +1453,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "limiter1")
             {
                 // Start a new metering pass after exercising bypass, trim and pan.
+                auto* screen = first<LimiterDisplay> (*editor);
+                if (! screen) return false;
+                screen->views().segment (2).onClick();
+                pump (160);
+                auto* panel = first<LoudnessPanel> (*editor, {}, true);
+                if (! panel) return false;
+                panel->restartButton().onClick();
                 auto* out = first<PeakMeter> (*editor, "Output", true);
                 if (! out) return false;
                 out->reset();
-                pump (800);
+                pump (240);
+                check (panel->reading().seconds < 1.0, "Restart clears elapsed loudness time");
+                check (hasShortTermWindow (*panel), "fresh short-term window after restart");
                 auto* match = first<juce::Button> (*editor, "Match", true);
                 const auto previous = studies.parameter ("limiter_target").getValue();
                 studies.set ("limiter_target", 5);
@@ -1444,8 +1502,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (unity.getButtonText() == (active ? "Unity On" : "Unity")
                            && delta.getButtonText() == (active ? "Delta On" : "Delta")
                            && bounds == delta.getBounds() && history.undoSteps() == steps, "monitoring labels and stable targets");
-                    if (active) save ("-monitoring");
+                    if (active)
+                    {
+                        auto* panel = first<LoudnessPanel> (*editor, {}, true);
+                        auto* match = first<juce::Button> (*editor, "Match", true);
+                        if (! panel || ! match) return false;
+                        const auto held = panel->reading().seconds;
+                        pump (250);
+                        check (! match->isEnabled() && ! panel->pauseButton().isEnabled()
+                               && juce::exactlyEqual (panel->reading().seconds, held), "monitoring holds measurements and disables Match");
+                        save ("-monitoring");
+                    }
                 }
+                display->views().segment (0).onClick();
                 auto* out = first<PeakMeter> (*editor, "Output", true);
                 if (! out) return false;
                 out->reset();
