@@ -1706,9 +1706,12 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         taps->setToggleState (true, juce::sendNotificationSync);
         CHECK (view->view() == DelayVisualizer::View::trail);
         auto* sync = button ("Sync");
-        auto* time = sync->findParentComponentOfClass<staple::HeroControl>();
+        auto* time = sync->findParentComponentOfClass<staple::Wheel>();
         REQUIRE (time != nullptr);
-        CHECK (time->getTitle() == "Time");
+        CHECK (time->labelText().equalsIgnoreCase ("Time"));
+        CHECK (time->cornerIcon (staple::Wheel::Corner::lowerRight) == sync);
+        REQUIRE (time->choiceDots() != nullptr);
+        CHECK (time->choiceDots()->count() == p.parameter ("delay_style").getNumSteps());
         auto* gate = button ("Gate");
         auto* panel = gate->findParentComponentOfClass<staple::SlideOutPanel>();
         REQUIRE (panel != nullptr);
@@ -1721,7 +1724,7 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* tempo = harness::findChild<FooterReadout> (*frame, [] (auto& c) { return c.getName() == "Tempo"; });
         REQUIRE (tempo != nullptr);
         auto* tap = button ("Tap Tempo");
-        CHECK (tap->getParentComponent() == time);
+        CHECK (time->cornerIcon (staple::Wheel::Corner::lowerLeft) == tap);
         CHECK (tap->getRight() <= sync->getX());
         auto* channels = harness::findChild<staple::SegmentedSwitch> (*frame, [] (auto& c) { return c.getName() == "Time Channel"; });
         REQUIRE (channels != nullptr);
@@ -1763,12 +1766,14 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
         REQUIRE (style != nullptr);
         CHECK (bindings.loopGain (1000) > 0.999);
-        style->chip().pick (1);
+        time->choiceDots()->pick (1);
+        CHECK (time->choiceDots()->chosen() == 1);
         CHECK (bindings.read().style == DelayVisualizer::Style::tape);
         CHECK (std::abs (bindings.read().lowCutHz - 80) < 0.1);
         CHECK (std::abs (bindings.read().toneHz - 6000) < 0.1);
         session.editHistory().undo();
         CHECK (bindings.read().style == DelayVisualizer::Style::clean);
+        CHECK (time->choiceDots()->chosen() == 0);
         CHECK (bindings.loopGain (1000) > 0.999);
     }
 }
@@ -1854,8 +1859,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     p.set ("delay_mode", 0);
     CHECK_FALSE (start->isVisible());
     REQUIRE (ring ("Spread") != nullptr);
-    REQUIRE (ring ("Cross") != nullptr);
-    CHECK_FALSE (ring ("Cross")->isEnabled());
+    CHECK (ring ("Cross") == nullptr);
     CHECK_FALSE (ring ("Spread")->commitTypedText ("1/8"));
     REQUIRE (ring ("Spread")->commitTypedText ("0.02 s"));
     CHECK (std::abs (view->drawnEchoes().front().seconds - 0.395) < 0.001);
@@ -1873,35 +1877,42 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     const auto settings = p.delayBindings().read();
     CHECK (std::abs (settings.timeLeftMs - 375) < 0.01);
     CHECK (std::abs (settings.timeRightMs - 640) < 0.01);
-    auto* row = harness::findChild<staple::HeroRow> (page);
-    REQUIRE (row != nullptr);
-    auto* mix = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Mix"; });
+    auto* strip = harness::findChild<staple::ControlStrip> (page);
+    auto* wheel = harness::findChild<staple::Wheel> (page);
+    auto* mix = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.labelText().equalsIgnoreCase ("Mix"); });
+    auto* tab = harness::findChild<staple::SectionTab> (page, [] (auto& c) { return c.getName() == "Duck & Gate"; });
+    auto* card = harness::findChild<staple::SlideOutPanel> (page);
+    REQUIRE (strip != nullptr);
+    REQUIRE (wheel != nullptr);
     REQUIRE (mix != nullptr);
-    REQUIRE (row->opener (*mix) != nullptr);
-    auto* feedback = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Feedback"; });
-    REQUIRE (feedback != nullptr);
-    const auto centre = row->getY() + row->faceCentreY();
-    const auto label = row->getBottom() - staple::HeroControl::titleHeight;
+    REQUIRE (tab != nullptr);
+    REQUIRE (card != nullptr);
+    REQUIRE (wheel->satellite() != nullptr);
+    REQUIRE (wheel->choiceDots() != nullptr);
+    CHECK (&wheel->knob() == right);
+    CHECK (juce::approximatelyEqual (wheel->knob().getDiameter(), staple::tokens::knob::refined::wheelCompact));
+    CHECK (juce::roundToInt (strip->bulgeHeight()) == staple::ControlStrip::bulgeHeightFor (wheel->knob().getDiameter()));
+    wheel->satellite()->setValue (53, juce::sendNotificationSync);
+    CHECK (std::abs (p.delayBindings().read().feedback - 0.53) < 0.001);
+    CHECK (std::abs (p.delayBindings().read().timeRightMs - 640) < 0.01);
+    const auto original = wheel->getBounds();
     auto checkAlignment = [&] {
-        CHECK (tone->getY() + tone->knob().getBounds().getCentreY() == centre);
-        CHECK (tone->getY() + tone->labelTop() == label);
+        CHECK (wheel->getBounds() == original);
+        CHECK (wheel->getBounds().getCentreX() == strip->getBounds().getCentreX());
+        CHECK (tone->getY() + tone->labelTop() == wheel->getY() + wheel->labelTop());
+        CHECK (mix->getY() + mix->labelTop() == wheel->getY() + wheel->labelTop());
         CHECK (tone->getLocalBounds().contains (tone->knob().getBounds()));
-        CHECK (row->getY() + feedback->getY() + feedback->knob().getBounds().getCentreY() == centre);
-        CHECK (row->getY() + feedback->getY() + feedback->titleTop() == label);
+        CHECK (strip->getBounds().contains (tone->getBounds()));
     };
     checkAlignment();
-    row->showPanel (*mix, true, false);
-    REQUIRE (row->isPanelOpen (*mix));
+    tab->setOpen (true);
+    REQUIRE (card->isVisible());
     checkAlignment();
-    auto* slab = harness::findChild<staple::ControlSlab> (page);
-    REQUIRE (slab != nullptr);
-    CHECK (slab->getBounds().contains (row->getBounds()));
-    CHECK (slab->getBounds().contains (tone->getBounds()));
-    auto* duck = harness::findChild<staple::Knob> (*row, [] (auto& c) { return c.getTitle() == "Duck"; });
-    REQUIRE (duck != nullptr);
-    REQUIRE (duck->getParentComponent()->isVisible());
-    duck->setValue (35, juce::sendNotificationSync);
-    row->showPanel (*mix, false, false);
+    auto& duck = card->firstKnob();
+    REQUIRE (duck.isEnabled());
+    duck.setValue (35, juce::sendNotificationSync);
+    tab->setOpen (false);
+    CHECK_FALSE (card->isVisible());
     CHECK (std::abs (p.delayBindings().read().duck - 0.35) < 0.001);
     REQUIRE (ring ("Low Cut") != nullptr);
     REQUIRE (ring ("Width") != nullptr);
@@ -1910,7 +1921,10 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     p.set ("delay_mode", 2);
     checkAlignment();
     CHECK (std::abs (p.delayBindings().read().cross - 0.5) < 0.001);
+    REQUIRE (ring ("Cross") != nullptr);
+    CHECK (ring ("Spread") == nullptr);
     selector ("Style")->chip().pick (1);
+    CHECK (wheel->choiceDots()->chosen() == 1);
     CHECK (tone->valueText() == valueText::frequency (6000));
     CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
 }
@@ -1928,11 +1942,23 @@ TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters in
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         REQUIRE (harness::findChild<OutputMeter> (*frame) != nullptr);
-        auto* row = harness::findChild<staple::HeroRow> (*frame);
-        auto* slab = harness::findChild<staple::ControlSlab> (*frame);
-        REQUIRE (row != nullptr);
-        REQUIRE (slab != nullptr);
-        CHECK (slab->getBounds().contains (row->getBounds()));
+        if (info.slug == "delay1")
+        {
+            auto* wheel = harness::findChild<staple::Wheel> (*frame);
+            auto* strip = harness::findChild<staple::ControlStrip> (*frame);
+            REQUIRE (wheel != nullptr);
+            REQUIRE (strip != nullptr);
+            CHECK (strip->getBounds().getCentreX() == wheel->getBounds().getCentreX());
+            CHECK (wheel->getParentComponent()->getLocalBounds().contains (wheel->getBounds()));
+        }
+        else
+        {
+            auto* row = harness::findChild<staple::HeroRow> (*frame);
+            auto* slab = harness::findChild<staple::ControlSlab> (*frame);
+            REQUIRE (row != nullptr);
+            REQUIRE (slab != nullptr);
+            CHECK (slab->getBounds().contains (row->getBounds()));
+        }
         CHECK (frame->getWidth() <= 760);
     }
 }
@@ -1988,7 +2014,7 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
     }
 }
 
-TEST_CASE ("Gallery Delay shows the whole row and shares edits with its timing study")
+TEST_CASE ("Gallery Delay shows the whole strip and shares edits with its timing study")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -2001,12 +2027,12 @@ TEST_CASE ("Gallery Delay shows the whole row and shares edits with its timing s
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         auto* toggle = harness::findChild<FooterAdvanced> (*frame);
-        auto* row = harness::findChild<staple::HeroRow> (*frame);
-        auto* panel = harness::findChild<staple::ControlSlab> (*frame);
+        auto* wheel = harness::findChild<staple::Wheel> (*frame);
+        auto* panel = harness::findChild<staple::ControlStrip> (*frame);
         CHECK (toggle == nullptr);
-        REQUIRE (row != nullptr);
+        REQUIRE (wheel != nullptr);
         REQUIRE (panel != nullptr);
-        const auto original = row->getBounds();
+        const auto original = wheel->getBounds();
         const auto closed = panel->getBounds();
         for (const auto* name : { "Pitch", "Resonance" })
         {
@@ -2023,7 +2049,7 @@ TEST_CASE ("Gallery Delay shows the whole row and shares edits with its timing s
         knob->knob().setValue (12, juce::sendNotificationSync);
         CHECK (std::abs (copy->knob().getValue() - 12) < 0.01);
         CHECK (panel->getBounds() == closed);
-        CHECK (row->getBounds() == original);
+        CHECK (wheel->getBounds() == original);
         copy->knob().setValue (7, juce::sendNotificationSync);
         CHECK (std::abs (knob->knob().getValue() - 7) < 0.01);
     }
@@ -2131,16 +2157,13 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
             CHECK (changedPixels (band3, centre (*gain)) == 0);
             continue;
         }
-        const bool gate = info.slug == "gate1";
-        auto* hero = harness::findChild<staple::HeroControl> (*frame, [gate] (auto& k) {
-            return k.getTitle() == (gate ? "Threshold" : "Time");
-        });
-        REQUIRE (hero != nullptr);
-        auto& knob = hero->knob();
-        REQUIRE (knob.paintFaceContent != nullptr);
-        auto before = centre (knob);
-        if (gate)
+        if (info.slug == "gate1")
         {
+            auto* hero = harness::findChild<staple::HeroControl> (*frame, [] (auto& k) { return k.getTitle() == "Threshold"; });
+            REQUIRE (hero != nullptr);
+            auto& knob = hero->knob();
+            REQUIRE (knob.paintFaceContent != nullptr);
+            auto before = centre (knob);
             auto* ring = harness::findChild<staple::RangeRing> (*hero);
             auto* open = harness::findChild<plugkit::ui::ThresholdLine> (*frame);
             auto* close = harness::findChild<plugkit::ui::CloseLine> (*frame);
@@ -2180,17 +2203,25 @@ TEST_CASE ("Gallery knob faces follow band selection, gate threshold and the act
         }
         else
         {
+            auto* wheel = harness::findChild<staple::Wheel> (*frame);
+            REQUIRE (wheel != nullptr);
+            auto& knob = wheel->knob();
+            // The Wheel paints its value over the knob and its other children.
+            const auto reading = [&] {
+                return wheel->createComponentSnapshot (knob.getBounds().withSizeKeepingCentre (100, 36));
+            };
+            auto before = reading();
             processor.set ("echo_note", 22);
-            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (changedPixels (before, reading()) > 5);
             CHECK (knob.tooltipValue().contains ("dotted"));
-            before = centre (knob);
+            before = reading();
             processor.set ("delay_sync", 0);
-            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (changedPixels (before, reading()) > 5);
             processor.set ("delay_mode", 1);
             processor.set ("echo_right_ms", 640);
-            before = centre (knob);
+            before = reading();
             processor.set ("delay_channel", 1);
-            CHECK (changedPixels (before, centre (knob)) > 5);
+            CHECK (changedPixels (before, reading()) > 5);
             CHECK (knob.tooltipValue().contains ("640"));
         }
     }

@@ -8,6 +8,7 @@
 #include "staple/controls/SegmentedSwitch.h"
 #include "ValueText.h"
 #include "staple/Help.h"
+#include "staple/controls/EnvelopeInset.h"
 #include "staple/controls/HeroControl.h"
 #include "staple/controls/HeroRow.h"
 #include "staple/controls/LabelledKnob.h"
@@ -38,6 +39,35 @@ inline std::array<juce::NormalisableRange<double>, 3> timingTravel (double attac
 inline juce::String timeText (double ms)
 {
     return valueText::time (ms, ms < 0.95 ? valueText::TimeDecimals { .belowTenMs = 2 } : valueText::TimeDecimals {});
+}
+
+inline constexpr std::array<const char*, 3> timingNames { "Attack", "Hold", "Release" };
+
+// Travel and readouts always use milliseconds. For automated trims the editor supplies
+// timeNow and valueFor on each part to translate between the trim and the effective time.
+inline std::vector<staple::EnvelopeInset::Part> timingParts (juce::RangedAudioParameter& attack, juce::RangedAudioParameter& hold,
+                                                              juce::RangedAudioParameter& release,
+                                                              const std::array<juce::NormalisableRange<double>, 3>& travel)
+{
+    using Part = staple::EnvelopeInset::Part;
+    constexpr std::array kinds { Part::Kind::rise, Part::Kind::hold, Part::Kind::fall };
+    const std::array parameters { &attack, &hold, &release };
+    std::vector<Part> parts;
+    for (size_t i = 0; i < timingNames.size(); ++i)
+    {
+        const auto& range = travel[i];
+        parts.push_back ({ .name = timingNames[i],
+                           .parameter = parameters[i],
+                           .kind = kinds[i],
+                           .positionOf = [range] (double ms) {
+                               return static_cast<float> (range.convertTo0to1 (range.snapToLegalValue (ms)));
+                           },
+                           .timeAt = [range] (float position) {
+                               return range.convertFrom0to1 (juce::jlimit (0.0, 1.0, static_cast<double> (position)));
+                           },
+                           .text = timeText });
+    }
+    return parts;
 }
 
 // One layout for the product and Gallery. All dimensions are logical pixels.

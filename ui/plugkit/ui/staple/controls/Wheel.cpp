@@ -95,6 +95,11 @@ void WheelDots::setChosen (int index)
 void WheelDots::pick (int index)
 {
     const int clamped = juce::jlimit (0, choices.size() - 1, index);
+    if (onPick && ! stepless)
+    {
+        onPick (clamped);
+        return;
+    }
     attachment.setValueAsCompleteGesture (static_cast<float> (clamped));
     if (stepless)
         setAt (static_cast<float> (clamped));
