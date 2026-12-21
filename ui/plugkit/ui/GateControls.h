@@ -226,7 +226,7 @@ struct DetectorControls final : eq::EqHost
         for (size_t i = 0; i < inputs.size(); ++i)
             updates[i] = std::make_unique<juce::ParameterAttachment> (*inputs[i], refresh);
         refresh (0);
-        display.setDisplayHelp ("Drag either cut horizontally to change what the gate hears. Use Low Cut or High Cut to switch it on.", "Detector");
+        display.setDisplayHelp ("Select a cut to inspect it. Turn on Low Cut or High Cut before dragging its node horizontally.", "Detector");
         unit.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
         unit.setBorderSize ({});
         unit.setColour (juce::Label::textColourId, staple::tokens::colour::text2);

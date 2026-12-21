@@ -22,8 +22,8 @@ namespace plugkit::ui
 // - **Detection Free Band:** a handle at its Frequency, across, and its Gain, up and down on +/- 30 dB (the Gain's range)
 //   about the display's middle: a drag sets both; Alt held, an up and down drag sets its Q instead (up narrows it), as
 //   does the mouse wheel over it.
-// - **Looks:** the control handle (staple::handles), dimmed to its off look while its band is off; a drag still sets an
-//   off band, as its knobs do. A handle hovered or dragged shows its readout card: the band and its value(s).
+// - **Looks:** the control handle (staple::handles), dimmed while its band is off. A dim handle selects the band
+//   without changing it. A handle hovered or dragged shows its readout card: the band and its value(s).
 // - **Edits:** a drag, its Frequency and Gain together, is one undo step; Shift drags finely, as on the insets
 //  ; each wheel move over the Free band is one step.
 // - **Follows** the parameters on the editor's tick, so a knob, the host or undo moves the handles.

@@ -18,7 +18,7 @@ Turn on **Hum**. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. W
 
 1. Choose **Monitor** under **Quality** in the footer. Wait for the host to apply it. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
 2. Start playback and press **Learn** at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
-3. Once the profile is ready, turn on **Denoise** and try Wiener with Amount at 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click again to return to the mix.
+3. Once the profile is ready, turn on **Denoise** and try Wiener with Amount at 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click **Stop Listening** to return to the mix.
 
 ### Noise in pauses
 
@@ -34,7 +34,7 @@ Input → Hum → Denoise → Expand → Mix with the time-aligned original → 
 
 Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum can invalidate the measurement. Changing Expand or Output does not require learning again. Monitor and Studio ease spectral reduction on sudden attacks. When Denoise and Expand both reduce a fading sound, a little background may return as the engine preserves the note.
 
-**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. It ignores Mix. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. Click **Listen Removed** again to restore normal output and reapply Mix. The meter label returns from REMOVED to OUT. Closing the editor, engaging bypass or loading a session ends audition.
+**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. It ignores Mix. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. The button changes to **Stop Listening**. Click it to restore normal output and reapply Mix. The meter label returns from REMOVED to OUT. Closing the editor, engaging bypass or loading a session ends audition.
 
 ## Controls
 
@@ -71,6 +71,8 @@ The graph compares Input with the profile. During Learn the capture trace is pro
 Open **Advanced** at the right of the panel. The lower row has two groups. **Hum** on the left contains Q, Gate floor and Hum hysteresis. **Expand** on the right contains Attack, Hold, Release and Hysteresis. Denoise uses only the main row. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. Switching Hum or Expand off dims and disables that section’s knobs, including its Advanced settings. Hum mode also follows Hum power. The power switches and Advanced remain accessible. Turning a section back on restores its current settings, including changes made by automation while it was off.
 
 ### Denoise
+
+[Audition with Stop Listening and the REMOVED meter](images/noise1-removed.png)
 
 [Learned profile](images/noise1-profile.png)
 

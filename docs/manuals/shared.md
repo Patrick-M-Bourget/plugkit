@@ -10,6 +10,18 @@
 4. Use the curved arrows for Undo and Redo. With the editor receiving keystrokes, try Cmd+Z on macOS or Ctrl+Z on Windows. Add Shift to redo. Some hosts intercept shortcuts.
 5. Save a user preset from the preset browser if you want to recall the result in another session. A DAW session can remember more than an individual preset, such as the comparison state.
 
+## Try a different sound and switch back
+
+Choose a setup in the editor, then use Undo and Redo once each while the same passage plays. One step recalls the whole group of changes.
+
+| Choice | What to listen for |
+| --- | --- |
+| Comp1 Style | Check the timing and level. The setup also changes Follow, Auto Gain, Gate and the output limiter. |
+| Gate1 Source | Timing, Ratio and detector filters can change. Lookahead switches off. Threshold and Depth stay put. |
+| Delay1 Style | The dots around Time and the Style menu both load Low Cut and Tone. Listen to the repeats. |
+| Limiter1 Style | The editor loads Attack and Release together with Style. Check transients and recovery. |
+| Reverb1 Space | Blend between spaces with the other controls left in place. |
+
 ## Adjust a control
 
 | Action | How |

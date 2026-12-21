@@ -29,7 +29,7 @@ A count of writes in the editor commands reveals four different meanings of a sh
 | Editor action | Scope in current code | Suggested help before choosing |
 | --- | --- | --- |
 | Comp1 Style | 21 entries including Follow, Auto Gain, timing, Gate, output limiter and ceiling | “Loads a starting setup, including Gate and Limiter. Undo restores yours.” |
-| Gate1 Source | 15 entries including timing trims, Ratio, Knee, Hysteresis, key filters and Lookahead | “Resets response and filters and switches Lookahead off. Keeps Threshold and Depth.” |
+| Gate1 Source | 14 entries including timing trims, Ratio, Knee, Hysteresis, key filters and Lookahead | “Resets response and filters and switches Lookahead off. Keeps Threshold and Depth.” |
 | Delay1 Style | 3 entries including Low Cut and Tone | “Loads the style and both filter settings.” |
 | Limiter1 Style | 3 entries including Attack and Release | “Loads the style’s Attack and Release.” |
 | Reverb1 Space | Morphs between spaces while preserving other knob settings | “Drag to blend spaces. Your other controls stay put.” |

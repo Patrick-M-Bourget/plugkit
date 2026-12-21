@@ -14,6 +14,8 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/LimiterStrip.h"
+#include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/ViewSwitch.h"
@@ -428,7 +430,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const auto original = caption->getBounds();
                     listen->setToggleState (true, juce::sendNotificationSync);
                     pump (240);
-                    check (processor.listeningRemoved(), "Listen Removed");
+                    check (processor.listeningRemoved() && listen->getButtonText() == "Stop Listening", "Listen Removed");
                     check (caption->getName() == "REMOVED" && caption->getBounds() == original
                            && caption->textWidth() <= caption->getWidth() && inputCaption->getRight() <= caption->getX(),
                            "audition caption stays aligned and fits");
@@ -437,7 +439,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (520);
                     check (! processor.listeningRemoved() && plot->hasOverlay() && ! learn->isEnabled()
                            && EditorShell::signalActivity (*plot) <= 0, "quiet bypass retains profile");
-                    check (caption->getName() == "OUT", "bypass restores output caption");
+                    check (caption->getName() == "OUT" && listen->getButtonText() == "Listen Removed", "bypass restores output caption and action");
                     save ("-bypass");
                     studies.set ("bypass", 0);
                     pump (480);
@@ -586,6 +588,28 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (std::abs (gain->getValue()) < 0.001, "pan preserves gain");
             const auto slot = readout.getBounds();
             auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+            // Include hidden and linked settings, not just the selected menu item.
+            const auto snapshot = [&] {
+                std::vector<float> state;
+                for (auto* p : editor->getAudioProcessor()->getParameters())
+                    state.push_back (p->getValue());
+                return state;
+            };
+            const auto groupedChoice = [&] (auto choose) {
+                const auto before = snapshot();
+                const int count = history.undoSteps();
+                choose();
+                pump (160);
+                const auto after = snapshot();
+                check (before != after && history.undoSteps() == count + 1, "one grouped choice");
+                if (history.undoSteps() != count + 1) return;
+                history.undo();
+                pump (160);
+                check (snapshot() == before, "Undo restores every parameter");
+                history.redo();
+                pump (160);
+                check (snapshot() == after, "Redo restores every parameter");
+            };
             const auto wheelSteps = history.undoSteps();
             const auto centre = gain->getFaceCentre();
             const auto outer = centre.translated (0, -gain->getFaceRadius() - 5);
@@ -961,7 +985,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto beforeStyle = history.undoSteps();
                 const int originalStyle = dots->chosen();
                 const int targetStyle = originalStyle == 1 ? 0 : 1;
-                dots->pick (targetStyle);
+                groupedChoice ([&] { dots->pick (targetStyle); });
                 pump (160);
                 const auto voice = studies.delayBindings().read();
                 check (dots->chosen() == targetStyle && style->chip().getButtonText() == dots->chosenName()
@@ -1165,7 +1189,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (350);
                 if (! checkSlideOut (staple::Icon::transients)) return false;
                 const auto start = history.undoSteps();
-                edit ("comp_style", 2);
+                groupedChoice ([&] { edit ("comp_style", 2); });
                 check (parameter ("style")->getCurrentValueAsText() == "FET" && read ("comp_follow") > 0.5f, "production style");
                 edit ("comp", 75);
                 const auto threshold = read ("comp_threshold"), ratio = read ("ratio");
@@ -1235,7 +1259,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* source = parameter ("gate_source");
                 auto* trim = parameter ("gate_release_trim");
                 if (! ratio || ! source || ! trim) return false;
-                studies.set ("gate_source", 1);
+                groupedChoice ([&] { studies.set ("gate_source", 1); });
                 pump (90);
                 check (juce::roundToInt (source->convertFrom0to1 (source->getValue())) == 1, "Source");
                 studies.set ("gate_strength", 1);
@@ -1273,6 +1297,32 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (180);
                 check (match && staple::helpAt (match).text != offHelp, "Match explains readiness after target selection");
                 studies.set ("limiter_target", studies.parameter ("limiter_target").convertFrom0to1 (previous));
+            }
+            if (info.slug == "limiter1")
+            {
+                auto* controls = first<LimiterStrip> (*editor);
+                if (! controls || ! controls->style().onChange) return false;
+                const int target = parameter ("style")->getValue() == 0 ? 1 : 0;
+                groupedChoice ([&] { controls->style().onChange (target); });
+                history.undo();
+                pump (160);
+
+                auto* display = first<LimiterDisplay> (*editor);
+                if (! display) return false;
+                auto& unity = display->unityButton();
+                auto& delta = display->deltaButton();
+                const auto bounds = delta.getBounds();
+                const auto steps = history.undoSteps();
+                for (bool active : { true, false })
+                {
+                    unity.setToggleState (active, juce::sendNotificationSync);
+                    delta.setToggleState (active, juce::sendNotificationSync);
+                    pump (180);
+                    check (unity.getButtonText() == (active ? "Unity On" : "Unity")
+                           && delta.getButtonText() == (active ? "Delta On" : "Delta")
+                           && bounds == delta.getBounds() && history.undoSteps() == steps, "monitoring labels and stable targets");
+                    if (active) save ("-monitoring");
+                }
             }
             if (info.slug == "comp1" || info.slug == "limiter1")
             {
