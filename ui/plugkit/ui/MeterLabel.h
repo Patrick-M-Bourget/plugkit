@@ -16,6 +16,21 @@ class MeterLabel final : public juce::Component
 public:
     explicit MeterLabel (const juce::String& text);
 
+    // The meter and caption share a parent. Keep the caption outside the meter hit target.
+    void place (juce::Component& meter, juce::Rectangle<int> column)
+    {
+        setBounds (column.removeFromBottom (lineHeight));
+        meter.setBounds (column);
+    }
+
+    void setText (const juce::String& text)
+    {
+        const auto next = text.toUpperCase();
+        if (getName() == next) return;
+        setName (next);
+        repaint();
+    }
+
     void paint (juce::Graphics& g) override;
 
     // The width its text takes, rounded up to whole pixels.

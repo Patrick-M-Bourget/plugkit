@@ -197,14 +197,30 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     editor.footer.viewSwitch().onClick();
     CHECK (editor.compactStrip.isVisible());
     CHECK (editor.compactPeak.isVisible());
+    const auto peaks = editor.compactPeak.getBounds();
+    const auto reduction = editor.compactReduction.getBounds();
+    CHECK (peaks.getBottom() < reduction.getY());
+    CHECK (peaks.getX() > editor.scaleChip.getRight());
+    CHECK (peaks.getWidth() == reduction.getWidth());
+    const auto originalScale = editor.scaleIndex;
+    const auto loudness = std::find_if (editor.scales.begin(), editor.scales.end(), [] (const auto& scale) { return scale.loudness; });
+    REQUIRE (loudness != editor.scales.end());
+    editor.scaleChip.pick (static_cast<int> (loudness - editor.scales.begin()));
+    CHECK (editor.loudnessPanel.isVisible());
+    CHECK_FALSE (editor.compactPeak.isVisible());
+    CHECK_FALSE (editor.compactReduction.isVisible());
+    CHECK (editor.loudnessPanel.getBounds() == peaks.getUnion (reduction));
+    editor.scaleChip.pick (originalScale);
+    CHECK_FALSE (editor.loudnessPanel.isVisible());
+    CHECK (editor.compactPeak.getBounds() == peaks);
+    CHECK (editor.compactReduction.getBounds() == reduction);
     CHECK_FALSE (editor.display.isVisible());
     CHECK (editor.getWidth() == 960);
     CHECK (editor.getHeight() == 520);
     editor.footer.viewSwitch().onClick();
     CHECK (editor.strip.isVisible());
     CHECK_FALSE (editor.compactStrip.isVisible());
-    session.pickUiScale (150);
-    editor.applyUiScale();
+    editor.footer.uiScaleMenu().pick (150);
     CHECK (editor.getWidth() == gallery::preview::Editor::width * 3 / 2);
     CHECK (frame->viewport.getHorizontalScrollBar().isVisible());
     editor.footer.outputPopover().openFrom (editor.footer.outputReadout());
@@ -651,7 +667,7 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     editor.showLoudness.setToggleState (true, juce::dontSendNotification);
     editor.showLoudness.onClick();
     CHECK (editor.standing.isVisible());
-    CHECK (editor.display.getWidth() < wide);
+    CHECK (editor.display.getWidth() == wide - editor.standing.getWidth() - limiterMeters::gap);
     CHECK (editor.standing.getX() > editor.outputMeter.getRight());
     auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
         return &c != horizontal && &c != &frame->editor.loudnessPanel && &c != &frame->editor.standing;
@@ -1603,6 +1619,42 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
         CHECK (footer->uiScaleMenu().shownPercent() == 125);
         footer->uiScaleMenu().pick (100);
         CHECK (footer->uiScaleMenu().shownPercent() == 100);
+    }
+}
+
+TEST_CASE ("Gallery Duck and Gate share a key selector and undo the source change in one step")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    for (const auto* slug : { "delay1", "reverb1" })
+    {
+        CAPTURE (slug);
+        gallery::GalleryProcessor processor;
+        const auto& pages = gallery::pages();
+        const auto info = std::find_if (pages.begin(), pages.end(), [slug] (const auto& item) { return item.slug == slug; });
+        REQUIRE (info != pages.end());
+        gallery::Page page (*info, processor, gallery::State::rest, 1080);
+        page.applyState();
+        auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
+        REQUIRE (frame != nullptr);
+        auto* panel = harness::findChild<staple::SlideOutPanel> (*frame);
+        REQUIRE (panel != nullptr);
+        auto* key = harness::findChild<staple::ChoiceChip> (*panel);
+        REQUIRE (key != nullptr);
+        CHECK (staple::helpAt (key).title == "Key Source");
+        CHECK (staple::helpAt (key).text.contains ("simulated"));
+        REQUIRE (panel->threshold().readLevel != nullptr);
+        CHECK (std::isfinite (panel->threshold().readLevel()));
+
+        auto& source = processor.parameter (info->slug == "delay1" ? "delay_key" : "reverb_key");
+        auto& history = frame->session.editHistory();
+        const auto steps = history.undoSteps();
+        REQUIRE (source.getValue() < 0.5f);
+        key->pick (1);
+        CHECK (key->getButtonText() == "Sidechain");
+        CHECK (source.getValue() > 0.5f);
+        REQUIRE (history.undoSteps() == steps + 1);
+        history.undo();
+        CHECK (source.getValue() < 0.5f);
     }
 }
 

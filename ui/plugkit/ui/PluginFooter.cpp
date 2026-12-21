@@ -1,4 +1,5 @@
 #include "PluginFooter.h"
+#include "EditorShell.h"
 
 #include "staple/Tokens.h"
 #include "staple/Help.h"
@@ -55,8 +56,18 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
     }
     else
         staple::setHelp (output, "Drag, scroll or use arrows. Shift for fine steps. Double-click or press Home for 0 dB.", "Output");
+    // Resolve the containing shell at pick time. A standalone footer can still
+    // exercise the session without a window, and custom editors can override either callback.
+    const auto resizeEditor = [this] {
+        if (auto* shell = findParentComponentOfClass<EditorShell>())
+            shell->applyUiScale();
+    };
+    uiScale.onPicked = [resizeEditor] (int) { resizeEditor(); };
     if (config.viewSwitch && session.offersCompactView())
+    {
         views = std::make_unique<ViewSwitch> (session);
+        views->onPicked = resizeEditor;
+    }
     for (juce::Component* child : { static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&uiScale) })
         addAndMakeVisible (*child);
     if (views != nullptr)
