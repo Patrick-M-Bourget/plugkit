@@ -60,9 +60,16 @@ public:
         // The held number's colour for a held level; text1, or meterClip above 0 dB, unless given (limiter1's is meter1,
         // green, while the held peak stays under the Ceiling).
         std::function<juce::Colour (double heldDb)> numberColour;
+        bool showUnit = false;
+        juce::String rowLabel;
+        // A non-consuming snapshot taken once on the editor tick, before both views read it.
+        std::function<double (int channel)> peakDb;
+        std::function<bool()> truePeak;
     };
 
     PeakMeter (std::vector<std::unique_ptr<LevelReading>> readings, const juce::String& name, Config config);
+
+    PeakMeter (const juce::String& name, Config config) : PeakMeter ({}, name, std::move (config)) {}
 
     // A bar per member of Record, from history; a level's floor is its lowDb, a reduction's 0.
     template <typename Record>
@@ -99,6 +106,8 @@ public:
     double heldDb() const { return held; }
     juce::String numberText() const;
     void reset();
+    juce::String unit() const;
+    void shareResetWith (PeakMeter& other) { other.resetSerial = resetSerial; }
 
     // How far along the scale a level reaches: 0 at lowDb (a reduction's 0 dB) to 1 at highDb (a reduction's lowDb).
     double position (double db) const;
@@ -123,7 +132,8 @@ private:
     {
         std::vector<std::unique_ptr<LevelReading>> readings;
         for (const auto member : members)
-            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? config.lowDb : 0.0));
+            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? config.lowDb : 0.0,
+                                                                      std::numeric_limits<double>::infinity(), false));
         return readings;
     }
 
@@ -138,6 +148,10 @@ private:
     std::vector<std::unique_ptr<LevelReading>> readings;
     Config settings;
     std::vector<double> shown, ticks, tickHeldFor;
+    void clearHold();
+    std::shared_ptr<unsigned> resetSerial = std::make_shared<unsigned> (0);
+    unsigned lastReset = 0;
+    bool readsTruePeak = false;
     double held;
     bool moving = false;
 };

@@ -729,6 +729,11 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (true, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    REQUIRE (harness::settleUntil ([&] { return editor.feed->loudnessPaused() && ! editor.fullTargets.match.isEnabled(); }));
+    CHECK (editor.feed->plan().state == MatchPlan::State::monitoring);
+    study->deltaButton().setToggleState (false, juce::dontSendNotification);
+    study->deltaButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return ! editor.feed->loudnessPaused(); }));
     CHECK (editor.inputMeter.getRight() < editor.display.getX());
     CHECK (editor.display.getRight() < editor.grMeter.getX());
     CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);

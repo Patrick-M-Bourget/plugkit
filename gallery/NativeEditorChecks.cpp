@@ -184,6 +184,21 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
     for (int pass = 0; pass < (menusOnly ? 1 : 2); ++pass)
         for (auto& info : pages())
         {
+            if (pass == 0 && info.slug == "meters" && ! menusOnly && (only.isEmpty() || only == "limiter1"))
+            {
+                Page meters (info, fallback, State::rest, 1080);
+                root.addAndMakeVisible (meters);
+                meters.applyState();
+                pump (150);
+                auto* vu = first<VuMeter> (meters);
+                if (! vu || ! vu->isShowing() || vu->readingDb (0) <= -60 || vu->readingDb (1) <= -60) return false;
+                auto* specimen = vu->findParentComponentOfClass<Specimen>();
+                if (! specimen) return false;
+                const auto study = meters.createComponentSnapshot (meters.getLocalArea (specimen, specimen->getLocalBounds()));
+                juce::MemoryOutputStream png;
+                if (! juce::PNGImageFormat().writeImageToStream (study, png)
+                    || ! folder.getChildFile ("stereo-vu.png").replaceWithData (png.getData(), png.getDataSize())) return false;
+            }
             const auto* product = findProduct (info.slug);
             if (! product || (only.isNotEmpty() && info.slug != only)) continue;
             auto test = std::find_if (std::begin (cases), std::end (cases), [&] (const Test& c) { return info.slug == c.slug; });
@@ -275,6 +290,27 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "eq1") checkChoice ("Display Range");
             if (info.slug == "limiter1")
             {
+                auto* screen = first<LimiterDisplay> (*editor);
+                if (! screen) return false;
+                auto& vu = screen->vuMeter();
+                auto& tab = screen->views().segment (1);
+                check (screen->getComponentAt (screen->getLocalPoint (&tab, tab.getLocalBounds().getCentre())) == &tab, "VU tab hit area");
+                tab.onClick();
+                pump (380);
+                check (vu.isShowing() && ! screen->graph().isShowing(), "VU replaces history");
+                check (vu.readingDb (0) > -60 && vu.readingDb (1) > -60, "stereo VU follows audio");
+                save ("-vu");
+                vu.calibration().chip().pick (1);
+                check (juce::approximatelyEqual (vu.referenceDb(), -18.0f), "VU calibration");
+                vu.calibration().chip().pick (2);
+                screen->views().segment (0).onClick();
+                pump (260);
+                check (! vu.isShowing() && screen->graph().isShowing(), "return to Level");
+                auto* show = first<staple::PillButton> (*editor, "Loudness", true);
+                if (! show) return false;
+                if (! show->getToggleState()) show->setToggleState (true, juce::sendNotificationSync);
+                pump (150);
+                save ("-loudness");
                 checkChoice ("Loudness Reading");
                 checkChoice ("Loudness Scale");
             }
@@ -479,15 +515,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 {
                     auto* peak = first<PeakMeter> (*editor, name);
                     if (! peak || ! peak->isShowing()) return false;
-                    const auto captionName = juce::String (name) == "Input" ? "IN" : juce::String (name) == "Output" ? "OUT" : "GR";
+                    const auto captionName = juce::String (name) == "Input" ? "DRIVE" : juce::String (name) == "Output" ? "OUT" : "GR";
                     auto* label = first<MeterLabel> (*editor, captionName, true);
                     check (label && label->getParentComponent() == peak->getParentComponent()
-                           && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX()
+                           && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX() + (juce::String (captionName) == "GR" ? 11 : 0)
                            && label->textWidth() <= label->getWidth(), "Full meter caption fits below its own bar");
                     strip.showHelpOf (peak);
                     pump (160);
                     check (strip.shown().title == name && strip.shown().text.contains ("Space")
-                           && strip.shown().text.endsWith (peak->config().kind == PeakMeter::Kind::reduction ? " dB" : " dBFS"),
+                           && strip.shown().text.endsWith (" " + peak->unit()),
                            "held peak in meter help");
                     save ("-meter-" + juce::String (name).toLowerCase().replace (" ", "-"));
                 }
@@ -1367,6 +1403,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             if (info.slug == "limiter1")
             {
+                // Start a new metering pass after exercising bypass, trim and pan.
+                auto* out = first<PeakMeter> (*editor, "Output", true);
+                if (! out) return false;
+                out->reset();
+                pump (800);
                 auto* match = first<juce::Button> (*editor, "Match", true);
                 const auto previous = studies.parameter ("limiter_target").getValue();
                 studies.set ("limiter_target", 5);
@@ -1382,9 +1423,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "limiter1")
             {
                 auto* controls = first<LimiterStrip> (*editor);
-                if (! controls || ! controls->style().onChange) return false;
+                auto* style = first<FooterSelector> (*editor, "Style", true);
+                if (! controls || ! style) return false;
                 const int target = parameter ("style")->getValue() == 0 ? 1 : 0;
-                groupedChoice ([&] { controls->style().onChange (target); });
+                groupedChoice ([&] { style->chip().pick (target); });
                 history.undo();
                 pump (160);
 
@@ -1404,9 +1446,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                            && bounds == delta.getBounds() && history.undoSteps() == steps, "monitoring labels and stable targets");
                     if (active) save ("-monitoring");
                 }
+                auto* out = first<PeakMeter> (*editor, "Output", true);
+                if (! out) return false;
+                out->reset();
+                pump (800);
             }
             if (info.slug == "comp1" || info.slug == "limiter1")
             {
+                auto* limiter = first<LimiterStrip> (*editor, {}, true);
+                if (limiter)
+                {
+                    limiter->timingTab().setOpen (true);
+                    pump (280);
+                    save ("-timing");
+                }
                 auto* button = first<staple::IconButton> (*editor, "Auto Release", true);
                 auto* dial = first<staple::Knob> (*editor, "Release", true);
                 auto* automatic = parameter ("auto_release");
@@ -1428,6 +1481,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (180);
                 check (button->getToggleState() == on && (studies.parameter ("auto_release").getValue() >= 0.5f) == on,
                        "Auto Release undo reaches study");
+                if (limiter) limiter->timingTab().setOpen (false);
             }
             if (test->compact)
             {

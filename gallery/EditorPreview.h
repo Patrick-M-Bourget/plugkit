@@ -17,6 +17,7 @@
 #include <numbers>
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/LimiterDisplay.h"
+#include "plugkit/VuDetector.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/LimiterMeterLayout.h"
@@ -73,6 +74,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
     explicit PreviewHistory (GalleryProcessor& p) : processor (p), output (p.parameterState())
     {
+        vu.prepare (48000);
         dc.prepare (2, 48000, 10.0);
         dcShare.configure (plugkit::glideTimeConstantSeconds * 48000, 1.0e-6);
         dither.prepare (48000, 2);
@@ -148,20 +150,37 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
             };
             const double drive = dry ? 1.0 : gain;
             const auto gr = limiter.takeReduction();
-            const double amount = dry ? 0 : gr.transientDb + gr.releaseDb + gr.catchDb;
+            const double amount = dry ? 0 : gr.totalDb;
             dest[i] = { peakDb (samples[0], 1), peakDb (samples[1], 1),
                         peakDb (dryLeft, drive), peakDb (dryRight, drive), amount };
-            if (loudness != nullptr) loudness->push (samples);
+            if (dry) vu.reset();
+            else vu.process (samples, 2, 16);
+            if (loudness != nullptr)
+            {
+                loudness->setMonitoring (dry || unity || delta);
+                loudness->push (samples);
+            }
             peakReduction = std::max (peakReduction, amount);
         }
         const double reduction = ballistics.update (peakReduction, count / 3000.0);
-        if (display != nullptr) display->setGainReduction (reduction);
-        if (study != nullptr) study->setGainReduction (reduction);
+        for (auto* view : { display.getComponent(), study.getComponent() })
+            if (view != nullptr)
+            {
+                view->vuMeter().setLevels (vu.levels());
+                view->setGainReduction (reduction);
+                view->ceilingLine().setTruePeak (processor.parameter ("true_peak").getValue() >= 0.5f);
+                if (loudness != nullptr)
+                {
+                    const auto levels = loudness->readLoudness();
+                    view->setLoudness (levels.shortTerm, levels.integrated, unity || delta || loudness->loudnessPaused());
+                }
+            }
         return count;
     }
     juce::Component::SafePointer<LimiterDisplay> display, study;
     GalleryProcessor& processor;
     OutputParameterReader output;
+    plugkit::VuDetector vu;
     plugkit::dynamics::TwoStageLimiter limiter;
     plugkit::DcBlocker dc;
     plugkit::Smoother dcShare;
@@ -263,7 +282,7 @@ public:
     }
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
-          graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass),
+          graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass, &PreviewPeak::reduction),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
               [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }),
@@ -273,9 +292,11 @@ public:
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        limiterOutput (p, PeakMeter::Orientation::standing)),
           standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
-          strip (parameters (p), LimiterStrip::Variant::full, chooseStyle (parameters (p), session.editHistory())),
+          strip (parameters (p), LimiterStrip::Variant::full),
+          style (p.parameter ("limiter_style"), session.editHistory(), "Style",
+                 FooterSelector::presetChoice ({ .choose = chooseStyle (parameters (p), session.editHistory()) })),
           sessionRef (session),
-          compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
+          compactStrip (parameters (p), LimiterStrip::Variant::compact),
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", limiterOutput (p, PeakMeter::Orientation::lying)),
           compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::lying)),
           loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
@@ -297,6 +318,7 @@ public:
         showLoudness.onClick = [this] { resized(); };
         qualityCard.attachTo (quality, footer);
         quality.setButtonText (qualityText (qualityParameters));
+        footer.addLeft (style);
         footer.addLeft (quality);
         for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth, &qualityParameters.dc })
             readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {
@@ -306,7 +328,7 @@ public:
         followBypass.sendInitialUpdate();
         source.display = &display;
         source.loudness = feed.get();
-        graph.setLoudnessLine ([this] { return feed->readLoudness().shortTerm; });
+
 
         int order = firstFocusOrder;
         for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip, &standing, &compactStrip, &scaleChip, &compactPeak, &compactReduction, &loudnessPanel })
@@ -347,10 +369,11 @@ public:
     PeakHistoryGraph graph;
     LimiterDisplay display;
     PeakMeter grMeter, inputMeter, outputMeter;
-    MeterLabel grLabel { "GR" }, inLabel { "In" }, outLabel { "Out" };
+    MeterLabel grLabel { "GR" }, inLabel { "Drive" }, outLabel { "Out" };
     LoudnessPanel standing;
     staple::PillButton showLoudness { "Loudness" };
     LimiterStrip strip;
+    FooterSelector style;
     Session& sessionRef;
     LimiterStrip compactStrip;
     PeakMeter compactPeak, compactReduction;

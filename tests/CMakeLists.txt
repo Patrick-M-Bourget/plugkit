@@ -80,6 +80,7 @@ add_executable(plugkit_dsp_tests
     TransferCurveTest.cpp
     TwoStageLimiterTest.cpp
     UnitsTest.cpp
+    VuDetectorTest.cpp
     WetGateTest.cpp
 )
 target_link_libraries(plugkit_dsp_tests PRIVATE plugkit::dsp plugkit::test_support Catch2::Catch2WithMain)

@@ -29,12 +29,15 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
 {
     setName ("LimiterDisplay");
     addAndMakeVisible (peaks);
+    addChildComponent (vu);
+    tabs.setRefined (true);
+    tabs.setChosen (0);
+    addAndMakeVisible (tabs);
+    staple::setHelp (tabs, "Level shows peak history and reduction. VU follows average output level.", "View");
     addAndMakeVisible (ceiling);
-    staple::setHelp (ceiling, "Drag down to leave more headroom; the output never goes above this line.", "Ceiling");
+    staple::setHelp (ceiling, "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
-    // One combined waveform (Pat, Dec 13, as Pro-L 2's): the louder channel rising from the bottom, what the limiter took
-    // off hanging from the top with a tag on each half-second's deepest, and the Short-term loudness as an orange line,
-    // with one Ceiling Line across it.
+    // One graph for both channels with a permanent, editable Ceiling readout above it.
     peaks.setLayout (plugkit::ui::PeakHistoryGraph::Layout::combined);
     ceiling.setCombined (true);
 
@@ -64,7 +67,7 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&unity), static_cast<juce::Component*> (&delta),
-                                static_cast<juce::Component*> (&speed), static_cast<juce::Component*> (&ceiling) })
+                                static_cast<juce::Component*> (&speed), static_cast<juce::Component*> (&tabs), static_cast<juce::Component*> (&ceiling), static_cast<juce::Component*> (&vu) })
         c->setExplicitFocusOrder (++order);
     setGainReduction (0.0);
     tick (0.0);
@@ -77,6 +80,16 @@ juce::String LimiterDisplay::stateTextFor (double gainReductionDb)
     return valueText::signedDb (gainReductionDb, { .decimals = 1, .plus = false });
 }
 
+void LimiterDisplay::showVu (bool enabled)
+{
+    tabs.setChosen (enabled ? 1 : 0);
+    peaks.setVisible (! enabled);
+    vu.setVisible (enabled);
+    ceiling.showLine (! enabled);
+    speed.setEnabled (! enabled);
+    repaint();
+}
+
 void LimiterDisplay::setGainReduction (double db)
 {
     if (EditorShell::signalActivity (*this) <= 0) db = 0;
@@ -86,6 +99,55 @@ void LimiterDisplay::setGainReduction (double db)
     state = text;
     limiting = db >= clearBelowDb;
     repaint (topBar());
+}
+
+juce::Rectangle<int> LimiterDisplay::loudnessBounds() const
+{
+    const auto plot = peaks.plot().toNearestInt();
+    const int end = juce::roundToInt (ceiling.pillBounds().getX()) - pillGap;
+    const int start = std::max (tabs.getRight() + 16, plot.getX());
+    return { start, ceiling.getY(), std::max (0, end - start), static_cast<int> (CeilingLine::pillHeight) };
+}
+
+void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held)
+{
+    const bool active = EditorShell::signalActivity (*this) > 0.0f;
+    const auto reading = [active] (double lufs) {
+        return active && std::isfinite (lufs) ? valueText::lufs (lufs) : juce::String::charToString (0x2014) + " LUFS";
+    };
+    const auto nextShort = reading (shortTerm), nextIntegrated = reading (integrated);
+    held = active && held;
+    if (programmeHeld == held && shortTermText == nextShort && integratedText == nextIntegrated) return;
+    shortTermText = nextShort;
+    integratedText = nextIntegrated;
+    programmeHeld = held;
+    peaks.setDescription ("Short Term " + shortTermText + ", Integrated " + integratedText + (held ? ", Held" : ""));
+    repaint (loudnessBounds());
+}
+
+void LimiterDisplay::paintLoudness (juce::Graphics& g) const
+{
+    auto row = loudnessBounds();
+    if (shortTermText.isEmpty() || row.isEmpty()) return;
+    if (programmeHeld)
+    {
+        g.setFont (staple::readoutLabelFont());
+        g.setColour (colour::text2);
+        g.drawText ("Held", row.removeFromLeft (34), juce::Justification::centredLeft, false);
+    }
+    const bool narrow = row.getWidth() < 310;
+    const auto draw = [&] (const juce::String& label, const juce::String& value) {
+        if (row.getWidth() < (narrow ? 98 : 148)) return;
+        g.setFont (staple::readoutLabelFont());
+        g.setColour (colour::text2);
+        g.drawText (label, row.removeFromLeft (narrow ? 14 : 64), juce::Justification::centredLeft, false);
+        g.setFont (staple::readoutValueFont());
+        g.setColour (colour::text1);
+        g.drawText (value, row.removeFromLeft (84), juce::Justification::centredLeft, false);
+        row.removeFromLeft (narrow ? 4 : 12);
+    };
+    draw (narrow ? "S" : "Short Term", shortTermText);
+    draw (narrow ? "I" : "Integrated", integratedText);
 }
 
 void LimiterDisplay::updateMonitorHelp()
@@ -139,6 +201,9 @@ void LimiterDisplay::attachFooter (PluginFooter& footer, staple::PillButton& lou
 
 void LimiterDisplay::resized()
 {
+    const int rowY = unity.getParentComponent() != this ? topBarTop : topBar().getBottom() + 6;
+    tabs.setBounds (PeakHistoryGraph::labelsLeft, rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
+    vu.setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (6, 0));
     if (unity.getParentComponent() != this)
     {
         peaks.setBounds (getLocalBounds().withTrimmedTop (ceilingRoom + topBarTop));
@@ -167,6 +232,7 @@ void LimiterDisplay::resized()
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)
 {
+    EditorShell::paintSignal (*this, g, [&] { paintLoudness (g); });
     // The assembled editor has a dedicated GR meter and peak readout.
     if (unity.getParentComponent() != this || EditorShell::signalActivity (*this) <= 0) return;
     const auto bar = topBar().reduced (topBarSide, 0).toFloat();

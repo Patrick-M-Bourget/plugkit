@@ -9,6 +9,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
+#include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -35,6 +36,7 @@ namespace colour = staple::tokens::colour;
 struct Record
 {
     double leftOutputDb = -150.0, rightOutputDb = -150.0, leftInputDb = -150.0, rightInputDb = -150.0;
+    double reductionDb = 0.0;
 };
 
 // A record with no reduction: both channels' peaks at db, before the limiter as after.
@@ -313,6 +315,96 @@ TEST_CASE ("Combined, the Peak History Graph draws its loudness line in orange w
     const int x = xAgo (graph, 0.5);
     const float at = PeakHistoryGraph::yOfCombined (-12.0, plot);
     CHECK (columnHas (image, x, at - 1.5f, at + 1.5f, colour::loudnessLine));
+}
+
+TEST_CASE ("The Peak History Graph takes measured GR over peak differences, including zero and Delta")
+{
+    Host host;
+    PeakHistoryGraph measured (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                               &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    measured.setBounds (host.graph().getBounds());
+    measured.setLayout (PeakHistoryGraph::Layout::combined);
+    // Output trim or monitoring can attenuate the peak without any limiting.
+    host.feed ({ .leftOutputDb = -20.0, .leftInputDb = -2.0 }, Host::runsIn (0.5));
+    CHECK (measured.reductionTags().empty());
+    CHECK (measured.drawnAt (0.2).gainReductionDb == 0.0);
+    CHECK_FALSE (host.graph().reductionTags().empty());
+
+    // A single deep reduction within a screen column survives aggregation.
+    measured.setDelta (true);
+    host.feed ({ .leftOutputDb = -25.0, .leftInputDb = -1.0, .reductionDb = 6.0 }, 1);
+    host.feed ({ .leftOutputDb = -2.0, .leftInputDb = -2.0, .reductionDb = 1.0 }, 4);
+    CHECK (measured.drawnAt (0.0).gainReductionDb == 6.0);
+    CHECK (measured.valueText().contains ("1.0 dB gain reduction"));
+    const auto tags = measured.reductionTags();
+    REQUIRE_FALSE (tags.empty());
+    CHECK (tags.front().db == 6.0);
+    host.feed ({ .leftOutputDb = -25.0, .leftInputDb = -1.0, .reductionDb = 6.0 }, Host::runsIn (1.0));
+    const auto image = paintGraph (measured);
+    const auto x = xAgo (measured, 0.3);
+    const auto plot = measured.plot();
+    CHECK (columnHas (image, x, plot.getCentreY() - 14.0f, plot.getCentreY() - 3.0f, colour::dynRange));
+    CHECK_FALSE (columnHas (image, x, plot.getCentreY() + 8.0f, plot.getBottom() - 8.0f, colour::dynRange));
+}
+
+TEST_CASE ("Combined Ceiling Line keeps its unit and editable value when the display is off")
+{
+    Host host;
+    auto& line = host.ceiling();
+    line.setCombined (true);
+    line.setTruePeak (true);
+    line.setValue (-1.0, juce::sendNotificationSync);
+    host.graph().setSpeed (PeakHistoryGraph::Speed::off);
+    CHECK (line.displayedValue().endsWith ("1.0 dBTP"));
+    const auto readout = line.pillBounds();
+    CHECK (readout.getBottom() <= line.plot().getY());
+    CHECK (line.hitTest (juce::roundToInt (readout.getCentreX()), juce::roundToInt (readout.getCentreY())));
+    const int before = host.undoSteps();
+    Host::drag (line, readout.getCentre(), 0.0f);
+    auto* field = harness::findChild<juce::TextEditor> (line);
+    REQUIRE (field != nullptr);
+    field->setText ("-2 Hz");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (host.undoSteps() == before);
+    REQUIRE (harness::findChild<juce::TextEditor> (line) == field);
+    field->setText ("-1.25 dBTP");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (host.undoSteps() == before + 1);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.25, 1.0e-3));
+    CHECK (line.displayedValue().endsWith ("1.25 dBTP"));
+    line.setTruePeak (false);
+    CHECK (line.displayedValue().endsWith ("1.25 dBFS"));
+    CHECK_FALSE (line.commitTypedText ("-1 dBTP"));
+    REQUIRE (line.commitTypedText ("-2 dB"));
+    REQUIRE (line.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    field = harness::findChild<juce::TextEditor> (line);
+    REQUIRE (field != nullptr);
+    field->setText ("-3");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-2.0, 1.0e-3));
+    REQUIRE (line.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    line.keyStateChanged (false);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.9, 1.0e-3));
+    CHECK (line.pillBounds() == readout);
+}
+
+TEST_CASE ("Limiter display separates loudness from peak scale and indicates held readings")
+{
+    Host host;
+    PeakHistoryGraph graph (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                            &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    plugkit::ui::LimiterDisplay display (graph, host.processor.parameterOf (TestProcessor::thresholdId),
+                                         { [] { return false; }, [] { return false; }, [] { return true; }, [] (bool) {}, [] (bool) {} });
+    display.setSize (680, 310);
+    display.setLoudness (-13.2, -14.2, true);
+    CHECK_FALSE (graph.hasLoudnessLine());
+    CHECK (graph.getDescription().contains ("13.2 LUFS"));
+    CHECK (graph.getDescription().contains ("14.2 LUFS"));
+    CHECK (graph.getDescription().contains ("Held"));
+    display.setLoudness (-13.2, -std::numeric_limits<double>::infinity(), false);
+    CHECK_FALSE (graph.getDescription().contains ("14.2 LUFS"));
+    CHECK_FALSE (graph.getDescription().contains ("inf"));
+    CHECK_FALSE (graph.getDescription().contains ("Held"));
 }
 
 TEST_CASE ("A combined Ceiling Line is one line, up louder")

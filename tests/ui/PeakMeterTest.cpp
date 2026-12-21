@@ -112,7 +112,8 @@ TEST_CASE ("Limiter display and study meter scales share one live ceiling")
 {
     namespace meters = plugkit::ui::limiterMeters;
     const auto input = meters::inputConfig();
-    CHECK_FALSE (input.showsNumber);
+    CHECK (input.showsNumber);
+    CHECK (input.highDb == 12.0);
     CHECK (input.barNames.size() == 2);
     double ceiling = -1;
     for (auto orientation : { PeakMeter::Orientation::standing, PeakMeter::Orientation::lying })
@@ -125,7 +126,9 @@ TEST_CASE ("Limiter display and study meter scales share one live ceiling")
         CHECK (out.lowDb == (compact ? -32 : -48));
         CHECK (out.scaleStepDb == (compact ? 4 : 0));
         CHECK (gr.kind == PeakMeter::Kind::reduction);
-        CHECK (gr.lowDb == (compact ? -32 : -24));
+        CHECK (gr.lowDb == (compact ? -32 : -12));
+        CHECK (gr.scaleStepDb == (compact ? 0 : 3));
+        if (! compact) CHECK (gr.numberColour (13.0) != gr.numberColour (6.0));
         for (double db : { -1.0, -3.0 })
         {
             ceiling = db;
@@ -356,4 +359,48 @@ TEST_CASE ("Peak Meter scale snapshot: a lying pair at each standard scale", "[.
         }
     });
     harness::writeSnapshot (image, "meter-scales");
+}
+
+
+TEST_CASE ("Full and Compact output meters share a reset and discard holds from the prior peak mode")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    bool tp = true;
+    double level = -1.25;
+    auto config = plugkit::ui::limiterMeters::outputConfig (PeakMeter::Orientation::standing, [] { return -1.0; },
+                                                            [&] (int) { return level; }, [&] { return tp; });
+    PeakMeter full ("Full", config);
+    config.orientation = PeakMeter::Orientation::lying;
+    PeakMeter compact ("Compact", config);
+    full.shareResetWith (compact);
+    editor.addAndMakeVisible (full);
+    editor.addChildComponent (compact);
+    REQUIRE (host.settleUntil ([&] { return full.heldDb() > -2 && compact.heldDb() > -2; }));
+    CHECK (full.unit() == "dBTP");
+    plugkit::ui::HelpStrip help (editor);
+    help.showHelpOf (&full);
+    CHECK (help.shown().text.endsWith ("dBTP"));
+    level = -25;
+    full.reset();
+    REQUIRE (host.settleUntil ([&] { return full.heldDb() == -25 && compact.heldDb() == -25; }));
+    tp = false;
+    level = -30;
+    REQUIRE (host.settleUntil ([&] { return compact.heldDb() == -30 && full.heldDb() == -30; }));
+    CHECK (full.unit() == "dBFS");
+    CHECK (compact.unit() == "dBFS");
+}
+
+TEST_CASE ("Resetting peak history cannot relatch the old bar while it is decaying")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& levels = editorOf (host).levels;
+    host.processor.play ({ .leftDb = -1.0, .rightDb = -2.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return levels.heldDb() > -1.1; }));
+    levels.reset();
+    host.processor.play ({ .leftDb = -35.0, .rightDb = -38.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return levels.heldDb() > -36; }));
+    CHECK_THAT (levels.heldDb(), WithinAbs (-35, 1.0e-6));
 }

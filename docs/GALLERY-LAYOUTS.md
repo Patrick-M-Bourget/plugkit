@@ -30,7 +30,7 @@ Compare a linked study with its live control at the same dial position and after
 | Gate1 | Switch Gate and Duck, try the external key, drag timing handles and compare the timing dials. | The studies expose milliseconds. The live processor applies the relative trims, Source and Character. The studies have their own graph history. Detector uses the same two fixed EQ cuts, with a live key spectrum in the production editor. |
 | EQ1 | Add bands, edit the dynamics and detection range and open the analyzer and Output settings. | The examples keep independent bands and detector signals so their intended cuts and boosts stay visible. Gain Scale, Bypass and output parameters are linked. |
 | Comp1 | Switch between Level, Curve and Detector. Hold the headphones in each. Adjust Ratio and Knee, open Gate and try Compact. | Quick and Detail are prototypes. Picking a Quick source changes the simulated signal and applies starting settings to the live editor. Live Undo restores the settings. The simulated source stays selected. |
-| Limiter1 | Drive Gain, change Ceiling, inspect loudness, then switch to Compact. | The metering study has a separate history, loudness measurement and monitor state. Matching gain, timing, quality and output controls share edits. |
+| Limiter1 | Raise Gain, drag Ceiling, switch Level to VU, inspect loudness and switch to Compact. | The metering study has a separate history, loudness measurement and monitor state. Matching gain, timing, quality and output controls share edits. |
 
 ## Checking a shared interaction
 
@@ -44,7 +44,7 @@ Compare the Gallery and production editor at the same logical size, palette, par
 - **Gate1** opens on Drums with Internal key. Set Threshold to −40 dB and hysteresis to 6 dB. The dashed guide should read −46 dB on ring hover. Dragging either the ring or dashed guide should leave Threshold unchanged. Double-click the ring to reset it. Hover the depth handle and check that Depth alone lights. Switch Key to External and use Listen to compare the key with the main input.
 - **EQ1** uses the selected band for all three faces. Switch bands, sweep Frequency and Q, then drag Dynamic Range. The Gain face should keep the static gain while the outer ring and response reflect dynamics. Check that each editable readout clears the dynamics icons and footer.
 - **Reverb1** should keep the same decay time when switching visualizer views. Set Input to −6 dB and move the pan ring. Check that both input settings follow edits in the Space study and the editor while Output stays unchanged. Adjust Size, then freeze the tail from the study and release it in the live editor.
-- **Limiter1** should show different reduction on the alternating peaks. Confirm that Gain and Ceiling survive a Compact round trip and that the footer opens the loudness controls.
+- **Limiter1** should show different reduction on the alternating peaks. Confirm that the stereo needles move independently, that calibration changes only the VU scale, that Gain and Ceiling survive a Compact round trip and that the footer opens the loudness controls.
 
 ### Small controls
 
