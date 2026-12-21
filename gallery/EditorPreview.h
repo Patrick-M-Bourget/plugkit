@@ -35,12 +35,9 @@ using namespace plugkit::ui;
 
 inline PeakMeter::Config limiterOutput (GalleryProcessor& page, PeakMeter::Orientation orientation)
 {
-    const bool compact = orientation == PeakMeter::Orientation::lying;
-    return { .orientation = orientation, .lowDb = compact ? -32.0 : -48.0, .highDb = 0,
-             .scaleStepDb = compact ? 4.0 : 0.0, .barNames = { "Left", "Right" },
-             .numberColour = [ceiling = page.parameterState().getRawParameterValue ("ceiling")] (double peak) {
-                 return PeakMeter::ceilingColour (peak, ceiling->load());
-             } };
+    return limiterMeters::outputConfig (orientation, [ceiling = page.parameterState().getRawParameterValue ("ceiling")] {
+        return ceiling->load();
+    });
 }
 
 inline LimiterStrip::Parameters parameters (GalleryProcessor& page)
@@ -192,7 +189,6 @@ public:
             study.addChildComponent (child);
         content().addAndMakeVisible (study);
         study.setExplicitFocusOrder (firstFocusOrder);
-        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
         open (footer);
     }
     void layOutBody (juce::Rectangle<int> area) override
@@ -273,9 +269,9 @@ public:
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
               [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }),
-          grMeter (history, { &PreviewPeak::reduction }, "Gain Reduction", { .kind = PeakMeter::Kind::reduction, .lowDb = -24, .barThickness = 10 }),
+          grMeter (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::standing)),
           inputMeter (history, { &PreviewPeak::input, &PreviewPeak::rightInput }, "Input",
-                      { .lowDb = -48, .highDb = 0, .showsNumber = false, .barNames = { "Left", "Right" } }),
+                      limiterMeters::inputConfig()),
           outputMeter (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output",
                        limiterOutput (p, PeakMeter::Orientation::standing)),
           standing (*feed, { .targetShortName = [this] { return feed->shortName(); } }),
@@ -283,7 +279,7 @@ public:
           sessionRef (session),
           compactStrip (parameters (p), LimiterStrip::Variant::compact, chooseStyle (parameters (p), session.editHistory())),
           compactPeak (history, { &PreviewPeak::output, &PreviewPeak::rightOutput }, "Output", limiterOutput (p, PeakMeter::Orientation::lying)),
-          compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", { .orientation = PeakMeter::Orientation::lying, .kind = PeakMeter::Kind::reduction, .lowDb = -32.0 }),
+          compactReduction (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::lying)),
           loudnessPanel (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
           fullTargets (standing, *feed, session.editHistory()), compactTargets (loudnessPanel, *feed, session.editHistory()),
           scaleChip ("Meter Scale", PeakMeter::scaleNames (scales), [this] { return scaleIndex; }, [this] (int index) {
@@ -313,7 +309,6 @@ public:
         source.display = &display;
         source.loudness = feed.get();
         graph.setLoudnessLine ([this] { return feed->readLoudness().shortTerm; });
-        footer.viewSwitch().onPicked = [this] { applyUiScale(); };
 
         int order = firstFocusOrder;
         for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &showLoudness, &strip, &standing, &compactStrip, &scaleChip, &compactPeak, &compactReduction, &loudnessPanel })
@@ -321,7 +316,6 @@ public:
             content().addAndMakeVisible (*child);
             child->setExplicitFocusOrder (order++);
         }
-        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
         display.attachFooter (footer, showLoudness);
         open (footer);
     }
@@ -415,8 +409,6 @@ public:
         slot.addAndMakeVisible (style);
         footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
         footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
-        footer.viewSwitch().onPicked = [this] { applyUiScale(); };
-        footer.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
         open (footer);
     }
 

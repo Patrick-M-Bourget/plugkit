@@ -440,6 +440,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 {
                     auto* peak = first<PeakMeter> (*editor, name);
                     if (! peak || ! peak->isShowing()) return false;
+                    const auto captionName = juce::String (name) == "Input" ? "IN" : juce::String (name) == "Output" ? "OUT" : "GR";
+                    auto* label = first<MeterLabel> (*editor, captionName, true);
+                    check (label && label->getParentComponent() == peak->getParentComponent()
+                           && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX()
+                           && label->textWidth() <= label->getWidth(), "Full meter caption fits below its own bar");
                     strip.showHelpOf (peak);
                     pump (160);
                     check (strip.shown().title == name && strip.shown().text.contains ("Space")

@@ -4,10 +4,14 @@
 #include "TimeEffectActions.h"
 #include "ValueText.h"
 #include "staple/Help.h"
+#include "staple/controls/ChoiceChip.h"
 #include "staple/controls/IconButton.h"
 #include "staple/controls/ParameterRing.h"
 #include "staple/controls/ParseValue.h"
 #include "staple/controls/SlideOutPanel.h"
+
+#include <functional>
+#include <utility>
 
 namespace plugkit::ui
 {
@@ -62,6 +66,20 @@ public:
         release.textFromValueFunction = [] (double ms) { return valueText::time (ms); };
         staple::useUnitEntry (release, "ms");
         refresh();
+    }
+
+    enum class KeyFeed { host, simulated };
+
+    // The caller binds the chip to its own parameter and undo history. The selected key
+    // also drives the threshold meter, even when the Gate is off and only Duck is in use.
+    static void configureKey (staple::SlideOutPanel& panel, staple::ChoiceChip& key, std::function<double()> readLevel,
+                              KeyFeed feed = KeyFeed::host)
+    {
+        panel.threshold().readLevel = std::move (readLevel);
+        panel.setMiddle (&key);
+        staple::setHelp (key, feed == KeyFeed::host ? "What Duck and the Gate listen to: your input, or a sidechain from your DAW."
+                                                    : "Trigger Duck and Gate from the input or a simulated offbeat sidechain.",
+                         "Key Source");
     }
 
     void bindHold (staple::ParameterRing& time, staple::ParameterRing& notes, staple::IconButton& sync,

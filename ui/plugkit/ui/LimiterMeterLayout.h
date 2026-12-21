@@ -2,12 +2,49 @@
 
 #include "LoudnessPanel.h"
 #include "MeterLabel.h"
+#include "PeakMeter.h"
 #include "staple/Tokens.h"
 
 namespace plugkit::ui::limiterMeters
 {
 constexpr int gap = 8, width = 34, inputWidth = 20;
 constexpr int rowHeight = 34, rowGap = 10;
+
+inline PeakMeter::Config inputConfig()
+{
+    PeakMeter::Config config;
+    config.lowDb = -48.0;
+    config.highDb = 0.0;
+    config.showsNumber = false;
+    config.barNames = { "Left", "Right" };
+    return config;
+}
+
+inline PeakMeter::Config outputConfig (PeakMeter::Orientation orientation, std::function<double()> readCeiling)
+{
+    auto config = inputConfig();
+    config.orientation = orientation;
+    config.showsNumber = true;
+    if (orientation == PeakMeter::Orientation::lying)
+    {
+        config.lowDb = -32.0;
+        config.scaleStepDb = 4.0;
+    }
+    config.numberColour = [ceiling = std::move (readCeiling)] (double peak) {
+        return PeakMeter::ceilingColour (peak, ceiling());
+    };
+    return config;
+}
+
+inline PeakMeter::Config reductionConfig (PeakMeter::Orientation orientation)
+{
+    PeakMeter::Config config;
+    config.orientation = orientation;
+    config.kind = PeakMeter::Kind::reduction;
+    config.lowDb = orientation == PeakMeter::Orientation::lying ? -32.0 : -24.0;
+    if (orientation == PeakMeter::Orientation::standing) config.barThickness = 10.0f;
+    return config;
+}
 
 // The input has no numeric readout. Keep it narrow and give the display any
 // space released when the loudness panel closes.

@@ -7,6 +7,7 @@
 #include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/LimiterMeterLayout.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -106,6 +107,32 @@ PeakEditor& editorOf (Host& host) { return dynamic_cast<PeakEditor&> (*host.edit
 
 const juce::String minus = juce::String::charToString (0x2212);
 } // namespace
+
+TEST_CASE ("Limiter display and study meter scales share one live ceiling")
+{
+    namespace meters = plugkit::ui::limiterMeters;
+    const auto input = meters::inputConfig();
+    CHECK_FALSE (input.showsNumber);
+    CHECK (input.barNames.size() == 2);
+    double ceiling = -1;
+    for (auto orientation : { PeakMeter::Orientation::standing, PeakMeter::Orientation::lying })
+    {
+        const bool compact = orientation == PeakMeter::Orientation::lying;
+        const auto out = meters::outputConfig (orientation, [&ceiling] { return ceiling; });
+        const auto gr = meters::reductionConfig (orientation);
+        CHECK (out.showsNumber);
+        CHECK (out.barNames == input.barNames);
+        CHECK (out.lowDb == (compact ? -32 : -48));
+        CHECK (out.scaleStepDb == (compact ? 4 : 0));
+        CHECK (gr.kind == PeakMeter::Kind::reduction);
+        CHECK (gr.lowDb == (compact ? -32 : -24));
+        for (double db : { -1.0, -3.0 })
+        {
+            ceiling = db;
+            CHECK (out.numberColour (-2) == PeakMeter::ceilingColour (-2, db));
+        }
+    }
+}
 
 TEST_CASE ("A Peak Meter's scale runs from lowDb to highDb for a level, and from 0 dB to lowDb's depth for a reduction")
 {

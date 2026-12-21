@@ -733,11 +733,12 @@ void delayTimingStudy (PageContext& page)
     s.place (row, row.getBounds());
 }
 
-void keySelector (PageContext& page, Specimen& s, const char* id, staple::SlideOutPanel& panel, plugkit::ui::EditHistory& history)
+void keySelector (PageContext& page, Specimen& s, const char* id, staple::SlideOutPanel& panel,
+                  plugkit::ui::EditHistory& history, std::function<double()> readLevel)
 {
+    using Binding = plugkit::ui::WetGateBinding;
     auto& key = s.make<staple::ChoiceChip> (page.parameter (id), history, staple::ChoiceChip::Config {});
-    staple::setHelp (key, "Trigger Duck and Gate from the input or a simulated offbeat sidechain.", "Key Source");
-    panel.setMiddle (&key);
+    Binding::configureKey (panel, key, std::move (readLevel), Binding::KeyFeed::simulated);
 }
 
 // A 120 BPM offbeat key, independent of both the input and the effect tail.
@@ -978,13 +979,12 @@ void delayPage (PageContext& page)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
         auto& panel = delayDials (page, s, 930, 510, tap, sync);
-        panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         auto& frame = mountStudy (page, s, "delay1", &audio.output);
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
         s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters { page.parameter ("gate_on"), page.parameter ("delay_gate_threshold"),
                                                                          page.parameter ("delay_release"), &page.parameter ("delay_duck") },
                                 frame.session.editHistory());
-        keySelector (page, s, "delay_key", panel, frame.session.editHistory());
+        keySelector (page, s, "delay_key", panel, frame.session.editHistory(), [&feed] { return feed.keyDb; });
         fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
@@ -1865,7 +1865,6 @@ void reverbPage (PageContext& page)
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
         auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
         staple::setHelp (clear, "Reset Duck and turn off the gate.", "Clear Duck and Gate");
-        card.threshold().readLevel = [&feed] { return feed.keyDb; };
         s.stage().addChildComponent (card);
         auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
         tab.setPower (page.parameter ("reverb_gate_bypass"));
@@ -1881,7 +1880,7 @@ void reverbPage (PageContext& page)
         s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
         auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
         auto& history = frame.session.editHistory();
-        keySelector (page, s, "reverb_key", card, history);
+        keySelector (page, s, "reverb_key", card, history, [&feed] { return feed.keyDb; });
         if (page.state == State::hover)
         {
             s.setHoverTarget (tab.face());

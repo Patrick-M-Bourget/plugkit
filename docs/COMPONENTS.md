@@ -88,11 +88,11 @@ Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `Her
 
 Use [MeterLabel::place](../ui/plugkit/ui/MeterLabel.h) to position a vertical meter and its caption in the same parent. The caption gets the bottom 14 px and ignores clicks. The meter owns focus and announces its reading. Reserve room for the longest caption so switching Noise1 from OUT to REMOVED leaves the bars in place. EQ1 keeps its optional, unlabelled meter next to the graph.
 
-[LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) positions the same controls in the Limiter1 editor and its Gallery study. In Full, hiding Loudness gives the graph the extra width. In Compact, switching the scale between peaks and loudness keeps both displays in the same area.
+[LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) shares the meter scales, channel names, live ceiling colour and positioning between the Limiter1 editor and its Gallery study. In Full, hiding Loudness gives the graph the extra width. In Compact, switching the scale between peaks and loudness keeps both displays in the same area.
 
 ### Duck & Gate
 
-Delay1 and Reverb1 use `SlideOutPanel` and [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in both the production editor and the isolated Gallery study. The editor or study supplies the key level and source. The binding owns the attachments. Destroy it before the controls, and destroy the rings before their knob.
+Delay1 and Reverb1 use `SlideOutPanel` and [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in both the production editor and the isolated Gallery study. The editor or study supplies the key level and source. Use `WetGateBinding::configureKey` to connect the selector and its threshold meter. Choose the simulated feed in studies so the helper explains the offbeat sidechain. The binding owns the attachments. Destroy it before the controls, and destroy the rings before their knob.
 
 - Delay1 keeps Duck available when Gate is off. Gate powers Threshold and Release.
 - Reverb1 keeps Duck on Mix. Gate powers Threshold, Hold and Sync. Auto derives Release from Hold, so only the face dims. Drag the ring to change Hold, or use the note in its upper right to switch units. Each unit remembers its own setting.
@@ -361,6 +361,8 @@ Open **Shared Components → Plugin footer** to try the five studies. Display, L
 Keep the label separate from the selected value. The same selector shows Display in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
 
 Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. Use `gainOnly` for a finite gain control without a popover, as in Noise1 and the starter template. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
+
+`PluginFooter` applies UI Scale and Full/Compact selections to the containing `EditorShell` immediately. Only override `onPicked` for extra product behaviour. An override must also apply the new size.
 
 Register product options with `PluginFooter::addLeft` or `addRight`. The footer supplies spacing, tab order and the quiet inline treatment. Put help in the strip below. For an isolated Gallery study, call `staple::TextChip::markFooter` on the parent so the control paints as it does inside the bar.
 
