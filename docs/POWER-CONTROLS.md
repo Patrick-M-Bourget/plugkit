@@ -17,7 +17,7 @@ Switch off the controls that no longer affect sound. Determine that separately f
 | Product | Local power or dependency | Controls that remain available |
 | --- | --- | --- |
 | [Comp1](manuals/comp1.md) | Saturation controls Drive, Gate controls its threshold and detector high-pass controls its cutoff. Compact follows the current slot assignment. | Colour belongs to the character. Pre/Post sets routing. Auto Release still uses the Release time. |
-| [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Each filter has its own switch. Listen latches until clicked again. |
+| [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Each filter has its own switch. Hold the headphones or hold Space with the button focused to listen. |
 | [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
@@ -26,7 +26,7 @@ Switch off the controls that no longer affect sound. Determine that separately f
 
 ## Follow-up checks
 
-Review whether Comp1 should allow staging Colour for characters that contribute no colour. Compare Gate1's latched Listen with Comp1's momentary audition before changing either gesture.
+Review whether Comp1 should allow staging Colour for characters that contribute no colour.
 
 ## Regression checks
 

@@ -98,6 +98,7 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     };
     // Detection Audition lasts while the button is held, by the mouse or by Space; it lights while it lasts.
     audition.setToggleable (true);
+    audition.setSpaceHoldEnabled (true);
     audition.setIconSize (13.0f);
     audition.onStateChange = [this] {
         if (audition.isDown() && ! listening && slot != 0 && detector.audition)
@@ -117,7 +118,7 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     // What each control does, for the help strip under the footer.
     staple::setHelp (threshold, "The level above which Gain starts to move; its top step is Auto", "Threshold");
     staple::setHelp (detectionSource, "Listens to the main input, or while lit, to the Sidechain", "Detection Source");
-    staple::setHelp (audition, "Hold to hear what the Band's detector hears", "Detection Audition");
+    staple::setHelp (audition, "Hold the headphones or press and hold Space with focus here to hear the detector. Release to return.", "Detection Audition");
     staple::setHelp (*detectionRange, "Listens around the Band itself, or Free, in a range you set on the display", "Detection Range");
     panel.firstKnob().setGlyph (staple::Icon::attack);
     panel.secondKnob().setGlyph (staple::Icon::release);

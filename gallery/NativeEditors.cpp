@@ -112,6 +112,8 @@ public:
         processor->setPlayHead (nullptr);
         processor->releaseResources();
         if (momentary.write) momentary.write (false);
+        // A held audition may end during teardown, after the last timer sync.
+        if (name == "gate1") gallery.set ("gate_listen", 0.0f);
     }
 
     void start()

@@ -258,6 +258,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     // is Soloed, by it or by a held handle (tick).
     solo.setClickingTogglesState (false);
     solo.setToggleable (true);
+    solo.setSpaceHoldEnabled (true);
     solo.setIconSize (13.0f);
     solo.onStateChange = [this] {
         if (solo.isDown() && slot != 0)
@@ -353,7 +354,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     // What each control does, for the help strip under the footer (plugkit's HelpStrip), named as on screen rather
     // than by its accessible title ("Band 4 Gain").
     staple::setHelp (bypass, "Turns the Band off, keeping its settings", "Bypass");
-    staple::setHelp (solo, "Hold to hear only the part of the spectrum the Band affects", "Solo");
+    staple::setHelp (solo, "Hold the headphones or press and hold Space with focus here to hear this band. Release to return to the mix.", "Solo");
     staple::setHelp (previous, "Shows the next Band down in Frequency", "Previous Band");
     staple::setHelp (next, "Shows the next Band up in Frequency", "Next Band");
     staple::setHelp (deleteButton, "Removes the Band; its slot keeps the settings", "Delete");

@@ -23,7 +23,7 @@ Input → Hum → Denoise → Expand → Mix with the time-aligned original → 
 
 Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum can invalidate the measurement. Changing Expand or Output does not require learning again. Monitor and Studio ease spectral reduction on sudden attacks. When Denoise and Expand both reduce a fading sound, a little background may return as the engine preserves the note.
 
-**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. It ignores Mix. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. Always judge the normal output too. Closing the editor, engaging bypass or loading a session ends audition.
+**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. It ignores Mix. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. Click **Listen Removed** again to restore normal output and reapply Mix. The meter label returns from REMOVED to OUT. Closing the editor, engaging bypass or loading a session ends audition.
 
 ## Controls
 

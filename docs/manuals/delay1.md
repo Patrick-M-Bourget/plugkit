@@ -24,7 +24,7 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 
 ### Time, Feedback and the wheel
 
-- **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings.
+- **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. If a slow tempo stretches the selected note beyond 8 seconds, the Time helper shows the limit. Choose a shorter note or turn off Sync. The original note stays selected as the tempo changes.
 - **Tap**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% repeats can grow until the loop limits them. Reduce monitoring level before trying extreme values.
 - **Style dots** and the footer **Style** selector choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.

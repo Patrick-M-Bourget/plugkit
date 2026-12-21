@@ -24,6 +24,12 @@
 
 The outer control can have a different purpose from the centre. In Comp1, switching Saturation off dims Drive. The Colour ring still adjusts the compressor character. In EQ1, a moving gain indication shows what the detector is doing. A meter reading and the stored range can differ.
 
+## Listen to a detector
+
+In EQ1, Comp1 and Gate1, hold the headphones button to hear the signal driving the effect. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+
+**Listen Removed** in Noise1 and **Delta** in Limiter1 compare the processed signal with the input. Click once to listen and again to return. Check that these modes are off before exporting.
+
 ## Power and bypass
 
 The power symbol at the far right of the **header** bypasses the whole plugin. A red power icon and dimmed editor indicate bypass. Live displays settle. You can still edit settings, so check levels before turning processing back on. Host bypass can behave differently if the DAW stops sending audio to the plugin.
