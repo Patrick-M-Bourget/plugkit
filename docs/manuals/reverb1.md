@@ -37,7 +37,7 @@ In the Gallery, drag the **BPM** readout at the upper right of the Space study t
 
 | Control | What to listen for |
 | --- | --- |
-| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the Pre-delay helper shows the limit. Try a shorter note. The selected note stays intact as the tempo changes. |
+| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. With Sync on, hover over Pre-delay or focus it with Tab to see the note’s duration at the current tempo. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the Pre-delay helper shows the limit. Try a shorter note. The selected note stays intact as the tempo changes. |
 | Shimmer | Sends part of the tail through a pitch shifter on each pass. Turn the outer ring for the interval. At zero amount, changing the interval has no audible effect. |
 | Distance | Near brings early reflections forward. Far softens them, brings up the tail and slows its build. It does not delay the dry sound. |
 | Tone · Brightness | Turn the centre to soften or brighten the tail. Lower settings make the highs fade sooner. |

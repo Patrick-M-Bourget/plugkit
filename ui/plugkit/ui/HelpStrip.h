@@ -61,7 +61,7 @@ private:
         void mouseEnter (const juce::MouseEvent& e) override { strip.follow (e); }
         void mouseExit (const juce::MouseEvent& e) override
         {
-            if (strip.liveMeter != nullptr && e.eventComponent == strip.liveMeter.getComponent())
+            if (strip.liveTarget != nullptr && e.eventComponent == strip.liveTarget.getComponent())
                 strip.showHelpOf (nullptr);
         }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails&) override { strip.follow (e); }
@@ -70,8 +70,8 @@ private:
     void follow (const juce::MouseEvent& e);
     void showState();
     void timerCallback() override;
-    // Only sample a meter while it owns the open help line.
-    juce::Component::SafePointer<juce::Component> liveMeter;
+    // Refresh the active meter, trim or time control only while help is open.
+    juce::Component::SafePointer<juce::Component> liveTarget;
 
     juce::Component& watched;
     Watcher watcher { *this };

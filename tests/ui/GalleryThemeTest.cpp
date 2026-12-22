@@ -128,7 +128,11 @@ TEST_CASE ("Gallery reserves explanations for plugin help and keeps value readou
     CHECK (port->getBottom() == view.getHeight());
     CHECK (harness::findChild<juce::TooltipWindow> (view) == nullptr);
     CHECK (harness::findChild<staple::Knob> (*port) != nullptr);
-    CHECK (harness::findChild<plugkit::ui::HelpStrip> (*port) != nullptr);
+    auto* help = harness::findChild<plugkit::ui::HelpStrip> (*port);
+    REQUIRE (help != nullptr);
+    help->showHelpOf (harness::findChild<staple::Knob> (*port));
+    CHECK (help->shown().text.contains ("dry and processed"));
+    CHECK (harness::findChild<staple::PillButton> (*port) == nullptr);
 }
 
 TEST_CASE ("Gallery footer studies share display, loudness, output and view with the editor")
@@ -2277,7 +2281,7 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
     }
 }
 
-TEST_CASE ("Gallery Delay shows the whole strip and shares edits with its timing study")
+TEST_CASE ("Gallery Delay keeps one Feel dial and shares edits with the timing parameter")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -2308,12 +2312,12 @@ TEST_CASE ("Gallery Delay shows the whole strip and shares edits with its timing
         auto* knob = harness::findChild<staple::LabelledKnob> (*frame, matches);
         REQUIRE (knob != nullptr);
         auto* copy = harness::findChild<staple::LabelledKnob> (page, [&] (auto& k) { return &k != knob && matches (k); });
-        REQUIRE (copy != nullptr);
+        CHECK (copy == nullptr);
         knob->knob().setValue (12, juce::sendNotificationSync);
-        CHECK (std::abs (copy->knob().getValue() - 12) < 0.01);
+        CHECK (std::abs (processor.parameter ("delay_feel").convertFrom0to1 (processor.parameter ("delay_feel").getValue()) - 12) < 0.01);
         CHECK (panel->getBounds() == closed);
         CHECK (wheel->getBounds() == original);
-        copy->knob().setValue (7, juce::sendNotificationSync);
+        processor.set ("delay_feel", 7);
         CHECK (std::abs (knob->knob().getValue() - 7) < 0.01);
     }
 }
@@ -2892,7 +2896,7 @@ TEST_CASE ("Gallery Output study follows the gain parameter when edited from eit
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
     const auto& pages = gallery::pages();
-    const auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "meters"; });
+    const auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "footer"; });
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();

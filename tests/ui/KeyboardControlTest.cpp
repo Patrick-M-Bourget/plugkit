@@ -269,6 +269,15 @@ TEST_CASE ("With nothing focused, Tab focuses the first control and Shift+Tab th
     CHECK (named<juce::Button> (host, "Previous Preset").hasKeyboardFocus (false));
     juce::Component::unfocusAllComponents();
     host.press (harness::withShift (tab));
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    REQUIRE (strip->toggleButton().hasKeyboardFocus (false));
+    const auto wasOpen = strip->isOpen();
+    CHECK (host.press (returnKey));
+    CHECK (strip->isOpen() != wasOpen);
+    CHECK (host.press (space));
+    CHECK (strip->isOpen() == wasOpen);
+    host.press (harness::withShift (tab));
     CHECK (named<juce::Button> (host, "UI Scale").hasKeyboardFocus (false));
 }
 

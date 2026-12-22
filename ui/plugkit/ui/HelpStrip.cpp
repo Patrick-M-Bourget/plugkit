@@ -30,7 +30,7 @@ HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", st
     setTitle ("Help");
     toggle.setIconSize (10.0f);
     toggle.setRestColour (colour::text3);
-    toggle.setWantsKeyboardFocus (false);
+    toggle.setWantsKeyboardFocus (true);
     staple::setHelp (toggle, "Show or hide help for the hovered or focused control", "Help");
     toggle.onClick = [this] {
         setOpen (! open);
@@ -56,7 +56,7 @@ void HelpStrip::setOpen (bool isOpen)
     showState();
     if (! open)
         stopTimer();
-    else if (liveMeter != nullptr)
+    else if (liveTarget != nullptr)
         timerCallback();
 }
 
@@ -90,12 +90,13 @@ void HelpStrip::showHelpOf (const juce::Component* component)
         }
     }
     // JUCE SafePointer needs a non-const Component, even for observation.
-    // Compensation can change under a stationary pointer or keyboard focus.
+    // Compensation and synced times can change under a stationary pointer or keyboard focus.
     const bool trim = dynamic_cast<const OutputReadout*> (component) != nullptr && ! shownNow.isEmpty();
-    liveMeter = trim || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
+    const bool time = component != nullptr && ! shownNow.isEmpty() && component->getProperties().contains ("plugkitTimeHelp");
+    liveTarget = trim || time || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
     if (reading.isNotEmpty())
         shownNow.text += "    " + reading;
-    if (open && liveMeter != nullptr)
+    if (open && liveTarget != nullptr)
     {
         if (! isTimerRunning()) startTimerHz (4);
     }
@@ -123,8 +124,8 @@ void HelpStrip::showHelpOf (const juce::Component* component)
 
 void HelpStrip::timerCallback()
 {
-    auto* meter = liveMeter.getComponent();
-    showHelpOf (meter != nullptr && meter->isShowing() ? meter : nullptr);
+    auto* target = liveTarget.getComponent();
+    showHelpOf (target != nullptr && target->isShowing() ? target : nullptr);
 }
 
 void HelpStrip::follow (const juce::MouseEvent& e)

@@ -3,6 +3,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -99,7 +100,7 @@ TEST_CASE ("Closing the help strip leaves a lip that opens it; the body takes th
         CHECK (strip.getHeight() == plugkit::ui::HelpStrip::closedHeight);
         CHECK (body.getHeight() == bodyOpen + plugkit::ui::HelpStrip::openHeight - plugkit::ui::HelpStrip::closedHeight);
         CHECK (strip.toggleButton().getTitle() == "Show help");
-        CHECK_FALSE (strip.toggleButton().getWantsKeyboardFocus());
+        CHECK (strip.toggleButton().getWantsKeyboardFocus());
         // Not undoable: it's the user's view.
         CHECK_FALSE (processor.sessionState().editHistory().canUndo());
     }
@@ -246,4 +247,23 @@ TEST_CASE ("Every control the editor shell itself adds says what it does in the 
         staple::setHelp (titled (*editor, title), "The test plugin's");
     INFO (staple::describeControlsWithoutHelp (*editor));
     CHECK (staple::controlsWithoutHelp (*editor).empty());
+}
+
+TEST_CASE ("Time help refreshes under a stationary pointer when the host tempo changes")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component editor;
+    editor.setSize (200, 100);
+    editor.setTopLeftPosition (juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt().translated (24, 24));
+    editor.addToDesktop (0);
+    editor.setVisible (true);
+    staple::Knob knob { staple::tokens::knob::small, "Time" };
+    editor.addAndMakeVisible (knob);
+    plugkit::ui::HelpStrip strip (editor);
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 0.375);
+    strip.showHelpOf (&knob);
+    CHECK (strip.shown().text.startsWith ("375 ms at this tempo"));
+    REQUIRE (knob.isShowing());
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 0.5);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text.startsWith ("500 ms at this tempo"); }));
 }

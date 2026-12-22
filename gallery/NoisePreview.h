@@ -22,7 +22,7 @@ struct NoisePreview
             return noise1::Controls::stripHeight + (c->drawerOpen() ? noise1::Controls::cardSpace : 0);
         });
         auto& strip = page.add ("noise1   /   Quality, algorithm and levels", "noise1/plugin/PluginEditor.h   Footer",
-                                "Live has no delay. Choose Monitor or Studio to learn a profile, then compare Wiener and Subtraction under Algorithm.", 960, 40);
+                                "Live has no delay. Choose Monitor or Studio to learn a profile. Turn on Denoise and compare Wiener and Subtraction under Algorithm.", 960, 40);
         auto& footer = strip.make<noise1::Footer> (owner);
         footer.uiScaleMenu().onPicked = [&p = owner] (int) {
             if (auto* editor = dynamic_cast<noise1::PluginEditor*> (p.getActiveEditor()))

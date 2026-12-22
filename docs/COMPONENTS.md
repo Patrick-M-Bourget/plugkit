@@ -28,7 +28,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Knobs and rings | ![Knobs and rings](gallery/knobs.png) |
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
-| Meters and footer | ![Meters and footer](gallery/meters.png) |
+| Meters | ![Meters](gallery/meters.png) |
 | Complete editor | ![Complete editor](gallery/editor.png) |
 | Plugin footer | ![Plugin footer](gallery/footer.png) |
 | eq1 | ![eq1](gallery/eq1.png) |
@@ -37,6 +37,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | gate1 | ![gate1](gallery/gate1.png) |
 | comp1 | ![comp1](gallery/comp1.png) |
 | delay1 | ![delay1](gallery/delay1.png) |
+| noise1 | ![noise1](gallery/noise1.png) |
 
 ### Review the production editors
 
@@ -80,7 +81,7 @@ Double-click the pan readout to type a signed percentage, a direction such as `4
 
 Enter a signed number with an optional dB suffix in the Output gain field. Ceiling also accepts its displayed unit, such as dBFS in comp1. A malformed number or unrelated unit leaves the level unchanged. Type over the selection and press Return to make one edit, or press Escape to return to the knob. For controls with a strict `parseTypedValue` parser, supply `typedValueHint` to show the expected unit or direction inside the existing readout. Drag to change gain or Shift-drag for finer steps. The footer and the gain knobs in the panel step by 1 dB with an arrow key or 0.1 dB with Shift. A double-click resets to unity and restores the panel state from before the first click. The open readout picks up the accent and the panel follows it when the footer moves.
 
-Use the live card to evaluate the shipping layout and gestures. The Quick prototype, alternate Delay1 toolbar and other studies follow it. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
+Use the live card to evaluate the shipping layout and gestures. Use the isolated studies below it to investigate a specific interaction. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
 
 Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `HeroRow`. A ring changes the space a control reserves, so align to the face centre and top of the label instead of the outer bounds. Gate1 uses this in the product and Gallery. The smaller `SlideOutPanel` dials use the refined look. Set their glyphs when binding the controls, including the wet gate’s Release dial.
 
@@ -141,7 +142,7 @@ Place IN to the left of the analyzer and OUT on the right. Noise1 changes OUT to
 
 Gate1 uses a curved `ControlStrip` with a `HeroRow`. The timing inset sits on the Level graph and Detector has its own tab. Drag the timing inset for individual edits or turn Character for a coordinated change. Both studies share edits with the corresponding live editor.
 
-- In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. Time Change stays in the footer. Start appears there only in Ping-Pong. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. Lower Tone from Off to enable Resonance and see the result in the loop response.
+- In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. Time Change stays in the footer. Start appears there only in Ping-Pong. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. In Frequency, lower Tone from Off, drag it vertically for Resonance and inspect the loop response. With Sync on, the helper shows the base note duration at the current tempo for Time and Reverb1 Pre-delay.
 - In Gate1, adjust Attack, Hold and Release alongside the timing inset. Power each key filter independently and choose their shared slope. The headphones show the filtered detector peaks on the output trace and meter. Turn Ratio to its upper limit for a hard gate, use its ring for Knee and enable Lookahead to set the detector lead.
 
 The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Source and Character use `plugkit::gateSource::timingAt` from `plugkit/GateSource.h` to set Attack, Hold and Release for Drums, Vocals, Guitar or Bass. Character preserves relative timing edits between one quarter and four times the base value. Changing Source resets the trims, sets Character to 50% and applies the source hysteresis, ratio, knee and detector filters. Threshold and Depth stay where they were. In Follow, Comp1 uses the selected style's compression curve. Editing Threshold or Ratio manually turns off Follow. Select Follow in the Comp footer menu to restore the curve. The outer rings on Ratio and Release edit Knee and Hold.
@@ -156,7 +157,7 @@ Typing filters by name or folder. Up and Down move the highlight, Return loads t
 
 ## Tooltips and bottom help bar
 
-Open **Tooltips** to try value readouts and the plugin help strip. The Gallery viewport has no global helper.
+Open **Tooltips** to try a readout and the help strip on the same knob. Tab to the help chevron and press Return to close or reopen the strip. The Gallery viewport has no global helper.
 
 - Use `staple::setHelp (control, description, title)` for explanations in the plugin's `HelpStrip`. Child controls inherit the nearest parent's help. Tab and keyboard adjustments show help for the focused control. Moving the pointer resumes hover help. Keep explanations out of floating hover overlays.
 - For a `LabelledKnob`, use `setHint` for the explanation. Its `KnobTooltip` shows the current value and supports double-click editing.
@@ -311,17 +312,11 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 **comp1** uses the production Style and Follow actions when the live editor is available. The studies show the threshold and ratio the engine plays. Dragging either one disengages Follow and preserves the other value. Both views use the same Ratio travel and accept infinity at the upper limit.
 
-The Quick prototype uses the shared EditorShell. The top preset browser offers Light touch and Firm control as starting thresholds. The Source dropdown in the footer loads timing, detector EQ, ratio and knee for Vocals, Bass, Guitar, Drums or Mix Bus while preserving Threshold. Pull the fader down for more compression and up for less. The fader covers −60 to 0 dB.
-
-Quick and Detail use the same `EqDisplay` as eq1. Drag the outer nodes horizontally to roll off bass or treble in the detector. The middle node controls the bell. All three bands are active when selecting a source. The spectrum shows simulated input before detector filtering.
-
-Use the top-right header power button to bypass processing. It stays fixed and turns red. Live traces and meters settle while the shaded controls remain editable. Drag the output level to trim gain or click it to open the standard Output popover. Auto Gain estimates makeup from 21 reference levels with timing corrections for the selected style. Mode switches between Quick and Detail. The footer icon toggles Compact.
+With Comp1 loaded, the Gallery shows one editor. The Source exercise applies a starting profile to that editor, preserving the current threshold. Use live Undo to restore the previous settings. The selected exercise remains local. The older Quick and Detail simulation is available only when Comp1 is absent.
 
 The live Comp1 editor keeps its Level graph, draggable threshold and IN, GR and OUT meters in Compact. A ControlStrip holds the style controls around Comp. Returning to Full restores the selected display tab.
 
-In the separate Quick prototype, switch to Detail to edit detection, Ratio and Knee. Compact shows the controls for the chosen style. The timing, transfer curve and detection studies below share parameters with all three views. Switching layouts keeps manual edits. Picking a style loads its compression and timing defaults. The Gallery uses Comp1's eight slot combinations and interpolates inverse ratio as in its Clean, VCA, FET, Opto, Vocal, Instrument, Bus and Drums curves.
-
-The production Comp1 editor groups Attack, Release, Comp, Ratio and Drive. Comp’s ring sets Max GR. Ratio’s ring sets Knee. The Comp footer selector chooses Threshold, Follow or Auto in both layouts. IN switches to KEY in Detector. Hold the headphones in any display tab to audition the filtered key. The separate Quick prototype keeps its gate controls visible in Detail. Use the power icon beside Gate to enable it. The face sets Threshold and its outer ring sets Gate Range. Attack, Hold and Release affect the gate only. Comp Range independently caps compressor gain reduction. HP Slope and LP Slope set the roll-off of the two detector cuts. Hold the headphones to monitor the filtered key on the output meters without Auto Gain. Release to resume processed metering. The Gallery is silent.
+The production Comp1 editor groups Attack, Release, Comp, Ratio and Drive. Comp’s ring sets Max GR. Ratio’s ring sets Knee. The Comp footer selector chooses Threshold, Follow or Auto in both layouts. IN switches to KEY in Detector. Hold the headphones in any display tab to audition the filtered key. Open the Gate study for its independent settings. Use the power icon beside Gate to enable it. The face sets Threshold and its outer ring sets Gate Range. Attack, Hold and Release affect the gate only. Max GR caps compressor gain reduction. HP Slope and LP Slope set the roll-off of the two detector cuts. Hold the headphones to monitor the filtered key on the output meters without Auto Gain. Release to resume processed metering. The Gallery is silent.
 
 Select Internal to follow the track or External for a simulated kick at 120 BPM. The three filter toggles share state with the Detection EQ study. Use its Slope knobs for 6–96 dB/oct cuts in 6 dB/oct steps. The Gate and detection study shares the same gate, detector and range settings as the editor.
 
@@ -349,7 +344,7 @@ The Frequency view and its isolated study share the input and post-EQ wet spectr
 
 In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. The threshold meter follows an offbeat key at 120 BPM. On either plugin, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
-EQ1 keeps the output meter visible. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
+EQ1 keeps the output meter visible. Comp1 uses IN, GR and OUT in Level. Detector replaces IN with KEY.
 
 On Delay1 and Reverb1, the music note toggles Sync. In Delay1, open Gate above Width to adjust Gate and its threshold. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
 
@@ -389,7 +384,7 @@ Every product and the starter template use the same footer. Drag **In** at the f
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
-Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
+Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Style in Comp1, Time Change in Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
 
 Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. The presence of `input_gain` and `input_pan` adds the input tray. A `mix` parameter in percent adds the blend knob. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
 
@@ -444,4 +439,4 @@ Tail, Room (including Plate) and Field share one handle layout and one readout p
 
 - [VuMeter](../ui/plugkit/ui/VuMeter.h) takes linear envelope levels from [VuDetector](../dsp/include/plugkit/VuDetector.h). Call `prepare` with the sample rate, process final output samples, then publish `levels()` to the editor safely. Use `setLevels(levels, mono)` on the UI thread. Stereo and mono use the same sine-peak reference. The reference changes the scale only.
 
-In **Meters and footer → Stereo VU**, two simulated 440 Hz tones change level independently. In **Limiter1 → VU**, the same component follows the production processor running the Gallery loop. Change the 0 VU reference and verify that OUT, GR and Gain stay unchanged.
+In **Meters → Stereo VU**, two simulated 440 Hz tones change level independently. In **Limiter1 → VU**, the same component follows the production processor running the Gallery loop. Change the 0 VU reference and verify that OUT, GR and Gain stay unchanged.

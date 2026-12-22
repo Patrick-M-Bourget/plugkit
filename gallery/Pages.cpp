@@ -714,89 +714,6 @@ void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& leve
     label.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom });
 }
 
-// Isolate the timing and pitch actions, plus a dial for studying the Frequency node's vertical axis.
-constexpr int timingHeight = 98;
-juce::Component& delayTimingRow (PageContext& page, Specimen& s)
-{
-    using Icon = staple::Icon;
-    auto& row = s.make<juce::Component>();
-    row.setName ("Delay timing and pitch");
-    row.setSize (592, timingHeight);
-    auto label = [&] (juce::String name, int x, int y, int width) {
-        auto& text = s.make<juce::Label>();
-        text.setText (name, juce::dontSendNotification);
-        text.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium));
-        text.setColour (juce::Label::textColourId, colour::refinedLabel);
-        text.setJustificationType (juce::Justification::centred);
-        text.setInterceptsMouseClicks (false, false);
-        row.addAndMakeVisible (text);
-        text.setBounds (x, y, width, 16);
-    };
-    auto button = [&] (int x, int y, const char* id, Icon icon, const char* help) {
-        const auto name = page.parameter (id).getName (64);
-        auto& b = s.make<staple::IconButton> (name, icon);
-        b.setTitle (name);
-        b.setClickingTogglesState (true);
-        b.setIconSize (14);
-        b.setLitColour (colour::curveMain);
-        staple::setHelp (b, help, name);
-        s.make<juce::ButtonParameterAttachment> (page.parameter (id), b);
-        row.addAndMakeVisible (b);
-        b.setBounds (x - 11, y - 11, 22, 22);
-    };
-    auto dial = [&] (int x, const char* id, const char* name, std::optional<Icon> icon, const char* hint,
-                     staple::LabelledKnob::Reading format = {}) -> staple::LabelledKnob& {
-        auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, 36.0f, format);
-        k.setLook (staple::Knob::Look::refined, icon);
-        k.setHint (hint);
-        k.setInterceptsMouseClicks (false, true);
-        row.addAndMakeVisible (k);
-        const int side = k.knob().getIdealSize();
-        k.setLabelGap (32 - side / 2);
-        k.setBounds (x - 42, 44 - side / 2, 84, k.idealHeight());
-        return k;
-    };
-    auto choice = [&] (int centre, int width, const char* id, const char* name, const char* hint) -> staple::SegmentedSwitch& {
-        auto& control = s.make<staple::SegmentedSwitch> (page.parameter (id));
-        control.setRefined (true);
-        staple::setHelp (control, hint, name);
-        row.addAndMakeVisible (control);
-        control.setBounds (juce::Rectangle<int> (std::min (width, control.idealWidth()), control.height).withCentre ({ centre, 44 }));
-        label (name, centre - width / 2, 73, width);
-        return control;
-    };
-    label ("Motion", 0, 0, 366);
-    dial (40, "delay_feel", "Feel", Icon::lookahead, "Push echoes earlier or later by up to 20 ms.").knob().setBipolar (true);
-    choice (163, 180, "delay_change", "TIME CHANGE", "Glide toward a new time or jump immediately.");
-    auto& start = choice (315, 112, "delay_start", "START", "Choose the first side in Ping-pong.");
-    s.make<juce::ParameterAttachment> (page.parameter ("delay_mode"), [&start] (float mode) {
-        start.setEnabled (juce::roundToInt (mode) == 2);
-    }).sendInitialUpdate();
-    label ("Pitch", 382, 0, 48);
-    button (444, 9, "delay_mirror", Icon::mirror, "Shift the right echo in the opposite direction.");
-    button (469, 9, "delay_loop", Icon::restart, "Apply pitch again on every pass through the loop.");
-    auto& pitch = dial (432, "delay_pitch", "Pitch", {}, "Shift the repeats in semitones.",
-                        [] (double v) { return plugkit::ui::valueText::semitones (juce::roundToInt (v)); });
-    pitch.knob().setBipolar (true);
-    pitch.knob().setNumericFace ([&pitch] (double) { return pitch.valueText(); });
-    label ("Tone", 498, 0, 94);
-    auto& resonance = dial (545, "delay_resonance", "Resonance", Icon::tone, "Lower Tone to emphasise frequencies near its cutoff on each pass.");
-    resonance.knob().setNumericFace ([] (double v) { return plugkit::ui::valueText::percent (v); });
-    s.make<juce::ParameterAttachment> (page.parameter ("delay_tone"), [&resonance] (float hz) {
-        resonance.setEnabled (hz < 20000);
-    }).sendInitialUpdate();
-    return row;
-}
-
-void delayTimingStudy (PageContext& page)
-{
-    auto& s = page.add ("delay1   /   Timing and pitch", "LabelledKnob + SegmentedSwitch",
-                       "Start follows Ping-pong. This isolated Resonance dial mirrors the vertical Tone drag in Frequency. Lower Tone first.",
-                       592, timingHeight);
-    auto& row = delayTimingRow (page, s);
-    s.place (row, row.getBounds());
-}
-
 // A 120 BPM offbeat key, independent of both the input and the effect tail.
 double sidechainLevel (int tick)
 {
@@ -901,7 +818,8 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
         const auto note = right ? settings.noteRight : settings.noteLeft;
         constexpr double limit = 8.0;
-        plugkit::ui::timeEffect::showTimeHelp (time.knob(), controls::timeHint (mode == 1, right, mode == 2), settings.sync && plugkit::noteSeconds (note, settings.tempo) > limit, limit);
+        const double seconds = settings.sync ? plugkit::noteSeconds (note, settings.tempo) : 0.0;
+        plugkit::ui::timeEffect::showTimeHelp (time.knob(), controls::timeHint (mode == 1, right, mode == 2), seconds > limit, limit, seconds);
     };
     for (auto id : { "delay_tempo", "echo_note", "echo_right" })
         s.make<juce::ParameterAttachment> (page.parameter (id), timeHint);
@@ -988,7 +906,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
-                            "Pick Style on the Time wheel. Drag the first echo for time and the tail for feedback. Turn the Width ring for Duck. Open Gate for Auto and Hold. Hold the headphones to see the simulated key on the output meters. Mix lives in Out.", shellWidth (930), shellHeight (510));
+                            "Style dots on Time also set Low Cut and Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -1075,7 +993,6 @@ void delayPage (PageContext& page)
                          p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
         };
     }
-    delayTimingStudy (page);
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
                             "This isolated response plot shows four trips through the feedback filters. Drag Low Cut or Tone in Frequency to compare the passes here.",
@@ -1263,17 +1180,7 @@ void metersPage (PageContext& page)
         }
         s.setFixed (true);
     }
-    {
-        auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
-                            "Click In for input trim and balance. Click Out for gain, pan, Mix and monitoring controls. Drag either readout for level.", 460, 320);
-        auto& session = s.make<plugkit::ui::Session> (page.processor, page.processor.parameterState(), preview::Editor::commonConfig (page.processor));
-        auto& footer = s.make<plugkit::ui::PluginFooter> (page.processor, page.processor.parameterState(), session,
-                                                         preview::Editor::footerConfig (page.processor));
-        s.place (footer, { 0, 320 - t::layout::footerHeight, 460, t::layout::footerHeight });
-        auto& readout = footer.outputReadout();
-        s.setOnShown ([&readout] { if (! readout.isOpen()) readout.onClick(); });
-        s.setHoverTarget (readout);
-    }
+
 }
 
 // Views and painters -----------------------------------------------------------------------------------------------
@@ -1447,7 +1354,7 @@ void footerPage (PageContext& page)
     }
     {
         auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
-                            "Click In or Out to open a tray. Drag the readout for trim. The outer ring controls pan. Double-click to reset.", 460, 284);
+                            "Click In for trim and balance or Out for gain, pan, Mix and monitoring. Drag a readout to adjust level. Double-click to reset it.", 460, 284);
         auto& strip = s.make<PluginFooter> (page.processor, page.processor.parameterState(), s.keep (frame).session, preview::Editor::footerConfig (page.processor));
         strip.viewSwitch().onPicked = [&editor = frame->editor] { editor.applyUiScale(); };
         strip.uiScaleMenu().onPicked = [&editor = frame->editor] (int) { editor.applyUiScale(); };
@@ -1832,8 +1739,8 @@ void reverbPage (PageContext& page)
             const double holdMs = preview::gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0.5f,
                                                        juce::roundToInt (read ("reverb_hold_note")), read ("delay_tempo"));
             const double bpm = read ("delay_tempo");
-            const bool limited = synced && plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), bpm) > 2.0;
-            timeEffect::showTimeHelp (pre.knob(), "Gap before the space", limited, 2.0);
+            const double seconds = synced ? plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), bpm) : 0.0;
+            timeEffect::showTimeHelp (pre.knob(), "Gap before the space", seconds > 2.0, 2.0, seconds);
             view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
                                .freeze = read ("reverb_freeze") > 0.5f, .gateOn = ! bypass && read ("reverb_gate") > 0.5f,
                                .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = holdMs,
@@ -1915,7 +1822,7 @@ void reverbPage (PageContext& page)
 void noisePage (PageContext& page)
 {
     auto& specimen = page.add ("Noise spectrum", "ui/plugkit/ui/NoiseView.h",
-                               "Synthetic input and a slow noise average in dBFS. Amber marks eight harmonics of 60 Hz.", 900, 300);
+                               "Synthetic input and a slow noise average in dBFS. The vertical lines mark eight harmonics of 60 Hz.", 900, 300);
     auto& view = specimen.make<plugkit::ui::NoiseView>();
     view.prepare (48000);
     view.showRolling();
@@ -1958,7 +1865,7 @@ void eqPage (PageContext& page)
     }
     {
         auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
-                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display below.", 410, 220);
+                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display above.", 410, 220);
         auto& live = s.keep (std::make_shared<LiveEq>());
         const juce::Point<float> node { 205.0f, 178.0f };
         auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
@@ -2183,28 +2090,14 @@ void gatePage (PageContext& page)
         auto& slab = s.make<staple::ControlStrip>();
         auto heroes = gateRow (page, s);
         gatePanel (page, s, slab, heroes, s.stageBounds());
-    }
-    {
-        auto& s = page.add ("gate1   /   Main controls", controls + "Wheel.h",
-                            "Threshold carries Hysteresis on its ring. Ratio carries Knee. Choose a source to set the envelope.", 420, 262);
-        auto row = gateRow (page, s);
-        s.place (row.ratio, {});
-        s.place (row.threshold, {});
-        s.place (row.depth, {});
-        plugkit::ui::gate::layOutRow (row, { 0, 0, 420, 220 });
-        auto& source = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("gate_source"));
-        auto& selector = s.make<staple::ViewSelector> ("Source");
-        selector.attach (source);
-        s.place (selector, { 118, 224, 184, 30 });
 #if defined (PLUGKIT_GALLERY_EDITORS)
         if (! findProduct ("gate1"))
 #endif
         {
             auto& timing = s.make<preview::GateTiming> (page.processor);
-            s.make<juce::ParameterAttachment> (source, [&timing] (float) { timing.update (true); });
+            s.make<juce::ParameterAttachment> (page.parameter ("gate_source"), [&timing] (float) { timing.update (true); });
             s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
         }
-        s.setHoverTarget (row.threshold.knob());
     }
     {
         auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
@@ -2237,9 +2130,10 @@ void gatePage (PageContext& page)
 void tooltipsPage (PageContext& page)
 {
     {
-        auto& s = page.add ("Knob readouts", controls + "KnobTooltip.h",
-                            "Hover or drag to see the current value. Double-click the readout to type a value.", 304, 132);
-        int x = 2;
+        auto& s = page.add ("Knob readouts and help", "KnobTooltip.h  +  HelpStrip.h",
+                            "Hover a knob for its value and read the explanation below. Double-click the value to type. Use the chevron to hide or show help.", 528, 174);
+        auto& bar = s.make<plugkit::ui::HelpStrip> (s.stage());
+        int x = 64;
         for (auto [id, name, icon, hint] : {
                  std::tuple { "mix", "Mix", staple::Icon::mix, "Blend the dry and processed signals." },
                  std::tuple { "pre_delay_ms", "Pre-delay", staple::Icon::predelay, "Set the delay before the reverb begins." },
@@ -2248,8 +2142,9 @@ void tooltipsPage (PageContext& page)
             auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
             dial.setLook (staple::Knob::Look::refined, icon);
             dial.setHint (hint);
-            s.place (dial, { x, 10, 100, dial.idealHeight() });
-            if (x == 2 && page.state == State::hover)
+            s.place (dial, { x, 18, 100, dial.idealHeight() });
+            if (x == 64) bar.showHelpOf (&dial.knob());
+            if (x == 64 && page.state == State::hover)
             {
                 auto& preview = s.make<staple::KnobTooltip> (dial.knob());
                 s.stage().addAndMakeVisible (preview);
@@ -2257,29 +2152,10 @@ void tooltipsPage (PageContext& page)
                 s.setOnShown ([&preview] { preview.refresh(); });
                 s.setHoverTarget (dial.knob());
             }
-            x += 100;
+            x += 150;
         }
-    }
-    {
-        auto& s = page.add ("Bottom help bar", "ui/plugkit/ui/HelpStrip.h",
-                            "Move between the switches to compare their help. Collapse the bar with the chevron and click the lip to reopen it. The Gallery bar stays below the scrolling page.", 652, 100);
-        auto& bar = s.make<plugkit::ui::HelpStrip> (s.stage());
-        int x = 14;
-        for (auto [name, hint] : {
-                 std::pair { "Bypass", "Hear the unprocessed input." },
-                 std::pair { "Delta", "Listen to the difference between the input and output." },
-                 std::pair { "Unity", "Compensate for gain changes when comparing settings." } })
-        {
-            auto& button = s.make<staple::PillButton> (name);
-            button.setClickingTogglesState (true);
-            staple::setHelp (button, hint, name);
-            s.place (button, { x, 14, button.idealWidth(), 26 });
-            if (x == 14)
-                s.setOnShown ([&bar, &button] { bar.showHelpOf (&button); });
-            x += button.idealWidth() + 12;
-        }
-        s.place (bar, { 0, 88 - bar.idealHeight(), 652, bar.idealHeight() });
-        bar.onToggle = [&bar] (bool) { bar.setBounds (0, 88 - bar.idealHeight(), bar.getWidth(), bar.idealHeight()); };
+        s.place (bar, s.stageBounds().removeFromBottom (bar.idealHeight()));
+        bar.onToggle = [&bar, &s] (bool) { bar.setBounds (s.stageBounds().removeFromBottom (bar.idealHeight())); };
     }
 }
 
@@ -2298,7 +2174,7 @@ void followDetectorPower (PageContext& page, Specimen& s, juce::Component& contr
 
 void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, int centre, int y, int gap)
 {
-    for (auto [id, name] : { std::pair { "hp_bypass", "Low Cut" }, { "band3_bypass", "Bell" }, { "lp_bypass", "High Cut" } })
+    for (auto [id, name] : { std::pair { "hp_bypass", "Low Cut" }, { "band3_bypass", "Free Band" }, { "lp_bypass", "High Cut" } })
     {
         auto& button = s.make<staple::PillButton> (name);
         button.setClickingTogglesState (true);
@@ -2415,7 +2291,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     using namespace plugkit::ui;
     constexpr int width = preview::CompressorEditor::width, height = preview::CompressorEditor::height;
     auto& s = page.add ("comp1   /   Quick prototype", "EditorShell + FaderColumn + EqDisplay + PluginFooter",
-                        "Simulated Quick, Detail and Compact layouts. Pull Threshold down for more compression. Use the live editor above for the shipping Compact layout and meters.", width, height);
+                        "Simulated Quick, Detail and Compact layouts. Pull Threshold down for more compression. Build with Comp1 to review the production controls and meters.", width, height);
     s.keep (model);
     auto& frame = s.make<preview::CompressorFrame> (page.processor, 1.0f, *model);
     s.onFit = [&s, &frame] (int available) { s.fitWindow (available, frame.editor, frame, width, height); };
@@ -2639,7 +2515,7 @@ void compressorPreview (PageContext& page, const CompressorState& model)
     add (0, false, "comp_hold", "Hold", I::lookahead);
     add (0, false, "hp_on", "Low Cut", I::tone);
     add (0, false, "comp_colour", "Colour", I::character);
-    add (0, false, "comp_range", "Range", I::distance);
+    add (0, false, "comp_range", "Max GR", I::distance);
     add (0, false, "gate_on", "Gate", I::duck);
     add (2, true, "comp_release", "Release", I::release);
     add (2, true, "detect_low", "Low Cut", I::tone);
@@ -2653,7 +2529,7 @@ void compressorDetection (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
     auto& s = page.add ("comp1   /   Detection EQ", "EqDisplay + BandParameters + BandEditing",
-                        "Enable Low Cut, Bell or High Cut below the graph to edit it. Drag cuts horizontally. Drag the bell for frequency and gain, or scroll for Q.", 632, 372);
+                        "Enable Low Cut, Free Band or High Cut to edit it. Drag cuts horizontally. Drag the free band for frequency and gain, or scroll for Q.", 632, 372);
     s.keep (model);
     staple::markOverlayLayer (s.stage());
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
@@ -2755,7 +2631,8 @@ void compPage (PageContext& page)
 {
     using namespace plugkit::ui;
     auto model = std::make_shared<preview::Compressor> (page.processor);
-    compressorPreview (page, model);
+    if (! page.hasLiveEditor)
+        compressorPreview (page, model);
     {
         auto& study = page.add ("comp1   /   Gate", "SlideOutPanel + WetGateBinding",
                                 "Switch Gate on to adjust its threshold and range. Hold surrounds Release. Choose Pre or Post to gate before or after compression.", 212, 180);
@@ -2844,8 +2721,11 @@ void compPage (PageContext& page)
     compressorDetection (page, model);
     if (page.hasLiveEditor)
     {
-        // Keep the Quick signal selector local. The production connector
-        // applies the profile and supplies the values the engine plays.
+        // Keep the useful profile exercise without a second compressor editor.
+        auto& exercise = page.add ("comp1   /   Source exercise", "Gallery only  ·  FooterSelector",
+                                   "Picking a source applies style, timing, ratio, knee, Max GR, gate and detector settings to the live editor. Threshold stays in place. Undo there to restore your settings.", 480, 58);
+        auto& selector = exercise.make<FooterSelector> (page.parameter ("comp_source"), model->history, "Source", FooterSelector::presetChoice());
+        exercise.place (selector, exercise.stageBounds().withSizeKeepingCentre (selector.getIdealWidth(), t::footer::itemHeight));
         s.make<juce::ParameterAttachment> (page.parameter ("comp_source"), [model] (float index) {
             model->source = juce::roundToInt (index);
         }).sendInitialUpdate();
@@ -2866,7 +2746,7 @@ const std::vector<PageInfo>& pages()
 {
     static const std::vector<PageInfo> all {
         { "eq1", "eq1", "Band editing, dynamics, detection and analyzer settings.", eqPage, true },
-        { "reverb1", "reverb1", "Tail, room, plate and field views linked to the decay wheel.", reverbPage, true },
+        { "reverb1", "reverb1", "Tail, Room, Field and Frequency views linked to the reverb controls.", reverbPage, true },
         { "limiter1", "limiter1", "Level, VU and Loudness in Full and Compact, plus linked controls.", limiterPage, true },
         { "gate1", "gate1", "Gate and Duck with live reduction, threshold, hysteresis and timing.", gatePage, true },
         { "comp1", "comp1", "Compression, detector EQ, timing and transfer curve.", compPage, true },
@@ -2877,8 +2757,8 @@ const std::vector<PageInfo>& pages()
         { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
         { "Plugin footer", "footer", "Selectors, readouts and toggles with the complete editor below.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
-        { "Tooltips", "tooltips", "Editable values and the plugin help bar below the footer.", tooltipsPage },
-        { "Meters and footer", "meters", "Stereo VU, Output and Gain Reduction meters, the Output readout and its popover.", metersPage },
+        { "Tooltips", "tooltips", "Compare editable hover values with the explanation in the help strip.", tooltipsPage },
+        { "Meters", "meters", "Stereo VU, peak, RMS and gain reduction. Find the In and Out trays under Plugin footer.", metersPage },
         { "Knobs and rings", "knobs", "From a single Knob to a Wheel with a value, satellite, dots and corner actions.", [](PageContext& page) { knobsPage (page); wheelExamples (page); } },
         { "Tokens", "tokens", "Staple's colours, type, radii and spacing (staple/Tokens.h, staple/Fonts.h).", tokensPage },
         { "Icons", "icons", "Every staple::Icon, and the IconButton toggle they sit on.", iconsPage },
