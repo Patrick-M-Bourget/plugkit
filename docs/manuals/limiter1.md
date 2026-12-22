@@ -26,7 +26,7 @@ Mix blends the time-aligned input and processed signal. Output gain, pan and pol
 
 **Full** opens at 1100 × 700. Choose **Level** for individual hits, **VU** for average channel levels or **Loudness** for the whole programme. Switch at the top of the display without interrupting measurement. Gain, Ceiling and the three side meters stay in place.
 
-- **DRIVE** shows the input after Gain. Positive values are possible here.
+- **DRIVE** on the left shows the peak after input trim, the optional DC Filter and **Gain**, just before limiting. Raise Gain and DRIVE rises even if the source stays the same. A reading above 0 dBFS here can be normal. Check **OUT** on the right for the delivered level.
 - **GR** shows the gain reduction applied across the limiting stages. The bar falls from zero as the limiter works harder. The number above it holds the deepest reduction.
 - **OUT** measures the final output, including monitoring changes. True Peak mode shows estimated peaks in dBTP. With True Peak off it shows sample peaks in dBFS. Changing modes clears the previous peak.
 

@@ -24,7 +24,7 @@ namespace plugkit::ui
 // Input comes first when input_gain and input_pan exist. Then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
 // menu, the view icon (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
 // draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
-// plugin's right items (FooterAdvanced first), left to right. Tab goes left to right. Left items take their ideal
+// plugin's right items, left to right. Tab goes left to right. Left items take their ideal
 // width, or what is left of the row; the right ones are laid out first. Named "Footer".
 //
 // On the editor's tick it reads the plugin (Config::read): the Output readout shows the level the plugin gives

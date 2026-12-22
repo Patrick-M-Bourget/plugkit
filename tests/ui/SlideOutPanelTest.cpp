@@ -458,3 +458,34 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 5);
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
 }
+
+TEST_CASE ("Labelled drawers share a single open card, skip disabled dials and keep Hold on Release")
+{
+    Panel host;
+    auto& owner = *host.editor;
+    auto& parameter = host.parameter (TestProcessor::mixId);
+    staple::LabelledKnob left (parameter, "Attack", 40), right (parameter, "Release", 40);
+    for (auto* dial : { &left, &right }) dial->setLook (staple::Knob::Look::refined);
+    staple::ParameterRing hold (right.knob(), parameter);
+    staple::SlideOutPanel timing (left, right);
+    timing.addSecondRing (hold);
+    owner.addChildComponent (timing);
+    juce::Component anchor;
+    owner.addAndMakeVisible (anchor);
+    anchor.setBounds (200, 240, 65, 20);
+    const juce::Rectangle<int> area { 0, 0, 500, 300 };
+    CHECK (host.panel.firstEditableControl() == &host.panel.threshold());
+    host.panel.showAsCard (anchor, area);
+    timing.showAsCard (anchor, area);
+    CHECK_FALSE (host.panel.isCard());
+    CHECK (timing.firstEditableControl() == &left.knob());
+    left.setEnabled (false);
+    CHECK (timing.firstEditableControl() == &right.knob());
+    CHECK (hold.getExplicitFocusOrder() > right.getExplicitFocusOrder());
+    CHECK (hold.getBounds() == timing.getLocalArea (&right.knob(), right.knob().getLocalBounds()));
+    CHECK (right.getBounds().contains (hold.getBounds()));
+    CHECK (timing.getLocalArea (&left.knob(), left.knob().getLocalBounds()).getCentreY() == hold.getBounds().getCentreY());
+    CHECK_FALSE (left.getBounds().intersects (hold.getBounds()));
+    CHECK (timing.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (timing.isCard());
+}

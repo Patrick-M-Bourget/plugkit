@@ -307,7 +307,7 @@ public:
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
               [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }, &programme),
           grMeter (history, { &PreviewPeak::reduction }, "Gain Reduction", limiterMeters::reductionConfig (PeakMeter::Orientation::standing)),
-          inputMeter (history, { &PreviewPeak::input, &PreviewPeak::rightInput }, "Input",
+          inputMeter (history, { &PreviewPeak::input, &PreviewPeak::rightInput }, "Drive",
                       limiterMeters::inputConfig()),
           outputMeter ("Output", limiterMeters::outputConfig (PeakMeter::Orientation::standing,
               [ceiling = p.parameterState().getRawParameterValue ("ceiling")] { return ceiling->load(); },
@@ -339,6 +339,7 @@ public:
 
         for (juce::Component* child : std::initializer_list<juce::Component*> { &display, &grMeter, &grLabel, &inputMeter, &inLabel, &outputMeter, &outLabel, &strip })
             content().addAndMakeVisible (*child);
+        staple::setHelp (inputMeter, "Peak after Gain, before limiting. Click or press Space to reset the peak.", "Drive");
         inputMeter.setExplicitFocusOrder (firstFocusOrder);
         grMeter.setExplicitFocusOrder (firstFocusOrder + 3);
         outputMeter.setExplicitFocusOrder (firstFocusOrder + 4);

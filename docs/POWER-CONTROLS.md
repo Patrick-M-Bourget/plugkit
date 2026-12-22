@@ -22,7 +22,7 @@ Switch off the controls that no longer affect sound. Determine that separately f
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
 | [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
-| [Noise1](manuals/noise1.md) | Hum and Expand govern their own controls including Advanced. Denoise also requires a compatible active profile in Monitor or Studio. | Power, Advanced and Quality stay reachable. Learn works with Denoise off when quality and preparation allow it. |
+| [Noise1](manuals/noise1.md) | Hum and Expand govern their own knobs, rings and drawers. The Hum mode determines which detection settings apply. Denoise and its Algorithm selector require an active profile and Denoise power. | Power and Quality stay reachable. Learn works with Denoise off when quality and preparation allow it. |
 
 ## Follow-up checks
 

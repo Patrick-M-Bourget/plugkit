@@ -15,12 +15,14 @@ struct NoisePreview
     void mount (PageContext& page, const std::function<void()>& reflow)
     {
         auto& panel = page.add ("noise1   /   Hum, Denoise and Expand", "noise1/plugin/Body.h   Controls",
-                                "Open Advanced for Hum settings on the left and Expand timing on the right. Focus Frequency and press 5 or 6 for 50 or 60 Hz.", 1080, 218);
+                                "Use the Frequency ring for Q and the Threshold ring for hysteresis. Choose Gated to try Detection. Open Timing to shape Expand.", 1080, noise1::Controls::stripHeight);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
-        fit (panel, *controls, 1080, [c = controls] { return c->height (600); });
-        auto& strip = page.add ("noise1   /   Quality, latency and levels", "noise1/plugin/PluginEditor.h   Footer",
-                                "Live has no delay. Monitor and Studio enable Learn. Output includes Mix. Listen Removed ignores it.", 960, 40);
+        fit (panel, *controls, 1080, [c = controls] {
+            return noise1::Controls::stripHeight + (c->drawerOpen() ? noise1::Controls::cardSpace : 0);
+        });
+        auto& strip = page.add ("noise1   /   Quality, algorithm and levels", "noise1/plugin/PluginEditor.h   Footer",
+                                "Live has no delay. Choose Monitor or Studio to learn a profile, then compare Wiener and Subtraction under Algorithm.", 960, 40);
         auto& footer = strip.make<noise1::Footer> (owner);
         footer.uiScaleMenu().onPicked = [&p = owner] (int) {
             if (auto* editor = dynamic_cast<noise1::PluginEditor*> (p.getActiveEditor()))
@@ -29,7 +31,7 @@ struct NoisePreview
         fit (strip, footer, 960, [] { return 40; });
     }
 
-    // Fit the production geometry, including the expanded row, at narrow widths.
+    // Fit the production geometry, including the open drawer, at narrow widths.
     static void fit (Specimen& card, juce::Component& child, int width, std::function<int()> height)
     {
         auto& frame = card.make<juce::Component>();

@@ -383,7 +383,6 @@ void SlideOutPanel::setKnobIcon (juce::Component* icon)
 
 void SlideOutPanel::addSecondRing (juce::Component& r, int middleRowHeight, int leftControlWidth)
 {
-    if (! hasThreshold()) { jassertfalse; return; }
     jassert (shown == Knobs::two);
     if (secondRing != nullptr && secondRing != &r) removeChildComponent (secondRing);
     secondRing = &r;
@@ -405,7 +404,14 @@ int SlideOutPanel::idealHeight() const
 int SlideOutPanel::idealWidth() const
 {
     if (leftDial)
-        return 2 * (slideOut::paddingX + std::max ({ slideOut::columnWidth, first.getIdealSize(), second.getIdealSize() }));
+    {
+        namespace refined = tokens::knob::refined;
+        const auto caption = font (refined::labelSize, Weight::bold).withExtraKerningFactor (refined::labelTracking);
+        const int longest = std::max (textWidth (caption, leftDial->labelText().toUpperCase()),
+                                      textWidth (caption, rightDial->labelText().toUpperCase()));
+        const int column = std::max ({ slideOut::columnWidth, first.getIdealSize(), second.getIdealSize(), longest + slideOut::gap });
+        return 2 * (slideOut::paddingX + column);
+    }
     if (secondRing)
         return slideOut::width - slideOut::columnWidth + std::max (2 * ringColumn, leftWidth + slideOut::iconGap + slideOut::icon);
     // A single switch shares the selector row. Keep the full selector width.
@@ -423,6 +429,7 @@ void SlideOutPanel::putInOrder()
     {
         leftDial->setExplicitFocusOrder (++order);
         rightDial->setExplicitFocusOrder (++order);
+        if (secondRing) secondRing->setExplicitFocusOrder (++order);
         if (knobIcon) knobIcon->setExplicitFocusOrder (++order);
         return;
     }
@@ -447,12 +454,25 @@ void SlideOutPanel::paint (juce::Graphics& g)
     g.fillRoundedRectangle (shape, tokens::size::r3);
 }
 
+juce::Component* SlideOutPanel::firstEditableControl()
+{
+    if (hasThreshold() && threshold().isEnabled()) return &threshold();
+    if (first.isEnabled() && first.isVisible()) return &first;
+    if (second.isEnabled() && second.isVisible()) return &second;
+    return nullptr;
+}
+
 void SlideOutPanel::showAsCard (juce::Component& above, juce::Rectangle<int> within, juce::Component* toggle)
 {
     auto* parent = getParentComponent();
     jassert (parent != nullptr);
     if (parent == nullptr)
         return;
+    // Keyboard and accessibility actions can open a sibling without a mouse press.
+    if (! card)
+        for (auto* child : parent->getChildren())
+            if (auto* other = dynamic_cast<SlideOutPanel*> (child); other && other != this && other->isCard())
+                other->hideCard();
     const auto anchor = parent->getLocalArea (&above, above.getLocalBounds());
     const auto bounds = juce::Rectangle<int> (idealWidth(), idealHeight())
                             .withCentre ({ anchor.getCentreX(), anchor.getY() - slideOut::cardGap - idealHeight() / 2 })
@@ -478,6 +498,7 @@ void SlideOutPanel::hideCard()
 {
     if (! card)
         return;
+    hadFocus = hasKeyboardFocus (true);
     card = false;
     listen (false);
     setVisible (false);
@@ -545,11 +566,20 @@ void SlideOutPanel::resized()
     if (leftDial)
     {
         // Align captions and keep the faces full size while the parent clips the reveal.
-        const auto place = [] (LabelledKnob& dial, juce::Rectangle<int> column) {
-            dial.setBounds (column.removeFromBottom (dial.idealHeight()));
-        };
-        place (*leftDial, area.removeFromLeft (area.getWidth() / 2));
-        place (*rightDial, area);
+        auto leftColumn = area.removeFromLeft (area.getWidth() / 2);
+        if (secondRing)
+        {
+            const int labelY = area.getBottom() - LabelledKnob::labelHeight;
+            const int centreY = labelY - LabelledKnob::gap - std::max (first.getIdealSize(), second.getIdealSize()) / 2;
+            leftDial->alignInColumn (leftColumn, centreY, labelY);
+            rightDial->alignInColumn (area, centreY, labelY);
+            secondRing->setBounds (getLocalArea (&second, second.getLocalBounds()));
+        }
+        else
+        {
+            leftDial->setBounds (leftColumn.removeFromBottom (leftDial->idealHeight()));
+            rightDial->setBounds (area.removeFromBottom (rightDial->idealHeight()));
+        }
         if (knobIcon)
             knobIcon->setBounds (Wheel::cornerBounds (second, *this, Wheel::Corner::upperRight));
         return;

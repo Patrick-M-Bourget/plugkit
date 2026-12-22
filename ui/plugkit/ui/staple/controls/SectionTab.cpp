@@ -64,7 +64,7 @@ public:
             drawIcon (g, *icon, juce::Rectangle<float> (tab::iconSize, tab::iconSize).withCentre (area.getCentre()), ink);
             return;
         }
-        g.setColour (ink);
+        g.setColour (isEnabled() ? ink : ink.withMultipliedAlpha (tokens::readout::offAlpha));
         g.setFont (font (tokens::size::fs3, Weight::semiBold));
         g.drawText (getName(), area, juce::Justification::centred, false);
     }
@@ -100,7 +100,7 @@ void SectionTab::setCard (SlideOutPanel& panel, juce::Component& above, std::fun
     card->onCardClosed = [this] {
         if (! opened)
             return;
-        const bool focusInside = card->hasKeyboardFocus (true);
+        const bool focusInside = card->closedWithFocus();
         setOpen (false);
         if (focusInside)
             faceButton->grabKeyboardFocus();
@@ -168,7 +168,7 @@ void SectionTab::setOpen (bool open)
         {
             card->showAsCard (*cardAbove, cardWithin != nullptr ? cardWithin() : card->getParentComponent()->getLocalBounds(), this);
             if (fromKeys)
-                card->threshold().grabKeyboardFocus();
+                if (auto* control = card->firstEditableControl()) control->grabKeyboardFocus();
         }
         else if (! opened)
             card->hideCard();
@@ -194,7 +194,7 @@ bool SectionTab::isActive() const
 
 bool SectionTab::isLit() const
 {
-    return isActive() || opened || isMouseOverOrDragging (true);
+    return isEnabled() && (isActive() || opened || isMouseOverOrDragging (true));
 }
 
 int SectionTab::idealWidth() const
@@ -225,7 +225,7 @@ void SectionTab::paint (juce::Graphics& g)
     // Keep the strip visible at rest. Expansion is independent of bypass.
     const auto surface = staple::LookAndFeel::surface (*this, colour::tabFill);
     const auto fill = surface.interpolatedWith (colour::text1, opened ? 0.075f : 0.045f);
-    if (opened || isMouseOverOrDragging (true))
+    if (isEnabled() && (opened || isMouseOverOrDragging (true)))
     {
         g.setColour (fill.withMultipliedAlpha (0.85f));
         g.fillRoundedRectangle (pill, tab::radius);
