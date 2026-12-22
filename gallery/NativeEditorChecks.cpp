@@ -252,6 +252,28 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                        && viewport->getWidth() - actual.getWidth() <= 1 && viewport->getHeight() - actual.getHeight() <= 1, label);
             };
             checkFit ("initial fit");
+            // Compare actual editor coordinates, including scaled or nested displays.
+            const auto liesLeftOf = [editor] (juce::Component* meter, juce::Component* display) {
+                return meter && display && editor->getLocalArea (meter, meter->getLocalBounds()).getRight()
+                                          <= editor->getLocalArea (display, display->getLocalBounds()).getX();
+            };
+            if (info.slug == "limiter1")
+                check (liesLeftOf (first<PeakMeter> (*editor, "Drive", true), first<LimiterDisplay> (*editor, {}, true)),
+                       "Drive on left of limiter display");
+            if (info.slug == "comp1")
+            {
+                auto* input = first<PeakMeter> (*editor, "Input", true);
+                if (! input) input = first<PeakMeter> (*editor, "Detector Level", true);
+                check (liesLeftOf (input, first<juce::Component> (*editor, "Display", true)), "IN or KEY on left of compressor display");
+            }
+#if defined (PLUGKIT_GALLERY_NOISE1)
+            if (info.slug == "noise1")
+            {
+                auto* plot = first<NoiseView> (*editor, {}, true);
+                check (liesLeftOf (first<PeakMeter> (*editor, "Input dBFS", true), plot)
+                       && liesLeftOf (plot, first<PeakMeter> (*editor, "Output dBFS", true)), "IN and OUT flank spectrum");
+            }
+#endif
             if (ioOnly)
             {
                 auto* footer = first<PluginFooter> (*editor);
@@ -570,8 +592,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* listen = first<juce::Button> (*editor, "Listen Removed");
                 auto* plot = first<NoiseView> (*editor);
                 auto* footer = first<PluginFooter> (*editor);
-                auto* advanced = first<FooterAdvanced> (*editor);
-                if (! quality || ! learn || ! clear || ! listen || ! plot || ! footer || ! advanced) return false;
+                auto* detection = first<staple::SectionTab> (*editor, "Detection");
+                auto* timing = first<staple::SectionTab> (*editor, "Timing");
+                auto* algorithm = footer ? first<staple::ChoiceChip> (*footer, "Algorithm") : nullptr;
+                check (! first<FooterAdvanced> (*editor), "no Advanced panel");
+                if (! quality || ! learn || ! clear || ! listen || ! plot || ! footer || ! detection || ! timing || ! algorithm) return false;
                 const auto waitFor = [] (const auto& ready, int attempts = 50) {
                     while (! ready() && attempts-- > 0) pump (40);
                     return ready();
@@ -601,20 +626,21 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     }
                     if (! panelStudy || ! footerStudy) return false;
                     auto* studyQuality = first<staple::ChoiceChip> (*footerStudy, "Quality");
-                    auto* studyMode = first<staple::SegmentedSwitch> (*panelStudy, "Hum mode");
-                    auto* mode = first<staple::SegmentedSwitch> (*editor, "Hum mode");
-                    auto* studyAdvanced = first<FooterAdvanced> (*panelStudy);
-                    if (! studyQuality || ! studyMode || ! mode || ! studyAdvanced) return false;
+                    auto* studyMode = first<staple::ChoiceChip> (*panelStudy, "Hum mode");
+                    auto* mode = first<staple::ChoiceChip> (*editor, "Hum mode");
+                    auto* studyAlgorithm = first<staple::ChoiceChip> (*footerStudy, "Algorithm");
+                    auto* studyTiming = first<staple::SectionTab> (*panelStudy, "Timing");
+                    if (! studyQuality || ! studyMode || ! mode || ! studyTiming || ! studyAlgorithm) return false;
                     studyQuality->pick (1);
                     set ("hum_enabled", 1);
                     set ("denoise_enabled", 1);
                     set ("expand_enabled", 1);
                     set ("hum_frequency", 50);
                     check (waitFor ([&] { return studyMode->isEnabled(); }), "Hum power enables mode");
-                    studyMode->segment (2).onClick();
+                    studyMode->pick (1);
                     check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
                         && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor and Hum reprepare");
-                    check (mode->chosen() == 2 && quality->getButtonText() == "Monitor", "linked Hum and Quality studies");
+                    check (mode->getButtonText() == "Gated" && quality->getButtonText() == "Monitor", "linked Hum and Quality studies");
                     set ("hum_frequency", 60);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
                     learn->onClick();
@@ -648,12 +674,49 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     save ("-bypass");
                     studies.set ("bypass", 0);
                     pump (480);
-                    advanced->setToggleState (true, juce::sendNotificationSync);
-                    studyAdvanced->setToggleState (true, juce::sendNotificationSync);
-                    pump (160);
-                    check (panelStudy->getHeight() == 326, "expanded control study");
-                    save ("-advanced");
+                    check (waitFor ([&] { return studyAlgorithm->isEnabled() && algorithm->isEnabled(); }), "usable profile enables Algorithm");
+                    studyAlgorithm->pick (1);
+                    check (waitFor ([&] { return algorithm->getButtonText() == "Subtraction"; }), "linked denoise algorithm");
+                    algorithm->pick (0);
+                    check (waitFor ([&] { return studyAlgorithm->getButtonText() == "Wiener"; }), "algorithm recalls in study");
+                    check (detection->isEnabled(), "Gated enables Detection");
+                    for (auto name : { "Q", "Hysteresis" })
+                        check (first<staple::ParameterRing> (*editor, name, true)
+                               && first<staple::ParameterRing> (*panelStudy, name), "ring in editor and study");
+                    const auto plotBounds = plot->getBounds();
+                    for (auto* tab : { detection, timing })
+                    {
+                        tab->setOpen (true);
+                        pump (380);
+                        auto* drawer = first<staple::SlideOutPanel> (*editor, {}, true);
+                        check (tab->isOpen() && drawer && plot->getBounds() == plotBounds, "drawer preserves spectrum geometry");
+                        const juce::String suffix = tab == detection ? "-detection" : "-timing";
+                        save (suffix);
+                        page.layOut (800);
+                        checkFit ("drawer in narrow viewport");
+                        save (suffix + "-narrow", viewport);
+                        page.layOut (1550);
+                        tab->setOpen (false);
+                        pump (350);
+                    }
+                    // Adaptive follows Hum drift, so only the hysteresis dial takes edits.
+                    mode->pick (2);
+                    check (waitFor ([&] { return studyMode->getButtonText() == "Adaptive"; }), "Adaptive recalls in study");
+                    detection->setOpen (true);
+                    pump (350);
+                    auto* adaptive = first<staple::SlideOutPanel> (*editor, {}, true);
+                    check (adaptive && ! adaptive->firstKnob().isEnabled()
+                           && adaptive->firstEditableControl() == &adaptive->secondKnob(), "Adaptive skips Gate floor");
+                    save ("-adaptive");
+                    detection->setOpen (false);
+                    studyTiming->setOpen (true);
+                    pump (380);
+                    auto* hold = first<staple::ParameterRing> (*panelStudy, "Hold");
+                    check (panelStudy->drawerOpen() && panelStudy->getHeight() == noise1::Controls::stripHeight + noise1::Controls::cardSpace && hold, "Timing study includes Hold");
                     save ("-studies", &page);
+                    studyTiming->setOpen (false);
+                    pump (350);
+                    check (panelStudy->getHeight() == noise1::Controls::stripHeight, "Timing study folds back to one row");
                     look.setColour (Look::accentId, colour::greenAccent);
                     look.setColour (Look::inkId, colour::anSc);
                     look.setColour (Look::fillId, colour::refinedFaceMid);
@@ -680,11 +743,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             auto& strip = editor->helpStrip();
             if (info.slug == "limiter1")
             {
-                for (const auto& name : { "Input", "Output", "Gain Reduction" })
+                for (const auto& name : { "Drive", "Output", "Gain Reduction" })
                 {
                     auto* peak = first<PeakMeter> (*editor, name);
                     if (! peak || ! peak->isShowing()) return false;
-                    const auto captionName = juce::String (name) == "Input" ? "DRIVE" : juce::String (name) == "Output" ? "OUT" : "GR";
+                    const auto captionName = juce::String (name) == "Drive" ? "DRIVE" : juce::String (name) == "Output" ? "OUT" : "GR";
                     auto* label = first<MeterLabel> (*editor, captionName, true);
                     check (label && label->getParentComponent() == peak->getParentComponent()
                            && label->getY() == peak->getBottom() && label->getBounds().getCentreX() == peak->getBounds().getCentreX() + (juce::String (captionName) == "DRIVE" ? 0 : 11)
@@ -1788,7 +1851,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 else save ("-compact-narrow", viewport);
                 if (limiter && display)
                 {
-                    auto* drive = first<PeakMeter> (*editor, "Input", true);
+                    auto* drive = first<PeakMeter> (*editor, "Drive", true);
                     auto* gr = first<PeakMeter> (*editor, "Gain Reduction", true);
                     auto* out = first<PeakMeter> (*editor, "Output", true);
                     if (! drive || ! gr || ! out) return false;

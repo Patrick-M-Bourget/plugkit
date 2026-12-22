@@ -774,6 +774,8 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     study->deltaButton().setToggleState (false, juce::dontSendNotification);
     study->deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return ! editor.feed->loudnessPaused(); }));
+    CHECK (editor.inputMeter.getName() == "Drive");
+    CHECK (editor.inLabel.getName() == "DRIVE");
     CHECK (editor.inputMeter.getRight() < editor.display.getX());
     CHECK (editor.display.getRight() < editor.grMeter.getX());
     CHECK (editor.display.unityButton().getParentComponent() == &editor.footer);

@@ -1,6 +1,6 @@
 # Noise1
 
-Use **Hum** for pitched buzz, **Denoise** for steady background noise and **Expand** for spill in pauses. Start with the stage that addresses the sound you hear. Each stage has its own power switch and starts off.
+Use **Hum** for pitched buzz, **Denoise** for steady background noise and **Expand** for spill in pauses. Start with the stage that addresses the sound you hear. Each stage starts off. Use the power icon beside its name to enable it. Switching it off dims its controls and preserves its settings.
 
 ![Noise1 editor](images/noise1.png)
 
@@ -12,13 +12,13 @@ Choose the problem you hear. **Hum** and **Expand** work immediately in Live wit
 
 ### Pitched buzz
 
-Turn on **Hum**. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. Wait for the host to apply any pending Hum changes, then compare with Hum off. If bass notes lose body, reduce Depth.
+Turn on **Hum** and choose **Static** for a constant buzz. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. Wait for the host to apply any pending Hum changes, then compare with Hum off. If bass notes lose body, reduce Depth.
 
 ### Steady hiss
 
 1. Choose **Monitor** under **Quality** in the footer. Wait for the host to apply it. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
-2. Start playback and press **Learn** at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
-3. Once the profile is ready, turn on **Denoise** and try Wiener with Amount at 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click **Stop Listening** to return to the mix.
+2. Start playback and press the **Learn** sparkle at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
+3. Once the profile is ready, turn on **Denoise**, choose **Wiener** under **Algorithm** in the footer and set Amount to 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click **Stop Listening** to return to the mix.
 
 ### Noise in pauses
 
@@ -46,9 +46,9 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 | Monitor | All stages, shorter analysis window | 1,024 samples / 21.3 ms |
 | Studio | All stages, longer analysis window | 4,096 samples / 85.3 ms |
 
-The footer displays the active latency. A pending selection applies when the host next prepares audio. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
+The footer shows the active latency. When **Quality** or Hum settings are pending, audio continues through the previous setup. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
-The graph compares Input with the profile. During Learn the capture trace is provisional. Amber markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** and **OUT** show peaks in dBFS. During audition, the second meter follows the removed signal.
+The graph compares Input with the profile. During Learn the capture trace is provisional. Amber markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
 - **Clear** removes the saved profile. Undo is available. If you want to compare two recordings, use A/B or save a user preset first.
@@ -66,17 +66,19 @@ The graph compares Input with the profile. During Learn the capture trace is pro
 | Gate floor | −100 to −20 dB | −60 dB | Gated mode’s detection threshold. Raise it to engage fewer notches. |
 | Hum hysteresis | 0–12 dB | 3 dB | Detection margin in Gated and Adaptive modes. Increase if detection flickers. |
 
-[Advanced controls grouped by stage](images/noise1-advanced.png)
+Turn the face of **Frequency** to tune the fundamental. Use its outer ring for **Q**. Open **Detection** for **Gate floor** and **Hum hysteresis** in Gated mode. Adaptive uses only Hum hysteresis. Static has no detector to adjust.
 
-Open **Advanced** at the right of the panel. The lower row has two groups. **Hum** on the left contains Q, Gate floor and Hum hysteresis. **Expand** on the right contains Attack, Hold, Release and Hysteresis. Denoise uses only the main row. The six Hum bank settings apply at the next audio preparation and cannot be automated. Hum power and mode can change during playback. Switching Hum or Expand off dims and disables that section’s knobs, including its Advanced settings. Hum mode also follows Hum power. The power switches and Advanced remain accessible. Turning a section back on restores its current settings, including changes made by automation while it was off.
+[Gated detection](images/noise1-detection.png) · [Adaptive detection](images/noise1-adaptive.png)
+
+The host applies Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis together on the next audio preparation. Those six settings cannot be automated. You can switch Hum power and mode during playback.
 
 ### Denoise
 
 [Audition with Stop Listening and the REMOVED meter](images/noise1-removed.png)
 
-[Learned profile](images/noise1-profile.png)
+[Learning a profile](images/noise1-learn.png) · [Learned profile](images/noise1-profile.png)
 
-Denoise power stays available in every quality mode. The algorithm selector and three knobs become active once Denoise is on and a compatible profile is processing in Monitor or Studio. You can Learn with Denoise off. If a quality change is pending, the current processing continues and a new Learn must wait until the host applies the change.
+Denoise power stays available in every quality mode. The footer **Algorithm** selector and three Denoise knobs become active once Denoise is on and a compatible profile is processing in Monitor or Studio. You can Learn with Denoise off. If a quality change is pending, the current processing continues and a new Learn must wait until the host applies the change.
 
 **Wiener** and **Subtraction** use the same measured profile. Compare them on sustained vowels and quiet tails with the same settings. Choose the one that leaves less grain or warbling.
 
@@ -88,7 +90,11 @@ Denoise power stays available in every quality mode. The algorithm selector and 
 
 ### Expand
 
-Expand turns down sounds below Threshold. Open **Advanced** for the timing and Hysteresis controls in the lower **Expand** group. A moderate Range leaves a natural room sound between phrases.
+Expand turns down sounds below **Threshold**. Turn the Threshold knob’s outer ring for **Hysteresis** if the expander opens and closes repeatedly on a soft note. A moderate **Range** leaves a natural room sound between phrases.
+
+Turn on Expand and open **Timing** for **Attack** and **Release**. Opening Timing closes Hum’s Detection drawer. The outer ring of Release sets **Hold**. If the room tone drops between syllables, lengthen Hold. If the fade still sounds abrupt, slow down Release.
+
+[Expand timing and the Hold ring](images/noise1-timing.png)
 
 | Control | Range | Default | Use |
 | --- | --- | --- | --- |
@@ -116,17 +122,17 @@ Load **Dialogue Hiss**, choose Monitor and learn the fan alone. Start with its 3
 
 ### Guitar with mains buzz
 
-Try **Guitar Hum** in Live. Match Frequency to the recording and check the markers after the bank takes effect. Reduce Harmonics until the higher buzz returns, then add one back. If sustained notes lose body, raise Q or reduce Depth. For noisy rests, try the **Gentle Expansion** preset on the other A/B side.
+Try **Guitar Hum** in Live. Match Frequency to the recording and check the markers after the bank takes effect. Reduce Harmonics until the higher buzz returns, then add one back. If sustained notes lose body, raise Q on the Frequency ring or reduce Depth. Wait for the new settings to take effect, then compare with Hum off. For noisy rests, try the **Gentle Expansion** preset on the other A/B side.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Learn unavailable | Confirm Monitor or Studio is active, the plugin is processing and no setup change is pending. |
+| Learn unavailable | Turn off global bypass. Confirm Monitor or Studio is active, audio is running and no setup change is pending. |
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
 | Denoise controls are dim | Check section power, select Monitor or Studio and play audio so a compatible profile can take effect. Learn or load a profile if needed. |
 | Profile ready. Turn on Denoise | The profile exists. Switch Denoise on and check Amount. |
-| Hum changed. Relearn | Wait for Hum to settle, then capture the new background. |
+| Hum changed. Relearn | The previous profile can still be active. Wait for Hum changes to apply, then learn the background again. |
 | Sample rate, channel or window mismatch | Restore the original configuration or learn again. An incompatible profile stays stored but cannot process the current signal. |
 | The whole mix sounds strange | Exit Listen Removed. Check Output, compare each stage alone, then restore Mix. |
 

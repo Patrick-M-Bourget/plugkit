@@ -115,9 +115,7 @@ A manual threshold in dB on Comp1’s centre wheel looks like a threshold contro
 
 ### Noise1 • Clean dialogue without losing consonants
 
-**Finding.** A fresh instance shows nine dim knobs. The most prominent instruction says Learn needs Monitor or Studio even when the task is mains buzz. Advanced sits under Expand, yet it opens Hum controls too. Expand Attack and Hold then appear under Denoise. The user can reasonably infer the wrong owner.
-
-**Proposed.** Keep Live and the initially inactive stages. Make the first instruction task-specific using the existing status area. For example, “Buzz? Turn on Hum. Hiss? Choose Monitor to Learn.” After choosing a path give the next valid action only. A hum-only workflow should never require a profile. Test two labelled entry points for the existing secondary settings, one under Hum and one under Expand. Open one existing drawer at a time. If seven extra controls do not fit cleanly, retain the expanded area and group it by actual owner with headings. Do not add a second permanent row.
+**Implemented.** Live starts with a choice between Hum for buzz and Monitor for hiss. Hum works without a profile. Detection belongs to Hum and Timing to Expand. Their drawers open above the fixed row. Quality, active latency and Algorithm share the footer. Verify that each state suggests an action that is available now.
 
 | State | Next useful instruction or action |
 | --- | --- |
@@ -234,4 +232,4 @@ The review uses the local Gallery 261 worktrees on `feature/monitor-consistency`
 | Delay1 | `plugin/PluginProcessor.cpp` function `chooseStyle`, `plugin/Body.cpp`, `plugin/PluginEditor.cpp` and Gallery’s `DelayPreview.h` for the paired timing comparison |
 | Reverb1 | `plugin/Body.cpp`, `plugin/Visualizer.cpp`, `plugin/PluginProcessor.cpp` and Gallery’s `NativeEditors.h` for default tempo |
 | Limiter1 | `plugin/Body.cpp` for both Match buttons, `plugin/PluginProcessor.cpp` functions `match` and `chooseStyle`, `tests/plugin/BodyTest.cpp` |
-| Noise1 | `plugin/Body.cpp` for the advanced layout and readiness, `plugin/PluginEditor.cpp`, `plugin/PluginProcessor.cpp`, `tests/plugin/WorkflowTest.cpp` |
+| Noise1 | `plugin/Body.cpp` for Detection, Timing and readiness, `plugin/PluginEditor.cpp`, `plugin/PluginProcessor.cpp`, `tests/plugin/WorkflowTest.cpp` |

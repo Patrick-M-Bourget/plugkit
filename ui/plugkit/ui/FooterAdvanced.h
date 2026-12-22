@@ -1,8 +1,6 @@
 #pragma once
 
-// New in plugkit: the one place every plugin opens and closes its advanced controls, in the footer, so the toggle never
-// sits on a group's caption line or moves when the advanced row opens (Pat, 2026-12-13: as refined as eq1, the same
-// control in the same place in every plugin). It replaces each plugin's "Show advanced" pill in a column of its own.
+// Legacy footer toggle. New editors use rings and section-specific drawers.
 
 #include "staple/controls/TextChip.h"
 #include "staple/Tokens.h"

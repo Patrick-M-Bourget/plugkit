@@ -140,7 +140,10 @@ public:
     ~SlideOutPanel() override;
 
     bool hasThreshold() const { return dynamics != nullptr; }
-    // Only the detector layout has a threshold and supports rings and action rows.
+    // A labelled pair may have a disabled first dial (e.g. Adaptive Hum).
+    juce::Component* firstEditableControl();
+    bool closedWithFocus() const { return hadFocus; }
+    // Only the detector layout has a threshold and supports action rows.
     ThresholdFader& threshold();
     Knob& firstKnob() { return first; }
     Knob& secondKnob() { return second; }
@@ -163,7 +166,7 @@ public:
     void addRing (juce::Component& ring);
     // Two-dial cards may give the second dial a ring. Reserve room for its
     // lane and for wider controls in the top and middle slots.
-    void addSecondRing (juce::Component& ring, int middleHeight, int leftWidth);
+    void addSecondRing (juce::Component& ring, int middleHeight = 0, int leftWidth = 0);
     // Upper right of the ring in oneWithRing, or of the right dial in a labelled pair.
     void setKnobIcon (juce::Component* icon);
     int idealHeight() const;
@@ -199,7 +202,7 @@ private:
     };
     CardWatch watch { *this };
 
-    bool card = false;
+    bool card = false, hadFocus = false;
     juce::Component::SafePointer<juce::Component> keysFrom, opener;
 
     struct Dynamics;
