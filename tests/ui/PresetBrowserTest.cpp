@@ -461,7 +461,7 @@ TEST_CASE ("Each A/B side's browser mark and Previous and Next Preset follow the
     CHECK (session.loadedPresetName() == (side == CompareSide::A ? factory[1].name : juce::String ("zzz")));
 }
 
-TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and User, from the browser and from Previous and Next")
+TEST_CASE ("Preset browsing recalls Mix: Factory and User, from the browser and from Previous and Next")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     const UserFolder user;
@@ -492,9 +492,6 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
         list->getListBoxModel()->listBoxItemClicked (0, harness::mouseEvent (*list, {}, juce::ModifierKeys::leftButtonModifier));
     };
 
-    const bool locked = GENERATE (false, true);
-    CAPTURE (locked);
-    session.setMixLocked (locked);
     mix.setValueNotifyingHost (mix.convertTo0to1 (55.0f));
     const float kept = mix.getValue();
     const auto mixIsKept = [&] { return juce::exactlyEqual (mix.getValue(), kept); };
@@ -503,12 +500,12 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
     loadFirstIn ("User");
     REQUIRE (session.loadedPresetName() == "Wet");
     CHECK_THAT (gain.convertFrom0to1 (gain.getValue()), Catch::Matchers::WithinAbs (-7.0, 1.0e-4));
-    CHECK (mixIsKept() == locked);
+    CHECK_FALSE (mixIsKept());
 
     mix.setValueNotifyingHost (kept);
     loadFirstIn ("Factory");
     REQUIRE (session.loadedPresetFolder() == "Factory");
-    CHECK (mixIsKept() == locked);
+    CHECK_FALSE (mixIsKept());
 
     browser.close();
     for (const auto* step : { "Next Preset", "Previous Preset" })
@@ -518,7 +515,7 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
         const auto before = session.loadedPresetName();
         click (button (step));
         REQUIRE (session.loadedPresetName() != before);
-        CHECK (mixIsKept() == locked);
+        CHECK_FALSE (mixIsKept());
         CHECK_FALSE (session.isLoadedPresetModified());
     }
 }

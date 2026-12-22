@@ -4,12 +4,13 @@
 // plugin does. Input Gain, -24 to +24 dB, and Input Pan, a balance of Left against Right as Output Pan's (the centre
 // leaves both sides alone; towards one side the other turns down, to silence at the end), each gliding as plugkit's
 // OutputStage does, on which it runs. Settled at 0 dB and centred it leaves the audio untouched, bit for bit, with no
-// work. On mono only the gain applies. The plugin owns the two host parameters (OutputPopoverOptions::input shows them).
+// work. On mono only the gain applies. The footer exposes both host parameters in its Input tray.
 
 #include "plugkit/AudioBlock.h"
 #include "plugkit/OutputStage.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace plugkit
 {
@@ -43,6 +44,17 @@ public:
 
     // In place.
     void process (AudioBlock audio) { stage.process (audio); }
+
+    // Use this in place of process() for a meter that follows the same smoothed signal as the internal key.
+    float processAndMeasurePeak (AudioBlock audio)
+    {
+        process (audio);
+        float peak = 0.0f;
+        for (int ch = 0; ch < audio.numChannels; ++ch)
+            for (int i = 0; i < audio.numSamples; ++i)
+                peak = std::max (peak, std::abs (audio.channels[ch][i]));
+        return std::isfinite (peak) ? peak : 0.0f;
+    }
 
     // Whether it leaves the audio untouched: settled at 0 dB and centred.
     bool isAtIdentity() const { return stage.isAtIdentity(); }

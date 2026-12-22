@@ -81,7 +81,11 @@ Open **Analyzer** in the footer. Pre shows the input, Post the result and Sidech
 
 Drag **Gain Scale** to vary the overall correction. Double-click to restore 100%. At 0% gain-based changes disappear, but filters such as cuts remain. Use global bypass for a complete comparison.
 
-Drag the **Output** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Check the output meter for headroom. The Output Meter switch in this panel hides or restores the meter. Pan and Pan Mode are disabled on mono tracks.
+Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
+
+**Mix** in the Output panel blends the trimmed dry input with the entire EQ response, including cuts. Start at 100% and turn down to soften the effect. Auto Gain compensation scales with Mix. Solo and detection audition remain audible at 0% Mix.
+
+Drag the **Out** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Check the output meter for headroom. Pan and Pan Mode are disabled on mono tracks.
 
 ## Workflows
 
@@ -96,7 +100,7 @@ Drag the **Output** readout vertically for level or click for the panel. Double-
 - **No dynamic movement.** Check the shape, nonzero range, both bypass states, Gain Scale and threshold. For External, audition the sidechain. An unconnected external feed supplies no trigger.
 - **Can't add or split.** Check the 24-slot limit. Bypassed bands still occupy slots. Delete unused bands to free them.
 - **A sound seems isolated.** Release Solo or Detection Audition. Confirm the monitor source with the header bypass.
-- **Band and graph gains differ.** Check Gain Scale and live dynamic movement. The graph reflects the scaled gain. Live gain is limited to ±30 dB.
+- **Band and graph gains differ.** Check Gain Scale and live dynamic movement. The graph shows the fully processed EQ response before Mix. Live gain is limited to ±30 dB.
 
 ## Reference
 
@@ -112,5 +116,7 @@ Drag the **Output** readout vertically for level or click for the panel. Double-
 | Detection | Internal or External, Band or Free | Internal, Band |
 | Free limits | Graph handles span 20 Hz–20 kHz | 20 Hz and 20 kHz |
 | Attack and Release | 0–100% | 50% each |
+| Input Gain / Pan | ±24 dB / left to right | 0 dB / centre |
 | Gain Scale | 0–200% | 100% |
+| Mix | 0–100% | 100% |
 | Output | Silence to +36 dB | 0 dB, pan centred, Auto Gain off |

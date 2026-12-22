@@ -21,7 +21,7 @@
 namespace plugkit::ui
 {
 
-// The footer starts with the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
+// Input comes first when input_gain and input_pan exist. Then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
 // menu, the view icon (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
 // draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
 // plugin's right items (FooterAdvanced first), left to right. Tab goes left to right. Left items take their ideal
@@ -62,7 +62,7 @@ public:
     PluginFooter (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Session& session, Config config);
     ~PluginFooter() override;
 
-    // Tab visits the left items, then the right items in insertion order, then Output.
+    // Tab visits Input, the left items, then the right items in insertion order, then Output.
     void addLeft (juce::Component& item, std::function<int()> idealWidth);
     void addRight (juce::Component& item, std::function<int()> idealWidth);
     template <typename Item>
@@ -81,6 +81,9 @@ public:
 
     void resized() override;
 
+    bool hasInput() const { return inputPanel != nullptr; }
+    OutputReadout& inputReadout() { return input; }
+    InputPopover& inputPopover() { jassert (inputPanel); return *inputPanel; }
     OutputReadout& outputReadout() { return output; }
     // Only with Config::popover.
     OutputPopover& outputPopover()
@@ -115,7 +118,9 @@ private:
     void numberTabOrder();
 
     Config config;
-    OutputReadout output;
+    OutputReadout input { true }, output;
+    std::unique_ptr<juce::SliderParameterAttachment> inputGainAttachment;
+    std::unique_ptr<InputPopover> inputPanel;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     std::unique_ptr<OutputPopover> popover;
     std::unique_ptr<ViewSwitch> views;

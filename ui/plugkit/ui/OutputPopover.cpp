@@ -1,8 +1,3 @@
-// New in plugkit, lifted from eq1's plugin/OutputPopover.cpp (eq1 at 9f171ae): its OutputPopover, PanModeChip and
-// outputPanText, attached by parameter ID, with the Output Meter toggle optional; listed in eq1#231. Its optional
-// pieces (OutputExtras: Ceiling with its ring, Dry and Wet, the Limiter's switch) are new in plugkit, lifted from
-// comp1's Output section (plugin/Sections.cpp, comp1 at 07cc5d7).
-
 #include "OutputPopover.h"
 #include "OutputReadout.h"
 #include "staple/LookAndFeel.h"
@@ -32,14 +27,9 @@ namespace size = staple::tokens::size;
 constexpr int edge = staple::tokens::popover::edge;
 // The paddings are inside the card's edge; the readout row is the prototype's 13.5 px, rounded up.
 constexpr int cardWidth = 176, paddingTop = 14, paddingSide = 12, paddingBottom = 10, gap = 12;
-constexpr int knobDiameter = 64, toggleHeight = 30, toggleGap = 4;
-constexpr int chipHeight = 20, chipPadding = 6;
-constexpr int cardHeight = edge + paddingTop + knobDiameter + gap + PopoverSlider::height + gap + 1 + gap + toggleHeight + paddingBottom + edge;
-// With a Ceiling or an Input the card is wider, a knob column more for each, for the knobs side by side and Pan Mode's
-// chip, and the knobs are named under them.
-constexpr int cardWidthWithCeiling = 232, extraKnobWidth = cardWidthWithCeiling - cardWidth;
-// With a ring on a knob beside another, the columns a little wider again, so the rings keep clear of each other.
-constexpr int ringedKnobWidth = extraKnobWidth + 16;
+constexpr int knobDiameter = static_cast<int> (staple::tokens::knob::refined::small);
+constexpr int knobPitch = knobDiameter + 32;
+constexpr int toggleHeight = 30, toggleGap = 4;
 constexpr int nameGap = staple::LabelledKnob::gap, nameHeight = staple::LabelledKnob::labelHeight;
 // Dry and Wet's gap between them.
 constexpr int levelGap = 8;
@@ -105,6 +95,18 @@ std::optional<double> parsePan (const juce::String& text, bool midSide)
     return negative ? -*amount : *amount;
 }
 
+void configureGain (staple::Knob& gain, juce::RangedAudioParameter& parameter)
+{
+    gain.setLook (staple::Knob::Look::refined);
+    gain.setNumericFace ([] (double db) { return outputReadoutText (db, outputGainSilentDb); });
+    gain.setArcColour (colour::curveMain);
+    gain.setBipolar (true);
+    gain.setArrowSteps (1.0, 0.1);
+    gain.describe (parameter);
+    gain.typedValueHint = [] { return "Enter dB"; };
+    gain.parseTypedValue = [&gain] (const juce::String& text) { return parseGain (text, gain.getMinimum() <= outputGainSilentDb); };
+}
+
 void configurePanRing (staple::ParameterRing& ring, const staple::Knob& gain, std::function<bool()> midSide)
 {
     ring.setStyle (staple::ParameterRing::Style::hairline);
@@ -116,6 +118,43 @@ void configurePanRing (staple::ParameterRing& ring, const staple::Knob& gain, st
     ring.parseTypedValue = [midSide] (const juce::String& text) { return parsePan (text, midSide()); };
 }
 } // namespace
+
+InputPopover::InputPopover (juce::AudioProcessor& p, juce::AudioProcessorValueTreeState& state)
+    : FooterPopoverFrame (false), processor (p), gain (knobDiameter, "Input Gain"),
+      pan (gain, parameterOf (state, "input_pan"), staple::ParameterRing::Fill::fromCentre),
+      attachment (parameterOf (state, "input_gain"), gain)
+{
+    configureGain (gain, parameterOf (state, "input_gain"));
+    configurePanRing (pan, gain, [] { return false; });
+    staple::setHelp (gain, "Adjust the signal before processing. Return to type. Double-click for 0 dB.", "Input Gain");
+    staple::setHelp (pan, "Balance left and right before processing. Double-click to centre.", "Input Pan");
+    gain.setExplicitFocusOrder (1);
+    pan.setExplicitFocusOrder (2);
+    addAndMakeVisible (gain);
+    addAndMakeVisible (pan);
+    setCardSize (knobDiameter + 64, 2 * edge + paddingTop + knobDiameter + 2 * ringReach + nameGap + nameHeight + paddingBottom);
+    followProcessor();
+}
+
+void InputPopover::followProcessor()
+{
+    pan.setEnabled (processor.getMainBusNumInputChannels() > 1);
+}
+
+void InputPopover::resized()
+{
+    auto row = getCardBounds().reduced (edge).withTrimmedTop (paddingTop).withHeight (knobDiameter + 2 * ringReach);
+    gain.setSize (gain.getIdealSize(), gain.getIdealSize());
+    gain.setTopLeftPosition (row.getCentre() - gain.getFaceCentre().roundToInt());
+    pan.setBounds (gain.getBounds());
+}
+
+void InputPopover::paint (juce::Graphics& g)
+{
+    staple::Popover::paint (g);
+    const int y = gain.getY() + juce::roundToInt (gain.getFaceCentre().y) + knobDiameter / 2 + nameGap;
+    staple::paintKnobName (g, { "Input", true, staple::KnobName::Size::small, true, gain.isLit() }, getCardBounds().withY (y).withHeight (nameHeight));
+}
 
 // Pan Mode's chip: "L/R" or "M/S"; a click switches.
 class OutputPopover::PanModeChip final : public staple::TextChip
@@ -137,13 +176,14 @@ public:
                             : "Pan Mode L/R: Output Pan balances Left against Right. Click for M/S");
     }
 
-    int idealWidth() const { return staple::textWidth (textFont(), "M/S") + 2 * chipPadding; }
-
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
         const float alpha = staple::enabledAlpha (*this);
-        g.setColour (staple::lit (colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
-        g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r1);
+        if (highlighted || down || getToggleState())
+        {
+            g.setColour (staple::lit (colour::fill2, highlighted, down).withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r1);
+        }
         g.setFont (textFont());
         const auto ink = getToggleState() ? staple::LookAndFeel::accent (*this, colour::curveMain)
                                           : (highlighted || down ? colour::text1 : colour::text2);
@@ -157,17 +197,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
       phaseInvert ("Phase Invert", staple::Icon::phaseInvert), autoGain ("Auto Gain", std::nullopt, "A")
 {
     const auto& ids = options.ids;
-    outputGain.setLook (staple::Knob::Look::refined);
-    outputGain.setNumericFace ([] (double db) { return outputReadoutText (db, outputGainSilentDb); });
-    outputGain.setArcColour (colour::curveMain);
-    outputGain.setBipolar (true);
-    outputGain.setArrowSteps (1.0, 0.1);
     outputGainAttachment = std::make_unique<SliderAttachment> (state, ids.outputGain, outputGain);
-    outputGain.describe (parameterOf (state, ids.outputGain));
-    outputGain.typedValueHint = [] { return "Enter dB"; };
-    outputGain.parseTypedValue = [this] (const juce::String& text) {
-        return parseGain (text, outputGain.getMinimum() <= outputGainSilentDb);
-    };
+    configureGain (outputGain, parameterOf (state, ids.outputGain));
     if (options.panRing)
     {
         // Output Pan around Output Gain, from 12 o'clock either way, read as the slider's readout reads it.
@@ -199,24 +230,17 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
 
     phaseInvert.setTooltip ("Phase Invert");
     autoGain.setTooltip (options.autoGainTooltip);
-    if (options.input.has())
+    if (auto* parameter = state.getParameter ("mix"))
     {
-        // Input Gain, with Input Pan around it from 12 o'clock either way, read as Output Pan's slider reads L/R.
-        auto& gain = parameterOf (state, options.input.gain);
-        inputGain = std::make_unique<staple::Knob> (static_cast<float> (knobDiameter), "Input Gain");
-        inputGain->setLook (staple::Knob::Look::refined);
-        inputGain->setNumericFace ([] (double db) { return outputReadoutText (db); });
-        inputGain->setArcColour (colour::curveMain);
-        inputGain->setBipolar (true);
-        inputGain->setArrowSteps (1.0, 0.1);
-        inputGainAttachment = std::make_unique<SliderAttachment> (state, options.input.gain, *inputGain);
-        inputGain->describe (gain);
-        inputGain->typedValueHint = [] { return "Enter dB"; };
-        inputGain->parseTypedValue = [] (const juce::String& text) { return parseGain (text, false); };
-        inputGain->setTitle (gain.getName (100));
-        inputGain->setTooltip (options.input.gainTooltip);
-        inputPan = std::make_unique<staple::ParameterRing> (*inputGain, parameterOf (state, options.input.pan), staple::ParameterRing::Fill::fromCentre);
-        configurePanRing (*inputPan, *inputGain, [] { return false; });
+        mix = std::make_unique<staple::Knob> (knobDiameter, "Mix");
+        mix->setLook (staple::Knob::Look::refined);
+        mix->setArcColour (colour::curveMain);
+        mix->setNumericFace ([] (double value) { return juce::String (juce::roundToInt (value)) + "%"; });
+        mix->setArrowSteps (1.0, 0.1);
+        mixAttachment = std::make_unique<SliderAttachment> (state, "mix", *mix);
+        mix->describe (*parameter);
+        staple::useUnitEntry (*mix, "%");
+        staple::setHelp (*mix, "Blend the original and processed signal. Double-click for the default blend.", "Mix");
     }
     const auto& extras = options.extras;
     if (extras.hasCeiling())
@@ -261,16 +285,6 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         limiter->setTitle (parameterOf (state, extras.limiter).getName (100));
         limiter->setTooltip (extras.limiterTooltip);
     }
-    if (options.isMeterShown != nullptr && options.setMeterShown != nullptr)
-    {
-        showMeter = std::make_unique<OutputToggle> ("Output Meter", staple::Icon::meter);
-        showMeter->setTooltip ("Show or hide the Output Meter");
-        showMeter->onClick = [this] {
-            options.setMeterShown (showMeter->getToggleState());
-            if (onMeterToggled != nullptr)
-                onMeterToggled();
-        };
-    }
     // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
     staple::setHelp (outputGain, "Drag up for louder. Return to type. Arrows step 1 dB. Hold Shift with arrows or wheel for 0.1 dB. Double-click for 0 dB.", "Output Gain");
     if (panRing != nullptr)
@@ -281,11 +295,6 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     staple::setHelp (phaseInvert, "Flips the output's polarity, to line it up with another track", "Phase Invert");
     if (ids.hasAutoGain())
         staple::setHelp (autoGain, staple::helpLineOf (options.autoGainTooltip), autoGain.getTitle());
-    if (inputGain != nullptr)
-    {
-        staple::setHelp (*inputGain, staple::helpLineOf (options.input.gainTooltip), inputGain->getTitle());
-        staple::setHelp (*inputPan, "Drag to balance. Return to type. Double-click to centre. Arrows step 5%. Hold Shift with arrows or wheel for 1%.", "Input Pan");
-    }
     if (ceiling != nullptr)
         staple::setHelp (*ceiling, "The highest level the output may reach; drag down to leave more headroom", ceiling->getTitle());
     if (dry != nullptr)
@@ -294,9 +303,6 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         staple::setHelp (*wet, staple::helpLineOf (extras.wetTooltip), wet->getTitle());
     if (limiter != nullptr)
         staple::setHelp (*limiter, staple::helpLineOf (extras.limiterTooltip), limiter->getTitle());
-    if (showMeter != nullptr)
-        staple::setHelp (*showMeter, "Shows or hides the Output Meter", "Output Meter");
-
     // Output Pan's readout names Pan Mode's sides.
     panMode->onStateChange = [this] {
         outputPan.repaint();
@@ -307,11 +313,10 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     int order = 0;
     juce::Component* pan = panRing != nullptr ? static_cast<juce::Component*> (panRing.get()) : &outputPan;
     // With the ring, Output Pan follows Output Gain, as a knob's ring follows its knob.
-    for (juce::Component* control : std::initializer_list<juce::Component*> { inputGain.get(), inputPan.get(), &outputGain, panRing.get(),
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &outputGain, panRing.get(), mix.get(),
                                                                                 ceiling.get(), panMode.get(),
                                                                                 panRing != nullptr ? nullptr : pan, dry.get(), wet.get(),
-                                                                                &phaseInvert, hasAutoGainToggle() ? &autoGain : nullptr, limiter.get(),
-                                                                                showMeter.get() })
+                                                                                &phaseInvert, hasAutoGainToggle() ? &autoGain : nullptr, limiter.get() })
     {
         if (control == nullptr)
             continue;
@@ -319,17 +324,21 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         addAndMakeVisible (*control);
     }
 
-    if (knobCount() > 1)
-        for (auto* knob : { inputGain.get(), &outputGain, ceiling.get() })
-            if (knob != nullptr)
-                knob->onLitChange = [this, knob] { repaint (nameArea (*knob)); };
-
-    // A ring on either knob makes the row the ring's height.
-    const bool ringRow = panRing != nullptr || inputPan != nullptr;
-    setCardSize (cardWidth + (knobCount() - 1) * (ringRow ? ringedKnobWidth : extraKnobWidth),
-                 cardHeight + (knobCount() > 1 ? nameGap + nameHeight : 0) + (dry != nullptr ? 2 * (gap + PopoverSlider::height) - gap + levelGap : 0)
-                     + (ringRow ? 2 * ringReach : 0) - (panRing != nullptr ? gap + PopoverSlider::height : 0));
+    for (auto* knob : { &outputGain, mix.get(), ceiling.get() })
+        if (knob != nullptr)
+            knob->onLitChange = [this, knob] { repaint (nameArea (*knob)); };
     followProcessor();
+    sizeForControls();
+}
+
+void OutputPopover::sizeForControls()
+{
+    const int width = knobCount() == 1 ? cardWidth : 2 * (edge + paddingSide) + knobCount() * knobPitch;
+    const int height = 2 * edge + paddingTop + paddingBottom + knobDiameter + (panRing ? 2 * ringReach : gap + PopoverSlider::height)
+                       + (knobCount() > 1 ? nameGap + nameHeight : 0)
+                       + (showLevels ? gap + 2 * PopoverSlider::height + levelGap : 0) + 2 * gap + 1 + toggleHeight;
+    setCardSize (width, height);
+    resized();
 }
 
 OutputPopover::~OutputPopover()
@@ -338,7 +347,6 @@ OutputPopover::~OutputPopover()
     if (ceiling != nullptr)
         ceiling->setRing (nullptr);
     panRing.reset();
-    inputPan.reset();
 }
 
 juce::String OutputPopover::panReadout() const
@@ -348,8 +356,23 @@ juce::String OutputPopover::panReadout() const
 
 void OutputPopover::followProcessor()
 {
-    if (showMeter != nullptr)
-        showMeter->setToggleState (options.isMeterShown(), juce::dontSendNotification);
+    // Hold legacy controls in place during edits. Re-evaluate their need on the next open.
+    const bool legacy = options.legacyExtras;
+    const bool useLimiter = limiter && (! legacy || limiter->getToggleState() || (isOpen() && showLimiter));
+    const bool useCeiling = ceiling && (! legacy || useLimiter);
+    const bool useLevels = dry && (! legacy || dry->getValue() > dry->getMinimum()
+                                   || std::abs (wet->getValue()) > 0.0001 || (isOpen() && showLevels));
+    if (useLimiter != showLimiter || useCeiling != showCeiling || useLevels != showLevels)
+    {
+        showLimiter = useLimiter;
+        showCeiling = useCeiling;
+        showLevels = useLevels;
+        sizeForControls();
+    }
+    if (limiter) limiter->setVisible (showLimiter);
+    if (ceiling) ceiling->setVisible (showCeiling);
+    if (dry) dry->setVisible (showLevels);
+    if (wet) wet->setVisible (showLevels);
     // The track can change between mono and stereo while the editor is open.
     const bool stereo = processor.getMainBusNumOutputChannels() > 1;
     juce::Component& pan = panRing != nullptr ? static_cast<juce::Component&> (*panRing) : outputPan;
@@ -367,12 +390,12 @@ void OutputPopover::paint (juce::Graphics& g)
     // The line between Output Pan (or, with its ring, the knobs) and the toggles.
     g.setColour (colour::line2);
     g.fillRect (divider);
-    // With an Input or a Ceiling, the knobs named under them.
+    // Captions share a baseline.
     if (knobCount() > 1)
-        for (auto* knob : { inputGain.get(), static_cast<staple::Knob*> (&outputGain), ceiling.get() })
+        for (auto* knob : { &outputGain, mix.get(), showCeiling ? ceiling.get() : nullptr })
             if (knob != nullptr)
             {
-                const auto label = knob == &outputGain ? "Output" : knob == inputGain.get() ? "Input" : "Ceiling";
+                const auto label = knob == &outputGain ? "Output" : knob == mix.get() ? "Mix" : "Ceiling";
                 staple::paintKnobName (g, { label, true, staple::KnobName::Size::small, true, knob->isLit() }, nameArea (*knob));
             }
 }
@@ -387,12 +410,8 @@ void OutputPopover::resized()
 {
     auto area = getCardBounds().reduced (edge).withTrimmedTop (paddingTop).withTrimmedBottom (paddingBottom).reduced (paddingSide, 0);
     // With Output Pan's ring, the row is the ring's height, the knob's face in its middle.
-    auto knobRow = area.removeFromTop (knobDiameter + (panRing != nullptr || inputPan != nullptr ? 2 * ringReach : 0));
+    auto knobRow = area.removeFromTop (knobDiameter + (panRing != nullptr ? 2 * ringReach : 0));
 
-    // Pan Mode's chip at the row's bottom right.
-    panMode->setBounds (knobRow.withTop (knobRow.getBottom() - chipHeight).withLeft (knobRow.getRight() - panMode->idealWidth()));
-    // The face centred in the row, its shadow below; with a Ceiling, the two in columns left of Pan Mode's chip, their
-    // names under them.
     const auto place = [] (staple::Knob& knob, juce::Point<int> centre) {
         const int knobSize = knob.getIdealSize();
         knob.setSize (knobSize, knobSize);
@@ -402,16 +421,14 @@ void OutputPopover::resized()
         place (outputGain, knobRow.getCentre());
     else
     {
-        // Input, Output Gain and Ceiling, those there are, in even columns.
-        auto columns = knobRow.withTrimmedRight (panMode->getWidth());
+        // Output Gain, Mix and Ceiling, those there are, in even columns.
+        auto columns = knobRow;
         const int column = columns.getWidth() / knobCount();
-        for (auto* knob : { inputGain.get(), static_cast<staple::Knob*> (&outputGain), ceiling.get() })
+        for (auto* knob : { &outputGain, mix.get(), showCeiling ? ceiling.get() : nullptr })
             if (knob != nullptr)
                 place (*knob, columns.removeFromLeft (column).getCentre());
         area.removeFromTop (nameGap + nameHeight);
     }
-    if (inputPan != nullptr)
-        inputPan->setBounds (inputGain->getBounds());
     if (panRing != nullptr)
         panRing->setBounds (outputGain.getBounds());
     else
@@ -419,7 +436,7 @@ void OutputPopover::resized()
         area.removeFromTop (gap);
         outputPan.setBounds (area.removeFromTop (PopoverSlider::height));
     }
-    if (dry != nullptr)
+    if (showLevels)
     {
         area.removeFromTop (gap);
         dry->setBounds (area.removeFromTop (PopoverSlider::height));
@@ -429,14 +446,11 @@ void OutputPopover::resized()
     area.removeFromTop (gap);
     divider = area.removeFromTop (1);
     area.removeFromTop (gap);
-    // The toggles share the row: three, as eq1's, two without the Output Meter's or Auto Gain, or Phase Invert alone.
-    std::vector<juce::Component*> toggles { &phaseInvert };
+    std::vector<juce::Component*> toggles { panMode.get(), &phaseInvert };
     if (hasAutoGainToggle())
         toggles.push_back (&autoGain);
-    if (limiter != nullptr)
+    if (showLimiter)
         toggles.push_back (limiter.get());
-    if (showMeter != nullptr)
-        toggles.push_back (showMeter.get());
     auto row = area.removeFromTop (toggleHeight);
     const int count = static_cast<int> (toggles.size());
     const int toggleWidth = (row.getWidth() - (count - 1) * toggleGap) / count;

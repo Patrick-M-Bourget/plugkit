@@ -55,7 +55,9 @@ Select **Detector**. You can select a dimmed node without changing its frequency
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
 
-Open **Output** for gain, pan, phase and Auto Gain. Auto Gain measures loudness and adds a correction under the manual trim. Leave it off while judging how far the gaps drop.
+Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
+
+An external key keeps its own input level. Click **Out** to adjust Output Gain and Mix. The outer ring balances left and right or, in M/S mode, mid and side. Double-click the ring to centre it. Pan and Pan Mode are disabled on mono tracks. **Ø** reverses polarity. Mix blends the time-aligned dry input with the gated signal. Depth sets how far the gate closes. Mix lets some original signal through even when the gate closes fully. Key Listen takes priority over Mix. Auto Gain measures loudness and adds a correction under the manual trim. Leave it off while judging how far the gaps drop.
 
 ## Workflows
 
@@ -77,7 +79,7 @@ Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals,
 |---|---|
 | Chattering around quiet notes | Increase Hysteresis or Hold. Check the detector for unrelated sounds. |
 | Late or missing attacks | Lower Threshold, shorten Attack or enable a little Lookahead. |
-| No reduction | Check bypass, Depth, mode and sidechain routing. Audition the key. |
+| No reduction | Check bypass, Mix, Depth, mode and sidechain routing. Audition the key. |
 | Timing changes after choosing Source | Source loads a response and clears trims. Undo, then adjust Character instead. |
 | Only the trigger is audible | Release the headphones button or Space. |
 
@@ -96,3 +98,6 @@ Initial settings refer to a fresh instance. Loading a preset can change them.
 | Low Cut / High Cut | 20–4000 Hz / 250 Hz–20 kHz | Both off, 100 Hz / 10 kHz |
 | Slope | 12, 24 or 48 dB/oct | 12 dB/oct |
 | Lookahead | 0–10 ms | Off, 2 ms stored |
+| Input Gain / Pan | ±24 dB / left to right | 0 dB / centre |
+| Mix | 0–100% | 100% |
+| Output | Silence to +36 dB | 0 dB, pan centred, Auto Gain off |

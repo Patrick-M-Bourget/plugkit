@@ -156,7 +156,7 @@ TEST_CASE ("Gallery footer studies share display, loudness, output and view with
     REQUIRE (unity != &editor.display.unityButton());
     unity->setToggleState (true, juce::sendNotificationSync);
     CHECK (editor.source.unity);
-    auto* output = harness::findChild<OutputReadout> (page);
+    auto* output = harness::findChild<OutputReadout> (page, [] (auto& r) { return r.getTitle() == "Output"; });
     REQUIRE (output != nullptr);
     output->outputGain().setValue (-3, juce::sendNotificationSync);
     CHECK (std::abs (editor.footer.outputReadout().outputGain().getValue() + 3.0) < 0.001);
@@ -166,7 +166,7 @@ TEST_CASE ("Gallery footer studies share display, loudness, output and view with
     CHECK (editor.sessionRef.view() == Session::View::compact);
     CHECK (editor.strip.gain().isVisible());
     CHECK (editor.strip.getExplicitFocusOrder() < editor.display.getExplicitFocusOrder());
-    CHECK_FALSE (editor.strip.timingTab().isVisible());
+    CHECK_FALSE (editor.strip.timingButton().isVisible());
 }
 
 TEST_CASE ("Gallery actual size scrolls both ways, survives page changes and preserves plugin UI Scale")
@@ -253,7 +253,7 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     CHECK (editor.getWidth() == 960);
     CHECK (editor.getHeight() == 520);
     CHECK (editor.strip.gain().isVisible());
-    CHECK_FALSE (editor.strip.timingTab().isVisible());
+    CHECK_FALSE (editor.strip.timingButton().isVisible());
     CHECK (editor.display.isVisible());
     CHECK (editor.display.vuMeter().isVisible());
     CHECK (editor.inputMeter.isVisible());
@@ -270,7 +270,7 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     editor.footer.viewSwitch().onClick();
     CHECK (editor.display.getBounds() == fullDisplay);
     CHECK (editor.display.getExplicitFocusOrder() < editor.strip.getExplicitFocusOrder());
-    CHECK (editor.strip.timingTab().isVisible());
+    CHECK (editor.strip.timingButton().isVisible());
     CHECK (editor.programme.isVisible());
     CHECK (editor.outputMeter.config().lowDb == -16.0);
     CHECK (session.editHistory().undoSteps() == steps);
@@ -372,7 +372,7 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     CHECK (panel->getBottom() == display->getBottom() - 36);
     CHECK (display->getBottom() == display->getParentHeight());
     auto* button = harness::findChild<AnalyzerButton> (page);
-    auto* output = harness::findChild<OutputReadout> (page);
+    auto* output = harness::findChild<OutputReadout> (page, [] (auto& r) { return r.getTitle() == "Output"; });
     REQUIRE (button != nullptr);
     REQUIRE (output != nullptr);
     button->onClick();
@@ -384,20 +384,12 @@ TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output
     auto* popup = harness::findChild<OutputPopover> (page);
     REQUIRE (popup != nullptr);
     CHECK (popup->isOpen());
-    REQUIRE (popup->hasMeterToggle());
     auto* meter = harness::findChild<OutputMeter> (page);
     auto* toggle = harness::findChild<juce::Button> (*popup, [] (auto& b) { return b.getName() == "Output Meter"; });
-    REQUIRE (toggle != nullptr);
     REQUIRE (meter != nullptr);
     CHECK (meter->getHeight() == display->getHeight());
-    const int width = display->getWidth();
-    toggle->setToggleState (false, juce::sendNotificationSync);
-    CHECK_FALSE (meter->isVisible());
-    CHECK (display->getWidth() > width);
-    CHECK (zoom->getRight() == display->getRight() - 6);
-    toggle->setToggleState (true, juce::sendNotificationSync);
+    CHECK (toggle == nullptr);
     CHECK (meter->isVisible());
-    CHECK (display->getWidth() == width);
     popup->close();
     auto* footer = scale->findParentComponentOfClass<PluginFooter>();
     REQUIRE (footer != nullptr);
@@ -510,6 +502,31 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     CHECK (card->firstKnob().isEnabled());
     CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
     CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
+}
+
+TEST_CASE ("Gallery Reverb Tone keeps the Low Cut ring on its Brightness face")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "reverb1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* face = harness::findChild<staple::Knob> (page, [] (auto& k) { return k.getTitle() == "Brightness"; });
+    auto* ring = harness::findChild<staple::ParameterRing> (page, [] (auto& r) { return r.getTitle() == "Low Cut"; });
+    REQUIRE (face != nullptr);
+    REQUIRE (ring != nullptr);
+    CHECK (page.getLocalArea (face, face->getLocalBounds()) == page.getLocalArea (ring, ring->getLocalBounds()));
+    CHECK (face->getWidth() == face->getIdealSize());
+    CHECK (ring->getFill() == staple::ParameterRing::Fill::fromStart);
+    REQUIRE (ring->commitTypedText ("Off"));
+    CHECK (ring->ringValue() == "Off");
+    CHECK (ring->filled().isEmpty());
+    REQUIRE (ring->commitTypedText ("200 Hz"));
+    CHECK (std::abs (ring->filled().getStart()) < 0.0001);
+    CHECK (ring->filled().getEnd() > 0.5);
+    CHECK (std::abs (face->getValue() - 7000) < 0.1);
 }
 
 TEST_CASE ("Gallery Reverb Sync switches the pre-delay handle without overwriting the free time")
@@ -710,6 +727,19 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     auto* undo = harness::findChild<staple::PillButton> (page, [] (auto& button) { return button.getButtonText() == "Undo"; });
     REQUIRE (frame != nullptr);
     REQUIRE (undo != nullptr);
+    auto& mainStrip = frame->editor.strip;
+    auto* stripStudy = harness::findChild<LimiterStrip> (page, [&] (auto& s) { return &s != &mainStrip; });
+    REQUIRE (stripStudy != nullptr);
+    REQUIRE (stripStudy->timingOpen());
+    CHECK_FALSE (mainStrip.timingOpen());
+    auto& attack = stripStudy->knob ("limiter_attack")->knob();
+    const auto oldAttack = attack.getValue();
+    attack.setValue (3.5, juce::sendNotificationSync);
+    mainStrip.setTimingOpen (true);
+    CHECK (std::abs (mainStrip.knob ("limiter_attack")->knob().getValue() - 3.5) < 0.001);
+    mainStrip.setTimingOpen (false);
+    CHECK (stripStudy->timingOpen());
+    attack.setValue (oldAttack, juce::sendNotificationSync);
     frame->editor.qualityCard.ditherSelector().chip().pick (2);
     CHECK (staple::choiceOf (processor.parameter ("dither")) == 2);
     CHECK (staple::choiceOf (processor.parameter ("shaping")) == 2);
@@ -1281,6 +1311,26 @@ TEST_CASE ("Gallery product studies load example presets and release overlays wh
     }
 }
 
+TEST_CASE ("Gallery limiter shares Input, Mix and Auto Gain with its loudness workflow")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor p;
+    gallery::preview::LoudnessFeed feed (p);
+    using State = plugkit::ui::MatchPlan::State;
+    p.set ("mix", 0);
+    p.set ("input_pan", -100);
+    REQUIRE (feed.plan().state == State::parallel);
+    gallery::preview::PreviewHistory source (p);
+    std::array<gallery::preview::PreviewPeak, 1000> records {};
+    REQUIRE (source.readLevels (records.data(), 1000) == 1000);
+    CHECK (records.back().rightOutput < -75);
+    CHECK (records.back().output > -60);
+    p.set ("mix", 100);
+    p.set ("auto_gain", 1);
+    CHECK (source.settings().autoGain);
+    CHECK (feed.plan().state == State::compensated);
+}
+
 TEST_CASE ("Gallery limiter output follows the True Peak setting")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1724,7 +1774,28 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
         CHECK (position.getRight() == header->getWidth() - 6);
         auto& output = footer->outputReadout();
         CHECK (footer->outputPopover().outputPanRing() != nullptr);
-        CHECK ((footer->outputPopover().inputPanRing() != nullptr) == (info->slug == "reverb1"));
+        REQUIRE (footer->hasInput());
+        auto& input = footer->inputReadout();
+        auto& inputPanel = footer->inputPopover();
+        REQUIRE (footer->outputPopover().mixKnob() != nullptr);
+        CHECK (input.getRight() < output.getX());
+        CHECK (input.getExplicitFocusOrder() < output.getExplicitFocusOrder());
+        input.onClick();
+        REQUIRE (inputPanel.isOpen());
+        processor.set ("input_gain", -4.0f);
+        CHECK (std::abs (inputPanel.inputGainKnob()->getValue() + 4) < 0.001);
+        REQUIRE (input.keyPressed (juce::KeyPress (juce::KeyPress::homeKey)));
+        CHECK (std::abs (inputPanel.inputGainKnob()->getValue()) < 0.001);
+        output.onClick();
+        CHECK_FALSE (inputPanel.isOpen());
+        CHECK (footer->outputPopover().isOpen());
+        auto* mix = footer->outputPopover().mixKnob();
+        CHECK (inputPanel.inputGainKnob()->getDiameter() == mix->getDiameter());
+        mix->setValue (43.0, juce::sendNotificationSync);
+        CHECK (std::abs (processor.parameterState().getRawParameterValue ("mix")->load() - 43) < 0.01);
+        processor.set ("mix", 100);
+        CHECK (std::abs (mix->getValue() - 100) < 0.01);
+        footer->outputPopover().close();
         for (auto* item : std::array<juce::Component*, 3> { &power, &output, &footer->uiScaleMenu() })
             CHECK_FALSE (staple::helpAt (item).isEmpty());
         auto* shell = header->findParentComponentOfClass<EditorShell>();
@@ -1819,7 +1890,6 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         auto& session = frame->session;
-        REQUIRE (session.offersLockMix());
         auto button = [&] (const char* name) {
             auto* item = harness::findChild<staple::IconButton> (*frame, [name] (auto& b) { return b.getTitle() == name; });
             REQUIRE (item != nullptr);
@@ -2772,13 +2842,13 @@ TEST_CASE ("Gallery Output study follows the gain parameter when edited from eit
     REQUIRE (info != pages.end());
     gallery::Page page (*info, processor, gallery::State::rest, 1080);
     page.applyState();
-    auto* readout = harness::findChild<plugkit::ui::OutputReadout> (page);
+    auto* readout = harness::findChild<plugkit::ui::OutputReadout> (page, [] (auto& r) { return r.getTitle() == "Output"; });
     REQUIRE (readout != nullptr);
     REQUIRE (readout->isOpen());
     processor.set ("output_gain", -14.0f);
-    CHECK (readout->getButtonText() == plugkit::ui::outputReadoutText (-14.0));
+    CHECK (harness::settleUntil ([&] { return readout->getButtonText() == plugkit::ui::outputReadoutText (-14.0); }));
     readout->outputGain().setValue (6.0, juce::sendNotificationSync);
-    CHECK (readout->getButtonText() == plugkit::ui::outputReadoutText (6.0));
+    CHECK (harness::settleUntil ([&] { return readout->getButtonText() == plugkit::ui::outputReadoutText (6.0); }));
     CHECK_FALSE (readout->isShrunk());
 }
 

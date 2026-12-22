@@ -85,7 +85,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 ## Iconography
 
-16 px grid, 1.5 px strokes, round caps and joins, `currentColor`, no fills. The set is shared across the family: power (bypass), headphones (solo or audition), chevrons (‹ › stepping, ⌄ menus), close ×, undo and redo arrows, the expand/collapse arrows for view and window size (expand points out to the corners, collapse in to the centre), and a padlock for Lock Mix. plugkit-ui's `staple::Icon` (`Icons.h`) draws each one, among them `Icon::expand`, `Icon::collapse` and `Icon::lock`. An icon-only button always carries an `aria-label`.
+16 px grid, 1.5 px strokes, round caps and joins, `currentColor`, no fills. The set is shared across the family: power (bypass), headphones (solo or audition), chevrons (‹ › stepping, ⌄ menus), close ×, undo and redo arrows, the expand/collapse arrows for view and window size (expand points out to the corners, collapse in to the centre), and a padlock. plugkit-ui's `staple::Icon` (`Icons.h`) draws each one, among them `Icon::expand`, `Icon::collapse` and `Icon::lock`. An icon-only button always carries an `aria-label`.
 
 ## The window, in every plugin
 

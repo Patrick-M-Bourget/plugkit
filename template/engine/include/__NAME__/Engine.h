@@ -1,7 +1,7 @@
 #pragma once
 
-// @NAME@'s DSP Engine: plain C++, with no JUCE (tests/engine/NoJuce.cmake checks it). It starts as Output Gain alone,
-// gliding to each new level (plugkit's Smoother), and Global Bypass. The Plugin Shell (plugin/) owns one, and feeds
+// @NAME@'s DSP Engine runs the shared input, dry/wet blend, loudness matching and output stages.
+// The Plugin Shell (plugin/) owns one, and feeds
 // it its Settings and its audio on the audio thread, and tells the host its tail and its latency.
 //
 // Under Global Bypass a tail rings out (plugkit's docs/adr/0005): an Engine with one, such as a delay's or a reverb's,
@@ -9,7 +9,11 @@
 
 #include "@NAME@/Settings.h"
 
-#include "plugkit/Smoother.h"
+#include "plugkit/DryWet.h"
+#include "plugkit/InputStage.h"
+#include "plugkit/MeasuredAutoGain.h"
+
+#include <atomic>
 
 namespace @NAME@
 {
@@ -40,12 +44,18 @@ public:
     // allocates nothing.
     void process (float* const* channels, int numChannels, int numSamples);
 
-private:
-    // The gain the current settings ask for: Output Gain's, or unity under Global Bypass.
-    double targetGain() const;
+    double autoGainDb() const { return correctionDb.load (std::memory_order_relaxed); }
 
+private:
+    void apply (bool snap);
+    void applyOutput (bool snap);
     Settings current;
-    plugkit::Smoother gain;
+    int blockSize = 0;
+    plugkit::InputStage input;
+    plugkit::DryWet blend;
+    plugkit::MeasuredAutoGain compensation;
+    plugkit::OutputStage output;
+    std::atomic<double> correctionDb { 0.0 };
 };
 
 } // namespace @NAME@

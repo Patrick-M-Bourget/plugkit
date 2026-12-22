@@ -301,45 +301,16 @@ TEST_CASE ("The plugin's own view setting is saved with the session, isn't undoa
     CHECK_FALSE (restored.parameterState().copyState().hasProperty ("zoom"));
 }
 
-TEST_CASE ("Lock Mix survives a session save and reload, and opens off from a session saved without it")
-{
-    juce::ScopedJuceInitialiser_GUI juce;
-    const bool locked = GENERATE (false, true);
-    CAPTURE (locked);
-    TestProcessor saved;
-    saved.sessionState().setMixLocked (locked);
-    const auto xml = harness::savedXml (saved);
-    REQUIRE (xml != nullptr);
-    CHECK (xml->getBoolAttribute ("lockMix", ! locked) == locked);
-
-    // Restored into an instance whose Lock Mix is the other way, so the restore sets it.
-    TestProcessor restored;
-    restored.sessionState().setMixLocked (! locked);
-    harness::restoreState (restored, *xml);
-    CHECK (restored.sessionState().isMixLocked() == locked);
-    // Taken off the state, so it never reaches the parameters' state to be saved twice.
-    CHECK_FALSE (restored.parameterState().copyState().hasProperty ("lockMix"));
-
-    // A session saved before Lock Mix, or by a plugin without a Mix, opens with it off.
-    auto older = olderState (TestProcessor::stateVersion);
-    TestProcessor fromOlder;
-    fromOlder.sessionState().setMixLocked (true);
-    harness::restoreState (fromOlder, *older);
-    CHECK_FALSE (fromOlder.sessionState().isMixLocked());
-}
-
-TEST_CASE ("A plugin without a Mix saves no Lock Mix, and ignores one a session holds")
+TEST_CASE ("Retired preset lock metadata is ignored and stripped on session restore")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     TestProcessor withMix;
-    withMix.sessionState().setMixLocked (true);
     const auto xml = harness::savedXml (withMix);
     REQUIRE (xml != nullptr);
-    REQUIRE (xml->getBoolAttribute ("lockMix"));
+    xml->setAttribute ("lockMix", true);
 
     TestProcessor withoutMix ({}, {}, false);
     harness::restoreState (withoutMix, *xml);
-    CHECK_FALSE (withoutMix.sessionState().isMixLocked());
     CHECK_FALSE (withoutMix.parameterState().copyState().hasProperty ("lockMix"));
     const auto savedAgain = harness::savedXml (withoutMix);
     REQUIRE (savedAgain != nullptr);

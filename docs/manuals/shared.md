@@ -10,13 +10,27 @@
 4. Use the curved arrows for Undo and Redo. With the editor receiving keystrokes, try Cmd+Z on macOS or Ctrl+Z on Windows. Add Shift to redo. Some hosts intercept shortcuts.
 5. Save a user preset from the preset browser if you want to recall the result in another session. A DAW session can remember more than an individual preset, such as the comparison state.
 
+## Set input level and blend the effect
+
+[Open the Input tray in Gate1](images/gate1-input.png) · [Open the Output tray in Limiter1](images/limiter1-output.png)
+
+1. Drag **In** at the far left of the footer to set the level feeding the effect. Turning it up can trigger more compression or open a gate sooner. An external sidechain keeps its own level.
+2. Click **In** for the gain knob and its stereo balance ring. Input Gain covers ±24 dB. Input adjustments affect both the dry and processed signal.
+3. Click **Out** to switch trays. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, the main Mix knob controls the same value. Limiter1 still protects peaks at 0% Mix during normal playback.
+4. Use **A** for automatic gain compensation. Listen again, then drag **Out** to match levels by ear. The method used by each effect is described in its guide.
+5. The Output ring balances left and right in **L/R**, or centre and sides in **M/S**. Click the mode to switch. **Ø** flips polarity. Balance controls require stereo.
+
+Double-click a gain face or footer value for 0 dB. Double-click a ring to centre it. Press Return on a focused knob or ring to enter a value. Press Escape to dismiss the tray.
+
+**Preset changes** recall Mix and Auto Gain. Check Mix after changing presets on an effects return. Both trims, both pans, Pan Mode and polarity stay in place. A/B comparison and saved DAW sessions include these settings.
+
 ## Try a different sound and switch back
 
 Choose a setup in the editor, then use Undo and Redo once each while the same passage plays. One step recalls the whole group of changes.
 
 | Choice | What to listen for |
 | --- | --- |
-| Comp1 Style | Check the timing and level. The setup also changes Follow, Auto Gain, Gate and the output limiter. |
+| Comp1 Style | Check the timing and level. The setup also changes Follow, Auto Gain and Gate. New styles leave the legacy output limiter off. |
 | Gate1 Source | Timing, Ratio and detector filters can change. Lookahead switches off. Threshold and Depth stay put. |
 | Delay1 Style | The dots around Time and the Style menu both load Low Cut and Tone. Listen to the repeats. |
 | Limiter1 Style | The editor loads Attack and Release together with Style. Check transients and recovery. |

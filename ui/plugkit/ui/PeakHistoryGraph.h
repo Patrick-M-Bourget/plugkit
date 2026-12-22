@@ -254,7 +254,7 @@ private:
 // The Ceiling Line: the limiter's ceiling across both halves of a Peak History Graph, laid over the graph (at its bounds,
 // or taller with setGraphTop, so the readout pill has room above). Dragged up or down on its handle or on either line, it
 // sets the parameter in one undo step, a quarter as fast with Shift. Double-click returns the default.
-// In combined mode the value is always visible. Click it or press Return to type the ceiling.
+// In combined mode, drag the readout like a knob, or click it or press Return to type.
 class CeilingLine : public KeyboardSlider
 {
 public:
@@ -298,10 +298,13 @@ private:
 
     void beginEntry();
     void finishEntry (bool apply);
+    static constexpr float labelWidth = 58.0f;
+    juce::String unit() const;
     juce::String valueWithUnit (double db) const;
     std::optional<bool> truePeak;
     std::unique_ptr<juce::TextEditor> field;
     juce::String initialText;
+    bool readoutPressed = false, invalidEntry = false;
     float graphTop = 0.0f;
     bool lineVisible = true;
     bool combinedOn = false;

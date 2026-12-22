@@ -249,7 +249,8 @@ void ParameterRing::ringMouseDown (Knob&, const juce::MouseEvent& e)
     if (isStepped() && knob.isOnRing (e.position))
         startMouseDrag (e, DragAxis::vertical, choiceNearest (e.position));
     else
-        startMouseDrag (e);
+        startMouseDrag (e, getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag
+                               ? DragAxis::horizontalVertical : DragAxis::vertical);
 }
 
 double ParameterRing::choiceNearest (juce::Point<float> position)

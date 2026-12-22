@@ -339,7 +339,7 @@ TEST_CASE ("Loudness shows the proposed Gain and advances measured time on a ste
     CHECK_FALSE (panel.numberArea().intersects (panel.barsArea()));
     panel.setMatchPlan ({ plugkit::ui::MatchPlan::State::monitoring });
     CHECK_FALSE (panel.matchPreview().contains ("Gain"));
-    CHECK (panel.matchPreview().contains ("monitoring"));
+    CHECK (panel.matchPreview() == "Play audio to resume");
 }
 
 TEST_CASE ("Loudness keeps the Match preview and controls clear of the meters in Compact")
@@ -364,4 +364,40 @@ TEST_CASE ("Loudness keeps the Match preview and controls clear of the meters in
         CHECK (panel.readingChip().getWidth() >= panel.readingChip().getIdealWidth());
         CHECK (panel.barArea (LoudnessPanel::Shown::shortTerm).getWidth() > 150.0f);
     }
+}
+
+TEST_CASE ("Loudness distinguishes a manual pause from every monitoring hold while readings stay still")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& panel = editorOf (host).lying;
+    using Mode = LoudnessPanel::Monitor;
+    using State = plugkit::ui::MatchPlan::State;
+    host.processor.paused = true;
+    REQUIRE (host.settleUntil ([&] { return panel.pauseButton().getTitle() == "Resume"; }));
+    CHECK (panel.matchPreview() == "Resume to measure");
+    panel.setMatchPlan (plugkit::ui::planMatch (-14, -18, 2));
+    CHECK (panel.matchPreview().contains ("+6.0 dB"));
+    panel.setMatchPlan ({ State::monitoring });
+    CHECK (panel.pauseButton().getTitle() == "Measurement held");
+    for (int width : { 520, 700 })
+    {
+        panel.setSize (width, 300);
+        panel.setMonitor (Mode::unity);
+        CHECK (panel.matchPreview() == "Turn off Unity to match");
+        panel.setMonitor (Mode::both);
+        CHECK (panel.matchPreview() == "Turn off Unity and Delta to match");
+        panel.setMonitor (Mode::delta);
+        CHECK (panel.matchPreview() == "Turn off Delta to match");
+        panel.setMonitor (Mode::bypass);
+        CHECK (panel.matchPreview() == "Enable limiter to match");
+        panel.setMonitor (Mode::settling);
+        CHECK (panel.matchPreview() == "Play audio to resume");
+    }
+    panel.setMatchPlan ({ State::noReading });
+    CHECK (panel.pauseButton().getTitle() == "Resume");
+    CHECK (panel.matchPreview() == "Resume to measure");
+    host.processor.paused = false;
+    REQUIRE (host.settleUntil ([&] { return panel.pauseButton().getTitle() == "Pause"; }));
+    CHECK (panel.matchPreview() == "Play 3 seconds to match");
 }

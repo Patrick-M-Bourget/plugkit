@@ -260,17 +260,11 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
         jassertfalse;
     };
     link ("global_bypass", "bypass");
-    link ("output_gain", "output_gain");
-    if (name == "noise1")
-        link ("mix", "mix");
-    else
-    {
-        for (const auto* id : { "output_pan", "pan_mode", "phase_invert" }) link (id, id);
-        if (name != "limiter1") link ("auto_gain", "auto_gain");
-    }
+    for (const auto* id : { "input_gain", "input_pan", "output_gain", "output_pan", "pan_mode", "phase_invert", "auto_gain", "mix" })
+        link (id, id);
     if (name == "delay1")
     {
-        for (const auto* id : { "delay_mode", "feedback", "mix", "width", "tap_count" }) link (id, id);
+        for (const auto* id : { "delay_mode", "feedback", "width", "tap_count" }) link (id, id);
         for (const auto* id : { "style", "sync", "drive", "wow", "diffuse", "resonance", "tone", "duck", "gate_threshold",
                                 "cross", "feel", "spread", "pitch", "taps" })
             link (id, juce::String ("delay_") + id);
@@ -342,7 +336,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
     }
     else if (name == "reverb1")
     {
-        for (const auto* id : { "input_gain", "input_pan", "decay", "mix", "size", "character", "distance", "low_decay", "high_decay",
+        for (const auto* id : { "decay", "size", "character", "distance", "low_decay", "high_decay",
                                 "shimmer_pitch", "pre_delay_note" }) link (id, id);
         for (const auto* id : { "space", "tone", "width", "shimmer", "duck", "gate", "gate_auto" })
             link (id, juce::String ("reverb_") + id);
@@ -382,7 +376,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
             .withLabel (source.getLabel())
             .withStringFromValueFunction ([&source] (float v, int max) { return source.getText (source.convertTo0to1 (v), max); })
             .withValueFromStringFunction ([&source] (const juce::String& text) { return source.convertFrom0to1 (source.getValueForText (text)); }));
-    }, name == "noise1" ? GalleryProcessor::Output::gainOnly : GalleryProcessor::Output::full);
+    }, name == "noise1" ? GalleryProcessor::Output::noise : GalleryProcessor::Output::full);
 }
 
 std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String& name, LiveSessions* sessions)

@@ -10,7 +10,7 @@ namespace plugkit::ui
 // reading since restart, whatever the meter happens to be displaying.
 struct MatchPlan
 {
-    enum class State { noTarget, noReading, monitoring, aligned, atMinimum, atMaximum, ready };
+    enum class State { noTarget, noReading, monitoring, compensated, parallel, aligned, atMinimum, atMaximum, ready };
     State state;
     double loudest = 0.0, gainDb = 0.0;
     bool limited = false;
@@ -41,6 +41,8 @@ inline juce::String matchHelp (const MatchPlan& plan)
         case State::noTarget: return "Choose a loudness target first.";
         case State::noReading: return "Play a loud passage first to measure short-term loudness.";
         case State::monitoring: return "Programme measurement is held during Unity, Delta or bypass.";
+        case State::compensated: return "Switch off Auto Gain in Output before matching loudness.";
+        case State::parallel: return "Set Mix to 100% in Output so Gain affects the entire signal.";
         case State::aligned: return "The loudest short-term reading already meets the target.";
         case State::atMinimum: return "Gain is at its minimum. Lower the input level to reduce loudness.";
         case State::atMaximum: return "Gain is at its maximum. Check the input level.";

@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <algorithm>
 #include <array>
@@ -54,8 +55,7 @@ constexpr std::size_t mostReadings = 3200;
 // At the bottom right while Freeze holds, kept short so it stays clear of the time axis's labels.
 const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE TAIL HOLDS");
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
-const juce::String leftArrow = juce::String::fromUTF8 ("\xe2\x86\x90"), rightArrow = juce::String::fromUTF8 ("\xe2\x86\x92"),
-                   upDownArrow = juce::String::fromUTF8 ("\xe2\x86\x95");
+const juce::String upDownArrow = juce::String::fromUTF8 ("\xe2\x86\x95");
 // Tail's margins around its plot: the switch row above, the L and R labels at its left, the time labels below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 18.0f, marginBottom = 24.0f;
 // How far the input's picture, and a tail that runs the whole span, take to fade out at the span's end.
@@ -122,15 +122,15 @@ float smoothScatter (float x, float cell, int salt)
 // A word drawn on the picture with a thin ring of the well's ground around each letter, so it stays legible over the
 // tail's glow, amber or ice blue (Pat's note of Dec 13: the labels lost contrast against the ringing and frozen tail).
 void drawLegible (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Justification justification,
-                  const juce::Font& font, juce::Colour ink)
+                  const juce::Font& font, juce::Colour ink, float opacity = 1.0f)
 {
     juce::GlyphArrangement glyphs;
     glyphs.addFittedText (font, text, area.getX(), area.getY(), area.getWidth(), area.getHeight(), justification, 1, 1.0f);
     juce::Path shape;
     glyphs.createPath (shape);
-    g.setColour (colour::bg0.withAlpha (0.78f));
-    g.strokePath (shape, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (ink);
+    g.setColour (colour::bg0.withAlpha (0.65f * opacity));
+    g.strokePath (shape, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (ink.withMultipliedAlpha (opacity));
     g.fillPath (shape);
 }
 
@@ -165,7 +165,7 @@ ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
                                   }
                                   return std::clamp (seconds, static_cast<double> (range.start), static_cast<double> (range.end));
                               })),
-      toneHandle (addHandle (tone, "Tone", Handle::Axis::vertical,
+      toneHandle (addHandle (tone, "Brightness", Handle::Axis::vertical,
                              [this] (double from, float pixels, bool fine) {
                                  // Up for brighter: the tail's top moves with Tone, at the handle's level of the tail.
                                  const auto range = tone.getNormalisableRange();
@@ -255,6 +255,7 @@ ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
 {
     // No State Light: the Freeze button, lit while Freeze holds, already says whether the tail rings or holds.
     setFrozenCaption (frozenCaption);
+    nodeNames.apply = [this] (float) { repaint(); };
     // At the bottom right, as the mockups place it: the top row names the Space.
     setCaptionPlace (CaptionPlace::bottomRight);
     // The left arrow is the right one's twin: one Width for a screen reader and for Tab.
@@ -263,29 +264,33 @@ ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
     // What the view switch and each handle say in the help strip.
     viewSwitch().setRefined (true);
     staple::setHelp (viewSwitch(), withFrequency ? "Show Tail, Room, Field or Frequency" : "Show Tail, Room or Field", "View");
-    staple::setHelp (decayHandle, "Drag right for a longer tail; left for a shorter one.", "Decay");
+    setTimeAxis (false);
     staple::setHelp (toneHandle, "Drag down to darken the tail; its highs die sooner too.", "Brightness");
-    staple::setHelp (preDelayHandle, "Drag right to start the reverb later after the sound.", "Pre-delay");
     staple::setHelp (sizeHandle, "Drag right for a bigger space; Decay keeps its time.", "Size");
     staple::setHelp (distanceHandle, "Drag down to move the space farther away: fewer early reflections, more tail.", "Distance");
     for (auto* h : { &widthLeft, &widthRight })
         staple::setHelp (*h, "Drag outward to spread the reverb wider; inward narrows it.", "Width");
-    // The Frequency view's handles.
+    // The band and Character handles.
     staple::setHelp (lowDecayHandle, "Drag to make the lows ring longer or shorter than Decay.", "Low Decay");
     staple::setHelp (highDecayHandle, "Drag to make the highs ring longer or shorter than Decay.", "High Decay");
     staple::setHelp (onsetHandle, "Drag left or right: an early knee starts hard and dense, a late one swells in", "Character");
     staple::setHelp (swirlHandle, "Drag the cloud's edge left or right: wider swirls are denser and move more", "Character");
     staple::setHelp (roomDecayHandle, "Drag the outer ring left or right: the further it reaches, the longer the room rings", "Decay");
-    for (auto* h : { &decayHandle, &toneHandle, &preDelayHandle, &sizeHandle, &distanceHandle, &widthLeft, &widthRight, &lowDecayHandle,
-                     &highDecayHandle, &roomDecayHandle, &onsetHandle, &swirlHandle })
+    for (const auto& node : nodes)
     {
+        auto* h = node.handle;
         h->onValueChange = [this] {
             layOut();
             repaint();
         };
         // A drag holds the span it started with, so the tail doesn't rescale under the pointer.
-        h->onGrab = [this] { heldSpan = shownSpan; };
+        h->onGrab = [this] {
+            nodeNames.towards (0.0f);
+            heldSpan = shownSpan;
+        };
         h->onLetGo = [this] {
+            nodeNames.towards (1.0f);
+            readoutSide.reset();
             heldSpan.reset();
             layOut();
             repaint();
@@ -310,8 +315,24 @@ void ReverbVisualizer::setOptions (Options options)
     repaint();
 }
 
+void ReverbVisualizer::setTimeAxis (bool vertical)
+{
+    for (auto* h : { &preDelayHandle, &decayHandle })
+        h->setAxis (vertical ? Handle::Axis::vertical : Handle::Axis::horizontal);
+    staple::setHelp (preDelayHandle, vertical ? "Drag up to start the reverb later." : "Drag right to start the reverb later.", "Pre-delay");
+    staple::setHelp (decayHandle, vertical ? "Drag up for a longer tail or down for a shorter one."
+                                           : "Drag right for a longer tail or left for a shorter one.", "Decay");
+}
+
 void ReverbVisualizer::setView (View next)
 {
+    if (next != view())
+    {
+        readoutSide.reset();
+        nodeNames.jump (1.0f);
+    }
+    if ((decayHandle.dragAxis() == Handle::Axis::vertical) != (next == View::field))
+        setTimeAxis (next == View::field);
     TimeEffectView::setView (static_cast<int> (next));
     layOut();
     repaint();
@@ -398,7 +419,6 @@ bool ReverbVisualizer::isMoving() const
 
 void ReverbVisualizer::openAreaChanged()
 {
-    floor.setArea (openArea());
     layOut();
 }
 
@@ -415,7 +435,6 @@ juce::Rectangle<float> ReverbVisualizer::plotArea() const
 void ReverbVisualizer::resized()
 {
     TimeEffectView::resized();
-    floor.setArea (openArea());
     layOut();
 }
 
@@ -559,20 +578,40 @@ float ReverbVisualizer::backHalfWidth (double share) const
     return area.getWidth() * scale * (0.12f + 0.1f * static_cast<float> (share));
 }
 
+juce::Rectangle<float> ReverbVisualizer::controlArea() const
+{
+    if (view() == View::tail)
+        return plotArea();
+    return openArea().withTrimmedTop (roomTop).reduced (8, 0);
+}
+
+juce::Rectangle<float> ReverbVisualizer::roomArea() const
+{
+    return openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom).reduced (roomSide, 0.0f);
+}
+
+// The wall (or the sheet before its perspective transform) sets the corner,
+// sound source and listener geometry, including when the available height limits Size.
+juce::Rectangle<float> ReverbVisualizer::roomBack() const
+{
+    const auto area = roomArea();
+    const bool plate = settings.space == Space::plate;
+    const float half = backHalfWidth (settings.size);
+    const float height = std::min (half * (plate ? 0.38f : 0.47f), area.getHeight() * 0.36f);
+    return juce::Rectangle<float> (2 * half, 2 * height).withCentre (
+        { area.getCentreX(), area.getY() + area.getHeight() * (plate ? 0.45f : 0.42f) });
+}
+
 juce::Point<float> ReverbVisualizer::soundPoint() const
 {
-    const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom);
-    const float half = backHalfWidth (settings.size);
-    if (settings.space == Space::plate)
-        return { area.getCentreX() - half * 0.15f, area.getY() + area.getHeight() * 0.45f + half * 0.38f * 0.55f };
-    const float backCentre = area.getY() + area.getHeight() * 0.42f;
-    return { area.getCentreX() - half * 0.35f, backCentre + half * 0.47f * 0.55f };
+    const auto back = roomBack();
+    return back.getRelativePoint (settings.space == Space::plate ? 0.425f : 0.325f, 0.775f);
 }
 
 float ReverbVisualizer::listenerY (double share) const
 {
-    const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom);
-    const float near = soundPoint().y + 46.0f, far = area.getBottom() - 26.0f;
+    const float far = roomArea().getBottom() - 26.0f;
+    const float near = std::min (soundPoint().y + 46.0f, far - 24.0f);
     return near + (far - near) * static_cast<float> (std::clamp (share, 0.0, 1.0));
 }
 
@@ -595,6 +634,8 @@ void ReverbVisualizer::layOut()
     settings.width = plain (width) / percent;
     settings.lowDecay = plain (lowDecay);
     settings.highDecay = plain (highDecay);
+    // Keep the floor and both Width arrows clear of the Freeze caption and centre panel.
+    floor.setArea (openArea().withTrimmedBottom (marginBottom));
     floor.setTimeScale (shownSpan, spanDepth);
     setFrozen (settings.freeze);
     placeHandles();
@@ -606,8 +647,6 @@ void ReverbVisualizer::placeHandles()
     const auto shown = view();
     const bool tail = shown == View::tail, room = shown == View::room, field = shown == View::field;
 
-    for (auto* h : { &preDelayHandle, &decayHandle })
-        h->setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
     preDelayHandle.setVisible (tail || field);
     // In Tail, the Gate's cut hides the tail's end while it lies past where the gate closes.
     const auto closes = gateClosesAt();
@@ -624,43 +663,93 @@ void ReverbVisualizer::placeHandles()
     roomDecayHandle.setVisible (room && ! settings.freeze);
     onsetHandle.setVisible (tail);
     swirlHandle.setVisible (field);
-    preDelayHandle.place (preDelayPoint());
-    decayHandle.place (decayPoint());
-    toneHandle.place (tonePoint());
-    lowDecayHandle.place (lowDecayPoint());
-    highDecayHandle.place (highDecayPoint());
-    sizeHandle.place (sizePoint());
-    distanceHandle.place (listenerPoint());
-    roomDecayHandle.place (roomDecayPoint());
-    onsetHandle.place (onsetPoint());
-    swirlHandle.place (swirlPoint());
+    // Use the same collision rules for all views. Fixed Width arrows get their
+    // full rectangular grabs. Other handles yield perpendicular to the drag axis.
+    const auto bounds = controlArea().reduced (handleRadius);
+    std::array<juce::Point<float>, nodeCount> taken {};
+    std::size_t count = 0;
     for (auto* arrow : { &widthLeft, &widthRight })
     {
         const bool right = arrow == &widthRight;
         arrow->setVisible (field);
         arrow->place (widthArrow (right), floor.widthGrab (right));
     }
+    const auto place = [&] (Handle& h, juce::Point<float> at)
+    {
+        if (h.isVisible() && ! bounds.isEmpty())
+        {
+            const auto clear = [&] (juce::Point<float> p)
+            {
+                if (field && (floor.widthGrab (false).expanded (hitRadius).contains (p)
+                              || floor.widthGrab (true).expanded (hitRadius).contains (p)))
+                    return false;
+                return std::none_of (taken.begin(), taken.begin() + count, [p] (auto q) {
+                    return p.getDistanceFrom (q) < 2.0f * hitRadius + 4.0f;
+                });
+            };
+            at = bounds.getConstrainedPoint (at);
+            if (! clear (at))
+            {
+                const auto findSpace = [&] (bool alongX)
+                {
+                    const float limit = alongX ? bounds.getWidth() : bounds.getHeight();
+                    for (float step = 1; step < limit; ++step)
+                        for (float offset : { step, -step })
+                        {
+                            const auto p = alongX ? at.translated (offset, 0) : at.translated (0, offset);
+                            if (p.x >= bounds.getX() && p.x <= bounds.getRight()
+                                && p.y >= bounds.getY() && p.y <= bounds.getBottom() && clear (p))
+                            {
+                                at = p;
+                                return true;
+                            }
+                        }
+                    return false;
+                };
+                const bool vertical = h.dragAxis() == Handle::Axis::vertical;
+                if (! findSpace (vertical))
+                    findSpace (! vertical);
+            }
+            taken[count++] = at;
+        }
+        h.place (at);
+    };
+    place (preDelayHandle, preDelayAnchor());
+    place (decayHandle, decayAnchor());
+    place (onsetHandle, contourPoint (kneeSecondsAt (settings.character)));
+    place (toneHandle, contourPoint (toneSeconds()));
+    place (lowDecayHandle, bandPoint (shownDecay() * settings.lowDecay, lowsAt, 1.0f));
+    place (highDecayHandle, bandPoint (shownDecay() * settings.highDecay * brightnessDecayFactor (settings.toneHz), highsAt, highsScale));
+    place (sizeHandle, sizePoint());
+    place (roomDecayHandle, ringCentre().translated (ringReach (settings.decaySeconds), 0.0f));
+    place (distanceHandle, { soundPoint().x + backHalfWidth (settings.size) * 0.62f, listenerY (settings.distance) });
+    place (swirlHandle, swirlCentre().translated (swirlHalfWidth (settings.character), 0.0f));
 }
 
-juce::Point<float> ReverbVisualizer::preDelayPoint() const
+juce::Point<float> ReverbVisualizer::preDelayPoint() const { return preDelayHandle.centre(); }
+
+juce::Point<float> ReverbVisualizer::preDelayAnchor() const
 {
     if (view() == View::field)
     {
         const auto placed = plugkit::placedReflections (pattern (settings.space), settings.size);
         return fieldPoint (preDelaySeconds() + (placed.count > 0 ? placed.items[0].seconds : 0.0), 0.0);
     }
-    return { tailX (preDelaySeconds()), plotArea().getY() + 12.0f };
+    return { std::min (tailX (preDelaySeconds()), plotArea().getRight() - handleRadius), plotArea().getY() + 12.0f };
 }
 
-juce::Point<float> ReverbVisualizer::tonePoint() const
+juce::Point<float> ReverbVisualizer::tonePoint() const { return toneHandle.centre(); }
+
+juce::Point<float> ReverbVisualizer::contourPoint (double at) const
 {
-    const double at = toneSeconds();
     const float level = static_cast<float> (share60 (tailDb (at, shownDecay() * settings.lowDecay)));
     const double norm = tone.getNormalisableRange().convertTo0to1 (static_cast<float> (tone.convertFrom0to1 (tone.getValue())));
     return { tailX (preDelaySeconds() + at), plotArea().getCentreY() - tailHeight (norm) * level };
 }
 
-juce::Point<float> ReverbVisualizer::decayPoint() const
+juce::Point<float> ReverbVisualizer::decayPoint() const { return decayHandle.centre(); }
+
+juce::Point<float> ReverbVisualizer::decayAnchor() const
 {
     const double end = preDelaySeconds() + shownDecay();
     if (view() == View::field)
@@ -678,9 +767,9 @@ juce::Point<float> ReverbVisualizer::bandPoint (double rt60, double share, float
     return { std::min (tailX (preDelaySeconds() + at), plot.getRight() - handleRadius), plot.getCentreY() + tailHeight (norm) * scale * level };
 }
 
-juce::Point<float> ReverbVisualizer::lowDecayPoint() const { return bandPoint (shownDecay() * settings.lowDecay, lowsAt, 1.0f); }
+juce::Point<float> ReverbVisualizer::lowDecayPoint() const { return lowDecayHandle.centre(); }
 
-juce::Point<float> ReverbVisualizer::highDecayPoint() const { return bandPoint (shownDecay() * (settings.highDecay * brightnessDecayFactor (settings.toneHz)), highsAt, highsScale); }
+juce::Point<float> ReverbVisualizer::highDecayPoint() const { return highDecayHandle.centre(); }
 
 double ReverbVisualizer::bandDraggedBy (const juce::RangedAudioParameter& multiplier, double share, double scale, double from, float pixels,
                                   bool fine) const
@@ -697,21 +786,18 @@ double ReverbVisualizer::bandDraggedBy (const juce::RangedAudioParameter& multip
 
 juce::Point<float> ReverbVisualizer::sizePoint() const
 {
-    const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom);
-    const float half = backHalfWidth (settings.size);
-    if (settings.space == Space::plate)
-        return { area.getCentreX() + half * 0.86f, area.getY() + area.getHeight() * 0.45f - half * 0.38f * 1.05f };
-    return { area.getCentreX() + half, area.getY() + area.getHeight() * 0.42f - half * 0.47f };
+    const auto back = roomBack();
+    return settings.space == Space::plate ? back.getRelativePoint (0.93f, -0.025f) : back.getTopRight();
 }
 
-juce::Point<float> ReverbVisualizer::listenerPoint() const { return { soundPoint().x + backHalfWidth (settings.size) * 0.62f, listenerY (settings.distance) }; }
+juce::Point<float> ReverbVisualizer::listenerPoint() const { return distanceHandle.centre(); }
 
 juce::Point<float> ReverbVisualizer::ringCentre() const
 {
     // Round your sound in a room; on the floor under where the plate is struck.
     if (settings.space == Space::plate)
     {
-        const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom).reduced (roomSide, 0.0f);
+        const auto area = roomArea();
         return { area.getCentreX() - backHalfWidth (settings.size) * 0.05f, area.getBottom() - area.getHeight() * 0.09f };
     }
     return soundPoint();
@@ -734,7 +820,7 @@ float ReverbVisualizer::ringReach (double decaySeconds) const
     return shortest + (longestReach() - shortest) * static_cast<float> (decayShare (decaySeconds));
 }
 
-juce::Point<float> ReverbVisualizer::roomDecayPoint() const { return ringCentre().translated (ringReach (settings.decaySeconds), 0.0f); }
+juce::Point<float> ReverbVisualizer::roomDecayPoint() const { return roomDecayHandle.centre(); }
 
 void ReverbVisualizer::paintEchoRings (juce::Graphics& g)
 {
@@ -761,22 +847,9 @@ void ReverbVisualizer::paintEchoRings (juce::Graphics& g)
         g.setColour (tint.interpolatedWith (colour::text1, 0.35f).withAlpha (0.75f * fade));
         g.drawEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r * aspect).withCentre (centre), 1.0f + 1.2f * fade);
     }
-    if (! roomDecayHandle.isVisible())
-        return;
-    const auto handle = roomDecayPoint();
-    g.setColour (tint);
-    g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-    g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
 }
 
-juce::Point<float> ReverbVisualizer::onsetPoint() const
-{
-    const double at = kneeSecondsAt (settings.character);
-    const float level = static_cast<float> (share60 (tailDb (at, shownDecay() * settings.lowDecay)));
-    const double norm = tone.getNormalisableRange().convertTo0to1 (static_cast<float> (tone.convertFrom0to1 (tone.getValue())));
-    return { tailX (preDelaySeconds() + at), plotArea().getCentreY() - tailHeight (norm) * level };
-}
+juce::Point<float> ReverbVisualizer::onsetPoint() const { return onsetHandle.centre(); }
 
 juce::Point<float> ReverbVisualizer::swirlCentre() const
 {
@@ -793,7 +866,7 @@ float ReverbVisualizer::swirlHalfWidth (double share) const
     return floorHalf * (swirlLow + (swirlHigh - swirlLow) * static_cast<float> (std::clamp (share, 0.0, 1.0)));
 }
 
-juce::Point<float> ReverbVisualizer::swirlPoint() const { return swirlCentre().translated (swirlHalfWidth (settings.character), 0.0f); }
+juce::Point<float> ReverbVisualizer::swirlPoint() const { return swirlHandle.centre(); }
 
 juce::Point<float> ReverbVisualizer::widthArrow (bool right) const { return floor.widthArrow (right); }
 juce::String ReverbVisualizer::characterReadout() const { return "Character" + middleDot + valueText::percent (settings.character * percent); }
@@ -802,14 +875,14 @@ juce::String ReverbVisualizer::preDelayReadout() const
     return "Pre-delay" + middleDot + (settings.preDelayNote ? settings.preDelayNote->getCurrentChoiceName()
                                                            : valueText::time (settings.preDelayMs));
 }
-juce::String ReverbVisualizer::toneReadout() const { return "Tone" + middleDot + valueText::frequency (settings.toneHz); }
+juce::String ReverbVisualizer::toneReadout() const { return "Brightness" + middleDot + valueText::frequency (settings.toneHz); }
 juce::String ReverbVisualizer::decayReadout() const { return "Decay" + middleDot + valueText::decay (settings.decaySeconds, 20.0); }
-juce::String ReverbVisualizer::lowDecayReadout() const { return "Low Decay" + middleDot + juce::String (settings.lowDecay, 2) + "x"; }
-juce::String ReverbVisualizer::highDecayReadout() const { return "High Decay" + middleDot + juce::String (settings.highDecay, 2) + "x"; }
+juce::String ReverbVisualizer::lowDecayReadout() const { return "Low Decay" + middleDot + valueText::multiplier (settings.lowDecay); }
+juce::String ReverbVisualizer::highDecayReadout() const { return "High Decay" + middleDot + valueText::multiplier (settings.highDecay); }
 juce::String ReverbVisualizer::sizeReadout() const { return "Size" + middleDot + valueText::percent (settings.size * percent); }
 juce::String ReverbVisualizer::distanceReadout() const { return "Distance" + middleDot + valueText::percent (settings.distance * percent); }
 juce::String ReverbVisualizer::widthReadout() const { return "Width" + middleDot + valueText::percent (settings.width * percent); }
-juce::String ReverbVisualizer::gateReadout() const { return "Gate" + middleDot + valueText::time (settings.gateHoldMs); }
+juce::String ReverbVisualizer::gateReadout() const { return (settings.gateAuto ? "Auto Gate" : "Gate") + middleDot + "hold " + valueText::time (settings.gateHoldMs); }
 double ReverbVisualizer::gateReleaseSeconds() const
 {
     return (settings.gateAuto ? plugkit::dynamics::autoGateReleaseMs (settings.gateHoldMs) : settings.gateReleaseMs) / 1000.0;
@@ -855,9 +928,11 @@ void ReverbVisualizer::paintOverFades (juce::Graphics& g)
         const float centreY = plotArea().getCentreY();
         g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
         g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+        g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+        g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
     }
+    if (view() != View::frequency && openArea().getWidth() >= 128 && openArea().getHeight() >= 130)
+        paintControls (g);
 }
 
 void ReverbVisualizer::paintSparks (juce::Graphics& g, juce::Rectangle<float> over, float scale)
@@ -1015,49 +1090,12 @@ void ReverbVisualizer::paintTail (juce::Graphics& g)
         }
     }
 
-    // Labels on the bands: HIGHS inside, LOWS on the warm band near its end; none on a tail the Gate cuts short. While
-    // the bands' handles show, each label stands right of its band's handle, and its readout's pill takes its place
-    // while the handle is lit.
-    if (lowDecayHandle.isVisible())
-    {
-        const auto font = staple::capsLabelFont();
-        for (const auto* handle : { &lowDecayHandle, &highDecayHandle })
-        {
-            const bool lows = handle == &lowDecayHandle;
-            const auto at = lows ? lowDecayPoint() : highDecayPoint();
-            paintHandle (g, *handle);
-            if (handle->isLit())
-                paintPill (g, at, lows ? lowDecayReadout() : highDecayReadout(), true);
-            else
-            {
-                g.setColour (tint);
-                g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-                g.drawText (leftArrow, juce::Rectangle<float> (at.x - 30.0f, at.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-                g.drawText (rightArrow, juce::Rectangle<float> (at.x + 14.0f, at.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-                // Past its right arrow, or before its left one where the band runs to the view's right edge.
-                const bool before = at.x + 34.0f + 50.0f > plot.getRight();
-                drawLegible (g, lows ? "LOWS" : "HIGHS", juce::Rectangle<float> (before ? at.x - 114.0f : at.x + 34.0f, at.y - 8.0f, 80.0f, 16.0f),
-                             before ? juce::Justification::centredRight : juce::Justification::centredLeft, font, colour::text1);
-            }
-        }
-    }
-    else if (! gateClosesAt() || settings.freeze)
-    {
-        const auto font = staple::capsLabelFont();
-        const float highsX = tailX (pre + decaySeconds * (settings.highDecay * brightnessDecayFactor (settings.toneHz)) * 0.55);
-        drawLegible (g, "HIGHS", juce::Rectangle<float> (highsX - 40.0f, centreY - tallestTail() * 0.42f - 8.0f, 80.0f, 16.0f),
-                     juce::Justification::centred, font, colour::text1);
-        const float lowsX = std::min (tailX (pre + decaySeconds * settings.lowDecay * 0.7), plot.getRight() - 50.0f);
-        drawLegible (g, "LOWS", juce::Rectangle<float> (lowsX - 40.0f, centreY + tallestTail() * 0.3f - 8.0f, 80.0f, 16.0f),
-                     juce::Justification::centred, font, colour::text1);
-    }
-
     paintSparks (g, juce::Rectangle<float> (start, plot.getY() + 20.0f, std::max (1.0f, lowsEnd - start) * 0.6f, centreY - plot.getY() - 30.0f), 1.0f);
 
-    // Character: the onset knee on the tail's top edge, a thin line down to the centre line, arrows either side.
+    // Character: trace the real knee even when its grab point needs to move.
     if (onsetHandle.isVisible())
     {
-        const auto knee = onsetPoint();
+        const auto knee = contourPoint (kneeSecondsAt (settings.character));
         // The build-up traced along the tail's top edge, from its start to the knee.
         {
             juce::Path rise;
@@ -1074,95 +1112,215 @@ void ReverbVisualizer::paintTail (juce::Graphics& g)
         }
         g.setColour (tint.withAlpha (0.35f));
         g.fillRect (juce::Rectangle<float> (knee.x - 0.5f, knee.y + handleRadius, 1.0f, std::max (0.0f, centreY - knee.y - handleRadius)));
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (knee.x - 30.0f, knee.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (knee.x + 14.0f, knee.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, onsetHandle);
-        paintPill (g, knee, characterReadout(), onsetHandle.isLit());
     }
 
-    // The Gate: a red line where it closes, Gate Hold after the key falls, with its readout.
-    std::optional<float> gateX;
     if (const auto closes = gateClosesAt())
     {
-        gateX = tailX (*closes);
+        const float x = tailX (*closes);
         const float dashes[] { 4.0f, 4.0f };
-        g.setColour (colour::dynRange.withAlpha (0.85f));
-        g.drawDashedLine (juce::Line<float> (*gateX, plot.getY(), *gateX, plot.getBottom()), dashes, 2, 1.2f);
-        const auto text = gateReadout();
-        const float w = static_cast<float> (staple::textWidth (staple::font (size::fs3, staple::Weight::semiBold), text)) + pillPadding;
-        const auto pill = juce::Rectangle<float> (*gateX + 16.0f, plot.getY() + 12.0f - pillHeight / 2.0f, w, pillHeight);
-        g.setColour (colour::menu);
-        g.fillRoundedRectangle (pill, pill.getHeight() / 2.0f);
-        g.setColour (colour::dynRange);
-        g.drawRoundedRectangle (pill.reduced (0.5f), pill.getHeight() / 2.0f, 1.0f);
-        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-        g.drawText (text, pill, juce::Justification::centred, false);
+        g.setColour (colour::dynRange.withAlpha (0.75f));
+        g.drawDashedLine (juce::Line<float> (x, plot.getY(), x, plot.getBottom()), dashes, 2, 1.2f);
     }
+    const auto handle = preDelayPoint();
+    const float dots[] { 2.0f, 3.0f };
+    g.setColour (tint.withAlpha (0.6f));
+    g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, plot.getBottom()), dots, 2, 1.0f);
+}
 
-    // Pre-delay: the edge's handle at its top, a dotted line down from it and arrows either side.
+void ReverbVisualizer::paintControls (juce::Graphics& g)
+{
+    using Box = juce::Rectangle<float>;
+    const auto safe = controlArea().reduced (2.0f);
+    const auto labelFont = staple::readoutLabelFont();
+    const auto valueFont = staple::readoutValueFont();
+    const auto tint = accent();
+    const bool field = view() == View::field;
+    // One pass over the existing handles. Both Width arrows share a parameter
+    // and a readout, but the active arrow determines where it appears.
+    const auto isWidth = [this] (const Handle* h) { return h == &widthLeft || h == &widthRight; };
+    std::array<Box, 2 * nodeCount + 3> occupied {};
+    std::size_t used = 0;
+    const auto fits = [&] (Box box)
     {
-        const auto handle = preDelayPoint();
-        const float dots[] { 2.0f, 3.0f };
-        g.setColour (tint.withAlpha (0.6f));
-        g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, plot.getBottom()), dots, 2, 1.0f);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, preDelayHandle);
-        paintPill (g, { handle.x + 18.0f, handle.y }, preDelayReadout(), preDelayHandle.isLit());
-    }
-    // Tone: a ring on the top of the tail, with its arrow over it; its pill past the gate while the Gate is on.
+        return safe.contains (box) && std::none_of (occupied.begin(), occupied.begin() + used,
+                                                    [box] (Box other) { return box.intersects (other); });
+    };
+    const Node* selected = nullptr;
+    int priority = 0;
+    for (const auto& node : nodes)
     {
-        const auto handle = tonePoint();
-        paintRing (g, handle, toneHandle.isLit(), false);
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-        g.drawText (upDownArrow, juce::Rectangle<float> (handle.x - 8.0f, handle.y - 34.0f, 16.0f, 18.0f), juce::Justification::centred, false);
-        if (gateX)
+        auto* h = node.handle;
+        if (! h->isVisible())
+            continue;
+        occupied[used++] = isWidth (h) ? floor.widthGrab (h == &widthRight)
+                                       : Box (2 * hitRadius, 2 * hitRadius).withCentre (h->centre());
+        const int rank = h->isDragged() ? 3 : h->isHovered() ? 2 : h->hasKeyboardFocus (false) ? 1 : 0;
+        if (rank > priority)
         {
-            const juce::Point<float> anchor { std::max (handle.x, *gateX) + 80.0f, handle.y + 52.0f };
-            g.setColour (tint.withAlpha (0.6f));
-            g.drawLine (juce::Line<float> (handle, anchor.translated (18.0f, 0.0f)), 1.0f);
-            paintPill (g, anchor, toneReadout(), toneHandle.isLit());
+            selected = &node;
+            priority = rank;
+        }
+    }
+    auto* active = selected ? selected->handle : nullptr;
+    const auto opacity = hintAlpha() * nodeNames.value() * (active ? 0.48f : 1.0f);
+    if (field)
+    {
+        floor.paintWidth (g, {}, active == &widthLeft, active == &widthRight, tint, hintAlpha());
+        occupied[used++] = Box (80, 18).withCentre (floor.inputPoint().translated (
+            0, FieldFloor::inputRadius (history.shownInputDb()) + 9));
+    }
+    for (const auto& node : nodes)
+    {
+        auto* h = node.handle;
+        if (! h->isVisible() || isWidth (h))
+            continue;
+        if (h == &toneHandle || h == &distanceHandle || (field && h == &decayHandle))
+        {
+            paintRing (g, h->centre(), h == active, h != &toneHandle);
+            if (h == &distanceHandle)
+            {
+                g.setColour (colour::text1);
+                g.fillEllipse (Box (5, 5).withCentre (h->centre()));
+            }
         }
         else
+            paintHandle (g, *h);
+    }
+    if (settings.freeze)
+    {
+        auto caption = captionArea();
+        occupied[used++] = caption.removeFromRight (static_cast<float> (staple::textWidth (staple::capsLabelFont(), frozenCaption)) + 8);
+    }
+    if (view() == View::room)
+        occupied[used++] = Box (26, 26).withCentre (soundPoint());
+
+    // Prefer the same side throughout a gesture. A label can yield to a neighbouring
+    // node, but the live value always gets first choice of the available space.
+    const auto position = [&] (Handle& h, float w, float height, bool live)
+    {
+        const auto p = h.centre();
+        const auto box = Box (std::min (w, safe.getWidth()), height).withCentre (p).constrainedWithin (safe);
+        std::array candidates { box.withY (p.y - 15 - height), box.withY (p.y + 15),
+                                box.withX (p.x + 15), box.withX (p.x - 15 - box.getWidth()) };
+        // Keep the names outside the envelope and off the dotted Pre-delay line.
+        if (&h == &lowDecayHandle || &h == &highDecayHandle)
         {
-            // Right of its arrow, on the Pre-delay pill's row and clear of it.
-            const auto preDelay = preDelayPoint();
-            const float preDelayEnd = preDelay.x + 18.0f + pillGap
-                                      + static_cast<float> (staple::textWidth (staple::font (size::fs3, staple::Weight::semiBold), preDelayReadout())) + pillPadding;
-            paintPill (g, { std::max (handle.x + 10.0f - pillGap, preDelayEnd + 12.0f - pillGap), preDelay.y }, toneReadout(), toneHandle.isLit());
+            std::swap (candidates[0], candidates[1]);
+            if (! live)
+            {
+                // High Decay sits inside the low band. Clear its outer silhouette too.
+                const auto edge = contourPoint (std::max (0.0, timeAtX (box.getX()) - preDelaySeconds()));
+                const float below = 2 * plotArea().getCentreY() - edge.y + 5;
+                candidates[0].setY (std::max (candidates[0].getY(), below));
+            }
+        }
+        if (isWidth (&h))
+        {
+            const bool left = &h == &widthLeft;
+            candidates[0].setX (left ? p.x - 18 : p.x + 18 - box.getWidth());
+        }
+        if (&h == &preDelayHandle || &h == &distanceHandle || &h == &swirlHandle || &h == &sizeHandle)
+            std::swap (candidates[0], candidates[2]);
+        if (live && readoutSide && fits (candidates[*readoutSide]))
+            return candidates[*readoutSide];
+        for (std::size_t i = 0; i < candidates.size(); ++i)
+            if (fits (candidates[i]))
+            {
+                if (live && h.isDragged())
+                    readoutSide = i;
+                return candidates[i];
+            }
+        // Crowded short tails can leave a gap just beyond an adjacent node.
+        if (live)
+            for (float shift = 8; shift < std::max (safe.getWidth(), safe.getHeight()); shift += 8)
+                for (auto candidate : { box.translated (0, -shift), box.translated (0, shift),
+                                        box.translated (shift, 0), box.translated (-shift, 0) })
+                    if (fits (candidate))
+                        return candidate;
+        return Box {};
+    };
+
+    Box liveArea;
+    if (active != nullptr)
+    {
+        const auto text = (this->*selected->readout)();
+        const auto label = text.upToFirstOccurrenceOf (middleDot, false, false);
+        const auto value = text.fromFirstOccurrenceOf (middleDot, false, false);
+        const float nameWidth = static_cast<float> (staple::textWidth (labelFont, label));
+        const auto bubble = position (*active, nameWidth + static_cast<float> (staple::textWidth (valueFont, value)) + 44.0f, pillHeight, true);
+        if (! bubble.isEmpty())
+        {
+            liveArea = bubble.expanded (4);
+            g.setColour (staple::LookAndFeel::surface (*this, colour::menu));
+            g.fillRoundedRectangle (bubble, 7);
+            g.setColour (tint.withAlpha (0.38f));
+            g.drawRoundedRectangle (bubble.reduced (0.5f), 7, 1);
+            auto row = bubble.reduced (9, 0);
+            g.setColour (tint);
+            g.setFont (valueFont);
+            g.drawText (active->dragAxis() == Handle::Axis::vertical ? upDownArrow : juce::String::charToString (0x2194),
+                        row.removeFromLeft (13), juce::Justification::centred);
+            row.removeFromLeft (6);
+            g.setColour (colour::text2);
+            g.setFont (labelFont);
+            g.drawText (label, row.removeFromLeft (nameWidth), juce::Justification::centredLeft, false);
+            g.setColour (colour::text1);
+            g.setFont (valueFont);
+            g.drawText (value, row, juce::Justification::centredRight, false);
         }
     }
-    // Decay: the tail's end on the centre line, arrows either side, its pill above and -60 dB under it.
-    if (decayHandle.isVisible())
+
+    if (const auto closes = gateClosesAt(); view() == View::tail && closes)
     {
-        const auto handle = decayPoint();
-        paintHandle (g, decayHandle);
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 38.0f, handle.y - 36.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 22.0f, handle.y - 36.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        const auto text = decayReadout();
-        const float w = static_cast<float> (staple::textWidth (staple::font (size::fs3, staple::Weight::semiBold), text)) + pillPadding;
-        paintPill (g, { handle.x - w / 2.0f - pillGap, handle.y - 64.0f }, text, decayHandle.isLit());
-        if (! settings.freeze && ! std::isinf (settings.decaySeconds))
+        const auto text = gateReadout();
+        const float w = static_cast<float> (staple::textWidth (labelFont, text)) + 4;
+        const float x = tailX (*closes);
+        const float right = std::max (x + 8, liveArea.getRight() + 2);
+        for (float left : { x + 8, x - w - 8, right })
         {
-            drawLegible (g, valueText::signedDb (-60.0, { .decimals = 0 }), juce::Rectangle<float> (handle.x + 16.0f, handle.y + 10.0f, 60.0f, 16.0f),
-                         juce::Justification::centredLeft, staple::font (size::fs2), colour::text2);
+            const Box label (left, safe.getY(), w, 16);
+            if (! fits (label) || liveArea.intersects (label))
+                continue;
+            drawLegible (g, text, label, juce::Justification::centred, labelFont, colour::dynRange);
+            occupied[used++] = label.expanded (3);
+            break;
         }
+    }
+
+    if (opacity <= 0.0f)
+        return;
+    // Reserve each hint's usual place even if temporarily obscured. Hovering
+    // a neighbour should fade the name in place, never send it to the other side.
+    for (const auto& node : nodes)
+    {
+        auto* h = node.handle;
+        if (! h->isVisible() || (isWidth (h) && isWidth (active)))
+            continue;
+        const auto text = h->getTitle();
+        const auto box = position (*h, static_cast<float> (staple::textWidth (labelFont, text)) + 4, 14, false);
+        if (! box.isEmpty())
+        {
+            if (h != active && ! liveArea.intersects (box))
+                drawLegible (g, text, box, juce::Justification::centred, labelFont, colour::text2, opacity);
+            occupied[used++] = box.expanded (4, 2);
+        }
+    }
+    if (view() == View::room)
+    {
+        const auto offset = settings.space == Space::plate ? juce::Point<float> (-60, 0) : juce::Point<float> (0, -37);
+        const auto label = Box (76, 18).withCentre (soundPoint() + offset);
+        if (fits (label) && ! liveArea.intersects (label))
+            drawLegible (g, "your sound", label, juce::Justification::centred, labelFont, colour::text2, opacity);
     }
 }
 
 void ReverbVisualizer::paintRoom (juce::Graphics& g)
 {
     const auto tint = accent();
-    const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom).reduced (roomSide, 0.0f);
-    const float half = backHalfWidth (settings.size), halfHeight = std::min (half * 0.47f, area.getHeight() * 0.36f);
-    const juce::Point<float> centre { area.getCentreX(), area.getY() + area.getHeight() * 0.42f };
-    const auto back = juce::Rectangle<float> (2.0f * half, 2.0f * halfHeight).withCentre (centre);
+    const auto area = roomArea();
+    const auto back = roomBack();
+    const auto centre = back.getCentre();
+    const float half = back.getWidth() / 2, halfHeight = back.getHeight() / 2;
     // The room's corners at a depth: 0 on the back wall, 1 at the view's edges.
     const juce::Point<float> viewTL { area.getX(), area.getY() + 4.0f }, viewTR { area.getRight(), area.getY() + 4.0f },
         viewBL { area.getX(), area.getBottom() }, viewBR { area.getRight(), area.getBottom() };
@@ -1258,51 +1416,16 @@ void ReverbVisualizer::paintRoom (juce::Graphics& g)
 
     paintSparks (g, juce::Rectangle<float> (sound.x - half * 0.8f, back.getY() - 10.0f, half * 1.6f, sound.y - back.getY() + 10.0f), 1.0f);
 
-    // Your sound: a glowing dot, flashing with each hit and glowing with the input's level, and its label.
-    {
-        const float flash = sourceFlash();
-        const float glow = 36.0f * (1.0f + 0.7f * flash);
-        g.setGradientFill (juce::ColourGradient (tint.withAlpha (0.55f + 0.4f * flash), sound.x, sound.y, tint.withAlpha (0.0f), sound.x + glow, sound.y, true));
-        g.fillEllipse (juce::Rectangle<float> (2.0f * glow, 2.0f * glow).withCentre (sound));
-        g.setColour (colour::text1);
-        g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre (sound));
-        g.setColour (colour::text2.withMultipliedAlpha (hintAlpha()));
-        g.setFont (staple::font (size::fs3));
-        g.drawText ("your sound", juce::Rectangle<float> (sound.x - 60.0f, sound.y - 46.0f, 120.0f, 18.0f), juce::Justification::centred, false);
-    }
-
-    // The handles: the back corner (Size) and the listener (Distance).
-    {
-        const auto handle = sizePoint();
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 38.0f, handle.y - 34.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 22.0f, handle.y - 34.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, sizeHandle);
-        paintPill (g, handle, sizeReadout(), sizeHandle.isLit());
-    }
-    {
-        paintRing (g, listener, distanceHandle.isLit(), true);
-        g.setColour (colour::text1);
-        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (listener));
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-        g.drawText (upDownArrow, juce::Rectangle<float> (listener.x + 12.0f, listener.y - 10.0f, 16.0f, 20.0f), juce::Justification::centred, false);
-        paintPill (g, listener.translated (22.0f, 0.0f), distanceReadout(), distanceHandle.isLit());
-    }
-    if (roomDecayHandle.isVisible())
-    {
-        paintHandle (g, roomDecayHandle);
-        paintPill (g, roomDecayPoint(), decayReadout(), roomDecayHandle.isLit());
-    }
+    paintSource (g);
 }
 
 void ReverbVisualizer::paintPlate (juce::Graphics& g)
 {
     const auto tint = accent();
-    const auto area = openArea().withTrimmedTop (roomTop).withTrimmedBottom (roomBottom).reduced (roomSide, 0.0f);
-    const float half = backHalfWidth (settings.size), halfHeight = half * 0.38f;
-    const juce::Point<float> centre { area.getCentreX(), area.getY() + area.getHeight() * 0.45f };
+    const auto area = roomArea();
+    const auto back = roomBack();
+    const auto centre = back.getCentre();
+    const float half = back.getWidth() / 2, halfHeight = back.getHeight() / 2;
     const juce::Point<float> tl { centre.x - half * 0.86f, centre.y - halfHeight * 0.95f }, tr = sizePoint(),
         br { centre.x + half * 0.98f, centre.y + halfHeight * 0.95f }, bl { centre.x - half, centre.y + halfHeight * 1.05f };
     const double ringing = EditorShell::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
@@ -1325,9 +1448,12 @@ void ReverbVisualizer::paintPlate (juce::Graphics& g)
     sheet.lineTo (br);
     sheet.lineTo (bl);
     sheet.closeSubPath();
-    g.setColour (colour::text3.withAlpha (0.5f));
-    g.drawLine (juce::Line<float> (tl, { tl.x, area.getY() - roomTop }), 1.0f);
-    g.drawLine (juce::Line<float> (tr, { tr.x, area.getY() - roomTop }), 1.0f);
+    for (const auto corner : { tl, tr })
+    {
+        g.setGradientFill (juce::ColourGradient (colour::text3.withAlpha (0.5f), corner.x, corner.y,
+                                                 colour::text3.withAlpha (0.0f), corner.x, area.getY(), false));
+        g.drawVerticalLine (juce::roundToInt (corner.x), area.getY(), corner.y);
+    }
     g.setColour (colour::fill1);
     g.fillPath (sheet);
 
@@ -1364,39 +1490,19 @@ void ReverbVisualizer::paintPlate (juce::Graphics& g)
     g.setColour (tint.withAlpha (0.8f));
     g.drawLine (juce::Line<float> (sound, strike), 1.2f);
     g.drawLine (juce::Line<float> (strike, listener), 1.2f);
-    {
-        const float flash = sourceFlash();
-        const float glow = 36.0f * (1.0f + 0.7f * flash);
-        g.setGradientFill (juce::ColourGradient (tint.withAlpha (0.55f + 0.4f * flash), sound.x, sound.y, tint.withAlpha (0.0f), sound.x + glow, sound.y, true));
-        g.fillEllipse (juce::Rectangle<float> (2.0f * glow, 2.0f * glow).withCentre (sound));
-    }
-    g.setColour (colour::text1);
-    g.fillEllipse (juce::Rectangle<float> (10.0f, 10.0f).withCentre (sound));
-    g.setColour (colour::text2.withMultipliedAlpha (hintAlpha()));
-    g.setFont (staple::font (size::fs3));
-    g.drawText ("your sound", juce::Rectangle<float> (sound.x - 150.0f, sound.y - 9.0f, 128.0f, 18.0f), juce::Justification::centredRight, false);
+    paintSource (g);
+}
 
-    {
-        const auto handle = sizePoint();
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 38.0f, handle.y - 34.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 22.0f, handle.y - 34.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, sizeHandle);
-        paintPill (g, handle, sizeReadout(), sizeHandle.isLit());
-    }
-    paintRing (g, listener, distanceHandle.isLit(), true);
+void ReverbVisualizer::paintSource (juce::Graphics& g)
+{
+    const auto sound = soundPoint();
+    const float flash = sourceFlash();
+    const float glow = 36.0f * (1.0f + 0.7f * flash);
+    g.setGradientFill (juce::ColourGradient (accent().withAlpha (0.55f + 0.4f * flash), sound.x, sound.y,
+                                             accent().withAlpha (0.0f), sound.x + glow, sound.y, true));
+    g.fillEllipse (juce::Rectangle<float> (2 * glow, 2 * glow).withCentre (sound));
     g.setColour (colour::text1);
-    g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (listener));
-    g.setColour (tint);
-    g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-    g.drawText (upDownArrow, juce::Rectangle<float> (listener.x + 12.0f, listener.y - 10.0f, 16.0f, 20.0f), juce::Justification::centred, false);
-    paintPill (g, listener.translated (22.0f, 0.0f), distanceReadout(), distanceHandle.isLit());
-    if (roomDecayHandle.isVisible())
-    {
-        paintHandle (g, roomDecayHandle);
-        paintPill (g, roomDecayPoint(), decayReadout(), roomDecayHandle.isLit());
-    }
+    g.fillEllipse (juce::Rectangle<float> (10, 10).withCentre (sound));
 }
 
 void ReverbVisualizer::paintField (juce::Graphics& g)
@@ -1547,13 +1653,6 @@ void ReverbVisualizer::paintField (juce::Graphics& g)
             head.lineTo (tip - along * 6.0f - across * 3.5f);
             g.strokePath (head, juce::PathStrokeType (1.2f));
         }
-        const auto handle = swirlPoint();
-        g.setColour (tint);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (leftArrow, juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (rightArrow, juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        paintHandle (g, swirlHandle);
-        paintPill (g, handle, characterReadout(), swirlHandle.isLit());
     }
 
     // The handles: the first reflection (Pre-delay) and the haze's far edge (Decay), on a dashed line across it.
@@ -1563,21 +1662,13 @@ void ReverbVisualizer::paintField (juce::Graphics& g)
         g.setColour (tint.withAlpha (0.5f));
         g.drawDashedLine (juce::Line<float> (handle.x - 160.0f, handle.y, handle.x - handleRadius - 2.0f, handle.y), dashes, 2, 1.0f);
         g.drawDashedLine (juce::Line<float> (handle.x + 160.0f, handle.y, handle.x + handleRadius + 2.0f, handle.y), dashes, 2, 1.0f);
-        paintRing (g, handle, decayHandle.isLit(), true);
-        paintPill (g, handle, decayReadout(), decayHandle.isLit());
     }
     {
         const auto handle = preDelayPoint();
         const float dots[] { 2.0f, 3.0f };
         g.setColour (tint.withAlpha (0.6f));
         g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, front.x, front.y), dots, 2, 1.0f);
-        g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
-        g.drawText (upDownArrow, juce::Rectangle<float> (handle.x - 32.0f, handle.y - 10.0f, 16.0f, 20.0f), juce::Justification::centred, false);
-        paintHandle (g, preDelayHandle);
-        paintPill (g, handle, preDelayReadout(), preDelayHandle.isLit());
     }
-
-    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
 }
 
 } // namespace plugkit::ui

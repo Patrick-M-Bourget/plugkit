@@ -100,7 +100,11 @@ private:
     bool dragging = false;
 };
 
-// The suite's slide-out panel, eq1's dynamics section (HANDOFF.md §5.3) made general: a surface1 card of
+class LabelledKnob;
+
+// Inline drawers and floating cards share one surface. For a pair of existing
+// LabelledKnobs, use the constructor without a threshold. For a detector, use
+// EQ1's dynamics layout (HANDOFF.md §5.3), a surface1 card of
 // slideOut::width × height with the ThresholdFader at its left and a column to its right, top to bottom: up to two
 // icon buttons at its right (eq1's Detection Source and Detection Audition), one control under them (eq1's Detection
 // Range switch), and two small bipolar knobs labelled under their faces (eq1's "A" and "R"). The caller owns the
@@ -130,9 +134,14 @@ public:
 
     SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName, const juce::String& firstLabel,
                    const juce::String& secondKnobName, const juce::String& secondLabel);
+    // Inline fine adjustments without a detector. The caller owns the labelled
+    // controls and their parameter attachments, including the optional corner action.
+    SlideOutPanel (LabelledKnob& left, LabelledKnob& right, juce::Component* rightAction = nullptr);
     ~SlideOutPanel() override;
 
-    ThresholdFader& threshold() { return fader; }
+    bool hasThreshold() const { return dynamics != nullptr; }
+    // Only the detector layout has a threshold and supports rings and action rows.
+    ThresholdFader& threshold();
     Knob& firstKnob() { return first; }
     Knob& secondKnob() { return second; }
 
@@ -147,7 +156,7 @@ public:
     // Which knobs show; Knobs::two unless set. Sets the panel's size to its idealWidth.
     void setKnobs (Knobs knobs);
     Knobs knobs() const { return shown; }
-    // The panel's width when open: slideOut::width, wider by ringColumn and a gap with one knob and its ring.
+    // Width of the fully revealed panel, including any ring or action columns.
     int idealWidth() const;
     // A control over the first knob that sets its ring (ParameterRing), kept on the knob's bounds and next after it in
     // Tab's order; the caller owns it.
@@ -155,7 +164,7 @@ public:
     // Two-dial cards may give the second dial a ring. Reserve room for its
     // lane and for wider controls in the top and middle slots.
     void addSecondRing (juce::Component& ring, int middleHeight, int leftWidth);
-    // With oneWithRing, place the caller's icon at the upper right of the ring.
+    // Upper right of the ring in oneWithRing, or of the right dial in a labelled pair.
     void setKnobIcon (juce::Component* icon);
     int idealHeight() const;
 
@@ -193,12 +202,13 @@ private:
     bool card = false;
     juce::Component::SafePointer<juce::Component> keysFrom, opener;
 
-    ThresholdFader fader;
+    struct Dynamics;
+    std::unique_ptr<Dynamics> dynamics;
+    LabelledKnob *leftDial = nullptr, *rightDial = nullptr;
     juce::Component *leftIcon = nullptr, *rightIcon = nullptr, *middle = nullptr, *lower = nullptr, *ring = nullptr, *knobIcon = nullptr;
     juce::Component* secondRing = nullptr;
     int middleHeight = tokens::slideOut::buttonHeight, leftWidth = tokens::slideOut::icon;
-    Knob first, second;
-    juce::Label firstLabel, secondLabel;
+    Knob &first, &second;
     Knobs shown = Knobs::two;
 };
 

@@ -56,7 +56,7 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     if (programme)
         staple::setHelp (tabs.segment (2), "Measure loudness and preview Gain before matching the target.", "Loudness");
     addAndMakeVisible (ceiling);
-    staple::setHelp (ceiling, "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
+    staple::setHelp (ceiling, "Drag the line or value to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
     // One graph for both channels with a permanent, editable Ceiling readout above it.
     peaks.setLayout (plugkit::ui::PeakHistoryGraph::Layout::combined);
@@ -122,8 +122,8 @@ void LimiterDisplay::setView (int view)
     if (programme) programme->setVisible (view == 2);
     ceiling.showLine (view == 0);
     speed.setEnabled (view == 0);
-    staple::setHelp (ceiling, view == 0 ? "Drag the line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
-                                       : "Click the value or press Return to enter the peak limit.", "Ceiling");
+    staple::setHelp (ceiling, view == 0 ? "Drag the line or value to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
+                                       : "Drag the value to set the peak limit. Shift for fine adjustment. Click or press Return to type.", "Ceiling");
     repaint();
 }
 
@@ -153,14 +153,34 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
         return active && std::isfinite (lufs) ? valueText::lufs (lufs) : juce::String::charToString (0x2014) + " LUFS";
     };
     const auto nextShort = reading (shortTerm), nextIntegrated = reading (integrated);
-    held = active && held;
-    if (programmeHeld == held && shortTermText == nextShort && integratedText == nextIntegrated) return;
+    juce::String nextHold;
+    if (held)
+    {
+        using Mode = LoudnessPanel::Monitor;
+        // Unity and Delta can change independently while the readings stay frozen.
+        // Use the actual power switch, not the animation, to identify a bypass hold.
+        auto* shell = findParentComponentOfClass<EditorShell>();
+        const bool unityOn = monitor.unityOn(), deltaOn = monitor.deltaOn();
+        const auto mode = shell && shell->header().globalBypass().isBypassed() ? Mode::bypass
+                        : unityOn && deltaOn ? Mode::both
+                        : unityOn ? Mode::unity : deltaOn ? Mode::delta : Mode::settling;
+        if (programme) programme->setMonitor (mode);
+        if (active && mode != Mode::bypass)
+        {
+            if (unityOn || deltaOn)
+                nextHold = juce::String::fromUTF8 ("LUFS held · ") + (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta");
+            else
+                nextHold = programme && programme->monitoring() ? "LUFS held" : "LUFS paused";
+        }
+    }
+    if (holdText == nextHold && shortTermText == nextShort && integratedText == nextIntegrated) return;
     shortTermText = nextShort;
     integratedText = nextIntegrated;
-    const bool holdChanged = programmeHeld != held;
-    programmeHeld = held;
-    peaks.setDescription ("Short Term " + shortTermText + ", Integrated " + integratedText + (held ? ", Held" : ""));
-    if (holdChanged && (wrapReadings || tabs.chosen() == 2)) repaint (loudnessBounds());
+    const bool holdChanged = holdText != nextHold;
+    holdText = nextHold;
+    const auto readings = "Short Term " + shortTermText + ", Integrated " + integratedText;
+    peaks.setDescription (holdText.isEmpty() ? readings : "Held readings. " + readings + ". " + holdText);
+    if (holdChanged && tabs.chosen() == 2) repaint (loudnessBounds());
     if (tabs.chosen() != 2)
         repaint (wrapReadings ? peaks.getBounds().withY (ceiling.getY() + ceilingRoom).withHeight (ceilingRoom)
                               : loudnessBounds());
@@ -170,15 +190,20 @@ void LimiterDisplay::paintLoudness (juce::Graphics& g) const
 {
     auto row = loudnessBounds();
     if (shortTermText.isEmpty()) return;
-    if (programmeHeld)
-    {
-        g.setFont (staple::readoutLabelFont());
-        g.setColour (colour::text2);
-        g.drawText ("Held", row.removeFromLeft (34), juce::Justification::centredLeft, false);
-    }
-    if (tabs.chosen() == 2) return;
-    if (wrapReadings)
+    const bool detailed = tabs.chosen() == 2;
+    if (wrapReadings && ! detailed)
         row = { tabs.getX(), ceiling.getY() + ceilingRoom, getWidth() - tabs.getX(), static_cast<int> (CeilingLine::pillHeight) };
+    if (holdText.isNotEmpty())
+    {
+        // Loudness shows the specific recovery action next to Match. Level and
+        // VU name the monitoring mode beside the readings, never over the graph.
+        const juce::String label = detailed && programme->monitoring() ? "LUFS held" : holdText;
+        const auto font = staple::readoutLabelFont();
+        g.setFont (font);
+        g.setColour (colour::text2);
+        g.drawText (label, row.removeFromLeft (staple::textWidth (font, label) + 12), juce::Justification::centredLeft, false);
+    }
+    if (detailed) return;
     const bool narrow = row.getWidth() < 310;
     const auto draw = [&] (const juce::String& label, const juce::String& value) {
         if (row.getWidth() < (narrow ? 98 : 148)) return;
@@ -199,9 +224,9 @@ void LimiterDisplay::updateMonitorHelp()
     unity.setButtonText (unity.getToggleState() ? "Unity On" : "Unity");
     delta.setButtonText (delta.getToggleState() ? "Delta On" : "Delta");
     staple::setHelp (unity, unity.getToggleState() ? "Stays on after closing. Click again to remove level compensation, including in Delta."
-                                                  : "Reduce louder output for comparison. Allow about three seconds to settle.", "Unity");
+                                                  : "Reduce louder output for comparison. Allow three seconds to settle. This holds LUFS readings.", "Unity");
     staple::setHelp (delta, delta.getToggleState() ? "Stays on after closing. Lower your listening level, then click again for normal output."
-                                                  : "Hear the difference made by limiting, Inflate and Clip.", "Delta");
+                                                  : "Hear the difference made by limiting, Inflate and Clip. This holds LUFS readings.", "Delta");
 }
 
 void LimiterDisplay::tick (double)
@@ -250,19 +275,17 @@ void LimiterDisplay::resized()
     const int rowY = unity.getParentComponent() != this ? topBarTop : topBar().getBottom() + 6;
     tabs.setBounds (juce::roundToInt (PeakHistoryGraph::labelsLeft), rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
     if (programme) programme->setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (16, 4));
-    if (unity.getParentComponent() != this)
-    {
-        ceiling.setBounds (getLocalBounds().withTrimmedTop (topBarTop));
-        // Keep the Ceiling entry on the tab row. Reserve another row when two
-        // abbreviated readings (98 + 4 + 98 px) and Held cannot fit beside it.
-        wrapReadings = programme && loudnessBounds().getWidth() < 234;
-        const int offset = wrapReadings ? 2 * ceilingRoom : ceilingRoom;
-        ceiling.setGraphTop (static_cast<float> (offset));
-        peaks.setBounds (getLocalBounds().withTrimmedTop (offset + topBarTop));
-        vu.setBounds (peaks.getBounds().reduced (6, 0));
-        return;
-    }
-    vu.setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (6, 0));
+    ceiling.setBounds (getLocalBounds().withTrimmedTop (rowY));
+    // Keep the Ceiling entry on the tab row. Reserve another row when two
+    // abbreviated readings (98 + 4 + 98 px) and the longest hold reason cannot fit.
+    const int holdWidth = staple::textWidth (staple::readoutLabelFont(), juce::String::fromUTF8 ("LUFS held · Unity + Delta")) + 12;
+    wrapReadings = loudnessBounds().getWidth() < 200 + holdWidth;
+    const int offset = wrapReadings ? 2 * ceilingRoom : ceilingRoom;
+    ceiling.setGraphTop (static_cast<float> (offset));
+    peaks.setBounds (getLocalBounds().withTrimmedTop (offset + rowY));
+    vu.setBounds (peaks.getBounds().reduced (6, 0));
+    if (unity.getParentComponent() != this) return;
+
     const auto bar = topBar().reduced (topBarSide, 0);
     // The pills after the State Light, its gap after the longest word it can show ("24.0 dB"), so they stay put as it
     // changes.
@@ -275,12 +298,6 @@ void LimiterDisplay::resized()
     }
     const int speedWidth = speed.getIdealWidth();
     speed.setBounds (bar.getRight() - speedWidth, bar.getY(), speedWidth, PillButton::compactHeight);
-
-    // The graph fills the display, as eq1's and gate1's do, the top bar over it, with room for the Ceiling Line's pill at
-    // the top.
-    auto graphArea = getLocalBounds().withTrimmedTop (bar.getBottom() + 6 + ceilingRoom);
-    peaks.setBounds (graphArea);
-    ceiling.setBounds (graphArea.withTop (graphArea.getY() - ceilingRoom));
 }
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)

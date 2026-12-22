@@ -9,14 +9,14 @@ Comp1 controls level differences, from gentle vocal levelling to aggressive drum
 ## Quick start
 
 1. Insert Comp1 on your track. Loop a quiet phrase and a loud one.
-2. Choose **Style** in the footer. Try Vocal for a voice or Clean for transparent control. Choose first, before editing timing or gates. Vocal also enables Gate and the output limiter. Check the quietest words.
+2. Choose **Style** in the footer. Try Vocal for a voice or Clean for transparent control. Choose first, before editing timing or gates. Vocal also enables Gate. Check the quietest words.
 3. Click the sparkle at the upper right of **Comp**. Keep playing until **Learn** finishes. The wheel shows the learned threshold in dB. Watch **GR** on louder words. Drag **Comp** down for more compression or up for less. In Full you can also drag the Level line.
 4. If the result loses punch, lengthen Attack. If the next phrase starts too quietly, shorten Release or Hold.
 5. Open Output and match the perceived level to the original. Toggle the header power button to compare at similar loudness.
 
 ## Signal flow
 
-The optional **Pre Gate** acts on the input before it splits into Dry and Wet. The Wet path passes through Pre saturation if selected, compression, the optional Post Gate, style Colour and Post saturation if selected, then Auto Gain. Dry and Wet meet before output gain, pan, phase and the final optional limiter. Comp1 aligns the parallel paths in time.
+Input trim and pan feed the internal detector and both parallel paths. The external sidechain keeps its own level. The optional **Pre Gate** acts on the input before it splits into Dry and Wet. The Wet path passes through Pre saturation if selected, compression, the optional Post Gate, style Colour and Post saturation if selected, then Auto Gain. Dry and Wet meet before output gain, pan, phase and the final optional limiter. Comp1 aligns the parallel paths in time.
 
 The detector decides when to compress. With Internal it listens to the track. With External it follows the host sidechain. Detection EQ shapes the trigger, leaving the main audio’s frequency balance alone. The Gate shares the detector source and EQ settings.
 
@@ -86,7 +86,7 @@ Choose **Threshold** to leave Follow and keep the current effective threshold an
 
 **IN** on the left shows the louder input channel in Level and Curve. In Detector it changes to **KEY** so you can check what triggers compression. **GR** and **OUT** stay on the right.
 
-**Level** shows the signal over time. Drag the threshold line to set compression. The dashed Gate line appears when the Gate is on and its threshold is in view. **Curve** shows how the input maps to output. Use it to judge knee and ratio. **Detector** edits the trigger filters over the input and compressed signal spectra. **GR** shows compressor gain reduction in dB, increasing downward. **OUT** shows output level. Check the output limiter separately if peaks sound flattened despite little GR.
+**Level** shows the signal over time. Drag the threshold line to set compression. The dashed Gate line appears when the Gate is on and its threshold is in view. **Curve** shows how the input maps to output. Use it to judge knee and ratio. **Detector** edits the trigger filters over the input and compressed signal spectra. **GR** shows compressor gain reduction in dB, increasing downward. **OUT** shows output level. In older sessions or presets, check for a legacy limiter if peaks sound flattened despite little GR.
 
 ### Gate and saturation
 
@@ -95,7 +95,7 @@ Choose **Threshold** to leave Follow and keep the current effective threshold an
 Open **Gate** above Attack and switch it on. Set the gate threshold with the vertical fader. Range limits how far quiet passages drop. Attack controls opening speed. Hold on the Release ring delays closing. Release smooths the fade. Turning the Gate off keeps its settings.
 
 - **Gate Pre** affects both Dry and Wet. **Gate Post** affects only Wet, after compression. With Internal, Post listens to the compressed signal. For parallel compression, use Post to leave the dry performance intact.
-- **Saturation Pre** feeds the saturated sound into the compressor and its internal detector. **Saturation Post** adds texture after compression. Use the footer selector to choose placement. The power icon controls Drive, independently of placement. Switching off preserves Drive’s setting. In Compact, open the SAT readout for the switch, placement and Drive. Turning Saturation off disables Drive in both views. The Drums slot follows the same switch.
+- **Saturation Pre** feeds the saturated sound into the compressor and its internal detector. **Saturation Post** adds texture after compression. Use the **Sat** footer selector to choose placement. The power icon controls Drive, independently of placement. Switching off preserves Drive’s setting. In Compact, open the SAT readout for the switch, placement and Drive. Turning Saturation off disables Drive in both views. The Drums slot follows the same switch.
 
 ### Key and Detector
 
@@ -109,7 +109,7 @@ In **Detector** choose Low Cut, Free Band or High Cut. Low Cut is the high-pass 
 
 Use the view icon in the footer to switch between Full and Compact. The window size and UI scale stay the same. Compact keeps the **Level** graph in view. Drag the threshold line down for more compression and watch **GR** to see how much gain comes off. Compare **IN** and **OUT** to check the level change. The ring around Comp tracks the detector level.
 
-Choosing a style in the editor loads a starting compression response, turns off Auto Threshold and turns on Follow and Auto Gain. It also resets Colour, the Gate and the output limiter. Vocal enables both Gate and Limiter. Other styles switch them off. Check these stages when comparing styles. Undo restores the previous settings. Saturation and its placement are separate choices.
+Choosing a style in the editor loads a starting compression response, turns off Auto Threshold and turns on Follow and Auto Gain. It also resets Colour, the Gate and the output limiter. Vocal enables Gate. Every style starts with the legacy limiter off. Check these stages when comparing styles. Undo restores the previous settings. Saturation and its placement are separate choices.
 
 Choose **Style** in the footer to change the controls on either side of Comp. The table lists each side from left to right. In Opto, **Range** sets the same limit as **Max GR** in Full. Switch back to Full for the five main controls, Gate and sidechain audition. Full returns to the last tab you used, including Curve or Detector.
 
@@ -126,9 +126,12 @@ Choose **Style** in the footer to change the controls on either side of Comp. Th
 
 ### Stereo, quality and output
 
-- **Stereo** applies compression to both channels. At 100% Link both follow the larger reduction. At 0% they respond independently, which can shift the image. Mid processes the centre and Side the difference. Link applies in Stereo. Mono uses a single channel.
+- **Stereo** (shown as **ST** in a narrow footer) applies compression to both channels. At 100% Link both follow the larger reduction. At 0% they respond independently, which can shift the image. Mid processes the centre and Side the difference. Link applies in Stereo. Mono uses a single channel.
 - **Zero Latency** suits tracking. Switch to **High Quality** for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing in nonlinear processing and uses more CPU. High Quality reserves a fixed delay at each sample rate, even at zero Lookahead. The host receives that latency.
-- **Output** opens Dry, Wet, Auto Gain, gain, pan, phase and limiter controls. Auto Gain estimates compensation from compression settings on the Wet path. Match by ear afterwards. Dry and Wet have separate gains, so summing them can raise output level. Use **A** for Auto Gain and **L** for the limiter. Turn the Ceiling knob to set the limit. Its outer ring shows limiter gain reduction. Zero Latency limits sample peaks and High Quality limits true peaks.
+- **In** adjusts the level feeding the compressor. Drag the footer value vertically or open it for the Input knob and its pan ring.
+- **Out** opens Output Gain, the pan ring, L/R or M/S balance, polarity, Auto Gain and Mix. **A** estimates gain compensation from the compression settings on the Wet path. At 100% Mix you hear the processed sound. Turn Mix down to bring back the time-aligned dry sound. At 0% the Pre Gate, Input and Output adjustments still apply.
+- **Legacy levels** appear when older sessions, host automation or presets use independent Dry and Wet gains. At 100% Mix the original sum plays unchanged. Lower Mix to blend that sum with the dry path. A legacy limiter appears when active. **L** switches it off. Ceiling sets its peak limit, with the ring showing reduction.
+- Presets recall Mix and Auto Gain while keeping your input and output trims, pan settings and polarity. A/B and session recall restore the whole signal chain.
 
 In Compact, turn on the Opto High-Pass to edit its frequency. In Vocal, turn on Gate to adjust Gate Threshold. A High-Pass switch paired with Attack affects only the detector filter. Attack stays editable.
 
@@ -158,7 +161,7 @@ Insert Comp1 on bass. Route the kick into its sidechain and choose External. Hol
 | Drive is dim | Enable Saturation with the power icon. Its placement selector only chooses where it operates. |
 | Colour has little effect | Try FET or VCA with audible GR. Clean and Vocal have no style distortion. |
 | The dry path also cuts out | Check Gate placement. Pre gates both paths. |
-| Pumping persists after reducing Ratio | Check detector bass, Gate, Hold and the output limiter. Compare one stage at a time. |
+| Pumping persists after reducing Ratio | Check detector bass, Gate, Hold and any active legacy limiter. Compare one stage at a time. |
 
 ## Reference
 
@@ -175,7 +178,9 @@ Initial settings apply to a fresh Clean instance. A preset or style change can r
 | Attack / Hold / Release | 0.005–250 / 0–500 / 5–5000 ms | 10 / 0 / 100 ms, Auto Release off |
 | Gate | Threshold, Range, Attack, Hold, Release | Off, Pre, −40 dB, 20 dB, 1 / 20 / 100 ms |
 | Drive / Colour | 0–24 dB / 0–100% | 6 dB, Saturation off, Post / 100% |
-| Dry / Wet | Off through +12 dB each | Off / 0 dB |
+| Input Gain / Pan | ±24 dB / left to right | 0 dB / centre |
+| Mix | 0–100% | 100% |
+| Legacy Dry / Wet | Off through +12 dB each | Off / 0 dB |
 | Stereo Link | 0–100% | Stereo, 100% |
 | Lookahead | 0–5 ms | Zero Latency, 0 ms stored |
-| Limiter Ceiling | −30 to 0 dBFS | Limiter off, 0 dBFS |
+| Legacy Limiter Ceiling | −30 to 0 dBFS | Limiter off, 0 dBFS |

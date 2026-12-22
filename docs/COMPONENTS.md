@@ -56,7 +56,7 @@ Each available product page starts with **Live editor**. It compiles the corresp
 | --- | --- | --- |
 | Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | Choose Monitor, enable Denoise, press Learn and wait three seconds. Listen Removed switches the output meter to the removed signal. Cancel retains a prior profile. Clear removes it. |
 | Hum, Denoise and Expand | `noise1/plugin/Body.h` · `Controls` | The second instance shares the processor parameters, including the 50/60 Hz shortcuts and gated detector settings. Open Advanced independently in each instance. |
-| Quality, latency and Mix | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share quality, latency, mix, output gain and scale. Noise1 has gain only, with no pan or Auto Gain panel. |
+| Quality, latency and levels | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share Quality, latency, Input, Output and scale. Open Out for Mix. |
 
 The Gallery feeds seeded stereo hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. After a Quality or Hum bank edit settles, the Gallery models a host restart between blocks. A DAW decides when to prepare the actual plugin. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
 
@@ -88,6 +88,10 @@ Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `Her
 
 Use an inline drawer when the user needs to fine-tune the setting on the adjacent knob. EQ1 opens the selected band’s dynamics next to Gain. Comp1 keeps Ratio and Knee on its main row. The live study uses the production MainPanel with the same processor and detector history.
 
+For two existing dials, construct `SlideOutPanel (leftDial, rightDial, optionalRightAction)` with two `LabelledKnob` controls. The caller owns the dials and their attachments. The panel aligns their captions, places the optional action at the upper right of the second dial, and keeps both dials at full size throughout the reveal. This layout has no fader. Only call `threshold()` on panels where `hasThreshold()` is true.
+
+In **Limiter1 → Gain and processing controls**, try the double chevron beside Lookahead. The isolated example opens with the drawer visible. The production editor starts closed. The two share Attack, Release and Auto Release while each controls its own drawer. Use the existing `Icon::dynamicsOpen` and `Tween` to show the direction of travel and keep the other controls in place.
+
 Use a card anchored to the section tab for a separate process with its own power state, such as Gate or Duck & Gate. Keep the threshold meter and fader on the left. A lone power switch shares the selector row above two dials. For one ringed dial, centre the actions over the selector and use setLower for an optional readout. Let the panel lay out every row. Keep plugin-wide choices in the footer.
 
 Check the drawer at actual size and fitted into a narrow Gallery window. Verify that the ring stays reachable, captions clear the end dots, and disabling Gate leaves independent Duck controls available.
@@ -116,9 +120,9 @@ EQ1 and Gate1 use the same knob faces in the Gallery and in their editors. EQ1�
 
 Use `plugkit/ui/GateControls.h` to configure the Character, Threshold and Depth row, connect its graph guides and map envelope times to handle positions. Threshold’s outer ring changes hysteresis below the opening level. Hover the ring to see the resulting closing level on the dashed line. Hover a graph handle to identify the corresponding knob or ring. These highlights leave keyboard focus and parameter ownership alone.
 
-Each product page includes a playable study inside the production editor shell. The live editor appears first when its checkout is available. The studies use simulated signals. Bundled examples change only the settings they demonstrate. Saved presets restore the full set of preset parameters. Bypass, Comp1 view, Delay1 time channel and simulated host tempo stay independent of presets. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Frequency views. Choose Single, Dual or Ping-pong and a style in the footer. In Dual, choose which channel the Time knob edits above the dial. Sync switches both between notes and milliseconds. Use Tap beside Time to set a tempo for both channels. The bars beside Freeze open Taps on Trail for up to eight early echoes. The study supplies synthetic key levels and calculates the four passes at 48 kHz with the current Resonance. The live editor adds the actual input and wet spectra and uses the host sample rate.
+Each product page includes a playable study inside the production editor shell. The live editor appears first when its checkout is available. The studies use simulated signals. Bundled examples change only the settings they demonstrate. Presets recall Mix and Auto Gain while preserving input and output trims, pan, pan mode and polarity. Bypass, Comp1 view, Delay1 time channel and simulated host tempo stay independent of presets. They exercise the header, undo, A/B, output controls, scaling and help. EQ band editing has its own history. Its example presets change Gain Scale. The Delay1 study uses the production Trail, Field and Frequency views. Choose Single, Dual or Ping-pong and a style in the footer. In Dual, choose which channel the Time knob edits above the dial. Sync switches both between notes and milliseconds. Use Tap beside Time to set a tempo for both channels. The bars beside Freeze open Taps on Trail for up to eight early echoes. The study supplies synthetic key levels and calculates the four passes at 48 kHz with the current Resonance. The live editor adds the actual input and wet spectra and uses the host sample rate.
 
-On Limiter1, use Level to edit Ceiling and VU to judge average output. Both layouts offer Level, VU and Loudness above the display and OUT zoom in the footer. The Quality study and control strip share undo history.
+On Limiter1, drag the Ceiling value in any view or click to type. Level also has a draggable line. Use VU to judge average output. Both layouts offer Level, VU and Loudness above the display and OUT zoom in the footer. The Quality study and control strip share undo history.
 
 To compare two complete sets of scale-1 captures, run `python3 scripts/gallery-review.py before after review.html`. The portable report shows all three interaction states side by side. The script rejects missing or damaged captures. Use `--strict-size` to reject dimension changes too. Animated signal differences need visual inspection.
 
@@ -208,7 +212,7 @@ Use `Knob::isLit()` for the face and `Knob::isRingLit()` for the editable ring. 
 
 | Piece | Header | Purpose | Opt-in |
 |---|---|---|---|
-| `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | eq1's dynamics section made general: a fader, two icons, a control and two small knobs, sliding open beside a main knob or shown as a card. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `setKnobIcon` (an icon at the upper right of the ringed knob), `showAsCard (above, within, toggle)` |
+| `SlideOutPanel`, `ThresholdFader`, `ThresholdAttachment` | `staple/controls/SlideOutPanel.h` | Two labelled dials with an optional corner action, or EQ1’s detector with a fader, action slots and knobs. | `setKnobs (Knobs::oneWithRing)`, `addRing`, `setKnobIcon` (an icon at the upper right of the ringed knob), `showAsCard (above, within, toggle)` |
 | `SectionIcons` | `staple/controls/SectionIcons.h` | X, power and » over the knob heading a section, fading in while it does something; » opens a `SlideOutPanel` card. | `attachBypass`, `setCard` |
 | `SectionTab` | `staple/controls/SectionTab.h` | Refined look's tab over a group of knobs: a toggle, or a section with power and ». | `setToggle (param)`, `setIcon`, `setOpener`, `setPower (bypass)`, `setCard` |
 | `CyclingRow` | `staple/controls/CyclingRow.h` | Label and value row from eq1. Add choices in descending order. Click, Space or Return steps to the next larger choice and wraps. |
@@ -261,7 +265,7 @@ Use `ChoiceChip` directly on the display. Use `FooterSelector` to pair it with a
 | `DragHandle`, `handles::` | `staple/controls/DragHandle.h`, `HandlePainting.h` | Point, range and control handles on a display. |
 | `RangeBar` | `staple/controls/RangeBar.h` | A Frequency range between two pill handles (eq1's Detection Range). |
 | `ThresholdLine`, `DepthLine`, `CloseLine` | `ThresholdLine.h` | Lines dragged on the Level Graph: Threshold, Gate Range, Hysteresis. |
-| `CeilingLine` | `PeakHistoryGraph.h` | limiter1's Ceiling on the Peak History Graph. |
+| `CeilingLine` | `PeakHistoryGraph.h` | Limiter1’s graph line and editable readout. The value accepts a vertical drag, Shift for fine adjustment and click or Return to type in any display. |
 | `DisplayRangeChip` | `staple/controls/DisplayRangeChip.h` | ±6/12/30 dB chip. |
 
 ## EQ display (lifted from eq1)
@@ -333,7 +337,7 @@ Bind `attack` and `release` with `juce::SliderParameterAttachment`, or set their
 
 ## Time-effect views (delay1, reverb1)
 
-Delay1 and Reverb1 use the snowflake beside the view selector for Freeze. Loading a preset releases Freeze. Lock Mix in the header keeps the current wet/dry balance when browsing presets.
+Delay1 and Reverb1 use the snowflake beside the view selector for Freeze. Loading a preset releases Freeze. Presets recall Mix. On a dedicated return, check the wet percentage after changing presets.
 
 In Reverb1, set Mix to 100% to isolate the wet field. Drag the Field handles or turn Width. At 0% the wet signal is mono, at 100% the stereo image is unchanged and at 150% the side component is amplified by half. The centre stays unchanged. Size covers 50–200%. Drag between Space dots to blend reflection patterns, tank lengths and modulation.
 
@@ -343,7 +347,7 @@ The Frequency view and its isolated study share the input and post-EQ wet spectr
 
 In the Gallery, open Duck & Gate on Delay1 or Reverb1 and switch Input to Sidechain. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
-In EQ1, click the footer output value and toggle Output Meter. The graph reclaims the space when the meter is hidden. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
+EQ1 keeps the output meter visible. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
 
 On Delay1 and Reverb1, the music note toggles Sync. In Delay1, open Duck & Gate above Mix to adjust Gate and its threshold. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
 
@@ -363,20 +367,29 @@ Delay1 and Gate1 run silent stereo samples at 48 kHz through PlugKit’s measure
 
 ## Plugin footer
 
-Open **Shared Components → Plugin footer** to try the five studies. Scroll, Unity, Output, view and scale control the editor below them. Mix is an independent example. On the Noise1 page, Mix and Quality share the editor’s production processor and its prepared latency.
+Open **Shared Components → Plugin footer**. Scroll, Unity, both trays, view and scale share state with the editor below.
+
+### Shared Input and Output
+
+Every product and the starter template use the same footer. Drag **In** at the far left or **Out** before the window controls. Hold Shift for fine adjustments. Double-click the readout to reset gain. Click to open its tray, then press Escape to close. One tray can be open at a time.
+
+- **In** adjusts gain by ±24 dB. Its ring balances left and right before processing. External sidechains keep their own level.
+- **Out** adjusts final gain. Its ring balances L/R or M/S. The Mix knob controls dry/wet balance. The row below selects Pan Mode, inverts polarity and enables Auto Gain. Pan and mode require stereo.
+- **Presets** recall Mix and Auto Gain while preserving both trims and pans, output mode and polarity. Session and A/B recall restore the complete signal settings. Check Mix on effects returns after browsing presets.
+- **Compatibility**. Comp1 exposes additional controls for patches that still use independent Dry and Wet trims or its legacy limiter. Delay1 and Reverb1 bind their main Mix knob to the same parameter as Out. Limiter1 blends before the final peak catch.
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |
 | One choice, such as Display, Quality or Source | `FooterSelector` with `ChoiceChip` | Reserve the widest choice. Click or press Return for the menu. Up and Down step through ordinary choices. Use `FooterSelector::presetChoice()` to require a menu pick when a choice recalls several settings. Use the parameter constructor for automated choices. Pass names and read/write callbacks for editor preferences or session state. Supply edit history for undoable settings such as Noise1 Quality. |
 | Toggle | `staple::PillButton` with `setCompact` | Use for independent settings like Unity and Delta. |
-| Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Use for Mix. Double-click resets the value. |
+| Continuous value | `FooterReadout::makeDraggable` | Attach the slider returned by `setting()`. Double-click resets the value. |
 | EQ Gain Scale | `GainScaleReadout` in `FooterReadout.h` | Drag 1% per pixel or 0.25% with Shift. Arrows step 5% or 1% with Shift. Double-click resets to 100%. |
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
-Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s compact meter scale.
+Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Style in Comp1 and Delay1, and Quality in Noise1. For an unlabelled choice inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
 
-Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. Use `gainOnly` for a finite gain control without a popover, as in Noise1 and the starter template. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
+Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. The presence of `input_gain` and `input_pan` adds the input tray. A `mix` parameter in percent adds the blend knob. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
 
 `PluginFooter` applies UI Scale and Full/Compact selections to the containing `EditorShell` immediately. Only override `onPicked` for extra product behaviour. An override must also apply the new size.
 
@@ -384,7 +397,7 @@ Register product options with `PluginFooter::addLeft` or `addRight`. The footer 
 
 ## Meters, graphs, footer and shell
 
-Every plugin keeps the 44 px footer layout slot. EditorShell draws one soft radial highlight across the footer and HelpStrip, fading into the window on every edge. HelpStrip draws its content directly over that background. Its text eases in when entering or leaving a control and updates immediately between controls. A soft inset shadow gives help text depth. Start the text under the first setting and keep the collapse chevron under UI Scale. A session with a Compact view gets one `ViewSwitch` icon between Output and UI Scale. Its glyph, tooltip and accessible title describe the destination. The same button remains focused after a change. Keep Global Bypass at the far right of HeaderBar after Copy. Output and UI Scale stay on the right of the footer. Use `PluginFooter::addLeft` and `addRight` for plugin-specific settings. Use a down chevron for dropdowns and section openers, even when a menu opens above the control. Show open state through the highlight. Keep the footer label and value together. They share the row background until hovered, like the Output readout. Standalone footer studies reuse `EditorShell::paintFooterBackground`.
+Every plugin keeps the 44 px footer layout slot. EditorShell draws one soft radial highlight across the footer and HelpStrip, fading into the window on every edge. HelpStrip draws its content directly over that background. Its text eases in when entering or leaving a control and updates immediately between controls. A soft inset shadow gives help text depth. Start the text under the first setting and keep the collapse chevron under UI Scale. A session with a Compact view gets one `ViewSwitch` icon between Output and UI Scale. Its glyph, tooltip and accessible title describe the destination. The same button remains focused after a change. Keep Global Bypass at the far right of HeaderBar after Copy. Input stays at the far left. Output and UI Scale stay on the right of the footer. Use `PluginFooter::addLeft` and `addRight` for plugin-specific settings. Use a down chevron for dropdowns and section openers, even when a menu opens above the control. Show open state through the highlight. Keep the footer label and value together. They share the row background until hovered, like the Output readout. Standalone footer studies reuse `EditorShell::paintFooterBackground`.
 
 Meters (`OutputMeter`, `GainReductionMeter`, `PeakMeter` with opt-in `setScale` from `standardScales()` (-48/-32/-16 dB, K-14, Loudness), `LoudnessPanel`, `LevelGraph`, `TransferCurveGraph`, `PeakHistoryGraph` with opt-in `setSpeed` (fast, medium, slow, off; a `FooterSelector` picks it)), the footer (`PluginFooter`, the whole row: a plugin adds its items with `addLeft`/`addRight` and configures the output popover in its `Config`; then its pieces `FooterAdvanced`, `FooterSelector`, `FooterReadout`, `OutputReadout`, `OutputPopover` with numeric gain faces and optional hairline pan rings via `OutputPopoverOptions::panRing`), the shell (`EditorShell`, `HeaderBar`, `HelpStrip`, `ViewSwitch`, `UiScaleMenu`) and session state (`Session`, `ParameterTable`, `SetTogether`): see README.md's "Every header" and its sections "The editor shell", "The footer's readouts" and "Session state". Build a footer with `PluginFooter.h` rather than laying out the pieces by hand. Declare host parameters with `ParameterTable.h`; write values with `ValueText.h`; give each control a help line with `staple::setHelp`, and check none is missing in a test with `CHECK (staple::controlsWithoutHelp (editor).empty())` (`describeControlsWithoutHelp` names them for the failure; pass `true` to include hidden panels). A plain component the pointer works (a painted handle area) counts when it shows its own cursor or is marked `staple::setPointedAt`.
 
@@ -417,11 +430,15 @@ The [playable layout audit](GALLERY-LAYOUTS.md) tracks the seven editors. Reverb
 
 `plugkit::ui::ReverbVisualizer` in `ReverbVisualizer.h` takes nine parameter references. Pass pre-delay in milliseconds, decay in seconds (0.2–20, with 20 held indefinitely), tone in Hz, Character, Size, Distance and Width as percentages, then Low and High Decay as multipliers. The editor owns the parameters. Use `setOptions` for space, Freeze, gate, shimmer and duck. Select `View::room` with `Space::plate` for the plate geometry. Use `update ({ inputDb, keyDb, tailDb }, elapsedSeconds)` on the editor tick. The handles write to the same parameters as the knobs. For synced pre-delay pass the host-owned note choice in `Options::preDelayNote` and refresh `Options::bpm` with the host tempo. Note indices follow `plugkit/NoteValue.h`. The handle snaps to the closest duration on a logarithmic scale. The display caps pre-delay at two seconds. Clear the pointer to resume milliseconds. The Gallery uses 120 BPM and generates a hit every three seconds. Pre-delay sets the onset of the simulated tail. Decay sets the time to fall by 60 dB. Freeze holds the current tail level and bypass clears it. Hosts that own a frequency EQ can pass `true` as the second constructor argument and implement `layoutFrequency` to position their two EQ layers under the fourth tab.
 
+[ReverbControls.h](../ui/plugkit/ui/ReverbControls.h) lays out the production strip and the Gallery Space study. Attach the standard hairline ParameterRing to the Tone LabelledKnob before measuring the row. The face edits Brightness and the ring edits Low Cut with `Fill::fromStart`. Low Cut has its own 20 Hz to 1 kHz scale, with Off at the minimum. Drag right or up to increase it. Keep the existing `tone` and `low_cut` host IDs.
+
+Tail, Room (including Plate) and Field share one handle layout and one readout pass in ReverbVisualizer. Leave the nodes visible at rest. Fade in their names over the plot and show one value with its drag direction, giving a drag priority over hover and keyboard focus. Reserve the hit areas before placing text. In Tail, the hollow Brightness ring moves vertically and the other five nodes move horizontally. In Field, Pre-delay and Decay move vertically. The hint and arrow follow the drag axis. FieldFloor supplies both Width arrows and their hit areas. An empty floor readout lets the shared pass show the value at the active arrow. Use the visualizer’s point methods for hit testing because two controls may share a time on the curve. The editor and Space study use the same frequency, multiplier and Gate formatting.
+
 ## Limiter controls
 
-- `QualityPopover.h` supplies `QualityPopover` and `qualityText`. Pass the True Peak, oversampling, depth, shaping and DC parameters with the editor's `EditHistory`. Depth choices must be Off, 16, 24 and shaping choices Flat, Light, Strong. A menu pick writes depth and shaping as one edit. Off leaves shaping untouched. Wire a `FooterReadout` with `attachTo` and update its label when the settings change.
+- `QualityPopover.h` supplies `QualityPopover` and `qualityText`. Pass the True Peak, oversampling, depth, shaping and DC parameters with the editor's `EditHistory`. Supply Lookahead and a sample rate callback to display the limiter’s latency in samples and milliseconds. Use the prepared rate in the plugin and 48 kHz in the Gallery study. Depth choices must be Off, 16, 24 and shaping choices Flat, Light, Strong. A menu pick writes depth and shaping as one edit. Off leaves shaping untouched. Wire a `FooterReadout` with `attachTo` and update its label when the settings change.
 - `LimiterDisplay.h` takes the editor's PeakHistoryGraph, Ceiling parameter and monitoring callbacks. Pass measured GR in each history record. Set Short Term, Integrated and hold state with `setLoudness`. Pass the existing horizontal LoudnessPanel for the third view. Its panel expands to show the three readings and a programme summary. Supply the processor MatchPlan with `setMatchPlan`. All three views share the editable Ceiling readout.
-- `LimiterStrip.h` centres Gain between Lookahead, Link, Inflate and Clip in Full. Call `setCompact (true)` to show Gain alone with a summary of active Inflate and Clip values. Pass the display’s Ceiling slider to the strip in both layouts. Use Timing for Attack, Release and Auto Release. Option-drag Gain to move Ceiling inversely. Style belongs in a FooterSelector and applies both timing values with one edit.
+- `LimiterStrip.h` centres Gain between Lookahead, Link, Inflate and Clip in Full. Call `setCompact (true)` to show Gain alone with a summary of active Inflate and Clip values. Pass the display’s Ceiling slider to the strip in both layouts. The double chevron at the upper left of Lookahead opens the inline Timing drawer. Auto Release changes recovery relative to the editable Release time. Option-drag Gain to move Ceiling inversely. Style belongs in a FooterSelector and applies both timing values with one edit.
 
 - [VuMeter](../ui/plugkit/ui/VuMeter.h) takes linear envelope levels from [VuDetector](../dsp/include/plugkit/VuDetector.h). Call `prepare` with the sample rate, process final output samples, then publish `levels()` to the editor safely. Use `setLevels(levels, mono)` on the UI thread. Stereo and mono use the same sine-peak reference. The reference changes the scale only.
 

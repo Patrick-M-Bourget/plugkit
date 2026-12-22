@@ -7,7 +7,7 @@
 // the same however the audio is cut.
 //
 // Each sample becomes (1 - share) of its own and share of the reference's, in double. The share glides between 0
-// and 1 and settles on one of them. Settled at 0 the piece is left as it is, bit for bit, with no work; settled at 1
+// and 1 and can settle at any blend in that range. Settled at 0 the piece is left as it is, bit for bit, with no work; settled at 1
 // it becomes the reference exactly, with no arithmetic on the samples, so a non-finite sample on the side that is
 // not heard stays out.
 
@@ -43,7 +43,18 @@ void crossfade (Smoother& share, AudioBlock piece, Reference&& reference)
     // it is, at 1 it is the reference's.
     if (i == piece.numSamples || share.value() == 0.0)
         return;
-    assert (share.value() == 1.0);
+    // A Mix parameter can settle between the endpoints. Keep blending after its glide finishes.
+    const double blend = share.value();
+    if (blend != 1.0)
+    {
+        for (int ch = 0; ch < piece.numChannels; ++ch)
+            for (int n = i; n < piece.numSamples; ++n)
+            {
+                float& sample = piece.channels[ch][n];
+                sample = static_cast<float> ((1 - blend) * sample + blend * static_cast<double> (reference (ch, n)));
+            }
+        return;
+    }
     for (int ch = 0; ch < piece.numChannels; ++ch)
         for (int n = i; n < piece.numSamples; ++n)
             piece.channels[ch][n] = static_cast<float> (reference (ch, n));

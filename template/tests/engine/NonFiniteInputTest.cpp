@@ -13,7 +13,7 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
 {
     constexpr int blockSize = 64;
     @NAME@::Engine engine;
-    engine.setSettings ({ .outputGainDb = 0.0 });
+    engine.setSettings ({ .output = { .gainDb = 0.0 } });
     engine.prepare (48000.0, blockSize, 2);
 
     std::vector<float> left (blockSize, 0.5f), right (blockSize, -0.5f);

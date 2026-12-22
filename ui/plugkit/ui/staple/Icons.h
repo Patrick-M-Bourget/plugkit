@@ -25,7 +25,7 @@ enum class Icon
     detectionRangeBand, detectionRangeFree,
     // A view or window-size switch: plugkit's own, from the design system's Footer preview
     expand, collapse,
-    // A padlock: plugkit's own, for a setting a Preset load leaves where it is (Lock Mix)
+    // A padlock for a protected setting.
     lock,
     // A meter's pause and restart: plugkit's own, for the Loudness Panel (limiter1, after FabFilter Pro-L 2)
     pause, restart,

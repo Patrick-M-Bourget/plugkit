@@ -2,6 +2,7 @@
 // parameters from its createLayout, panModeNames, and OutputValues::readInto's reading of them; listed in eq1#231.
 
 #include "OutputParameters.h"
+#include "plugkit/InputStage.h"
 
 #include <cmath>
 #include <limits>
@@ -66,14 +67,32 @@ const juce::StringArray& panModeNames()
     return names;
 }
 
+void addInputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int versionHint)
+{
+    using Float = juce::AudioParameterFloat;
+    layout.add (std::make_unique<Float> (juce::ParameterID { "input_gain", versionHint }, "Input Gain",
+                                        juce::NormalisableRange<float> { inputGainLowDb, inputGainHighDb }, 0.0f, withText (2, "dB")),
+                std::make_unique<Float> (juce::ParameterID { "input_pan", versionHint }, "Input Pan",
+                                        juce::NormalisableRange<float> { inputPanLowPercent, inputPanHighPercent }, 0.0f, withText (1, "%")));
+}
+
+void addMixParameter (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int versionHint)
+{
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "mix", versionHint }, "Mix",
+                                                            juce::NormalisableRange<float> { 0.0f, 100.0f }, 100.0f, withText (1, "%")));
+}
+
 void addOutputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout, const OutputParameterIds& ids, int versionHint)
 {
     // Output Gain has 0 dB at the centre and its bottom silent; Output Pan goes from left (or Mid) to right (or Side).
     if (ids.hasAutoGain())
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { ids.autoGain, versionHint }, "Auto Gain", false));
-    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputGain, versionHint }, "Output Gain", outputGainRange(), 0.0f,
-                                                             outputGainText()),
-                std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputPan, versionHint },
+    // Leave outputGain empty here to keep a previously registered trim (Noise1's ±24 dB).
+    // The reader still uses the actual gain ID to bind that original parameter.
+    if (ids.outputGain.isNotEmpty())
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputGain, versionHint }, "Output Gain", outputGainRange(),
+                                                                 0.0f, outputGainText()));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { ids.outputPan, versionHint },
                                                              "Output Pan",
                                                              juce::NormalisableRange<float> { static_cast<float> (outputRanges::panLowPercent),
                                                                                               static_cast<float> (outputRanges::panHighPercent) },

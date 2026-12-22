@@ -1,5 +1,6 @@
 #include "plugkit/ui/CompressorControls.h"
 #include "plugkit/ui/DelayControls.h"
+#include "plugkit/ui/ReverbControls.h"
 #include "plugkit/ui/WetGateBinding.h"
 #include "plugkit/ui/staple/controls/Popover.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
@@ -542,7 +543,6 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     config.productName = "PlugKit Gallery " + name;
     if (name == "delay1" || name == "reverb1")
     {
-        config.mixParameterId = "mix";
         // Neither plugin restores frozen audio when a preset or session loads.
         config.migrate = [migrate = config.migrate, id = name == "delay1" ? "delay_freeze" : "reverb_freeze"] (juce::ValueTree& state) {
             migrate (state);
@@ -579,8 +579,6 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     auto& frame = studyFrame (page, s, name);
     auto& p = page.processor;
     OutputPopover::Options outputOptions;
-    if (name == "reverb1")
-        outputOptions.input = { "input_gain", "input_pan", "Adjust the signal entering the reverb." };
     auto config = PluginFooter::Config::standardOutput (p.parameterState(), "bypass", outputOptions,
                                                        [levels] { return levels ? levels->autoGainDb() : 0.0; });
     auto& footer = s.make<PluginFooter> (p, p.parameterState(), frame.session, std::move (config));
@@ -953,9 +951,11 @@ void delayPage (PageContext& page)
                 };
                 signal.change = juce::roundToInt (read ("delay_change"));
                 signal.pitch = read ("delay_pitch");
+                signal.inputGainDb = read ("input_gain");
+                signal.inputPan = read ("input_pan") / 100.0;
                 signal.mirror = read ("delay_mirror") > 0.5f;
                 signal.inLoop = read ("delay_loop") > 0.5f;
-                const double key = read ("delay_key") > 0.5f ? sidechainLevel (step) : input;
+                const auto key = read ("delay_key") > 0.5f ? std::optional<double> (sidechainLevel (step)) : std::nullopt;
                 const auto levels = signal.advance (bindings, input, off, read ("delay_drive"),
                                                     read ("delay_diffuse") / 100.0, key);
                 keyDb = levels.keyDb;
@@ -1233,27 +1233,13 @@ void metersPage (PageContext& page)
         s.setFixed (true);
     }
     {
-        auto& s = page.add ("OutputReadout and OutputPopover", "ui/plugkit/ui/OutputReadout.h, OutputPopover.h  OutputPopoverOptions::panRing",
-                            "The footer's Output readout (drag for Output Gain) opening its popover; here with Output Pan as the knob's ring.", 460, 320);
-        auto& footer = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
-            plugkit::ui::EditorShell::paintFooterBackground (g, s, area);
-        });
-        footer.setInterceptsMouseClicks (false, true);
+        auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
+                            "Click In for input trim and balance. Click Out for gain, pan, Mix and monitoring controls. Drag either readout for level.", 460, 320);
+        auto& session = s.make<plugkit::ui::Session> (page.processor, page.processor.parameterState(), preview::Editor::commonConfig (page.processor));
+        auto& footer = s.make<plugkit::ui::PluginFooter> (page.processor, page.processor.parameterState(), session,
+                                                         preview::Editor::footerConfig (page.processor));
         s.place (footer, { 0, 320 - t::layout::footerHeight, 460, t::layout::footerHeight });
-        auto& readout = s.make<plugkit::ui::OutputReadout>();
-        readout.makeDraggable();
-        s.make<Attachment> (page.parameter ("output_gain"), readout.outputGain());
-        footer.addAndMakeVisible (readout);
-        plugkit::ui::OutputPopover::Options options;
-        options.panRing = true;
-        auto& popover = s.make<plugkit::ui::OutputPopover> (page.processor, page.processor.parameterState(), std::move (options));
-        popover.attachTo (readout, footer);
-        readout.setBounds (footer.getLocalBounds().reduced (t::footer::inset, 0).removeFromRight (readout.preferredWidth())
-                               .withSizeKeepingCentre (readout.preferredWidth(), t::footer::itemHeight));
-        s.make<juce::ParameterAttachment> (page.parameter ("output_gain"), [&readout] (float db) {
-            readout.setButtonText (plugkit::ui::outputReadoutText (db, plugkit::ui::outputGainSilentDb));
-        }).sendInitialUpdate();
-        // Opened once the page is on screen, where the popover finds its overlay layer.
+        auto& readout = footer.outputReadout();
         s.setOnShown ([&readout] { if (! readout.isOpen()) readout.onClick(); });
         s.setHoverTarget (readout);
     }
@@ -1309,8 +1295,6 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     live.parameters.gainScale = [scale = state.getRawParameterValue ("gain_scale")] { return scale->load() * 0.01; };
     auto config = preview::Editor::footerConfig (processor);
     config.popover->panRing = true;
-    config.popover->isMeterShown = [&output] { return output.shown; };
-    config.popover->setMeterShown = [&output] (bool shown) { output.shown = shown; };
     config.read = [&output, &live] {
         return PluginFooter::Reading { output.parameters.read().gainDb + output.compensation, live.bypassed() };
     };
@@ -1352,7 +1336,7 @@ void dynamicPage (PageContext& page)
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
-                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Show or hide the meter in Output. Signals are simulated.", t::layout::editorLargeWidth, shellHeight (height));
+                        "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Signals are simulated.", t::layout::editorLargeWidth, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
@@ -1383,12 +1367,6 @@ void dynamicPage (PageContext& page)
     display.selectBand (3);
     auto& meter = s.make<plugkit::ui::OutputMeter> (output);
     s.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, height });
-    footer.outputPopover().onMeterToggled = [&output, &meter, &display, &zoom, &panel, &range] {
-        meter.setVisible (output.shown);
-        const int right = output.shown ? meter.getX() - t::layout::gap : meter.getRight();
-        display.setSize (right, display.getHeight());
-        eq::layOutBandControls (display, panel, range, zoom);
-    };
     output.startPreview();
     for (auto* child : panel.getChildren())
         if (auto* knob = dynamic_cast<staple::Knob*> (child); knob != nullptr && knob->getName() == "Gain")
@@ -1404,7 +1382,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     constexpr int width = preview::Editor::width, height = preview::Editor::height;
     const bool footer = frame != nullptr;
     auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
-                                "Open the quality summary at left for processing options. Drag Output or click for pan. The last two icons switch views and set UI scale.", width, height)
+                                "Open the quality summary for processing options. Drag In or Out for level. Click for pan. The last two icons switch views and set UI scale.", width, height)
                      : page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Switch to Compact to focus on Gain and Ceiling. Level, VU and Loudness stay available in both layouts. This study uses a simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
@@ -1437,14 +1415,13 @@ void footerPage (PageContext& page)
         s.setHoverTarget (speed.chip());
     }
     {
-        auto& s = page.add ("Draggable value", "FooterReadout.h  /  makeDraggable",
-                            "Drag Mix or use the arrow keys. Hold Shift for fine control. Double-click to reset.", 290, 56);
-        auto& mix = s.make<FooterReadout> ("Mix", "Mix", "");
-        mix.makeDraggable ("Mix", "Balance dry and processed sound.");
-        s.make<Attachment> (page.parameter ("mix"), mix.setting());
-        mix.setting().onValueChange = [&mix] { mix.setButtonText ("Mix    " + percent (mix.setting().getValue())); };
-        mix.setting().onValueChange();
-        place (s, mix, 105);
+        auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
+                            "Click In or Out to open a tray. Drag the readout for trim. The outer ring controls pan. Double-click to reset.", 460, 284);
+        auto& strip = s.make<PluginFooter> (page.processor, page.processor.parameterState(), s.keep (frame).session, preview::Editor::footerConfig (page.processor));
+        strip.viewSwitch().onPicked = [&editor = frame->editor] { editor.applyUiScale(); };
+        strip.uiScaleMenu().onPicked = [&editor = frame->editor] (int) { editor.applyUiScale(); };
+        s.place (strip, s.stageBounds().removeFromBottom (t::layout::footerHeight));
+        s.setOnShown ([&strip] { if (! strip.outputReadout().isOpen()) strip.outputReadout().onClick(); });
     }
     {
         auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
@@ -1456,16 +1433,6 @@ void footerPage (PageContext& page)
         button.getToggleStateValue().referTo (editor.display.unityButton().getToggleStateValue());
         button.onClick = [&editor] { editor.display.unityButton().onClick(); };
         place (s, button, button.idealWidth());
-    }
-    {
-        auto& s = page.add ("Output gain", "OutputReadout.h",
-                            "Drag to trim the editor output. Double-click for 0 dB. In the editor, click the chevron for pan.", 290, 56);
-        auto& output = s.make<OutputReadout>();
-        output.makeDraggable();
-        s.make<Attachment> (page.parameter ("output_gain"), output.outputGain());
-        output.outputGain().onValueChange = [&output] { output.setButtonText (outputReadoutText (output.outputGain().getValue())); };
-        output.outputGain().onValueChange();
-        place (s, output, t::footer::outputWidth);
     }
     {
         auto& s = page.add ("View and UI scale", "ViewSwitch.h  +  UiScaleMenu.h",
@@ -1546,9 +1513,9 @@ void limiterPage (PageContext& page)
     }
     {
         auto& s = page.add ("limiter1   /   Quality", "ui/plugkit/ui/QualityPopover.h",
-                            "Choose bit depth and shaping together. Off preserves shaping. Undo shares the editor history.", 292, 256);
+                            "Check latency at 48 kHz as you change True Peak, oversampling or Lookahead. Dither and shaping undo together.", 292, 256);
         QualityPopover::Parameters p { page.parameter ("true_peak"), page.parameter ("oversampling"), page.parameter ("dither"),
-                                       page.parameter ("shaping"), page.parameter ("dc_filter") };
+                                       page.parameter ("shaping"), page.parameter ("dc_filter"), &page.parameter ("lookahead"), [] { return 48000.0; } };
         auto& history = s.keep (frame).session.editHistory();
         auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
         button.setButtonText (qualityText (p));
@@ -1567,7 +1534,7 @@ void limiterPage (PageContext& page)
         const int width = t::layout::editorMediumWidth;
         const int height = 232;
         auto& s = page.add ("limiter1   /   Gain and processing controls", "ui/plugkit/ui/LimiterStrip.h",
-                            "Turn Gain to drive the limiter. Open Timing for Attack and Release. Option-drag Gain to lower Ceiling as Gain rises.",
+                            "Use the double chevron beside Lookahead to show or hide Attack and Release. A toggles Auto Release. Option-drag Gain to lower Ceiling as Gain rises.",
                             width, height + 2);
         const auto params = preview::parameters (page.processor);
         auto& strip = s.make<LimiterStrip> (params, s.keep (frame).editor.display.ceilingLine());
@@ -1575,6 +1542,7 @@ void limiterPage (PageContext& page)
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
         strip.setSize (width, strip.idealHeight());
+        strip.setTimingOpen (true);
         s.onFit = [&s, &strip, &holder, width, height] (int available) {
             const int shown = std::min (width, available);
             const float scale = static_cast<float> (shown) / static_cast<float> (width);
@@ -1729,25 +1697,19 @@ staple::Wheel& decayWheel (PageContext& page, Specimen& s)
 void reverbPage (PageContext& page)
 {
     using namespace plugkit::ui;
-    namespace strip = staple::tokens::strip;
     auto analysis = std::make_shared<preview::ReverbAnalysis>();
     using Knob = staple::LabelledKnob;
     using Icon = staple::Icon;
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Drag the Field handles for Width or turn the Decay wheel. Freeze holds the current tail. Bypass lets it ring out. Drag BPM to simulate host tempo. Try a dotted half note at 60 BPM with Pre-delay Sync on.",
+                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. On Tone, turn the centre for Brightness and the outer ring for Low Cut.",
                             shellWidth (width), shellHeight (height));
-        constexpr int centre = width / 2;
-        constexpr int reach = strip::mediumToWheel + strip::toMedium + 2 * strip::smallPitch;
-        const double fit = std::min (1.0, static_cast<double> (centre - t::layout::gap) / (reach + refined::small));
-        const auto at = [fit] (int offset) { return centre + juce::roundToInt (offset * fit); };
-        const int pitch = juce::roundToInt (strip::smallPitch * fit);
-        constexpr int m = strip::mediumToWheel, s1 = m + strip::toMedium, s2 = s1 + strip::smallPitch;
-        constexpr int nameTop = height - 12 - Knob::labelHeight;
-        const int rowHeight = staple::SectionTab::idealHeight() + 4 + juce::roundToInt (refined::medium)
-                              + 2 * juce::roundToInt (refined::hoverGlow) + Knob::gap + Knob::labelHeight + 12;
-        const auto bounds = staple::ControlStrip::bounds ({ 0, 0, width, height }, rowHeight, refined::wheelCompact);
+        auto& tone = s.make<Knob> (page.parameter ("reverb_tone"), "Tone", refined::medium,
+                                   [] (double x) { return valueText::frequency (x); });
+        auto& lowCut = s.make<staple::ParameterRing> (tone.knob(), page.parameter ("reverb_lowcut"));
+        reverbControls::configureTone (tone, lowCut);
+        const auto bounds = reverbControls::stripBounds ({ 0, 0, width, height }, tone, refined::wheelCompact);
         const int line = staple::ControlStrip::displayBottom (bounds, refined::wheelCompact);
         const int displayWidth = width - t::layout::meterWidth - t::layout::gap;
         auto& view = s.make<ReverbVisualizer> (ReverbVisualizer::Parameters {
@@ -1773,31 +1735,29 @@ void reverbPage (PageContext& page)
         studyMeter (s, width, bounds.getY(), feed.field.output);
         auto& panel = s.make<staple::ControlStrip>();
         s.place (panel, bounds);
-        panel.setBulge (centre, refined::wheelCompact);
         auto& wheel = decayWheel (page, s);
-        s.place (wheel, { centre - wheel.idealWidth() / 2, nameTop - wheel.labelTop(), wheel.idealWidth(), wheel.idealHeight() });
+        s.place (wheel, {});
         s.setHoverTarget (wheel.knob());
-        auto dial = [&] (int offset, const char* id, const char* label, Icon icon, const char* help, Knob::Reading format,
+        auto dial = [&] (const char* id, const char* label, Icon icon, const char* help, Knob::Reading format,
                          float diameter = refined::small) -> Knob& {
             auto& k = s.make<Knob> (page.parameter (id), label, diameter, std::move (format), help);
             k.setLook (staple::Knob::Look::refined, icon);
-            const int w = std::max (pitch, k.knob().getIdealSize());
-            s.place (k, { at (offset) - w / 2, nameTop - k.labelTop(), w, k.idealHeight() });
+            s.place (k, {});
             return k;
         };
-        auto& pre = dial (-reach, "pre_delay_ms", "Pre-delay", Icon::predelay, "Set the gap before the space starts.", {});
-        dial (-s2, "character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
-        auto& shimmer = dial (-s1, "reverb_shimmer", "Shimmer", Icon::shimmer, "Set the amount of pitch-shifted reverb.", percent);
-        dial (-m, "distance", "Distance", Icon::distance, "Move the source nearer or farther away.", percent, refined::medium);
-        dial (m, "reverb_tone", "Brightness", Icon::tone, "Set the brightness of the tail.", [] (double x) { return valueText::frequency (x); }, refined::medium);
-        dial (s1, "reverb_lowcut", "Low Cut", Icon::lowCut, "Remove bass from the reverb.", [] (double x) { return x <= 20 ? juce::String ("Off") : valueText::frequency (x); });
-        dial (s2, "reverb_width", "Width", Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
-        auto& mix = dial (reach, "mix", "Mix", Icon::mix, "Balance the original and reverberated signal.", percent);
+        auto& pre = dial ("pre_delay_ms", "Pre-delay", Icon::predelay, "Set the gap before the space starts.", {});
+        auto& shimmer = dial ("reverb_shimmer", "Shimmer", Icon::shimmer, "Set the amount of pitch-shifted reverb.", percent);
+        auto& distance = dial ("distance", "Distance", Icon::distance, "Move the source nearer or farther away.", percent, refined::medium);
+        s.place (tone, {});
+        s.place (lowCut, {});
+        auto& character = dial ("character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
+        auto& stereo = dial ("reverb_width", "Width", Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
+        auto& mix = dial ("mix", "Mix", Icon::mix, "Balance the original and reverberated signal.", percent);
         auto ring = [&] (Knob& k, const char* id, const char* help) -> staple::ParameterRing& {
             auto& r = s.make<staple::ParameterRing> (k.knob(), page.parameter (id));
             r.setStyle (staple::ParameterRing::Style::hairline);
             staple::setHelp (r, help, page.parameter (id).getName (64));
-            s.place (r, k.knob().getBounds() + k.getPosition());
+            s.place (r, {});
             return r;
         };
         auto& pitchRing = ring (shimmer, "shimmer_pitch", "Shift the tail by -12, +7, +12, +19 or +24 semitones.");
@@ -1817,7 +1777,6 @@ void reverbPage (PageContext& page)
         }).sendInitialUpdate();
         auto& preSync = s.make<staple::IconButton> ("Sync", Icon::note);
         s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (preSync, page.parameter ("reverb_sync"), timeEffect::Target::preDelay));
-        s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
         s.make<juce::ParameterAttachment> (page.parameter ("reverb_sync"), [&pre, &p = page.processor] (float on) {
             const bool synced = on > 0.5f;
@@ -1863,8 +1822,11 @@ void reverbPage (PageContext& page)
         for (auto id : { "reverb_duck", "reverb_gate" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
         plugkit::ui::WetGateBinding::attachTab (tab, card, view);
-        const int tabWidth = tab.idealWidth();
-        s.place (tab, { std::min (width - tabWidth, at (reach) - tabWidth / 2), line + 4, tabWidth, staple::SectionTab::idealHeight() });
+        s.place (tab, {});
+        const auto column = reverbControls::layOut (panel, wheel, shimmer, distance, tone, character, stereo, mix,
+                                                   pitchRing, lowCut, duck, tab);
+        pre.alignInColumn (column, column.getY(), column.getBottom());
+        s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
         auto& history = frame.session.editHistory();
         keySelector (page, s, "reverb_key", card, history, [&feed] { return feed.keyDb; });
@@ -1901,7 +1863,7 @@ void reverbPage (PageContext& page)
     }
     {
         auto& s = page.add ("reverb1   /   Field floor", "ui/plugkit/ui/FieldFloor.h",
-                            "The perspective grid, time marks, input and width guides beneath the reflections.", 440, 220);
+                            "The grid, input and Width guides. Drag either arrow in the Field view above to adjust Width.", 440, 220);
         auto& view = s.make<Painted> ([&s] (juce::Graphics& g, juce::Rectangle<int> area) {
             FieldFloor floor;
             floor.setArea (area.toFloat());
@@ -1909,7 +1871,7 @@ void reverbPage (PageContext& page)
             floor.paintGrid (g);
             floor.paintDepthMarks (g, { { 1.0, "500 ms" }, { 2.0, "1 s" }, { 4.0, "2 s" }, { 8.0, "4 s" } });
             floor.paintInput (g, -12.0);
-            floor.paintWidth (g, "Width 100%", false, false, staple::LookAndFeel::accent (s, colour::curveMain));
+            floor.paintWidth (g, {}, false, false, staple::LookAndFeel::accent (s, colour::curveMain));
         });
         s.place (view, s.stageBounds());
         s.setFixed (true);

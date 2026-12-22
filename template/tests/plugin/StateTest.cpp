@@ -32,6 +32,9 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor saved;
+    set (saved, @NAME@::parameters::inputGainId, -6.0f);
+    set (saved, @NAME@::parameters::inputPanId, -50.0f);
+    set (saved, @NAME@::parameters::mixId, 25.0f);
     set (saved, @NAME@::parameters::outputGainId, -7.5f);
     set (saved, @NAME@::parameters::globalBypassId, 1.0f);
     juce::MemoryBlock state;
@@ -39,6 +42,9 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
 
     host::TemporaryProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (value (restored, @NAME@::parameters::inputGainId) == -6.0f);
+    CHECK (value (restored, @NAME@::parameters::inputPanId) == -50.0f);
+    CHECK (value (restored, @NAME@::parameters::mixId) == 25.0f);
     CHECK (value (restored, @NAME@::parameters::outputGainId) == -7.5f);
     CHECK (value (restored, @NAME@::parameters::globalBypassId) == 1.0f);
 }
@@ -54,11 +60,15 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     CHECK (value (processor, @NAME@::parameters::outputGainId) == 3.0f);
 }
 
-TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")
+TEST_CASE ("Every Factory Preset is bundled, and Default preserves both trims and recalls the blend")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
+    set (processor, @NAME@::parameters::inputGainId, -6.0f);
     set (processor, @NAME@::parameters::outputGainId, 6.0f);
+    set (processor, @NAME@::parameters::mixId, 50.0f);
+    set (processor, "phase_invert", 1.0f);
+    set (processor, "auto_gain", 1.0f);
     auto& session = processor.session();
     const auto factory = session.presetLibrary().factoryPresets();
     // One bundled for each file in presets/factory.
@@ -67,7 +77,12 @@ TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain 
     const auto found = std::find_if (factory.begin(), factory.end(), [] (const auto& preset) { return preset.name == "Default"; });
     REQUIRE (found != factory.end());
     REQUIRE (session.loadPreset (found->preset, found->name));
-    CHECK (value (processor, @NAME@::parameters::outputGainId) == 0.0f);
+    CHECK (value (processor, @NAME@::parameters::inputGainId) == -6.0f);
+    CHECK (value (processor, @NAME@::parameters::outputGainId) == 6.0f);
+    CHECK (value (processor, "phase_invert") == 1.0f);
+    CHECK (value (processor, @NAME@::parameters::mixId) == 100.0f);
+    CHECK (value (processor, "auto_gain") == 0.0f);
+    CHECK_FALSE (session.isLoadedPresetModified());
     CHECK (session.loadedPresetName() == "Default");
 }
 

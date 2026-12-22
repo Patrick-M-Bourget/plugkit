@@ -47,7 +47,14 @@ void FooterSelector::initialise()
     addAndMakeVisible (box);
 }
 
-int FooterSelector::labelWidth() const { return staple::textWidth (labelFont(), label); }
+int FooterSelector::labelWidth() const { return juce::jmax (labelColumn, staple::textWidth (labelFont(), label)); }
+
+void FooterSelector::alignLabelsWith (FooterSelector& other)
+{
+    labelColumn = other.labelColumn = juce::jmax (labelWidth(), other.labelWidth());
+    resized();
+    other.resized();
+}
 
 int FooterSelector::getIdealWidth() const { return labelWidth() + tokens::footer::labelGap + box.widestIdealWidth(); }
 

@@ -4,6 +4,7 @@
 // them), their layout, and the Engine's Settings read from them on the audio thread.
 
 #include "@NAME@/Settings.h"
+#include "plugkit/ui/OutputParameters.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -12,6 +13,9 @@
 namespace @NAME@::parameters
 {
 
+inline constexpr const char* inputGainId = "input_gain";
+inline constexpr const char* inputPanId = "input_pan";
+inline constexpr const char* mixId = "mix";
 inline constexpr const char* outputGainId = "output_gain";
 // plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
 inline constexpr const char* globalBypassId = "global_bypass";
@@ -26,7 +30,10 @@ public:
     Settings read() const;
 
 private:
-    std::atomic<float>* outputGain;
+    std::atomic<float>* inputGain;
+    std::atomic<float>* inputPan;
+    std::atomic<float>* mix;
+    plugkit::ui::OutputParameterReader output;
     std::atomic<float>* globalBypass;
 };
 

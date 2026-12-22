@@ -9,10 +9,7 @@
 namespace @NAME@
 {
 
-// EditorShell places Global Bypass in the upper right. PluginFooter provides,
-// at the right, the Output readout, draggable as Output Gain, and the UI Scale menu. A choice the plugin shows in its
-// footer goes in with addLeft as a plugkit::ui::FooterSelector; once the body has an advanced row, a
-// plugkit::ui::FooterAdvanced that opens it goes in with addRight. It reads the processor on the editor's tick.
+// PluginFooter reserves the edges for Input, Output and UI Scale. Add product selectors between them.
 class Footer final : public plugkit::ui::PluginFooter
 {
 public:
