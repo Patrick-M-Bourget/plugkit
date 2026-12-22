@@ -72,50 +72,36 @@ inline void selectRing (staple::Wheel& wheel, staple::ParameterRing& spread, sta
     wheel.addRing (active);
 }
 
-// Match Reverb's strip, with extra clearance for the Time ring. The tab opens
-// above Mix without changing the panel width or moving the timing controls.
+inline void configureDrive (staple::LabelledKnob& drive, staple::ParameterRing& wow)
+{
+    drive.setLook (staple::Knob::Look::refined, staple::Icon::clip);
+    drive.setHint ("Turn Drive for grit. Use the outer Wow ring for tape wobble.");
+    staple::setHelp (drive.knob(), drive.hintText(), "Drive");
+    wow.setStyle (staple::ParameterRing::Style::hairline);
+    wow.textFromValueFunction = [] (double amount) { return valueText::percent (amount); };
+    wow.spokenValue = wow.textFromValueFunction;
+    staple::useUnitEntry (wow, "%");
+    staple::setHelp (wow, "Bend the pitch of repeats with tape wobble. Double-click to reset.", "Wow");
+}
+
 inline juce::Rectangle<int> layOut (juce::Rectangle<int> area, staple::ControlStrip& strip, staple::Wheel& wheel,
-                                    const std::array<staple::LabelledKnob*, 8>& dials,
-                                    staple::ParameterRing& lowCut, staple::ParameterRing& width,
+                                    const std::array<staple::LabelledKnob*, 6>& dials,
+                                    staple::ParameterRing& lowCut, staple::ParameterRing& wow, staple::ParameterRing& duck,
                                     staple::SegmentedSwitch& channels, juce::Component& pitchMirror,
                                     juce::Component& pitchLoop, staple::SectionTab& tab)
 {
-    namespace spacing = staple::tokens::strip;
     namespace layout = staple::tokens::layout;
-    using staple::ControlStrip;
-    using staple::LabelledKnob;
-    constexpr int bottomGap = 12, tabGap = 4;
-    const int tabHeight = staple::SectionTab::idealHeight();
     const float diameter = wheel.knob().getDiameter();
-    int tallest = 0;
-    for (auto* dial : dials) tallest = std::max (tallest, dial->idealHeight());
-    const auto bounds = ControlStrip::bounds (area, tabHeight + tabGap + tallest + bottomGap, diameter);
-    const int centre = bounds.getCentreX();
-    const int line = ControlStrip::displayBottom (bounds, diameter);
-    const int names = bounds.getBottom() - bottomGap - LabelledKnob::labelHeight;
+    const auto bounds = timeEffect::stripBounds (area, *dials[3], diameter);
     strip.setBounds (bounds);
-    strip.setBulge (static_cast<float> (centre - bounds.getX()), diameter);
-    wheel.setBounds (centre - wheel.idealWidth() / 2, names - wheel.labelTop(), wheel.idealWidth(), wheel.idealHeight());
-
-    constexpr int inner = spacing::mediumToWheel, next = inner + spacing::toMedium;
-    constexpr int third = next + spacing::smallPitch, outer = third + spacing::smallPitch;
-    constexpr std::array offsets { -outer, -third, -next, -inner, inner, next, third, outer };
-    const double fit = std::min (1.0, (bounds.getWidth() * 0.5 - layout::gap) / (outer + static_cast<double> (staple::tokens::knob::refined::small)));
-    for (size_t i = 0; i < dials.size(); ++i)
-    {
-        auto& dial = *dials[i];
-        const int x = centre + juce::roundToInt (offsets[i] * fit);
-        const int w = std::max (dial.knob().getIdealSize(), juce::roundToInt (spacing::smallPitch * fit));
-        dial.setBounds (x - w / 2, names - dial.labelTop(), w, dial.idealHeight());
-    }
-    lowCut.setBounds (dials[4]->knob().getBounds() + dials[4]->getPosition());
-    width.setBounds (dials[7]->knob().getBounds() + dials[7]->getPosition());
+    const int line = staple::ControlStrip::displayBottom (bounds, diameter);
+    const auto first = timeEffect::layOutStrip (strip, wheel, *dials[1], *dials[2], *dials[3], *dials[4], *dials[5], lowCut, duck, tab);
+    dials[0]->alignInColumn (first, first.getY(), first.getBottom());
+    wow.setBounds (dials[4]->knob().getBounds() + dials[4]->getPosition());
     const auto& pitch = dials[0]->knob();
     pitchMirror.setBounds (staple::Wheel::cornerBounds (pitch, *strip.getParentComponent(), staple::Wheel::Corner::upperLeft));
     pitchLoop.setBounds (staple::Wheel::cornerBounds (pitch, *strip.getParentComponent(), staple::Wheel::Corner::upperRight));
-    channels.setBounds (dials[3]->getBounds().getCentreX() - channels.idealWidth() / 2, line + tabGap, channels.idealWidth(), 22);
-    const int tabX = std::min (dials[7]->getBounds().getCentreX() - tab.idealWidth() / 2, bounds.getRight() - layout::gap - tab.idealWidth());
-    tab.setBounds (tabX, line + tabGap, tab.idealWidth(), tabHeight);
+    channels.setBounds (dials[2]->getBounds().getCentreX() - channels.idealWidth() / 2, line + 4, channels.idealWidth(), 22);
     return area.withBottom (line).withTrimmedRight (layout::meterWidth + layout::gap);
 }
 } // namespace plugkit::ui::delay

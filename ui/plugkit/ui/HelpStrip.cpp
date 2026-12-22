@@ -1,6 +1,7 @@
 // New in plugkit.
 #include "HelpStrip.h"
 #include "OutputMeter.h"
+#include "OutputReadout.h"
 #include "PeakMeter.h"
 #include "staple/Help.h"
 #include "staple/controls/Knob.h"
@@ -89,8 +90,10 @@ void HelpStrip::showHelpOf (const juce::Component* component)
         }
     }
     // JUCE SafePointer needs a non-const Component, even for observation.
-    liveMeter = reading.isEmpty() ? nullptr : const_cast<juce::Component*> (component);
-    if (liveMeter != nullptr)
+    // Compensation can change under a stationary pointer or keyboard focus.
+    const bool trim = dynamic_cast<const OutputReadout*> (component) != nullptr && ! shownNow.isEmpty();
+    liveMeter = trim || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
+    if (reading.isNotEmpty())
         shownNow.text += "    " + reading;
     if (open && liveMeter != nullptr)
     {

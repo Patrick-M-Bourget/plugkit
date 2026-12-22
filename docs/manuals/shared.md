@@ -16,11 +16,13 @@
 
 1. Drag **In** at the far left of the footer to set the level feeding the effect. Turning it up can trigger more compression or open a gate sooner. An external sidechain keeps its own level.
 2. Click **In** for the gain knob and its stereo balance ring. Input Gain covers ±24 dB. Input adjustments affect both the dry and processed signal.
-3. Click **Out** to switch trays. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, the main Mix knob controls the same value. Limiter1 still protects peaks at 0% Mix during normal playback.
+3. Click **Out** to switch trays. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, open **Out** whenever you want to change Mix. The knob at the right of the main panel controls Width and its outer ring controls Duck. Limiter1 still protects peaks at 0% Mix during normal playback.
 4. Use **A** for automatic gain compensation. Listen again, then drag **Out** to match levels by ear. The method used by each effect is described in its guide.
 5. The Output ring balances left and right in **L/R**, or centre and sides in **M/S**. Click the mode to switch. **Ø** flips polarity. Balance controls require stereo.
 
-Double-click a gain face or footer value for 0 dB. Double-click a ring to centre it. Press Return on a focused knob or ring to enter a value. Press Escape to dismiss the tray.
+**Out** shows the manual trim, just like the Output knob. Hover over Out or focus it with Tab to see any Auto Gain adjustment in the helper strip. For example, with +1 dB of trim and +3 dB of compensation, Out still reads +1 dB. Watch the output meter for the signal level. [See the trim and Auto Gain together in Limiter1](images/limiter1-auto-trim.png).
+
+Double-click a gain face or footer value for 0 dB. Pressing Home on **In** or **Out** also resets that trim. Resetting Out leaves Auto Gain on if it was enabled. Double-click a ring to centre it. Press Return on a focused knob or ring to enter a value. Press Escape to dismiss the tray.
 
 **Preset changes** recall Mix and Auto Gain. Check Mix after changing presets on an effects return. Both trims, both pans, Pan Mode and polarity stay in place. A/B comparison and saved DAW sessions include these settings.
 

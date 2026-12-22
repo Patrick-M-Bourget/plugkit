@@ -125,6 +125,14 @@ juce::Range<double> ParameterRing::filled()
 }
 
 //==============================================================================
+void ParameterRing::setLiveAmount (double fraction)
+{
+    const auto next = std::isfinite (fraction) ? juce::jlimit (0.0, 1.0, fraction) : 0.0;
+    if (activity && juce::approximatelyEqual (*activity, next)) return;
+    activity = next;
+    knob.repaint();
+}
+
 void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre, float radius)
 {
     namespace refined = tokens::knob::refined;
@@ -155,9 +163,14 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
     else
     {
         const auto span = filled();
-        g.setColour (onColour);
+        g.setColour (activity ? onColour.withMultipliedAlpha (lit ? 0.8f : 0.5f) : onColour);
         if (! juce::approximatelyEqual (span.getStart(), span.getEnd()))
             g.strokePath (arc (angleOf (span.getStart()), angleOf (span.getEnd())), lane);
+        if (isEnabled() && fill == Fill::fromStart && liveAmount() > 0.0 && at > 0.0)
+        {
+            g.setColour (onColour);
+            g.strokePath (arc (angleOf (0.0), angleOf (std::min (at, liveAmount()))), lane);
+        }
     }
     // A dot at the value.
     const float end = angleOf (at);

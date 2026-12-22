@@ -3,8 +3,8 @@
 The bottom bar shared by every plugin, holding the global settings.
 
 Use one radial highlight across the 44 px footer slot and the helper strip. Fade the highlight to transparent at every edge. Keep the controls and help text crisp over the window. Set the hint under the first setting with a shallow shadow that fades out at both ends. Align the collapse chevron with UI Scale. The icon targets remain 28 px square.
-- Selectors begin at the left inset. Their positions stay fixed when the header’s Global Bypass changes.
-- **Right: Advanced, then the readouts.** A plugin with advanced controls starts its right-hand side with plugkit-ui's `FooterAdvanced`: "Advanced" as a plain text button in `text-2` (`text-1` on hover), padded as a selector is, with eq1's 10 px chevron 8 px after it, pointing down in both states, and its text in `text-1` on `fill-2` while open. It opens and closes the advanced row above the control row, as editor state, not a parameter; a screen reader reads it as the toggle "Advanced controls". `footer::gap` after it come the plugin's readouts, among them the **Output readout**, which opens the Output popover, then the **UI Scale** menu. eq1 has the Gain Scale (100%) before its Output readout. Every plugin's Output popover is plugkit-ui's `OutputPopover`, eq1's: Output Gain with Pan Mode, Output Pan, then Phase Invert and Auto Gain; a plugin whose output has them adds its optional pieces (`OutputExtras`), a Ceiling knob beside Output Gain with the limiter's Gain Reduction in its ring, Dry and Wet sliders under Output Pan, and the Limiter's "L" after Auto Gain, as comp1 does.
+- **Left** starts with In. Place product selectors and readouts between In and Out.
+- **Right** holds Out, the optional view switch and UI Scale. Input Gain, Output Gain and Mix share the 56 px refined knob. Gain controls have a pan ring. The Output tray also includes Pan Mode, Phase Invert and Auto Gain. Comp1 can show extra controls for older sessions.
 - **View icon.** A session with a Compact view automatically gets one `ViewSwitch` button between Output and UI Scale. Show the small window to enter Compact and the large window to return to Full. The tooltip and accessible title describe the destination. Session restore and the View menu keep the icon in sync.
 - **Far right.** Reserve the diagonal arrows for UI Scale.
 
@@ -19,7 +19,7 @@ Every footer selector has eq1's look, as its Analyzer selector, "Analyzer [Pre +
 
 A **footer readout** (plugkit-ui's `FooterReadout`) shows a setting set once rather than ridden, as text: "SAT +6.0 dB". It is a plain text button in `text-1`, with `fill-1` behind it on hover. It is drawn in `text-4` while its setting is not applied, and on `fill-2` while its popover is open. Given less than its full width, it shows only its short label ("SAT"); it is never hidden, and a screen reader still reads its whole text.
 
-The **Output readout** is one, shared by every plugin (`OutputReadout`). It shows Output Gain, plus Auto Gain's estimate while Auto Gain is on, as a signed level to one decimal (`+0.0 dB`), or `−inf dB` at Output Gain's silent bottom; it is not applied while Global Bypass is on. Its label is "OUT".
+The **In** and **Out** readouts show manual trim in dB to one decimal place. Report Auto Gain separately through contextual help and accessibility descriptions. Double-click or Home resets the selected trim.
 
 Use `FooterPopoverFrame::attachTo` for a readout that opens a panel. Its chevron stays down when closed and open, matching Advanced. Leave the chevron off values with no panel. Reserve `OutputReadout::preferredWidth()` so the neighbouring controls stay still during gain changes.
 

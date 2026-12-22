@@ -454,13 +454,15 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     processor.set ("reverb_space", 1.25f);
     CHECK (wheel->choiceDots()->position() == 1.25f);
     CHECK (study->choiceDots()->position() == 1.25f);
-    auto* tab = harness::findChild<staple::SectionTab> (*frame, [] (auto& item) { return item.getName() == "Duck & Gate"; });
+    auto* tab = harness::findChild<staple::SectionTab> (*frame, [] (auto& item) { return item.getName() == "Gate"; });
     auto* card = harness::findChild<staple::SlideOutPanel> (*frame);
     REQUIRE (tab != nullptr);
     REQUIRE (card != nullptr);
     tab->setOpen (true);
     CHECK (card->isVisible());
-    auto* key = harness::findChild<staple::ChoiceChip> (*card);
+    auto* selector = harness::findChild<plugkit::ui::FooterSelector> (*frame, [] (auto& item) { return item.getLabel() == "Key"; });
+    REQUIRE (selector != nullptr);
+    auto* key = &selector->chip();
     REQUIRE (key != nullptr);
     key->pick (1);
     CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
@@ -482,24 +484,25 @@ TEST_CASE ("Gallery Reverb keeps the shared Decay wheel inside the curved editor
     tab->openButton()->onClick();
     CHECK_FALSE (card->isVisible());
     CHECK (tab->isActive());
-    tab->powerButton()->setToggleState (true, juce::sendNotificationSync);
+    CHECK (tab->powerButton() == nullptr);
+    processor.set ("reverb_gate_bypass", 1);
     CHECK_FALSE (tab->isActive());
     CHECK (processor.parameter ("bypass").getValue() < 0.5f);
     tab->face().onClick();
     CHECK (card->isVisible());
-    CHECK_FALSE (tab->isActive());
-    CHECK_FALSE (key->isEnabled());
     CHECK_FALSE (sync->isEnabled());
     CHECK_FALSE (card->firstKnob().isEnabled());
-    CHECK (tab->powerButton()->isEnabled());
+    auto* restore = harness::findChild<staple::IconButton> (*card, [] (auto& b) { return b.getTitle() == "Restore Duck and Gate"; });
+    REQUIRE (restore != nullptr);
+    CHECK (restore->isEnabled());
     CHECK (processor.parameter ("reverb_gate").getValue() > 0.5f);
     CHECK (processor.parameter ("reverb_key").getValue() > 0.5f);
-    card->hideCard();
-    CHECK_FALSE (tab->isOpen());
-    tab->powerButton()->setToggleState (false, juce::sendNotificationSync);
+    processor.set ("reverb_gate_bypass", 0);
     CHECK (tab->isActive());
     CHECK (key->isEnabled());
     CHECK (card->firstKnob().isEnabled());
+    card->hideCard();
+    CHECK_FALSE (tab->isOpen());
     CHECK (gallery::preview::gateHoldMs (123, true, 9, 120) == 250);
     CHECK (gallery::preview::gateHoldMs (123, false, 9, 120) == 123);
 }
@@ -1477,9 +1480,10 @@ TEST_CASE ("Gallery compressor gates before compression and uses timing for make
     p.set ("ratio", 4);
     p.set ("comp_threshold", -28);
     p.set ("comp_attack", 1);
-    const auto fast = c.outputTrim();
+    const auto fast = c.makeupDb();
     p.set ("comp_attack", 30);
-    CHECK (fast > c.outputTrim() + 1);
+    CHECK (fast > c.makeupDb() + 1);
+    CHECK (std::abs (c.outputTrim()) < 0.01);
     p.set ("gate_on", 1);
     p.set ("bypass", 1);
     c.advance (0.2);
@@ -1854,9 +1858,11 @@ TEST_CASE ("Gallery Duck and Gate share a key selector and undo the source chang
         REQUIRE (frame != nullptr);
         auto* panel = harness::findChild<staple::SlideOutPanel> (*frame);
         REQUIRE (panel != nullptr);
-        auto* key = harness::findChild<staple::ChoiceChip> (*panel);
+        auto* selector = harness::findChild<plugkit::ui::FooterSelector> (*frame, [] (auto& item) { return item.getLabel() == "Key"; });
+        REQUIRE (selector != nullptr);
+        auto* key = &selector->chip();
         REQUIRE (key != nullptr);
-        CHECK (staple::helpAt (key).title == "Key Source");
+        CHECK (staple::helpAt (key).title == "Key");
         CHECK (staple::helpAt (key).text.contains ("simulated"));
         REQUIRE (panel->threshold().readLevel != nullptr);
         CHECK (std::isfinite (panel->threshold().readLevel()));
@@ -1866,7 +1872,7 @@ TEST_CASE ("Gallery Duck and Gate share a key selector and undo the source chang
         const auto steps = history.undoSteps();
         REQUIRE (source.getValue() < 0.5f);
         key->pick (1);
-        CHECK (key->getButtonText() == "Sidechain");
+        CHECK (key->getButtonText() == "External");
         CHECK (source.getValue() > 0.5f);
         REQUIRE (history.undoSteps() == steps + 1);
         history.undo();
@@ -2100,11 +2106,13 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* strip = harness::findChild<staple::ControlStrip> (page);
     auto* wheel = harness::findChild<staple::Wheel> (page);
     auto* mix = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.labelText().equalsIgnoreCase ("Mix"); });
-    auto* tab = harness::findChild<staple::SectionTab> (page, [] (auto& c) { return c.getName() == "Duck & Gate"; });
+    auto* tab = harness::findChild<staple::SectionTab> (page, [] (auto& c) { return c.getName() == "Gate"; });
     auto* card = harness::findChild<staple::SlideOutPanel> (page);
     REQUIRE (strip != nullptr);
     REQUIRE (wheel != nullptr);
-    REQUIRE (mix != nullptr);
+    CHECK (mix == nullptr);
+    auto* width = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.labelText().equalsIgnoreCase ("Width"); });
+    REQUIRE (width != nullptr);
     REQUIRE (tab != nullptr);
     REQUIRE (card != nullptr);
     REQUIRE (wheel->satellite() != nullptr);
@@ -2120,7 +2128,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
         CHECK (wheel->getBounds() == original);
         CHECK (wheel->getBounds().getCentreX() == strip->getBounds().getCentreX());
         CHECK (tone->getY() + tone->labelTop() == wheel->getY() + wheel->labelTop());
-        CHECK (mix->getY() + mix->labelTop() == wheel->getY() + wheel->labelTop());
+        CHECK (width->getY() + width->labelTop() == wheel->getY() + wheel->labelTop());
         CHECK (tone->getLocalBounds().contains (tone->knob().getBounds()));
         CHECK (strip->getBounds().contains (tone->getBounds()));
     };
@@ -2128,15 +2136,16 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     tab->setOpen (true);
     REQUIRE (card->isVisible());
     checkAlignment();
-    auto& duck = card->firstKnob();
+    REQUIRE (ring ("Duck") != nullptr);
+    auto& duck = *ring ("Duck");
     REQUIRE (duck.isEnabled());
     duck.setValue (35, juce::sendNotificationSync);
     tab->setOpen (false);
     CHECK_FALSE (card->isVisible());
     CHECK (std::abs (p.delayBindings().read().duck - 0.35) < 0.001);
     REQUIRE (ring ("Low Cut") != nullptr);
-    REQUIRE (ring ("Width") != nullptr);
-    ring ("Width")->setValue (35, juce::sendNotificationSync);
+    REQUIRE (ring ("Wow") != nullptr);
+    width->knob().setValue (35, juce::sendNotificationSync);
     CHECK (std::abs (p.delayBindings().read().width - 0.35) < 0.001);
     p.set ("delay_mode", 2);
     checkAlignment();
@@ -2250,11 +2259,11 @@ TEST_CASE ("Gallery Delay shows the whole strip and shares edits with its timing
         REQUIRE (panel != nullptr);
         const auto original = wheel->getBounds();
         const auto closed = panel->getBounds();
-        for (const auto* name : { "Pitch", "Resonance" })
+        for (const auto* name : { "Pitch", "Diffuse", "Feel", "Tone", "Drive", "Width" })
         {
             auto* dial = harness::findChild<staple::LabelledKnob> (*frame, [name] (auto& c) { return c.getName() == name; });
             REQUIRE (dial != nullptr);
-            CHECK (dial->knob().paintFaceContent != nullptr);
+            if (juce::String (name) == "Pitch") CHECK (dial->knob().paintFaceContent != nullptr);
             CHECK (closed.contains (dial->getBounds()));
         }
         auto matches = [] (auto& k) { return k.getName() == "Feel"; };
@@ -2884,7 +2893,9 @@ TEST_CASE ("Gallery output follows the production gain, mute, Auto Gain and bypa
     CHECK (std::abs (standard.read().outputDb + 6) < 0.01);
     CHECK (reads == 0);
     p.set ("auto_gain", 1);
-    CHECK (std::abs (standard.read().outputDb + 3) < 0.01);
+    const auto compensated = standard.read();
+    CHECK (std::abs (compensated.outputDb + 6) < 0.01);
+    CHECK (std::abs (compensated.correctionDb - 3) < 0.01);
     CHECK (reads == 1);
     p.set ("bypass", 1);
     CHECK (standard.read().notApplied);

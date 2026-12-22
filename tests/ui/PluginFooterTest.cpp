@@ -2,6 +2,7 @@
 // items sit, their Tab order, what the Output readout shows from the plugin's reading, and a plugin's own tick.
 
 #include "TestProcessor.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/PluginFooter.h"
@@ -140,4 +141,24 @@ TEST_CASE ("Output reserves space for gain changes and only shows an arrow when 
         CHECK (panel.outputReadout().getBounds() == location);
         CHECK_FALSE (panel.outputReadout().isShrunk());
     }
+}
+
+TEST_CASE ("Footer keeps manual trim stable as compensation changes and clears help on bypass")
+{
+    Host host;
+    Footer footer (host, true, false);
+    auto& out = footer.outputReadout();
+    for (double correction : { 3.0, -2.5, 0.0 })
+    {
+        host.reading = { 1.0, false, false, correction };
+        footer.refresh();
+        CHECK (out.getButtonText() == "+1.0 dB");
+        CHECK (staple::helpTextOf (out).contains ("Auto Gain") == (correction != 0.0));
+        if (correction != 0.0)
+            CHECK (out.getDescription().contains (plugkit::ui::outputReadoutText (correction)));
+    }
+    host.reading = { 0.0, true, false, 3.0 };
+    footer.refresh();
+    CHECK (out.getDescription().isEmpty());
+    CHECK_FALSE (staple::helpTextOf (out).contains ("Auto Gain"));
 }

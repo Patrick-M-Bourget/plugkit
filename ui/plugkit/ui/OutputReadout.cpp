@@ -21,7 +21,7 @@ juce::String outputReadoutText (double db, double silentDb)
 
 OutputReadout::OutputReadout (bool input)
     : FooterReadout (input ? "Input" : "Output", input ? "IN" : "OUT",
-                     input ? "Input: trim before processing" : "Output: Output Gain, with Auto Gain's estimate while Auto Gain is on. Click for the output controls"),
+                     input ? "Input: trim before processing" : "Output: trim after processing. Click for output controls"),
       isInput (input)
 {
     setButtonText (outputReadoutText (0.0));

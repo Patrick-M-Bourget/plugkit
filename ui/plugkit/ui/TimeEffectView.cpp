@@ -34,7 +34,7 @@ void TimeEffectView::configureFreeze (staple::IconButton& button, const juce::St
     staple::setHelp (button, help + " Click to latch or hold and release.", "Freeze");
 }
 
-const char* TimeEffectView::missingSidechainText = "No sidechain connected. Send one from your DAW, or set Key to Input.";
+const char* TimeEffectView::missingSidechainText = "No sidechain connected. Send one from your DAW, or set Key to Internal.";
 
 // ---- Handle -----------------------------------------------------------------------------------------------------
 

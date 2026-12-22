@@ -1,4 +1,5 @@
 #include "PluginFooter.h"
+#include "FooterSelector.h"
 #include "EditorShell.h"
 
 #include "staple/Tokens.h"
@@ -6,6 +7,7 @@
 #include "staple/controls/TextChip.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace plugkit::ui
@@ -20,7 +22,7 @@ PluginFooter::Config PluginFooter::Config::standardOutput (juce::AudioProcessorV
     jassert (bypass != nullptr);
     result.read = [reader = OutputParameterReader (state, options.ids), bypass, correction = std::move (correctionDb)] {
         const double adjustment = correction && reader.autoGain() ? correction() : 0.0;
-        return Reading { reader.read().gainDb + adjustment, bypass->load() >= 0.5f };
+        return Reading { reader.read().gainDb, bypass->load() >= 0.5f, false, adjustment };
     };
     result.popover = std::move (options);
     return result;
@@ -139,6 +141,21 @@ void PluginFooter::tick (double)
         output.setButtonText (text);
         changed = true;
     }
+    if (popover)
+    {
+        juce::StringArray details;
+        if (reading.parallel)
+            details.add ("Parallel compression on: Dry is mixed in");
+        if (! reading.notApplied && std::isfinite (reading.correctionDb) && std::abs (reading.correctionDb) >= 0.05)
+            details.add ("Auto Gain: " + outputReadoutText (reading.correctionDb));
+        const auto description = details.joinIntoString (". ");
+        if (description != output.getDescription())
+            output.setDescription (description);
+        const auto help = (description.isEmpty() ? juce::String() : description + ". ")
+                        + "Click for output controls. Drag to trim. Shift for fine steps. Double-click or Home resets trim.";
+        if (staple::helpTextOf (output) != help)
+            staple::setHelp (output, help, "Output");
+    }
     changed = tickItems (reading) || changed;
     if (changed)
         resized();
@@ -175,10 +192,33 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
         row.removeFromRight (footer::gap);
         item->component->setBounds (row.removeFromRight (item->idealWidth()));
     }
-    // Keep a gap before Output. Shorten descriptive readouts before clipping a selector.
-    int spare = row.getWidth();
+    // Measure full labels on every resize so expanding the window restores the
+    // standard inset. Only tighten selectors if shortening readouts cannot fit.
+    int spare = row.getWidth(), recoverable = 0, selectors = 0;
     for (const auto& item : left)
-        spare -= item.idealWidth() + footer::gap;
+    {
+        if (auto* selector = dynamic_cast<FooterSelector*> (item.component))
+        {
+            selector->chip().setPadding (footer::selectorPaddingLeft, footer::selectorPaddingRight);
+            ++selectors;
+        }
+        const int width = item.idealWidth();
+        spare -= width + footer::gap;
+        if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+            recoverable += std::max (0, width - readout->getShrunkWidth());
+    }
+    if (selectors && spare + recoverable < 0)
+    {
+        const int needed = (-spare - recoverable + selectors - 1) / selectors;
+        const float inset = std::max (4.0f, (footer::selectorPaddingLeft + footer::selectorPaddingRight - needed) * 0.5f);
+        for (const auto& item : left)
+            if (auto* selector = dynamic_cast<FooterSelector*> (item.component))
+            {
+                const int before = item.idealWidth();
+                selector->chip().setPadding (inset, inset);
+                spare += before - item.idealWidth();
+            }
+    }
     row.removeFromRight (footer::gap);
     for (auto& item : left)
     {

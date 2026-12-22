@@ -17,8 +17,8 @@ namespace plugkit::ui
 // silent bottom (comp1's) leaves silentDb out.
 juce::String outputReadoutText (double db, double silentDb = -std::numeric_limits<double>::infinity());
 
-// The footer gain readouts share a drag target. Output shows Output Gain plus Auto
-// Gain's estimate while Auto Gain is on, as text the plugin sets (outputReadoutText) on its editor's tick. Its popover is
+// Both footer readouts show the editable trim. Auto Gain is reported separately in help.
+// The Output popover is
 // the plugin's output popover. It is not applied while Global Bypass is on.
 //
 // makeDraggable lets a drag, the up and down keys and a double-click (0 dB) move Output Gain, as eq1's does (eq1#242):

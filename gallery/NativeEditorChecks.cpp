@@ -277,6 +277,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (200);
                 check (! input.isShowing() && output.isShowing() && mix->isShowing(), "exclusive output tray");
                 save ("-output");
+                const float wasAuto = studies.parameterState().getRawParameterValue ("auto_gain")->load();
+                studies.set ("auto_gain", 1);
+                studies.set ("output_gain", -3);
+                pump (150);
+                check (out.getButtonText().endsWith (outputReadoutText (-3.0)), "manual trim with Auto Gain");
+                out.keyPressed (juce::KeyPress (juce::KeyPress::homeKey));
+                pump (100);
+                check (out.getButtonText().endsWith (outputReadoutText (0.0))
+                       && std::abs (out.outputGain().getValue()) < 0.01, "trim reset with Auto Gain");
+                if (info.slug == "limiter1")
+                {
+                    auto& help = editor->helpStrip();
+                    const auto drive = studies.parameterState().getRawParameterValue ("limiter_gain")->load();
+                    studies.set ("limiter_gain", 4);
+                    pump (120);
+                    help.showHelpOf (&out);
+                    studies.set ("limiter_gain", 6);
+                    pump (480);
+                    check (help.shown().text.contains (outputReadoutText (-6.0)), "live Auto Gain help");
+                    save ("-auto-trim");
+                    studies.set ("limiter_gain", drive);
+                    help.showHelpOf (nullptr);
+                }
+                studies.set ("auto_gain", wasAuto);
                 studies.set ("mix", 45);
                 pump (80);
                 check (std::abs (mix->getValue() - 45) < 0.01, "mix from study");
@@ -1104,42 +1128,60 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const bool reverb = info.slug == "reverb1";
                     const auto* gate = reverb ? "reverb_gate" : "gate_on";
                     const bool wasOn = studies.parameter (gate).getValue() > 0.5f;
-                    auto& release = reverb ? slide->firstKnob() : slide->secondKnob();
+                    auto& release = slide->firstKnob();
+                    auto* duck = first<staple::ParameterRing> (*editor, "Duck", true);
+                    auto* width = first<staple::LabelledKnob> (*editor, "Width", true);
+                    auto* key = first<FooterSelector> (*editor, "Key", true);
+                    if (! duck || ! width || ! key) return false;
+                    check (duck->getBounds() == width->knob().getBounds() + width->getPosition(), "Duck surrounds Width");
+                    check (! first<staple::LabelledKnob> (*editor, "Mix", true), "Mix only in Out");
+                    juce::StringArray keyNames;
+                    const auto menu = key->chip().menu();
+                    for (juce::PopupMenu::MenuItemIterator item (menu); item.next();)
+                        keyNames.add (item.getItem().text);
+                    check (keyNames == juce::StringArray { "Internal", "External" }, "Key follows Gate1");
+                    if (! reverb)
+                    {
+                        auto* wow = first<staple::ParameterRing> (*editor, "Wow", true);
+                        auto* drive = first<staple::LabelledKnob> (*editor, "Drive", true);
+                        check (drive && wow && wow->getBounds() == drive->knob().getBounds() + drive->getPosition(), "Wow surrounds Drive");
+                    }
                     auto* sync = first<staple::IconButton> (*slide, "Gate Hold Sync", true);
                     studies.set (gate, 0);
                     pump (100);
                     check (! slide->threshold().isEnabled() && ! release.isEnabled(), "gate off");
                     save ("-gate-off");
                     if (reverb) check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
-                    else check (slide->firstKnob().isEnabled(), "Duck stays independent");
+                    check (duck->isEnabled() && width->isEnabled() && key->isEnabled(), "Duck stays independent");
+                    const auto* duckId = reverb ? "reverb_duck" : "delay_duck";
+                    const auto beforeDuck = duck->getValue();
+                    const auto beforeWidth = width->knob().getValue();
+                    duck->setValue (42, juce::sendNotificationSync);
+                    pump (100);
+                    check (std::abs (studies.parameter (duckId).getValue() - 0.42f) < 0.001f
+                           && juce::approximatelyEqual (beforeWidth, width->knob().getValue()), "independent Duck ring reaches study");
+                    editor->helpStrip().showHelpOf (duck);
+                    pump (150);
+                    save ("-duck-amount");
+                    editor->helpStrip().showHelpOf (nullptr);
+                    duck->setValue (beforeDuck, juce::sendNotificationSync);
                     studies.set (gate, 1);
                     pump (100);
-                    check (slide->threshold().isEnabled(), "gate on");
                     if (reverb)
                     {
-                        auto* amount = first<FooterReadout> (*slide, "Duck amount", true);
-                        if (! amount) return false;
-                        const float beforeDuck = studies.parameter ("reverb_duck").getValue();
-                        amount->setting().setValue (42, juce::sendNotificationSync);
-                        pump (100);
-                        check (std::abs (studies.parameter ("reverb_duck").getValue() - 0.42f) < 0.001f, "Duck readout reaches the study");
-                        save ("-duck-amount");
-                        studies.set ("reverb_duck", studies.parameter ("reverb_duck").convertFrom0to1 (beforeDuck));
                         const bool wasAuto = studies.parameter ("reverb_gate_auto").getValue() > 0.5f;
                         studies.set ("reverb_gate_auto", 1);
                         pump (100);
-                        check (sync && sync->isEnabled() && ! release.isEnabled(), "Auto keeps Hold Sync available");
+                        check (sync && sync->isEnabled() && ! release.isEnabled() && ! slide->threshold().isEnabled(), "Auto keeps Hold Sync available");
                         save ("-slide-auto");
                         studies.set ("reverb_gate_auto", 0);
                         pump (100);
-                        check (release.isEnabled(), "manual Release");
+                        check (release.isEnabled() && slide->threshold().isEnabled(), "manual Release");
                         save ("-slide-on");
-                        auto* duck = first<staple::ParameterRing> (*editor, "Duck", true);
-                        auto* tab = first<staple::SectionTab> (*editor, "Duck & Gate", true);
                         studies.set ("reverb_gate_bypass", 1);
                         pump (150);
-                        check (! slide->isEnabled() && ! amount->isEnabled() && duck && ! duck->isEnabled() && tab && tab->powerButton()
-                               && tab->powerButton()->isEnabled(), "Duck and Gate bypass leaves a way back");
+                        auto* restore = first<staple::IconButton> (*slide, "Restore Duck and Gate", true);
+                        check (! duck->isEnabled() && width->isEnabled() && restore && restore->isEnabled(), "legacy bypass leaves a way back");
                         save ("-section-off");
                         studies.set ("reverb_gate_bypass", 0);
                         pump (150);
@@ -1148,7 +1190,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     }
                     else
                     {
-                        check (release.isEnabled(), "gate Release");
+                        check (release.isEnabled() && slide->threshold().isEnabled(), "gate Release");
                         save ("-slide-on");
                     }
                     studies.set (gate, wasOn ? 1 : 0);
@@ -1160,13 +1202,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
-                auto* gateTab = first<staple::SectionTab> (*editor, "Duck & Gate", true);
+                auto* gateTab = first<staple::SectionTab> (*editor, "Gate", true);
                 if (! gateTab) return false;
                 const auto open = gateTab->isOpen();
                 gateTab->setOpen (true);
                 pump (350);
-                if (reverb ? ! checkSlideOut (staple::Icon::release)
-                           : ! checkSlideOut (staple::Icon::duck, staple::Icon::release)) return false;
+                if (! checkSlideOut (staple::Icon::release)) return false;
                 gateTab->setOpen (open);
                 pump (350);
                 auto* tabs = first<staple::SegmentedSwitch> (*editor, "View");
@@ -1221,10 +1262,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     return ring && ring->isEnabled() == enabled;
                 };
                 check (activeRing ("Spread", true), "Single enables Spread on Time");
-                for (const juce::String name : { "Feel", "Pitch", "Resonance" })
+                for (const juce::String name : { "Feel", "Pitch", "Drive", "Width" })
                 {
                     auto* knob = first<staple::Knob> (*editor, name);
-                    check (knob && knob->isShowing() && (name == "Feel" || knob->paintFaceContent), "inline delay control");
+                    check (knob && knob->isShowing() && (name != "Pitch" || knob->paintFaceContent), "inline delay control");
                 }
                 auto* stereo = first<FooterSelector> (*editor, "Stereo");
                 auto* start = first<FooterSelector> (*editor, "Start");

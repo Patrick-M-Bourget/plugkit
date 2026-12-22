@@ -212,7 +212,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         return button && button->isShowing() && button->getState() == juce::Button::buttonDown && value ("bypass") < 0.5;
     }
 
-    double outputTrim() const { return value ("output_gain") + makeupDb(); }
+    double outputTrim() const { return value ("output_gain"); }
 
     double makeupDb() const
     {
