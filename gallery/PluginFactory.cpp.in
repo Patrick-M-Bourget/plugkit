@@ -12,6 +12,17 @@ Momentary momentaryControl (T& processor)
         return { [&processor] { return processor.freezeOn(); }, [&processor] (bool on) { processor.setFreeze (on); } };
     return {};
 }
+
+template <typename T>
+void connectListen (T& processor, GalleryProcessor& studies, StudyBindings& bindings)
+{
+    if constexpr (requires { processor.keyListen(); processor.setKeyListen (false); })
+    {
+        bindings.attachments.push_back (std::make_unique<juce::ParameterAttachment> (studies.wetListen,
+            [&processor] (float on) { processor.setKeyListen (on > 0.5f); }));
+        bindings.refresh = [&processor, &studies] { studies.wetListen = processor.keyListen(); };
+    }
+}
 }
 
 extern const Product product_@product@ {
@@ -20,6 +31,9 @@ extern const Product product_@product@ {
         return std::make_unique<@product@::PluginProcessor> (folder.getChildFile ("settings.xml"), folder.getChildFile ("Presets"));
     },
     productSession<@product@::PluginProcessor>,
-    [] (juce::AudioProcessor& processor) { return momentaryControl (static_cast<@product@::PluginProcessor&> (processor)); }
+    [] (juce::AudioProcessor& processor) { return momentaryControl (static_cast<@product@::PluginProcessor&> (processor)); },
+    [] (juce::AudioProcessor& processor, GalleryProcessor& studies, StudyBindings& bindings) {
+        connectListen (static_cast<@product@::PluginProcessor&> (processor), studies, bindings);
+    }
 };
 } // namespace gallery

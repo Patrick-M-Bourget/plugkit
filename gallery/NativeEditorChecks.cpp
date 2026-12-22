@@ -1103,9 +1103,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (accepted && listen->isLit(), "audition on while Space held");
                 if (info.slug == "gate1")
                     check (studies.parameter ("gate_listen").getValue() > 0.5f, "Key Listen reaches study");
+                const bool wetKey = info.slug == "delay1" || info.slug == "reverb1";
+                if (wetKey)
+                {
+                    check (studies.wetListen.get(), "Key Listen reaches wet study");
+                    save ("-key-listen");
+                }
                 listen->keyStateChanged (false);
                 pump (100);
                 check (! listen->isLit(), "audition off on release");
+                if (wetKey) check (! studies.wetListen.get(), "wet Key Listen ends on release");
                 if (info.slug == "gate1")
                     check (studies.parameter ("gate_listen").getValue() < 0.5f, "Key Listen ends in study");
                 return true;
@@ -1151,7 +1158,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (100);
                     check (! slide->threshold().isEnabled() && ! release.isEnabled(), "gate off");
                     save ("-gate-off");
-                    if (reverb) check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
+                    check (sync && ! sync->isEnabled(), "gate off disables Hold Sync");
                     check (duck->isEnabled() && width->isEnabled() && key->isEnabled(), "Duck stays independent");
                     const auto* duckId = reverb ? "reverb_duck" : "delay_duck";
                     const auto beforeDuck = duck->getValue();
@@ -1167,17 +1174,25 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     duck->setValue (beforeDuck, juce::sendNotificationSync);
                     studies.set (gate, 1);
                     pump (100);
+                    const auto* autoId = reverb ? "reverb_gate_auto" : "delay_gate_auto";
+                    const auto* syncId = reverb ? "reverb_hold_sync" : "delay_hold_sync";
+                    const bool wasAuto = studies.parameter (autoId).getValue() > 0.5f;
+                    const bool wasSync = studies.parameter (syncId).getValue() > 0.5f;
+                    studies.set (autoId, 1);
+                    pump (100);
+                    check (sync && sync->isEnabled() && ! release.isEnabled() && ! slide->threshold().isEnabled(), "Auto keeps Hold Sync available");
+                    if (! sync) return false;
+                    sync->setToggleState (! wasSync, juce::sendNotificationSync);
+                    pump (100);
+                    check ((studies.parameter (syncId).getValue() > 0.5f) != wasSync, "Hold Sync reaches study");
+                    save ("-slide-auto");
+                    studies.set (syncId, wasSync ? 1 : 0);
+                    studies.set (autoId, 0);
+                    pump (100);
+                    check (release.isEnabled() && slide->threshold().isEnabled(), "manual Release");
+                    save ("-slide-on");
                     if (reverb)
                     {
-                        const bool wasAuto = studies.parameter ("reverb_gate_auto").getValue() > 0.5f;
-                        studies.set ("reverb_gate_auto", 1);
-                        pump (100);
-                        check (sync && sync->isEnabled() && ! release.isEnabled() && ! slide->threshold().isEnabled(), "Auto keeps Hold Sync available");
-                        save ("-slide-auto");
-                        studies.set ("reverb_gate_auto", 0);
-                        pump (100);
-                        check (release.isEnabled() && slide->threshold().isEnabled(), "manual Release");
-                        save ("-slide-on");
                         studies.set ("reverb_gate_bypass", 1);
                         pump (150);
                         auto* restore = first<staple::IconButton> (*slide, "Restore Duck and Gate", true);
@@ -1186,13 +1201,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         studies.set ("reverb_gate_bypass", 0);
                         pump (150);
                         check (slide->isEnabled() && duck && duck->isEnabled() && release.isEnabled(), "restore wet section");
-                        studies.set ("reverb_gate_auto", wasAuto ? 1 : 0);
                     }
-                    else
-                    {
-                        check (release.isEnabled() && slide->threshold().isEnabled(), "gate Release");
-                        save ("-slide-on");
-                    }
+                    studies.set (autoId, wasAuto ? 1 : 0);
                     studies.set (gate, wasOn ? 1 : 0);
                     pump (100);
                 }
@@ -1212,9 +1222,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (350);
                 auto* tabs = first<staple::SegmentedSwitch> (*editor, "View");
                 auto* freeze = first<staple::IconButton> (*editor, "Freeze");
-                if (! tabs || ! tabs->isShowing() || ! freeze) return false;
+                auto* listen = first<staple::IconButton> (*editor, "Key Listen", true);
+                if (! tabs || ! tabs->isShowing() || ! freeze || ! listen) return false;
+                if (! checkAudition ("Key Listen")) return false;
+                const auto phones = editor->getLocalArea (listen, listen->getLocalBounds());
                 const auto row = editor->getLocalArea (tabs, tabs->getLocalBounds());
                 const auto button = editor->getLocalArea (freeze, freeze->getLocalBounds());
+                check (button.getRight() < phones.getX() && button.getCentreY() == phones.getCentreY(), "Key Listen beside Freeze");
                 check (row.getRight() < button.getX() && row.getCentreY() == button.getCentreY(), "view tabs and Freeze");
                 const juce::StringArray views = reverb ? juce::StringArray { "Tail", "Room", "Field", "Frequency" }
                                                        : juce::StringArray { "Trail", "Field", "Frequency" };
@@ -1233,8 +1247,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             {
                 using Wheel = staple::Wheel;
                 auto* time = first<Wheel> (*editor, {}, true);
-                auto* style = first<FooterSelector> (*editor, "Style", true);
-                if (! time || ! style || ! time->satellite() || ! time->choiceDots()) return false;
+                check (! first<FooterSelector> (*editor, "Style"), "Style lives on Time only");
+                if (! time || ! time->satellite() || ! time->choiceDots()) return false;
                 check (time->labelText().equalsIgnoreCase ("Time") && time->satellite()->isShowing()
                        && time->satellite()->getName() == "Feedback", "Time wheel with Feedback satellite");
                 const auto corner = [&] (Wheel::Corner location, const char* name) {
@@ -1250,13 +1264,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 groupedChoice ([&] { dots->pick (targetStyle); });
                 pump (160);
                 const auto voice = studies.delayBindings().read();
-                check (dots->chosen() == targetStyle && style->chip().getButtonText() == dots->chosenName()
+                check (dots->chosen() == targetStyle && static_cast<int> (voice.style) == targetStyle
                        && std::abs (voice.lowCutHz - (targetStyle ? 80 : 0)) < 0.1
                        && std::abs (voice.toneHz - (targetStyle ? 6000 : 0)) < 0.1
                        && history.undoSteps() == beforeStyle + 1, "dot updates Style and both filters in one edit");
                 if (history.undoSteps() > beforeStyle) history.undo();
                 pump (160);
-                check (dots->chosen() == originalStyle && style->chip().getButtonText() == dots->chosenName(), "undo restores Style");
+                check (dots->chosen() == originalStyle && static_cast<int> (studies.delayBindings().read().style) == originalStyle, "undo restores Style");
                 const auto activeRing = [&] (const char* name, bool enabled) {
                     auto* ring = first<staple::ParameterRing> (*time, name, true);
                     return ring && ring->isEnabled() == enabled;

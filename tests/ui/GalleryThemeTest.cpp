@@ -1904,6 +1904,21 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
             return item;
         };
         auto* freeze = button ("Freeze");
+        auto* listen = button ("Key Listen");
+        CHECK (listen->getX() >= freeze->getRight());
+        CHECK (listen->getBounds().getCentreY() == freeze->getBounds().getCentreY());
+        const auto edits = session.editHistory().undoSteps();
+        listen->setState (juce::Button::buttonDown);
+        CHECK (p.wetListen.get());
+        CHECK (listen->isLit());
+        listen->setState (juce::Button::buttonNormal);
+        CHECK_FALSE (p.wetListen.get());
+        CHECK_FALSE (listen->isLit());
+        CHECK (session.editHistory().undoSteps() == edits);
+        p.set ("bypass", 1);
+        CHECK_FALSE (listen->isEnabled());
+        p.set ("bypass", 0);
+        CHECK (listen->isEnabled());
         const bool delay = info->slug == "delay1";
         if (! delay)
         {
@@ -1964,7 +1979,7 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         REQUIRE (view->isFrozen());
         const auto views = view->getLocalArea (&view->viewSwitch(), view->viewSwitch().getLocalBounds());
         int previousRight = views.getRight();
-        for (auto* control : std::array<juce::Component*, 3> { freeze, taps, tempo })
+        for (auto* control : std::array<juce::Component*, 4> { freeze, listen, taps, tempo })
         {
             const auto bounds = view->getLocalArea (control, control->getLocalBounds());
             CHECK (bounds.getX() >= previousRight);
@@ -1978,6 +1993,23 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         p.set ("delay_freeze", 0);
         p.set ("delay_sync", 0);
         CHECK_FALSE (tempo->isEnabled());
+        auto* holdSync = button ("Gate Hold Sync");
+        p.set ("delay_gate_auto", 1);
+        CHECK (p.delayBindings().read().gateAuto);
+        CHECK_FALSE (threshold->isEnabled());
+        CHECK_FALSE (panel->firstKnob().isEnabled());
+        CHECK (holdSync->isEnabled());
+        p.set ("delay_hold", 180);
+        const auto hold = p.parameter ("delay_hold").getValue();
+        holdSync->setToggleState (true, juce::sendNotificationSync);
+        CHECK (p.parameter ("delay_hold_sync").getValue() > 0.5f);
+        CHECK (tempo->isEnabled());
+        CHECK (p.parameter ("delay_sync").getValue() < 0.5f);
+        p.set ("delay_hold_note", 12);
+        holdSync->setToggleState (false, juce::sendNotificationSync);
+        CHECK_FALSE (tempo->isEnabled());
+        CHECK (juce::approximatelyEqual (p.parameter ("delay_hold").getValue(), hold));
+        p.set ("delay_gate_auto", 0);
         p.set ("delay_channel", 1);
         const auto left = p.parameter ("echo_ms").getValue();
         CHECK_FALSE (time->knob().commitTypedText ("1/8t"));
@@ -1988,7 +2020,7 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto bindings = p.delayBindings();
         CHECK (std::abs (bindings.read().gateThresholdDb + 24) < 0.01);
         auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
-        REQUIRE (style != nullptr);
+        CHECK (style == nullptr);
         CHECK (bindings.loopGain (1000) > 0.999);
         time->choiceDots()->pick (1);
         CHECK (time->choiceDots()->chosen() == 1);
@@ -2069,9 +2101,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     auto* channel = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Time Channel"; });
     REQUIRE (start != nullptr);
     REQUIRE (channel != nullptr);
-    CHECK_FALSE (selector ("Style")->chip().choiceConfig().steps);
     CHECK (selector ("Stereo")->chip().choiceConfig().steps);
-    CHECK (selector ("Style")->getX() < selector ("Stereo")->getX());
     REQUIRE (start->isVisible());
     CHECK_FALSE (channel->isVisible());
     start->chip().pick (1);
@@ -2152,7 +2182,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     CHECK (std::abs (p.delayBindings().read().cross - 0.5) < 0.001);
     REQUIRE (ring ("Cross") != nullptr);
     CHECK (ring ("Spread") == nullptr);
-    selector ("Style")->chip().pick (1);
+    wheel->choiceDots()->pick (1);
     CHECK (wheel->choiceDots()->chosen() == 1);
     CHECK (tone->valueText() == valueText::frequency (6000));
     CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
@@ -2488,6 +2518,13 @@ TEST_CASE ("Gallery Delay gate follows the selected key independently of the aud
     processor.set ("delay_duck", 100);
     for (int i = 0; i < 6; ++i) wet (-90, -3);
     CHECK (wet (-90, -3) < -10);
+    processor.set ("delay_key", 1);
+    processor.wetListen = true;
+    wet (-90, -18);
+    CHECK (std::abs (wet (-90, -18) + 18) < 0.1);
+    processor.set ("delay_key", 0);
+    wet (-12, -18);
+    CHECK (std::abs (wet (-12, -18) + 12) < 0.1);
 }
 
 TEST_CASE ("Gallery EQ output clips latch until cleared and bypass ignores trim")

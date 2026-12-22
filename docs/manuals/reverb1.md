@@ -95,7 +95,9 @@ Turn the outer ring of **Width** to raise **Duck**. When the key plays, the reve
 
 Choose **Key** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. If the external sidechain is disconnected, Duck applies no reduction and Gate stays open.
 
-[Duck on the Width ring](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png)
+Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Release to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
+
+[Key Listen](images/reverb1-key-listen.png) · [Duck on the Width ring](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png)
 
 ### Shape the end of the sound
 

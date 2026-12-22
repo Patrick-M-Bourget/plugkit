@@ -67,7 +67,7 @@ public:
 
 private:
     void setHeld (bool nowHeld);
-    void releaseSpace();
+    void cancelAudition();
     bool spaceEnabled = false, spaceHeld = false;
 
     ButtonHold hold;

@@ -655,8 +655,8 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     if (name == "delay1")
     {
         auto& history = frame.session.editHistory();
-        auto options = FooterSelector::presetChoice();
-        options.choose = [&p, &history] (int index) {
+        jassert (styleDots != nullptr);
+        if (styleDots) styleDots->onPick = [&p, &history] (int index) {
             // Delay1's Style voicings, with the end stops representing disabled filters.
             constexpr float cuts[] { 20, 80, 120, 300 }, tones[] { 20000, 6000, 3500, 3000 };
             auto value = [&p] (const char* id, float plain) {
@@ -667,10 +667,6 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
             setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
             history.endTransaction();
         };
-        if (styleDots) styleDots->onPick = options.choose;
-        auto& style = s.make<FooterSelector> (p.parameter ("delay_style"), history, "Style", options);
-        staple::setHelp (style, "Choose the echo character and set Low Cut and Tone together.", "Style");
-        footer.addLeft (style);
         choice ("delay_mode", "Stereo", "Use one time, split left and right times or alternate echoes between sides.");
         choice ("delay_change", "Time Change", "Glide to a new time, jump immediately or follow the selected style.");
     }
@@ -942,6 +938,38 @@ staple::IconButton& freezeButton (PageContext& page, Specimen& s, const char* id
     return button;
 }
 
+void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectView& view)
+{
+    auto& button = s.make<staple::IconButton> ("Key Listen", staple::Icon::headphones);
+    auto& listen = page.processor.wetListen;
+    plugkit::ui::timeEffect::bindKeyListen (button, [&listen] (bool held) { listen = held; });
+    s.make<juce::ParameterAttachment> (listen, [&button] (float held) {
+        button.setToggleState (held > 0.5f, juce::dontSendNotification);
+    }).sendInitialUpdate();
+    s.make<juce::ParameterAttachment> (page.parameter ("bypass"), [&button, &listen] (float off) {
+        if (off > 0.5f) listen = false;
+        button.setEnabled (off <= 0.5f);
+    }).sendInitialUpdate();
+    s.place (button, view.keyListenTarget());
+}
+
+plugkit::ui::WetGateBinding& bindWetGate (PageContext& page, Specimen& s, staple::SlideOutPanel& card,
+                                        staple::IconButton& power, StudyFrame& frame, const juce::String& prefix)
+{
+    using namespace plugkit::ui;
+    auto& p = page.processor;
+    auto& hold = s.make<staple::ParameterRing> (card.firstKnob(), p.parameter (prefix + "hold"));
+    auto& beats = s.make<staple::ParameterRing> (card.firstKnob(), p.parameter (prefix + "hold_note"));
+    auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", staple::Icon::note);
+    const bool delay = prefix == "delay_";
+    WetGateBinding::Parameters params { p.parameter (delay ? "gate_on" : "reverb_gate"),
+                                       p.parameter (delay ? "delay_gate_threshold" : "reverb_threshold"),
+                                       p.parameter (prefix + "release"), nullptr, &p.parameter (prefix + "gate_auto") };
+    auto& binding = s.make<WetGateBinding> (card, power, params, frame.session.editHistory());
+    binding.bindHold (hold, beats, sync, p.parameter (prefix + "hold_sync"), p.parameter (prefix + "hold_note"));
+    return binding;
+}
+
 // Each live session retains its own simulated playhead. This never edits a plugin parameter.
 plugkit::ui::FooterReadout& hostTempo (PageContext& page, Specimen& s, juce::Component& view, juce::Rectangle<int> freeze)
 {
@@ -960,7 +988,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
-                            "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. Turn the Drive ring for Wow or the Width ring for Duck. Mix lives in Out. The study uses simulated tempo and curves. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
+                            "Pick Style on the Time wheel. Drag the first echo for time and the tail for feedback. Turn the Width ring for Duck. Open Gate for Auto and Hold. Hold the headphones to see the simulated key on the output meters. Mix lives in Out.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -971,6 +999,7 @@ void delayPage (PageContext& page)
         const auto freeze = view.freezeTarget();
         view.setFrozenCaption ("FROZEN");
         freezeButton (page, s, "delay_freeze", freeze, "Holds the echoes playing now.");
+        keyListenButton (page, s, view);
         auto& taps = s.make<staple::IconButton> ("Taps", Icon::predelay);
         plugkit::ui::delay::configureTaps (taps);
         s.make<juce::ButtonParameterAttachment> (page.parameter ("delay_taps"), taps);
@@ -980,8 +1009,12 @@ void delayPage (PageContext& page)
         s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (sync, page.parameter ("delay_sync"), timeEffect::Target::delay));
         auto& tempo = hostTempo (page, s, view, freeze);
         auto& tap = s.make<staple::IconButton> ("Tap", Icon::tap);
-        s.make<juce::ParameterAttachment> (page.parameter ("delay_sync"), [&tempo] (float on) { tempo.setEnabled (on > 0.5f); }).sendInitialUpdate();
-        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_duck",
+        for (auto* id : { "delay_sync", "delay_hold_sync", "gate_on" })
+            s.make<juce::ParameterAttachment> (page.parameter (id), [&tempo, &p = page.processor] (float) {
+                tempo.setEnabled (p.parameter ("delay_sync").getValue() > 0.5f ||
+                                  (p.parameter ("gate_on").getValue() > 0.5f && p.parameter ("delay_hold_sync").getValue() > 0.5f));
+            }).sendInitialUpdate();
+        for (auto id : { "delay_mode", "delay_style", "delay_sync", "delay_freeze", "delay_taps", "gate_on", "delay_gate_threshold", "delay_gate_auto", "delay_duck",
                          "delay_start", "delay_cross", "delay_spread", "delay_wow", "delay_feel", "delay_resonance", "lowcut", "delay_tone", "delay_tempo", "echo_note", "echo_right", "echo_ms", "echo_right_ms" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&view] (float) { view.refresh(); });
         struct History final : juce::Timer
@@ -1034,9 +1067,7 @@ void delayPage (PageContext& page)
         feed.duckRing = &duck;
         auto& frame = mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
-        s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters { page.parameter ("gate_on"), page.parameter ("delay_gate_threshold"),
-                                                                         page.parameter ("delay_release"), nullptr },
-                                frame.session.editHistory());
+        bindWetGate (page, s, panel, power, frame, "delay_");
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
@@ -1705,7 +1736,7 @@ void reverbPage (PageContext& page)
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. Tone pairs Brightness with Low Cut. Turn the Width ring for Duck. Mix lives in Out.",
+                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. Tone pairs Brightness with Low Cut. Turn the Width ring for Duck. Hold the headphones to see the simulated key on the output meters. Mix lives in Out.",
                             shellWidth (width), shellHeight (height));
         auto& tone = s.make<Knob> (page.parameter ("reverb_tone"), "Tone", refined::medium,
                                    [] (double x) { return valueText::frequency (x); });
@@ -1722,11 +1753,12 @@ void reverbPage (PageContext& page)
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         auto& freeze = freezeButton (page, s, "reverb_freeze", view.freezeTarget(),
                                      "Holds the current reverb tail.");
+        keyListenButton (page, s, view);
         hostTempo (page, s, view, freeze.getBounds());
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
         s.place (layers, { 0, 0, displayWidth, bounds.getY() });
-        auto& post = frequencyLayers (page, s, layers, freeze.getRight() + 50, analysis);
+        auto& post = frequencyLayers (page, s, layers, view.keyListenTarget().getRight() + 50, analysis);
         layers.setVisible (false);
         view.onViewPicked = [&view, &layers] (int index) {
             const auto next = static_cast<ReverbVisualizer::View> (index);
@@ -1823,22 +1855,14 @@ void reverbPage (PageContext& page)
         pre.alignInColumn (column, column.getY(), column.getBottom());
         s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
-        auto& history = frame.session.editHistory();
         card.threshold().readLevel = [&feed] { return feed.keyDb; };
         if (page.state == State::hover)
         {
             s.setHoverTarget (tab.face());
             s.setOnShown ([&tab] { tab.setOpen (true); });
         }
-        auto& hold = s.make<staple::ParameterRing> (card.firstKnob(), page.parameter ("reverb_hold"));
-        auto& beats = s.make<staple::ParameterRing> (card.firstKnob(), page.parameter ("reverb_hold_note"));
-        auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", Icon::note);
-        auto& binding = s.make<WetGateBinding> (card, gate,
-                                                WetGateBinding::Parameters { page.parameter ("reverb_gate"), page.parameter ("reverb_threshold"),
-                                                                             page.parameter ("reverb_release"), nullptr, &page.parameter ("reverb_gate_auto") },
-                                                history);
+        auto& binding = bindWetGate (page, s, card, gate, frame, "reverb_");
         binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck, page.parameter ("reverb_duck"));
-        binding.bindHold (hold, beats, sync, page.parameter ("reverb_hold_sync"), page.parameter ("reverb_hold_note"));
         fitStudy (s, frame, width, height);
     }
     {

@@ -122,7 +122,7 @@ void IconButton::setSpaceHoldEnabled (bool enabled)
     if (enabled)
         setWantsKeyboardFocus (true);
     else
-        releaseSpace();
+        cancelAudition();
 }
 
 bool IconButton::keyPressed (const juce::KeyPress& key)
@@ -143,26 +143,26 @@ bool IconButton::keyStateChanged (bool down)
 {
     if (! spaceHeld || down || juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey))
         return false;
-    releaseSpace();
+    cancelAudition();
     return true;
 }
 
-void IconButton::releaseSpace()
+void IconButton::cancelAudition()
 {
-    if (! spaceHeld) return;
+    if (! spaceHeld && ! (spaceEnabled && isDown())) return;
     spaceHeld = false;
     setState (buttonNormal);
 }
 
 void IconButton::focusLost (FocusChangeType cause)
 {
-    releaseSpace();
+    cancelAudition();
     juce::Button::focusLost (cause);
 }
 
 void IconButton::visibilityChanged()
 {
-    if (! isShowing()) releaseSpace();
+    if (! isShowing()) cancelAudition();
     juce::Button::visibilityChanged();
 }
 
@@ -170,7 +170,7 @@ void IconButton::enablementChanged()
 {
     if (! isEnabled())
     {
-        releaseSpace();
+        cancelAudition();
         setHeld (false);
     }
     juce::Button::enablementChanged();

@@ -43,6 +43,9 @@ public:
         auto& p = parameter (id);
         p.setValueNotifyingHost (p.convertTo0to1 (plain));
     }
+    // A monitor hold is neither a preset value nor an edit. Keep it outside the parameter tree.
+    juce::AudioParameterBool wetListen { juce::ParameterID { "wet_listen", 1 }, "Key Listen", false };
+
     plugkit::ui::DelayVisualizer::Bindings delayBindings()
     {
         using Display = plugkit::ui::DelayVisualizer;
@@ -65,6 +68,7 @@ public:
             s.taps = value ("delay_taps") > 0.5;
             s.gateOn = value ("gate_on") > 0.5;
             s.gateThresholdDb = value ("delay_gate_threshold");
+            s.gateAuto = value ("delay_gate_auto") > 0.5;
             s.wow = value ("delay_wow") / 100;
             s.duck = value ("delay_duck") / 100;
             s.tempo = value ("delay_tempo");
@@ -99,6 +103,7 @@ public:
     // Every parameter back to its default: what a page starts from.
     void reset()
     {
+        wetListen = false;
         for (auto* p : getParameters())
             p->setValueNotifyingHost (p->getDefaultValue());
     }
@@ -245,9 +250,10 @@ private:
         for (const auto* id : { "delay_key", "reverb_key" })
             l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Key Source",
                                                                 juce::StringArray { "Input", "Sidechain" }, 0));
-        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_hold_sync", 1 }, "Gate Hold Sync", false),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "reverb_hold_note", 1 }, "Gate Hold Note Value",
-                                                            plugkit::ui::valueText::noteValueNames (18), 9));
+        for (juce::String prefix : { "delay_", "reverb_" })
+            l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { prefix + "hold_sync", 1 }, "Gate Hold Sync", false),
+                   std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { prefix + "hold_note", 1 }, "Gate Hold Note Value",
+                                                                plugkit::ui::valueText::noteValueNames (18), 9));
         l.add (number ("delay_feel", "Feel", { -20, 20 }, 0, 1, "ms"),
                number ("delay_pitch", "Pitch", { -12, 12 }, 0, 1, "st"),
                number ("delay_resonance", "Resonance", { 0, 100 }, 0, 1, "%"),
@@ -277,6 +283,8 @@ private:
                number ("delay_diffuse", "Diffuse", { 0, 100 }, 0, 0, "%"),
                number ("delay_release", "Gate Release", skewed (10, 1000, 150), 150, 0, "ms"));
         l.add (number ("delay_tone", "Tone", skewed (1000, 20000, 6000), 20000, 0, "Hz"),
+               number ("delay_hold", "Gate Hold", skewed (10, 1000, 150), 10, 0, "ms"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_gate_auto", 1 }, "Auto Gate", false),
                number ("delay_gate_threshold", "Gate Threshold", { -60, 0 }, -45, 1, "dB"),
                number ("delay_spread", "Spread", { 0, 25 }, 0, 1, "ms"),
                number ("delay_cross", "Cross", { 0, 100 }, 100, 0, "%"),

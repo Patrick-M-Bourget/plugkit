@@ -108,8 +108,9 @@ Delay1 and Reverb1 share [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in 
 
 Use `keyConfig` for the Key footer selector and `helpKey` on its chip. Internal and External map to the existing input and sidechain choices. In studies identify the simulated key. Set `threshold().readLevel` from the selected source. The Gate tab opens the shared one-dial slide-out above Width. Destroy the binding before the controls and the rings before their knobs.
 
-- Delay1 uses Gate power, Threshold and Release.
-- Reverb1 adds Auto and a Hold ring with Sync. Auto dims Threshold and Release and leaves Hold editable. When a legacy session bypasses both processors, the existing power button restores their stored values.
+- Both use Gate power, Threshold, Release, Auto and a Hold ring with Sync. Auto dims Threshold and Release and leaves Hold editable. When a legacy Reverb1 session bypasses both processors, the existing power button restores their stored values.
+
+- Place Key Listen at `TimeEffectView::keyListenTarget()` beside Freeze. Use `timeEffect::bindKeyListen` for mouse and Space holds. Pass the unsummed key buses to `plugkit::KeyListen` after Mix and before Output. Keep the delay loop and reverb tail running throughout audition. A disconnected external key monitors as silence.
 
 ### Importing a plugin composite
 
@@ -134,7 +135,7 @@ In Limiter1, DRIVE sits left of Level, VU or Loudness. GR and OUT sit right. Scr
 
 [TimeEffectActions.h](../ui/plugkit/ui/TimeEffectActions.h) aligns seven controls around the central wheel. [DelayControls.h](../ui/plugkit/ui/DelayControls.h) places Pitch, Diffuse and Feel left of Time. Tone, Drive with Wow, and Width with Duck sit to the right. In [ReverbControls.h](../ui/plugkit/ui/ReverbControls.h) the same positions hold Pre-delay, Shimmer with Pitch, Distance, Decay, Tone, Character and Width with Duck. Both Tone rings control Low Cut.
 
-- `delay::configureWheel` adds the Feedback satellite, Style dots and lower corner actions. Bind `WheelDots::onPick` to the same Style action as the footer so selecting a dot also sets Low Cut and Tone in one undo step.
+- `delay::configureWheel` adds the Feedback satellite, Style dots and lower corner actions. Bind `WheelDots::onPick` to the processor’s Style action so selecting a dot also sets Low Cut and Tone in one undo step.
 - `delay::attachTime` connects the active channel’s milliseconds or note value. `delay::selectRing` gives Time a Spread ring in Single and a Cross ring in Ping-Pong. Dual disables the ring and shows the channel switch above Feel.
 - `delay::layOut` positions the strip, wheel, controls and tab, then returns the display bounds with room for the output meter.
 
@@ -346,7 +347,7 @@ The Gallery sends a generated hit into a silent 48 kHz stereo tank every three s
 
 The Frequency view and its isolated study share the input and post-EQ wet spectra before Width, Duck, Gate and Mix. Both EQ layers show the held decay curve at the top during Freeze or Infinite. The output meter follows the mixed signal through measured Auto Gain, output trim and pan, with independent stereo peak, RMS and clip readings.
 
-In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
+In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. The threshold meter follows an offbeat key at 120 BPM. On either plugin, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
 EQ1 keeps the output meter visible. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
 
