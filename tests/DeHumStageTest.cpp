@@ -167,3 +167,25 @@ TEST_CASE ("DeHum: process allocates nothing")
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("DeHum: restoring depth after zero never replays old samples")
+{
+    DeHumStage bank;
+    bank.prepare (48000, 1);
+    DeHumSettings settings { true, 50, 8, 30, 12 };
+    bank.retune (settings);
+    float samples[runSamples] {};
+    float* channel = samples;
+    samples[runSamples - 1] = 0.5f;
+    bank.startRun();
+    bank.process ({ &channel, 1, runSamples });
+    samples[runSamples - 1] = 0.0f;
+    for (double depth : { 0.0, 30.0 })
+    {
+        settings.depthDb = depth;
+        bank.setSettings (settings, true);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        for (float value : samples) CHECK (value == 0.0f);
+    }
+}

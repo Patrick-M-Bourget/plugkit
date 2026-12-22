@@ -217,7 +217,7 @@ public:
             state.hopsSinceStart = 0;
         }
         for (auto& ring : profileRings_)
-            ring.assign (1, -120.0); // re-sized in setSettings
+            ring.resize (scratch_.size()); // allocate the maximum window before playback
         hopsPerWindow_ = 0;
         hopCount_ = 0;
         head_.fill (0);
@@ -239,6 +239,27 @@ public:
         prepared_ = true;
     }
 
+    // Reuse a prepared, inaudible bank before crossfading it in. Drop the
+    // previous filter history without reallocating channel or detector storage.
+    // The optional fixed latency line keeps its contents.
+    void retune (const AdaptiveDeHumSettings& settings)
+    {
+        std::fill (state_.begin(), state_.end(), BiquadState{});
+        setSettings (settings, true);
+    }
+
+    // Keep the current tuning, partial detector windows and gate decisions.
+    // The caller smooths Q. Depth follows the existing per-slot glides.
+    void updateControls (const AdaptiveDeHumSettings& settings)
+    {
+        settings_.depthDb = settings.depthDb;
+        settings_.q = settings.q;
+        settings_.hysteresisDb = settings.hysteresisDb;
+        for (int slot = 0; slot < slotCount_; ++slot)
+            depthSmoothers_[slot].setTarget (slotStates_[slot].engaged ? settings_.depthDb : 0.0);
+        dirty_ = true;
+    }
+
     // The settings glide toward the new values; with snap they take effect at once. The engagement, the track
     // and the hop are reset so the detectors read fresh; the delay line is left alone. Audio thread, between blocks.
     void setSettings (const AdaptiveDeHumSettings& settings, bool snap = false)
@@ -250,6 +271,7 @@ public:
         configureProfileWindow ();
         for (int slot = 0; slot < maxAdaptiveDeHumSlots; ++slot)
         {
+            slotStates_[slot].envelope = 0.0;
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
             slotStates_[slot].profile = -120.0;
@@ -451,13 +473,9 @@ private:
         const double hopsPerSec = sampleRate_ / static_cast<double> (detectorSamples_);
         hopsPerWindow_ = static_cast<int> (std::ceil (settings_.profileWindowSec * hopsPerSec));
         hopsPerWindow_ = std::max (hopsPerWindow_, 2);
-        hopsPerWindow_ = std::min (hopsPerWindow_, 512);
-        for (int slot = 0; slot < maxAdaptiveDeHumSlots; ++slot)
-        {
-            profileRings_[slot].assign (static_cast<std::size_t> (hopsPerWindow_), -120.0);
-            head_[slot] = 0;
-            slotStates_[slot].profileCount = 0;
-        }
+        // setSettings resets the write positions and valid counts. Only new
+        // samples enter the median, so a retune need not clear the ring storage.
+        hopsPerWindow_ = std::min (hopsPerWindow_, static_cast<int> (scratch_.size()));
     }
 
     // Close this window's Goertzel for the slots: read, smooth, update the profile ring, decide the gate.

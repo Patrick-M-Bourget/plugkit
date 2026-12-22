@@ -12,7 +12,7 @@ Choose the problem you hear. **Hum** and **Expand** work immediately in Live wit
 
 ### Pitched buzz
 
-Turn on **Hum** and choose **Static** for a constant buzz. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. Wait for the host to apply any pending Hum changes, then compare with Hum off. If bass notes lose body, reduce Depth.
+Turn on **Hum** and choose **Static** for a constant buzz. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. While the audio plays, tune for the quietest buzz and compare with Hum off. If bass notes lose body, reduce Depth.
 
 ### Steady hiss
 
@@ -26,7 +26,9 @@ Turn on **Expand**. Start at 2:1 with 6 dB Range. Raise Threshold until the gaps
 
 For any route, match the perceived level using Output. Compare with the header power button on a loud phrase and a quiet one.
 
-In the Gallery, the example signal supplies noise alone during capture and restarts processing after changes to Quality or Hum. In a DAW, you supply the recording and the host controls when the pending setup takes effect.
+The Gallery runs the plugin on a generated signal with a 60 Hz hum. Try **50 Hz**, then **60 Hz** and watch the harmonic markers move. **Listen Removed** routes the difference to the right meter. The Gallery runs silently. In your DAW, listen for the buzz in the removed signal and check that you can still hear the bass clearly in the mix.
+
+During Learn, the Gallery supplies three seconds of background alone. It simulates a host restart only for Quality changes.
 
 ## Signal flow
 
@@ -46,9 +48,9 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 | Monitor | All stages, shorter analysis window | 1,024 samples / 21.3 ms |
 | Studio | All stages, longer analysis window | 4,096 samples / 85.3 ms |
 
-The footer shows the active latency. When **Quality** or Hum settings are pending, audio continues through the previous setup. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
+The footer shows the active latency. When a **Quality** change is pending, audio continues through the previous setup. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
-The graph compares Input with the profile. During Learn the capture trace is provisional. Amber markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
+The graph compares Input with the profile. During Learn the capture trace is provisional. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
 - **Clear** removes the saved profile. Undo is available. If you want to compare two recordings, use A/B or save a user preset first.
@@ -70,7 +72,11 @@ Turn the face of **Frequency** to tune the fundamental. Use its outer ring for *
 
 [Gated detection](images/noise1-detection.png) · [Adaptive detection](images/noise1-adaptive.png)
 
-The host applies Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis together on the next audio preparation. Those six settings cannot be automated. You can switch Hum power and mode during playback.
+You can adjust and automate **Frequency**, **Q**, **Depth**, **Harmonics**, **Gate floor** and **Hum hysteresis** during playback. Changing Hum keeps the same latency. In Adaptive mode Frequency sets the starting point and the display follows the tracked pitch.
+
+[Retuning Hum during Listen Removed](images/noise1-live-hum.png)
+
+Finish tuning before you press Learn. A Hum change during capture cancels that measurement and keeps the previous profile. If you see **Hum changed. Relearn**, restore the Hum settings used for that profile or learn again once the controls have settled.
 
 ### Denoise
 
@@ -122,17 +128,17 @@ Load **Dialogue Hiss**, choose Monitor and learn the fan alone. Start with its 3
 
 ### Guitar with mains buzz
 
-Try **Guitar Hum** in Live. Match Frequency to the recording and check the markers after the bank takes effect. Reduce Harmonics until the higher buzz returns, then add one back. If sustained notes lose body, raise Q on the Frequency ring or reduce Depth. Wait for the new settings to take effect, then compare with Hum off. For noisy rests, try the **Gentle Expansion** preset on the other A/B side.
+Try **Guitar Hum** in Live. Match Frequency to the recording and watch the markers while you tune. Reduce Harmonics until the higher buzz returns, then add one back. If sustained notes lose body, raise Q on the Frequency ring or reduce Depth. Compare with Hum off while the loop plays. For noisy rests, try the **Gentle Expansion** preset on the other A/B side.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Learn unavailable | Turn off global bypass. Confirm Monitor or Studio is active, audio is running and no setup change is pending. |
+| Learn unavailable | Turn off global bypass. Confirm Monitor or Studio is active, audio is running and no Quality change is pending. Let Hum settle after editing. |
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
 | Denoise controls are dim | Check section power, select Monitor or Studio and play audio so a compatible profile can take effect. Learn or load a profile if needed. |
 | Profile ready. Turn on Denoise | The profile exists. Switch Denoise on and check Amount. |
-| Hum changed. Relearn | The previous profile can still be active. Wait for Hum changes to apply, then learn the background again. |
+| Hum changed. Relearn | The previous profile can still be active. Restore the original Hum settings or learn the background again. |
 | Sample rate, channel or window mismatch | Restore the original configuration or learn again. An incompatible profile stays stored but cannot process the current signal. |
 | The whole mix sounds strange | Exit Listen Removed. Check Output, compare each stage alone, then restore Mix. |
 

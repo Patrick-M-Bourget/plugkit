@@ -15,7 +15,7 @@ struct NoisePreview
     void mount (PageContext& page, const std::function<void()>& reflow)
     {
         auto& panel = page.add ("noise1   /   Hum, Denoise and Expand", "noise1/plugin/Body.h   Controls",
-                                "Use the Frequency ring for Q and the Threshold ring for hysteresis. Choose Gated to try Detection. Open Timing to shape Expand.", 1080, noise1::Controls::stripHeight);
+                                "Tune the 60 Hz hum during playback. The Frequency ring sets Q and the Threshold ring sets hysteresis. Choose Gated to try Detection. Open Timing to shape Expand.", 1080, noise1::Controls::stripHeight);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
         fit (panel, *controls, 1080, [c = controls] {
@@ -49,11 +49,10 @@ struct NoisePreview
         const auto state = owner.display();
         controls->update (state);
         learning = state.capture.state == noise1::PluginProcessor::Learner::State::capturing;
-        // Model a host stopping and restarting after an edit settles. These
-        // settings cannot be applied in processBlock. Keep Learn uninterrupted.
-        const auto bank = owner.heldSettings().hum;
+        // Only Quality changes the host latency. Hum edits must reach the
+        // running processor without interrupting playback or audition.
         const auto quality = owner.requestedQuality();
-        if (learning || (! state.pending && ! owner.qualityPending()) || bank != lastBank || quality != lastQuality)
+        if (learning || ! owner.qualityPending() || quality != lastQuality)
             settled = 0;
         else if (++settled >= 10)
         {
@@ -61,7 +60,6 @@ struct NoisePreview
             owner.prepareToPlay (rate, block);
             settled = 0;
         }
-        lastBank = bank;
         lastQuality = quality;
     }
 
@@ -85,7 +83,6 @@ struct NoisePreview
 
     noise1::PluginProcessor& owner;
     noise1::Controls* controls = nullptr;
-    noise1::Hum lastBank;
     noise1::Quality lastQuality = noise1::Quality::live;
     juce::Random hiss { 20261217 };
     bool learning = false;

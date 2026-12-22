@@ -68,6 +68,14 @@ public:
         prepared_ = true;
     }
 
+    // Reuse a prepared, inaudible bank before crossfading it in. Drop the
+    // previous filter history without reallocating channel or detector storage.
+    void retune (const DeHumSettings& settings)
+    {
+        std::fill (state_.begin(), state_.end(), BiquadState{});
+        setSettings (settings, true);
+    }
+
     // The settings glide to the new values over about the glide time constant; with snap they take effect at once.
     // Audio thread, between blocks.
     void setSettings (const DeHumSettings& settings, bool snap = false)
@@ -84,8 +92,12 @@ public:
     {
         if (! depthSmoother_.isSettled())
             depthSmoother_.skip (plugkit::runSamples);
-        slotCount_ = 0;
         const double depth = depthSmoother_.value();
+        // At zero depth process() skips the filters. Retire their history once
+        // so a later depth increase cannot replay an old tail.
+        if (slotCount_ > 0 && depth <= 0.0)
+            std::fill (state_.begin(), state_.end(), BiquadState{});
+        slotCount_ = 0;
         if (! prepared_ || ! settings_.enabled || depth <= 0.0 || settings_.harmonicCount < 1)
             return;
         const double nyquist = sampleRate_ * 0.5;
