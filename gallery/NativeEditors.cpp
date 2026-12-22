@@ -289,14 +289,11 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
     }
     else if (name == "comp1")
     {
-        for (const auto* id : { "range", "colour", "drive", "attack", "release", "hold", "gate_position", "gate_range", "gate_attack", "gate_hold", "gate_release" })
+        for (const auto* id : { "character", "colour", "colour_enabled", "attack", "release", "hold" })
             link (id, juce::String ("comp_") + id);
-        for (const auto* id : { "knee", "auto_release", "saturation", "gate_threshold" })
+        for (const auto* id : { "knee", "auto_release", "ratio" })
             link (id, id);
-        link ("gate", "gate_on");
-        link ("saturation_position", "comp_position");
         link ("stereo_placement", "comp_placement");
-        link ("stereo_link", "comp_link");
         link ("detection_source", "comp_key");
         link ("detection_high_pass_on", "hp_bypass", true);
         link ("detection_low_pass_on", "lp_bypass", true);
@@ -397,7 +394,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     auto& editor = *playback->editor;
     page.liveEditor = &editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
-                           product == "comp1" ? "Generated phrases change level every six seconds. Try A on Comp with Internal Key, then compare Learn. The offbeat sidechain stays steady."
+                           product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. The offbeat sidechain stays steady."
                            : product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Tune Hum during playback. Gallery supplies noise during capture and restarts only for Quality."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",

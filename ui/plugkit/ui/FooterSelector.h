@@ -33,6 +33,9 @@ public:
         return options;
     }
 
+    // Internal (0) / External (1). Report bus availability without inferring a route from audio levels.
+    static staple::ChoiceChip::Config sidechainKey (const juce::AudioProcessor& processor);
+
     // The label, the gap and the box as wide as its widest choice, so it keeps one width whichever it shows.
     int getIdealWidth() const;
     // Align adjacent rows in a popover before measuring its width.

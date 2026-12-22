@@ -38,6 +38,7 @@ public:
     virtual void show (int slot) = 0;
     virtual void setBandColour (juce::Colour colour) = 0;
     virtual void releaseAudition() {}
+    virtual void refreshRouting() {}
 };
 
 // The selected Band's settings, on Staple's floating slab with a bell rising from its top edge

@@ -588,7 +588,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto& processor = static_cast<noise1::PluginProcessor&> (*editor->getAudioProcessor());
                 auto* quality = first<staple::ChoiceChip> (*editor, "Quality");
                 auto* learn = first<juce::Button> (*editor, "Learn");
-                auto* clear = first<juce::Button> (*editor, "Clear");
+                auto* clear = first<juce::Button> (*editor, "Clear Profile");
                 auto* listen = first<juce::Button> (*editor, "Listen Removed");
                 auto* plot = first<NoiseView> (*editor);
                 auto* footer = first<PluginFooter> (*editor);
@@ -605,7 +605,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* p = processor.parameterState().getParameter (id);
                     p->setValueNotifyingHost (p->convertTo0to1 (value));
                 };
-                check (presets.size() == 4 && ! learn->isEnabled(), "Live and factory presets");
+                check (presets.size() == 4 && ! learn->isEnabled() && ! clear->isVisible(), "Live and factory presets");
                 page.layOut (800);
                 checkFit ("narrow fit");
                 save ("-narrow", viewport);
@@ -651,6 +651,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     save ("-learn");
                     check (waitFor ([&] { return processor.display().activated && ! plot->isCapturing(); }, 150)
                            && plot->hasOverlay(), "Learn accepts generated noise");
+                    check (clear->isVisible() && clear->getButtonText() == "Clear Profile", "stored profile action");
                     save ("-profile");
                     learn->onClick();
                     pump (160);
@@ -758,7 +759,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     save ("-theme");
                     clear->onClick();
                     pump (200);
-                    check (! plot->hasOverlay(), "clear profile");
+                    check (! plot->hasOverlay() && ! clear->isVisible(), "clear profile");
                     quality->pick (2);
                     check (waitFor ([&] { return processor.getLatencySamples() == 4096 && studyQuality->getButtonText() == "Studio"; }),
                            "Studio latency and linked selection");
@@ -1470,44 +1471,21 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             if (info.slug == "comp1")
             {
-                auto* drive = first<staple::Knob> (*editor, "Drive", true);
-                auto* colourRing = first<staple::ParameterRing> (*editor, "Colour", true);
-                if (! drive || ! colourRing) return false;
-                const auto initialPower = studies.parameter ("saturation").getValue();
-                studies.set ("saturation", 0);
-                pump (80);
-                check (! drive->isEnabled() && colourRing->isEnabled(), "Saturation off keeps Colour independent");
-                save ("-saturation-off");
-                studies.set ("saturation", 1);
-                pump (80);
-                check (drive->isEnabled() && colourRing->isEnabled(), "Saturation on restores Drive");
-                save ("-saturation-on");
-                studies.set ("saturation", initialPower);
-                auto* gateTab = first<staple::SectionTab> (*editor, "Gate", true);
-                if (! gateTab) return false;
-                gateTab->setOpen (true);
-                pump (140);
-                check (first<staple::ThresholdFader> (*editor, "Gate Threshold", true) != nullptr, "Gate fader");
-                check (first<staple::ParameterRing> (*editor, "Gate Hold", true) != nullptr, "Gate Hold ring");
-                for (const auto* name : { "Ratio", "Gate Attack", "Gate Release" })
-                {
-                    auto* dial = first<staple::Knob> (*editor, name);
-                    check (dial && dial->isShowing(), "shared compressor and gate panel");
-                }
-                auto* gate = first<staple::IconButton> (*editor, "Gate");
-                if (! gate || ! gate->isShowing()) return false;
+                auto* colour = first<staple::Knob> (*editor, "Colour", true);
+                if (! colour || ! colour->hasPowerToggle()) return false;
                 const auto initial = history.undoSteps();
-                gate->setToggleState (true, juce::sendNotificationSync);
-                pump (200);
-                check (studies.parameter ("gate_on").getValue() > 0.5f && history.undoSteps() == initial + 1, "gate power reaches study");
-                save ("-gate");
-                if (history.undoSteps() > initial) history.undo();
-                pump (160);
-                check (studies.parameter ("gate_on").getValue() < 0.5f && ! gate->getToggleState(), "gate undo reaches panel");
-                gateTab->setOpen (false);
+                const bool wasOn = colour->isPowerOn();
+                colour->togglePower();
+                pump (140);
+                check (colour->isPowerOn() != wasOn && history.undoSteps() == initial + 1
+                       && (studies.parameter ("comp_colour_enabled").getValue() > 0.5f) != wasOn, "Colour power and Undo");
+                save ("-colour-off");
+                history.undo();
+                pump (100);
+                check (colour->isPowerOn() == wasOn, "Colour restored");
                 auto* spectrum = first<juce::Button> (*editor, "Detector", true);
                 auto* level = first<juce::Button> (*editor, "Level", true);
-                auto* wheel = first<staple::Knob> (*editor, "Comp", true);
+                auto* wheel = first<staple::Knob> (*editor, "Threshold", true);
                 if (! spectrum || ! level || ! wheel || ! spectrum->onClick || ! level->onClick) return false;
                 const auto before = wheel->getScreenBounds();
                 if (! checkAudition ("Detection Audition")) return false;
@@ -1658,7 +1636,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     for (int n = 0; n < 120 && learn->getToggleState(); ++n) pump (80);
                     pump (200);
                     check (! learn->getToggleState() && history.undoSteps() == steps + 1, "Learn commits once");
-                    check (read ("comp_follow") < 0.5f && std::abs (read ("comp_threshold")
+                    check (std::abs (read ("comp_threshold")
                            - parameter ("threshold")->convertFrom0to1 (parameter ("threshold")->getValue())) < 0.01f,
                            "study mirrors learned threshold");
                     check (editor->helpStrip().shown().text.startsWith ("Threshold set"), "Learn completion replaces cancel help");
@@ -1674,7 +1652,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const auto stored = parameter ("threshold")->getValue();
                     automatic->setToggleState (true, juce::sendNotificationSync);
                     pump (200);
-                    check (mode->getValue() > 0.5f && read ("comp_follow") < 0.5f, "Auto owns Threshold");
+                    check (mode->getValue() > 0.5f, "Auto owns Threshold");
                     const auto autoState = snapshot();
                     const float initialDb = read ("comp_threshold");
                     for (int n = 0; n < 100 && std::abs (read ("comp_threshold") - initialDb) < 2; ++n)
@@ -1701,27 +1679,28 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 }
                 auto* ratioDial = first<staple::Knob> (*editor, "Ratio", true);
                 check (ratioDial && ratioDial->paintFaceContent && first<staple::ParameterRing> (*editor, "Knee", true)
-                       && first<staple::ParameterRing> (*editor, "Max GR", true), "main ratio and dynamics rings");
+                       && ! first<staple::ParameterRing> (*editor, "Max GR", true), "main ratio and dynamics rings");
                 check (! first<staple::IconButton> (*editor, "Compressor Panel"), "no Comp drawer");
                 save (pass == 0 ? "-controls" : "-controls-narrow", pass == 0 ? nullptr : viewport);
                 const auto start = history.undoSteps();
-                groupedChoice ([&] { edit ("comp_style", 2); });
-                check (parameter ("style")->getCurrentValueAsText() == "FET" && read ("comp_follow") > 0.5f, "production style");
-                edit ("comp", 75);
                 const auto threshold = read ("comp_threshold"), ratio = read ("ratio");
-                check (threshold < -18 && ratio > 1, "played compressor curve");
-                save ("-follow");
-                const int steps = history.undoSteps();
-                edit ("comp_threshold", -31);
-                check (read ("comp_follow") < 0.5f && std::abs (read ("comp_threshold") + 31) < 0.01f
-                       && std::abs (read ("ratio") - ratio) < 0.01f && history.undoSteps() == steps + 1, "manual threshold grab");
-                save ("-manual");
-                history.undo();
-                pump (100);
-                check (read ("comp_follow") > 0.5f && std::abs (read ("comp_threshold") - threshold) < 0.01f, "undo manual grab");
+                edit ("comp_character", 2);
+                check (parameter ("character")->getCurrentValueAsText() == "FET"
+                       && juce::approximatelyEqual (read ("comp_threshold"), threshold)
+                       && juce::approximatelyEqual (read ("ratio"), ratio), "Character preserves settings");
+                edit ("comp_colour", 65);
+                save ("-colour");
+                for (int mode : { 1, 2, 3, 0 })
+                {
+                    edit ("comp_placement", mode);
+                    const auto name = juce::StringArray { "Stereo", "Mid", "Side", "Dual Mono" }[mode];
+                    check (parameter ("stereo_placement")->getCurrentValueAsText() == name, "Compressor placement follows Gallery");
+                    if (mode == 1) save ("-mid");
+                    if (mode == 3) save ("-dual-mono");
+                }
                 edit ("ratio", std::numeric_limits<float>::infinity());
-                check (read ("comp_follow") < 0.5f && std::isinf (read ("ratio"))
-                       && juce::approximatelyEqual (parameter ("ratio")->getValue(), 1.0f), "infinite compressor ratio");
+                check (std::isinf (read ("ratio")) && juce::approximatelyEqual (parameter ("ratio")->getValue(), 1.0f),
+                       "infinite compressor ratio");
                 edit ("comp_hp_slope", 36);
                 edit ("comp_lp_slope", 48);
                 for (auto [id, expected] : { std::pair { "detection_high_pass_slope", 36 }, { "detection_low_pass_slope", 48 } })
@@ -1729,14 +1708,6 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* slope = parameter (id);
                     check (slope && juce::roundToInt (slope->convertFrom0to1 (slope->getValue())) == expected, "detector slope");
                 }
-                const int beforeSource = history.undoSteps();
-                edit ("comp_source", 1);
-                check (parameter ("style")->getCurrentValueAsText() == "Opto" && std::abs (read ("comp_threshold") - threshold) < 0.01f
-                       && history.undoSteps() == beforeSource + 1, "one Quick source edit preserving threshold");
-                save ("-source");
-                history.undo();
-                pump (100);
-                check (std::isinf (read ("ratio")) && parameter ("style")->getCurrentValueAsText() == "FET", "undo Quick profile");
                 for (int n = history.undoSteps() - start; n > 0; --n) history.undo();
             }
             if (info.slug == "delay1" || info.slug == "reverb1" || info.slug == "gate1")
@@ -1939,7 +1910,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (! toggle || ! toggle->onClick) return false;
                 toggle->onClick();
                 pump (300);
-                check (info.slug == "comp1" ? editor->getLocalBounds() == fullSize
+                check (info.slug == "comp1" ? editor->getWidth() < fullSize.getWidth() && editor->getHeight() < fullSize.getHeight()
                                                : editor->getWidth() == 960 && editor->getHeight() == 520, "Compact");
                 checkFit ("compact fit");
                 if (pass == 0) save ("-compact");
@@ -1988,6 +1959,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     unity.setToggleState (true, juce::sendNotificationSync);
                     delta.setToggleState (true, juce::sendNotificationSync);
                     pump (200);
+                    check (display->rangeSelector().getWidth() >= display->rangeSelector().getIdealWidth(), "Compact Meter value fits");
                     save ("-compact-held");
                     delta.setToggleState (false, juce::sendNotificationSync);
                     unity.setToggleState (false, juce::sendNotificationSync);
@@ -2008,6 +1980,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (first<juce::Component> (*editor, "Level", true) != nullptr
                            && first<juce::Component> (*editor, "Gain Reduction", true) != nullptr
                            && first<juce::Component> (*editor, "Detector", true) == nullptr, "Compact level and metering");
+                    auto* compactGR = first<juce::Component> (*editor, "Gain Reduction", true);
+                    auto* compactPlot = first<juce::Component> (*editor, "Display", true);
+                    check (compactGR && compactGR->getHeight() >= 64 && compactPlot && compactPlot->getHeight() >= 160,
+                           "Compact leaves room for GR and level history above the centre panel");
                     auto* learn = first<staple::IconButton> (*editor, "Learn Threshold", true);
                     if (! learn || ! learn->onClick) return false;
                     const auto before = snapshot();
@@ -2189,6 +2165,42 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
     {
         root.setLookAndFeel (nullptr);
         return ok;
+    }
+    // Prepare a separate session without a sidechain, just as a host can do
+    // before opening an editor. Leave the normal playback session untouched.
+    for (const auto& info : pages())
+    {
+        const auto& slug = info.slug;
+        if (! findProduct (slug) || (only.isNotEmpty() && only != slug)) continue;
+        if (slug != "delay1" && slug != "reverb1" && slug != "gate1" && slug != "comp1") continue;
+        LiveSessions noKey;
+        {
+            auto fixture = makeLiveStudies (slug, &noKey);
+            auto* bus = fixture->instance.processor->getBus (true, 1);
+            if (! bus || ! bus->enable (false)) return false;
+        }
+        Page page (info, fallback, State::rest, 1100, &noKey);
+        root.addAndMakeVisible (page);
+        page.applyState();
+        pump (120);
+        auto* editor = first<EditorShell> (page);
+        auto* key = editor ? first<FooterSelector> (*editor, "Key", true) : nullptr;
+        if (! key) return false;
+        const auto width = key->getWidth();
+        key->chip().pick (1);
+        pump (180);
+        if (key->chip().getButtonText() != "No bus" || key->getWidth() != width)
+        {
+            std::cerr << slug << " failed unavailable sidechain indication" << std::endl;
+            ok = false;
+        }
+        juce::MemoryOutputStream png;
+        if (! juce::PNGImageFormat().writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds()), png)
+            || ! folder.getChildFile (slug + "-no-bus.png").replaceWithData (png.getData(), png.getDataSize())) return false;
+        key->chip().pick (0);
+        pump (120);
+        if (key->chip().getButtonText() != "Internal") return false;
+        root.removeChildComponent (&page);
     }
     // Return after visiting every other editor. Recreate the UI at a new
     // width and make sure the studies read from the right live processor.

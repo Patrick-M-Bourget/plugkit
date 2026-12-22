@@ -168,7 +168,7 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
         if (active && mode != Mode::bypass)
         {
             if (unityOn || deltaOn)
-                nextHold = juce::String::fromUTF8 ("LUFS held · ") + (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta");
+                nextHold = (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta") + juce::String::fromUTF8 (" · LUFS held");
             else
                 nextHold = programme && programme->monitoring() ? "LUFS held" : "LUFS paused";
         }
@@ -178,6 +178,7 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
     integratedText = nextIntegrated;
     const bool holdChanged = holdText != nextHold;
     holdText = nextHold;
+    if (holdChanged) tabs.setDescription (holdText);
     const auto readings = "Short Term " + shortTermText + ", Integrated " + integratedText;
     peaks.setDescription (holdText.isEmpty() ? readings : "Held readings. " + readings + ". " + holdText);
     if (holdChanged && tabs.chosen() == 2) repaint (loudnessBounds());
@@ -195,12 +196,13 @@ void LimiterDisplay::paintLoudness (juce::Graphics& g) const
         row = { tabs.getX(), ceiling.getY() + ceilingRoom, getWidth() - tabs.getX(), static_cast<int> (CeilingLine::pillHeight) };
     if (holdText.isNotEmpty())
     {
-        // Loudness shows the specific recovery action next to Match. Level and
-        // VU name the monitoring mode beside the readings, never over the graph.
-        const juce::String label = detailed && programme->monitoring() ? "LUFS held" : holdText;
+        // Keep the audible mode in the same position on every tab. When space
+        // is tight, drop the hold explanation before dropping the mode.
         const auto font = staple::readoutLabelFont();
+        const auto mode = holdText.upToFirstOccurrenceOf (juce::String::fromUTF8 (" · "), false, false);
+        const auto label = staple::textWidth (font, holdText) + 12 <= row.getWidth() ? holdText : mode;
         g.setFont (font);
-        g.setColour (colour::text2);
+        g.setColour (mode == holdText ? colour::text2 : colour::text1);
         g.drawText (label, row.removeFromLeft (staple::textWidth (font, label) + 12), juce::Justification::centredLeft, false);
     }
     if (detailed) return;
@@ -223,9 +225,9 @@ void LimiterDisplay::updateMonitorHelp()
 {
     unity.setButtonText (unity.getToggleState() ? "Unity On" : "Unity");
     delta.setButtonText (delta.getToggleState() ? "Delta On" : "Delta");
-    staple::setHelp (unity, unity.getToggleState() ? "Stays on after closing. Click again to remove level compensation, including in Delta."
+    staple::setHelp (unity, unity.getToggleState() ? "Level compensation stays on after closing. Click again to turn it off before export."
                                                   : "Reduce louder output for comparison. Allow three seconds to settle. This holds LUFS readings.", "Unity");
-    staple::setHelp (delta, delta.getToggleState() ? "Stays on after closing. Lower your listening level, then click again for normal output."
+    staple::setHelp (delta, delta.getToggleState() ? "Difference signal stays on after closing. Lower the volume and click again before export."
                                                   : "Hear the difference made by limiting, Inflate and Clip. This holds LUFS readings.", "Delta");
 }
 
@@ -263,8 +265,14 @@ void LimiterDisplay::attachFooter (PluginFooter& footer, PeakMeter& output)
 {
     out = &output;
     staple::setHelp (range.chip(), "Zoom the OUT meter. K-14 places zero at −14 dBFS. The held peak stays in its original units.", "Output meter range");
-    footer.addLeft (unity, [this] { return monitorWidth (unity); });
-    footer.addLeft (delta, [this] { return monitorWidth (delta); });
+    // Inline footer toggles have no pill border. Reserve the active text
+    // plus the footer inset, leaving room for a complete Meter value.
+    const auto inlineWidth = [] (const PillButton& button) {
+        const auto full = button.getButtonText() + (button.getToggleState() ? "" : " On");
+        return staple::textWidth (staple::labelFont(), full) + staple::tokens::footer::inset;
+    };
+    footer.addLeft (unity, [this, inlineWidth] { return inlineWidth (unity); });
+    footer.addLeft (delta, [this, inlineWidth] { return inlineWidth (delta); });
     footer.addLeft (speed);
     footer.addLeft (range);
     resized();
@@ -278,7 +286,7 @@ void LimiterDisplay::resized()
     ceiling.setBounds (getLocalBounds().withTrimmedTop (rowY));
     // Keep the Ceiling entry on the tab row. Reserve another row when two
     // abbreviated readings (98 + 4 + 98 px) and the longest hold reason cannot fit.
-    const int holdWidth = staple::textWidth (staple::readoutLabelFont(), juce::String::fromUTF8 ("LUFS held · Unity + Delta")) + 12;
+    const int holdWidth = staple::textWidth (staple::readoutLabelFont(), juce::String::fromUTF8 ("Unity + Delta · LUFS held")) + 12;
     wrapReadings = loudnessBounds().getWidth() < 200 + holdWidth;
     const int offset = wrapReadings ? 2 * ceilingRoom : ceilingRoom;
     ceiling.setGraphTop (static_cast<float> (offset));

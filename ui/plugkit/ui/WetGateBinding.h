@@ -198,7 +198,7 @@ public:
 
     static void helpKey (staple::ChoiceChip& key, KeyFeed feed = KeyFeed::host)
     {
-        staple::setHelp (key, feed == KeyFeed::host ? "Trigger Duck and Gate from this input or an external sidechain."
+        staple::setHelp (key, feed == KeyFeed::host ? "Trigger Duck and Gate from this track or a sidechain. No bus? Enable the sidechain in your DAW."
                                                     : "Trigger Duck and Gate from this input or a simulated external sidechain.", "Key");
     }
 

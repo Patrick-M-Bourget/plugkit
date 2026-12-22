@@ -82,7 +82,7 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
     look.setRefinedSurfaces (true);
     for (const auto& info : gallery::pages())
     {
-        if (! info.plugin && info.slug != "editor")
+        if (info.slug == "comp1" || (! info.plugin && info.slug != "editor"))
             continue;
         for (auto state : { gallery::State::rest, gallery::State::hover, gallery::State::disabled })
             DYNAMIC_SECTION (info.name.toStdString() << " / " << gallery::nameOf (state))
@@ -917,7 +917,7 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             {
                 ++count;
                 const int sideY = row->idealHeight() - staple::HeroControl::titleHeight - staple::mainPanel::wheelSideCentreToLabel;
-                const int axis = hero->getTitle() == "Comp" ? row->faceCentreY() : sideY;
+                const int axis = hero->getTitle() == "Threshold" ? row->faceCentreY() : sideY;
                 CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == axis);
                 CHECK (hero->getY() + hero->knob().getLabel()->getBottom() == row->idealHeight());
             }
@@ -925,21 +925,19 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         auto* ratio = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Ratio"; });
         REQUIRE (ratio != nullptr);
         CHECK (ratio->knob().paintFaceContent != nullptr);
-        CHECK (harness::findChild<staple::ParameterRing> (*row, [] (auto& r) { return r.getTitle() == "Max GR"; }));
         CHECK (harness::findChild<staple::ParameterRing> (*ratio, [] (auto& r) { return r.getTitle() == "Knee"; }));
-        processor.set ("comp_style", 0);
-        processor.set ("comp", 100);
-        CHECK (std::abs (read ("comp_threshold") + 36) < 0.01);
-        CHECK (std::abs (read ("ratio") - 8) < 0.01);
-        CHECK (read ("comp_follow") > 0.5);
+        processor.set ("comp_threshold", -36);
         ratio->knob().setValue (3, juce::sendNotificationSync);
-        CHECK (read ("comp_follow") < 0.5);
         CHECK (std::abs (read ("ratio") - 3) < 0.01);
         CHECK (std::abs (read ("comp_threshold") + 36) < 0.01);
-        processor.set ("comp", 99);
-        processor.set ("comp", 100);
-        CHECK (std::abs (read ("ratio") - 8) < 0.01);
-        CHECK (read ("comp_follow") > 0.5);
+        auto* colour = harness::findChild<staple::Knob> (*row, [] (auto& k) { return k.hasPowerToggle(); });
+        REQUIRE (colour);
+        processor.set ("comp_colour", 72);
+        colour->togglePower();
+        CHECK (read ("comp_colour_enabled") < 0.5);
+        CHECK (std::abs (read ("comp_colour") - 72) < 0.01);
+        colour->togglePower();
+        CHECK (read ("comp_colour_enabled") > 0.5);
         auto* timing = harness::findChild<plugkit::ui::TimingResponseInset> (page);
         REQUIRE (timing != nullptr);
         const int start = timing->release.getX();
@@ -949,196 +947,6 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         processor.set ("comp_attack", 48);
         CHECK (timing->attack.getX() > attackX);
     }
-}
-
-TEST_CASE ("Gallery compressor shares all eight styles and manual edits across compact and expanded views")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    const auto& pages = gallery::pages();
-    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& item) { return item.slug == "comp1"; });
-    REQUIRE (info != pages.end());
-    gallery::Page page (*info, p, gallery::State::rest, 960);
-    page.applyState();
-    auto* frame = harness::findChild<gallery::preview::CompressorFrame> (page);
-    REQUIRE (frame != nullptr);
-    auto& editor = frame->editor;
-    CHECK (editor.getWidth() == 1100);
-    CHECK (editor.getHeight() == 700);
-    CHECK (frame->getWidth() <= 960);
-    CHECK (editor.source.isVisible());
-    CHECK_FALSE (editor.style.isVisible());
-    CHECK (editor.footer.outputPopover().hasAutoGainToggle());
-    editor.toggleGlobalBypass();
-    CHECK (p.parameter ("bypass").getValue() > 0.5f);
-    editor.toggleGlobalBypass();
-    auto* compact = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Compact controls"; });
-    auto* expanded = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Expanded controls"; });
-    REQUIRE (compact != nullptr);
-    REQUIRE (expanded != nullptr);
-    auto value = [&] (const char* id) { return p.parameterState().getRawParameterValue (id)->load(); };
-    auto* quick = harness::findChild<juce::Component> (page, [] (auto& c) { return c.getName() == "Quick controls"; });
-    REQUIRE (quick != nullptr);
-    CHECK (quick->isVisible());
-    CHECK_FALSE (compact->isVisible());
-    auto* column = harness::findChild<staple::FaderColumn> (*quick);
-    REQUIRE (column != nullptr);
-    CHECK (harness::findChild<staple::Wheel> (*quick) == nullptr);
-    auto* detector = harness::findChild<plugkit::ui::eq::EqDisplay> (*quick);
-    REQUIRE (detector != nullptr);
-    const auto low = value ("detect_low"), high = value ("detect_high");
-    detector->selectBand (1);
-    REQUIRE (detector->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
-    detector->keyStateChanged (false);
-    detector->selectBand (3);
-    REQUIRE (detector->keyPressed (juce::KeyPress (juce::KeyPress::leftKey)));
-    detector->keyStateChanged (false);
-    editor.view.chip().pick (1);
-    CHECK (value ("detect_low") > low);
-    CHECK (value ("detect_high") < high);
-    CHECK (value ("lp_bypass") < 0.5f);
-    CHECK (value ("hp_bypass") < 0.5f);
-    editor.view.chip().pick (0);
-    auto& output = editor.footer.outputPopover();
-    output.openFrom (editor.footer.outputReadout());
-    REQUIRE (output.isOpen());
-    CHECK_FALSE (editor.getLocalArea (&output, output.getLocalBounds()).intersects (
-        editor.getLocalArea (column, column->getLocalBounds())));
-    REQUIRE (output.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
-    const auto presets = frame->session.presetLibrary().factoryPresets();
-    REQUIRE (presets.size() == 2);
-    editor.source.chip().pick (1);
-    p.set ("band3_gain", 4);
-    for (const auto& preset : presets)
-    {
-        REQUIRE (frame->session.loadPreset (preset.preset, preset.name));
-        CHECK_FALSE (frame->session.isLoadedPresetModified());
-        CHECK (std::abs (value ("comp_source") - 1) < 0.001f);
-        CHECK (std::abs (value ("band3_gain") - 4) < 0.001f);
-        const int expected = preset.name == "Light touch" ? -14 : -28;
-        CHECK (std::abs (column->fader().getValue() - expected) < 0.001);
-    }
-    column->fader().setValue (-27, juce::sendNotificationSync);
-    for (int source = 0; source < 5; ++source)
-    {
-        editor.source.chip().pick (source);
-        CHECK (std::abs (value ("comp_threshold") + 27) < 0.001f);
-        CHECK (std::abs (value ("ratio") - gallery::preview::Compressor::profiles[static_cast<size_t> (source)].ratio) < 0.001f);
-    }
-    CHECK (harness::findChild<plugkit::ui::FooterAdvanced> (editor.footer) == nullptr);
-    p.set ("comp_view", 1);
-    REQUIRE (expanded->isVisible());
-    auto* mainRow = harness::findChild<staple::HeroRow> (*expanded);
-    REQUIRE (mainRow != nullptr);
-    CHECK (mainRow->isVisible());
-    REQUIRE (editor.key.isVisible());
-    editor.key.chip().pick (1);
-    CHECK (value ("comp_key") == 1);
-    auto* listen = harness::findChild<staple::IconButton> (*expanded, [] (auto& c) { return c.getTitle() == "Detection Audition"; });
-    REQUIRE (listen != nullptr);
-    listen->setState (juce::Button::buttonDown);
-    CHECK (listen->getToggleState());
-    listen->setState (juce::Button::buttonNormal);
-    CHECK_FALSE (listen->getToggleState());
-    for (auto [id, name] : { std::pair { "comp_hp_slope", "High-Pass Slope" }, { "comp_lp_slope", "Low-Pass Slope" } })
-    {
-        auto* slope = harness::findChild<plugkit::ui::PopoverSlider> (*expanded, [name] (auto& c) { return c.getTitle() == name; });
-        REQUIRE (slope != nullptr);
-        slope->setValue (36, juce::sendNotificationSync);
-        CHECK (value (id) == 36);
-    }
-    auto* gate = harness::findChild<staple::SectionTab> (*expanded);
-    REQUIRE (gate != nullptr);
-    CHECK_FALSE (gate->isOpen());
-    gate->setOpen (true);
-    auto* gateHold = harness::findChild<staple::ParameterRing> (*expanded, [] (auto& c) { return c.getName() == "Gate Hold"; });
-    REQUIRE (gateHold != nullptr);
-    auto* card = gateHold->findParentComponentOfClass<staple::SlideOutPanel>();
-    REQUIRE (card != nullptr);
-    CHECK (card->isCard());
-    CHECK_FALSE (card->getBounds().intersects (mainRow->getBounds()));
-    CHECK (gateHold->getBounds() == card->secondKnob().getBounds());
-    auto* position = harness::findChild<staple::ChoiceChip> (*card);
-    REQUIRE (position != nullptr);
-    position->pick (1);
-    CHECK (value ("comp_gate_position") == 1);
-    p.set ("gate_on", 1);
-    REQUIRE (gateHold->isEnabled());
-    auto* copy = harness::findChild<staple::ParameterRing> (page, [gateHold] (auto& c) {
-        return &c != gateHold && c.getName() == "Gate Hold";
-    });
-    REQUIRE (copy != nullptr);
-    gateHold->setValue (87, juce::sendNotificationSync);
-    CHECK (std::abs (copy->getValue() - 87) < 0.01);
-    CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
-    auto* outMeter = harness::findChild<plugkit::ui::OutputMeter> (editor);
-    REQUIRE (outMeter != nullptr);
-    CHECK (outMeter->getParentComponent()->isVisible());
-    p.set ("comp_threshold", -31);
-    p.set ("comp_view", 0);
-    CHECK (std::abs (column->fader().getValue() + 31) < 0.001);
-    editor.footer.viewSwitch().onClick();
-    CHECK (editor.getWidth() == 960);
-    CHECK (editor.getHeight() == 520);
-    CHECK_FALSE (editor.view.isVisible());
-    CHECK (harness::findChild<plugkit::ui::FooterAdvanced> (editor.footer) == nullptr);
-    auto* sat = harness::findChild<plugkit::ui::FooterReadout> (editor.footer, [] (auto& c) { return c.getTitle() == "Saturation and stereo"; });
-    REQUIRE (sat != nullptr);
-    REQUIRE (sat->isVisible());
-    CHECK (sat->getWidth() > 0);
-    sat->onClick();
-    CHECK (sat->isOpen());
-    p.set ("saturation", 0);
-    CHECK_FALSE (sat->setting().isEnabled());
-    CHECK (sat->isEnabled());
-    p.set ("saturation", 1);
-    CHECK (sat->setting().isEnabled());
-    sat->setting().setValue (19, juce::sendNotificationSync);
-    CHECK (std::abs (value ("comp_drive") - 19) < 0.01);
-    CHECK (outMeter->getParentComponent()->isVisible());
-    editor.footer.viewSwitch().onClick();
-    CHECK (quick->isVisible());
-    CHECK_FALSE (sat->isVisible());
-    CHECK_FALSE (sat->isOpen());
-    p.set ("comp_view", 1);
-    CHECK_FALSE (gate->isOpen());
-    CHECK (std::abs (value ("comp_gate_hold") - 87) < 0.01);
-    CHECK (mainRow->isVisible());
-    editor.footer.viewSwitch().onClick();
-    for (int i = 0; i < 8; ++i)
-    {
-        CAPTURE (i);
-        p.set ("comp_style", static_cast<float> (i));
-        CHECK (editor.style.isVisible());
-        CHECK (staple::choiceOf (p.parameter ("comp_style")) == i);
-        const auto& style = gallery::preview::compressorStyles[static_cast<size_t> (i)];
-        CHECK (std::abs (value ("ratio") - style.midRatio) < 0.001f);
-        CHECK (std::abs (value ("comp_attack") - style.attack) < 0.001f);
-        int visible = 0;
-        for (auto* child : compact->getChildren())
-            if (child->isVisible()) ++visible;
-        CHECK (visible == 6); // slab, wheel and two controls per side
-        p.set ("comp", 100);
-        CHECK (std::abs (value ("comp_threshold") - style.endThreshold) < 0.001f);
-        CHECK (std::abs (value ("ratio") - style.endRatio) < 0.001f);
-        editor.footer.viewSwitch().onClick();
-        CHECK_FALSE (compact->isVisible());
-        CHECK (expanded->isVisible());
-        p.set ("ratio", 3.5f);
-        editor.footer.viewSwitch().onClick();
-        CHECK (compact->isVisible());
-        CHECK_FALSE (expanded->isVisible());
-        CHECK (value ("comp_follow") < 0.5f);
-        CHECK (std::abs (value ("ratio") - 3.5f) < 0.001f);
-    }
-    editor.footer.viewSwitch().onClick();
-    auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (*expanded);
-    REQUIRE (display != nullptr);
-    display->selectBand (2);
-    const auto gain = value ("band3_gain");
-    REQUIRE (display->keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
-    display->keyStateChanged (false);
-    CHECK (value ("band3_gain") > gain);
 }
 
 TEST_CASE ("Gallery compressor detection edits shape the sweep and the gain reduction meter")
@@ -1155,62 +963,11 @@ TEST_CASE ("Gallery compressor detection edits shape the sweep and the gain redu
     CHECK (c.response (500) < -20);
     p.set ("hp_bypass", 1);
     CHECK (c.response (500) > -1);
-    c.follow (100);
-    c.advance (0.1);
-    CHECK (c.reduction > 1);
-    c.follow (0);
-    c.advance (3);
-    CHECK (c.reduction < 0.01);
-}
-
-TEST_CASE ("Gallery Quick sources drive gain reduction, makeup and bypass")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    p.set ("comp_threshold", -42);
-    for (size_t source = 0; source < c.profiles.size(); ++source)
-    {
-        CAPTURE (source);
-        c.chooseSource (source);
-        p.set ("bypass", 0);
-        p.set ("auto_gain", 0);
-        c.advance (0.25);
-        CHECK (c.reduction > 0);
-        CHECK (std::abs (c.output - (c.input - c.reduction)) < 0.001);
-        p.set ("auto_gain", 1);
-        c.advance (0.005);
-        CHECK (c.output > c.input - c.reduction);
-        p.set ("bypass", 1);
-        c.advance (0.005);
-        CHECK (std::abs (c.output - c.input) < 0.001);
-        CHECK (c.reduction < 0.001);
-    }
-}
-
-TEST_CASE ("Gallery Quick cuts reduce detector energy without filtering the input")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    for (bool bass : { true, false })
-    {
-        c.chooseSource (bass ? 1 : 3);
-        p.set ("comp_threshold", -40);
-        p.set ("hp_bypass", 1);
-        c.phase = bass ? 1.5 : 1.6;
-        c.reduction = 0;
-        c.advance (0.04);
-        const auto input = c.input, before = c.reduction;
-        p.set (bass ? "detect_low" : "detect_high", bass ? 600 : 200);
-        p.set (bass ? "hp_bypass" : "lp_bypass", 0);
-        c.phase -= 0.04;
-        c.reduction = 0;
-        c.advance (0.04);
-        CHECK (std::abs (c.input - input) < 0.001);
-        CHECK (c.detector < input - 6);
-        CHECK (c.reduction < before);
-    }
+    p.set ("comp_threshold", -36);
+    p.set ("ratio", 4);
+    CHECK (plugkit::dynamics::gainReduction (-20, c.curve()) > 10);
+    p.set ("ratio", 1);
+    CHECK (plugkit::dynamics::gainReduction (-20, c.curve()) == 0);
 }
 
 TEST_CASE ("Gallery footer and help fade into the window without enclosing edges")
@@ -1238,7 +995,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
     int compared = 0;
     for (const auto& info : gallery::pages())
     {
-        if (! info.plugin && info.slug != "editor")
+        if (info.slug == "comp1" || (! info.plugin && info.slug != "editor"))
             continue;
         CAPTURE (info.slug.toStdString());
         gallery::Page page (info, processor, gallery::State::rest, 1520);
@@ -1283,7 +1040,7 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
         ++compared;
         page.setLookAndFeel (nullptr);
     }
-    CHECK (compared == 7);
+    CHECK (compared == 6); // Five simulated product shells and the shared editor. Comp1 runs natively.
 }
 
 TEST_CASE ("Gallery product studies load example presets and release overlays when navigating")
@@ -1467,40 +1224,6 @@ TEST_CASE ("Gallery EQ thresholds and detection limits move each signed range in
     CHECK (live.liveGainDb (3) < -3);
     set (3, "dynamics_bypass", 1);
     CHECK (std::abs (live.liveGainDb (3) - 4) < 0.01);
-}
-
-TEST_CASE ("Gallery compressor gates before compression and uses timing for makeup")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    c.chooseSource (0);
-    p.set ("gate_threshold", 0);
-    p.set ("auto_gain", 0);
-    p.set ("ratio", 1);
-    c.advance (1);
-    CHECK (c.gateReduction > 19);
-    p.set ("comp_gate_range", 6);
-    c.advance (1);
-    CHECK (std::abs (c.gateReduction - 6) < 0.1);
-    CHECK (std::abs (c.input - c.output - c.gateReduction) < 0.01);
-    p.set ("gate_on", 0);
-    c.advance (0.1);
-    CHECK (std::abs (c.output - c.input) < 0.01);
-    p.set ("auto_gain", 1);
-    CHECK (std::abs (c.outputTrim()) < 0.01);
-    p.set ("ratio", 4);
-    p.set ("comp_threshold", -28);
-    p.set ("comp_attack", 1);
-    const auto fast = c.makeupDb();
-    p.set ("comp_attack", 30);
-    CHECK (fast > c.makeupDb() + 1);
-    CHECK (std::abs (c.outputTrim()) < 0.01);
-    p.set ("gate_on", 1);
-    p.set ("bypass", 1);
-    c.advance (0.2);
-    CHECK (std::abs (c.output - c.input) < 0.01);
-    CHECK (c.gateReduction < 0.01);
 }
 
 TEST_CASE ("Gallery Reverb measures pre-delay, hold, bypass and decay on the same stereo tank")
@@ -1771,7 +1494,7 @@ TEST_CASE ("Gallery plugin headers and footers share bypass, output reset, scale
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
-    for (const auto* slug : { "eq1", "comp1", "gate1", "delay1", "reverb1", "limiter1" })
+    for (const auto* slug : { "eq1", "gate1", "delay1", "reverb1", "limiter1" })
     {
         CAPTURE (slug);
         gallery::GalleryProcessor processor;
@@ -2565,8 +2288,7 @@ TEST_CASE ("Gallery Comp1 external detection and cut slopes affect the key indep
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor p;
     gallery::preview::Compressor c (p);
-    c.chooseSource (0);
-    p.set ("gate_on", 0);
+    p.set ("detect_low", 250);
     c.advance (0.01);
     const auto input = c.input, internal = c.detector;
     p.set ("comp_key", 1);
@@ -2580,214 +2302,21 @@ TEST_CASE ("Gallery Comp1 external detection and cut slopes affect the key indep
     CHECK (c.response (30) < -50);
 }
 
-TEST_CASE ("Gallery Comp1 gate hold keeps the gate open through a short gap")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    p.set ("gate_on", 1);
-    p.set ("gate_threshold", -30);
-    p.set ("comp_gate_hold", 250);
-    p.set ("comp_gate_release", 5);
-    c.detector = -10;
-    c.gateLoss (0.1, c.detector);
-    c.detector = -60;
-    CHECK (c.gateLoss (0.1, c.detector) < 0.1);
-    CHECK (c.gateLoss (0.3, c.detector) > 19);
-}
-
-TEST_CASE ("Gallery stereo output uses separate taps, pan, clipping and bypass")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    gallery::preview::CompressorOutput out (c);
-    p.set ("auto_gain", 0);
-    p.set ("output_gain", 0);
-    c.input = -3;
-    out.render();
-    const auto l = out.readOutputLevel (0), r = out.readOutputLevel (1);
-    CHECK (std::abs (l.peakDb + 3) < 0.01);
-    CHECK (r.peakDb < l.peakDb);
-    p.set ("output_pan", -100);
-    p.set ("output_gain", 12);
-    out.render();
-    CHECK (out.readOutputLevel (1).peakDb < -80);
-    CHECK (out.isClipLit (0));
-    CHECK_FALSE (out.isClipLit (1));
-    out.clearClipLights();
-    p.set ("bypass", 1);
-    out.render();
-    CHECK_FALSE (out.isClipLit (0));
-    CHECK (std::abs (out.readOutputLevel (1).peakDb - r.peakDb) < 0.01);
-}
-
-TEST_CASE ("Gallery Comp1 detector monitoring follows the held button and yields to bypass")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    gallery::preview::CompressorOutput out (c);
-    staple::IconButton button ("Detection Audition", staple::Icon::headphones);
-    button.setSize (28, 24);
-    button.addToDesktop (juce::ComponentPeer::windowIsTemporary);
-    button.setVisible (true);
-    c.listen = &button;
-    c.input = -6;
-    c.detector = -36;
-    p.set ("output_gain", 3);
-    p.set ("auto_gain", 1);
-    p.set ("comp_placement", 1);
-    out.render();
-    const auto normal = c.output;
-    button.setState (juce::Button::buttonDown);
-    out.render();
-    CHECK (std::abs (c.output + 33) < 0.01);
-    p.set ("bypass", 1);
-    out.render();
-    CHECK (std::abs (c.output + 6) < 0.01);
-    p.set ("bypass", 0);
-    button.setState (juce::Button::buttonNormal);
-    out.render();
-    CHECK (std::abs (c.output - normal) < 0.01);
-    button.setState (juce::Button::buttonDown);
-    button.setVisible (false);
-    CHECK_FALSE (c.auditioning());
-}
-
-TEST_CASE ("Gallery Comp1 keeps Colour on the Drive ring with saturation off")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    for (const auto& info : gallery::pages())
-    {
-        if (info.slug != "comp1") continue;
-        gallery::GalleryProcessor p;
-        gallery::Page page (info, p, gallery::State::rest, 1060);
-        page.applyState();
-        auto* drive = harness::findChild<staple::HeroControl> (page, [] (auto& k) { return k.getTitle() == "Drive"; });
-        REQUIRE (drive != nullptr);
-        auto* ring = harness::findChild<staple::ParameterRing> (*drive);
-        REQUIRE (ring != nullptr);
-        CHECK (ring->getBounds() == drive->knob().getBounds());
-        CHECK (drive->knob().getGlyph() == staple::Icon::clip);
-        auto* power = harness::findChild<staple::IconButton> (*drive, [] (auto& c) { return c.getTitle() == "Saturation"; });
-        REQUIRE (power != nullptr);
-        CHECK (power->getX() > drive->getLocalBounds().getCentreX());
-        CHECK (drive->getLocalBounds().contains (power->getBounds()));
-        auto* release = harness::findChild<staple::HeroControl> (page, [] (auto& c) { return c.getTitle() == "Release"; });
-        REQUIRE (release != nullptr);
-        auto* automatic = harness::findChild<staple::IconButton> (*release, [] (auto& c) { return c.getTitle() == "Auto Release"; });
-        REQUIRE (automatic != nullptr);
-        CHECK (automatic->getX() > release->knob().getBounds().getCentreX());
-        const auto hold = p.parameter ("comp_hold").getValue();
-        p.set ("auto_release", 1);
-        CHECK (automatic->getToggleState());
-        p.set ("auto_release", 0);
-        CHECK_FALSE (automatic->getToggleState());
-        CHECK (juce::approximatelyEqual (p.parameter ("comp_hold").getValue(), hold));
-        p.set ("saturation", 0);
-        CHECK_FALSE (power->getToggleState());
-        CHECK (power->isEnabled());
-        CHECK_FALSE (drive->knob().isEnabled());
-        CHECK (ring->isEnabled());
-        const auto original = drive->knob().getValue();
-        ring->ringCommitTypedText ("42");
-        CHECK (std::abs (p.parameterState().getRawParameterValue ("comp_colour")->load() - 42) < 0.01f);
-        CHECK (juce::approximatelyEqual (drive->knob().getValue(), original));
-        p.set ("saturation", 1);
-        CHECK (power->getToggleState());
-        CHECK (drive->knob().isEnabled());
-        CHECK (std::abs (ring->getValue() - 42) < 0.01);
-    }
-}
-
-TEST_CASE ("Gallery Comp1 Colour tracks character and reduction independently of saturation")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    gallery::preview::CompressorOutput out (c);
-    c.input = -3;
-    p.set ("auto_gain", 0);
-    p.set ("output_gain", 0);
-    p.set ("saturation", 0);
-    p.set ("comp_threshold", -30);
-    auto peak = [&] (int style, float amount, double reduction) {
-        p.set ("comp_style", static_cast<float> (style));
-        p.set ("comp_colour", amount);
-        c.reduction = c.rightReduction = reduction;
-        out.render();
-        return c.output;
-    };
-    const auto dry = peak (0, 100, 12);
-    const auto vca = peak (1, 100, 12);
-    const auto fet = peak (2, 100, 12);
-    const auto opto = peak (3, 100, 12);
-    CHECK (fet < vca);
-    CHECK (vca < opto);
-    CHECK (opto < dry);
-    CHECK (std::abs (peak (4, 100, 12) - dry) < 0.001);
-    CHECK (std::abs (peak (5, 100, 12) - opto) < 0.001);
-    CHECK (std::abs (peak (6, 100, 12) - vca) < 0.001);
-    CHECK (std::abs (peak (7, 100, 12) - fet) < 0.001);
-    CHECK (std::abs (peak (2, 0, 12) - dry) < 0.001);
-    CHECK (std::abs (peak (2, 100, 0) - peak (0, 100, 0)) < 0.001);
-    p.set ("comp_threshold", -6);
-    CHECK (peak (2, 100, 12) > fet);
-}
-
-TEST_CASE ("Gallery Comp1 drive order, placement and stereo link change the processed signal")
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    gallery::GalleryProcessor p;
-    gallery::preview::Compressor c (p);
-    gallery::preview::CompressorOutput out (c);
-    p.set ("auto_gain", 0);
-    p.set ("output_gain", 0);
-    p.set ("saturation", 1);
-    p.set ("comp_drive", 24);
-    c.input = -3;
-    c.reduction = c.rightReduction = 12;
-    p.set ("comp_position", 0);
-    out.render();
-    const auto before = c.output;
-    p.set ("comp_position", 1);
-    out.render();
-    CHECK (c.output > before + 5);
-    p.set ("saturation", 0);
-    p.set ("comp_placement", 1);
-    out.render();
-    const auto mid = c.output;
-    p.set ("comp_placement", 2);
-    out.render();
-    CHECK (c.output > mid + 3);
-    p.set ("comp_placement", 0);
-    p.set ("comp_threshold", -50);
-    p.set ("ratio", 6);
-    p.set ("gate_on", 0);
-    p.set ("comp_link", 0);
-    c.advance (0.2);
-    CHECK (c.reduction > c.rightReduction);
-    p.set ("comp_link", 100);
-    c.advance (0.1);
-    CHECK (std::abs (c.reduction - c.rightReduction) < 0.001);
-}
-
 TEST_CASE ("Gallery fits production window sizes inside narrow cards without changing logical dimensions")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     for (const auto& info : gallery::pages())
     {
-        if (! info.plugin) continue;
+        if (! info.plugin || info.slug == "comp1") continue; // Comp1 uses the native editor only.
         CAPTURE (info.slug.toStdString());
         gallery::GalleryProcessor processor;
         gallery::Page page (info, processor, gallery::State::rest, 760);
         page.applyState();
         auto* editor = harness::findChild<gallery::preview::PreviewShell> (page);
         REQUIRE (editor != nullptr);
-        const bool comp = info.slug == "comp1", limiter = info.slug == "limiter1", gate = info.slug == "gate1";
-        CHECK (editor->getWidth() == ((comp || limiter) ? 1100 : gate ? 960 : 1200));
-        CHECK (editor->getHeight() == ((comp || limiter) ? 700 : gate ? 640 : 760));
+        const bool limiter = info.slug == "limiter1", gate = info.slug == "gate1";
+        CHECK (editor->getWidth() == (limiter ? 1100 : gate ? 960 : 1200));
+        CHECK (editor->getHeight() == (limiter ? 700 : gate ? 640 : 760));
         auto* viewport = editor->findParentComponentOfClass<juce::Viewport>();
         REQUIRE (viewport != nullptr);
         const auto narrow = viewport->getLocalBounds();

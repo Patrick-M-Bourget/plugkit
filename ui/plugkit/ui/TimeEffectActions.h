@@ -25,7 +25,7 @@ inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, do
                                     + " at this tempo. Choose a shorter note or turn off Sync."
                               : syncedSeconds > 0.0 ? valueText::time (syncedSeconds * 1000.0) + " at this tempo. " + hint
                                                     : juce::String (hint);
-    dial.getProperties().set ("plugkitTimeHelp", true);
+    dial.getProperties().set ("plugkitLiveHelp", true);
     staple::setHelp (dial, text, dial.getName());
 }
 

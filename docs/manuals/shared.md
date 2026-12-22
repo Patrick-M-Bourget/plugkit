@@ -32,9 +32,10 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 
 | Choice | What to listen for |
 | --- | --- |
-| Comp1 Style | Check the timing and level. The setup also changes Follow, Auto Gain and Gate. New styles leave the legacy output limiter off. |
+| Comp1 Stereo Placement | Choose Stereo, Mid, Side or Dual Mono above the graph. Output Pan Mode adjusts the final balance independently. |
+| Comp1 Character | Compare the compressor response and Colour at the same settings. Use the preset browser for complete starting points. |
 | Gate1 Source | Timing, Ratio and detector filters can change. Lookahead switches off. Threshold and Depth stay put. |
-| Delay1 Style | The dots around Time and the Style menu both load Low Cut and Tone. Listen to the repeats. |
+| Delay1 Style | Choosing a Style dot around Time also sets Low Cut and Tone. Listen to the repeats. |
 | Limiter1 Style | The editor loads Attack and Release together with Style. Check transients and recovery. |
 | Reverb1 Space | Blend between spaces with the other controls left in place. |
 
@@ -50,13 +51,15 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 | Reset | On controls with a default reset, double-click or press Home while focused. Check the individual manual for graph-specific actions. |
 | Navigate | Tab moves forward, Shift+Tab moves back. Return or Space operates a focused button. Escape closes an open panel or menu. |
 
-The outer control can have a different purpose from the centre. In Comp1, switching Saturation off dims Drive. The Colour ring still adjusts the compressor character. In EQ1, a moving gain indication shows what the detector is doing. A meter reading and the stored range can differ.
+The outer control can have a different purpose from the centre. In Comp1 the ring around Threshold meters gain reduction. The rings on Ratio and Release adjust Knee and Hold. In EQ1, a moving gain indication shows what the detector is doing. A meter reading and the stored range can differ.
 
 ## Listen to a detector
 
-Hold **Detection Audition** in EQ1 or Comp1 Full, or **Key Listen** in Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+Hold **Detection Audition** in EQ1 or Comp1, or **Key Listen** in Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
 
-If External produces no action, check the sidechain send in your DAW. Without a connected key, Comp1 detects silence. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive. A connected track with silent audio can still close a gate.
+**No bus** in the Key selector means External is selected and your DAW has disabled the sidechain input. Enable the input in your DAW or choose Internal. In EQ1, check the Detection Source helper. With the bus disabled, Comp1 and EQ1 have no external trigger. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive.
+
+**External** means the bus is enabled. Check the send from the other track if you hear silence. A routed, silent signal can still close a gate.
 
 **Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Before exporting, turn these off and check **Unity** in Limiter1 too. Closing the Limiter1 window leaves Unity and Delta as you set them.
 

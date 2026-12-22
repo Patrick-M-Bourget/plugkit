@@ -18,7 +18,7 @@ Turn on **Hum** and choose **Static** for a constant buzz. Focus Frequency and p
 
 1. Choose **Monitor** under **Quality** in the footer. Wait for the host to apply it. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
 2. Start playback and press the **Learn** sparkle at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
-3. Once the profile is ready, turn on **Denoise**, choose **Wiener** under **Algorithm** in the footer and set Amount to 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click **Stop Listening** to return to the mix.
+3. When the status asks you to turn on **Denoise**, click its power icon. If **Adjust Amount** appears, Denoise is already on. Choose **Wiener** under **Algorithm** in the footer and set Amount to 35%. Play a phrase and click **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click **Stop Listening** to return to the mix.
 
 ### Noise in pauses
 
@@ -53,7 +53,8 @@ The footer shows the active latency. When a **Quality** change is pending, audio
 The graph compares Input with the profile. During Learn the capture trace is provisional. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
-- **Clear** removes the saved profile, even after a failed replacement. Undo restores it. If Learn fails, press **Learn** again to retry while keeping your previous profile. With no saved profile, Clear just dismisses the failed capture. If you want to compare two recordings, use A/B or save a user preset first.
+- **Dismiss** appears after a failed first capture. It closes the error without changing your sound. Press **Learn** to retry.
+- **Profile kept** means a replacement failed and your previous measurement is still saved. Press **Learn** again to retry. **Clear Profile** removes the saved measurement, including one kept after a failed capture. Undo restores it. To compare two measurements, use A/B or save a user preset first.
 
 ### Hum
 
@@ -144,4 +145,4 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and watch the marke
 
 ## Reference
 
-Noise1 supports mono and stereo at 44.1–192 kHz. Quality and the Learn, Clear and audition commands are outside the automation parameter list. A/B stores separate requested quality settings and profiles. A user `.noise1preset` includes its profile and can replace the current measurement, including with an empty one. The four factory starting points keep your existing measurement. Mix defaults to 100%. The input and output trims start at 0 dB with pan centred, L/R balance selected, polarity unchanged and Auto Gain off.
+Noise1 supports mono and stereo at 44.1–192 kHz. Quality and the Learn, Clear Profile and audition commands are outside the automation parameter list. A/B stores separate requested quality settings and profiles. A user `.noise1preset` includes its profile and can replace the current measurement, including with an empty one. The four factory starting points keep your existing measurement. Mix defaults to 100%. The input and output trims start at 0 dB with pan centred, L/R balance selected, polarity unchanged and Auto Gain off.

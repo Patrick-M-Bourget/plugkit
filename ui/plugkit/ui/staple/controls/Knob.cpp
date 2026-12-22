@@ -451,7 +451,7 @@ void Knob::paintRefined (juce::Graphics& g)
     }
     else if (glyph.has_value() || hasPowerToggle())
     {
-        const auto icon = glyph.value_or (Icon::power);
+        const auto icon = hasPowerToggle() ? Icon::power : *glyph;
         const float side = diameter * refined::glyph;
         const auto& path = pathOf (icon);
         const auto grid = gridOf (icon);
@@ -523,7 +523,7 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
         const bool outer = isInRingLane (e.position.roundToInt().toFloat()) || (ring && e.mods.isAltDown());
         auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
         // Never let a disabled, hidden or meter-only ring adjust the face.
-        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled()) && target->applyWheelStep (e, wheel))
+        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled() && isPowerOn()) && target->applyWheelStep (e, wheel))
         {
             showKeyFeedback (outer ? KeyFeedback::ring : KeyFeedback::face);
             return;
@@ -553,9 +553,14 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         return;
     }
     powerPress.reset();
-    if (hasPowerToggle())
-        powerPress = e.position;
-    startMouseDrag (e);
+    // Only the centre toggles power. Wait for real travel before opening an amount gesture.
+    if (hasPowerToggle() && e.position.getDistanceFrom (getFaceCentre()) <= std::max (14.0f, diameter * 0.25f))
+    {
+        if (e.getNumberOfClicks() == 1)
+            powerPress = e.position;
+    }
+    else if (isPowerOn())
+        startMouseDrag (e);
     showTooltip();
     litChanged();
 }
@@ -572,9 +577,12 @@ void Knob::mouseDrag (const juce::MouseEvent& e)
         // Moved past the slop: a drag of the amount, not a click on the power toggle.
         if (e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
             return;
+        if (isPowerOn())
+            startMouseDrag (e.withNewPosition (*powerPress));
         powerPress.reset();
     }
-    continueMouseDrag (e);
+    if (isPowerOn())
+        continueMouseDrag (e);
 }
 
 double draggedAlongRange (juce::Slider& slider, double from, float pixels, bool fine)
@@ -597,8 +605,6 @@ void Knob::mouseUp (const juce::MouseEvent& e)
     endMouseDrag();
     if (ring != nullptr && hovered)
         mouseMove (e);
-    // A click that stayed put: the first click of a double-click turns it on or off, and its second turns it back, as the
-    // double-click resets the amount.
     if (powerPress.has_value() && hasPowerToggle() && isEnabled() && e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
         togglePower();
     powerPress.reset();
@@ -623,6 +629,7 @@ bool Knob::keyPressed (const juce::KeyPress& key)
         togglePower();
         return true;
     }
+    if (! isPowerOn()) return false;
     if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
         return editFromKeyboard (false);
     if (! plugkit::ui::KeyboardSlider::keyPressed (key)) return false;

@@ -262,7 +262,7 @@ public:
         c.presetFileExtension = ".gallerypreset";
         c.isPresetSetting = [] (const juce::RangedAudioParameter& p) {
             const auto id = p.getParameterID();
-            return id != "bypass" && id != "comp_view" && id != "delay_tempo" && id != "delay_channel";
+            return id != "bypass" && id != "delay_tempo" && id != "delay_channel";
         };
         // Only the bundled examples are partial. A saved preset is a complete snapshot.
         c.migrate = [&galleryProcessor, include = c.isPresetSetting] (juce::ValueTree& tree) {
@@ -375,82 +375,6 @@ public:
     juce::ParameterAttachment followBypass;
 };
 
-class CompressorEditor final : public PreviewShell
-{
-public:
-    static constexpr int width = Editor::width, height = Editor::height, compactWidth = 680;
-
-    static Session::Config configForGallery (GalleryProcessor& galleryProcessor)
-    {
-        static constexpr char light[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="comp_follow" value="0"/><PARAM id="comp_threshold" value="-14"/></plugkit_gallery>)";
-        static constexpr char firm[] = R"(<plugkit_gallery version="1" partial="1"><PARAM id="comp_follow" value="0"/><PARAM id="comp_threshold" value="-28"/></plugkit_gallery>)";
-        auto c = Editor::commonConfig (galleryProcessor);
-        c.productName = "PlugKit Gallery Comp1";
-        c.compactWindow = { { 960, 520 }, { 960, 520 }, { 1600, 1000 } };
-        c.presetFileExtension = ".comp1gallerypreset";
-        c.factoryPresets = { { "Light touch", light, sizeof (light) - 1 }, { "Firm control", firm, sizeof (firm) - 1 } };
-        c.window = { { width, height }, { width, height }, { width, height } };
-        return c;
-    }
-
-    static PluginFooter::Config footerConfig (Compressor& model)
-    {
-        auto c = Editor::footerConfig (model.processor);
-        c.read = [&model] { return PluginFooter::Reading { model.outputTrim(), model.value ("bypass") > 0.5, false, model.makeupDb() }; };
-        return c;
-    }
-
-    CompressorEditor (GalleryProcessor& p, Session& session, Compressor& model)
-        : PreviewShell (p, session, { "comp1", "bypass" }), footer (p, p.parameterState(), session, footerConfig (model)),
-          source (p.parameter ("comp_source"), session.editHistory(), "Source", FooterSelector::presetChoice()),
-          style (p.parameter ("comp_style"), session.editHistory(), "Style", FooterSelector::presetChoice()),
-          key (p.parameter ("comp_key"), session.editHistory(), "Key"),
-          view (p.parameter ("comp_view"), session.editHistory(), "Mode")
-    {
-        staple::setHelp (source, "Load timing and detector settings for the source while keeping Threshold.");
-        staple::setHelp (style, "Choose how the compressor responds to peaks and recovers.");
-        staple::setHelp (key, "Listen to the track or a simulated external kick at 120 BPM.", "Detection Source");
-        staple::setHelp (view, "Switch between the Quick fader and detailed compressor controls.");
-        slot.addAndMakeVisible (source);
-        slot.addAndMakeVisible (style);
-        footer.addLeft (slot, [this] { return source.isVisible() ? source.getIdealWidth() : style.getIdealWidth(); });
-        footer.addLeft (key, [this] { return key.isVisible() ? key.getIdealWidth() : 0; });
-        footer.addRight (view, [this] { return showsCompactView() ? 0 : view.getIdealWidth(); });
-        open (body, footer);
-    }
-
-    void layOutBody (juce::Rectangle<int> area) override
-    {
-        const bool compact = showsCompactView();
-        const bool quick = ! compact && quickMode;
-        source.setVisible (quick);
-        style.setVisible (! quick);
-        key.setVisible (! quick && ! compact);
-        view.setVisible (! compact);
-        footer.resized();
-        if (showControls) showControls (quick, compact);
-        const int w = compact ? compactWidth : 1000, h = compact ? 316 : (quick ? 520 : 662);
-        body.setSize (w, h);
-        body.setTransform (juce::RectanglePlacement (juce::RectanglePlacement::centred)
-                               .getTransformToFit (body.getLocalBounds().toFloat(), area.toFloat()));
-    }
-
-    struct SelectorSlot final : juce::Component
-    {
-        void resized() override
-        {
-            for (auto* child : getChildren())
-                child->setBounds (getLocalBounds());
-        }
-    };
-    std::function<void (bool, bool)> showControls;
-    bool quickMode = true;
-    juce::Component body;
-    PluginFooter footer;
-    SelectorSlot slot;
-    FooterSelector source, style, key, view;
-};
-
 // Fit 100% in the card. Larger host scale settings scroll inside it instead of clipping the footer.
 template <typename Shell>
 class EditorFrame final : public juce::Component
@@ -495,5 +419,5 @@ public:
     juce::Viewport viewport;
 };
 using Frame = EditorFrame<Editor>;
-using CompressorFrame = EditorFrame<CompressorEditor>;
+
 } // namespace gallery::preview

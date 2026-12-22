@@ -16,17 +16,13 @@ Switch off the controls that no longer affect sound. Determine that separately f
 
 | Product | Local power or dependency | Controls that remain available |
 | --- | --- | --- |
-| [Comp1](manuals/comp1.md) | Saturation controls Drive, Gate controls its threshold and detector high-pass controls its cutoff. Compact follows the current slot assignment. | Colour belongs to the character. Pre/Post sets routing. Auto Release still uses the Release time. |
+| [Comp1](manuals/comp1.md) | Click the Colour symbol to bypass harmonics and lock the stored amount. Detector filters control their own settings. | Space or Return restores Colour. Auto Release uses the Release time. |
 | [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Each filter has its own switch. Hold the headphones or hold Space with the button focused to listen. |
 | [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
 | [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
 | [Noise1](manuals/noise1.md) | Hum and Expand govern their own knobs, rings and drawers. The Hum mode determines which detection settings apply. Denoise and its Algorithm selector require an active profile and Denoise power. | Power and Quality stay reachable. Learn works with Denoise off when quality and preparation allow it. |
-
-## Follow-up checks
-
-Review whether Comp1 should allow staging Colour for characters that contribute no colour.
 
 ## Regression checks
 
@@ -38,4 +34,4 @@ Review whether Comp1 should allow staging Colour for characters that contribute 
 ## Evidence
 
 - PlugKit source paths include `ui/plugkit/ui/staple/controls/Knob.cpp`, `ParameterRing.h` in the same directory, `ui/plugkit/ui/WetGateBinding.h`, `GateControls.h`, `DetectorActions.h`, `eq/BandPanel.cpp`, `LimiterStrip.cpp` and `dsp/include/plugkit/AutoRelease.h`.
-- Product paths include `comp1/plugin/MainPanel.cpp`, `CompactView.cpp`, `Sections.cpp`, `comp1/engine/src/Engine.cpp`, and the Gate1, Reverb1, Delay1, Limiter1 and Noise1 `plugin/Body.cpp` files. The live Gallery check captures both saturation states in `gallery/NativeEditorChecks.cpp`.
+- Product paths include `comp1/plugin/MainPanel.cpp`, `CompactView.cpp`, `Display.cpp`, `comp1/engine/src/Engine.cpp`, and the Gate1, Reverb1, Delay1, Limiter1 and Noise1 `plugin/Body.cpp` files. The live Gallery check captures both saturation states in `gallery/NativeEditorChecks.cpp`.
