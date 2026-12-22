@@ -5,7 +5,7 @@
 #include "../Icons.h"
 #include "../Tokens.h"
 #include "../Help.h"
-#include "SectionTab.h"
+#include "../Light.h"
 
 namespace staple
 {
@@ -202,54 +202,32 @@ bool ViewSelector::keyPressed (const juce::KeyPress& key)
 
 void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const bool lit = highlighted || down || menuOpen;
-    const auto box = boxArea();
+    const bool lit = (highlighted || down || menuOpen) && isEnabled();
+    const auto alpha = enabledAlpha (*this);
+    auto box = boxArea();
     if (caption.isNotEmpty())
     {
         namespace refined = tokens::knob::refined;
         g.setFont (font (tokens::size::fs1, Weight::bold).withExtraKerningFactor (refined::labelTracking));
-        g.setColour (colour::text3);
+        g.setColour (colour::text3.withMultipliedAlpha (alpha));
         g.drawText (caption.toUpperCase(), getLocalBounds().toFloat().withHeight (static_cast<float> (captionHeight)),
                     juce::Justification::centred, false);
     }
-    if (previous != nullptr || staple::LookAndFeel::usesRefinedSurfaces (*this))
-    {
-        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
-        const auto base = staple::LookAndFeel::surface (*this, colour::refinedFaceMid);
-        const auto frame = box.reduced (0.5f);
-        g.setColour (base.interpolatedWith (tint, lit ? 0.12f : 0.0f));
-        g.fillRoundedRectangle (frame, tab::selectorRadius);
-        g.setColour (tint.withAlpha (lit ? 0.85f : 0.38f));
-        g.drawRoundedRectangle (frame, tab::selectorRadius, 1);
-        auto centre = box;
-        if (previous != nullptr && previous->isVisible())
-        {
-            centre.reduce (32, 0);
-            g.setColour (tint.withAlpha (0.23f));
-            for (float x : { centre.getX(), centre.getRight() })
-                g.drawVerticalLine (juce::roundToInt (x), centre.getY() + 6, centre.getBottom() - 6);
-        }
-        auto label = centre.reduced (10, 0);
-        const auto arrow = label.removeFromRight (14).withSizeKeepingCentre (11, 11);
-        g.setColour (isEnabled() ? colour::text1 : colour::text3);
-        g.setFont (font (staple::tokens::size::selectorValue, Weight::semiBold));
-        g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
-        drawIcon (g, Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
-        return;
-    }
+    if (previous != nullptr && previous->isVisible()) box.reduce (32, 0);
+    const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
     if (lit)
     {
-        g.setColour (colour::fill2);
+        g.setColour (tint.withAlpha (menuOpen || down ? 0.12f : 0.07f));
         g.fillRoundedRectangle (box, tab::selectorRadius);
     }
-    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
-    const auto ink = lit ? colour::text1 : colour::text2;
-    g.setColour (ink);
-    g.setFont (font (tokens::size::fs4, Weight::semiBold));
-    g.drawText (currentName(), box.reduced (26.0f, 0.0f), juce::Justification::centred, false);
-    // Keep the chevron down. The underline indicates an open menu.
-    const auto chevron = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ box.getRight() - 16.0f, box.getCentreY() });
-    drawIcon (g, Icon::dropdown, chevron, ink);
+    const auto valueFont = font (tokens::size::selectorValue, Weight::medium);
+    const auto width = std::min (std::max (0.0f, box.getWidth() - 12.0f), static_cast<float> (textWidth (valueFont, currentName())) + 22.0f);
+    auto label = box.withSizeKeepingCentre (width, box.getHeight());
+    const auto arrow = label.removeFromRight (12).withSizeKeepingCentre (10, 10);
+    g.setColour (colour::text1.withMultipliedAlpha (alpha));
+    g.setFont (valueFont);
+    g.drawText (currentName(), label.withTrimmedRight (8), juce::Justification::centred, true);
+    drawIcon (g, Icon::dropdown, arrow, (lit ? tint : colour::text2).withMultipliedAlpha (alpha));
 }
 
 std::unique_ptr<juce::AccessibilityHandler> ViewSelector::createAccessibilityHandler()

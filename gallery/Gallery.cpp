@@ -1,4 +1,3 @@
-#include "ProductPalette.h"
 #include "Gallery.h"
 #include <limits>
 #if defined (PLUGKIT_GALLERY_EDITORS)
@@ -336,6 +335,7 @@ GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) :
     auto states = std::make_unique<staple::SegmentedSwitch> ("State", juce::StringArray { "Rest", "Hover", "Disabled" },
                                                              [this] (int picked) { show (current, static_cast<State> (picked)); });
     states->setRefined (true);
+    states->setNavigation (false);
     stateSwitch = std::move (states);
     addAndMakeVisible (*stateSwitch);
     actualSize = preferences != nullptr && preferences->getBoolValue ("actualSize");
@@ -346,6 +346,7 @@ GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) :
             if (page != nullptr) page->setActualSize (actualSize);
         });
     sizes->setRefined (true);
+    sizes->setNavigation (false);
     sizes->setChosen (actualSize ? 1 : 0);
     sizes->segment (1).setTitle ("100% actual size");
     staple::setHelp (*sizes, "Fit all standard editors at one scale or show them at actual size. Plugin UI Scale stays unchanged.", "Preview size");
@@ -355,51 +356,72 @@ GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) :
     accents.setName ("Accent");
     inkChoice.setName ("Knob icons and values");
     fillChoice.addItemList ({ "Graphite", "Navy", "Warm charcoal", "Forest", "Plum" }, 1);
-    const juce::StringArray colours { "Match fill", "Ivory", "Blue", "Amber", "Green", "Rose", "Mint" };
-    accents.addItemList (colours, 1);
-    inkChoice.addItemList (colours, 1);
-    inkChoice.addItem ("Follow accent", colours.size() + 1);
+    const juce::StringArray colours { "Match fill", "Ivory", "Blue", "Amber", "Green", "Rose", "Mint", "Lilac", "Ice" };
+    accents.addItemList (colours, matchFill);
+    inkChoice.addItemList (colours, matchFill);
+    inkChoice.addItem ("Follow accent", followAccent);
     fillChoice.addSeparator();
-    fillChoice.addItem ("Plugin palette", 6);
-    const auto applyTheme = [this] {
-        const auto palette = productPalette (pages()[static_cast<size_t> (current)].slug);
-        using Look = staple::LookAndFeel;
-        const juce::Colour fills[] { colour::graphite, colour::refinedFaceMid, juce::Colour (0xff28221e),
-                                     juce::Colour (0xff162621), juce::Colour (0xff291e2b) };
-        const juce::Colour coloursByFill[] { colour::text1, colour::structureLit, colour::curveMain,
-                                             colour::greenAccent, colour::dynRange.brighter (0.4f), colour::anSc };
-        const bool product = fillChoice.getSelectedId() == 6;
-        const int fill = juce::jlimit (0, 4, fillChoice.getSelectedItemIndex());
-        const auto surface = product ? palette.fill : fills[fill];
-        const auto resolve = [&] (int id) { return coloursByFill[id < 2 ? fill : id - 2]; };
-        const auto accent = product && accents.getSelectedId() == 1 ? palette.accent : resolve (accents.getSelectedId());
-        const auto ink = product && inkChoice.getSelectedId() == 1 ? palette.ink : inkChoice.getSelectedId() == 8 ? accent : resolve (inkChoice.getSelectedId());
-        lookAndFeel.setColour (Look::fillId, surface);
-        lookAndFeel.setColour (Look::accentId, accent);
-        lookAndFeel.setColour (Look::inkId, ink);
-        lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
-        lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
-        lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, surface);
-        lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
-        if (page != nullptr)
-            page->sendLookAndFeelChange();
-        repaint();
-    };
+    fillChoice.addItem ("Plugin palette", pluginPalette);
+    fillChoice.addItem ("Reset this plugin", resetPlugin);
+    fillChoice.addItem ("Shared palette", sharedPalette);
+    for (const auto& info : pages()) experiments.push_back (suggestedChoices (info.slug));
     for (auto* choice : { &fillChoice, &accents, &inkChoice })
     {
-        choice->setSelectedId (1, juce::dontSendNotification);
-        choice->onChange = applyTheme;
+        choice->onChange = [this] {
+            switch (fillChoice.getSelectedId())
+            {
+                case pluginPalette: perPlugin = true; break;
+                case sharedPalette: perPlugin = false; break;
+                case resetPlugin: currentChoices() = suggestedChoices (pages()[static_cast<size_t> (current)].slug); break;
+                default: currentChoices() = { fillChoice.getSelectedId(), accents.getSelectedId(), inkChoice.getSelectedId() }; break;
+            }
+            refreshPalette();
+        };
         addAndMakeVisible (*choice);
     }
-    applyTheme();
+    refreshPalette();
     staple::setHelp (*stateSwitch, "Preview controls at rest, hovered or disabled.", "State");
-    staple::setHelp (fillChoice, "Choose a surface or follow each plugin’s palette. Match fill uses its suggested accent and ink.", "Surface fill");
+    staple::setHelp (fillChoice, "Plugin palette keeps edits for each plugin until you close the Gallery. Shared palette restores your global choices.", "Surface fill");
     staple::setHelp (inkChoice, "Choose the colour of knob icons and values.", "Knob ink");
     staple::setHelp (accents, "Choose the colour of highlights, handles and rings.", "Accent");
     viewport.setScrollBarsShown (true, true);
     addAndMakeVisible (viewport);
     setSize (1280, 860);
     show (0, State::rest);
+}
+
+void GalleryView::usePluginPalettes()
+{
+    perPlugin = true;
+    refreshPalette();
+}
+
+PaletteChoices& GalleryView::currentChoices()
+{
+    const auto index = static_cast<size_t> (current);
+    return perPlugin && pages()[index].plugin ? experiments[index] : sharedChoices;
+}
+
+void GalleryView::refreshPalette()
+{
+    const auto choices = currentChoices();
+    fillChoice.setSelectedId (choices.fill, juce::dontSendNotification);
+    accents.setSelectedId (choices.accent, juce::dontSendNotification);
+    inkChoice.setSelectedId (choices.ink, juce::dontSendNotification);
+    fillChoice.setItemEnabled (pluginPalette, ! perPlugin);
+    fillChoice.setItemEnabled (sharedPalette, perPlugin);
+    fillChoice.setItemEnabled (resetPlugin, perPlugin && pages()[static_cast<size_t> (current)].plugin);
+    const auto [surface, accent, ink] = resolvePalette (choices);
+    using Look = staple::LookAndFeel;
+    lookAndFeel.setColour (Look::fillId, surface);
+    lookAndFeel.setColour (Look::accentId, accent);
+    lookAndFeel.setColour (Look::inkId, ink);
+    lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
+    lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
+    lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, surface);
+    lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
+    if (page != nullptr) page->sendLookAndFeelChange();
+    repaint();
 }
 
 GalleryView::~GalleryView()
@@ -419,8 +441,7 @@ void GalleryView::show (int pageIndex, State newState)
     static_cast<staple::SegmentedSwitch&> (*stateSwitch).setChosen (static_cast<int> (state));
     viewport.setViewedComponent (nullptr, false);
     page.reset(); // Disconnect the outgoing page before the next Page resets the processor.
-    if (fillChoice.getSelectedId() == 6)
-        fillChoice.onChange();
+    if (perPlugin) refreshPalette();
     LiveSessions* live = nullptr;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     if (! sessions) sessions = std::make_unique<LiveSessions>();
@@ -458,7 +479,7 @@ void GalleryView::paint (juce::Graphics& g)
         if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
             g.drawText (pages()[i].plugin ? "PLUGIN COMPOSITES" : "SHARED COMPONENTS", 20, pageButtons[i]->getY() - 21, 170, 20, juce::Justification::centredLeft);
     g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
-    g.drawText ("Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
+    g.drawText (perPlugin && pages()[static_cast<size_t> (current)].plugin ? "Surface fill · Plugin" : "Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Size", sizeSwitch->getX() - 42, 0, 34, topBarHeight, juce::Justification::centredRight);
     g.drawText ("Accent", accents.getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);

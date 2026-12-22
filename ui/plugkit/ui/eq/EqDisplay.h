@@ -230,6 +230,8 @@ private:
     int panelSlot = 0; // the slot onSelectionChanged last reported
     std::set<int> selectedBeforeMarquee; // Shift or Cmd adds the marquee to it
     bool dragging = false;
+    int pendingDetector = 0; // A dim detector node activates only after an intentional drag.
+    int overlapCandidate = 0; // A click on a stacked detector node can select the next one.
     // Spectrum Grab, from the press until the mouse moves: only a drag makes the Bell, so a click or a
     // double-click on the spectrum doesn't.
     std::optional<double> grabFrequency;

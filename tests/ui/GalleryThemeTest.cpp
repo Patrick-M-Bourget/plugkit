@@ -909,6 +909,18 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (std::abs (read ("release") - 40) < 0.01);
             continue;
         }
+        auto* display = harness::findChild<plugkit::ui::eq::EqDisplay> (page);
+        REQUIRE (display != nullptr);
+        CHECK (display->cardDuringDrag);
+        for (const auto* name : { "Low Cut", "Free Band", "High Cut" })
+        {
+            auto* tab = harness::findChild<staple::SectionTab> (page, [name] (auto& item) { return item.getName() == name; });
+            CHECK (tab == nullptr);
+        }
+        processor.set ("comp_band_on", 1);
+        processor.set ("comp_band_shape", 2);
+        CHECK (read ("comp_band_shape") == 2);
+        processor.set ("comp_band_on", 0);
         auto* row = harness::findChild<staple::HeroRow> (page);
         REQUIRE (row != nullptr);
         int count = 0;
@@ -954,14 +966,21 @@ TEST_CASE ("Gallery compressor detection edits shape the sweep and the gain redu
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor p;
     gallery::preview::Compressor c (p);
-    p.set ("band3_frequency", 500);
-    p.set ("band3_gain", 12);
+    CHECK (std::abs (c.response (500)) < 0.001);
+    p.set ("comp_band_on", 1);
+    p.set ("comp_band_frequency", 500);
+    p.set ("comp_band_gain", 12);
     const auto boosted = c.response (500);
-    p.set ("band3_bypass", 1);
+    p.set ("comp_band_shape", 1);
+    CHECK (c.response (60) > 11);
+    p.set ("comp_band_shape", 2);
+    CHECK (c.response (6000) > 11);
+    p.set ("comp_band_on", 0);
     CHECK (boosted - c.response (500) > 11.9);
-    p.set ("detect_low", 2000);
+    p.set ("comp_hp_on", 1);
+    p.set ("comp_hp_frequency", 2000);
     CHECK (c.response (500) < -20);
-    p.set ("hp_bypass", 1);
+    p.set ("comp_hp_on", 0);
     CHECK (c.response (500) > -1);
     p.set ("comp_threshold", -36);
     p.set ("ratio", 4);
@@ -2288,7 +2307,8 @@ TEST_CASE ("Gallery Comp1 external detection and cut slopes affect the key indep
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor p;
     gallery::preview::Compressor c (p);
-    p.set ("detect_low", 250);
+    p.set ("comp_hp_on", 1);
+    p.set ("comp_hp_frequency", 250);
     c.advance (0.01);
     const auto input = c.input, internal = c.detector;
     p.set ("comp_key", 1);
@@ -2523,7 +2543,7 @@ TEST_CASE ("Gate Key Listen and compressor audition both release on button up")
     CHECK_FALSE (key.isLit());
 }
 
-TEST_CASE ("Gallery plugin palette follows navigation and keeps explicit ink overrides")
+TEST_CASE ("Gallery plugin palettes isolate experiments, reset one plugin and restore the shared palette")
 {
     juce::ScopedJuceInitialiser_GUI gui;
     gallery::GalleryProcessor processor;
@@ -2546,13 +2566,37 @@ TEST_CASE ("Gallery plugin palette follows navigation and keeps explicit ink ove
     CHECK (view.findColour (Look::inkId) == colour::anSc);
     CHECK (view.findColour (Look::fillId) == colour::refinedFaceMid);
     choose ("Knob icons and values", "Green");
+    choose ("Accent", "Lilac");
+    choose ("Surface fill", "Forest");
+    const auto custom = view.findColour (Look::fillId);
+    // The standalone test runner omits products that require a native checkout (Noise1).
+    for (const auto& info : gallery::pages())
+    {
+        if (! info.plugin || info.slug == "delay1") continue;
+        CAPTURE (info.slug.toStdString());
+        show (info.slug);
+        const auto expected = gallery::productPalette (info.slug);
+        CHECK (view.findColour (Look::fillId) == expected.fill);
+        CHECK (view.findColour (Look::accentId) == expected.accent);
+        CHECK (view.findColour (Look::inkId) == expected.ink);
+    }
     show ("comp1");
-    CHECK (view.findColour (Look::accentId) == colour::curveMain);
+    choose ("Knob icons and values", "Follow accent");
+    CHECK (view.findColour (Look::inkId) == colour::curveMain);
+    show ("delay1");
+    CHECK (view.findColour (Look::fillId) == custom);
+    CHECK (view.findColour (Look::accentId) == gallery::productPalette ("reverb1").accent);
     CHECK (view.findColour (Look::inkId) == colour::greenAccent);
-    choose ("Knob icons and values", "Match fill");
-    CHECK (view.findColour (Look::inkId) == colour::text1);
-    choose ("Surface fill", "Graphite");
+    choose ("Surface fill", "Reset this plugin");
+    CHECK (view.findColour (Look::fillId) == colour::refinedFaceMid);
+    CHECK (view.findColour (Look::inkId) == colour::anSc);
+    show ("comp1");
+    CHECK (view.findColour (Look::inkId) == colour::curveMain);
+    choose ("Surface fill", "Shared palette");
+    CHECK (view.findColour (Look::fillId) == colour::graphite);
     CHECK (view.findColour (Look::accentId) == colour::text1);
+    choose ("Surface fill", "Plugin palette");
+    CHECK (view.findColour (Look::inkId) == colour::curveMain);
 }
 
 TEST_CASE ("Gallery manual follows each product and uses the index on component pages")
@@ -2569,4 +2613,35 @@ TEST_CASE ("Gallery manual follows each product and uses the index on component 
         if (page.plugin) ++count;
     }
     CHECK (count >= 6);
+}
+
+TEST_CASE ("Gallery view tabs share navigation while the parameter switch and menu edit Space independently")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    const auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "switches"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* tabs = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Display tabs"; });
+    auto* selector = harness::findChild<staple::ViewSelector> (page, [] (auto&) { return true; });
+    auto* space = harness::findChild<staple::SegmentedSwitch> (page, [] (auto& c) { return c.getName() == "Space"; });
+    auto* menu = harness::findChild<staple::ChoiceChip> (page, [] (auto& c) { return c.getTitle() == "Space"; });
+    REQUIRE (tabs);
+    REQUIRE (selector);
+    REQUIRE (space);
+    REQUIRE (menu);
+    const int original = space->chosen();
+    tabs->segment (1).onClick();
+    CHECK (selector->currentName() == "Room");
+    REQUIRE (selector->keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));
+    CHECK (tabs->chosen() == 2);
+    CHECK (space->chosen() == original);
+    menu->pick (3);
+    CHECK (space->chosen() == 3);
+    space->segment (0).onClick();
+    menu->refresh();
+    CHECK (menu->getButtonText() == "Room");
+    CHECK (tabs->chosen() == 2);
 }

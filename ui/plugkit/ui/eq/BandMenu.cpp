@@ -44,6 +44,7 @@ juce::PopupMenu slopeMenu (BandEditing& edit, const std::vector<int>& slots)
                         true,
                         shared (withSlope, [slope] (const DisplayBand& b) { return ! isBrickwall (b) && juce::exactlyEqual (b.eq.slope, slope); }),
                         [&edit, slots, slope] { edit.setSlope (slots, slope); });
+    if (! slots.empty() && edit.parameters().isDetector (slots.front())) return slopes;
     slopes.addItem ("Brickwall", any (cut), shared (cut, isBrickwall), [&edit, slots] { edit.setBrickwall (slots); });
     return slopes;
 }
@@ -65,6 +66,27 @@ juce::PopupMenu BandMenu::build() const
     const auto& parameters = editing.parameters();
     const bool anyMovable = std::any_of (slots.begin(), slots.end(), [&] (int slot) { return edit.canChangeShape (slot); });
     const bool anyDeletable = std::any_of (slots.begin(), slots.end(), [&] (int slot) { return edit.canDelete (slot); });
+
+    if (parameters.detectorOnly())
+    {
+        if (! slots.empty())
+        {
+            const bool off = ! any ([] (const DisplayBand& b) { return ! b.eq.bypass; });
+            menu.addItem (off ? "Enable" : "Bypass", [&edit, slots, off] { edit.setBypass (slots, ! off); });
+            if (slots.size() == 1 && anyMovable)
+            {
+                juce::PopupMenu shapes;
+                for (const auto shape : BandParameters::detectorShapes)
+                    shapes.addItem (shapeNames()[static_cast<int> (shape)], true, bands.front().eq.shape == shape,
+                                    [&edit, slots, shape] { edit.setShape (slots, shape); });
+                menu.addSubMenu ("Shape", shapes);
+            }
+            if (slots.size() == 1 && parameters.find (slots.front(), field::slope))
+                menu.addSubMenu ("Slope", slopeMenu (editing, selection));
+        }
+        if (selectAll) menu.addItem ("Select All", selectAll);
+        return menu;
+    }
 
     // Paste, with the Bands on the clipboard that fit into the free Band Slots.
     const auto pasted = clipboardBands (format, clipboard);

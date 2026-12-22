@@ -68,9 +68,15 @@ Click the centre power symbol to bypass or restore Colour. While bypassed, its a
 
 [Curve](images/comp1-curve.png) shows the relationship between input and output. Drag the Threshold and Ratio handles, or adjust the Knee marks. Alt-drag the Threshold handle to change Knee. The timing graph shows Attack and Release, including the delay from Hold.
 
-[Detector](images/comp1-detection.png) shapes the trigger signal. The left meter changes to KEY. Choose Low Cut, Free Band or High Cut. Select a dimmed node to inspect it, then switch on that band to edit. Drag horizontally for frequency and vertically on Free Band for gain. Scroll on Free Band or Alt-drag vertically for Q. Use the readouts for precise values. Low Cut reduces triggering by bass. High Cut reduces triggering by treble. The filters leave the track’s frequency balance alone.
+[Detector](images/comp1-detection.png) shows the filtered key signal that drives compression. The left meter reads **KEY**. The EQ curve shows how the filters shape the trigger. To see how much the track is compressed, watch GR or return to Level.
 
-**Key** selects the input or an external sidechain. Hold the headphones to hear the filtered key. With the button focused, hold Space. Release to return to the mix. [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio.
+If a kick drum makes the whole mix dip, drag **Low Cut** to the right while listening. The first movement turns the cut on. Use **High Cut** to reduce triggering by cymbals. Each cut has its own slope in dB per octave.
+
+Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and up or down for gain. Scroll over the node for Q. Use the shape icon on its card to choose Bell, Low Shelf or High Shelf.
+
+Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
+
+In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold Space. Release to return to the mix. [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
 
 ### Which channels should I compress?
 
@@ -97,7 +103,7 @@ Try **Vocals – Vocal Control**, then Learn on a loud line. Listen to the first
 
 ### Keep a drum bus punchy
 
-Start with **Mix Bus – Gentle Glue**. Try 20 ms Attack and 100 ms Release. Raise Threshold until GR recovers between hits. If kick energy dominates, turn on Low Cut in Detector and audition the key. Add Colour gradually.
+Start with **Mix Bus – Gentle Glue**. Try 20 ms Attack and 100 ms Release. Raise Threshold until GR recovers between hits. If kick energy dominates, drag Low Cut to the right in Detector and audition the key. Add Colour gradually.
 
 ### Make room for a kick
 

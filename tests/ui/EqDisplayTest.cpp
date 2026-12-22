@@ -214,3 +214,65 @@ TEST_CASE ("Frequency card follows a drag, stays open on the route into the card
     host.settle (350);
     CHECK_FALSE (card->isVisible());
 }
+
+TEST_CASE ("A detector cut wakes only for a meaningful single-node edit and undo restores power with frequency")
+{
+    Host host;
+    auto& parameters = host.ed().parameters;
+    parameters.setDetector (1, *parameters.state().getParameter ("band2_bypass"));
+    parameters.setFixedName (1, "Low Cut");
+    host.set ("low_cut", 100.0f);
+    host.settle();
+    auto& history = host.ed().history;
+    const int before = history.undoSteps();
+    const auto node = host.handle (1);
+    CHECK (host.display().spokenBand (1).contains ("Off"));
+    host.drag (node, node.translated (1, 0));
+    host.drag (node, node.translated (0, 50));
+    CHECK (parameters.read (1).eq.bypass);
+    CHECK (history.undoSteps() == before);
+    host.drag (node, node.translated (65, 0));
+    CHECK_FALSE (parameters.read (1).eq.bypass);
+    CHECK (host.value ("low_cut") > 100);
+    CHECK (history.undoSteps() == before + 1);
+    history.undo();
+    CHECK (parameters.read (1).eq.bypass);
+    CHECK_THAT (host.value ("low_cut"), WithinRel (100.0f, 1.0e-4f));
+    history.redo();
+    CHECK_FALSE (parameters.read (1).eq.bypass);
+}
+
+TEST_CASE ("Stacked detector handles cycle without editing and the keyboard card returns to its own node")
+{
+    Host host;
+    auto& display = host.display();
+    auto& params = host.ed().parameters;
+    auto& state = params.state();
+    params.setDetector (1, *state.getParameter ("band3_bypass"));
+    params.setFixedName (1, "Low Cut");
+    params.setFixed (2, {});
+    params.setDetector (2, *state.getParameter ("band4_bypass"));
+    host.set ("band2_in_use", 1);
+    host.set ("low_cut", 1000);
+    host.settle();
+    const auto at = host.handle (1);
+    display.selectBand (2);
+    const auto before = host.ed().history.undoSteps();
+    host.drag (at, at);
+    CHECK (display.selection() == std::set<int> { 1 });
+    CHECK (host.ed().history.undoSteps() == before);
+    REQUIRE (display.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    auto* node = harness::findChild<juce::Component> (display, [] (auto& c) { return c.getTitle() == "Band 1"; });
+    REQUIRE (node);
+    node->grabKeyboardFocus();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    auto* card = harness::findChild<eq::HoverCard> (*host.editor);
+    REQUIRE (card);
+    REQUIRE (card->hasKeyboardFocus (true));
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (node->hasKeyboardFocus (false));
+    CHECK (params.read (1).eq.bypass);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK_FALSE (params.read (1).eq.bypass);
+    CHECK (params.read (2).eq.bypass);
+}

@@ -136,7 +136,7 @@ public:
     // Click the centre or press Space/Return to toggle. Drag to set the amount when on.
     // Double-click on the rim resets the amount. Double-click the readout or use F2 to type.
     // Empty callbacks detach the toggle.
-    void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn);
+    void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn, juce::String stage = {});
     bool hasPowerToggle() const { return powerIsOn != nullptr && powerSetOn != nullptr; }
     bool isPowerOn() const { return ! hasPowerToggle() || powerIsOn(); }
     // Turns it on or off as a click does; nothing without a power toggle.
@@ -211,6 +211,11 @@ protected:
 private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
     friend class KnobTooltip;
+    friend class Wheel;
+    // A Wheel reserves the middle for its permanent numeric readout.
+    bool wheelFace = false;
+    juce::Rectangle<float> wheelPowerBounds() const;
+    juce::String powerStage;
     // Hides the Readout unless the pointer at screenPosition is over the face (or ring) of the knob, enabled, or on its
     // way from there to the Readout, or on the Readout.
     void hideTooltipUnlessHovered (juce::Point<int> screenPosition);

@@ -139,6 +139,11 @@ public:
     void setFaceCaption (const juce::String& caption);
     juce::String faceCaption() const { return caption; }
 
+    // attachPowerToggle (wheel.knob(), stage) replaces the caption with a power glyph.
+    // A click here toggles the stage. The value below still drags, resets and edits as usual.
+    // Wheel-local hit area, empty without a toggle.
+    juce::Rectangle<float> powerBounds() const;
+
     // The look of the knob, the satellite and the dots (Knob::Look). refined draws them all in the refined look: the
     // satellite at knob::refined::satellite, sunk less into the rim, with its value in its face in place of its short
     // name; the name UPPERCASE and lit while the knob is; the value in the face lighter. Give a refined Wheel

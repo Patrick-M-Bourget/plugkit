@@ -295,16 +295,14 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
             link (id, id);
         link ("stereo_placement", "comp_placement");
         link ("detection_source", "comp_key");
-        link ("detection_high_pass_on", "hp_bypass", true);
-        link ("detection_low_pass_on", "lp_bypass", true);
-        link ("detection_band_on", "band3_bypass", true);
-        link ("detection_high_pass_frequency", "detect_low");
-        link ("detection_low_pass_frequency", "detect_high");
+        link ("detection_high_pass_on", "comp_hp_on");
+        link ("detection_low_pass_on", "comp_lp_on");
+        link ("detection_high_pass_frequency", "comp_hp_frequency");
+        link ("detection_low_pass_frequency", "comp_lp_frequency");
         link ("detection_high_pass_slope", "comp_hp_slope");
         link ("detection_low_pass_slope", "comp_lp_slope");
-        link ("detection_band_frequency", "band3_frequency");
-        link ("detection_band_gain", "band3_gain");
-        link ("detection_band_q", "band3_q");
+        for (auto field : { "on", "shape", "frequency", "gain", "q" })
+            link (juce::String ("detection_band_") + field, juce::String ("comp_band_") + field);
     }
     else if (name == "eq1")
     {
@@ -395,7 +393,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     page.liveEditor = &editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
                            product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. The offbeat sidechain stays steady."
-                           : product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Tune Hum during playback. Gallery supplies noise during capture and restarts only for Quality."
+                           : product == "noise1" ? "Set Amount, then press Learn. The Gallery supplies three seconds of noise alone. For buzz, switch on Hum at Depth and tune it before learning. Quality changes restart processing."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());

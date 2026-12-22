@@ -301,6 +301,22 @@ TEST_CASE ("Dropdowns keep a transparent window around the themed surface")
                 for (int y : { 0, 95 })
                     CHECK (image.getPixelAt (x, y).isTransparent());
         CHECK (image.getPixelAt (72, 88).isOpaque());
-        CHECK (distance (image.getPixelAt (72, 88), fill) < 4);
+        const auto tinted = colour::graphite.interpolatedWith (fill, 0.55f);
+        CHECK (distance (image.getPixelAt (72, 88), tinted) < 4);
     }
+}
+
+TEST_CASE ("Popup menu selection is quieter than hover and inactive rows stay clear")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& look = host.editor->getLookAndFeel();
+    const auto rowAlpha = [&] (bool active, bool hovered, bool selected) {
+        return harness::paintImage (160, 30, [&] (juce::Graphics& g) {
+            look.drawPopupMenuItem (g, { 0, 0, 160, 30 }, false, active, hovered, selected, false, "Clean", {}, nullptr, nullptr);
+        }).getPixelAt (125, 15).getAlpha();
+    };
+    CHECK (rowAlpha (true, false, false) == 0);
+    CHECK (rowAlpha (true, false, true) > 0);
+    CHECK (rowAlpha (true, false, true) < rowAlpha (true, true, false));
+    CHECK (rowAlpha (false, true, true) == 0);
 }

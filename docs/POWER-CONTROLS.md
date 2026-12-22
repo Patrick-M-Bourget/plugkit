@@ -16,13 +16,13 @@ Switch off the controls that no longer affect sound. Determine that separately f
 
 | Product | Local power or dependency | Controls that remain available |
 | --- | --- | --- |
-| [Comp1](manuals/comp1.md) | Click the Colour symbol to bypass harmonics and lock the stored amount. Detector filters control their own settings. | Space or Return restores Colour. Auto Release uses the Release time. |
-| [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Each filter has its own switch. Hold the headphones or hold Space with the button focused to listen. |
+| [Comp1](manuals/comp1.md) | Click the Colour symbol to bypass harmonics and lock the stored amount. Drag a detector node to activate it. Use the card’s power icon to switch it off. | Space or Return restores Colour. Auto Release uses the Release time. |
+| [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Moving a filter node enables it. Power lives on its card. Hold the headphones or hold Space with the button focused to listen. |
 | [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
 | [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
-| [Noise1](manuals/noise1.md) | Hum and Expand govern their own knobs, rings and drawers. The Hum mode determines which detection settings apply. Denoise and its Algorithm selector require an active profile and Denoise power. | Power and Quality stay reachable. Learn works with Denoise off when quality and preparation allow it. |
+| [Noise1](manuals/noise1.md) | Depth switches Hum, Amount switches Denoise and Threshold switches Expand. Each power symbol stays reachable when the associated values, rings and drawers are inactive. | With Denoise on, set Amount, Sensitivity, Floor and Algorithm before learning. Learn works with Denoise off in Monitor and Studio. A compatible profile is needed to hear spectral reduction. |
 
 ## Regression checks
 

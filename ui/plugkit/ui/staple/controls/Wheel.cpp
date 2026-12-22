@@ -248,7 +248,13 @@ Wheel::Wheel (juce::RangedAudioParameter& p, const juce::String& name, float dia
     setFocusContainerType (FocusContainerType::focusContainer);
     dial.setTitle (p.getName (64));
     dial.setArcColour (accent);
-    dial.spokenValue = [this] (double) { return valueText(); };
+    dial.wheelFace = true;
+    dial.spokenValue = [this] (double) {
+        if (! dial.hasPowerToggle())
+            return valueText();
+        const auto stage = dial.powerStage.isEmpty() ? juce::String ("Power") : dial.powerStage;
+        return valueText() + ", " + stage + (dial.isPowerOn() ? " on" : " off");
+    };
     dial.onValueChange = [this] { repaint(); };
     addAndMakeVisible (dial);
     nameSpot.setInterceptsMouseClicks (false, false);
@@ -569,7 +575,7 @@ void Wheel::resized()
 void Wheel::paint (juce::Graphics& g)
 {
     // Keep the label bounds for alignment and editing even when the face already names the wheel.
-    if (nameLine != nullptr || (dots == nullptr && caption.isNotEmpty() && caption.equalsIgnoreCase (label)))
+    if (nameLine != nullptr || (! dial.hasPowerToggle() && dots == nullptr && caption.isNotEmpty() && caption.equalsIgnoreCase (label)))
         return;
     const bool live = isEnabled() && dial.isEnabled();
     KnobName name { label, live };
@@ -605,11 +611,24 @@ void paintWheelReadout (juce::Graphics& g, juce::Point<float> centre, float diam
     }
 }
 
+juce::Rectangle<float> Wheel::powerBounds() const
+{
+    if (! dial.hasPowerToggle())
+        return {};
+    return getLocalArea (&dial, dial.wheelPowerBounds());
+}
+
 void Wheel::paintOverChildren (juce::Graphics& g)
 {
     const bool isRefined = look == Knob::Look::refined;
     const auto valueInk = isRefined ? staple::LookAndFeel::ink (*this, accent) : accent;
-    paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->chosenName() : caption, isRefined);
+    if (dial.hasPowerToggle())
+    {
+        const auto ink = dial.isPowerOn() && dial.isEnabled() ? valueInk : valueInk.withMultipliedAlpha (tokens::readout::offAlpha);
+        paintWheelReadout (g, faceCentre().translated (0.0f, 10.0f), dial.getDiameter(), ink, valueText(), {}, isRefined);
+    }
+    else
+        paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->chosenName() : caption, isRefined);
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();

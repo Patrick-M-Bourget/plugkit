@@ -55,9 +55,9 @@ Each available product page starts with **Live editor**. It compiles the corresp
 
 | Noise1 study | Source | What to try |
 | --- | --- | --- |
-| Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | Choose Monitor, enable Denoise, press Learn and wait three seconds. Listen Removed switches the output meter to the removed signal. Cancel retains a prior profile. Clear removes it. |
-| Hum, Denoise and Expand | `noise1/plugin/Body.h` · `Controls` | The second instance shares the processor parameters, including the 50/60 Hz shortcuts and gated detector settings. Open Detection or Timing independently in each instance. The Frequency ring sets Q, the Threshold ring sets Expand hysteresis and the Release ring sets Hold. The footer study shares Quality and Algorithm with the editor. |
-| Quality, latency and levels | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share Quality, latency, Input, Output and scale. Open Out for Mix. |
+| Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | On a fresh insert set Amount, press Learn and wait three seconds. The confirmation fades and the Profile trace stays visible. Listen Removed switches the output meter to the removed signal. Cancel retains a prior profile. Clear removes it. |
+| Hum, Denoise and Expand | `noise1/plugin/Body.h` · `Controls` | Use the power symbols on Depth, Amount and Threshold for Hum, Denoise and Expand. The centre Wheel displays Amount below its power symbol. Drag the face for Amount. Frequency, Depth, Threshold and Ratio carry Q, Harmonics, Hysteresis and Range respectively. The second instance shares the processor parameters, including the 50/60 Hz shortcuts and gated detector settings. Open Detection or Timing independently in each instance. The Release ring sets Hold. |
+| Quality, latency and levels | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share Quality, latency, Algorithm, Input, Output and scale. Open Out for Mix. |
 
 The Gallery feeds seeded stereo hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. Hum parameters feed the running processor. Check that Listen Removed stays active while changing Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis. Only Quality requires the Gallery to model a host restart between blocks because it changes latency. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
 
@@ -143,6 +143,7 @@ Place IN to the left of the analyzer and OUT on the right. Noise1 changes OUT to
 Gate1 uses a curved `ControlStrip` with a `HeroRow`. The timing inset sits on the Level graph and Detector has its own tab. Drag the timing inset for individual edits or turn Character for a coordinated change. Both studies share edits with the corresponding live editor.
 
 - In Delay1, adjust Feel, choose By Style, Glide or Jump, and set the starting side for Ping-pong. Time Change stays in the footer. Start appears there only in Ping-Pong. Mirror shifts the right repeat in the opposite direction. In Loop applies Pitch on successive passes. The silent preview tracks a representative frequency per repeat through the filter. In Frequency, lower Tone from Off, drag it vertically for Resonance and inspect the loop response. With Sync on, the helper shows the base note duration at the current tempo for Time and Reverb1 Pre-delay.
+- In Comp1 and Gate1, `eq::BandParameters::setDetector` lets a fixed node activate on a deliberate edit. Its `HoverCard` provides power and editable values. Comp1’s Free Band also offers Bell and two shelves. Both displays use the filtered key spectrum. Comp1 has independent slopes, Gate1 a shared slope. EQ1 retains explicit bypass.
 - In Gate1, adjust Attack, Hold and Release alongside the timing inset. Power each key filter independently and choose their shared slope. The headphones show the filtered detector peaks on the output trace and meter. Turn Ratio to its upper limit for a hard gate, use its ring for Knee and enable Lookahead to set the detector lead.
 
 The gate1 and comp1 pages demonstrate `HeroRow` with different ring and label sizes. The row aligns the faces and names. Gate1's Source and Character use `plugkit::gateSource::timingAt` from `plugkit/GateSource.h` to set Attack, Hold and Release for Drums, Vocals, Guitar or Bass. Character preserves relative timing edits between one quarter and four times the base value. Changing Source resets the trims, sets Character to 50% and applies the source hysteresis, ratio, knee and detector filters. Threshold and Depth stay where they were. The outer rings on Ratio and Release edit Knee and Hold.
@@ -168,6 +169,7 @@ Open **Shared Components → Knobs and rings** to compare the same rotary intera
 
 - Choose `Knob` for one parameter. Add a label with `LabelledKnob` or an independent outer control with `ParameterRing`.
 - Choose `Wheel` when the value should stay in the face or nearby settings belong together. The main dial is a `Knob`. Reverb1 adds Size on a satellite and Space on the perimeter. Its live Space dots support continuous blends, while the discrete example demonstrates named choices.
+- For a switchable stage, call `staple::attachPowerToggle (wheel.knob(), parameter)` and keep the attachment alive. The power symbol replaces the caption above the value. See **Wheel / Face power** and Noise1’s Amount.
 - Use `Wheel::cornerBounds` for a nearby action on an existing knob. A single action sits at the upper right. On Threshold, place Auto Threshold at upper left and Learn at upper right. Use the sparkle for Learn and keep the magnifier for search. Comp1 and Limiter1 use it for Auto Release. Comp1 keeps Hold on the Release ring and puts Colour power on the face. Reverb1 places Sync at the upper right of Pre-delay. Delay1 uses `Wheel::setCornerIcon` for Tap at lower left and Sync at lower right, leaving the upper corners free for Style and Feedback. The four-corner study demonstrates the available positions.
 
 | Piece | Header | Purpose | Opt-in |
@@ -222,7 +224,7 @@ Use `Knob::isLit()` for the face and `Knob::isRingLit()` for the editable ring. 
 | `CyclingRow` | `staple/controls/CyclingRow.h` | Label and value row from eq1. Add choices in descending order. Click, Space or Return steps to the next larger choice and wraps. |
 | `ViewSelector` | `staple/controls/ViewSelector.h` | Dropdown with optional previous and next arrows via `setNavigationEnabled` for the editor's own display views, or a choice parameter. | `setChoices`, `setCurrent`; `attach (AudioParameterChoice&)`, `setCaption`, `setChoiceHelp` |
 | `PillButton` | `staple/controls/PillButton.h` | Text pill toggle. | `setCompact (Icon)` for an icon-only pill on a display's top bar |
-| `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | A few choices in view at once. | |
+| `SegmentedSwitch` | `staple/controls/SegmentedSwitch.h` | Callback choices use underlined navigation. Parameter choices share a recessed track. | Use `setNavigation (true)` for a view stored as a parameter, or `false` for a callback setting. |
 | `ChoiceChip`, `TextChip`, `IconButton`, `EdgeSelector`, `Popover` | `staple/controls/*.h` | Small controls and floating cards. | |
 | `LinkedDrag` | `staple/controls/LinkedDrag.h` | Alt-drag one slider to move another by -ratio x its change, ends kept, one undo step (limiter1's Gain against Ceiling, as Pro-L 2's Gain against Output). | `LinkedDrag (lead, follow, followParameter, ratio)` |
 | `TypeIn`, `parseValue`, `parseNoteValue` | `staple/controls/TypeIn.h`, `ParseValue.h` | Typing a value ("1.2k", "3/16", "1/8t", "2 bars"). | |
@@ -314,7 +316,7 @@ With Comp1 checked out, the page runs the production engine and editor. The five
 
 - Attack and Release set timing. Hold surrounds Release and Knee surrounds Ratio. Threshold shows dB and carries a passive gain reduction ring. Auto Threshold sits on the left and Learn on the right.
 - Colour uses `attachPowerToggle`. Click the centre or press Space to compare at the stored amount. Drag to adjust, double-click the rim to reset or double-click the readout to enter a number. Bypass keeps power reachable and locks amount gestures.
-- The graph's Key and Character selectors are available in both views. The footer keeps the processing mode and stereo readouts between the shared trays.
+- Both views keep Key Listen, Stereo Placement and Character above the graph. The footer places Key directly after Input and keeps processing mode beside Output.
 - The separate Transfer curve and Detection EQ studies use a generated sweep. Their parameter edits reach the live editor. The sweep and the timing study's envelopes are illustrations. For actual detector levels, gain reduction and timing response use the editor.
 
 ## Compressor timing

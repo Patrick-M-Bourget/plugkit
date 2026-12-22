@@ -55,9 +55,13 @@ The outer control can have a different purpose from the centre. In Comp1 the rin
 
 ## Listen to a detector
 
-Hold **Detection Audition** in EQ1 or Comp1, or **Key Listen** in Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+In Comp1, Gate1, Delay1 and Reverb1, the **Key** menu beside **In** selects the trigger source. EQ1 keeps this choice on each dynamic band.
 
-**No bus** in the Key selector means External is selected and your DAW has disabled the sidechain input. Enable the input in your DAW or choose Internal. In EQ1, check the Detection Source helper. With the bus disabled, Comp1 and EQ1 have no external trigger. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive.
+In Comp1 and Gate1, open **Detector** and drag a dimmed node to activate its filter. Hovering or selecting alone leaves it off. Click again to cycle through overlapping nodes. Tab to a node and use the arrow keys to adjust it, Space to toggle power or Return or F2 to reach its card. Escape closes the card. In EQ1, bypassed bands stay off when you move the other bands.
+
+Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+
+**No bus** in the Key selector means External is selected and your DAW has disabled the sidechain input. Key Listen releases and the headphones dim until you enable the input in your DAW or choose Internal. In EQ1, check the Detection Source helper. With the bus disabled, Comp1 and EQ1 have no external trigger. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive.
 
 **External** means the bus is enabled. Check the send from the other track if you hear silence. A routed, silent signal can still close a gate.
 
@@ -67,7 +71,7 @@ Hold **Detection Audition** in EQ1 or Comp1, or **Key Listen** in Gate1, Delay1 
 
 The power symbol at the far right of the **header** bypasses the whole plugin. A red power icon and dimmed editor indicate bypass. Live displays settle. You can still edit settings, so check levels before turning processing back on. Host bypass can behave differently if the DAW stops sending audio to the plugin.
 
-A power icon beside a knob or in a section controls that local process. Settings are retained when switching it off. An active local power icon uses the product accent. An inactive section dims its dependent controls and skips them in keyboard navigation. Its power switch remains available. Some controls are shared. Turning off Gate in a delay leaves Duck available, and turning off Saturation leaves the compressor’s independent Colour setting intact. If a control stays dim after you switch on, check the mode, routing or profile required in the product guide. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
+A power icon on a knob, beside it or in a section controls that local process. In Noise1, click the symbol on the knob face or focus the knob and press Space. Drag the value to adjust it, or press F2 to type. Settings are retained when switching it off. An active local power icon uses the product accent. An inactive section dims its dependent controls and skips them in keyboard navigation. Its power switch remains available. Some controls are shared. Turning off Gate in a delay leaves Duck available. Turning off Colour in Comp1 preserves its amount. If a control stays dim after you switch on, check the mode, routing or profile required in the product guide. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
 
 ## Read the meters
 
@@ -75,10 +79,16 @@ A power icon beside a knob or in a section controls that local process. Settings
 
 For a fair comparison, adjust Output until the two versions sound equally loud. Listen through a loud passage and a quiet one. If a peak light comes on, reduce the relevant gain before resetting the light.
 
+## Views and settings
+
+The underline above a graph marks the view you are looking at. Select another tab to inspect the same sound from a different angle. In Reverb1’s Frequency view, the layer tabs choose which EQ you edit.
+
+A down chevron beside a value opens its menu. The checkmark shows the current choice. Press Escape to close without choosing. A grouped switch shows several settings at once. For example, Delay1’s channel switch selects which delay time you edit.
+
 ## Window and Gallery scale
 
 Use the footer’s **UI Scale** menu for the plugin itself. Where available, the small view icon beside Output switches between Full and Compact. Its help names the destination. A compact layout exposes fewer controls and retains the other settings.
 
 The Gallery has a second, independent scale. Choose **Size → 100%** and set plugin UI Scale to **100%** for a one-to-one view. Scroll if the editor is larger than the page. **Fit** applies a common zoom across the standard window sizes. A smaller plugin will occupy less space.
 
-The Gallery opens in Graphite. To compare the proposed product colours, choose **Plugin palette** under Surface fill and **Match fill** for both Accent and Knob ink. These choices affect the Gallery preview only.
+The Gallery starts in Graphite. Choose **Plugin palette** under Surface fill to try the proposed colours. Adjust each product’s surface, accent and knob values independently. **Reset this plugin** restores its proposal. **Shared palette** restores your common settings. Experiments last until the Gallery closes and leave your plugin presets unchanged.

@@ -219,6 +219,8 @@ private:
         addBands (l, 5, false);
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_character", 1 }, "Compressor character",
                                                             juce::StringArray { "Clean", "VCA", "FET", "Opto" }, 0),
+               number ("wheel_amount", "Amount", { 0.0f, 100.0f, 1.0f }, 50.0f, 0, "%"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "wheel_power", 1 }, "Denoise", true),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_colour_enabled", 1 }, "Colour enabled", true),
                number ("comp_threshold", "Threshold", { -60, 0 }, -18, 1, "dB"),
                number ("comp_colour", "Colour", { 0, 100 }, 0, 0, "%"),
@@ -227,8 +229,6 @@ private:
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_key", 1 }, "Detection Source",
                                                             juce::StringArray { "Internal", "External" }, 0),
                number ("gate_threshold", "Gate Threshold", { -60, 0 }, -40, 1, "dB"),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hp_bypass", 1 }, "High-Pass bypass", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lp_bypass", 1 }, "Low-Pass bypass", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false));
         for (const auto* id : { "delay_key", "reverb_key" })
             l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Key Source",
@@ -353,6 +353,18 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
                    juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
+        // The fixed detector is independent of the editable bands in the EQ and reverb studies.
+        const auto detectorHz = plugkit::ui::parameterTable::logarithmic (10, 30000);
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_hp_on", 1 }, "Detection High-Pass", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_band_on", 1 }, "Detection Free Band", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_lp_on", 1 }, "Detection Low-Pass", false),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_band_shape", 1 }, "Detection Free Band Shape",
+                                                           juce::StringArray { "Bell", "Low Shelf", "High Shelf" }, 0),
+               number ("comp_hp_frequency", "Detection High-Pass Frequency", detectorHz, 20, 1, "Hz"),
+               number ("comp_lp_frequency", "Detection Low-Pass Frequency", detectorHz, 20000, 1, "Hz"),
+               number ("comp_band_frequency", "Detection Free Band Frequency", detectorHz, 1000, 1, "Hz"),
+               number ("comp_band_gain", "Detection Free Band Gain", { -30, 30 }, 0, 2, "dB"),
+               number ("comp_band_q", "Detection Free Band Q", plugkit::ui::parameterTable::logarithmic (0.025, 40), 1, 3, ""));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
                    juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
                number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 0.0f, 1, "dB"),

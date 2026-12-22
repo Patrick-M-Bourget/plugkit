@@ -37,7 +37,8 @@ std::vector<DynamicRangeHandle> dynamicRangeHandles (const DisplayGeometry& geom
     for (int slot = 1; slot <= frame.slots(); ++slot)
     {
         const auto& band = frame.band (slot);
-        if (! band.eq.inUse)
+        // A static EQ must never advertise a range handle that cannot be edited.
+        if (! band.eq.inUse || (frame.parameters && ! frame.parameters->find (slot, field::dynamicRange)))
             continue;
         const bool alone = frame.selected.size() == 1 && frame.selected.contains (slot);
         const bool shown = ! band.eq.bypass && ! (isDynamic (band) && band.dynamicsBypass)

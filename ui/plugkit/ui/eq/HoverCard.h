@@ -23,9 +23,8 @@ namespace plugkit::ui::eq
 // The Hover Card (eq1's HANDOFF.md, "HoverCard"): quick controls for the Band whose handle the
 // pointer rests on, which edit that Band alone and never select it. Left, Bypass and the Shape; in the
 // middle Frequency, Gain, Slope and Q as applicable; right, Delete and ▾, which opens the Band menu (BandMenu.h) for that
-// one Band. Every edit is one undo step. The EQ display shows, places and hides it (EqDisplay.h). It is
-// for the mouse only: neither it nor its controls take keyboard focus, and the Band panel serves the
-// keyboard. A screen reader reads it as a group, "Band 4 quick controls".
+// one Band. Every edit is one undo step. The EQ display shows, places and hides it (EqDisplay.h). A detector node can hand keyboard focus to its card. Other plugins
+// keep the card out of the keyboard order and use the Band panel instead. A screen reader reads it as a group, "Band 4 quick controls".
 class HoverCard final : public juce::Component
 {
 public:
@@ -52,6 +51,8 @@ public:
     // It stays up, whatever the pointer does, while its menu is open or a value is dragged or typed in;
     // it stays where it is, too, while a value is dragged or typed in.
     bool isHeld() const;
+    // Enter from a focused detector node. Pointer-only cards stay out of Tab order.
+    void focusValues();
 
     // Frequency, Gain, Slope or Q, as text attached to its parameter: a vertical drag moves it as a knob does
     // (staple::draggedAlongRange), one undo step, and a double-click opens a field to type it in
@@ -82,6 +83,7 @@ private:
     void attach (int slot);
     // The controls' states for the shown Band, as it is now.
     void refresh();
+    void keyboardMode (bool);
     void openMenu();
     void openStrip();
     void closeStrip();
@@ -96,7 +98,7 @@ private:
     EqHost& host;
     BandEditing& editing;
     int slot = 0;
-    bool pointerOver = false, menuOpen = false;
+    bool pointerOver = false, menuOpen = false, keyboard = false, lastBypassed = false;
     juce::Rectangle<int> within; // the display, in the parent's coordinates
     bool above = true; // the card is above its handle, its tip pointing down
     float tipX = 0.0f; // the handle's x, in the card's coordinates
@@ -137,6 +139,10 @@ public:
     std::function<juce::String (double)> parameterText;
     // Attached to a parameter; without one it shows readOnlyText, disabled.
     bool hasParameter = true;
+    std::function<void()> activate;
+    bool commitTypedText (const juce::String&);
+    bool keyPressed (const juce::KeyPress&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     bool isTypingIn() const { return field != nullptr; }
     juce::TextEditor* getTypeInField() const { return field.get(); }
@@ -156,6 +162,10 @@ private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
     void closeField (bool commit);
 
+    void beginTyping();
+    void valueChanged() override;
+    bool editingValue = false;
+    juce::String original;
     const Kind kind;
     std::unique_ptr<juce::TextEditor> field;
 };

@@ -18,7 +18,7 @@ const juce::StringArray& placementNames()
 
 BandParameters::BandParameters (juce::AudioProcessorValueTreeState& state, int slots, IdOf ids, std::vector<ExtraField> extraFields)
     : parameters (state), numSlots (slots), idOf (std::move (ids)), extras (std::move (extraFields)),
-      fixed (static_cast<size_t> (slots), false), fixedNames (static_cast<size_t> (slots)), fallbacks (static_cast<size_t> (slots)),
+      detectors (static_cast<size_t> (slots)), fixed (static_cast<size_t> (slots), false), fixedNames (static_cast<size_t> (slots)), fallbacks (static_cast<size_t> (slots)),
       gainMappings (static_cast<size_t> (slots))
 {
 }
@@ -79,6 +79,15 @@ DisplayBand BandParameters::read (int slot) const
     band.eq.inUse = flag (field::inUse, f.inUse);
     band.eq.bypass = flag (field::bypass, f.bypass);
     band.eq.shape = static_cast<Shape> (juce::roundToInt (value (slot, field::shape, static_cast<double> (f.shape))));
+    if (const auto& d = detector (slot); d.enabled)
+    {
+        band.eq.bypass = d.enabled->getValue() < 0.5f;
+        if (d.shape)
+        {
+            const int index = juce::roundToInt (d.shape->convertFrom0to1 (d.shape->getValue()));
+            band.eq.shape = detectorShapes[static_cast<size_t> (juce::jlimit (0, 2, index))];
+        }
+    }
     band.eq.frequency = value (slot, field::frequency, f.frequency);
     band.eq.gain = find (slot, field::gain) != nullptr ? gainDbOf (slot, value (slot, field::gain, 0.0)) : f.gain;
     band.mappedHeight = isFixed (slot) && bool (gainMapping (slot).toDb);
