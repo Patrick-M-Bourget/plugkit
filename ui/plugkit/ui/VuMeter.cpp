@@ -130,7 +130,7 @@ void VuMeter::paintDial (juce::Graphics& g, juce::Rectangle<float> area, size_t 
     g.drawText (value + " VU", juce::Rectangle<float> (96, 18).withCentre (centre.translated (0, 17)),
                 juce::Justification::centred, false);
     const auto end = point (level, radius - 2);
-    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.setColour (colour::shadow.withAlpha (0.45f));
     g.drawLine ({ pivot, end.translated (2, 2) }, 3);
     g.setColour (accent);
     g.drawLine ({ pivot, end }, 1.65f);
