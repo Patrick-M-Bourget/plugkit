@@ -61,7 +61,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 
 - **Trail** shows the rhythm. Drag the first echo horizontally for Time or vertically for Feedback, or move diagonally to change both. Drag the tail up or down for Feedback. Double-click the tail to reset Feedback.
 - **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and the edge arrows for Width.
-- **Frequency** shows how the filters shape four successive passes. Move the Low Cut and Tone handles directly. Move Tone vertically for Resonance. Double-click the Resonance value in the hover card to type a value.
+- **Frequency** shows how the filters shape four successive passes. Drag [Low Cut](images/delay1-lowcut-card.png) or [Tone](images/delay1-tone-card.png) sideways to set the cutoff. Drag Tone vertically to adjust Resonance in percent. Pause over either node and move onto its card to make a fine adjustment. Drag a value or double-click it to type. Both filters have a fixed slope.
 
 **Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
 

@@ -1,5 +1,8 @@
 #include "NativeEditors.h"
 #include "@product@/plugin/PluginProcessor.h"
+#if defined (PLUGKIT_GALLERY_REVERB1)
+#include "reverb1/plugin/PluginEditor.h"
+#endif
 
 namespace gallery
 {
@@ -34,6 +37,22 @@ extern const Product product_@product@ {
     [] (juce::AudioProcessor& processor) { return momentaryControl (static_cast<@product@::PluginProcessor&> (processor)); },
     [] (juce::AudioProcessor& processor, GalleryProcessor& studies, StudyBindings& bindings) {
         connectListen (static_cast<@product@::PluginProcessor&> (processor), studies, bindings);
+#if defined (PLUGKIT_GALLERY_REVERB1)
+        // Layer selection is editor state. Share it with both studies without
+        // introducing a host parameter or a product undo step.
+        if (auto* editor = dynamic_cast<reverb1::PluginEditor*> (processor.getActiveEditor()))
+        {
+            auto& view = editor->body().visualizer();
+            bindings.attachments.push_back (std::make_unique<juce::ParameterAttachment> (studies.parameter ("eq_layer"),
+                [&view] (float index) { if (view.isDecayEqShown() != (index >= 0.5f)) view.showDecayEq (index >= 0.5f); }));
+            bindings.refresh = [listen = std::move (bindings.refresh), &view, &studies] {
+                if (listen) listen();
+                const float layer = view.isDecayEqShown() ? 1.0f : 0.0f;
+                if (! juce::approximatelyEqual (studies.parameter ("eq_layer").getValue(), layer))
+                    studies.set ("eq_layer", layer);
+            };
+        }
+#endif
     }
 };
 } // namespace gallery

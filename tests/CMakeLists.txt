@@ -137,6 +137,7 @@ add_executable(plugkit_plugin_tests
     ui/EqBandEditingTest.cpp
     ui/EqBandPanelTest.cpp
     ui/EqDisplayTest.cpp
+    ui/HoverCardTest.cpp
     ui/EqLayersTest.cpp
     ui/OutputMeterTest.cpp
     ui/OutputPopoverTest.cpp

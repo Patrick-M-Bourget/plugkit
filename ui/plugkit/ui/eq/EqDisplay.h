@@ -72,6 +72,8 @@ public:
     // Set once before the first frame. A loop can show subsequent passes of the summed response.
     EqFrame::Response responseDb = nullptr;
     int passes = 1;
+    // Time effects use one editable card for both hover and a single-node drag.
+    bool cardDuringDrag = false;
 
     // A plugin's own curves, in the display's coordinates: under the Bands' curves (over the Analyzer) and over them
     // (under the handles). Each is called on every paint; call repaint() when what it draws changes.
@@ -107,6 +109,7 @@ public:
     void focusLost (FocusChangeType cause) override;
     void resized() override;
     void parentHierarchyChanged() override;
+    void visibilityChanged() override;
 
     // What a screen reader reads as a Band's value: "Bell, 1000.0 Hz, +3.50 dB, Q 0.707", Gain left
     // out on Shapes without one, then "Bypassed" and "Dynamic Band" when they apply.
@@ -264,6 +267,16 @@ private:
     // The Hover Card, in the editor's overlay layer so it draws over the Band panel. It shows once the
     // pointer has rested on a handle (restingSlot's, from restingSince) for hoverCard::restMs.
     HoverCard card;
+    struct CardWatch final : juce::MouseListener, juce::KeyListener
+    {
+        explicit CardWatch (EqDisplay& owner) : display (owner) {}
+        EqDisplay& display;
+        void mouseDown (const juce::MouseEvent& event) override;
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    } watch { *this };
+    juce::Component::SafePointer<juce::Component> watching;
+    void watchEditor (juce::Component*);
+    bool onCardPath (int slot) const;
     int restingSlot = 0;
     juce::uint32 restingSince = 0;
     // Since when the pointer has been off the shown card and its handle: it hides hoverFadeMs later.

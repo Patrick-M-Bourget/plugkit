@@ -1667,15 +1667,21 @@ plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s
     });
     shelves.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowShelf, .frequency = 250, .q = 0.7071, .slope = 6 });
     shelves.setFixed (2, { .inUse = true, .shape = plugkit::Shape::HighShelf, .frequency = 4000, .q = 0.7071, .slope = 6 });
+    filters.setFixedName (1, "Low Cut");
+    filters.setFixedName (6, "Brightness");
+    shelves.setFixedName (1, "Low Decay");
+    shelves.setFixedName (2, "High Decay");
     const eq::BandParameters::GainMapping multiplier {
         [] (double times) { return 20.0 * std::log10 (std::max (times, 1.0e-6)); },
-        [] (double db) { return std::pow (10.0, db / 20.0); }
+        [] (double db) { return std::pow (10.0, db / 20.0); },
+        [] (double times) { return juce::String (times, 2) + juce::String::charToString (0x00d7); }
     };
     auto& curve = s.make<DecayResponse>();
     for (int slot : { 1, 2 })
         shelves.setGainMapping (slot, multiplier);
     auto& post = s.make<eq::EqDisplay> (host, s.make<eq::BandEditing> (filters, host.history));
     auto& decay = s.make<eq::EqDisplay> (decayHost, s.make<eq::BandEditing> (shelves, edits));
+    post.cardDuringDrag = decay.cardDuringDrag = true;
     const display::DisplayGeometry shape { .width = parent.getWidth(), .height = parent.getHeight() - 42, .rangeDb = host.displayRangeDb() };
     const int left = juce::roundToInt (shape.xOf (DecayResponse::lowestHz));
     curve.setSize (juce::roundToInt (shape.xOf (DecayResponse::highestHz)) - left, shape.height);
@@ -1867,7 +1873,7 @@ void reverbPage (PageContext& page)
     }
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
-                        "Double-click to add a Post EQ band. In Decay EQ, drag the shelves to change bass and treble decay. The shaded tail follows the Decay wheel.", 670, 310);
+                        "Hover a node to edit its values. Double-click to add a Post EQ band. Select Decay EQ to adjust crossover frequencies and duration multipliers.", 670, 310);
         frequencyLayers (page, s, s.stage(), 0, analysis);
     }
     {

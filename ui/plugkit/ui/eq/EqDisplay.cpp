@@ -228,6 +228,7 @@ std::vector<DisplayBand> EqDisplay::heardSettings() const
 
 EqDisplay::~EqDisplay()
 {
+    watchEditor (nullptr);
     endHeldNudge();
     releaseSolo();
 }
@@ -307,6 +308,14 @@ juce::String EqDisplay::spokenBand (int slot) const
         const auto* parameter = editing.parameters().find (slot, name);
         return parameter != nullptr ? accessibility::spokenValue (*parameter, parameter->getValue()) : otherwise;
     };
+    const auto& name = editing.parameters().fixedName (slot);
+    if (name.isNotEmpty())
+    {
+        auto text = name + ", " + value (field::frequency, valueText::frequency (band.frequency));
+        if (const auto& format = editing.parameters().gainMapping (slot).format)
+            text += ", " + format (editing.parameters().value (slot, field::gain, 0.0));
+        return text;
+    }
     juce::StringArray parts { shapeNames()[static_cast<int> (band.shape)], value (field::frequency, valueText::frequency (band.frequency)) };
     if (hasGain (band.shape))
         parts.add (value (field::gain, valueText::signedDb (band.gain)));
@@ -456,8 +465,48 @@ std::optional<Ghost> EqDisplay::ghost() const
     return std::nullopt;
 }
 
+void EqDisplay::CardWatch::mouseDown (const juce::MouseEvent& event)
+{
+    if (event.eventComponent != &display)
+        display.pressedInEditor (event.eventComponent);
+}
+
+bool EqDisplay::CardWatch::keyPressed (const juce::KeyPress& key, juce::Component*)
+{
+    if (key != juce::KeyPress::escapeKey || ! display.card.shownSlot()) return false;
+    display.hideCard();
+    return true;
+}
+
+void EqDisplay::watchEditor (juce::Component* root)
+{
+    if (watching.getComponent() == root) return;
+    if (watching)
+    {
+        watching->removeMouseListener (&watch);
+        watching->removeKeyListener (&watch);
+    }
+    watching = root;
+    if (watching)
+    {
+        watching->addMouseListener (&watch, true);
+        watching->addKeyListener (&watch);
+    }
+}
+
+void EqDisplay::visibilityChanged()
+{
+    if (! isVisible())
+    {
+        pointer.reset();
+        hoveredSlot = 0;
+        hideCard();
+    }
+}
+
 void EqDisplay::parentHierarchyChanged()
 {
+    if (watching || restingSlot) hideCard();
     auto& layer = staple::overlayLayerFor (*this);
     if (&layer != this && card.getParentComponent() != &layer)
         layer.addChildComponent (card);
@@ -470,6 +519,7 @@ void EqDisplay::showCard (int slot)
     auto* layer = card.getParentComponent();
     if (layer == nullptr)
         return;
+    watchEditor (getTopLevelComponent());
     card.show (slot, layer->getLocalPoint (this, handleOf (band)), layer->getLocalArea (this, getLocalBounds()));
 }
 
@@ -483,9 +533,28 @@ void EqDisplay::pressedInEditor (const juce::Component* pressed)
 
 void EqDisplay::hideCard()
 {
-    card.hide();
+    watchEditor (nullptr);
+    if (card.shownSlot()) card.hide();
     restingSlot = 0;
     cardLeftSince.reset();
+}
+
+// Keep the gap traversable even when moving slowly toward the card's far edge.
+// Interpolate from the node hit area to the card edge in overlay coordinates.
+bool EqDisplay::onCardPath (int slot) const
+{
+    if (! pointer || ! card.getParentComponent()) return false;
+    const auto& layer = *card.getParentComponent();
+    const auto point = layer.getLocalPoint (this, *pointer);
+    const auto node = layer.getLocalPoint (this, handleOf (shown[static_cast<size_t> (slot - 1)]));
+    const auto box = card.body().toFloat();
+    const float edge = box.getBottom() <= node.y ? box.getBottom() : box.getY();
+    if (std::abs (edge - node.y) < 1.0f) return false;
+    const auto t = (point.y - node.y) / (edge - node.y);
+    if (t < 0 || t > 1) return false;
+    const auto radius = staple::tokens::handle::hitRadius;
+    return point.x >= juce::jmap (t, node.x - radius, box.getX())
+        && point.x <= juce::jmap (t, node.x + radius, box.getRight());
 }
 
 void EqDisplay::updateCard()
@@ -500,7 +569,7 @@ void EqDisplay::updateCard()
             return;
         }
         showCard (slot);
-        if (card.isHeld() || card.isPointerOver() || (pointer && slotAt (*pointer) == slot))
+        if (dragging || card.isHeld() || card.isPointerOver() || (pointer && slotAt (*pointer) == slot) || onCardPath (slot))
             cardLeftSince.reset();
         else if (! cardLeftSince)
             cardLeftSince = now;
@@ -508,6 +577,7 @@ void EqDisplay::updateCard()
             hideCard();
         return;
     }
+    if (watching) watchEditor (nullptr);
     if (restingSlot != 0 && ! isPressed() && now - restingSince >= static_cast<juce::uint32> (staple::tokens::bandHoverCard::restMs))
         showCard (std::exchange (restingSlot, 0));
 }
@@ -516,14 +586,14 @@ void EqDisplay::mouseMove (const juce::MouseEvent& e)
 {
     wake(); // the hover and ghost fades, and the rest, start on the next frame
     // The pointer resting on a handle shows its card; moving on or off starts the rest afresh.
-    if (const int handle = slotAt (e.position); handle != restingSlot || pointer != e.position)
+    if (const int handle = slotAt (e.position); handle != restingSlot)
     {
         restingSlot = handle;
         restingSince = juce::Time::getMillisecondCounter();
     }
     pointer = e.position;
     // While a card is up, another handle's replaces it at once.
-    if (card.shownSlot() != 0 && restingSlot != 0 && restingSlot != card.shownSlot())
+    if (card.shownSlot() != 0 && ! card.isHeld() && restingSlot != 0 && restingSlot != card.shownSlot())
         showCard (std::exchange (restingSlot, 0));
     if (ghost() || ghostFade > 0.0f)
         repaint();
@@ -540,6 +610,8 @@ void EqDisplay::showHelpAt (juce::Point<float> position)
     // (none without setDisplayHelp, so the strip asks for a pointer on a control).
     if (const int handle = slotAt (position); handle != 0 && editing.parameters().allFixed() && displayHelp.isNotEmpty())
         staple::setHelp (*this, displayHelp, displayHelpTitle);
+    else if (handle != 0 && editing.parameters().fixedName (handle).isNotEmpty())
+        staple::setHelp (*this, "Drag sideways to change frequency. Double-click the value on the card to type.", editing.parameters().fixedName (handle));
     else if (handle != 0)
         staple::setHelp (*this, "Drag to set Frequency and Gain, scroll for Q, right-click for more", "Band " + juce::String (handle));
     else if (dynamicRangeHandleAt (position) != 0)
@@ -620,7 +692,7 @@ EqFrame EqDisplay::frame() const
              .drawnGains = drawnGains,
              .selected = selected,
              .soloedSlot = soloedSlot,
-             .dragging = dragging,
+             .dragging = dragging, .dragCard = cardDuringDrag && selected.size() == 1,
              .marquee = marquee,
              .allInUseMessage = allInUseMessageUntil != 0,
              // Before the host has prepared the plugin, the curves are drawn as at assumedSampleRate.
@@ -679,8 +751,10 @@ void EqDisplay::paint (juce::Graphics& g)
 void EqDisplay::mouseDown (const juce::MouseEvent& e)
 {
     wake(); // a held handle's Solo waits from here
-    // Any press here hides the card; a press on a handle then selects and drags it.
-    hideCard();
+    const bool keepCard = cardDuringDrag && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu()
+                       && ! e.mods.isShiftDown() && ! e.mods.isCommandDown() && card.shownSlot() != 0
+                       && slotAt (e.position) == card.shownSlot() && selected.size() <= 1;
+    if (! keepCard) hideCard();
     // Right-click, or Ctrl-click on macOS: never a Solo, a drag or a marquee.
     if (e.mods.isPopupMenu())
     {
@@ -797,6 +871,11 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
     const double frequencyRatio = grabbing ? 1.0 : frequencyAt (e.position.x) / frequencyAt (dragStart.x);
     editing.dragBy (frequencyRatio, dbAt (e.position.y) - dbAt (dragStart.y));
     shown = heardSettings();
+    if (cardDuringDrag && selected.size() == 1)
+    {
+        pointer = e.position;
+        showCard (*selected.begin());
+    }
     repaint();
 }
 
@@ -979,6 +1058,11 @@ void EqDisplay::focusLost (FocusChangeType)
 
 bool EqDisplay::keyPressed (const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress::escapeKey && card.shownSlot())
+    {
+        hideCard();
+        return true;
+    }
     // Use the focused slot directly. Overlapping nodes cannot be resolved by pixel position.
     if (key == juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0))
     {

@@ -18,7 +18,7 @@ const juce::StringArray& placementNames()
 
 BandParameters::BandParameters (juce::AudioProcessorValueTreeState& state, int slots, IdOf ids, std::vector<ExtraField> extraFields)
     : parameters (state), numSlots (slots), idOf (std::move (ids)), extras (std::move (extraFields)),
-      fixed (static_cast<size_t> (slots), false), fallbacks (static_cast<size_t> (slots)),
+      fixed (static_cast<size_t> (slots), false), fixedNames (static_cast<size_t> (slots)), fallbacks (static_cast<size_t> (slots)),
       gainMappings (static_cast<size_t> (slots))
 {
 }

@@ -90,6 +90,8 @@ juce::String HoverCard::Value::text()
             return valueText::frequency (value, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
         case Kind::gain:
             return valueText::signedDb (value, { .decimals = 2 });
+        case Kind::slope:
+            return slopeText (value, false);
         case Kind::q:
             return "Q " + valueText::q (value, value < 1.0 ? 3 : 2);
     }
@@ -218,6 +220,7 @@ HoverCard::HoverCard (EqHost& h, BandEditing& e) : host (h), editing (e)
     frequency = std::make_unique<Value> (Value::Kind::frequency);
     gain = std::make_unique<Value> (Value::Kind::gain);
     q = std::make_unique<Value> (Value::Kind::q);
+    slope = std::make_unique<Value> (Value::Kind::slope);
     for (auto* value : values())
     {
         value->onValueChange = [value] { value->repaint(); };
@@ -232,8 +235,7 @@ HoverCard::HoverCard (EqHost& h, BandEditing& e) : host (h), editing (e)
     staple::setHelp (*this, "Quick controls for this Band, which edit it without selecting it", "Hover Card");
     staple::setHelp (bypass, "Turns the Band off, keeping its settings", "Bypass");
     staple::setHelp (*shape, "The kind of filter the Band applies; click for the others", "Shape");
-    staple::setHelp (*frequency, "The Band's centre or corner frequency; drag, or double-click to type", "Frequency");
-    staple::setHelp (*gain, "How much the Band boosts or cuts; drag, or double-click to type", "Gain");
+    staple::setHelp (*slope, "Drag to adjust the slope or double-click to type dB per octave.", "Slope");
     staple::setHelp (*q, "How sharply the curve bends around Frequency; drag, or double-click to type", "Q");
     staple::setHelp (deleteButton, "Removes the Band; its slot keeps the settings", "Delete");
     staple::setHelp (more, "Open the menu for this band alone to clear dynamics, split, copy or paste.", "Band menu");
@@ -252,6 +254,7 @@ HoverCard::~HoverCard()
     frequencyAttachment.reset();
     gainAttachment.reset();
     qAttachment.reset();
+    slopeAttachment.reset();
 }
 
 bool HoverCard::isFrozen() const
@@ -343,7 +346,8 @@ void HoverCard::placeStrip()
 void HoverCard::show (int newSlot, juce::Point<float> handle, juce::Rectangle<int> display)
 {
     within = display;
-    if (newSlot != slot)
+    const bool changed = newSlot != slot;
+    if (changed)
         attach (newSlot);
     else if (isFrozen())
     {
@@ -352,20 +356,29 @@ void HoverCard::show (int newSlot, juce::Point<float> handle, juce::Rectangle<in
         return;
     }
     const auto x = juce::roundToInt (handle.x), y = juce::roundToInt (handle.y);
-    above = y - within.getY() > card::roomAbove;
-    auto area = juce::Rectangle<int> (card::width, card::height).withCentre ({ x, 0 });
-    area.setY (above ? y - card::gap - card::height : y + card::gap);
-    area.setX (insideDisplay (within, card::width, area.getX()));
-    const float newTipX = handle.x - static_cast<float> (area.getX() - margin);
+    refresh();
+    const bool fixed = fixedTitle.isNotEmpty();
+    const int width = fixed ? 132 : card::width;
+    const int rows = (fixed ? 1 : 0) + 1 + int (gain->isVisible()) + int (slope->isVisible()) + int (q->isVisible());
+    const int height = std::max (fixed ? 0 : card::height, 2 * card::padding + valueHeight * rows);
+    const int top = within.getY() + card::inset;
+    const int bottom = std::max (top, within.getBottom() - card::inset - height);
+    const bool oldAbove = above;
+    above = y - within.getY() > std::max (card::roomAbove, height + card::gap + card::inset)
+         || (y + card::gap > bottom && y > within.getCentreY());
+    auto area = juce::Rectangle<int> (width, height).withCentre ({ x, 0 });
+    area.setY (std::clamp (above ? y - card::gap - height : y + card::gap, top, bottom));
+    area.setX (insideDisplay (within, width, area.getX()));
+    const float newTipX = static_cast<float> (margin + std::clamp (x - area.getX(), card::padding, width - card::padding));
     setBounds (area.expanded (margin));
     placeStrip();
-    if (! juce::approximatelyEqual (newTipX, tipX))
+    if (oldAbove != above || ! juce::approximatelyEqual (newTipX, tipX))
     {
         tipX = newTipX;
         repaint();
     }
-    refresh();
     setVisible (true);
+    if (changed) toFront (false);
 }
 
 void HoverCard::hide()
@@ -384,26 +397,49 @@ void HoverCard::attach (int newSlot)
     frequencyAttachment.reset();
     gainAttachment.reset();
     qAttachment.reset();
+    slopeAttachment.reset();
+    pointerOver = false;
+    fixedTitle.clear();
     slot = newSlot;
     if (slot == 0)
         return;
 
+    const bool fixed = editing.parameters().isFixed (slot);
+    if (fixed)
+    {
+        fixedTitle = editing.parameters().fixedName (slot);
+        if (fixedTitle.isEmpty())
+            if (auto* cutoff = editing.parameters().find (slot, field::frequency))
+                fixedTitle = cutoff->getName (32);
+    }
+    bypass.setVisible (! fixed);
+    shape->setVisible (! fixed);
+    deleteButton.setVisible (! fixed);
+    more.setVisible (! fixed);
+    staple::setHelp (*frequency, "Drag to adjust frequency or double-click to type a value.", "Frequency");
+    staple::setHelp (*gain, "Drag to adjust gain or double-click to type a value.", "Gain");
     auto& state = editing.parameters().state();
-    const std::pair<Value*, const char*> attached[] = { { frequency.get(), field::frequency }, { gain.get(), field::gain }, { q.get(), field::q } };
-    std::unique_ptr<SliderAttachment>* attachments[] = { &frequencyAttachment, &gainAttachment, &qAttachment };
+    const std::pair<Value*, const char*> attached[] = { { frequency.get(), field::frequency }, { gain.get(), field::gain }, { q.get(), field::q },
+                                                       { slope.get(), field::slope } };
+    std::unique_ptr<SliderAttachment>* attachments[] = { &frequencyAttachment, &gainAttachment, &qAttachment, &slopeAttachment };
     for (size_t i = 0; i < std::size (attached); ++i)
     {
         const auto& [value, name] = attached[i];
-        // A field the Band has no parameter for (a fixed Band's Gain or Q) shows its value, read-only.
+        value->readOnlyText.clear();
         value->hasParameter = false;
         value->parameterText = i == 1 ? editing.parameters().gainMapping (slot).format : nullptr;
-        value->setTitle ("Band " + juce::String (slot) + " " + (i == 0 ? "Frequency" : i == 1 ? "Gain" : "Q"));
+        value->setTitle ("Band " + juce::String (slot) + " " + (i == 0 ? "Frequency" : i == 1 ? "Gain" : i == 2 ? "Q" : "Slope"));
         if (auto* parameter = editing.parameters().find (slot, name))
         {
             *attachments[i] = std::make_unique<SliderAttachment> (state, parameter->getParameterID(), *value);
             // No reset gesture: a double-click types a value.
             value->setDoubleClickReturnValue (false, 0.0);
             value->describe (*parameter);
+            if (fixed && i == 0)
+                value->parameterText = [parameter] (double hz) {
+                    if (parameter->getCurrentValueAsText() == "Off") return juce::String ("Off");
+                    return valueText::frequency (hz, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
+                };
             if (value->parameterText)
             {
                 value->setTitle (parameter->getName (64));
@@ -414,7 +450,7 @@ void HoverCard::attach (int newSlot)
     }
 
     const auto band = "Band " + juce::String (slot);
-    setTitle (band + " quick controls");
+    setTitle ((fixed ? fixedTitle : band) + " quick controls");
     bypass.setTitle (band + " Bypass");
     deleteButton.setTitle ("Delete " + band);
     more.setTitle (band + " menu");
@@ -447,21 +483,34 @@ void HoverCard::refresh()
         frequency->setEnabled (false);
         frequency->readOnlyText = valueText::frequency (band.frequency, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
     }
-    // Gain's place shows a Cut's Slope, or that the Shape has no Gain.
-    gain->setEnabled (! band.bypass && (hasGain (band.shape) || gain->parameterText) && gain->hasParameter);
-    gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : hasGain (band.shape) ? valueText::signedDb (band.gain, { .decimals = 2 }) : "No Gain";
-    // Flat Tilt's design ignores Q.
-    q->setEnabled (! band.bypass && band.shape != Shape::FlatTilt && q->hasParameter);
-    q->readOnlyText = q->hasParameter ? juce::String() : "Q " + valueText::q (band.q, band.q < 1.0 ? 3 : 2);
-    if (editing.parameters().isFixed (slot) && isCut (band.shape) && ! q->hasParameter)
+    // Show each editable field once. A shelf has both gain and slope,
+    // whereas a cut only has slope. Fixed nodes have their own mapped units.
+    const bool hasLevel = gain->hasParameter && (hasGain (band.shape) || gain->parameterText);
+    const bool hasQ = q->hasParameter && band.shape != Shape::FlatTilt;
+    const bool hasRate = slope->hasParameter && hasSlope (band.shape);
+    const bool layoutChanged = gain->isVisible() != hasLevel || q->isVisible() != hasQ || slope->isVisible() != hasRate;
+    gain->setVisible (hasLevel);
+    gain->setEnabled (! band.bypass && hasLevel);
+    if (! hasLevel)
+        gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : "No Gain";
+    else
+        gain->readOnlyText.clear();
+    q->setVisible (hasQ);
+    q->setEnabled (! band.bypass && hasQ);
+    slope->setVisible (hasRate);
+    const bool brickwall = isCut (band.shape) && band.brickwall;
+    slope->setEnabled (! band.bypass && hasRate && ! brickwall);
+    if (hasRate && ! slope->isEnabled())
     {
-        if (auto* cutoff = editing.parameters().find (slot, field::frequency))
+        const auto text = slopeText (band.slope, brickwall);
+        if (text != slope->readOnlyText)
         {
-            q->readOnlyText = cutoff->getName (32);
-            if (cutoff->getCurrentValueAsText() == "Off")
-                q->readOnlyText << " Off";
+            slope->readOnlyText = text;
+            slope->repaint();
         }
     }
+    // Changing shape can exchange two rows without changing the card height.
+    if (layoutChanged) resized();
     fade.towards (band.bypass ? tokens::motion::bypassedAlpha : 1.0f);
 }
 
@@ -502,6 +551,13 @@ void HoverCard::openMenu()
 void HoverCard::resized()
 {
     auto area = bodyArea().reduced (card::padding);
+    if (fixedTitle.isNotEmpty())
+    {
+        area.removeFromTop (valueHeight);
+        for (auto* value : values())
+            if (value->isVisible()) value->setBounds (area.removeFromTop (valueHeight));
+        return;
+    }
     auto left = area.removeFromLeft (leftColumn);
     auto right = area.removeFromRight (rightColumn);
     bypass.setBounds (left.removeFromTop (button).withSizeKeepingCentre (button, button));
@@ -509,8 +565,8 @@ void HoverCard::resized()
     deleteButton.setBounds (right.removeFromTop (button));
     more.setBounds (right.removeFromBottom (button));
     auto middle = area.withTrimmedLeft (columnGap).withWidth (valuesWidth);
-    for (auto* value : values())
-        value->setBounds (middle.removeFromTop (valueHeight));
+    for (auto* value : { frequency.get(), gain.get(), slope.get(), q.get() })
+        if (value->isVisible()) value->setBounds (middle.removeFromTop (valueHeight));
 }
 
 void HoverCard::paint (juce::Graphics& g)
@@ -523,6 +579,14 @@ void HoverCard::paint (juce::Graphics& g)
     g.fillRoundedRectangle (body, tokens::size::r3);
     g.setColour (border);
     g.drawRoundedRectangle (body.reduced (0.5f), tokens::size::r3, 1.0f);
+
+    if (fixedTitle.isNotEmpty())
+    {
+        g.setColour (colour::text2);
+        g.setFont (staple::labelFont());
+        g.drawText (fixedTitle, bodyArea().reduced (card::padding).removeFromTop (valueHeight).withTrimmedLeft (4),
+                    juce::Justification::centredLeft, false);
+    }
 
     // The tip: a square turned 45° on the edge facing the handle, half of it showing, its two outer edges
     // bordered and the body's border under it covered.

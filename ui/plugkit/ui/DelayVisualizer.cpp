@@ -104,9 +104,12 @@ struct DelayVisualizer::Frequency final : eq::EqHost
     {
         bands.setFixed (1, { .inUse = true, .shape = Shape::LowCut, .frequency = 80, .q = 0.7071, .slope = 6 });
         bands.setFixed (2, { .inUse = true, .shape = Shape::HighCut, .frequency = 6000, .q = 0.7071, .slope = 6 });
+        bands.setFixedName (1, "Low Cut");
+        bands.setFixedName (2, "Tone");
         bands.setGainMapping (2, { .toDb = [] (double percent) { return percent * 0.12; },
                                    .fromDb = [] (double db) { return db / 0.12; },
                                    .format = [] (double percent) { return "Res " + juce::String (percent, 1) + "%"; } });
+        display.cardDuringDrag = true;
         display.passes = tonePasses;
         display.responseDb = [] (const BandSettings& band, double hz, double rate) {
             const double gain = band.shape == Shape::LowCut

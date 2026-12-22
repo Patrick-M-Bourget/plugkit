@@ -106,7 +106,7 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
             if (frame.band (slot).eq.inUse && frame.selected.contains (slot) == (pass == 1))
                 draw (slot);
 
-    if (frame.dragging)
+    if (frame.dragging && ! frame.dragCard)
         for (int slot : frame.selected)
         {
             const auto& band = frame.band (slot).eq;
