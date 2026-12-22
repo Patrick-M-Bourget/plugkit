@@ -367,6 +367,14 @@ TEST_CASE ("Combined Ceiling Line keeps its unit and editable value when the dis
     REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
     CHECK (host.undoSteps() == before);
     REQUIRE (harness::findChild<juce::TextEditor> (line) == field);
+    CHECK (field->getTitle().contains ("dBTP"));
+    CHECK (field->getHighlightedText() == "-2 Hz");
+    CHECK_FALSE (line.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = 1.0f;
+    line.mouseWheelMove (harness::mouseEvent (line, readout.getCentre()), wheel);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.0, 1.0e-3));
+    CHECK (host.undoSteps() == before);
     field->setText ("-1.25 dBTP");
     REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
     CHECK (host.undoSteps() == before + 1);
@@ -386,6 +394,39 @@ TEST_CASE ("Combined Ceiling Line keeps its unit and editable value when the dis
     line.keyStateChanged (false);
     CHECK_THAT (host.ceilingDb(), WithinAbs (-1.9, 1.0e-3));
     CHECK (line.pillBounds() == readout);
+}
+
+TEST_CASE ("Combined Ceiling Line readout drags in one gesture with or without the Level graph")
+{
+    Host host;
+    auto& line = host.ceiling();
+    line.setCombined (true);
+    line.setValue (-6.0, juce::sendNotificationSync);
+    const auto readout = line.pillBounds().getCentre();
+    const auto handle = line.handleCentre().roundToInt();
+    CHECK (line.hitTest (handle.x, handle.y));
+    const auto before = host.undoSteps();
+    Host::drag (line, readout, 12.0f);
+    REQUIRE (harness::findChild<juce::TextEditor> (line) == nullptr);
+    CHECK (host.undoSteps() == before + 1);
+    const auto lowered = host.ceilingDb();
+    REQUIRE (lowered < -6.0f);
+
+    // VU and Loudness keep the same readout and drag sensitivity. Shift takes
+    // four times the distance to reverse the same move, even at a new size.
+    line.showLine (false);
+    line.setSize (540, 310);
+    const auto hiddenHandle = line.handleCentre().roundToInt();
+    CHECK_FALSE (line.hitTest (hiddenHandle.x, hiddenHandle.y));
+    Host::drag (line, line.pillBounds().getCentre(), -48.0f, true);
+    CHECK (harness::findChild<juce::TextEditor> (line) == nullptr);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-6.0, 1.0e-3));
+    CHECK (host.undoSteps() == before + 2);
+    host.processor.editHistory().undo();
+    CHECK_THAT (host.ceilingDb(), WithinAbs (lowered, 1.0e-3));
+    Host::drag (line, line.pillBounds().getCentre(), 0.0f);
+    CHECK (harness::findChild<juce::TextEditor> (line) != nullptr);
+    CHECK (host.undoSteps() == before + 1);
 }
 
 TEST_CASE ("Limiter display separates loudness from peak scale and indicates held readings")

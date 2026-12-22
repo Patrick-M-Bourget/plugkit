@@ -17,17 +17,32 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             .withStringFromValueFunction ([] (float value, int) { return juce::String (value, 2); })
             .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); })));
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { globalBypassId, 1 }, "Global Bypass", false));
+    // Preserve the original trim's ±24 dB range, host index and ID.
+    plugkit::ui::OutputParameterIds extra;
+    extra.outputGain = {};
+    plugkit::ui::addInputParameters (layout);
+    plugkit::ui::addMixParameter (layout);
+    plugkit::ui::addOutputParameters (layout, extra, 2);
     return layout;
 }
 
 SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
-    : outputGain (parameters.getRawParameterValue (outputGainId)), globalBypass (parameters.getRawParameterValue (globalBypassId))
+    : inputGain (parameters.getRawParameterValue (inputGainId)),
+      inputPan (parameters.getRawParameterValue (inputPanId)),
+      mix (parameters.getRawParameterValue (mixId)),
+      output (parameters),
+      globalBypass (parameters.getRawParameterValue (globalBypassId))
 {
 }
 
 Settings SettingsReader::read() const
 {
-    return { .outputGainDb = static_cast<double> (outputGain->load()), .globalBypass = globalBypass->load() >= 0.5f };
+    return { .inputGainDb = inputGain->load(),
+             .inputPan = inputPan->load() / 100.0,
+             .mix = mix->load() / 100.0,
+             .output = output.read(),
+             .autoGain = output.autoGain(),
+             .globalBypass = globalBypass->load() >= 0.5f };
 }
 
 } // namespace @NAME@::parameters

@@ -102,6 +102,10 @@ Expand turns down sounds below Threshold. Open **Advanced** for the timing and H
 
 ### Mix and Output
 
+Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
+
+Set Input before learning a noise profile. If the input changes, learn again. Click **Out** to adjust Output Gain and Mix. The outer ring balances left and right or, in M/S mode, mid and side. Double-click the ring to centre it. Pan and Pan Mode are disabled on mono tracks. **Ø** reverses polarity. **A** applies measured loudness compensation up to ±6 dB. Listen Removed ignores Auto Gain and Mix.
+
 **Mix** blends the whole chain from dry to fully processed. Double-click to restore 100%. **Output** trims the result from −24 to +24 dB, initially 0 dB. If Hum is the only effect you need, start fully wet so the dry signal does not reintroduce the buzz.
 
 ## Workflows
@@ -128,4 +132,4 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and check the marke
 
 ## Reference
 
-Noise1 supports mono and stereo at 44.1–192 kHz. Quality and the Learn, Clear and audition commands are outside the automation parameter list. A/B stores separate requested quality settings and profiles. A user `.noise1preset` includes its profile and can replace the current measurement, including with an empty one. The four factory starting points keep your existing measurement. **Lock Mix** preserves the current blend during preset recall.
+Noise1 supports mono and stereo at 44.1–192 kHz. Quality and the Learn, Clear and audition commands are outside the automation parameter list. A/B stores separate requested quality settings and profiles. A user `.noise1preset` includes its profile and can replace the current measurement, including with an empty one. The four factory starting points keep your existing measurement. Mix defaults to 100%. The input and output trims start at 0 dB with pan centred, L/R balance selected, polarity unchanged and Auto Gain off.

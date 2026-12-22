@@ -111,11 +111,7 @@ TEST_CASE ("The Preset group stays centred in the window at any width")
     // The side groups don't overlap it.
     auto& header = *harness::findChild<plugkit::ui::HeaderBar> (*host.editor);
     CHECK (host.editor->getLocalArea (&header, header.wordmarkArea()).getRight() < group.getX());
-    // Lock Mix after ›, clear of the right group.
-    const auto lockMix = host.inEditor (host.titled ("Lock Mix"));
-    REQUIRE (host.titled ("Lock Mix").isShowing());
-    CHECK (lockMix.getX() >= group.getRight());
-    CHECK (host.inEditor (host.titled ("Undo")).getX() > lockMix.getRight());
+    CHECK (host.inEditor (host.titled ("Undo")).getX() > group.getRight());
 }
 
 TEST_CASE ("A narrow header leaves room for undo and redo beside the preset controls")
@@ -129,7 +125,7 @@ TEST_CASE ("A narrow header leaves room for undo and redo beside the preset cont
     CHECK (power.getRight() == header.getWidth() - 6);
     CHECK (power.getWidth() == power.buttonSize);
     CHECK (host.inEditor (host.copy()).getRight() < host.inEditor (power.button()).getX());
-    CHECK (host.inEditor (host.titled ("Lock Mix")).getRight() < host.inEditor (host.titled ("Undo")).getX());
+    CHECK (host.inEditor (host.titled ("Next Preset")).getRight() < host.inEditor (host.titled ("Undo")).getX());
     CHECK (host.inEditor (host.titled ("Undo")).getRight() <= host.inEditor (host.titled ("Redo")).getX());
     CHECK (host.inEditor (host.titled ("Redo")).getRight() <= host.inEditor (host.compare()).getX());
     CHECK (host.inEditor (host.presets()).getWidth() >= 90);
@@ -249,151 +245,6 @@ TEST_CASE ("Undo and Redo are disabled when there is nothing to undo or redo")
     CHECK (host.titled ("Redo").isEnabled());
 }
 
-namespace
-{
-// The test processor as a plugin with no Mix has it: its Session names none, so it offers no Lock Mix.
-struct ProcessorWithoutMix final : TestProcessor
-{
-    ProcessorWithoutMix() : TestProcessor ({}, {}, false) {}
-};
-
-// The most opaque pixel of the button's paint, at rest and not hovered: how strongly its icon is inked.
-juce::uint8 inkAlpha (staple::IconButton& button)
-{
-    const auto image = harness::paintImage (button.getWidth() * 4, button.getHeight() * 4, [&button] (juce::Graphics& g) {
-        g.addTransform (juce::AffineTransform::scale (4.0f));
-        button.paintButton (g, false, false);
-    });
-    juce::uint8 most = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-        for (int x = 0; x < image.getWidth(); ++x)
-            most = std::max (most, image.getPixelAt (x, y).getAlpha());
-    return most;
-}
-
-// A click on a toggle button, as JUCE delivers it from the message loop (which tests don't run): the state flips,
-// then onClick.
-void clickToggle (juce::Button& button)
-{
-    REQUIRE (button.getClickingTogglesState());
-    button.setToggleState (! button.getToggleState(), juce::sendNotification);
-}
-} // namespace
-
-TEST_CASE ("Lock Mix shows after Next Preset, as large as it, when the plugin names a Mix")
-{
-    Header host;
-    auto& lockMix = host.titled<staple::IconButton> ("Lock Mix");
-    REQUIRE (lockMix.isShowing());
-    CHECK (lockMix.getIcon() == staple::Icon::lock);
-    const auto next = host.inEditor (host.titled ("Next Preset"));
-    const auto lock = host.inEditor (lockMix);
-    CHECK (lock.getX() == next.getRight() + plugkit::ui::PresetBar::gap);
-    CHECK (lock.getCentreY() == next.getCentreY());
-    CHECK (lock.getWidth() == next.getWidth());
-    CHECK (lock.getHeight() == next.getHeight());
-}
-
-TEST_CASE ("Without a named Mix the header has no Lock Mix, and the Preset group is laid out as without it")
-{
-    harness::OpenEditor<ProcessorWithoutMix> host;
-    for (auto* lockMix : host.findAll<juce::Button> ([] (juce::Button& b) { return b.getTitle() == "Lock Mix"; }))
-        CHECK_FALSE (lockMix->isVisible());
-    auto* bar = harness::findChild<plugkit::ui::PresetBar> (*host.editor);
-    REQUIRE (bar != nullptr);
-    CHECK (bar->getSmallestWidth() == 2 * (plugkit::ui::PresetBar::stepButtonSize + plugkit::ui::PresetBar::gap) + plugkit::ui::PresetNameButton::minimumWidth);
-    const auto previous = host.inEditor (host.showing<juce::Button> ("Previous Preset"));
-    CHECK (previous.getX() == host.inEditor (*bar).getX());
-    CHECK (host.inEditor (host.showing<juce::Button> ("Next Preset")).getRight() == host.inEditor (*bar).getRight());
-}
-
-TEST_CASE ("Lock Mix is titled Lock Mix and read as a checkable button, On or Off, that a screen reader can press; a click or its toggle switches it")
-{
-    Header host;
-    auto& session = host.session;
-    auto& lockMix = host.titled<staple::IconButton> ("Lock Mix");
-    auto* handler = lockMix.getAccessibilityHandler();
-    REQUIRE (handler != nullptr);
-    CHECK (handler->getRole() == juce::AccessibilityRole::button);
-    CHECK (handler->getTitle() == "Lock Mix");
-    CHECK (handler->getHelp() == "Lock Mix: keep Mix where it is when a Preset loads");
-    REQUIRE (handler->getValueInterface() != nullptr);
-    CHECK (handler->getValueInterface()->isReadOnly());
-    const auto reads = [handler] { return handler->getValueInterface()->getCurrentValueAsString(); };
-
-    CHECK (handler->getCurrentState().isCheckable());
-    CHECK_FALSE (handler->getCurrentState().isChecked());
-    CHECK (reads() == "Off");
-    CHECK_FALSE (lockMix.isLit());
-
-    CHECK (handler->getActions().contains (juce::AccessibilityActionType::press));
-    clickToggle (lockMix);
-    CHECK (session.isMixLocked());
-    CHECK (lockMix.getToggleState());
-    CHECK (handler->getCurrentState().isChecked());
-    CHECK (reads() == "On");
-    CHECK (lockMix.isLit());
-
-    REQUIRE (handler->getActions().invoke (juce::AccessibilityActionType::toggle));
-    CHECK_FALSE (session.isMixLocked());
-    CHECK (reads() == "Off");
-    REQUIRE (handler->getActions().invoke (juce::AccessibilityActionType::toggle));
-    CHECK (session.isMixLocked());
-    CHECK (reads() == "On");
-    // The editor's tick keeps it as the session has it.
-    host.settle (200);
-    CHECK (lockMix.getToggleState());
-}
-
-TEST_CASE ("Lock Mix's padlock rests in text3 and is lit in text1 while on")
-{
-    Header host;
-    auto& lockMix = host.titled<staple::IconButton> ("Lock Mix");
-    REQUIRE (lockMix.getWidth() > 0);
-    const auto off = inkAlpha (lockMix);
-    CHECK (off > colour::text3.getAlpha() - 8);
-    CHECK (off <= colour::text3.getAlpha());
-    clickToggle (lockMix);
-    REQUIRE (lockMix.getToggleState());
-    CHECK (inkAlpha (lockMix) == colour::text1.getAlpha());
-}
-
-TEST_CASE ("Lock Mix follows a session restored while the editor is open")
-{
-    Header host;
-    auto& lockMix = host.titled<staple::IconButton> ("Lock Mix");
-    juce::MemoryBlock locked;
-    {
-        TestProcessor saved;
-        saved.sessionState().setMixLocked (true);
-        saved.getStateInformation (locked);
-    }
-    harness::restoreState (host.processor, locked);
-    CHECK (host.settleUntil ([&lockMix] { return lockMix.getToggleState(); }));
-    CHECK (host.session.isMixLocked());
-
-    juce::MemoryBlock unlocked;
-    TestProcessor().getStateInformation (unlocked);
-    harness::restoreState (host.processor, unlocked);
-    CHECK (host.settleUntil ([&lockMix] { return ! lockMix.getToggleState(); }));
-}
-
-// Renders the Preset group with Lock Mix off and on for checking by hand (harness::writeSnapshot): lock-mix-off and
-// lock-mix-on, each the window's top 80 px at 2x, with a Preset loaded.
-TEST_CASE ("Lock Mix snapshots: off and on", "[.screens]")
-{
-    Header host;
-    host.loadPreset ("Warm Vocal Presence");
-    host.settle (300);
-    const auto write = [&] (const char* name) {
-        harness::writeSnapshot (*host.editor, juce::String ("lock-mix-") + name, host.editor->getLocalBounds().removeFromTop (80));
-    };
-    write ("off");
-    clickToggle (host.titled ("Lock Mix"));
-    host.settle (100);
-    REQUIRE (host.session.isMixLocked());
-    write ("on");
-}
 
 // Renders the test editor's header for checking by hand against the prototype (harness::writeSnapshot):
 // header-no-preset and header-modified-copied, each the window's top 80 px (the header and the padding round it) at 2x.

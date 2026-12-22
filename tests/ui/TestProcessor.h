@@ -4,7 +4,7 @@
 // attach to, its session state saved and restored through a Session, as a plugin's is, and an editor with the
 // session's widgets and a control of each kind (TestEditor). Its ranges and text are eq1's Band Frequency, Gain, Shape and Stereo
 // Placement ones (eq1's plugin/Parameters.cpp), so the tests copied from eq1 check the same values; its Global Bypass
-// is eq1's, its Ratio is comp1's, whose range ends at +inf, and its Mix is the one Lock Mix keeps. Made with the Output
+// is eq1's, its Ratio is comp1's, whose range ends at +inf. Made with the Output
 // section, it also holds plugkit's five output parameters (addOutputParameters), after the others.
 
 #include "plugkit/ui/EditorShell.h"
@@ -31,7 +31,7 @@ public:
     // Frequency on a log scale, 10 Hz to 30 kHz from 1 kHz, in whole tenths; Gain linear, -30 to +30 dB from 0, to
     // 2 decimals; two switches; two choices; Global Bypass, in no Preset or A/B side; Ratio, 1:1 to inf:1 from
     // 4:1; a dynamics stage's Threshold, -80 to 0 dB from -40, and Depth, 0 to 80 dB from 40, to 1 decimal; and Mix,
-    // 0 to 100 % from 100, to 1 decimal, which its Session names for Lock Mix. Each comes after the ones before it, so
+    // 0 to 100 % from 100, to 1 decimal. Each comes after the ones before it, so
     // their indexes stay.
     static constexpr const char* frequencyId = "frequency";
     static constexpr const char* gainId = "gain";
@@ -101,17 +101,17 @@ public:
     }
 
     // Its per-user settings in userSettingsFile (none kept without one), and its User Presets in presetFolder
-    // (Documents/plugkit test/Presets without one). Without namesMix its Session isn't told which parameter is Mix,
-    // as a plugin with no Mix has it, so it offers no Lock Mix. With withOutputSection, its layout ends with the Output
+    // (Documents/plugkit test/Presets without one).
+    // With withOutputSection, its layout ends with the Output
     // section's parameters, Auto Gain's among them unless without outputAutoGain. With offersCompactView, its Session
     // offers the Compact view at compactWindow.
-    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool namesMix = true, bool withOutputSection = false,
+    explicit TestProcessor (juce::File userSettingsFile = {}, juce::File presetFolder = {}, bool = true, bool withOutputSection = false,
                             bool outputAutoGain = true, bool offersCompactView = false)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
           parameters (*this, nullptr, stateType, layout (withOutputSection, outputAutoGain)),
-          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), namesMix, offersCompactView))
+          session (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), offersCompactView))
     {
     }
 
@@ -162,7 +162,7 @@ public:
 private:
     static inline const juce::Identifier zoomProperty { "zoom" };
 
-    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, bool namesMix, bool offersCompactView)
+    static plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, bool offersCompactView)
     {
         const auto library = libraryConfig();
         plugkit::ui::Session::Config config;
@@ -177,8 +177,6 @@ private:
             config.compactWindow = compactWindow;
         config.presetFolder = std::move (presetFolder);
         config.userSettingsFile = std::move (userSettingsFile);
-        if (namesMix)
-            config.mixParameterId = mixId;
         return config;
     }
 

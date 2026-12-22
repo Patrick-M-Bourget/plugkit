@@ -70,45 +70,91 @@ LimiterStrip::LimiterStrip (Parameters p, juce::Slider& ceiling)
     staple::setHelp (*releaseLinkOnRing, "Link the slow gain reduction between channels. At 100% both sides recover together.", "Release Link");
     staple::setHelp (*curveOnRing, "Choose whether Inflate adds fullness to quieter or louder sounds.", "Inflate Curve");
 
+    // The two times can be compared without pointing at either knob.
+    for (auto* dial : { attackKnob, releaseKnob })
+    {
+        dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
+        dial->knob().addListener (this);
+    }
+
     // Auto Release shares its corner placement with the compressor.
     autoRelease.setClickingTogglesState (true);
     autoRelease.setIconSize (13.0f);
     autoRelease.setLitColour (staple::tokens::colour::curveMain);
-    staple::setHelp (autoRelease, "Auto adapts recovery to the music. Release sets the base time.", "Auto Release");
+    autoRelease.onStateChange = [this] { updateTimingHelp(); };
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (params.autoRelease, autoRelease);
-    timingPanel.setCardSize (212, 122);
-    timingPanel.addAndMakeVisible (*attackKnob);
-    timingPanel.addAndMakeVisible (*releaseKnob);
-    timingPanel.addAndMakeVisible (autoRelease);
-    attackKnob->setExplicitFocusOrder (1);
-    releaseKnob->setExplicitFocusOrder (2);
-    autoRelease.setExplicitFocusOrder (3);
-    timing.setOpener ([this] (bool open) {
-        if (open) timingPanel.open (timing, staple::Popover::Placement::above);
-        else timingPanel.close();
-    });
-    timingPanel.onClose = [this] { timing.setOpen (false); };
-    staple::setHelp (timing, "Fine-tune Attack, Release and Auto Release for this style.", "Timing");
+    timingPanel = std::make_unique<staple::SlideOutPanel> (*attackKnob, *releaseKnob, &autoRelease);
+    timingPanel->setTitle ("Timing");
+    addChildComponent (*timingPanel);
+    timing.setIconSize (14.0f);
+    timing.setIconRotation (juce::MathConstants<float>::pi);
+    timing.setRestColour (staple::tokens::colour::text3);
+    timing.onClick = [this] { setTimingOpen (! timingOpen(), true); };
+    slide.apply = [this] (float progress) {
+        timing.setIconRotation ((1.0f - progress) * juce::MathConstants<float>::pi);
+        placeTiming();
+    };
     addAndMakeVisible (timing);
+    updateTimingHelp();
 
     // Alt-drag Gain moves the Ceiling the other way, 1:1 in dB, as one undo step.
     linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceiling, params.ceiling, 1.0);
 
     int order = 0;
     for (auto* control : tabOrder())
+    {
         control->setExplicitFocusOrder (++order);
+        if (control == &timing) timingPanel->setExplicitFocusOrder (++order);
+    }
     tick (0.0);
 }
 
 LimiterStrip::~LimiterStrip()
 {
-    timingPanel.onClose = nullptr;
-    timingPanel.close();
+    slide.apply = nullptr;
+    autoRelease.onStateChange = nullptr;
+    for (auto* dial : { attackKnob, releaseKnob })
+        dial->knob().removeListener (this);
+}
+
+void LimiterStrip::updateTimingHelp()
+{
+    const bool automatic = autoRelease.getToggleState();
+    const juce::String action = timingOpen() ? "Hide timing" : "Show timing";
+    const auto summary = action + ". Attack " + attackKnob->valueText()
+                       + (automatic ? ", base Release " : ", Release ") + releaseKnob->valueText()
+                       + (automatic ? ". Auto Release on." : ". Auto Release off.");
+    staple::setHelp (timing, summary, "Timing");
+    timing.setTitle (action);
+    timing.setDescription (summary);
+    // Auto Release scales the chosen base time. The Release knob stays editable.
+    releaseKnob->setHint (automatic ? "Set the base time. Auto Release takes longer to recover after sustained limiting."
+                                    : "Set how quickly the limiter recovers after a peak.");
+    staple::setHelp (autoRelease, automatic ? "On. Switch off to use the fixed Release time."
+                                            : "Off. Switch on to lengthen Release after sustained limiting.", "Auto Release");
+}
+
+void LimiterStrip::setTimingOpen (bool open, bool animate)
+{
+    if (open && compact) return;
+    if (! open && timingPanel->hasKeyboardFocus (true) && timing.isShowing())
+        timing.grabKeyboardFocus();
+    timing.setToggleState (open, juce::dontSendNotification);
+    if (animate && isShowing()) slide.towards (open ? 1.0f : 0.0f);
+    else slide.jump (open ? 1.0f : 0.0f);
+    updateTimingHelp();
+}
+
+bool LimiterStrip::keyPressed (const juce::KeyPress& key)
+{
+    if (! timingOpen() || key != juce::KeyPress::escapeKey) return false;
+    setTimingOpen (false, true);
+    return true;
 }
 
 void LimiterStrip::visibilityChanged()
 {
-    if (! isShowing()) timing.setOpen (false);
+    if (! isShowing() && timingPanel) setTimingOpen (false);
 }
 
 LabelledKnob& LimiterStrip::addKnob (juce::RangedAudioParameter& param, const juce::String& label, float diameter, staple::Icon glyph, const juce::String& help)
@@ -142,8 +188,8 @@ std::vector<juce::Component*> LimiterStrip::tabOrder()
 void LimiterStrip::setCompact (bool enabled)
 {
     if (compact == enabled) return;
-    const bool moveFocus = enabled && (hasKeyboardFocus (true) || timingPanel.hasKeyboardFocus (true));
-    timing.setOpen (false);
+    const bool moveFocus = enabled && hasKeyboardFocus (true);
+    setTimingOpen (false);
     compact = enabled;
     for (auto* control : std::initializer_list<juce::Component*> {
              &ground, &timing, lookaheadKnob, transientLinkKnob, effectKnob, clipKnob,
@@ -199,7 +245,6 @@ void LimiterStrip::paint (juce::Graphics& g)
 
 void LimiterStrip::resized()
 {
-    if (timing.isOpen()) timing.setOpen (false);
     if (compact)
     {
         gainWheel.setBounds (getLocalBounds().withSizeKeepingCentre (gainWheel.idealWidth(), gainWheel.idealHeight()));
@@ -211,23 +256,37 @@ void LimiterStrip::resized()
     const int nameTop = getHeight() - bottomPad - LabelledKnob::labelHeight;
     gainWheel.setBounds (centre - gainWheel.idealWidth() / 2, nameTop - gainWheel.labelTop(),
                          gainWheel.idealWidth(), gainWheel.idealHeight());
-    const auto place = [nameTop] (LabelledKnob& k, int cx) {
-        const int w = std::max (k.knob().getIdealSize() + 16, 104);
+    const auto columnWidth = [] (LabelledKnob& k) { return std::max (k.knob().getIdealSize() + 16, 104); };
+    const auto place = [nameTop, columnWidth] (LabelledKnob& k, int cx) {
+        const int w = columnWidth (k);
         k.setBounds (cx - w / 2, nameTop - k.labelTop(), w, k.idealHeight());
     };
-    const int inner = 156, outer = 276;
+    // Leave room on the left before the first click. Keep the row symmetric
+    // at minimum Full width and the Gain wheel fixed at every width.
+    const int clearance = staple::tokens::slideOut::paddingX + staple::tokens::slideOut::iconGap
+                        + timingPanel->idealWidth() + columnWidth (*lookaheadKnob) / 2;
+    const int outer = std::min (276, centre - clearance);
+    const int inner = 156 - (276 - outer) / 2;
     place (*lookaheadKnob, centre - outer);
     place (*transientLinkKnob, centre - inner);
     place (*effectKnob, centre + inner);
     place (*clipKnob, centre + outer);
     releaseLinkOnRing->setBounds (getLocalArea (&transientLinkKnob->knob(), transientLinkKnob->knob().getLocalBounds()));
     curveOnRing->setBounds (getLocalArea (&effectKnob->knob(), effectKnob->knob().getLocalBounds()));
-    const int y = juce::roundToInt (ground.bulgeHeight()) + 2;
-    timing.setBounds (centre - outer - timing.idealWidth() / 2, y, timing.idealWidth(), timing.idealHeight());
-    auto card = timingPanel.getCardBounds().reduced (8);
-    attackKnob->setBounds (card.removeFromLeft (card.getWidth() / 2).withSizeKeepingCentre (96, attackKnob->idealHeight()));
-    releaseKnob->setBounds (card.withSizeKeepingCentre (96, releaseKnob->idealHeight()));
-    autoRelease.setBounds (staple::Wheel::cornerBounds (releaseKnob->knob(), timingPanel, staple::Wheel::Corner::upperRight));
+    timing.setBounds (staple::Wheel::cornerBounds (lookaheadKnob->knob(), *this, staple::Wheel::Corner::upperLeft));
+    placeTiming();
+}
+
+void LimiterStrip::placeTiming()
+{
+    const int width = juce::roundToInt (slide.value() * static_cast<float> (timingPanel->idealWidth()));
+    if (width > 0 && ! compact)
+    {
+        const int right = lookaheadKnob->getX() - staple::tokens::slideOut::iconGap;
+        const int bottom = getHeight() - bottomPad + staple::tokens::slideOut::paddingY;
+        timingPanel->setBounds (right - width, bottom - timingPanel->idealHeight(), width, timingPanel->idealHeight());
+    }
+    timingPanel->setVisible (width > 0 && ! compact);
 }
 
 } // namespace plugkit::ui

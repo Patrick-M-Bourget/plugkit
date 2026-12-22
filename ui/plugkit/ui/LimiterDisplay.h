@@ -89,8 +89,8 @@ private:
     int rangeIndex = 0;
     FooterSelector range;
     juce::String state;
-    bool limiting = false, programmeHeld = false;
-    juce::String shortTermText, integratedText;
+    bool limiting = false;
+    juce::String shortTermText, integratedText, holdText;
 };
 
 } // namespace plugkit::ui

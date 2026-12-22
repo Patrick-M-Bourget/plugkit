@@ -212,11 +212,12 @@ struct Compressor final : plugkit::ui::eq::EqHost
         return button && button->isShowing() && button->getState() == juce::Button::buttonDown && value ("bypass") < 0.5;
     }
 
-    double outputTrim() const
+    double outputTrim() const { return value ("output_gain") + makeupDb(); }
+
+    double makeupDb() const
     {
-        const auto gain = value ("output_gain");
-        if (auditioning() || value ("auto_gain") < 0.5) return gain;
-        return gain + makeup::estimateDb (curve(), { value ("comp_attack"), value ("comp_release"), value ("comp_hold"),
+        if (auditioning() || value ("auto_gain") < 0.5) return 0;
+        return makeup::estimateDb (curve(), { value ("comp_attack"), value ("comp_release"), value ("comp_hold"),
                                                      value ("auto_release") > 0.5, static_cast<size_t> (juce::roundToInt (value ("comp_style"))) });
     }
 
@@ -251,10 +252,24 @@ struct Compressor final : plugkit::ui::eq::EqHost
         }
         return -plugkit::gainToDecibels (block.back() / key);
     }
+    std::array<double, 2> inputBalance (bool bypass) const
+    {
+        const double pan = bypass ? 0.0 : value ("input_pan") / 100.0;
+        return { std::min (1.0, 1.0 - pan), std::min (1.0, 1.0 + pan) };
+    }
+
     double advance (double seconds)
     {
         phase = std::fmod (phase + seconds, 24.0);
-        const auto [db, hz] = signal();
+        const auto [rawDb, hz] = signal();
+        const bool bypass = value ("bypass") > 0.5;
+        const auto [left, right] = inputBalance (bypass);
+        const double balance = rightBalance();
+        const double rightPeak = right * std::hypot (balance, 0.28);
+        const double peakBalance = std::max (left, rightPeak);
+        // Keep the input meter on the same post-trim peak as the internal detector.
+        inputOffsetDb = bypass ? 0 : value ("input_gain") + plugkit::gainToDecibels (peakBalance);
+        const double db = rawDb + inputOffsetDb;
         input = db;
         // An independent 120 BPM kick drives the detector without replacing the track.
         const bool external = value ("comp_key") > 0.5;
@@ -265,7 +280,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         const double drive = plugkit::decibelsToGain (value ("comp_drive"));
         const double peak = plugkit::decibelsToGain (db);
         const int placement = juce::roundToInt (value ("comp_placement"));
-        if (value ("bypass") > 0.5)
+        if (bypass)
         {
             rightHold = rightReduction = hold = reduction = gateReduction = 0;
             gateRunning = false;
@@ -276,10 +291,10 @@ struct Compressor final : plugkit::ui::eq::EqHost
         gateReduction = gateAfter ? 0 : gateLoss (seconds, detector);
         detector -= gateReduction;
         // Use the same panned carrier and quadrature component as the stereo meter.
-        const double balance = rightBalance();
         if (! external)
         {
-            const double selected = placement == 0 ? 1.0 : std::hypot (1 + (placement == 1 ? balance : -balance), 0.28) * 0.5;
+            const double selected = placement == 0 ? 1.0
+                : std::hypot (left + right * (placement == 1 ? balance : -balance), right * 0.28) * 0.5 / peakBalance;
             detector += plugkit::gainToDecibels (selected);
             const double driven = peak * selected * drive * plugkit::decibelsToGain (-gateReduction);
             if (before && driven > 1)
@@ -300,26 +315,31 @@ struct Compressor final : plugkit::ui::eq::EqHost
             }
             loss += (target - loss) * (1 - std::exp (-1000 * elapsed / (target >= loss ? attack : release)));
         };
-        follow (detector, reduction, hold);
         if (placement == 0 && ! external && value ("comp_link") < 100)
         {
-            const double right = std::hypot (balance, 0.28);
-            const double linked = right + (1 - right) * value ("comp_link") / 100;
-            follow (detector + plugkit::gainToDecibels (linked), rightReduction, rightHold);
+            const double link = value ("comp_link") / 100;
+            const auto linked = [&] (double channel) {
+                return detector + plugkit::gainToDecibels (std::max (1.0e-6, std::lerp (channel / peakBalance, 1.0, link)));
+            };
+            follow (linked (left), reduction, hold);
+            follow (linked (rightPeak), rightReduction, rightHold);
         }
         else
         {
+            follow (detector, reduction, hold);
             rightReduction = reduction;
             rightHold = hold;
         }
         if (gateAfter)
             gateReduction = gateLoss (seconds, external ? detector : detector - reduction);
-        output = input - gateReduction - reduction + outputTrim();
+        const double dry = plugkit::decibelsToGain (gateAfter ? 0 : -gateReduction);
+        const double wet = plugkit::decibelsToGain (makeupDb() - gateReduction - reduction);
+        output = input + plugkit::gainToDecibels (std::lerp (dry, wet, value ("mix") / 100)) + value ("output_gain");
         return detector;
     }
 
     double rightBalance() const { return 0.62 + 0.24 * std::sin (phase * 2.5); }
-    double rightReduction = 0, rightHold = 0;
+    double inputOffsetDb = 0, rightReduction = 0, rightHold = 0;
     GalleryProcessor& processor;
     plugkit::ui::EditHistory history;
     plugkit::ui::eq::BandParameters bands;
@@ -374,7 +394,11 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         const double drive = plugkit::decibelsToGain (model.value ("comp_drive"));
         const int placement = juce::roundToInt (model.value ("comp_placement"));
         const bool audition = model.auditioning();
-        const double amplitude = plugkit::decibelsToGain (audition ? model.detector : model.input);
+        const auto [leftBalance, rightBalance] = model.inputBalance (bypass || audition);
+        const double level = model.input - model.inputOffsetDb + (bypass ? 0.0 : model.value ("input_gain"));
+        const double amplitude = plugkit::decibelsToGain (audition ? model.detector : level);
+        const double mix = model.value ("mix") / 100.0;
+        const double makeupGain = plugkit::decibelsToGain (model.makeupDb());
         const double gate = plugkit::decibelsToGain (-model.gateReduction);
         const bool gateAfter = model.value ("comp_gate_position") > 0.5;
         const double leftGain = plugkit::decibelsToGain (-model.reduction);
@@ -383,7 +407,6 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
         auto leftColour = colourFor (model.reduction);
         auto rightColour = colourFor (model.rightReduction);
         auto process = [=] (double sample, double gain, Colour& colour) {
-            if (! gateAfter) sample *= gate;
             if (saturate && before) sample = plugkit::saturation::shape (sample * drive) / drive;
             sample = colour.apply (sample * gain);
             if (saturate && ! before) sample = plugkit::saturation::shape (sample * drive) / drive;
@@ -396,6 +419,9 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
             const double angle = juce::MathConstants<double>::twoPi * i / count;
             double l = amplitude * std::sin (angle);
             double r = balance * l + amplitude * 0.28 * std::cos (angle);
+            const double pre = ! gateAfter && ! audition && ! bypass ? gate : 1.0;
+            const double dryLeft = l *= pre * leftBalance;
+            const double dryRight = r *= pre * rightBalance;
             if (audition)
             {
                 if (placement != 0) r = placement == 1 ? l : -l;
@@ -413,11 +439,15 @@ struct CompressorOutput final : plugkit::ui::OutputLevelSource
                 l = mid + side;
                 r = mid - side;
             }
+            if (! bypass && ! audition)
+            {
+                l = std::lerp (dryLeft, l * makeupGain, mix);
+                r = std::lerp (dryRight, r * makeupGain, mix);
+            }
             left[static_cast<size_t> (i)] = static_cast<float> (l);
             right[static_cast<size_t> (i)] = static_cast<float> (r);
         }
-        auto settings = reader.read();
-        if (std::isfinite (settings.gainDb)) settings.gainDb = model.outputTrim();
+        const auto settings = reader.read();
         stage.setSettings (bypass ? plugkit::OutputSettings {} : settings, 0, true);
         float* channels[] { left.data(), right.data() };
         stage.process ({ channels, 2, count });

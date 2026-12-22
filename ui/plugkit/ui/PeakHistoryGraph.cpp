@@ -13,6 +13,7 @@
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/HandlePainting.h"
+#include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/ParseValue.h"
 #include "plugkit/ui/staple/controls/TypeIn.h"
 
@@ -677,11 +678,15 @@ void CeilingLine::setTruePeak (bool enabled)
     repaint();
 }
 
+juce::String CeilingLine::unit() const
+{
+    return ! truePeak.has_value() ? "dB" : *truePeak ? "dBTP" : "dBFS";
+}
+
 juce::String CeilingLine::valueWithUnit (double db) const
 {
     const int decimals = std::abs (db * 10.0 - std::round (db * 10.0)) < 0.001 ? 1 : 2;
-    return valueText::signedDb (db, { .decimals = decimals, .unit = false })
-           + (! truePeak.has_value() ? " dB" : *truePeak ? " dBTP" : " dBFS");
+    return valueText::signedDb (db, { .decimals = decimals, .unit = false }) + " " + unit();
 }
 
 juce::String CeilingLine::displayedValue() const { return valueWithUnit (getValue()); }
@@ -693,7 +698,7 @@ void CeilingLine::beginEntry()
     field = staple::makeTypeInField ("Ceiling value", initialText, [this] { finishEntry (true); }, [this] { finishEntry (false); });
     addAndMakeVisible (*field);
     field->setAccessible (true);
-    field->setBounds (pillBounds().toNearestInt());
+    field->setBounds (pillBounds().withTrimmedLeft (labelWidth + 4.0f).toNearestInt());
     staple::focusTypeInField (*field);
     repaint();
 }
@@ -705,11 +710,14 @@ void CeilingLine::finishEntry (bool apply)
     const auto text = field->getText();
     if (apply && text != initialText && text.trim().isNotEmpty() && ! commitTypedText (text))
     {
-        field->setTitle ("Ceiling value. Enter dB.");
+        invalidEntry = true;
+        field->setTitle ("Ceiling value. Enter " + unit());
         field->setColour (juce::TextEditor::focusedOutlineColourId, colour::dynRange);
         field->selectAll();
+        repaint();
         return;
     }
+    invalidEntry = false;
     staple::closeTypeInField (field);
     if (restoreFocus && isShowing()) grabKeyboardFocus();
     repaint();
@@ -718,11 +726,12 @@ void CeilingLine::finishEntry (bool apply)
 void CeilingLine::resized()
 {
     KeyboardSlider::resized();
-    if (field) field->setBounds (pillBounds().toNearestInt());
+    if (field) field->setBounds (pillBounds().withTrimmedLeft (labelWidth + 4.0f).toNearestInt());
 }
 
 bool CeilingLine::keyPressed (const juce::KeyPress& key)
 {
+    if (field) return false;
     if (combinedOn && isEnabled() && key == juce::KeyPress::returnKey)
     {
         beginEntry();
@@ -733,7 +742,7 @@ bool CeilingLine::keyPressed (const juce::KeyPress& key)
 
 void CeilingLine::mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
 {
-    if (! applyWheelStep (event, wheel))
+    if (field || ! applyWheelStep (event, wheel))
         juce::Component::mouseWheelMove (event, wheel);
 }
 
@@ -812,12 +821,12 @@ void CeilingLine::paint (juce::Graphics& g)
             g.setColour (colour::fill2);
             g.fillRoundedRectangle (pill, 4.0f);
         }
+        const auto label = pill.removeFromLeft (labelWidth);
+        g.setColour (invalidEntry ? colour::dynRange : colour::text2);
+        g.setFont (staple::readoutLabelFont());
+        g.drawText (invalidEntry ? "Use " + unit() : juce::String ("Ceiling"), label, juce::Justification::centredRight, false);
         if (! field)
         {
-            const auto label = pill.removeFromLeft (58.0f);
-            g.setColour (colour::text2);
-            g.setFont (staple::readoutLabelFont());
-            g.drawText ("Ceiling", label, juce::Justification::centredRight, false);
             g.setColour (lit ? staple::LookAndFeel::accent (*this, colour::curveMain) : colour::text1);
             g.setFont (staple::readoutValueFont());
             g.drawText (displayedValue(), pill, juce::Justification::centred, false);
@@ -851,11 +860,8 @@ bool CeilingLine::hitTest (int x, int y)
 
 void CeilingLine::mouseDown (const juce::MouseEvent& e)
 {
-    if (combinedOn && e.mods.isLeftButtonDown() && pillBounds().contains (e.position))
-    {
-        beginEntry();
-        return;
-    }
+    readoutPressed = combinedOn && isEnabled() && e.mods.isLeftButtonDown() && pillBounds().contains (e.position);
+    if (readoutPressed) return;
     if (field) finishEntry (false);
     draggingRight = ! combinedOn && e.position.y > plot().getCentreY() && e.position.getDistanceFrom (handleCentre()) > hitRadius;
     if (isEnabled() && e.mods.isLeftButtonDown())
@@ -865,17 +871,27 @@ void CeilingLine::mouseDown (const juce::MouseEvent& e)
 
 void CeilingLine::mouseDrag (const juce::MouseEvent& e)
 {
+    // Follow FooterReadout. Start the gesture only once a click becomes a drag.
+    if (readoutPressed && ! isMouseDragging())
+    {
+        if (! isEnabled() || field || ! e.mouseWasDraggedSinceMouseDown() || e.getDistanceFromDragStartY() == 0) return;
+        startMouseDrag (e.withNewPosition (e.mouseDownPosition));
+    }
     continueMouseDrag (e);
 }
 
-void CeilingLine::mouseUp (const juce::MouseEvent&)
+void CeilingLine::mouseUp (const juce::MouseEvent& e)
 {
+    const bool type = readoutPressed && ! isMouseDragging() && ! e.mouseWasDraggedSinceMouseDown();
+    readoutPressed = false;
     endMouseDrag();
+    if (type) beginEntry();
     repaint();
 }
 
 double CeilingLine::valueDraggedBy (double from, float pixels, bool fine)
 {
+    if (readoutPressed) return staple::draggedAlongRange (*this, from, pixels, fine);
     // Outwards is louder, on the graph's own dB scale: up in the top half, down in the bottom half.
     const float span = combinedOn ? plot().getHeight() : plot().getHeight() / 2.0f;
     const double perPixel = (PeakHistoryGraph::topDb - PeakHistoryGraph::bottomDb) / std::max (1.0f, span) * (fine ? 0.25 : 1.0);

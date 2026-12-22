@@ -207,6 +207,8 @@ private:
     {
         return accessibility::handler (*this, juce::AccessibilityRole::image, [this] {
             auto text = LoudnessMeter::describe (panel.latest, false);
+            if (panel.monitoring()) text += " Programme measurement held.";
+            else if (panel.source.loudnessPaused()) text += " Programme measurement paused.";
             if (panel.spacious()) text += " Measured " + juce::String (static_cast<int> (panel.latest.seconds)) + " seconds. " + panel.matchPreview();
             return text;
         });
@@ -255,13 +257,13 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     pause.setClickingTogglesState (true);
     pause.onClick = [this] {
         source.pauseLoudness (pause.getToggleState());
+        followPause();
         wake();
     };
     restart.onClick = [this] {
         source.restartLoudness();
         wake();
     };
-    staple::setHelp (pause, "Hold the programme readings while audio continues. Press again to resume.");
     staple::setHelp (restart, "Start a new measurement for Integrated, Range, Max true peak and Match.");
     addAndMakeVisible (pause);
     addAndMakeVisible (restart);
@@ -369,15 +371,28 @@ void LoudnessPanel::follow()
 {
     readingButton->refresh();
     scaleButton->refresh();
-    pause.setToggleState (source.loudnessPaused(), juce::dontSendNotification);
+    followPause();
     pause.setVisible (source.canPauseLoudness());
     resized();
+}
+
+void LoudnessPanel::followPause()
+{
+    const bool paused = source.loudnessPaused();
+    pause.setToggleState (paused, juce::dontSendNotification);
+    const juce::String action = monitoring() ? "Measurement held" : paused ? "Resume" : "Pause";
+    if (pause.getTitle() == action && staple::helpTextOf (pause).isNotEmpty()) return;
+    pause.setTitle (action);
+    staple::setHelp (pause, monitoring() ? "Measurement is held while monitoring."
+                           : paused ? "Continue measuring from the held readings."
+                                    : "Hold the programme readings while audio continues.");
+    repaint();
 }
 
 void LoudnessPanel::tick (double)
 {
     // A second orientation can pause the same source while its samples stay unchanged.
-    pause.setToggleState (source.loudnessPaused(), juce::dontSendNotification);
+    followPause();
     auto reading = source.readLoudness();
     if (EditorShell::signalActivity (*this) <= 0) reading = {};
     const double newTarget = source.loudnessTargetLufs();
@@ -516,7 +531,15 @@ void LoudnessPanel::setMatchPlan (MatchPlan next)
 {
     if (proposal == next) return;
     proposal = next;
+    followPause();
     repaint();
+}
+
+void LoudnessPanel::setMonitor (Monitor mode)
+{
+    if (monitor == mode) return;
+    monitor = mode;
+    if (monitoring()) repaint();
 }
 
 juce::String LoudnessPanel::matchPreview() const
@@ -525,8 +548,19 @@ juce::String LoudnessPanel::matchPreview() const
     switch (proposal.state)
     {
         case State::noTarget: return "Choose a target";
-        case State::noReading: return "Play 3 seconds to match";
-        case State::monitoring: return "Exit monitoring to match";
+        case State::noReading: return source.loudnessPaused() ? "Resume to measure" : "Play 3 seconds to match";
+        case State::monitoring:
+            switch (monitor)
+            {
+                case Monitor::unity: return "Turn off Unity to match";
+                case Monitor::delta: return "Turn off Delta to match";
+                case Monitor::both: return "Turn off Unity and Delta to match";
+                case Monitor::bypass: return "Enable limiter to match";
+                case Monitor::settling: return "Play audio to resume";
+            }
+            break;
+        case State::compensated: return "Turn off Auto Gain";
+        case State::parallel: return "Set Mix to 100%";
         case State::aligned: return "On target";
         case State::atMinimum: return (wrapProposal() || getWidth() >= 670) && std::isfinite (latest.loudestShortTerm)
             ? "Max short term " + valueText::lufs (latest.loudestShortTerm) + "    Gain at minimum" : "Gain at minimum";

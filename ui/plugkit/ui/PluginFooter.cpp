@@ -53,6 +53,20 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
     {
         popover = std::make_unique<OutputPopover> (processor, state, *config.popover);
         popover->attachTo (output, *this);
+        auto* gain = state.getParameter ("input_gain");
+        if (gain && state.getParameter ("input_pan"))
+        {
+            input.showDirection();
+            output.showDirection();
+            input.makeDraggable();
+            inputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (*gain, input.setting());
+            inputPanel = std::make_unique<InputPopover> (processor, state);
+            inputPanel->attachTo (input, *this);
+            input.setting().onValueChange = [this] { tick (0.0); };
+            addAndMakeVisible (input);
+            input.onClick = [this, open = input.onClick] { if (popover->isOpen()) popover->close(); open(); };
+            output.onClick = [this, open = output.onClick] { if (inputPanel->isOpen()) inputPanel->close(); open(); };
+        }
     }
     else
         staple::setHelp (output, "Drag, scroll or use arrows. Shift for fine steps. Double-click or press Home for 0 dB.", "Output");
@@ -95,6 +109,7 @@ void PluginFooter::addRight (juce::Component& item, std::function<int()> idealWi
 void PluginFooter::numberTabOrder()
 {
     int order = 0;
+    if (inputPanel) input.setExplicitFocusOrder (++order);
     for (auto& item : left)
         item.component->setExplicitFocusOrder (++order);
     for (auto& item : right)
@@ -109,6 +124,16 @@ void PluginFooter::tick (double)
 {
     const auto reading = config.read != nullptr ? config.read() : Reading {};
     bool changed = false;
+    if (inputPanel)
+    {
+        const auto text = outputReadoutText (input.setting().getValue());
+        if (input.getButtonText() != text)
+        {
+            input.setButtonText (text);
+            changed = true;
+        }
+        input.setNotApplied (reading.notApplied);
+    }
     if (const auto text = (reading.parallel ? juce::String ("|| ") : juce::String()) + outputReadoutText (reading.outputDb, config.outputSilentDb); output.getButtonText() != text)
     {
         output.setButtonText (text);
@@ -134,6 +159,11 @@ void PluginFooter::resized()
         row.removeFromRight (footer::gap);
     }
     output.setBounds (row.removeFromRight (output.preferredWidth()));
+    if (inputPanel)
+    {
+        input.setBounds (row.removeFromLeft (input.preferredWidth()));
+        row.removeFromLeft (footer::gap);
+    }
     layoutItems (row);
 }
 
@@ -145,12 +175,22 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
         row.removeFromRight (footer::gap);
         item->component->setBounds (row.removeFromRight (item->idealWidth()));
     }
-    if (! right.empty())
-        row.removeFromRight (footer::gap);
-    // The left items in what is left.
+    // Keep a gap before Output. Shorten descriptive readouts before clipping a selector.
+    int spare = row.getWidth();
+    for (const auto& item : left)
+        spare -= item.idealWidth() + footer::gap;
+    row.removeFromRight (footer::gap);
     for (auto& item : left)
     {
-        item.component->setBounds (row.removeFromLeft (std::min (row.getWidth(), item.idealWidth())));
+        int width = item.idealWidth();
+        if (spare < 0)
+            if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+            {
+                const int saved = std::max (0, width - readout->getShrunkWidth());
+                width -= saved;
+                spare += saved;
+            }
+        item.component->setBounds (row.removeFromLeft (std::min (row.getWidth(), width)));
         row.removeFromLeft (footer::gap);
     }
 }

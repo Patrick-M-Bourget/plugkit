@@ -3,6 +3,8 @@
 // What the Engine plays with: the settings the Plugin Shell reads from its host parameters once per block and hands to
 // the audio thread. Plain C++, as the whole Engine is.
 
+#include "plugkit/OutputStage.h"
+
 namespace @NAME@
 {
 
@@ -21,8 +23,11 @@ inline constexpr ParameterRange outputGain { -24.0, 24.0 };
 
 struct Settings
 {
-    // The level the output is moved by, in dB (parameterRanges::outputGain).
-    double outputGainDb = 0.0;
+    double inputGainDb = 0.0;
+    double inputPan = 0.0;
+    double mix = 1.0;
+    plugkit::OutputSettings output;
+    bool autoGain = false;
     // Global Bypass, or the host's bypass: the input plays as it is, Output Gain gliding back to 0 dB.
     bool globalBypass = false;
 

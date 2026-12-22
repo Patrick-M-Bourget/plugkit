@@ -1,6 +1,6 @@
 // New in plugkit, lifted from eq1's plugin/PluginProcessor.cpp (eq1 at dbb1127): presetState, loadPreset, the
 // window's size and UI Scale, and the save and restore of getStateInformation and setStateInformation, with comp1's
-// restore rule (Session.h), and plugkit's own Lock Mix.
+// restore rule (Session.h).
 
 #include "Session.h"
 
@@ -12,7 +12,7 @@ namespace plugkit::ui
 namespace
 {
 const juce::Identifier versionProperty { "version" }, editorWidthProperty { "editorWidth" }, editorHeightProperty { "editorHeight" },
-    uiScaleProperty { "uiScalePercent" }, lockMixProperty { "lockMix" }, viewProperty { "editorView" },
+    uiScaleProperty { "uiScalePercent" }, obsoleteLockProperty { "lockMix" }, viewProperty { "editorView" },
     compactWidthProperty { "compactWidth" }, compactHeightProperty { "compactHeight" };
 // What a session saved in the Compact view holds as its view.
 const juce::String compactViewText { "compact" };
@@ -20,14 +20,6 @@ const juce::String compactViewText { "compact" };
 // reverb1's, comp1's) is its own: only "compact" there is the Session's, and anything else is left for the plugin.
 const juce::Identifier formerViewProperty { "view" };
 
-// The parameter named id, when it is a Preset setting: the Mix Lock Mix keeps.
-juce::RangedAudioParameter* presetSettingNamed (juce::AudioProcessorValueTreeState& parameters,
-                                                const juce::String& id,
-                                                const IsPresetSetting& isPresetSetting)
-{
-    auto* parameter = id.isEmpty() ? nullptr : parameters.getParameter (id);
-    return parameter != nullptr && isPresetSetting (*parameter) ? parameter : nullptr;
-}
 } // namespace
 
 Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& p, Config c)
@@ -45,8 +37,7 @@ Session::Session (juce::AudioProcessor& processor, juce::AudioProcessorValueTree
       editorWidth (config.window.defaultSize.x),
       editorHeight (config.window.defaultSize.y),
       compactWidth (config.compactWindow.defaultSize.x),
-      compactHeight (config.compactWindow.defaultSize.y),
-      mix (presetSettingNamed (parameters, config.mixParameterId, config.isPresetSetting))
+      compactHeight (config.compactWindow.defaultSize.y)
 {
 }
 
@@ -65,14 +56,8 @@ bool Session::loadPreset (const juce::ValueTree& preset, const juce::String& nam
     auto settings = preset.createCopy();
     if (config.migrate)
         config.migrate (settings);
-    compare.loadPreset (settings, name, folder, isMixLocked() ? mix : nullptr);
+    compare.loadPreset (settings, name, folder);
     return true;
-}
-
-void Session::setMixLocked (bool locked)
-{
-    if (offersLockMix())
-        mixLocked = locked;
 }
 
 juce::Point<int> Session::editorSize (View which) const
@@ -147,8 +132,6 @@ juce::ValueTree Session::saved() const
     }
     if (view() == View::compact)
         state.setProperty (viewProperty, compactViewText, nullptr);
-    if (offersLockMix())
-        state.setProperty (lockMixProperty, isMixLocked(), nullptr);
     return state;
 }
 
@@ -179,15 +162,13 @@ bool Session::restore (juce::ValueTree state, const ViewReader& readView)
     }
     const int percent = state.getProperty (uiScaleProperty, 0);
     uiScale = uiScale::isOffered (percent) ? percent : 0;
-    // Off unless the session saved it on: a session from before it, or from a plugin without a Mix.
-    mixLocked = offersLockMix() && static_cast<bool> (state.getProperty (lockMixProperty, false));
     // Full unless the session saved Compact and the plugin offers it.
     const bool formerCompact = state.getProperty (formerViewProperty).toString() == compactViewText;
     if (formerCompact)
         state.removeProperty (formerViewProperty, nullptr);
     setView (formerCompact || state.getProperty (viewProperty).toString() == compactViewText ? View::compact : View::full);
     for (const auto& property :
-         { editorWidthProperty, editorHeightProperty, uiScaleProperty, lockMixProperty, viewProperty, compactWidthProperty, compactHeightProperty })
+         { editorWidthProperty, editorHeightProperty, uiScaleProperty, obsoleteLockProperty, viewProperty, compactWidthProperty, compactHeightProperty })
         state.removeProperty (property, nullptr);
     if (readView)
         readView (state);

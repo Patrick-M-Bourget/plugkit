@@ -293,3 +293,18 @@ TEST_CASE ("Crossfade: a callable reference gives the same as a block, and is ne
     });
     CHECK (calls == 0);
 }
+
+TEST_CASE ("Crossfade holds a fractional Mix after the glide settles")
+{
+    Smoother share;
+    share.configure (1.0, 1.0e-6);
+    share.reset (0);
+    share.setTarget (0.25);
+    float samples[64] {};
+    float* channel = samples;
+    crossfade (share, { &channel, 1, 64 }, [] (int, int) { return 1.0f; });
+    REQUIRE (share.isSettled());
+    CHECK (samples[63] == 0.25f);
+    crossfade (share, { &channel, 1, 64 }, [] (int, int) { return 1.0f; });
+    CHECK (samples[63] == 0.4375f);
+}

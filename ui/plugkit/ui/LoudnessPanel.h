@@ -74,6 +74,10 @@ public:
     void setTargetChip (juce::Component* chip);
     void setAccessory (juce::Component* accessory);
     void setMatchPlan (MatchPlan plan);
+    // The same Match lock can outlast a listening switch until audio runs again.
+    enum class Monitor { settling, unity, delta, both, bypass };
+    void setMonitor (Monitor mode);
+    bool monitoring() const { return proposal.state == MatchPlan::State::monitoring; }
     juce::String matchPreview() const;
 
     Shown shown() const { return shownReading; }
@@ -125,6 +129,8 @@ private:
     bool lying() const { return settings.orientation == Orientation::lying; }
     juce::String scaleText (Scale mode) const;
     void follow();
+    void followPause();
+    Monitor monitor = Monitor::settling;
     bool spacious() const { return lying() && getWidth() >= 468 && getHeight() >= 144; }
     // Place the proposal above the controls when its text would compete with Target.
     bool wrapProposal() const { return spacious() && getWidth() < 670 && getHeight() >= 184; }

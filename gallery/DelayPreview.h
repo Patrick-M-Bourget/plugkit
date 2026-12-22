@@ -79,6 +79,14 @@ struct DelayPreview
     std::array<double, 2> travel {};
     int change = 0;
     double pitch = 0;
+    double inputGainDb = 0, inputPan = 0;
+
+    // Apply the same L/R balance to new sends and the direct carrier. Existing echoes keep ringing.
+    std::array<double, 2> inputBalance (bool bypass) const
+    {
+        const double pan = bypass ? 0.0 : std::clamp (inputPan, -1.0, 1.0);
+        return { std::min (1.0, 1.0 - pan), std::min (1.0, 1.0 + pan) };
+    }
     bool mirror = false, inLoop = true;
     int cursor = 0;
     std::array<double, 2> echoes {};
@@ -107,7 +115,10 @@ struct DelayPreview
         };
         const bool bounce = s.delayMode == Display::DelayMode::pingPong;
         const int left = frames (false), right = frames (true);
-        const double keyDb = sidechainDb.value_or (inputDb);
+        const auto [leftBalance, rightBalance] = inputBalance (bypass);
+        if (! bypass) inputDb += inputGainDb;
+        const double peakDb = inputDb + plugkit::gainToDecibels (std::max (leftBalance, 0.76 * rightBalance));
+        const double keyDb = sidechainDb.value_or (peakDb);
         // Bypass stops the send but the tail (including Freeze) keeps playing.
         const double input = s.freeze || bypass ? 0 : plugkit::decibelsToGain (inputDb);
         auto shifted = [&] (size_t channel, int delay) {
@@ -139,8 +150,9 @@ struct DelayPreview
             lines[ch][at] = std::max (dry, wet);
             frequencies[ch][at] = dry >= wet ? 0.0 : (a >= b ? leftHz : rightHz);
         };
-        write (0, bounce && s.startRight ? 0.0 : input, 1.0 - cross);
-        write (1, bounce && ! s.startRight ? 0.0 : input, cross);
+        const double mono = input * (leftBalance + rightBalance) * 0.5;
+        write (0, bounce ? (s.startRight ? 0.0 : mono) : input * leftBalance, 1.0 - cross);
+        write (1, bounce ? (s.startRight ? mono : 0.0) : input * rightBalance, cross);
         // Echo history is tapped before the early taps, width and wet dynamics.
         const double peak = std::max (rawLeft, rawRight);
         echoes = { rawLeft, rawRight };
@@ -159,7 +171,7 @@ struct DelayPreview
             }
         }
         cursor = (cursor + 1) % capacity;
-        return { inputDb, keyDb, 20 * std::log10 (std::max (1.0e-5, peak)) };
+        return { peakDb, keyDb, 20 * std::log10 (std::max (1.0e-5, peak)) };
     }
 };
 
@@ -185,7 +197,8 @@ struct DelayOutput
         ducker.setSettings (duck, first);
         first = false;
         output.begin (bypass);
-        const double dryLevel = plugkit::decibelsToGain (inputDb);
+        const auto [leftBalance, rightBalance] = delay.inputBalance (bypass);
+        const double dryLevel = plugkit::decibelsToGain (inputDb + (bypass ? 0.0 : delay.inputGainDb));
         const double keyLevel = plugkit::decibelsToGain (keyDb);
         constexpr int count = plugkit::runSamples, samples = 48000 / DelayPreview::rate;
         static_assert (samples % count == 0);
@@ -199,8 +212,8 @@ struct DelayOutput
             {
                 const double phase = juce::MathConstants<double>::twoPi * (start + i) / samples;
                 const double tone = std::sin (phase * 8);
-                dl[i] = static_cast<float> (dryLevel * tone);
-                dr[i] = static_cast<float> (dryLevel * 0.76 * std::sin (phase * 8 + 0.5));
+                dl[i] = static_cast<float> (dryLevel * leftBalance * tone);
+                dr[i] = static_cast<float> (dryLevel * rightBalance * 0.76 * std::sin (phase * 8 + 0.5));
                 key[i] = static_cast<float> (keyLevel * tone);
                 const double left = delay.echoes[0] * std::sin (phase * 6);
                 const double right = delay.echoes[1] * std::sin (phase * 7);

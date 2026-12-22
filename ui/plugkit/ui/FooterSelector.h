@@ -35,6 +35,8 @@ public:
 
     // The label, the gap and the box as wide as its widest choice, so it keeps one width whichever it shows.
     int getIdealWidth() const;
+    // Align adjacent rows in a popover before measuring its width.
+    void alignLabelsWith (FooterSelector& other);
     staple::ChoiceChip& chip() { return box; }
     const juce::String& getLabel() const { return label; }
 
@@ -46,6 +48,7 @@ private:
     void initialise();
     int labelWidth() const;
 
+    int labelColumn = 0;
     const juce::String label;
     staple::ChoiceChip box;
 };

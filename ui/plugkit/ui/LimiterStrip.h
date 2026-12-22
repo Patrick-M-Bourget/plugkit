@@ -3,8 +3,8 @@
 // The Gain wheel is the same control in the Full strip and beside the Compact display.
 // Both use the display's Ceiling slider for linked gestures.
 #include "EditorTick.h"
-#include "staple/controls/SectionTab.h"
-#include "staple/controls/Popover.h"
+#include "staple/controls/SlideOutPanel.h"
+#include "staple/controls/Tween.h"
 #include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
@@ -21,7 +21,7 @@
 namespace plugkit::ui
 {
 
-class LimiterStrip final : public juce::Component, private plugkit::ui::EditorTick::Client
+class LimiterStrip final : public juce::Component, private plugkit::ui::EditorTick::Client, private juce::Slider::Listener
 {
 public:
     struct Parameters
@@ -36,7 +36,10 @@ public:
     staple::Wheel& gain() { return gainWheel; }
     void setCompact (bool compact);
     void paint (juce::Graphics&) override;
-    staple::SectionTab& timingTab() { return timing; }
+    staple::IconButton& timingButton() { return timing; }
+    bool timingOpen() const { return slide.target() > 0; }
+    void setTimingOpen (bool open, bool animate = false);
+    bool keyPressed (const juce::KeyPress& key) override;
     void visibilityChanged() override;
     // The knob on the host parameter with this ID (Lookahead, Attack, Release, Transient Link, Inflate Effect, Clip),
     // or nullptr.
@@ -59,6 +62,9 @@ public:
 private:
     void lookAndFeelChanged() override;
     void tick (double seconds) override;
+    void updateTimingHelp();
+    void placeTiming();
+    void sliderValueChanged (juce::Slider*) override { updateTimingHelp(); }
     staple::LabelledKnob& addKnob (juce::RangedAudioParameter& param, const juce::String& label, float diameter, staple::Icon glyph,
                                    const juce::String& help);
 
@@ -67,8 +73,7 @@ private:
     juce::String activeProcessing;
     staple::ControlStrip ground;
     staple::Wheel gainWheel;
-    staple::SectionTab timing { "Timing" };
-    staple::Popover timingPanel;
+    staple::IconButton timing { "Timing", staple::Icon::dynamicsOpen };
     std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
     staple::LabelledKnob *lookaheadKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr, *transientLinkKnob = nullptr,
                          *effectKnob = nullptr, *clipKnob = nullptr;
@@ -76,6 +81,8 @@ private:
     staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
     std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment;
     std::unique_ptr<staple::LinkedDrag> linkedDrag;
+    std::unique_ptr<staple::SlideOutPanel> timingPanel;
+    staple::Tween slide { staple::tokens::motion::dur3Ms, 0.0f };
 };
 
 } // namespace plugkit::ui

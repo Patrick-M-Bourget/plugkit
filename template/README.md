@@ -4,10 +4,16 @@ An audio effect plugin (VST3, AU, AAX, CLAP and Standalone) built on [plugkit](h
 
 ## Layout
 
-- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it). It starts as Output Gain and Global Bypass, with no tail and no latency; the Plugin Shell tells the host the Engine's tail and latency for its settings.
-- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), and the editor on plugkit's Editor Shell, with Global Bypass at the far right of the header, an empty body and a footer with the Output readout and UI Scale menu. A setting the plugin shows in its footer goes after Global Bypass as a `FooterSelector`; once the body has an advanced row, `FooterAdvanced` opens it, as the first item on the footer's right, before the readouts.
+- `engine/` contains the JUCE-free DSP. Input gain and balance precede the split. The dry/wet blend and measured Auto Gain precede output trim, pan and polarity. Global Bypass returns both stages to unity.
+- `plugin/` contains the host parameters, processor and editor. Keep Global Bypass at the right of the header. Place product selectors between the Input and Output readouts. UI Scale stays on the far right of the footer.
 - `presets/factory/`: the Factory Presets, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
+
+## Adding the effect
+
+Insert wet processing between `blend.split` and `blend.sum` in `engine/src/Engine.cpp`. The starter wet path passes audio through unchanged, so Mix has identical dry and wet signals and Auto Gain has no level difference to correct. Once the effect changes the signal, both controls work through the shared stages. If the effect adds latency, delay the dry path by the corresponding number of samples and report the latency to the host. The starter has no tail or latency.
+
+Presets recall Mix and Auto Gain while keeping the current input and output trims, both pans, pan mode and polarity. Session recall and A/B retain all of these settings.
 
 ## What plugkit offers
 

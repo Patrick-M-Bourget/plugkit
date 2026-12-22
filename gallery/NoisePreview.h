@@ -19,8 +19,8 @@ struct NoisePreview
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
         fit (panel, *controls, 1080, [c = controls] { return c->height (600); });
-        auto& strip = page.add ("noise1   /   Quality, latency and Mix", "noise1/plugin/PluginEditor.h   Footer",
-                                "Live has no delay. Monitor and Studio enable Learn. Listen Removed ignores Mix.", 960, 40);
+        auto& strip = page.add ("noise1   /   Quality, latency and levels", "noise1/plugin/PluginEditor.h   Footer",
+                                "Live has no delay. Monitor and Studio enable Learn. Output includes Mix. Listen Removed ignores it.", 960, 40);
         auto& footer = strip.make<noise1::Footer> (owner);
         footer.uiScaleMenu().onPicked = [&p = owner] (int) {
             if (auto* editor = dynamic_cast<noise1::PluginEditor*> (p.getActiveEditor()))

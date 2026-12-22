@@ -185,6 +185,8 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
     setOpaque (true);
     staple::markOverlayLayer (*this);
     processor.reset();
+    if (&processor == &fallback && (info.slug == "delay1" || info.slug == "reverb1"))
+        processor.set ("mix", 60);
     PageContext context { processor, state, [this] (const juce::String& name, const juce::String& header, const juce::String& note, int w, int h) -> Specimen& {
                              auto& specimen = *specimens.emplace_back (std::make_unique<Specimen> (name, header, note, w, h));
                              addAndMakeVisible (specimen);

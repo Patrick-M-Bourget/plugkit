@@ -1,4 +1,6 @@
 #include "QualityPopover.h"
+#include "plugkit/TwoStageLimiter.h"
+#include "plugkit/ui/staple/Fonts.h"
 
 #include "plugkit/ui/EditHistory.h"
 #include "plugkit/ui/staple/Help.h"
@@ -86,7 +88,7 @@ juce::String QualityPopover::ditherText (int code)
 }
 
 QualityPopover::QualityPopover (Parameters p, EditHistory& history)
-    : oversampling (p.oversampling, history, "Oversampling"),
+    : parameters (p), oversampling (p.oversampling, history, "Oversampling"),
       dither (p.depth, history, "Dither", ditherChip (p, history))
 {
     setTitle ("Quality");
@@ -95,20 +97,23 @@ QualityPopover::QualityPopover (Parameters p, EditHistory& history)
         pill->setClickingTogglesState (true);
         pill->setTitle (pill->getName());
     }
-    staple::setHelp (truePeak, "Also catches peaks between samples, which can clip after conversion; costs a little CPU.", "True Peak");
-    staple::setHelp (oversampling, "Limits at a higher rate for cleaner peaks and less aliasing; higher costs more CPU.", "Oversampling");
+    staple::setHelp (truePeak, "Catch peaks between samples. Check the resulting latency below.", "True Peak");
+    staple::setHelp (oversampling, "Higher rates can reduce aliasing and use more CPU. Check the latency below.", "Oversampling");
     staple::setHelp (dither, "Adds quiet noise when you export to 16 or 24 bit, so fades stay smooth. Leave Off otherwise.", "Dither");
     staple::setHelp (dcFilter, "Removes any DC offset, which wastes headroom.", "DC Filter");
     truePeakAttachment = std::make_unique<juce::ButtonParameterAttachment> (p.peak, truePeak);
     dcFilterAttachment = std::make_unique<juce::ButtonParameterAttachment> (p.dc, dcFilter);
     int order = 0;
-    for (juce::Component* c : std::initializer_list<juce::Component*> { &truePeak, &oversampling, &dither, &dcFilter })
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &truePeak, &dcFilter, &oversampling, &dither })
     {
         addAndMakeVisible (*c);
         c->setExplicitFocusOrder (++order);
     }
-    const int width = std::max ({ truePeak.idealWidth(), oversampling.getIdealWidth(), dither.getIdealWidth(), dcFilter.idealWidth() });
-    const int rows = staple::PillButton::height * 2 + staple::tokens::footer::itemHeight * 2 + rowGap * 3;
+    oversampling.alignLabelsWith (dither);
+    const int width = std::max ({ 210, truePeak.idealWidth() + rowGap + dcFilter.idealWidth(),
+                                  oversampling.getIdealWidth(), dither.getIdealWidth() });
+    const int rows = staple::PillButton::height + staple::tokens::footer::itemHeight * 2 + rowGap * 2
+                   + (p.lookahead && p.sampleRate ? latencyHeight + rowGap : 0);
     constexpr int edge = staple::tokens::popover::edge;
     setCardSize (width + 2 * (padding + edge), rows + 2 * (padding + edge));
     followProcessor();
@@ -120,22 +125,55 @@ void QualityPopover::resized()
 {
     constexpr int edge = staple::tokens::popover::edge;
     auto area = getCardBounds().reduced (edge + padding);
-    const auto row = [&area] (juce::Component& c, int width, int height) {
-        c.setBounds (area.removeFromTop (height).withWidth (std::min (area.getWidth(), width)));
-        area.removeFromTop (rowGap);
-    };
-    row (truePeak, truePeak.idealWidth(), staple::PillButton::height);
-    row (oversampling, oversampling.getIdealWidth(), staple::tokens::footer::itemHeight);
-    row (dither, dither.getIdealWidth(), staple::tokens::footer::itemHeight);
-    row (dcFilter, dcFilter.idealWidth(), staple::PillButton::height);
+    auto toggles = area.removeFromTop (staple::PillButton::height);
+    truePeak.setBounds (toggles.removeFromLeft ((toggles.getWidth() - rowGap) / 2));
+    dcFilter.setBounds (toggles.withTrimmedLeft (rowGap));
+    area.removeFromTop (rowGap);
+    oversampling.setBounds (area.removeFromTop (staple::tokens::footer::itemHeight));
+    area.removeFromTop (rowGap);
+    dither.setBounds (area.removeFromTop (staple::tokens::footer::itemHeight));
 }
 
-juce::String qualityText (QualityPopover::Parameters p)
+void QualityPopover::followProcessor()
+{
+    if (! parameters.lookahead || ! parameters.sampleRate) return;
+    const auto rate = parameters.sampleRate();
+    juce::String next;
+    if (rate > 0)
+    {
+        const auto& p = parameters;
+        const auto ahead = p.lookahead->convertFrom0to1 (p.lookahead->getValue());
+        const int samples = plugkit::dynamics::TwoStageLimiter::latencySamples (
+            rate, static_cast<plugkit::Oversampling> (staple::choiceOf (p.oversampling)), ahead, p.peak.getValue() >= 0.5f);
+        next = juce::String (1000.0 * samples / rate, samples == 0 ? 0 : 2) + " ms  (" + juce::String (samples)
+             + (samples == 1 ? " sample)" : " samples)");
+    }
+    if (latency == next) return;
+    latency = next;
+    setDescription (latency.isEmpty() ? juce::String() : "Latency " + latency);
+    repaint();
+}
+
+void QualityPopover::paint (juce::Graphics& g)
+{
+    FooterPopoverFrame::paint (g);
+    if (latency.isEmpty()) return;
+    auto row = getCardBounds().reduced (padding + staple::tokens::popover::edge).removeFromBottom (latencyHeight);
+    g.setFont (staple::font (staple::tokens::size::fs3));
+    g.setColour (staple::tokens::colour::text2);
+    g.drawText ("Latency", row.removeFromLeft (55), juce::Justification::centredLeft);
+    g.setColour (staple::tokens::colour::text1);
+    g.drawText (latency, row, juce::Justification::centredRight);
+}
+
+juce::String QualityPopover::summary() const { return qualityText (parameters); }
+
+juce::String qualityText (const QualityPopover::Parameters& p)
 {
     juce::StringArray parts;
     if (p.peak.getValue() >= 0.5f)
         parts.add ("TP");
-    parts.add (p.oversampling.getCurrentValueAsText());
+    parts.add (staple::choiceOf (p.oversampling) == 0 ? "No OS" : p.oversampling.getCurrentValueAsText());
     if (staple::choiceOf (p.depth) != 0)
         parts.add (p.depth.getCurrentValueAsText());
     if (p.dc.getValue() >= 0.5f)

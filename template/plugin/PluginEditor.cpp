@@ -9,7 +9,7 @@ namespace
 {
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
-    return plugkit::ui::PluginFooter::Config::gainOnly (p.parameterState(), parameters::outputGainId, parameters::globalBypassId);
+    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, {}, [&p] { return p.autoGainDb(); });
 }
 } // namespace
 

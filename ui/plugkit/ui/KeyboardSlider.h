@@ -79,7 +79,8 @@ protected:
     enum class DragAxis
     {
         vertical,  // pixels up
-        horizontal // pixels right
+        horizontal, // pixels right
+        horizontalVertical // rotary controls accepting both right and up
     };
     // A press that sets a value itself (a click on a track) passes it as pressed: the drag anchors there.
     void startMouseDrag (const juce::MouseEvent& e, DragAxis axis = DragAxis::vertical, std::optional<double> pressed = {});

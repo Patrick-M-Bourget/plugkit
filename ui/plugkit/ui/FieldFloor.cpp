@@ -61,7 +61,8 @@ float FieldFloor::inputRadius (double inputDb) { return 18.0f + 12.0f * static_c
 
 juce::Point<float> FieldFloor::widthArrow (bool right) const
 {
-    return { right ? bounds.getRight() - arrowInset : bounds.getX() + arrowInset, bounds.getBottom() - arrowRise };
+    const float inset = std::min (arrowInset, bounds.getWidth() * 0.22f);
+    return { right ? bounds.getRight() - inset : bounds.getX() + inset, bounds.getBottom() - arrowRise };
 }
 
 juce::Rectangle<float> FieldFloor::widthGrab (bool right) const { return juce::Rectangle<float> (40.0f, 24.0f).withCentre (widthArrow (right)); }
@@ -120,11 +121,14 @@ void FieldFloor::paintWidth (juce::Graphics& g, const juce::String& readout, boo
         g.setColour (lit ? accent : accent.withAlpha (0.8f * hints));
         g.drawArrow (juce::Line<float> (at.x + (right ? -16.0f : 16.0f), at.y, at.x + (right ? 16.0f : -16.0f), at.y), lit ? 2.5f : 1.8f, 9.0f, 9.0f);
     }
-    // The readout shows whole while either arrow is lit (hovered or dragged), as a value pill does.
-    g.setColour (colour::text2.withMultipliedAlpha (leftLit || rightLit ? 1.0f : hints));
-    g.setFont (staple::font (size::fs3));
-    const auto left = widthArrow (false);
-    g.drawText (readout, juce::Rectangle<float> (left.x - 60.0f, left.y - 30.0f, 120.0f, 16.0f), juce::Justification::centred, false);
+    if (readout.isNotEmpty())
+    {
+        // The readout shows whole while either arrow is lit (hovered or dragged), as a value pill does.
+        g.setColour (colour::text2.withMultipliedAlpha (leftLit || rightLit ? 1.0f : hints));
+        g.setFont (staple::font (size::fs3));
+        const auto left = widthArrow (false);
+        g.drawText (readout, juce::Rectangle<float> (left.x - 60.0f, left.y - 30.0f, 120.0f, 16.0f), juce::Justification::centred, false);
+    }
     // The L and R corners.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
     g.setColour (colour::text3.withMultipliedAlpha (hints));

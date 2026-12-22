@@ -4,6 +4,9 @@
 
 - **Engine**: the DSP, plain C++ with no JUCE (`engine/`).
 - **Plugin Shell**: the JUCE processor around the Engine: host parameters, saved state and the editor (`plugin/`).
+- **Input Gain**: ±24 dB before the dry and wet paths split. Its outer ring balances the stereo input.
+- **Mix**: the wet share from 0% to 100%. The starter leaves the wet path unchanged.
+- **Auto Gain**: compensates for changes in loudness across the effect and Mix, before manual output trim.
 - **Output Gain**: the level applied to the output, -24 dB to +24 dB, gliding to each new value.
 - **Global Bypass**: passes the input through unchanged, and any Tail rings out first. It belongs to no Preset or A/B side, and Cmd-B toggles it.
 - **Factory Preset**: a Preset bundled with the plugin, from `presets/factory/`.

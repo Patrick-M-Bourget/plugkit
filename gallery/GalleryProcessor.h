@@ -26,7 +26,7 @@ public:
     using Param = std::unique_ptr<juce::RangedAudioParameter>;
     using Definition = std::function<Param (Param)>;
 
-    enum class Output { full, gainOnly };
+    enum class Output { full, gainOnly, noise };
     explicit GalleryProcessor (const Definition& definition = {}, Output output = Output::full)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
@@ -325,8 +325,8 @@ private:
         l.add (number ("input_gain", "Input Gain", { plugkit::inputGainLowDb, plugkit::inputGainHighDb }, 0, 1, "dB"),
                number ("input_pan", "Input Pan", { plugkit::inputPanLowPercent, plugkit::inputPanHighPercent }, 0, 0, "%"));
         l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
-               number ("reverb_lowcut", "Low Cut", skewed (20, 1000, 200), 120, 0, "Hz"),
-               number ("reverb_tone", "Brightness", skewed (1000, 20000, 7000), 7000, 0, "Hz"),
+               number ("reverb_lowcut", "Low Cut", plugkit::ui::parameterTable::logarithmic (20, 1000), 80, 0, "Hz"),
+               number ("reverb_tone", "Brightness", plugkit::ui::parameterTable::logarithmic (1000, 20000), 7000, 0, "Hz"),
                number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
                number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
@@ -352,20 +352,20 @@ private:
                number ("low_decay", "Low Decay", { 0.5f, 2.0f }, 1.25f, 2, "x"),
                number ("high_decay", "High Decay", { 0.2f, 1.0f }, 0.85f, 2, "x"));
         l.add (number ("lookahead", "Lookahead", { 0, 5 }, 1, 2, "ms"),
-               number ("limiter_attack", "Attack", { 0, 10 }, 2, 2, "ms"),
-               number ("limiter_release", "Release", skewed (1, 1000, 100), 200, 1, "ms"),
-               number ("transient_link", "Transient Link", { 0, 100 }, 60, 0, "%"),
-               number ("release_link", "Release Link", { 0, 100 }, 85, 0, "%"),
-               number ("inflate_effect", "Inflate Effect", { 0, 100 }, 15, 0, "%"),
-               number ("inflate_curve", "Inflate Curve", { -50, 50 }, 12, 0, ""),
+               number ("limiter_attack", "Attack", plugkit::ui::parameterTable::squareRoot (0, 10), 2, 2, "ms"),
+               number ("limiter_release", "Release", plugkit::ui::parameterTable::logarithmic (1, 1000), 200, 1, "ms"),
+               number ("transient_link", "Transient Link", { 0, 100 }, 100, 1, "%"),
+               number ("release_link", "Release Link", { 0, 100 }, 100, 1, "%"),
+               number ("inflate_effect", "Inflate Effect", { 0, 100 }, 0, 1, "%"),
+               number ("inflate_curve", "Inflate Curve", { -50, 50 }, 0, 1, ""),
                number ("clip", "Clip", { 0, 6 }, 0, 1, "dB"),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
                    juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
                    juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
-               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
-               number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
+               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 0.0f, 1, "dB"),
+               number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 2, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("comp_lp_slope", "Low-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("detect_low", "Detection Low", skewed (10, 30000, 1000), 120, 0, "Hz"),
@@ -376,7 +376,7 @@ private:
                number ("gate_character", "Gate Character", { 0, 1 }, 0.5f, 2, ""),
                number ("hysteresis", "Hysteresis", { 0.0f, 12.0f }, 6.0f, 1, "dB"),
                number ("range", "Range", { 0.0f, 90.0f }, 40.0f, 1, "dB"),
-               number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
+               number ("mix", "Mix", { 0.0f, 100.0f }, 100.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
                number ("size", "Size", { 50.0f, 200.0f }, 100.0f, 0, "%"),
                number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
@@ -396,17 +396,24 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_left", 1 }, "Invert Left", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_right", 1 }, "Invert Right", true));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "true_peak", 1 }, "True Peak", true),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "dc_filter", 1 }, "DC Filter", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "dc_filter", 1 }, "DC Filter", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "oversampling", 1 }, "Oversampling",
-                                                            juce::StringArray { "No OS", "2x", "4x", "8x" }, 1),
+                                                            juce::StringArray { "Off", "2x", "4x", "8x" }, 2),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "dither", 1 }, "Dither",
                                                             juce::StringArray { "Off", "16 bit", "24 bit" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shaping", 1 }, "Noise Shaping",
                                                             juce::StringArray { "Flat", "Light", "Strong" }, 1));
-        // A gain-only footer uses the product definition (including its
-        // own lower limit), without a pan ring, phase or Auto Gain.
-        if (output == Output::gainOnly)
+        // Noise1 retains its original finite gain range and adds the other Output controls.
+        if (output != Output::full)
+        {
             l.add (number ("output_gain", "Output Gain", { -24, 24 }, 0, 2, "dB"));
+            if (output == Output::noise)
+            {
+                plugkit::ui::OutputParameterIds ids;
+                ids.outputGain = {};
+                plugkit::ui::addOutputParameters (l.parameters, ids);
+            }
+        }
         else
             plugkit::ui::addOutputParameters (l.parameters);
         return std::move (l.parameters);

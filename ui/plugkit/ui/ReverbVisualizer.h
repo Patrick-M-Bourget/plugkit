@@ -5,6 +5,7 @@
 #include "InputHistory.h"
 #include "LevelBallistics.h"
 #include "plugkit/OutputLevel.h"
+#include <array>
 #include <optional>
 
 namespace plugkit::ui
@@ -81,8 +82,13 @@ private:
     void paintOverFades (juce::Graphics&) override;
     void openAreaChanged() override;
     void layOut();
+    void setTimeAxis (bool vertical);
     void placeHandles();
     void paintTail (juce::Graphics&);
+    void paintControls (juce::Graphics&);
+    juce::Point<float> contourPoint (double seconds) const;
+    std::optional<std::size_t> readoutSide;
+    staple::Tween nodeNames { staple::tokens::motion::hoverFadeMs, 1.0f };
     void paintRoom (juce::Graphics&);
     void paintField (juce::Graphics&);
     void paintPlate (juce::Graphics&);
@@ -107,6 +113,10 @@ private:
     juce::Point<float> bandPoint (double rt60, double share, float scale) const;
     double bandDraggedBy (const juce::RangedAudioParameter& multiplier, double share, double scale, double from, float pixels, bool fine) const;
     double timeAtX (float x) const;
+    juce::Rectangle<float> controlArea() const;
+    juce::Rectangle<float> roomArea() const;
+    juce::Rectangle<float> roomBack() const;
+    void paintSource (juce::Graphics&);
     float backHalfWidth (double size) const;
     float listenerY (double distance) const;
     juce::Point<float> soundPoint() const;
@@ -116,6 +126,8 @@ private:
     float ringAspect() const;
     void paintEchoRings (juce::Graphics& g);
     float hazeDim() const;
+    juce::Point<float> preDelayAnchor() const;
+    juce::Point<float> decayAnchor() const;
     juce::Point<float> fieldPoint (double seconds, double pan) const;
 
     juce::RangedAudioParameter &preDelayMs, &decay, &tone, &character, &size, &distance, &width, &lowDecay, &highDecay;
@@ -136,6 +148,22 @@ private:
     Handle &decayHandle, &toneHandle, &preDelayHandle, &sizeHandle, &distanceHandle, &widthLeft, &widthRight, &lowDecayHandle,
         &highDecayHandle, &roomDecayHandle, &onsetHandle,
         &swirlHandle;
+
+    // Bind gestures and draw labels from the same list of controls.
+    struct Node
+    {
+        Handle* handle;
+        juce::String (ReverbVisualizer::*readout)() const;
+    };
+    static constexpr std::size_t nodeCount = 12;
+    const std::array<Node, nodeCount> nodes {{
+        { &preDelayHandle, &ReverbVisualizer::preDelayReadout }, { &onsetHandle, &ReverbVisualizer::characterReadout },
+        { &toneHandle, &ReverbVisualizer::toneReadout }, { &decayHandle, &ReverbVisualizer::decayReadout },
+        { &lowDecayHandle, &ReverbVisualizer::lowDecayReadout }, { &highDecayHandle, &ReverbVisualizer::highDecayReadout },
+        { &sizeHandle, &ReverbVisualizer::sizeReadout }, { &distanceHandle, &ReverbVisualizer::distanceReadout },
+        { &roomDecayHandle, &ReverbVisualizer::decayReadout }, { &swirlHandle, &ReverbVisualizer::characterReadout },
+        { &widthLeft, &ReverbVisualizer::widthReadout }, { &widthRight, &ReverbVisualizer::widthReadout }
+    }};
 };
 
 } // namespace plugkit::ui

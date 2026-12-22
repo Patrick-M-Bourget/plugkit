@@ -264,7 +264,7 @@ TEST_CASE ("The expand and collapse arrows point out to the corners and in to th
         }
 }
 
-// Lock Mix's padlock: on the 16 px grid, a shackle arching over a body that holds a keyhole.
+// A padlock: on the 16 px grid, a shackle arching over a body that holds a keyhole.
 TEST_CASE ("The lock icon is a shackle over a body with a keyhole, unlike any other icon")
 {
     juce::ScopedJuceInitialiser_GUI juce;

@@ -7,6 +7,7 @@
 #include "noise1/plugin/PluginEditor.h"
 #endif
 #include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
 #include "plugkit/ui/PresetBar.h"
@@ -15,6 +16,7 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/LimiterStrip.h"
+#include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/FooterAdvanced.h"
@@ -189,7 +191,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
     const int pageAt = args.indexOf ("--page");
     const auto only = pageAt >= 0 ? args[pageAt + 1] : juce::String();
     if (pageAt >= 0 && ! findProduct (only)) return false;
-    const bool menusOnly = args.contains ("--menus");
+    const bool ioOnly = args.contains ("--io");
+    const bool menusOnly = args.contains ("--menus") || ioOnly;
     for (int pass = 0; pass < (menusOnly ? 1 : 2); ++pass)
         for (auto& info : pages())
         {
@@ -249,6 +252,61 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                        && viewport->getWidth() - actual.getWidth() <= 1 && viewport->getHeight() - actual.getHeight() <= 1, label);
             };
             checkFit ("initial fit");
+            if (ioOnly)
+            {
+                auto* footer = first<PluginFooter> (*editor);
+                if (! footer || ! footer->hasInput()) return false;
+                auto& in = footer->inputReadout();
+                auto& out = footer->outputReadout();
+                auto& output = footer->outputPopover();
+                auto& input = footer->inputPopover();
+                auto* mix = output.mixKnob();
+                if (! mix || ! output.outputPanRing() || ! output.hasAutoGainToggle()) return false;
+                check (in.getRight() < out.getX() && ! in.isShrunk() && ! out.isShrunk(), "readout placement");
+                in.onClick();
+                studies.set ("input_gain", -6);
+                studies.set ("input_pan", -20);
+                pump (200);
+                check (input.isShowing() && std::abs (input.inputGainKnob()->getValue() + 6) < 0.01
+                       && std::abs (input.inputPanRing()->getValue() + 20) < 0.01, "input binding");
+                save ("-input");
+                in.keyPressed (juce::KeyPress (juce::KeyPress::homeKey));
+                check (std::abs (input.inputGainKnob()->getValue()) < 0.01, "input reset");
+                studies.set ("input_pan", 0);
+                out.onClick();
+                pump (200);
+                check (! input.isShowing() && output.isShowing() && mix->isShowing(), "exclusive output tray");
+                save ("-output");
+                studies.set ("mix", 45);
+                pump (80);
+                check (std::abs (mix->getValue() - 45) < 0.01, "mix from study");
+                mix->setValue (67, juce::sendNotificationSync);
+                check (std::abs (studies.parameterState().getRawParameterValue ("mix")->load() - 67) < 0.01, "mix from editor");
+                if (auto* strip = first<LimiterStrip> (*editor))
+                {
+                    out.onClick();
+                    editor->setSize (960, 640);
+                    strip->timingButton().onClick();
+                    pump (380);
+                    save ("-timing-narrow");
+                    strip->timingButton().onClick();
+                    editor->setSize (test->width, test->height);
+                    pump (380);
+                    out.onClick();
+                }
+                if (test->compact)
+                {
+                    out.onClick();
+                    footer->viewSwitch().onClick();
+                    pump (250);
+                    out.onClick();
+                    pump (180);
+                    save ("-compact-output");
+                }
+                output.close();
+                root.removeChildComponent (&page);
+                continue;
+            }
             if (pass == 1)
             {
                 const auto fitted = editor->getTransform();
@@ -265,6 +323,44 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 checkFit ("restored fit");
             }
             save ("");
+            if (info.slug == "reverb1" && pass == 0)
+            {
+                auto* view = first<ReverbVisualizer> (*editor);
+                if (! view) return false;
+                const auto pointer = view->pointerOnScreen;
+                view->pointerOnScreen = [view] { return view->getScreenBounds().getCentre(); };
+                const auto inspect = [&] (juce::Point<float> pt, const char* name, const char* suffix)
+                {
+                    auto* node = view->handleAt (pt);
+                    check (node && node->getTitle() == name, name);
+                    if (! node) return;
+                    const auto hover = pointerAt (*node, node->getLocalPoint (view, pt), {});
+                    node->mouseEnter (hover);
+                    pump (180);
+                    save (suffix);
+                    node->mouseExit (hover);
+                };
+                pump (240);
+                save ("-tail-names");
+                const auto gate = studies.parameterState().getRawParameterValue ("reverb_gate")->load();
+                studies.set ("reverb_gate", 1);
+                pump (800);
+                check (view->tonePoint().getDistanceFrom (view->onsetPoint()) >= 26, "separate gated Tail handles");
+                inspect (view->tonePoint(), "Brightness", "-tail-gated");
+                studies.set ("reverb_gate", gate);
+                pump (600);
+                view->viewSwitch().segment (1).onClick();
+                pump (300);
+                save ("-room-names");
+                inspect (view->listenerPoint(), "Distance", "-room-distance");
+                view->viewSwitch().segment (2).onClick();
+                pump (300);
+                save ("-field-names");
+                inspect (view->widthArrow (true), "Width", "-field-width");
+                view->pointerOnScreen = pointer;
+                view->viewSwitch().segment (0).onClick();
+                pump (300);
+            }
             auto savePalette = [&] {
                 if (pass != 0) return;
                 const auto oldFill = look.findColour (Look::fillId);
@@ -618,10 +714,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             checkFit ("return to initial width");
             auto* gain = first<staple::Knob> (panel, "Output Gain");
             check (gain != nullptr, "Output Gain");
-            for (auto* dial : { gain, panel.inputGainKnob(), panel.ceilingKnob() })
+            for (auto* dial : { gain, footer->inputPopover().inputGainKnob(), panel.ceilingKnob() })
                 if (dial != nullptr)
                     check (dial->getLook() == staple::Knob::Look::refined && dial->paintFaceContent != nullptr, "numeric gain face");
-            for (auto* ring : { panel.inputPanRing(), panel.outputPanRing() })
+            for (auto* ring : { footer->inputPopover().inputPanRing(), panel.outputPanRing() })
                 if (ring != nullptr)
                     check (ring->getStyle() == staple::ParameterRing::Style::hairline, "pan ring");
             auto* pan = panel.outputPanRing();
@@ -774,10 +870,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             save ("-edit");
             history.undo();
             check (history.undoSteps() == before, "study feedback creates no edits");
-            if (info.slug == "reverb1")
+            check (panel.mixKnob() && panel.mixKnob()->isShowing(), "Output Mix");
+            if (footer->hasInput())
             {
-                auto* input = panel.inputGainKnob();
-                auto* balance = panel.inputPanRing();
+                footer->inputReadout().onClick();
+                pump (160);
+                check (footer->inputPopover().isShowing() && ! panel.isShowing(), "exclusive Input");
+                auto* input = footer->inputPopover().inputGainKnob();
+                auto* balance = footer->inputPopover().inputPanRing();
                 if (! input || ! balance) return false;
                 studies.set ("input_gain", -6);
                 studies.set ("input_pan", 35);
@@ -793,7 +893,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 for (auto id : { "input_gain", "input_pan" })
                     check (std::abs (studies.parameterState().getRawParameterValue (id)->load()) < 0.01f, "input controls from product");
             }
-            readout.onClick();
+            if (footer->inputReadout().isOpen()) footer->inputReadout().onClick();
+            else readout.onClick();
             pump (160);
             check (! readout.isOpen() && ! panel.isVisible(), "dismiss Output");
             studies.set ("output_gain", -6);
@@ -834,6 +935,40 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             check (linkedGain (0), "undo fine gain adjustment");
             readout.onClick();
             pump (160);
+            if (info.slug == "reverb1" && pass == 0)
+            {
+                auto* tone = first<staple::LabelledKnob> (*editor, "Tone");
+                if (! tone) return false;
+                auto& face = tone->knob();
+                const auto centre = face.getFaceCentre();
+                const auto edge = centre.translated (0, -face.getFaceRadius() - 7);
+                check (tone->labelText() == "Tone" && face.getTitle() == "Brightness" && face.isOnRing (edge), "Tone face and ring");
+                const double brightness = face.getValue();
+                auto* character = first<staple::LabelledKnob> (*editor, "Character");
+                auto* widthControl = first<staple::LabelledKnob> (*editor, "Width");
+                check (character && widthControl && tone->getRight() <= character->getX()
+                       && character->getRight() <= widthControl->getX(), "Character between Tone and Width");
+                const auto low = studies.parameterState().getRawParameterValue ("reverb_lowcut");
+                const auto high = studies.parameterState().getRawParameterValue ("reverb_tone");
+                const auto original = low->load();
+                for (bool ring : { false, true })
+                {
+                    wheelStep (face, ring ? edge : centre, true);
+                    pump (120);
+                    editor->helpStrip().showHelpOf (face.pointerHelpTarget());
+                    check (face.isRingLit() == ring && face.tooltipTitle() == (ring ? "Low Cut" : "Brightness")
+                           && (ring ? low->load() > original && juce::approximatelyEqual (face.getValue(), brightness)
+                                    : high->load() > brightness && juce::approximatelyEqual (low->load(), original)),
+                           "Tone updates only the selected parameter");
+                    save (ring ? "-tone-low-cut" : "-tone-brightness");
+                    face.endRingKeyFeedback();
+                    editor->helpStrip().showHelpOf (nullptr);
+                    history.undo();
+                    pump (120);
+                    check (std::abs (low->load() - original) < 0.01f && std::abs (high->load() - brightness) < 0.1,
+                           "undo Tone in study");
+                }
+            }
             // Check a real processing control away from the shared footer.
             // EQ needs a band selected, so exercise it after loading the preset.
             const auto checkPanelRing = [&] {
@@ -1483,6 +1618,17 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* controls = first<LimiterStrip> (*editor);
                 auto* style = first<FooterSelector> (*editor, "Style", true);
                 if (! controls || ! style) return false;
+                auto* quality = first<FooterReadout> (*editor, "Quality", true);
+                if (! quality) return false;
+                quality->onClick();
+                pump (240);
+                auto* card = first<QualityPopover> (*editor, {}, true);
+                if (! card) return false;
+                check (card->latencyText().contains ("samples") && card->summary() == quality->getButtonText(),
+                       "Quality shows the selected processing latency and matches the footer");
+                save ("-quality");
+                card->close();
+                pump (150);
                 const int target = parameter ("style")->getValue() == 0 ? 1 : 0;
                 groupedChoice ([&] { style->chip().pick (target); });
                 history.undo();
@@ -1511,6 +1657,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         pump (250);
                         check (! match->isEnabled() && ! panel->pauseButton().isEnabled()
                                && juce::exactlyEqual (panel->reading().seconds, held), "monitoring holds measurements and disables Match");
+                        check (panel->matchPreview().contains ("Unity and Delta"), "Match explains both monitoring holds");
                         save ("-monitoring");
                     }
                 }
@@ -1525,8 +1672,18 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* limiter = first<LimiterStrip> (*editor, {}, true);
                 if (limiter)
                 {
-                    limiter->timingTab().setOpen (true);
-                    pump (280);
+                    auto& opener = limiter->timingButton();
+                    const auto pos = editor->getLocalPoint (&opener, opener.getLocalBounds().getCentre());
+                    check (editor->getComponentAt (pos) == &opener, "Timing chevron hit area");
+                    const auto wheel = limiter->gain().getBounds();
+                    const auto graph = first<LimiterDisplay> (*editor)->getBounds();
+                    opener.onClick();
+                    pump (380);
+                    auto* drawer = first<staple::SlideOutPanel> (*limiter, {}, true);
+                    if (! drawer) return false;
+                    check (! drawer->hasThreshold() && limiter->getLocalBounds().contains (drawer->getBounds())
+                           && drawer->getRight() < opener.getX() && limiter->gain().getBounds() == wheel
+                           && first<LimiterDisplay> (*editor)->getBounds() == graph, "Inline Timing leaves Gain and the graph in place");
                     save ("-timing");
                 }
                 auto* button = first<staple::IconButton> (*editor, "Auto Release", true);
@@ -1550,7 +1707,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (180);
                 check (button->getToggleState() == on && (studies.parameter ("auto_release").getValue() >= 0.5f) == on,
                        "Auto Release undo reaches study");
-                if (limiter) limiter->timingTab().setOpen (false);
+                if (limiter)
+                {
+                    check (limiter->timingOpen(), "Timing stays open during parameter changes");
+                    limiter->timingButton().onClick();
+                    pump (380);
+                    check (! limiter->timingOpen() && ! button->isShowing(), "Timing folds away");
+                }
             }
             if (test->compact)
             {
@@ -1584,7 +1747,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (strips == 1 && displays == 1 && meters == 3 && limiter->isShowing() && display->isShowing(),
                            "Compact reuses the Full controls and three meters");
                     auto& dial = limiter->gain().knob();
-                    check (dial.isShowing() && ! limiter->timingTab().isShowing() && ! limiter->releaseLinkRing().isShowing()
+                    check (dial.isShowing() && ! limiter->timingButton().isShowing() && ! limiter->releaseLinkRing().isShowing()
                            && ! limiter->curveRing().isShowing() && ! first<staple::LabelledKnob> (*limiter, {}, true),
                            "Compact focuses on Gain");
                     check (drive->getRight() <= limiter->getX() && limiter->getRight() <= display->getX()
@@ -1607,6 +1770,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     choose (1);
                     check (display->vuMeter().isShowing() && ! display->graph().isShowing(), "Compact VU");
                     save ("-compact-vu");
+                    auto& unity = display->unityButton();
+                    auto& delta = display->deltaButton();
+                    unity.setToggleState (true, juce::sendNotificationSync);
+                    delta.setToggleState (true, juce::sendNotificationSync);
+                    pump (200);
+                    save ("-compact-held");
+                    delta.setToggleState (false, juce::sendNotificationSync);
+                    unity.setToggleState (false, juce::sendNotificationSync);
+                    pump (200);
                     choose (2);
                     auto* loudness = first<LoudnessPanel> (*editor, {}, true);
                     if (! loudness) return false;
@@ -1651,7 +1823,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 checkFit ("restored fit");
                 if (limiter && display)
                 {
-                    check (limiter->timingTab().isShowing() && display->views().chosen() == 2
+                    check (limiter->timingButton().isShowing() && display->views().chosen() == 2
                            && first<LoudnessPanel> (*editor, {}, true) && display->rangeSelector().chip().choiceConfig().shown() == 2,
                            "Full restores processing controls and retains the Compact tab and OUT range");
                     check (snapshot() == originalParameters, "Full round trip preserves audio settings");

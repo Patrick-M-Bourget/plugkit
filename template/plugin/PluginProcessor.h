@@ -34,6 +34,7 @@ public:
     void processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using AudioProcessor::processBlockBypassed;
 
+    double autoGainDb() const { return engine.autoGainDb(); }
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 

@@ -1,5 +1,5 @@
 // Copied from eq1's plugin/ABCompare.cpp (eq1 at dbb1127), in namespace plugkit::ui, with the plugin's IsPresetSetting
-// and a Preset load that can keep one setting where it is (ABCompare.h).
+// and the shared preset routing policy (ABCompare.h).
 
 #include "ABCompare.h"
 
@@ -51,7 +51,23 @@ void ABCompare::set (State next)
     ++changes;
 }
 
-void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, const juce::RangedAudioParameter* kept)
+// Keep the signal chain intact while browsing. A/B and session recall still restore every setting.
+static bool isUtility (const juce::String& id)
+{
+    return id == "input_gain" || id == "input_pan" || id == "output_gain" || id == "output_pan"
+        || id == "pan_mode" || id == "phase_invert";
+}
+
+// Only controls recalled by a preset contribute to its modified mark. A host can supply a
+// normalised trim or toggle that changes on a plain-value round trip, even without an edit.
+static IsPresetSetting recalledSettings (const IsPresetSetting& included)
+{
+    return [&included] (const juce::RangedAudioParameter& p) {
+        return ! isUtility (p.getParameterID()) && included (p);
+    };
+}
+
+void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, bool presetLoad)
 {
     {
         const juce::SpinLock::ScopedLockType hold (lock);
@@ -61,11 +77,10 @@ void ABCompare::putOnParameters (const juce::ValueTree& settings, State next, co
     }
     if (data)
         data.apply (settings.getChildWithName (dataType));
-    if (kept == nullptr)
+    if (! presetLoad)
         applyPresetSettings (parameters, isPresetSetting, settings);
     else
-        applyPresetSettings (
-            parameters, [this, kept] (const juce::RangedAudioParameter& p) { return &p != kept && isPresetSetting (p); }, settings);
+        applyPresetSettings (parameters, recalledSettings (isPresetSetting), settings);
     const juce::SpinLock::ScopedLockType hold (lock);
     arriving = {};
     ++changes;
@@ -129,20 +144,22 @@ void ABCompare::copyToOther()
 
 void ABCompare::loadPreset (const juce::ValueTree& preset,
                             const juce::String& name,
-                            const juce::String& folder,
-                            const juce::RangedAudioParameter* kept)
+                            const juce::String& folder)
 {
     loadedFrom[indexOf (side())] = { name, folder };
     auto loaded = loadedPresetOf (preset, name);
-    // The Loaded Preset holds the kept setting's value now, so the side isn't Modified by it, and a save made
-    // meanwhile sees that value (putOnParameters' settings).
-    if (kept != nullptr)
-        loaded.getChildWithProperty (idProperty, kept->getParameterID())
-            .setProperty (valueProperty, kept->convertFrom0to1 (kept->getValue()), nullptr);
+    // Snapshot the effective preset for undo and concurrent saves.
+    for (auto setting : loaded)
+    {
+        const auto id = setting.getProperty (idProperty).toString();
+        if (isUtility (id))
+            if (auto* parameter = parameters.getParameter (id))
+                setting.setProperty (valueProperty, parameter->convertFrom0to1 (parameter->getValue()), nullptr);
+    }
     history.beginTransaction();
     auto next = current();
     next.loadedOn (next.active) = loaded;
-    putOnParameters (loaded, std::move (next), kept);
+    putOnParameters (loaded, std::move (next), true);
     history.endTransaction();
 }
 
@@ -182,7 +199,7 @@ bool ABCompare::isModified() const
     if (! loaded.isValid())
         return false;
     if (loaded != loadedIndex.tree)
-        loadedIndex = { loaded, presetSettingValues (parameters, isPresetSetting, loaded) };
+        loadedIndex = { loaded, presetSettingValues (parameters, recalledSettings (isPresetSetting), loaded) };
     return ! parametersHold (loadedIndex.values)
         || (data && ! data.capture().isEquivalentTo (loaded.getChildWithName (dataType)));
 }

@@ -192,6 +192,8 @@ void KeyboardSlider::endMouseDrag()
 
 float KeyboardSlider::along (const juce::MouseEvent& e) const
 {
+    if (mouseDrag->axis == DragAxis::horizontalVertical)
+        return e.position.x - e.position.y;
     return mouseDrag->axis == DragAxis::vertical ? -e.position.y : e.position.x;
 }
 

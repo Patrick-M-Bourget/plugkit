@@ -10,9 +10,9 @@ See [Shared controls](shared.md) for editing values, presets, comparison and byp
 
 1. Insert Reverb1 on a vocal or instrument. Loop a phrase with a clear stop. Listen through the gap after it.
 2. Click a **Space** dot around the central wheel. Try Hall for a flowing tail or Room for a more immediate sense of place.
-3. Set **Mix** near 15% for an insert. On a dedicated effects return, set it to 100% and adjust the track's send. Enable **Lock Mix** in the preset bar to keep this balance while browsing presets.
+3. Set **Mix** near 15% for an insert. On a dedicated effects return, set it to 100% and adjust the track's send. Recheck Mix after loading a preset.
 4. Open **Tail**. Pull the end of the tail horizontally until it clears the next phrase. Start around 1.5 seconds for a vocal.
-5. Set **Pre-delay** near 25 ms to give consonants space before the reflections arrive. Lower **Brightness** if the tail exaggerates breaths or cymbals.
+5. Set **Pre-delay** near 25 ms to give consonants space before the reflections arrive. Turn the centre of **Tone** down if the tail exaggerates breaths or cymbals.
 6. Check the result in the full mix. Use the output readout to trim level before comparing.
 
 ## Signal flow
@@ -31,35 +31,59 @@ The wet sound then passes through the additional Post EQ bands, Width, Gate and 
 
 ### The main strip
 
+To the left of Decay you’ll find Pre-delay, Shimmer and Distance. On the right, Tone sets the frequency balance, followed by Character, Width and Mix.
+
 In the Gallery, drag the **BPM** readout at the upper right of the Space study to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the requested three seconds reach the two-second limit. Check the helper strip, then double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
 
 | Control | What to listen for |
 | --- | --- |
 | Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the Pre-delay helper shows the limit. Try a shorter note. The selected note stays intact as the tempo changes. |
-| Character | Low values sound steady. Higher values add motion and a chorus-like quality. Listen to sustained notes for pitch movement. |
 | Shimmer | Sends part of the tail through a pitch shifter on each pass. Turn the outer ring for the interval. At zero amount, changing the interval has no audible effect. |
 | Distance | Near brings early reflections forward. Far softens them, brings up the tail and slows its build. It does not delay the dry sound. |
-| Brightness | Rolls off highs inside the reverb and makes them fade sooner. At the maximum setting the reverb is brightest. |
-| Low Cut | Removes bass before it excites the space. Turn fully left for Off. |
+| Tone · Brightness | Turn the centre to soften or brighten the tail. Lower settings make the highs fade sooner. |
+| Tone · Low Cut | Drag the outer ring right to remove more bass before it enters the reverb. The arc starts at Off on the left and rises clockwise to 1 kHz. |
+| Character | Low values sound steady. Higher values add motion and a chorus-like quality. Listen to sustained notes for pitch movement. |
 | Width | Changes the stereo spread of the wet sound. Zero centres it, 100% preserves it and higher settings widen it. Check mono playback when widening. |
 | Mix | Sets the wet share. The outer ring controls Duck independently of the dry/wet balance. |
 
+To clear up a muddy vocal, start with the **Low Cut** ring around 150 Hz. If the tail still sounds sharp, lower **Brightness** on the face. Each has its own value, reset and automation. Double-click the readout to type a frequency. The ring also accepts **Off**.
+
+[Brightness on the face](images/reverb1-tone-brightness.png) · [Low Cut on the outer ring](images/reverb1-tone-low-cut.png)
+
 ### Editing the display
 
-All four views edit the same sound. Switch views to inspect a different aspect without changing the preset.
+All four views edit the same sound. Switch views without changing the preset. In Tail, Room and Field, move the pointer over the display to reveal the names. Hover over a node or Tab to it to see its value and drag direction. The other names fade while you drag.
 
 | View | Gestures |
 | --- | --- |
-| Tail | Drag the leading edge sideways for Pre-delay. Drag the top vertically for Brightness and the end horizontally for Decay. Double-click the end to reset Decay. Drag the bend near the start right for more Character. |
-| Room | Move the back corner sideways for Size and the listener up or down for Distance. Pull the outer echo ring outward to lengthen Decay. The far edge reaches Infinite. |
-| Field | Move the first reflection for Pre-delay, the far edge of the haze for Decay and the side arrows for Width. Drag the swirl edge right for more Character. |
+| Tail | Move the filled dots sideways to change timing or Character. Drag the hollow ring up or down for Brightness. |
+| Room | Drag the upper right corner sideways for Size, including on Plate. Pull the listener ring down for more Distance or up to move closer. Drag the dot on the outer echo ring right for a longer Decay. The far edge reaches Infinite. Freeze hides this dot. |
+| Field | Drag the first reflection up for more Pre-delay. Pull the far ring up for a longer Decay. Move the swirl dot right for more Character. Drag either side arrow outward to widen the reverb. The value appears beside the arrow you use. |
 | Frequency | Inspect the input and reverb spectra. Select **Post EQ** to change tone or **Decay EQ** to change how long frequency ranges persist. |
 
-In Tail, drag **LOWS** or **HIGHS** horizontally to lengthen or shorten that part of the tail. These handles hide when Freeze, Infinite or the active Gate changes how the tail ends. The horizontal scale adapts to duration. Check the time markings when comparing different settings.
+[Room controls](images/reverb1-room-names.png) · [Distance](images/reverb1-room-distance.png) · [Field controls](images/reverb1-field-names.png) · [Width](images/reverb1-field-width.png)
+
+### Shaping the tail
+
+The time scale holds steady while you drag. Check the time markings after you let go because the display adapts to the new duration.
+
+![Tail with all six controls labelled](images/reverb1-tail-names.png)
+
+| Control | What to listen for |
+| --- | --- |
+| Pre-delay | Pull the first dot right to leave more space before the reverb starts. With Sync on, it steps through note values. |
+| Character | Drag the bend right for a softer swell or left for a more immediate start. |
+| Brightness | Pull the ring down to soften the highs and make them fade sooner. Lift it for a brighter tail. Your host may call this parameter Tone. |
+| Decay | Drag the end right to sustain the sound longer. Double-click to reset Decay. |
+| Low Decay and High Decay | Drag either lower dot right to stretch that band or left to shorten it. The readout shows a multiplier of Decay. |
+
+With **Gate** on, the dashed line marks the cut. The Character dot and Brightness ring stay separate even on short tails. Gate hides the Decay dot when it cuts the tail short. The two band controls hide during Gate, Freeze and Infinite.
+
+[See Brightness on a gated tail](images/reverb1-tail-gated.png)
 
 ### Post EQ and Decay EQ
 
-**Post EQ** shows Low Cut and Brightness as the two fixed end bands. They are linked to the strip and keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it, then use the band controls to refine frequency, gain and Q where the chosen shape supports them. These additional bands shape the wet output.
+**Post EQ** shows Low Cut and Brightness as the two fixed end bands. The low band follows the Tone ring and the high band follows the face. Edits work in both directions. The filters keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it, then use the band controls to refine frequency, gain and Q where the chosen shape supports them. These additional bands shape the wet output.
 
 **Decay EQ** has two shelves. Move a shelf horizontally to change where it takes effect and vertically to change the duration multiplier. For example, a 2 s Decay with Low Decay at 1.5× gives a 3 s low tail. At 0.5× it gives 1 s. Brightness also shortens the highs, so High Decay at 1× can still fade faster than the midrange.
 
@@ -88,7 +112,11 @@ Open **Duck & Gate** above Mix to inspect the key and set the Gate. Choose **Inp
 
 ### Input and output
 
-Open the footer's output readout for input and output settings. Input Gain and its Pan ring change what reaches the dry and wet paths. Output Gain, Pan, Phase Invert and Auto Gain act on the result. Use Input Gain to change the level feeding the space and Output Gain to trim the final balance.
+Open **In** at the left of the footer for Input Gain and its Pan ring. Both affect the dry and wet paths. Open **Out** for Output Gain, Pan, Pan Mode, Phase Invert, Auto Gain and Mix. Use Input Gain to change the level feeding the space and Output Gain to trim the final balance.
+
+Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Pan is unavailable in mono. The Mix knob in **Out** edits the same blend as the main panel.
+
+Presets recall Mix and Auto Gain. Input and Output gains, both pans, Pan Mode and Phase Invert stay as you set them.
 
 ## Workflows
 

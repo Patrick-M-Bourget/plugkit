@@ -10,6 +10,7 @@
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -43,6 +44,7 @@ TEST_CASE ("The slide-out panel is laid out as eq1's dynamics section: the fader
 {
     Panel host;
     auto& panel = host.panel;
+    CHECK (panel.hasThreshold());
     CHECK (panel.getWidth() == slideOut::width);
     CHECK (panel.getHeight() == slideOut::height);
     CHECK (panel.threshold().getBounds() == juce::Rectangle<int> (10, 14, slideOut::faderWidth, slideOut::faderTrack));
@@ -60,6 +62,29 @@ TEST_CASE ("The slide-out panel is laid out as eq1's dynamics section: the fader
     CHECK (host.middle.getExplicitFocusOrder() == 4);
     CHECK (panel.firstKnob().getExplicitFocusOrder() == 5);
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 6);
+}
+
+TEST_CASE ("Slide-out drawer accepts two existing dials without a threshold or a corner action")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::AudioParameterFloat a ({ "a", 1 }, "First", { 0.0f, 1.0f }, 0.5f);
+    juce::AudioParameterFloat b ({ "b", 1 }, "Second", { 0.0f, 1.0f }, 0.25f);
+    staple::LabelledKnob left (a, "First", 40), right (b, "Second", 56);
+    for (auto* dial : { &left, &right }) dial->setLook (staple::Knob::Look::refined);
+    staple::SlideOutPanel drawer (left, right);
+    CHECK_FALSE (drawer.hasThreshold());
+    CHECK (drawer.getNumChildComponents() == 2);
+    CHECK (&drawer.firstKnob() == &left.knob());
+    CHECK (&drawer.secondKnob() == &right.knob());
+    CHECK (left.getBottom() == right.getBottom());
+    CHECK (drawer.getLocalBounds().contains (left.getBounds()));
+    CHECK (drawer.getLocalBounds().contains (right.getBounds()));
+    CHECK_FALSE (left.getBounds().intersects (right.getBounds()));
+    const auto rightBounds = right.getBounds();
+    drawer.setSize (drawer.idealWidth() / 2, drawer.idealHeight());
+    CHECK (right.getBounds() == rightBounds);
+    drawer.setSize (drawer.idealWidth(), drawer.idealHeight());
+    CHECK (right.getBounds() == rightBounds);
 }
 
 TEST_CASE ("With one knob and its ring, the slide-out panel hides the second knob and puts the first in a column of its own, wide and tall enough for the ring; two knobs again is eq1's layout")

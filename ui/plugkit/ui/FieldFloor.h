@@ -65,6 +65,7 @@ public:
     // The puck, and "your input" under it at hints (the view's TimeEffectView::hintAlpha; whole by default).
     void paintInput (juce::Graphics& g, double inputDb, float hints = 1.0f) const;
     // The Width arrows, lit where their handles are, in accent; the readout ("Width 100%") over the left one; L and R.
+    // Pass an empty readout when the view places its own value at the active handle.
     // At rest the arrows, the readout and L and R show at hints (TimeEffectView::hintAlpha; whole by default); a lit
     // arrow shows whole.
     void paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent,

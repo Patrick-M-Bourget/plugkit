@@ -1,7 +1,9 @@
 #pragma once
 
 #include "StereoOutput.h"
+#include "plugkit/Crossfade.h"
 #include "plugkit/DelayLine.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/Gate.h"
 #include "plugkit/GateSource.h"
 #include "plugkit/ui/LevelGraph.h"
@@ -69,6 +71,9 @@ public:
     {
         constexpr int budgetMs = 10;
         gate.prepare (48000, 2, plugkit::dynamics::GateSettings {}.levelHoldMs, budgetMs);
+        dryShare.configure (plugkit::glideTimeConstantSeconds * 48000, 1.0e-6);
+        inputStage.prepare (48000, 2);
+        parallelDelay.prepare (2, budgetMs * 48);
         dryDelay.prepare (2, budgetMs * 48);
         keyDelay.prepare (2, budgetMs * 48);
     }
@@ -92,6 +97,10 @@ public:
         const auto selected = static_cast<Source> (juce::roundToInt (plain ("gate_source")));
         const bool listen = plain ("gate_listen") > 0.5f;
         const bool bypass = plain ("bypass") > 0.5f;
+        inputStage.setSettings ({ plain ("input_gain"), plain ("input_pan") / 100.0 }, frame == 0);
+        const double dryAmount = 1 - plain ("mix") / 100.0;
+        if (frame == 0) dryShare.reset (dryAmount);
+        else dryShare.setTarget (dryAmount);
         output.begin (bypass, listen);
         settings.inverseRatio = 1.0 - plain ("gate_strength");
         settings.kneeDb = plain ("gate_knee");
@@ -153,17 +162,22 @@ public:
                     sidechain[n] = static_cast<float> (pulse * std::sin (juce::MathConstants<double>::twoPi * 120.0 * (time + static_cast<double> (n) / 48000.0)));
                 dry[0][n] = static_cast<float> (amplitude * std::sin (phase));
                 dry[1][n] = static_cast<float> (amplitude * balance * std::sin (phase + 0.65));
-                inputPeak = std::max ({ inputPeak, std::abs (dry[0][n]), std::abs (dry[1][n]) });
                 phase += juce::MathConstants<double>::twoPi * pitch / 48000.0;
                 if (phase >= juce::MathConstants<double>::twoPi) phase -= juce::MathConstants<double>::twoPi;
             }
-            main = dry;
-            Block delayed = dry;
+            Block delayed = dry, parallel {};
             float* channels[] { main[0].data(), main[1].data() };
             float* original[] { dry[0].data(), dry[1].data() };
             float* aligned[] { delayed[0].data(), delayed[1].data() };
             float* monitor[] { heard[0].data(), heard[1].data() };
             constexpr int count = plugkit::runSamples;
+            float* processedDry[] { parallel[0].data(), parallel[1].data() };
+            dryDelay.process ({ original, 2, count }, { aligned, 2, count }, gate.latencySamples());
+            inputStage.process ({ original, 2, count });
+            for (size_t n = 0; n < plugkit::runSamples; ++n)
+                inputPeak = std::max ({ inputPeak, std::abs (dry[0][n]), std::abs (dry[1][n]) });
+            parallelDelay.process ({ original, 2, count }, { processedDry, 2, count }, gate.latencySamples());
+            main = dry;
             double reduction = 0;
             gate.startRun();
             const float* mono = sidechain.data();
@@ -174,7 +188,7 @@ public:
             for (int ch = 0; ch < 2; ++ch)
                 std::copy_n (key.channels[key.numChannels == 1 ? 0 : ch], count, monitor[ch]);
             keyDelay.process ({ monitor, 2, count }, { monitor, 2, count }, gate.latencySamples() - gate.detectionLeadSamples());
-            dryDelay.process ({ original, 2, count }, { aligned, 2, count }, gate.latencySamples());
+            plugkit::crossfade (dryShare, { channels, 2, count }, { processedDry, 2, count });
             if (bypass) main = delayed;
             else if (listen) main = heard;
             const auto db = output.process ({ original, 2, count }, { channels, 2, count });
@@ -186,7 +200,9 @@ public:
 private:
     GalleryProcessor& processor;
     plugkit::dynamics::GateStage gate;
-    plugkit::DelayLine dryDelay, keyDelay;
+    plugkit::Smoother dryShare;
+    plugkit::InputStage inputStage;
+    plugkit::DelayLine dryDelay, parallelDelay, keyDelay;
     std::uint64_t frame = 0;
     double phase = 0;
 };

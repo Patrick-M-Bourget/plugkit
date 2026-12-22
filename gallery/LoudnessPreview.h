@@ -14,7 +14,7 @@ namespace gallery::preview
 struct LoudnessFeed final : plugkit::ui::LoudnessSource
 {
     explicit LoudnessFeed (GalleryProcessor& p) : target (dynamic_cast<juce::AudioParameterChoice&> (p.parameter ("limiter_target"))),
-                                                   gain (p.parameter ("limiter_gain"))
+                                                   gain (p.parameter ("limiter_gain")), mix (p.parameter ("mix")), autoGain (p.parameter ("auto_gain"))
     {
         meter.prepare (48000, 2);
     }
@@ -23,7 +23,7 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
     static constexpr std::array<const char*, 6> names { "Strm", "Apple", "Pod", "Bcast", "Loud", "" };
     juce::String shortName() const { return names.at (static_cast<size_t> (target.getIndex())); }
     juce::AudioParameterChoice& target;
-    juce::RangedAudioParameter& gain;
+    juce::RangedAudioParameter &gain, &mix, &autoGain;
     double loudest = plugkit::loudness::silence;
 
     void push (const float* const* samples)
@@ -42,6 +42,8 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
     plugkit::ui::MatchPlan plan() const
     {
         if (monitoring) return { plugkit::ui::MatchPlan::State::monitoring };
+        if (autoGain.getValue() > 0.5f) return { plugkit::ui::MatchPlan::State::compensated };
+        if (mix.getValue() < 1.0f) return { plugkit::ui::MatchPlan::State::parallel };
         const auto& range = gain.getNormalisableRange();
         return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, gain.convertFrom0to1 (gain.getValue()), range.start, range.end);
     }

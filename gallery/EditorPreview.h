@@ -2,6 +2,7 @@
 
 
 #include "plugkit/Dither.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/OnePole.h"
 #include "plugkit/OutputLevelTap.h"
 #include "plugkit/Smoother.h"
@@ -68,12 +69,15 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
     explicit PreviewHistory (GalleryProcessor& p) : processor (p), output (p.parameterState())
     {
+        input.prepare (48000, 2);
         vu.prepare (48000);
         for (auto& tap : outputTaps) tap.prepare (48000);
         dc.prepare (2, 48000, 10.0);
         dcShare.configure (plugkit::glideTimeConstantSeconds * 48000, 1.0e-6);
         dither.prepare (48000, 2);
-        delay.prepare (2, plugkit::dynamics::TwoStageLimiter::latencySamples (48000, plugkit::Oversampling::x8, 5, true));
+        const auto latency = plugkit::dynamics::TwoStageLimiter::latencySamples (48000, plugkit::Oversampling::x8, 5, true);
+        delay.prepare (2, latency);
+        driveDelay.prepare (2, latency);
     }
     int levelHistoryCapacity() const override { return initial ? 15000 : 128; }
     void skipLevels() override {}
@@ -92,12 +96,14 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                  .oversampling = static_cast<plugkit::Oversampling> (static_cast<int> (plain ("oversampling"))),
                  .lookaheadMs = plain ("lookahead"), .inflateEffect = plain ("inflate_effect") / 100.0,
                  .inflateCurve = plain ("inflate_curve") / 50.0, .clipDb = plain ("clip"),
-                 .unity = unity, .delta = delta };
+                 .unity = unity, .delta = delta, .mix = plain ("mix") / 100.0, .autoGain = output.autoGain() };
     }
     int readLevels (PreviewPeak* dest, int capacity) override
     {
         const int count = initial ? capacity : std::min (50, capacity);
         const auto config = settings();
+        auto& state = processor.parameterState();
+        input.setSettings ({ state.getRawParameterValue ("input_gain")->load(), state.getRawParameterValue ("input_pan")->load() / 100.0 }, initial);
         truePeak = config.truePeak;
         for (auto& tap : outputTaps) tap.setTruePeak (truePeak);
         if (initial) limiter.prepare (48000, 2, 16, config);
@@ -127,8 +133,12 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                 right[j] = static_cast<float> (amplitude * (0.6 * std::sin (angle * 120) + 0.3 * std::sin (angle * 730)));
             }
             delay.process ({ wet, 2, 16 }, { reference, 2, 16 }, limiter.latencySamples());
-            // Keep the dry reference untouched. Match limiter1's DC stage before
-            // limiting and quantize only after the output stage.
+            input.process ({ wet, 2, 16 });
+            // Keep the trimmed dry blend and untrimmed bypass reference separate.
+            float blendLeft[16], blendRight[16];
+            float* blend[] { blendLeft, blendRight };
+            for (int ch = 0; ch < 2; ++ch)
+                std::copy_n (wet[ch], 16, blend[ch]);
             for (int j = 0; j < 16; ++j)
             {
                 const auto share = dcShare.next();
@@ -138,7 +148,10 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                     sample = static_cast<float> (sample + share * (static_cast<double> (dc.process (ch, sample)) - sample));
                 }
             }
-            limiter.process ({ wet, 2, 16 });
+            float driveL[16], driveR[16];
+            float* driven[] { driveL, driveR };
+            driveDelay.process ({ wet, 2, 16 }, { driven, 2, 16 }, limiter.latencySamples());
+            limiter.process ({ wet, 2, 16 }, blend);
             dither.process (wet, 2, 16);
             auto** samples = dry ? reference : wet;
             const auto peakDb = [] (const float* block, double scale) {
@@ -149,7 +162,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
             const auto gr = limiter.takeReduction();
             const double amount = dry ? 0 : gr.totalDb;
             dest[i] = { peakDb (samples[0], 1), peakDb (samples[1], 1),
-                        peakDb (dryLeft, drive), peakDb (dryRight, drive), amount };
+                        peakDb (dry ? dryLeft : driveL, drive), peakDb (dry ? dryRight : driveR, drive), amount };
             for (size_t ch = 0; ch < outputTaps.size(); ++ch)
                 outputTaps[ch].process (samples[ch], 16);
             if (dry) vu.reset();
@@ -189,7 +202,8 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
     plugkit::DcBlocker dc;
     plugkit::Smoother dcShare;
     plugkit::Dither dither;
-    plugkit::DelayLine delay;
+    plugkit::InputStage input;
+    plugkit::DelayLine delay, driveDelay;
     LoudnessFeed* loudness = nullptr;
     bool initial = true, unity = false, delta = false;
     LevelBallistics ballistics;
@@ -281,7 +295,7 @@ public:
     static PluginFooter::Config limiterFooter (GalleryProcessor& p)
     {
         OutputPopover::Options options;
-        options.ids = OutputParameterIds::withoutAutoGain();
+        options.autoGainTooltip = "Compensate the processed path before Mix and the peak catch.";
         return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options);
     }
     Editor (GalleryProcessor& p, Session& session)
@@ -305,7 +319,7 @@ public:
           targets (programme, *feed, session.editHistory()),
           footer (p, p.parameterState(), session, limiterFooter (p)),
           qualityParameters { p.parameter ("true_peak"), p.parameter ("oversampling"), p.parameter ("dither"),
-                              p.parameter ("shaping"), p.parameter ("dc_filter") },
+                              p.parameter ("shaping"), p.parameter ("dc_filter"), &p.parameter ("lookahead"), [] { return 48000.0; } },
           qualityCard (qualityParameters, session.editHistory()),
           followBypass (p.parameter ("bypass"), [this] (float value) { source.bypass.store (value); })
     {

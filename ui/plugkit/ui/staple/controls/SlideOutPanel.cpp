@@ -2,6 +2,7 @@
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "SlideOutPanel.h"
 #include "Wheel.h"
+#include "LabelledKnob.h"
 
 #include "../../ValueText.h"
 #include "../Fonts.h"
@@ -243,13 +244,38 @@ void ThresholdAttachment::store()
 }
 
 //==============================================================================
+struct SlideOutPanel::Dynamics
+{
+    Dynamics (double low, double high, const juce::String& firstName, const juce::String& secondName)
+        : fader (low, high), first (tokens::knob::small, firstName), second (tokens::knob::small, secondName) {}
+
+    ThresholdFader fader;
+    Knob first, second;
+    juce::Label firstLabel, secondLabel;
+};
+
+ThresholdFader& SlideOutPanel::threshold()
+{
+    jassert (hasThreshold());
+    return dynamics->fader;
+}
+
+SlideOutPanel::SlideOutPanel (LabelledKnob& left, LabelledKnob& right, juce::Component* rightAction)
+    : leftDial (&left), rightDial (&right), first (left.knob()), second (right.knob())
+{
+    addAndMakeVisible (left);
+    addAndMakeVisible (right);
+    setKnobIcon (rightAction);
+}
+
 SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName,
                               const juce::String& firstText, const juce::String& secondKnobName, const juce::String& secondText)
-    : fader (thresholdLowDb, thresholdTopDb), first (tokens::knob::small, firstKnobName), second (tokens::knob::small, secondKnobName)
+    : dynamics (std::make_unique<Dynamics> (thresholdLowDb, thresholdTopDb, firstKnobName, secondKnobName)),
+      first (dynamics->first), second (dynamics->second)
 {
-    addAndMakeVisible (fader);
-    const std::tuple<Knob*, juce::Label*, juce::String> knobLabels[] = { { &first, &firstLabel, firstText },
-                                                                         { &second, &secondLabel, secondText } };
+    addAndMakeVisible (threshold());
+    const std::tuple<Knob*, juce::Label*, juce::String> knobLabels[] = { { &first, &dynamics->firstLabel, firstText },
+                                                                         { &second, &dynamics->secondLabel, secondText } };
     for (const auto& [knob, label, text] : knobLabels)
     {
         knob->setLook (Knob::Look::refined);
@@ -272,6 +298,7 @@ SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, cons
 
 void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     for (auto* old : { leftIcon, rightIcon })
         if (old != nullptr && old != left && old != right)
             removeChildComponent (old);
@@ -287,6 +314,7 @@ void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
 
 void SlideOutPanel::setMiddle (juce::Component* control)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     if (middle != nullptr && middle != control)
         removeChildComponent (middle);
     middle = control;
@@ -299,6 +327,7 @@ void SlideOutPanel::setMiddle (juce::Component* control)
 
 void SlideOutPanel::setLower (juce::Component* control)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     if (lower != nullptr && lower != control)
         removeChildComponent (lower);
     lower = control;
@@ -315,12 +344,13 @@ void SlideOutPanel::setAccentColour (juce::Colour colour)
 
 void SlideOutPanel::setKnobs (Knobs knobs)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     shown = knobs;
     const bool two = shown == Knobs::two;
     first.setDiameter (two ? tokens::knob::small : 40.0f);
     if (lower) lower->setVisible (! two);
     second.setVisible (two);
-    secondLabel.setVisible (two);
+    dynamics->secondLabel.setVisible (two);
     // Unused, it needs no help line (staple::controlsWithoutHelp passes it).
     setNeedsNoHelp (second, ! two);
     putInOrder();
@@ -330,6 +360,7 @@ void SlideOutPanel::setKnobs (Knobs knobs)
 
 void SlideOutPanel::addRing (juce::Component& r)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     if (ring != nullptr && ring != &r)
         removeChildComponent (ring);
     ring = &r;
@@ -352,6 +383,7 @@ void SlideOutPanel::setKnobIcon (juce::Component* icon)
 
 void SlideOutPanel::addSecondRing (juce::Component& r, int middleRowHeight, int leftControlWidth)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     jassert (shown == Knobs::two);
     if (secondRing != nullptr && secondRing != &r) removeChildComponent (secondRing);
     secondRing = &r;
@@ -365,11 +397,15 @@ void SlideOutPanel::addSecondRing (juce::Component& r, int middleRowHeight, int 
 
 int SlideOutPanel::idealHeight() const
 {
+    if (leftDial)
+        return std::max (slideOut::height, std::max (leftDial->idealHeight(), rightDial->idealHeight()) + 2 * slideOut::paddingY);
     return slideOut::height + (secondRing ? slideOut::gap + middleHeight : 0);
 }
 
 int SlideOutPanel::idealWidth() const
 {
+    if (leftDial)
+        return 2 * (slideOut::paddingX + std::max ({ slideOut::columnWidth, first.getIdealSize(), second.getIdealSize() }));
     if (secondRing)
         return slideOut::width - slideOut::columnWidth + std::max (2 * ringColumn, leftWidth + slideOut::iconGap + slideOut::icon);
     // A single switch shares the selector row. Keep the full selector width.
@@ -383,8 +419,15 @@ int SlideOutPanel::idealWidth() const
 void SlideOutPanel::putInOrder()
 {
     int order = 0;
+    if (leftDial)
+    {
+        leftDial->setExplicitFocusOrder (++order);
+        rightDial->setExplicitFocusOrder (++order);
+        if (knobIcon) knobIcon->setExplicitFocusOrder (++order);
+        return;
+    }
     juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, secondShown ? nullptr : lower, knobIcon, &first, ring, secondShown, secondRing })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &threshold(), leftIcon, rightIcon, middle, secondShown ? nullptr : lower, knobIcon, &first, ring, secondShown, secondRing })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
@@ -499,7 +542,21 @@ void SlideOutPanel::resized()
 {
     // Laid out at the panel's full width; while it slides open or closed its own bounds clip it.
     auto area = juce::Rectangle<int> (idealWidth(), idealHeight()).reduced (slideOut::paddingX, slideOut::paddingY);
-    fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
+    if (leftDial)
+    {
+        // Align captions and keep the faces full size while the parent clips the reveal.
+        const auto place = [] (LabelledKnob& dial, juce::Rectangle<int> column) {
+            dial.setBounds (column.removeFromBottom (dial.idealHeight()));
+        };
+        place (*leftDial, area.removeFromLeft (area.getWidth() / 2));
+        place (*rightDial, area);
+        if (knobIcon)
+            knobIcon->setBounds (Wheel::cornerBounds (second, *this, Wheel::Corner::upperRight));
+        return;
+    }
+    auto& firstLabel = dynamics->firstLabel;
+    auto& secondLabel = dynamics->secondLabel;
+    threshold().setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
     area.removeFromLeft (slideOut::gap);
     const int actions = shown == Knobs::oneWithRing ? area.getWidth() - ringColumn : slideOut::columnWidth;
     auto column = area.removeFromLeft (shown == Knobs::two ? area.getWidth() : std::min (actions, slideOut::columnWidth));

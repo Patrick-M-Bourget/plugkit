@@ -3,6 +3,7 @@
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/QualityPopover.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include <catch2/catch_test_macros.hpp>
 
@@ -54,6 +55,91 @@ TEST_CASE_METHOD (Controls, "Shared quality menu keeps shaping on Off and undoes
     history.undo();
     CHECK (staple::choiceOf (params.depth) == 0);
     CHECK (staple::choiceOf (params.shaping) == 1);
+}
+
+TEST_CASE_METHOD (Controls, "Reverb Tail keeps each visible node individually reachable")
+{
+    using V = ReverbVisualizer;
+    V view ({ p ("pre_delay_ms"), p ("decay"), p ("reverb_tone"), p ("character"), p ("size"), p ("distance"),
+              p ("width"), p ("low_decay"), p ("high_decay") });
+    CHECK (view.toneReadout().startsWith ("Brightness"));
+    CHECK (view.lowDecayReadout().containsChar (0x00d7));
+    CHECK (view.highDecayReadout().containsChar (0x00d7));
+    for (int width : { 380, 670, 1120 })
+        for (float seconds : { 0.2f, 0.5f, 2.4f, 19.0f })
+            for (bool gated : { false, true })
+            {
+                CAPTURE (width, seconds, gated);
+                view.setSize (width, width == 380 ? 220 : 318);
+                processor.set ("decay", seconds);
+                view.setOptions ({ .gateOn = gated, .gateHoldMs = 300 });
+                for (int frame = 0; frame < 20; ++frame)
+                    view.update ({ -6, -40, -20 }, 0.05);
+                std::vector<juce::Point<float>> centres;
+                auto check = [&] (juce::Point<float> at, const char* id)
+                {
+                    CAPTURE (id);
+                    auto* handle = view.handleAt (at);
+                    REQUIRE (handle != nullptr);
+                    CHECK (&handle->parameter() == &p (id));
+                    for (auto other : centres)
+                        CHECK (at.getDistanceFrom (other) >= 26.0f);
+                    centres.push_back (at);
+                };
+                check (view.preDelayPoint(), "pre_delay_ms");
+                check (view.onsetPoint(), "character");
+                check (view.tonePoint(), "reverb_tone");
+                if (! gated)
+                {
+                    check (view.decayPoint(), "decay");
+                    check (view.lowDecayPoint(), "low_decay");
+                    check (view.highDecayPoint(), "high_decay");
+                }
+            }
+}
+
+TEST_CASE_METHOD (Controls, "Reverb Room and Field keep their nodes reachable across shapes and sizes")
+{
+    using V = ReverbVisualizer;
+    using Axis = TimeEffectView::Handle::Axis;
+    V view ({ p ("pre_delay_ms"), p ("decay"), p ("reverb_tone"), p ("character"), p ("size"), p ("distance"),
+              p ("reverb_width"), p ("low_decay"), p ("high_decay") });
+    auto verify = [&] (juce::Point<float> at, const char* id, Axis axis)
+    {
+        CAPTURE (id, at.x, at.y);
+        auto* handle = view.handleAt (at);
+        REQUIRE (handle != nullptr);
+        CHECK (&handle->parameter() == &p (id));
+        CHECK (handle->dragAxis() == axis);
+        CHECK (view.openArea().contains (at));
+    };
+    for (int width : { 380, 670, 1120 })
+        for (auto space : { V::Space::hall, V::Space::plate })
+            for (float size : { 50.0f, 200.0f })
+            {
+                CAPTURE (width, size);
+                view.setSize (width, width == 380 ? 220 : 318);
+                processor.set ("size", size);
+                processor.set ("distance", 100);
+                processor.set ("decay", 0.2f);
+                view.setOptions ({ .space = space });
+                view.setView (V::View::room);
+                verify (view.sizePoint(), "size", Axis::horizontal);
+                verify (view.listenerPoint(), "distance", Axis::vertical);
+                verify (view.roomDecayPoint(), "decay", Axis::horizontal);
+                CHECK (view.sizePoint().y > view.viewSwitch().getBottom());
+                view.setView (V::View::field);
+                view.update ({ -6, -40, -20 }, 0.2);
+                verify (view.preDelayPoint(), "pre_delay_ms", Axis::vertical);
+                verify (view.decayPoint(), "decay", Axis::vertical);
+                verify (view.swirlPoint(), "character", Axis::horizontal);
+                for (bool right : { false, true })
+                    verify (view.widthArrow (right), "reverb_width", Axis::horizontal);
+                CHECK (staple::helpTextOf (*view.handleAt (view.decayPoint())).contains ("up"));
+                view.setView (V::View::tail);
+                verify (view.decayPoint(), "decay", Axis::horizontal);
+                CHECK (staple::helpTextOf (*view.handleAt (view.decayPoint())).contains ("right"));
+            }
 }
 
 TEST_CASE_METHOD (Controls, "Shared reverb views follow onset, decay, width, hit age and resize")
@@ -124,7 +210,7 @@ TEST_CASE_METHOD (Controls, "The shared limiter strip keeps the same Gain wheel 
         strip.setSize (compact ? 184 : 1100, compact ? 340 : strip.idealHeight());
         CHECK (strip.gain().getBounds().getCentreX() == strip.getWidth() / 2);
         CHECK (strip.gain().isVisible());
-        CHECK (strip.timingTab().isVisible() == ! compact);
+        CHECK (strip.timingButton().isVisible() == ! compact);
         CHECK (strip.releaseLinkRing().isVisible() == ! compact);
         CHECK (strip.curveRing().isVisible() == ! compact);
         CHECK (strip.knob ("lookahead")->isVisible() == ! compact);
@@ -143,6 +229,61 @@ TEST_CASE_METHOD (Controls, "The shared limiter strip keeps the same Gain wheel 
             CHECK_FALSE (strip.releaseLinkRing().getBounds().intersects (strip.curveRing().getBounds()));
         }
     }
+}
+
+TEST_CASE_METHOD (Controls, "Limiter Timing stays anchored to Lookahead and describes the editable base release")
+{
+    LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("lookahead"), p ("limiter_attack"),
+        p ("limiter_release"), p ("transient_link"), p ("release_link"), p ("inflate_effect"), p ("inflate_curve"),
+        p ("clip"), p ("auto_release"), p ("true_peak"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
+    CeilingLine ceiling (params.ceiling);
+    juce::Component root;
+    root.setSize (960, 640);
+    LimiterStrip strip (params, ceiling);
+    root.addAndMakeVisible (strip);
+    strip.setBounds (0, 340, 960, strip.idealHeight());
+    auto& timing = strip.timingButton();
+    const auto anchor = strip.knob ("lookahead")->getBounds();
+    CHECK (timing.getBounds().getCentreX() < anchor.getCentreX());
+    CHECK (timing.getBounds().getCentreY() < anchor.getCentreY());
+    CHECK (timing.getWantsKeyboardFocus());
+    CHECK (timing.getIcon() == staple::Icon::dynamicsOpen);
+    const auto wheel = strip.gain().getBounds();
+    timing.onClick();
+    auto& release = *strip.knob ("limiter_release");
+    auto* panel = dynamic_cast<staple::SlideOutPanel*> (release.getParentComponent());
+    REQUIRE (panel != nullptr);
+    REQUIRE (strip.timingOpen());
+    CHECK (panel->isVisible());
+    CHECK_FALSE (panel->hasThreshold());
+    CHECK (panel->getNumChildComponents() == 3);
+    CHECK (&panel->firstKnob() == &strip.knob ("limiter_attack")->knob());
+    CHECK (&panel->secondKnob() == &release.knob());
+    CHECK (strip.getLocalBounds().contains (panel->getBounds()));
+    CHECK (panel->getRight() <= anchor.getX());
+    CHECK (strip.knob ("lookahead")->getBounds() == anchor);
+    CHECK (strip.gain().getBounds() == wheel);
+    CHECK (strip.getLocalPoint (&release, juce::Point<int> (0, release.labelTop())).y == strip.gain().getY() + strip.gain().labelTop());
+    strip.setSize (1100, strip.idealHeight());
+    CHECK (strip.timingOpen());
+    CHECK (panel->getRight() < strip.knob ("lookahead")->getX());
+    release.knob().setValue (175.0, juce::sendNotificationSync);
+    for (const bool active : { false, true })
+    {
+        processor.set ("auto_release", active ? 1.0f : 0.0f);
+        CHECK (release.knob().isEnabled());
+        CHECK (release.hintText().contains ("base time") == active);
+        const auto help = staple::helpAt (&timing).text;
+        CHECK (help == timing.getDescription());
+        CHECK (help.contains ("175 ms"));
+        CHECK (help.contains (active ? "Auto Release on" : "Auto Release off"));
+    }
+    CHECK (strip.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (strip.timingOpen());
+    CHECK_FALSE (panel->isVisible());
+    strip.setCompact (true);
+    strip.setTimingOpen (true);
+    CHECK_FALSE (strip.timingOpen());
 }
 
 TEST_CASE_METHOD (Controls, "Shared limiter monitor follows speed, ceiling edits and monitor states")

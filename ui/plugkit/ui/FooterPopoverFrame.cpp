@@ -52,7 +52,7 @@ void OutputToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
 }
 
-FooterPopoverFrame::FooterPopoverFrame() : EditorTick::Client (static_cast<juce::Component&> (*this)) {}
+FooterPopoverFrame::FooterPopoverFrame (bool right) : EditorTick::Client (static_cast<juce::Component&> (*this)), alignRight (right) {}
 
 FooterPopoverFrame::~FooterPopoverFrame() = default;
 
@@ -60,7 +60,7 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
 {
     followProcessor();
     open (readout, Placement::above);
-    positionAtOpener (Placement::above, true);
+    positionAtOpener (Placement::above, alignRight);
 }
 
 void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
@@ -92,7 +92,7 @@ void FooterPopoverFrame::tick (double)
     if (isOpen())
     {
         followProcessor();
-        positionAtOpener (Placement::above, true);
+        positionAtOpener (Placement::above, alignRight);
     }
 }
 

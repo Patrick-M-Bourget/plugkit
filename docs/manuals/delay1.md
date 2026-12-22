@@ -12,7 +12,7 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
 2. In the footer, choose **Tape** and **Single**. Set the blend for your routing.
 
     - **Insert** — start with **Mix** near 20%.
-    - **Effects return** — set Mix to 100%, enable **Lock Mix** in the preset bar and adjust the send level.
+    - **Effects return** — set Mix to 100% and adjust the send level. Recheck Mix after loading a preset.
 
 3. Turn **Sync** on beside Time. Set a dotted eighth note. At 120 BPM, the first repeat arrives 375 ms after the original when Feel and Spread are zero.
 4. Start with Feedback around 30%. At zero you still hear the first echo and any enabled taps. Raise it until the repeats fill the gap, then ease it back if they obscure the next phrase.
@@ -79,7 +79,11 @@ Use **Freeze** while an echo is audible to hold the loop and stop new input ente
 
 ### Output
 
-Open the footer output readout for Output Gain, Pan, Phase Invert and Auto Gain. Output Gain trims the combined sound. On an insert, use Mix when you want to change the echoes alone relative to the dry signal. On a return, keep Mix fully wet and use the return fader for the combined echo level.
+Open **In** at the left of the footer for Input Gain (±24 dB) and its Pan ring. They affect both paths and the internal key. An external sidechain keeps its own level. Open **Out** for Output Gain, Pan, Pan Mode, Phase Invert, Auto Gain and Mix. Output Gain trims the combined sound. On an insert, use Mix when you want to change the echoes alone relative to the dry signal. On a return, keep Mix fully wet and use the return fader for the combined echo level.
+
+Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Pan is unavailable in mono. The Mix knob in **Out** edits the same blend as the main panel.
+
+Presets recall Mix and Auto Gain. Input and Output gains, both pans, Pan Mode and Phase Invert stay as you set them.
 
 ## Workflows
 

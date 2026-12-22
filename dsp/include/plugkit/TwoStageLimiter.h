@@ -110,6 +110,8 @@ struct TwoStageSettings
     double clipDb = 0.0;        // 0 (off) to 6
     bool unity = false;
     bool delta = false;
+    double mix = 1.0;
+    bool autoGain = false; // cancel drive on the Wet branch, before Mix and the peak catch
 };
 
 class TwoStageLimiter
@@ -181,10 +183,12 @@ public:
             held[ch].prepare (mostLookahead + 1);
             averaged[ch].prepare (mostLookahead + 1);
         }
+        dryDelay.assign (channels, {});
         inputDelay.assign (channels, {});
         deltaDelay.assign (channels, {});
         for (std::size_t ch = 0; ch < channels; ++ch)
         {
+            dryDelay[ch].prepare (mostLatency);
             inputDelay[ch].prepare (mostLatency);
             deltaDelay[ch].prepare (mostLatency);
         }
@@ -214,6 +218,8 @@ public:
             delay->prepare (meterDelaySamples (largest, true));
 
         const double glide = glideTimeConstantSeconds * sampleRate;
+        mix.configure (glide, arrivalTolerance);
+        compensation.configure (glide, arrivalTolerance);
         gain.configure (glide, arrivalTolerance);
         ceilingDb.configure (glide, arrivalTolerance);
         unityShare.configure (glide, arrivalTolerance);
@@ -234,6 +240,8 @@ public:
     {
         settings = newSettings;
         glideTo (gain, decibelsToGain (std::clamp (settings.gainDb, 0.0, mostGainDb)), snap);
+        glideTo (mix, std::clamp (settings.mix, 0.0, 1.0), snap);
+        glideTo (compensation, settings.autoGain ? decibelsToGain (-std::clamp (settings.gainDb, 0.0, mostGainDb)) : 1.0, snap);
         glideTo (unityShare, settings.unity ? 1.0 : 0.0, snap);
         glideTo (deltaShare, settings.delta ? 1.0 : 0.0, snap);
         const double ceiling = std::clamp (settings.ceilingDb, mostCeilingCutDb, 0.0);
@@ -283,7 +291,8 @@ public:
     bool monitoring() const { return settings.unity || settings.delta || ! unityShare.isSettled() || ! deltaShare.isSettled(); }
 
     // Limits block in place. Never allocates.
-    void process (AudioBlock block)
+    // Optional dry source before preprocessing (same dimensions as block).
+    void process (AudioBlock block, const float* const* dry = nullptr)
     {
         if (! (layout == currentLayout()))
             startLayout();
@@ -293,7 +302,7 @@ public:
             const int n = std::min (maxBlock, block.numSamples - start);
             for (int ch = 0; ch < count; ++ch)
                 hostChannels[static_cast<std::size_t> (ch)] = block.channels[ch] + start;
-            processChunk (hostChannels.data(), count, n);
+            processChunk (hostChannels.data(), count, n, dry, start);
         }
     }
 
@@ -448,7 +457,8 @@ private:
             held[ch].clear (window + 1);
             averaged[ch].clear (window + 1);
             inputDelay[ch].clear (direct);
-            deltaDelay[ch].clear (total);
+            dryDelay[ch].clear (direct);
+            deltaDelay[ch].clear (total - direct);
             releaseLevel[ch] = transientLevel[ch] = 0.0;
         }
         auto& clipper = clippers[static_cast<std::size_t> (layout.oversampling)];
@@ -469,7 +479,7 @@ private:
         transientPole = pole (settingsOf (settings.style).transientReleaseMs);
     }
 
-    void processChunk (float* const* audio, int count, int n)
+    void processChunk (float* const* audio, int count, int n, const float* const* dry, int start)
     {
         auto& inflate = inflates[static_cast<std::size_t> (layout.oversampling)];
         auto& clipper = clippers[static_cast<std::size_t> (layout.oversampling)];
@@ -562,14 +572,30 @@ private:
         {
             const auto c = static_cast<std::size_t> (ch);
             oversamplers[c].down (up[c].data(), n, residual.data());
-            float* samples = audio[ch];
             for (int i = 0; i < n; ++i)
             {
                 const auto at = static_cast<std::size_t> (i);
-                const double direct = inputDelay[c].push (host[c][at]);
-                deltaInput[c][at] = deltaDelay[c].push (host[c][at]);
-                const double r = residual[at];
-                samples[i] = static_cast<float> (r == 0.0 ? direct : direct + r);
+                host[c][at] = inputDelay[c].push (host[c][at]);
+                up[c][at] = residual[at];
+            }
+        }
+
+        // Align dry with the main stages. Blend before Output and the final catch
+        // so that even fully dry audio respects Ceiling. Delta compares against
+        // the identical blend with no limiting, delayed by the catch alone.
+        for (int i = 0; i < n; ++i)
+        {
+            const auto at = static_cast<std::size_t> (i);
+            const double wet = mix.next();
+            const double trim = compensation.next();
+            for (int ch = 0; ch < count; ++ch)
+            {
+                const auto c = static_cast<std::size_t> (ch);
+                const double clean = dryDelay[c].push (dry ? dry[ch][start + i] : audio[ch][i]);
+                const double base = (1.0 - wet) * clean;
+                const double direct = host[c][at];
+                deltaInput[c][at] = deltaDelay[c].push (base + wet * trim * direct);
+                audio[ch][i] = static_cast<float> (base + wet * trim * (direct + up[c][at]));
             }
         }
 
@@ -646,7 +672,7 @@ private:
     std::vector<double*> shapedChannels;
     std::vector<double> residual, inputSquares;
     std::vector<std::vector<double>> deltaInput;
-    std::vector<Ring> upDelay, shapedDelay, releaseDelay, inputDelay, deltaDelay;
+    std::vector<Ring> upDelay, shapedDelay, releaseDelay, inputDelay, dryDelay, deltaDelay;
     std::vector<SlidingMax> held;
     std::vector<BoxAverage> averaged;
     std::vector<double> releaseLevel, transientLevel, overs;
@@ -661,7 +687,7 @@ private:
     Ring meterFast, meterSlow, meterBoth;
     std::vector<double> stagePeaks;
 
-    Smoother gain, ceilingDb, unityShare, deltaShare, unityDb;
+    Smoother gain, mix, compensation, ceilingDb, unityShare, deltaShare, unityDb;
     loudness::KWeighting weighting { 48000.0 };
     std::vector<loudness::KWeightingState> inputWeighting, outputWeighting;
     double inputPower = 0.0, outputPower = 0.0, powerPole = 0.0;
