@@ -5,6 +5,8 @@
 // peak.
 
 #include "plugkit/AdaptiveDeHumStage.h"
+#include "plugkit/DeHumStage.h"
+#include "plugkit/GatedDeHumStage.h"
 #include "plugkit/test/AllocationGuard.h"
 #include "plugkit/test/Signals.h"
 
@@ -658,4 +660,85 @@ TEST_CASE ("Hum detector attenuates acquired mains beneath harmonics and an unre
             const auto amplitude = 2 * std::hypot (re, im) / (1.5 * rate);
             CHECK (amplitude <= .05 * std::pow (10., -15. / 20));
         }
+}
+
+TEST_CASE ("DeHum: retuning an inactive bank matches a fresh bank without allocating")
+{
+    const auto play = [] (auto& bank, Channels& audio) {
+        const auto length = static_cast<int> (audio.front().size());
+        for (int start = 0; start < length; start += runSamples)
+        {
+            bank.startRun();
+            float* channels[] { audio[0].data() + start, audio[1].data() + start };
+            bank.process ({ channels, 2, std::min (runSamples, length - start) });
+        }
+    };
+    const auto verify = [&] (auto& bank, auto& fresh, auto oldSettings, auto nextSettings) {
+        bank.prepare (48000, 2);
+        bank.setSettings (oldSettings, true);
+        Channels audio { test::sine (50, -19, 48000, 36781), test::sine (100, -20, 48000, 36781) };
+        play (bank, audio);
+        fresh.prepare (48000, 2);
+        fresh.setSettings (nextSettings, true);
+        Channels expected { test::sine (60, -41, 48000, 25601), test::sine (120, -42, 48000, 25601) };
+        audio = expected;
+        play (fresh, expected);
+        {
+            plugkit::test::AllocationGuard guard;
+            bank.retune (nextSettings);
+            play (bank, audio);
+            CHECK (guard.allocations() == 0);
+        }
+        CHECK (audio == expected);
+    };
+    DeHumStage fixed, newFixed;
+    verify (fixed, newFixed, DeHumSettings { true, 50, 32, 48, 60 }, DeHumSettings { true, 60, 4, 16, 4 });
+    GatedDeHumStage gated, newGated;
+    verify (gated, newGated, GatedDeHumSettings { true, 50, 32, 48, 60, -90, 1 },
+            GatedDeHumSettings { true, 60, 4, 16, 4, -30, 6 });
+    AdaptiveDeHumStage adaptive, newAdaptive;
+    auto settings = profile (60, 4, 16, 4, 6);
+    settings.profileWindowSec = 60; // Force the maximum storage requirement.
+    verify (adaptive, newAdaptive, profile (50, 32, 48, 60, 1), settings);
+    CHECK (adaptive.bankReadout().confidence == newAdaptive.bankReadout().confidence);
+    CHECK (adaptive.slotReadout (0).profileFloorDb == newAdaptive.slotReadout (0).profileFloorDb);
+}
+
+TEST_CASE ("DeHum: sustained control edits leave the gate and adaptive detector running")
+{
+    GatedDeHumStage gated;
+    AdaptiveDeHumStage adaptive;
+    gated.prepare (48000, 1);
+    adaptive.prepare (48000, 1);
+    GatedDeHumSettings gate { true, 60, 1, 30, 12, -15, 2 };
+    auto track = profile (60, 1);
+    gated.retune (gate);
+    adaptive.retune (track);
+    auto a = test::sine (60, -28, 48000, 96000);
+    auto b = a;
+    {
+        plugkit::test::AllocationGuard guard;
+        for (int i = 0; i < 96000; i += runSamples)
+        {
+            const bool alternate = i % (2 * runSamples) == 0;
+            gate.q = track.q = alternate ? 12.01 : 12.0;
+            gate.depthDb = track.depthDb = alternate ? 24.5 : 24.0;
+            gate.hysteresisDb = track.hysteresisDb = alternate ? 2.5 : 3.0;
+            gate.floorDb = i < 48000 ? -15.0 : -50.0;
+            gated.updateControls (gate);
+            adaptive.updateControls (track);
+            gated.startRun();
+            adaptive.startRun();
+            const int n = std::min (runSamples, 96000 - i);
+            float* first = a.data() + i;
+            float* second = b.data() + i;
+            gated.process ({ &first, 1, n });
+            adaptive.process ({ &second, 1, n });
+        }
+        CHECK (guard.allocations() == 0);
+    }
+    CHECK_FALSE (gated.slotReadout (0).engaged);
+    CHECK (gated.slotReadout (0).depthNowDb < 0.01);
+    CHECK (adaptive.bankReadout().confidence > 0.5);
+    CHECK (adaptive.slotReadout (0).profileFloorDb > -50);
 }

@@ -398,7 +398,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     page.liveEditor = &editor;
     auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
                            product == "comp1" ? "Generated phrases change level every six seconds. Try A on Comp with Internal Key, then compare Learn. The offbeat sidechain stays steady."
-                           : product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Gallery supplies noise during capture and restarts after Quality or Hum edits."
+                           : product == "noise1" ? "Use Hum for buzz or Expand for gaps. For hiss choose Monitor or Studio, then Learn. Tune Hum during playback. Gallery supplies noise during capture and restarts only for Quality."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());

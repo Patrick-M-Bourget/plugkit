@@ -119,7 +119,8 @@ A manual threshold in dB on Comp1’s centre wheel looks like a threshold contro
 
 | State | Next useful instruction or action |
 | --- | --- |
-| Quality or Hum pending | Keep the active latency visible. Identify what the host still needs to apply. |
+| Quality pending | Keep the active latency visible while the host prepares the requested quality. |
+| Hum changes | Update the harmonic markers while playback continues. Re-enable Learn when the new settings settle. |
 | Monitor or Studio ready, no profile | “Play three seconds of noise alone and press Learn.” |
 | Capturing | Show progress and Cancel. Preserve the old profile until success. |
 | Profile ready, Denoise off | “Turn on Denoise to use this profile.” |

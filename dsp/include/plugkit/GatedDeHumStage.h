@@ -108,6 +108,27 @@ public:
         prepared_ = true;
     }
 
+    // Reuse a prepared, inaudible bank before crossfading it in. Drop the
+    // previous filter history without reallocating channel or detector storage.
+    void retune (const GatedDeHumSettings& settings)
+    {
+        std::fill (state_.begin(), state_.end(), BiquadState{});
+        setSettings (settings, true);
+    }
+
+    // Keep the current tuning, partial detector windows and gate decisions.
+    // The caller smooths Q. Depth follows the existing per-slot glides.
+    void updateControls (const GatedDeHumSettings& settings)
+    {
+        settings_.depthDb = settings.depthDb;
+        settings_.q = settings.q;
+        settings_.floorDb = settings.floorDb;
+        settings_.hysteresisDb = settings.hysteresisDb;
+        for (int slot = 0; slot < slotCount_; ++slot)
+            depthSmoothers_[slot].setTarget (slotStates_[slot].engaged ? settings_.depthDb : 0.0);
+        dirty_ = true;
+    }
+
     // The settings glide toward the new values over the glide time constant; with snap they take effect at once.
     // The engagement state is reset and the hop is flushed so the gate reads fresh. Audio thread, between blocks.
     void setSettings (const GatedDeHumSettings& settings, bool snap = false)
@@ -117,6 +138,7 @@ public:
         detectorSamples_ = period (settings.fundamentalHz);
         for (int slot = 0; slot < maxGatedDeHumSlots; ++slot)
         {
+            slotStates_[slot].envelope = 0.0;
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
             goertzels_[slot][0] = 0.0;

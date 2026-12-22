@@ -631,15 +631,17 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* studyAlgorithm = first<staple::ChoiceChip> (*footerStudy, "Algorithm");
                     auto* studyTiming = first<staple::SectionTab> (*panelStudy, "Timing");
                     if (! studyQuality || ! studyMode || ! mode || ! studyTiming || ! studyAlgorithm) return false;
-                    studyQuality->pick (1);
                     set ("hum_enabled", 1);
+                    set ("hum_frequency", 50);
+                    check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 50) < 0.01; })
+                           && processor.getLatencySamples() == 0, "Live tunes Hum at zero latency");
+                    studyQuality->pick (1);
                     set ("denoise_enabled", 1);
                     set ("expand_enabled", 1);
-                    set ("hum_frequency", 50);
                     check (waitFor ([&] { return studyMode->isEnabled(); }), "Hum power enables mode");
                     studyMode->pick (1);
                     check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
-                        && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor and Hum reprepare");
+                        && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor preparation retains Hum");
                     check (mode->getButtonText() == "Gated" && quality->getButtonText() == "Monitor", "linked Hum and Quality studies");
                     set ("hum_frequency", 60);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
@@ -666,6 +668,37 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                            && caption->textWidth() <= caption->getWidth() && inputCaption->getRight() <= caption->getX(),
                            "audition caption stays aligned and fits");
                     save ("-removed");
+                    // A Gallery restart would clear the audition. Exercise a burst of
+                    // edits and wait beyond the simulated host's Quality debounce.
+                    const auto originalHum = processor.heldSettings().hum;
+                    auto tune = [&] (const noise1::Hum& h) {
+                        set ("hum_frequency", float (h.frequencyHz));
+                        set ("hum_depth", float (h.depthDb));
+                        set ("hum_harmonics", float (h.harmonics));
+                        set ("hum_q", float (h.q));
+                        set ("hum_gate_floor", float (h.gateFloorDb));
+                        set ("hum_hysteresis", float (h.hysteresisDb));
+                    };
+                    auto edited = originalHum;
+                    edited.frequencyHz = 50;
+                    edited.depthDb = 36;
+                    edited.harmonics = 5;
+                    edited.q = 18;
+                    edited.gateFloorDb = -55;
+                    edited.hysteresisDb = 5;
+                    tune (edited);
+                    pump (540);
+                    check (waitFor ([&] {
+                        const auto d = processor.display();
+                        return d.hum == processor.heldSettings().hum && ! d.pending && ! d.settling && d.activated
+                            && d.status == noise1::ProfileStatus::staleHum && std::abs (plot->fundamentalHz() - 50) < 0.01;
+                    }) && processor.listeningRemoved() && processor.getLatencySamples() == 1024,
+                           "live Hum changes keep audition, profile and latency");
+                    save ("-live-hum");
+                    tune (originalHum);
+                    check (waitFor ([&] { return processor.display().status == noise1::ProfileStatus::ready
+                        && std::abs (plot->fundamentalHz() - 60) < 0.01; }) && processor.listeningRemoved(),
+                           "original Hum restores the measured profile");
                     studies.set ("bypass", 1);
                     pump (520);
                     check (! processor.listeningRemoved() && plot->hasOverlay() && ! learn->isEnabled()
