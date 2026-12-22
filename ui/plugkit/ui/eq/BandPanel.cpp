@@ -349,7 +349,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     // What each control does, for the help strip under the footer (plugkit's HelpStrip), named as on screen rather
     // than by its accessible title ("Band 4 Gain").
     staple::setHelp (bypass, "Switch the whole band off or on. Its EQ and dynamics settings are retained.", "Bypass");
-    staple::setHelp (solo, "Hold the headphones or press and hold Space with focus here to hear this band. Release to return to the mix.", "Solo");
+    staple::setHelp (solo, "Hold here or hold Space to solo. On the graph, hold a node still, then drag to sweep. Release to return.", "Solo");
     staple::setHelp (previous, "Shows the next Band down in Frequency", "Previous Band");
     staple::setHelp (next, "Shows the next Band up in Frequency", "Next Band");
     staple::setHelp (deleteButton, "Delete this band, including its dynamic correction.", "Delete");
@@ -765,12 +765,13 @@ void BandPanel::paint (juce::Graphics& g)
 {
     if (slot == 0)
         return;
-    const auto band = staple::LookAndFeel::accent (*this, bandColour());
+    // Keep the panel wash and crest tied to the selected node even when the controls use a custom accent.
+    const auto band = bandColour();
     const auto bounds = getLocalBounds().toFloat();
 
     // The slab: raised, with a wash of the Band's colour from the top centre (55 % of the width across,
     // 120 % of the height down).
-    g.setColour (staple::LookAndFeel::surface (*this, colour::raised).withAlpha (1.0f));
+    g.setColour (colour::raised.withAlpha (1.0f));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);

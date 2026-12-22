@@ -15,8 +15,8 @@ namespace staple
 {
 
 // A dropdown of a few named choices that are the editor's own, not a parameter (which display view shows): the current
-// one's name centred on it with a chevron at its right. Clear at rest, its name in text2 and its curved underline faint;
-// hovered or open, a fill2 ground, text1, and the underline lit. A click, Space or Return opens a menu of the choices
+// one's name centred on it with a chevron at its right. Clear at rest, with a light accent wash
+// on hover or while the menu is open. A click, Space or Return opens a menu of the choices
 // tokens::tab::menuWidth wide, a tick on the current one; picking one sets it and calls onChange. A screen reader reads
 // it as its title and the current choice.
 class ViewSelector final : public juce::Button

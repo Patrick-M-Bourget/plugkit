@@ -1,10 +1,28 @@
 #pragma once
 
+#include "eq/BandParameters.h"
+#include "plugkit/ShapeDesign.h"
 #include "staple/Help.h"
 #include "staple/controls/IconButton.h"
 
 namespace plugkit::ui::detector
 {
+// Keep the real compressor and its isolated Gallery study on the same fixed filters.
+inline void configureCompressorBands (eq::BandParameters& bands, juce::RangedAudioParameter& low,
+                                      juce::RangedAudioParameter& middle, juce::RangedAudioParameter& high,
+                                      juce::RangedAudioParameter& shape)
+{
+    bands.setFixed (1, { .shape = Shape::LowCut, .q = butterworthQ });
+    bands.setFixed (2, { .shape = Shape::Bell });
+    bands.setFixed (3, { .shape = Shape::HighCut, .q = butterworthQ });
+    bands.setFixedName (1, "Low Cut");
+    bands.setFixedName (2, "Free Band");
+    bands.setFixedName (3, "High Cut");
+    bands.setDetector (1, low);
+    bands.setDetector (2, middle, &shape);
+    bands.setDetector (3, high);
+}
+
 // Source and filter switches latch. Detector audition lasts only while held.
 inline void configureSwitch (staple::IconButton& button, bool latching)
 {
@@ -20,6 +38,7 @@ inline void configureAudition (staple::IconButton& button, std::function<void (b
 {
     configureSwitch (button, false);
     button.setSpaceHoldEnabled (true);
+    button.getProperties().set ("plugkitAuditionHelp", help);
     staple::setHelp (button, help, button.getName());
     button.onStateChange = [&button, onListen = std::move (listen)] {
         const bool held = button.getState() == juce::Button::buttonDown;
@@ -27,5 +46,22 @@ inline void configureAudition (staple::IconButton& button, std::function<void (b
         button.setToggleState (held, juce::dontSendNotification);
         onListen (held);
     };
+}
+
+// A silent, connected sidechain remains a valid source. Only the host bus layout
+// determines availability. Callers also clear any held processor request on false.
+inline bool updateAuditionAvailability (staple::IconButton& button, bool bypassed, bool missingKey)
+{
+    auto& properties = button.getProperties();
+    const bool available = ! bypassed && ! missingKey;
+    button.setEnabled (available);
+    if (properties.set ("plugkitAuditionStatus", missingKey ? 2 : bypassed ? 1 : 0))
+    {
+        const auto help = missingKey ? juce::String ("Enable the sidechain in your DAW or select Internal to listen.")
+                        : bypassed ? juce::String ("Turn off Global Bypass to listen.")
+                                   : properties["plugkitAuditionHelp"].toString();
+        staple::setHelp (button, help, button.getName());
+    }
+    return available;
 }
 } // namespace plugkit::ui::detector

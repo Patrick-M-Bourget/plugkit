@@ -18,14 +18,6 @@ namespace colour = tokens::colour;
 
 const juce::Identifier footerProperty { "stapleFooter" };
 
-bool inFooter (const juce::Component& chip)
-{
-    for (auto* parent = chip.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
-        if (parent->getProperties().contains (footerProperty))
-            return true;
-    return false;
-}
-
 constexpr float filledPadding = 8.0f, plainPadding = 6.0f;
 } // namespace
 
@@ -90,14 +82,31 @@ int TextChip::idealWidthFor (const juce::String& text) const
     return static_cast<int> (std::ceil (width));
 }
 
+void paintSelectorSurface (juce::Graphics& g, const juce::Component& component, juce::Rectangle<float> bounds, bool hovered, bool active)
+{
+    if (! component.isEnabled() || (! hovered && ! active)) return;
+    const auto accent = staple::LookAndFeel::accent (component, colour::text1);
+    g.setColour (active ? accent.withAlpha (0.09f) : colour::fill1);
+    g.fillRoundedRectangle (bounds.reduced (0.0f, 1.0f), tokens::size::r2);
+}
+
+void TextChip::setMenuOpen (bool open)
+{
+    menuOpen = open;
+    repaint();
+}
+
 void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const float alpha = enabledAlpha (*this);
     const auto bounds = getLocalBounds().toFloat();
-    // The selectors in the footer share its surface, like Output.
-    // Keep their existing padding, value ink and menu affordance.
-    const bool footerChoice = chevron && inFooter (*this);
-    if (look == Look::filled && ! footerChoice)
+    const bool expanded = chevron && (chevron->expanded || menuOpen);
+    if (chevron)
+    {
+        // Expanded footer trays draw their own continuous fill behind the readout.
+        if (! chevron->expanded) paintSelectorSurface (g, *this, bounds, highlighted, down || menuOpen);
+    }
+    else if (look == Look::filled)
     {
         const auto refined = staple::LookAndFeel::usesRefinedSurfaces (*this);
         g.setColour (lit (refined ? staple::LookAndFeel::surface (*this, colour::refinedFaceMid) : colour::fill1, highlighted, down).withMultipliedAlpha (alpha));
@@ -114,15 +123,14 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.fillRoundedRectangle (bounds, tokens::size::r2);
     }
 
-    const auto ink = fixedInk.value_or (look == Look::filled || highlighted || down || getToggleState() ? colour::text1 : colour::text2)
+    const auto ink = fixedInk.value_or (look == Look::filled || highlighted || down || expanded || getToggleState() ? colour::text1 : colour::text2)
                          .withMultipliedAlpha (alpha);
     auto area = bounds.withTrimmedLeft (paddingLeft).withTrimmedRight (paddingRight);
     if (chevron)
     {
-        const bool expanded = chevron->expanded && footerChoice;
-        const auto arrow = expanded ? staple::LookAndFeel::accent (*this, ink).withMultipliedAlpha (alpha) : ink;
+        const auto arrow = (expanded || down) && isEnabled() ? staple::LookAndFeel::accent (*this, ink).withMultipliedAlpha (alpha) : ink;
         drawIcon (g, chevron->icon, area.removeFromRight (chevron->size).withSizeKeepingCentre (chevron->size, chevron->size),
-                  arrow.withMultipliedAlpha (expanded ? 0.9f : chevron->alpha));
+                  arrow.withMultipliedAlpha ((expanded || highlighted || down) && isEnabled() ? 0.95f : chevron->alpha));
         area.removeFromRight (chevron->gap);
     }
     g.setFont (textFont());

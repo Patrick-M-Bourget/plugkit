@@ -114,14 +114,38 @@ void BandEditing::deleteBands (const std::vector<int>& slotsToDelete)
     history.endTransaction();
 }
 
+namespace
+{
+bool changes (juce::RangedAudioParameter* parameter, double plain)
+{
+    if (! parameter) return false;
+    const auto next = parameter->getNormalisableRange().snapToLegalValue (static_cast<float> (plain));
+    return ! juce::approximatelyEqual (next, parameter->convertFrom0to1 (parameter->getValue()));
+}
+
+void setParameter (juce::RangedAudioParameter& parameter, float plain)
+{
+    if (! changes (&parameter, plain)) return;
+    parameter.beginChangeGesture();
+    parameter.setValueNotifyingHost (parameter.convertTo0to1 (plain));
+    parameter.endChangeGesture();
+}
+} // namespace
+
+void BandEditing::activate (int slot)
+{
+    if (auto* power = bands.detector (slot).enabled)
+        setParameter (*power, 1.0f);
+}
+
 void BandEditing::beginDrag (std::vector<int> slotsToDrag)
 {
     endDrag();
     for (int slot : slotsToDrag)
     {
         const auto settings = band (slot).eq;
-        if (settings.bypass) continue;
-        dragged.push_back ({ slot, settings.frequency, settings.gain, (hasGain (settings.shape) || bands.gainMapping (slot).toDb) && parameter (slot, field::gain) != nullptr });
+        if (settings.bypass && (slotsToDrag.size() != 1 || ! bands.isDetector (slot))) continue;
+        dragged.push_back ({ slot, settings.frequency, settings.gain, (hasGain (settings.shape) || bands.gainMapping (slot).toDb) && parameter (slot, field::gain) != nullptr, settings.bypass });
         if (auto* p = parameter (slot, field::frequency))
             p->beginChangeGesture();
         if (dragged.back().movesGain)
@@ -134,7 +158,7 @@ void BandEditing::dragBy (double frequencyRatio, double gainOffset)
     if (dragged.empty())
         return;
     for (const auto& d : dragged)
-        if (band (d.slot).eq.bypass)
+        if (! d.pendingActivation && band (d.slot).eq.bypass)
         {
             endDrag();
             return;
@@ -155,8 +179,16 @@ void BandEditing::dragBy (double frequencyRatio, double gainOffset)
             gainOffset = juce::jlimit (lowest - d.gain, highest - d.gain, gainOffset);
         }
     }
-    for (const auto& d : dragged)
+    for (auto& d : dragged)
     {
+        if (d.pendingActivation)
+        {
+            if (! changes (parameter (d.slot, field::frequency), d.frequency * frequencyRatio)
+                && ! (d.movesGain && changes (parameter (d.slot, field::gain), d.gain + gainOffset)))
+                continue;
+            activate (d.slot);
+            d.pendingActivation = false;
+        }
         setWithinGesture (d.slot, field::frequency, d.frequency * frequencyRatio);
         if (d.movesGain)
             setWithinGesture (d.slot, field::gain, bands.gainPlainOf (d.slot, d.gain + gainOffset));
@@ -221,19 +253,39 @@ void BandEditing::nudge (const std::vector<int>& slotsToNudge, double semitones,
     endDrag();
 }
 
-void BandEditing::scaleQ (int slot, double factor) { set (slot, field::q, band (slot).eq.q * factor); }
+void BandEditing::scaleQ (int slot, double factor)
+{
+    const double q = band (slot).eq.q * factor;
+    if (! bands.isDetector (slot) || ! band (slot).eq.bypass)
+        return set (slot, field::q, q);
+    if (! changes (parameter (slot, field::q), q)) return;
+    history.beginTransaction();
+    activate (slot);
+    set (slot, field::q, q);
+    history.endTransaction();
+}
 
 void BandEditing::scaleQ (const std::vector<int>& slotsToScale, double factor)
 {
     history.beginTransaction();
     for (int slot : slotsToScale)
-        if (! band (slot).eq.bypass) scaleQ (slot, factor);
+        if (! band (slot).eq.bypass || (slotsToScale.size() == 1 && bands.isDetector (slot))) scaleQ (slot, factor);
     history.endTransaction();
 }
 
 void BandEditing::setShape (int slot, Shape shape)
 {
-    if (canChangeShape (slot))
+    if (auto* choice = bands.detector (slot).shape)
+    {
+        const auto& options = BandParameters::detectorShapes;
+        auto it = std::find (options.begin(), options.end(), shape);
+        if (it == options.end() || band (slot).eq.shape == shape) return;
+        history.beginTransaction();
+        activate (slot);
+        setParameter (*choice, static_cast<float> (it - options.begin()));
+        history.endTransaction();
+    }
+    else if (canChangeShape (slot))
         set (slot, field::shape, static_cast<double> (shape));
 }
 
@@ -247,7 +299,12 @@ void BandEditing::editEach (const std::vector<int>& slotsToEdit, const std::func
 
 void BandEditing::setBypass (const std::vector<int>& slotsToEdit, bool bypass)
 {
-    editEach (slotsToEdit, [&] (int slot, const DisplayBand&) { set (slot, field::bypass, bypass ? 1.0 : 0.0); });
+    editEach (slotsToEdit, [&] (int slot, const DisplayBand&) {
+        if (auto* power = bands.detector (slot).enabled)
+            setParameter (*power, bypass ? 0.0f : 1.0f);
+        else
+            set (slot, field::bypass, bypass ? 1.0 : 0.0);
+    });
 }
 
 void BandEditing::invertGain (const std::vector<int>& slotsToEdit)
@@ -275,7 +332,10 @@ void BandEditing::clearDynamics (const std::vector<int>& slotsToEdit)
 
 void BandEditing::setShape (const std::vector<int>& slotsToEdit, Shape shape)
 {
-    editEach (slotsToEdit, [&] (int slot, const DisplayBand&) { setShape (slot, shape); });
+    editEach (slotsToEdit, [&] (int slot, const DisplayBand& current) {
+        if (slotsToEdit.size() > 1 && bands.isDetector (slot) && current.eq.bypass) return;
+        setShape (slot, shape);
+    });
 }
 
 void BandEditing::setSlope (const std::vector<int>& slotsToEdit, double slope)
@@ -283,6 +343,11 @@ void BandEditing::setSlope (const std::vector<int>& slotsToEdit, double slope)
     editEach (slotsToEdit, [&] (int slot, const DisplayBand& settings) {
         if (! hasSlope (settings.eq.shape))
             return;
+        if (settings.eq.bypass && bands.isDetector (slot))
+        {
+            if (slotsToEdit.size() != 1 || ! changes (parameter (slot, field::slope), slope)) return;
+            activate (slot);
+        }
         set (slot, field::slope, slope);
         if (isCut (settings.eq.shape))
             set (slot, field::brickwall, 0.0);

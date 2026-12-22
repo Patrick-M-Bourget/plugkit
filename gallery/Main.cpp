@@ -91,6 +91,8 @@ public:
         options.osxLibrarySubFolder = "Application Support";
         settings.setStorageParameters (options);
         window = std::make_unique<Window> (processor, settings.getUserSettings());
+        if (args.contains ("--plugin-palettes"))
+            dynamic_cast<gallery::GalleryView&> (*window->getContentComponent()).usePluginPalettes();
         if (const int at = args.indexOf ("--page"); at >= 0 && at + 1 < args.size())
         {
             auto& view = dynamic_cast<gallery::GalleryView&> (*window->getContentComponent());

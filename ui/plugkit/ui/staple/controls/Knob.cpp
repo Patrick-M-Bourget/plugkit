@@ -236,12 +236,20 @@ void Knob::ringChanged()
     repaint();
 }
 
-void Knob::setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn)
+void Knob::setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn, juce::String stage)
 {
+    powerStage = std::move (stage);
     powerIsOn = std::move (isOn);
     powerSetOn = std::move (setOn);
     powerPress.reset();
     repaint();
+}
+
+juce::Rectangle<float> Knob::wheelPowerBounds() const
+{
+    const float side = juce::jlimit (22.0f, 28.0f, diameter * 0.25f);
+    const float rise = juce::jlimit (15.0f, 24.0f, diameter * 0.18f);
+    return juce::Rectangle<float> (side, side).withCentre (getFaceCentre().translated (0.0f, -rise));
 }
 
 void Knob::togglePower()
@@ -370,7 +378,7 @@ void Knob::paint (juce::Graphics& g)
     if (hasPowerToggle())
     {
         const float side = std::round (diameter * powerGlyphProportion);
-        drawIcon (g, Icon::power, juce::Rectangle<float> (side, side).withCentre (centre),
+        drawIcon (g, Icon::power, wheelFace ? wheelPowerBounds().reduced (5.0f) : juce::Rectangle<float> (side, side).withCentre (centre),
                   isPowerOn() && isEnabled() ? arcColour : tokens::colour::text3);
     }
     if (hasEndLabels())
@@ -455,7 +463,8 @@ void Knob::paintRefined (juce::Graphics& g)
         const float side = diameter * refined::glyph;
         const auto& path = pathOf (icon);
         const auto grid = gridOf (icon);
-        const auto area = juce::Rectangle<float> (side, side).withCentre (centre);
+        const auto area = wheelFace && hasPowerToggle() ? wheelPowerBounds().reduced (5.0f)
+                                                        : juce::Rectangle<float> (side, side).withCentre (centre);
         const auto fit = juce::RectanglePlacement (juce::RectanglePlacement::centred).getTransformToFit (grid, area);
         g.setColour (isPowerOn() ? ink.withMultipliedAlpha (refined::glyphAlpha) : tokens::colour::text3);
         g.strokePath (path, juce::PathStrokeType (refined::glyphStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fit);
@@ -553,8 +562,9 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         return;
     }
     powerPress.reset();
-    // Only the centre toggles power. Wait for real travel before opening an amount gesture.
-    if (hasPowerToggle() && e.position.getDistanceFrom (getFaceCentre()) <= std::max (14.0f, diameter * 0.25f))
+    // Only the glyph toggles power. Wait for real travel before opening an amount gesture.
+    if (hasPowerToggle() && (wheelFace ? wheelPowerBounds().contains (e.position)
+                                      : e.position.getDistanceFrom (getFaceCentre()) <= std::max (14.0f, diameter * 0.25f)))
     {
         if (e.getNumberOfClicks() == 1)
             powerPress = e.position;

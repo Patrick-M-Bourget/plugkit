@@ -13,6 +13,7 @@
 #include "plugkit/ui/staple/Painting.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/TypeIn.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 
 #include <algorithm>
 
@@ -47,6 +48,16 @@ public:
     {
         setWantsKeyboardFocus (false);
         setMouseClickGrabsKeyboardFocus (false);
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
+        {
+            if (onClick) onClick();
+            return true;
+        }
+        return juce::Button::keyPressed (key);
     }
 
     Shape shown = Shape::Bell;
@@ -135,8 +146,11 @@ void HoverCard::Value::mouseDown (const juce::MouseEvent& e)
 
 void HoverCard::Value::mouseDrag (const juce::MouseEvent& e)
 {
-    if (isMouseDragging())
+    if (isMouseDragging() && (! activate || e.mouseWasDraggedSinceMouseDown()))
+    {
+        const juce::ScopedValueSetter guard (editingValue, true);
         continueMouseDrag (e);
+    }
 }
 
 void HoverCard::Value::mouseUp (const juce::MouseEvent&)
@@ -146,13 +160,48 @@ void HoverCard::Value::mouseUp (const juce::MouseEvent&)
     repaint();
 }
 
-void HoverCard::Value::mouseDoubleClick (const juce::MouseEvent&)
+void HoverCard::Value::mouseDoubleClick (const juce::MouseEvent&) { beginTyping(); }
+
+bool HoverCard::Value::commitTypedText (const juce::String& text)
+{
+    const juce::ScopedValueSetter guard (editingValue, true);
+    return KeyboardSlider::commitTypedText (text);
+}
+
+void HoverCard::Value::valueChanged()
+{
+    // Only user input enters this scope. JUCE calls this after snapping and before
+    // notifying the attachment, inside the value gesture. Automation never wakes a band.
+    if (editingValue && activate) activate();
+}
+
+void HoverCard::Value::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! activate)
+        return KeyboardSlider::mouseWheelMove (e, wheel);
+    const juce::ScopedValueSetter guard (editingValue, true);
+    if (! applyWheelStep (e, wheel)) juce::Component::mouseWheelMove (e, wheel);
+}
+
+bool HoverCard::Value::keyPressed (const juce::KeyPress& key)
+{
+    if (activate && (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key))
+    {
+        beginTyping();
+        return true;
+    }
+    const juce::ScopedValueSetter guard (editingValue, true);
+    return KeyboardSlider::keyPressed (key);
+}
+
+void HoverCard::Value::beginTyping()
 {
     if (! isEnabled() || isTypingIn())
         return;
     if (isMouseDragging())
         endMouseDrag();
-    field = staple::makeTypeInField (getTitle() + " value", textToType (getTextFromValue (getValue())), [this] { closeField (true); },
+    original = textToType (getTextFromValue (getValue()));
+    field = staple::makeTypeInField (getTitle() + " value", original, [this] { closeField (true); },
                                      [this] { closeField (false); });
     addAndMakeVisible (*field);
     resized();
@@ -164,9 +213,11 @@ void HoverCard::Value::closeField (bool commit)
 {
     if (field == nullptr)
         return;
+    const bool restore = field->hasKeyboardFocus (true) && getWantsKeyboardFocus();
     const auto typed = staple::closeTypeInField (field);
-    if (commit)
+    if (commit && (! activate || typed.trim() != original.trim()))
         commitTypedText (typed);
+    if (restore && isShowing() && isEnabled()) grabKeyboardFocus();
     repaint();
 }
 
@@ -263,7 +314,27 @@ bool HoverCard::isFrozen() const
     return std::any_of (all.begin(), all.end(), [] (const Value* value) { return value->isBusy(); });
 }
 
-bool HoverCard::isHeld() const { return menuOpen || shapeStrip() != nullptr || isFrozen(); }
+bool HoverCard::isHeld() const { return menuOpen || shapeStrip() != nullptr || isFrozen() || (keyboard && hasKeyboardFocus (true)); }
+
+void HoverCard::keyboardMode (bool enabled)
+{
+    keyboard = enabled;
+    setFocusContainerType (enabled ? FocusContainerType::keyboardFocusContainer : FocusContainerType::none);
+    int order = 0;
+    for (auto* c : std::initializer_list<juce::Component*> { frequency.get(), gain.get(), q.get(), slope.get(), &bypass, shape.get() })
+    {
+        c->setWantsKeyboardFocus (enabled);
+        c->setHasFocusOutline (enabled);
+        c->setExplicitFocusOrder (++order);
+    }
+}
+
+void HoverCard::focusValues()
+{
+    if (! slot || ! editing.parameters().isDetector (slot) || ! isShowing()) return;
+    keyboardMode (true);
+    frequency->grabKeyboardFocus();
+}
 
 juce::Colour HoverCard::bandColour() const { return eq::bandColour (std::max (1, slot)); }
 
@@ -272,6 +343,13 @@ void HoverCard::openStrip()
     auto* layer = getParentComponent();
     if (slot == 0 || layer == nullptr)
         return;
+    const bool detector = editing.parameters().isDetector (slot);
+    constexpr auto choices = BandParameters::detectorShapes;
+    if (strip && strip->getNumChildComponents() != (detector ? int (choices.size()) : shapeNames().size()))
+    {
+        strip->removeMouseListener (this);
+        strip.reset();
+    }
     if (strip == nullptr)
     {
         struct Strip final : juce::Component
@@ -292,10 +370,13 @@ void HoverCard::openStrip()
         made->setWantsKeyboardFocus (false);
         for (int i = 0; i < shapeNames().size(); ++i)
         {
+            const auto type = static_cast<Shape> (i);
+            if (detector && std::find (choices.begin(), choices.end(), type) == choices.end())
+                continue;
             auto option = std::make_unique<ShapeChoice> (shapeNames()[i]);
             option->setTitle (shapeNames()[i]);
             option->shown = static_cast<Shape> (i);
-            option->setBounds (stripInset + i * (optionWidth + optionGap), stripInset, optionWidth, optionHeight);
+            option->setBounds (stripInset + made->options.size() * (optionWidth + optionGap), stripInset, optionWidth, optionHeight);
             option->onClick = [this, picked = option->shown] {
                 if (slot != 0)
                     editing.setShape (slot, picked);
@@ -305,7 +386,7 @@ void HoverCard::openStrip()
             made->addAndMakeVisible (*made->options.add (option.release()));
         }
         strip = std::move (made);
-        strip->setSize (2 * stripInset + shapeNames().size() * (optionWidth + optionGap) - optionGap, 2 * stripInset + optionHeight);
+        strip->setSize (2 * stripInset + strip->getNumChildComponents() * (optionWidth + optionGap) - optionGap, 2 * stripInset + optionHeight);
         strip->addMouseListener (this, true);
     }
     layer->addAndMakeVisible (*strip);
@@ -314,11 +395,14 @@ void HoverCard::openStrip()
     for (auto* child : strip->getChildren())
         if (auto* option = dynamic_cast<ShapeChoice*> (child))
         {
+            option->setWantsKeyboardFocus (keyboard);
+            option->setHasFocusOutline (keyboard);
             option->marked = option->shown == current;
             option->iconColour = option->marked ? bandColour() : colour::text2;
             option->repaint();
         }
     placeStrip();
+    if (keyboard && strip->isShowing()) strip->getChildComponent (0)->grabKeyboardFocus();
     shape->marked = true;
     shape->repaint();
 }
@@ -327,6 +411,7 @@ void HoverCard::closeStrip()
 {
     if (strip == nullptr)
         return;
+    if (keyboard && strip->hasKeyboardFocus (true) && shape->isShowing()) shape->grabKeyboardFocus();
     strip->setVisible (false);
     shape->marked = false;
     shape->repaint();
@@ -340,7 +425,23 @@ void HoverCard::placeStrip()
     const int width = strip->getWidth(), height = strip->getHeight();
     const int x = insideDisplay (within, width, cardArea.getX());
     const bool room = cardArea.getBottom() + stripGap + height <= within.getBottom() - card::inset;
-    strip->setTopLeftPosition (x, room ? cardArea.getBottom() + stripGap : cardArea.getY() - stripGap - height);
+    const int upper = cardArea.getY() - stripGap - height;
+    if (editing.parameters().isDetector (slot))
+    {
+        // Expand away from the node. In a short display, keep the handle and
+        // frequency scale clear by placing the three detector shapes alongside.
+        if (above && upper >= within.getY() + card::inset)
+            return strip->setTopLeftPosition (x, upper);
+        if (above || ! room)
+        {
+            const int left = cardArea.getX() - stripGap - width;
+            const int right = cardArea.getRight() + stripGap;
+            if (left >= within.getX() + card::inset || right + width <= within.getRight() - card::inset)
+                return strip->setTopLeftPosition (left >= within.getX() + card::inset ? left : right,
+                                                 cardArea.getBottom() - height);
+        }
+    }
+    strip->setTopLeftPosition (x, room ? cardArea.getBottom() + stripGap : upper);
 }
 
 void HoverCard::show (int newSlot, juce::Point<float> handle, juce::Rectangle<int> display)
@@ -366,6 +467,8 @@ void HoverCard::show (int newSlot, juce::Point<float> handle, juce::Rectangle<in
     const bool oldAbove = above;
     above = y - within.getY() > std::max (card::roomAbove, height + card::gap + card::inset)
          || (y + card::gap > bottom && y > within.getCentreY());
+    if (editing.parameters().isDetector (slot) && y - within.getY() >= height + card::gap)
+        above = true;
     auto area = juce::Rectangle<int> (width, height).withCentre ({ x, 0 });
     area.setY (std::clamp (above ? y - card::gap - height : y + card::gap, top, bottom));
     area.setX (insideDisplay (within, width, area.getX()));
@@ -398,6 +501,8 @@ void HoverCard::attach (int newSlot)
     gainAttachment.reset();
     qAttachment.reset();
     slopeAttachment.reset();
+    closeStrip();
+    if (keyboard) keyboardMode (false);
     pointerOver = false;
     fixedTitle.clear();
     slot = newSlot;
@@ -412,8 +517,11 @@ void HoverCard::attach (int newSlot)
             if (auto* cutoff = editing.parameters().find (slot, field::frequency))
                 fixedTitle = cutoff->getName (32);
     }
-    bypass.setVisible (! fixed);
-    shape->setVisible (! fixed);
+    const bool detector = editing.parameters().isDetector (slot);
+    lastBypassed = editing.band (slot).eq.bypass;
+    staple::setHelp (bypass, detector ? "Switch this filter on or off. Editing a value turns it on." : "Turns the Band off, keeping its settings", "Bypass");
+    bypass.setVisible (! fixed || detector);
+    shape->setVisible (! fixed || (detector && editing.canChangeShape (slot)));
     deleteButton.setVisible (! fixed);
     more.setVisible (! fixed);
     staple::setHelp (*frequency, "Drag to adjust frequency or double-click to type a value.", "Frequency");
@@ -426,6 +534,9 @@ void HoverCard::attach (int newSlot)
     {
         const auto& [value, name] = attached[i];
         value->readOnlyText.clear();
+        value->activate = {};
+        value->parseTypedValue = {};
+        value->typedValueHint = {};
         value->hasParameter = false;
         value->parameterText = i == 1 ? editing.parameters().gainMapping (slot).format : nullptr;
         value->setTitle ("Band " + juce::String (slot) + " " + (i == 0 ? "Frequency" : i == 1 ? "Gain" : i == 2 ? "Q" : "Slope"));
@@ -435,6 +546,11 @@ void HoverCard::attach (int newSlot)
             // No reset gesture: a double-click types a value.
             value->setDoubleClickReturnValue (false, 0.0);
             value->describe (*parameter);
+            if (detector)
+            {
+                value->activate = [this] { editing.activate (slot); };
+                staple::useUnitEntry (*value, i == 0 ? "Hz" : i == 1 ? "dB" : i == 3 ? "dB/oct" : "");
+            }
             if (fixed && i == 0)
                 value->parameterText = [parameter] (double hz) {
                     if (parameter->getCurrentValueAsText() == "Off") return juce::String ("Off");
@@ -449,14 +565,17 @@ void HoverCard::attach (int newSlot)
         }
     }
 
-    const auto band = "Band " + juce::String (slot);
+    const auto band = detector ? fixedTitle : "Band " + juce::String (slot);
     setTitle ((fixed ? fixedTitle : band) + " quick controls");
     bypass.setTitle (band + " Bypass");
     deleteButton.setTitle ("Delete " + band);
     more.setTitle (band + " menu");
     shape->setTitle (band + " Shape");
     closeStrip();
-    fade.jump (editing.band (slot).eq.bypass ? tokens::motion::bypassedAlpha : 1.0f);
+    resized();
+    // An inactive detector is still editable. Reserve the disabled fade for protected bands.
+    const auto offAlpha = detector ? tokens::readout::offAlpha : tokens::motion::bypassedAlpha;
+    fade.jump (lastBypassed ? offAlpha : 1.0f);
     repaint();
 }
 
@@ -466,11 +585,19 @@ void HoverCard::refresh()
         return;
     const auto band = editing.band (slot).eq;
     bypass.setToggleState (band.bypass, juce::dontSendNotification);
-    bypass.setEnabled (editing.parameters().find (slot, field::bypass) != nullptr);
+    const bool detector = editing.parameters().isDetector (slot);
+    const bool editable = detector || ! band.bypass;
+    if (detector && band.bypass && ! lastBypassed)
+    {
+        closeStrip();
+        for (auto* value : values()) value->stop();
+    }
+    lastBypassed = band.bypass;
+    bypass.setEnabled (detector || editing.parameters().find (slot, field::bypass) != nullptr);
     deleteButton.setEnabled (editing.canDelete (slot));
-    if (band.bypass && strip != nullptr && strip->isVisible()) closeStrip();
-    shape->setEnabled (! band.bypass && editing.canChangeShape (slot));
-    frequency->setEnabled (! band.bypass && frequency->hasParameter);
+    if (! editable && strip != nullptr && strip->isVisible()) closeStrip();
+    shape->setEnabled (editable && editing.canChangeShape (slot));
+    frequency->setEnabled (editable && frequency->hasParameter);
     if (shape->shown != band.shape || shape->iconColour != bandColour())
     {
         shape->shown = band.shape;
@@ -490,16 +617,16 @@ void HoverCard::refresh()
     const bool hasRate = slope->hasParameter && hasSlope (band.shape);
     const bool layoutChanged = gain->isVisible() != hasLevel || q->isVisible() != hasQ || slope->isVisible() != hasRate;
     gain->setVisible (hasLevel);
-    gain->setEnabled (! band.bypass && hasLevel);
+    gain->setEnabled (editable && hasLevel);
     if (! hasLevel)
         gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : "No Gain";
     else
         gain->readOnlyText.clear();
     q->setVisible (hasQ);
-    q->setEnabled (! band.bypass && hasQ);
+    q->setEnabled (editable && hasQ);
     slope->setVisible (hasRate);
     const bool brickwall = isCut (band.shape) && band.brickwall;
-    slope->setEnabled (! band.bypass && hasRate && ! brickwall);
+    slope->setEnabled (editable && hasRate && ! brickwall);
     if (hasRate && ! slope->isEnabled())
     {
         const auto text = slopeText (band.slope, brickwall);
@@ -511,7 +638,8 @@ void HoverCard::refresh()
     }
     // Changing shape can exchange two rows without changing the card height.
     if (layoutChanged) resized();
-    fade.towards (band.bypass ? tokens::motion::bypassedAlpha : 1.0f);
+    const auto offAlpha = detector ? tokens::readout::offAlpha : tokens::motion::bypassedAlpha;
+    fade.towards (band.bypass && ! isFrozen() ? offAlpha : 1.0f);
 }
 
 juce::PopupMenu HoverCard::menu()
@@ -553,6 +681,12 @@ void HoverCard::resized()
     auto area = bodyArea().reduced (card::padding);
     if (fixedTitle.isNotEmpty())
     {
+        if (bypass.isVisible())
+        {
+            auto left = area.removeFromLeft (leftColumn);
+            bypass.setBounds (left.removeFromTop (button).withSizeKeepingCentre (button, button));
+            shape->setBounds (left.removeFromBottom (shapeHeight));
+        }
         area.removeFromTop (valueHeight);
         for (auto* value : values())
             if (value->isVisible()) value->setBounds (area.removeFromTop (valueHeight));
@@ -584,7 +718,7 @@ void HoverCard::paint (juce::Graphics& g)
     {
         g.setColour (colour::text2);
         g.setFont (staple::labelFont());
-        g.drawText (fixedTitle, bodyArea().reduced (card::padding).removeFromTop (valueHeight).withTrimmedLeft (4),
+        g.drawText (fixedTitle, bodyArea().reduced (card::padding).removeFromTop (valueHeight).withTrimmedLeft (4 + (bypass.isVisible() ? leftColumn : 0)),
                     juce::Justification::centredLeft, false);
     }
 

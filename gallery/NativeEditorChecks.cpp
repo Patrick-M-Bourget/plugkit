@@ -274,6 +274,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                        && liesLeftOf (plot, first<PeakMeter> (*editor, "Output dBFS", true)), "IN and OUT flank spectrum");
             }
 #endif
+            if (info.slug == "comp1" || info.slug == "gate1" || info.slug == "reverb1" || info.slug == "delay1")
+            {
+                auto* bar = first<PluginFooter> (*editor);
+                auto* key = bar ? first<FooterSelector> (*bar, "Key", true) : nullptr;
+                check (key && bar->inputReadout().getScreenBounds().getRight() <= key->getScreenBounds().getX(),
+                       "Key follows Input in the footer");
+            }
             if (ioOnly)
             {
                 auto* footer = first<PluginFooter> (*editor);
@@ -423,7 +430,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 look.setColour (Look::inkId, oldInk);
                 page.sendLookAndFeelChange();
             };
-            if (info.slug != "eq1") savePalette();
+            if (info.slug != "eq1" && info.slug != "noise1") savePalette();
             auto checkChoice = [&] (const juce::String& title) {
                 auto* control = first<staple::ChoiceChip> (*editor, title);
                 auto* study = first<staple::ChoiceChip> (page, title + " study");
@@ -589,7 +596,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* quality = first<staple::ChoiceChip> (*editor, "Quality");
                 auto* learn = first<juce::Button> (*editor, "Learn");
                 auto* clear = first<juce::Button> (*editor, "Clear Profile");
-                auto* listen = first<juce::Button> (*editor, "Listen Removed");
+                auto* listen = first<staple::IconButton> (*editor, "Listen Removed");
                 auto* plot = first<NoiseView> (*editor);
                 auto* footer = first<PluginFooter> (*editor);
                 auto* detection = first<staple::SectionTab> (*editor, "Detection");
@@ -605,7 +612,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* p = processor.parameterState().getParameter (id);
                     p->setValueNotifyingHost (p->convertTo0to1 (value));
                 };
-                check (presets.size() == 4 && ! learn->isEnabled() && ! clear->isVisible(), "Live and factory presets");
+                auto* amount = first<staple::Wheel> (*editor, "Amount", true);
+                if (! amount) return false;
+                check (presets.size() == 4 && learn->isEnabled() && ! clear->isVisible() && algorithm->isEnabled()
+                       && processor.getLatencySamples() == 1024 && amount->knob().isPowerOn()
+                       && ! amount->powerBounds().isEmpty() && std::abs (amount->knob().getValue() - 50) < 0.01,
+                       "Monitor opens with Amount editable at 50% before Learn");
                 page.layOut (800);
                 checkFit ("narrow fit");
                 save ("-narrow", viewport);
@@ -631,6 +643,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* studyAlgorithm = first<staple::ChoiceChip> (*footerStudy, "Algorithm");
                     auto* studyTiming = first<staple::SectionTab> (*panelStudy, "Timing");
                     if (! studyQuality || ! studyMode || ! mode || ! studyTiming || ! studyAlgorithm) return false;
+                    auto* studyAmount = first<staple::Wheel> (*panelStudy, "Amount");
+                    if (! studyAmount) return false;
+                    studyAmount->knob().setValue (61, juce::sendNotificationSync);
+                    check (waitFor ([&] { return std::abs (amount->knob().getValue() - 61) < 0.01; }), "pre-Learn Amount linked");
+                    set ("denoise_enabled", 0);
+                    check (waitFor ([&] { return ! amount->knob().isPowerOn() && ! algorithm->isEnabled(); }), "Denoise off");
+                    save ("-off");
+                    set ("denoise_amount", 50);
+                    studyQuality->pick (0);
+                    check (waitFor ([&] { return processor.getLatencySamples() == 0 && ! learn->isEnabled(); }), "Live preparation");
                     set ("hum_enabled", 1);
                     set ("hum_frequency", 50);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 50) < 0.01; })
@@ -643,6 +665,17 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (waitFor ([&] { return processor.getLatencySamples() == 1024 && learn->isEnabled()
                         && std::abs (plot->fundamentalHz() - 50) < 0.01; }), "Monitor preparation retains Hum");
                     check (mode->getButtonText() == "Gated" && quality->getButtonText() == "Monitor", "linked Hum and Quality studies");
+                    for (const auto* name : { "Harmonics", "Range" })
+                    {
+                        auto* ring = first<staple::ParameterRing> (*panelStudy, name);
+                        auto* linked = first<staple::ParameterRing> (*editor, name);
+                        if (! ring || ! linked) return false;
+                        const auto previous = ring->getValue();
+                        ring->setValue (previous + 1.0, juce::sendNotificationSync);
+                        check (waitFor ([&] { return juce::approximatelyEqual (linked->getValue(), previous + 1.0); }),
+                               "Noise1 ring edit reaches the editor");
+                        ring->setValue (previous, juce::sendNotificationSync);
+                    }
                     set ("hum_frequency", 60);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
                     learn->onClick();
@@ -652,7 +685,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (waitFor ([&] { return processor.display().activated && ! plot->isCapturing(); }, 150)
                            && plot->hasOverlay(), "Learn accepts generated noise");
                     check (clear->isVisible() && clear->getButtonText() == "Clear Profile", "stored profile action");
+                    check (waitFor ([&] { return algorithm->isEnabled(); }), "Denoise controls reflect the learned profile");
                     save ("-profile");
+                    savePalette(); // Review colour with active controls and a learned profile.
                     learn->onClick();
                     pump (160);
                     learn->onClick();
@@ -664,7 +699,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const auto original = caption->getBounds();
                     listen->setToggleState (true, juce::sendNotificationSync);
                     pump (240);
-                    check (processor.listeningRemoved() && listen->getButtonText() == "Stop Listening", "Listen Removed");
+                    check (processor.listeningRemoved() && listen->isLit() && listen->getTitle() == "Stop Listening", "Listen Removed");
                     check (caption->getName() == "REMOVED" && caption->getBounds() == original
                            && caption->textWidth() <= caption->getWidth() && inputCaption->getRight() <= caption->getX(),
                            "audition caption stays aligned and fits");
@@ -704,7 +739,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (520);
                     check (! processor.listeningRemoved() && plot->hasOverlay() && ! learn->isEnabled()
                            && EditorShell::signalActivity (*plot) <= 0, "quiet bypass retains profile");
-                    check (caption->getName() == "OUT" && listen->getButtonText() == "Listen Removed", "bypass restores output caption and action");
+                    check (caption->getName() == "OUT" && ! listen->isLit() && listen->getTitle() == "Listen Removed", "bypass restores output caption and action");
                     save ("-bypass");
                     studies.set ("bypass", 0);
                     pump (480);
@@ -1488,20 +1523,61 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* wheel = first<staple::Knob> (*editor, "Threshold", true);
                 if (! spectrum || ! level || ! wheel || ! spectrum->onClick || ! level->onClick) return false;
                 const auto before = wheel->getScreenBounds();
-                if (! checkAudition ("Detection Audition")) return false;
+                if (! checkAudition ("Key Listen")) return false;
                 auto* curveTab = first<juce::Button> (*editor, "Curve", true);
                 if (! curveTab || ! curveTab->onClick) return false;
                 curveTab->onClick();
                 pump (200);
-                if (! checkAudition ("Detection Audition")) return false;
+                if (! checkAudition ("Key Listen")) return false;
                 save ("-curve");
                 spectrum->onClick();
                 pump (360);
-                check (first<FooterReadout> (*editor, "Detection High-Pass Frequency", true) != nullptr, "detector frequency");
+                auto* eqView = first<eq::EqDisplay> (*editor, {}, true);
+                if (! eqView) return false;
+                check (! first<staple::SectionTab> (*editor, "Low Cut", true), "detector is edited on the graph");
+                const auto initialHz = studies.parameterState().getRawParameterValue ("comp_hp_frequency")->load();
+                const auto initialPower = studies.parameter ("comp_hp_on").getValue();
+                studies.set ("comp_hp_on", 0);
+                pump (150);
+                auto nodeCentre = [&] (int slot) {
+                    auto* node = first<juce::Component> (*eqView, "Band " + juce::String (slot), true);
+                    return node ? eqView->getLocalPoint (node, node->getLocalBounds().getCentre()).toFloat() : juce::Point<float>();
+                };
+                const auto down = pointerAt (*eqView, nodeCentre (1), juce::ModifierKeys::leftButtonModifier, 1);
+                eqView->mouseDown (down);
+                const auto drag = down.withNewPosition (down.position.translated (145, 0));
+                eqView->mouseDrag (drag);
+                eqView->mouseUp (pointerAt (*eqView, drag.position, {}, 1));
+                pump (240);
+                check (studies.parameter ("comp_hp_on").getValue() > 0.5f, "drag activates low cut");
                 check (wheel->getScreenBounds() == before, "Detector keeps the row in place");
                 checkFit ("detection fit");
                 save ("-detection");
-                if (! checkAudition ("Detection Audition")) return false;
+                auto showCard = [&] (int slot, const char* suffix) {
+                    eqView->mouseMove (pointerAt (*eqView, nodeCentre (slot), {}));
+                    pump (staple::tokens::bandHoverCard::restMs + 140);
+                    auto* hover = first<eq::HoverCard> (*editor, {}, true);
+                    auto* value = hover ? first<eq::HoverCard::Value> (*hover, {}, true) : nullptr;
+                    check (hover && hover->shownSlot() == slot && value && value->isEnabled(), "editable detector card");
+                    save (suffix);
+                    eqView->pressedInEditor (level);
+                };
+                showCard (1, "-detection-card");
+                if (pass == 0)
+                {
+                    editor->setSize (1060, 680);
+                    studies.set ("comp_band_on", 1);
+                    studies.set ("comp_band_shape", 2);
+                    pump (200);
+                    showCard (2, "-detection-narrow");
+                    studies.set ("comp_band_shape", 0);
+                    studies.set ("comp_band_on", 0);
+                    editor->setSize (test->width, test->height);
+                }
+                studies.set ("comp_hp_on", initialPower);
+                studies.set ("comp_hp_frequency", initialHz);
+                pump (180);
+                if (! checkAudition ("Key Listen")) return false;
                 level->onClick();
                 pump (360);
             }
@@ -2071,12 +2147,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (150);
                 check (slope && slope->isEnabled() && ahead && ahead->isEnabled(), "detector controls restored");
                 check (ratio->isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
-                for (const char* name : { "Gate Lookahead On", "Low Cut", "High Cut" })
+                for (const char* name : { "Gate Lookahead On" })
                 {
                     auto* button = first<juce::Button> (*editor, name, true);
                     check (button && button->isEnabled() && button->getToggleState(), name);
                 }
                 check (first<eq::EqDisplay> (*editor, "EQ Display", true) != nullptr, "shared detector EQ");
+                auto* graph = first<eq::EqDisplay> (*editor, {}, true);
+                auto* low = graph ? first<juce::Component> (*graph, "Band 1", true) : nullptr;
+                if (! low) return false;
+                graph->mouseMove (pointerAt (*graph, graph->getLocalPoint (low, low->getLocalBounds().getCentre()).toFloat(), {}));
+                pump (staple::tokens::bandHoverCard::restMs + 140);
+                check (first<eq::HoverCard> (*editor, {}, true) != nullptr, "Gate filter card");
+                save ("-detector-card");
+                graph->pressedInEditor (views);
                 save ("-detector-theme");
                 views->segment (0).onClick();
             }
@@ -2185,11 +2269,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         pump (120);
         auto* editor = first<EditorShell> (page);
         auto* key = editor ? first<FooterSelector> (*editor, "Key", true) : nullptr;
-        if (! key) return false;
+        auto* listen = editor ? first<staple::IconButton> (*editor, "Key Listen", true) : nullptr;
+        if (! key || ! listen || ! listen->isEnabled()) return false;
+        listen->setState (juce::Button::buttonDown);
+        pump (80);
+        if (! listen->getToggleState()) return false;
         const auto width = key->getWidth();
         key->chip().pick (1);
         pump (180);
-        if (key->chip().getButtonText() != "No bus" || key->getWidth() != width)
+        if (key->chip().getButtonText() != "No bus" || key->getWidth() != width
+            || listen->isEnabled() || listen->getToggleState())
         {
             std::cerr << slug << " failed unavailable sidechain indication" << std::endl;
             ok = false;
@@ -2199,7 +2288,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             || ! folder.getChildFile (slug + "-no-bus.png").replaceWithData (png.getData(), png.getDataSize())) return false;
         key->chip().pick (0);
         pump (120);
-        if (key->chip().getButtonText() != "Internal") return false;
+        if (key->chip().getButtonText() != "Internal" || ! listen->isEnabled() || listen->getToggleState()) return false;
         root.removeChildComponent (&page);
     }
     // Return after visiting every other editor. Recreate the UI at a new

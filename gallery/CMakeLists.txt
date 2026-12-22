@@ -87,6 +87,8 @@ endif()
 file(GLOB_RECURSE manual_files CONFIGURE_DEPENDS "${manual_source}/*.md" "${manual_source}/*.png")
 set_property(TARGET plugkit_gallery APPEND PROPERTY LINK_DEPENDS "${manual_files}")
 add_custom_command(TARGET plugkit_gallery POST_BUILD
+    # Incremental builds must drop retired screenshots from the generated bundle.
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${manual_destination}/images"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${manual_source}" "${manual_destination}"
     VERBATIM)
 # The plain guides are always bundled. Add linked HTML when Python-Markdown is available.

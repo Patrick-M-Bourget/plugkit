@@ -13,6 +13,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
+#include <array>
 #include <vector>
 
 namespace plugkit::ui::eq
@@ -73,6 +74,24 @@ public:
     // Stereo Placement changed: one of the plugin's own controls shown as a Band. Its In Use reads true unless it has
     // a parameter for it.
     void setFixed (int slot, const BandSettings& fallback);
+    // Opt a fixed detector node into direct activation on edit. Power is positive,
+    // unlike EQ bypass. Only a free detector band supplies the three-shape choice.
+    struct Detector
+    {
+        juce::RangedAudioParameter *enabled = nullptr, *shape = nullptr;
+    };
+    void setDetector (int slot, juce::RangedAudioParameter& enabled, juce::RangedAudioParameter* shape = nullptr)
+    {
+        detectors[static_cast<size_t> (slot - 1)] = { &enabled, shape };
+    }
+    const Detector& detector (int slot) const { return detectors[static_cast<size_t> (slot - 1)]; }
+    bool isDetector (int slot) const { return slot >= 1 && slot <= slots() && detector (slot).enabled != nullptr; }
+    bool detectorOnly() const
+    {
+        return ! detectors.empty() && std::all_of (detectors.begin(), detectors.end(), [] (const Detector& d) { return d.enabled != nullptr; });
+    }
+    static constexpr std::array detectorShapes { Shape::Bell, Shape::LowShelf, Shape::HighShelf };
+
     // Use the product's name for a permanent filter, independently of the host parameter ID.
     void setFixedName (int slot, juce::String name) { fixedNames[static_cast<size_t> (slot - 1)] = std::move (name); }
     const juce::String& fixedName (int slot) const { return fixedNames[static_cast<size_t> (slot - 1)]; }
@@ -110,6 +129,7 @@ private:
     int numSlots;
     IdOf idOf;
     std::vector<ExtraField> extras;
+    std::vector<Detector> detectors;
     std::vector<bool> fixed;
     std::vector<juce::String> fixedNames;
     std::vector<BandSettings> fallbacks;

@@ -13,12 +13,12 @@
 namespace staple
 {
 
-// Staple's text button (HANDOFF.md §1.2). Filled: fill1 with r2 corners, its text in fs2 or fs3 at 500,
-// with an optional chevron after it (the Display Range chip's 8 px dropdown, the Analyzer button's
-// 10 px dropdown). Plain: text only, with a fill1 box on hover (A/B Compare, Copy, the footer readouts, the
-// Preset browser's actions). Numbers keep their width (Manrope's tabular figures). Hover lights it
-// (staple::lit); disabled, it dims to 35 %. A screen reader reads it as a button by its title, or,
-// for a chip whose text is a value (setTextIsValue), reads that text as its value.
+// Dropdowns keep their hit bounds and show a surface only during interaction.
+// Shared with native ComboBoxes. The caller draws the label and down chevron.
+void paintSelectorSurface (juce::Graphics&, const juce::Component&, juce::Rectangle<float>, bool hovered, bool active);
+
+// Non-selector buttons retain the filled and plain treatments. Numbers use
+// tabular figures and accessibility handlers expose the action or its value.
 class TextChip : public juce::Button
 {
 public:
@@ -44,8 +44,7 @@ public:
 
     TextChip (const juce::String& text, Look look, float fontSize = tokens::size::fs3, Weight weight = Weight::medium);
 
-    // Footer dropdowns share the row's background. Elsewhere the same selector
-    // retains its normal filled surface, including inside floating panels.
+    // Mark the footer for controls such as PillButton that adapt to its layout.
     static void markFooter (juce::Component& footer);
 
     // Shows the default chevron, the Display Range chip's, or none.
@@ -71,6 +70,7 @@ public:
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
 
 protected:
+    void setMenuOpen (bool open);
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     juce::Font textFont() const;
     // The width it needs to show this text, with its padding and chevron.
@@ -86,6 +86,7 @@ private:
     float paddingLeft, paddingRight;
     std::optional<Chevron> chevron;
     std::optional<juce::Justification> justification;
+    bool menuOpen = false;
     bool textIsValue = false;
     std::optional<juce::Colour> fixedInk;
 };

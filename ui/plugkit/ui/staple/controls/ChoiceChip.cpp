@@ -64,7 +64,10 @@ void ChoiceChip::openMenu()
     auto options = juce::PopupMenu::Options().withTargetComponent (this);
     if (config.menuWidth > 0) options = options.withMinimumWidth (config.menuWidth);
     if (config.rowHeight > 0) options = options.withStandardItemHeight (config.rowHeight);
-    plugkit::ui::showChoiceMenu (menu(), *this, options);
+    setMenuOpen (true);
+    plugkit::ui::showChoiceMenu (menu(), *this, options, [safe = juce::Component::SafePointer<ChoiceChip> (this)] (int) {
+        if (safe) safe->setMenuOpen (false);
+    });
 }
 
 ChoiceChip::~ChoiceChip() { endStep(); }

@@ -69,7 +69,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 
 Turn the outer ring of **Width** to raise **Duck**. When the key plays, the echoes recede. Listen for the sound coming back between phrases. The dot marks the amount you set and the brighter arc shows the current reduction. At 100%, a strong key can reduce the wet level by 24 dB. Double-click the ring for zero. Duck works even with Gate off.
 
-Choose **Key** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/delay1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
+Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/delay1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
 Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Release to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
 

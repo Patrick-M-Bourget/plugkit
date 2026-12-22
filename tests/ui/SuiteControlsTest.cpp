@@ -286,6 +286,10 @@ TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo s
     auto& sw = host.add (std::make_unique<staple::SegmentedSwitch> (host.parameter (TestProcessor::placementId)),
                          { 10, 10, 400, staple::SegmentedSwitch::height });
     CHECK (sw.getTitle() == "Stereo Placement");
+    const auto track = [&] { return sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (6, 5); };
+    CHECK (track().getAlpha() > 0);
+    sw.setNavigation (true);
+    CHECK (track().getAlpha() == 0);
     CHECK (sw.segment (2).getTitle() == TestProcessor::placementNames()[2]);
     const int steps = history.undoSteps();
 
@@ -310,6 +314,9 @@ TEST_CASE ("A segmented switch inherits the editor surface and dims its selectio
     sw.setLookAndFeel (&look);
     sw.setSize (200, staple::SegmentedSwitch::height);
     const auto face = [&] { return sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (16, sw.getHeight() / 2); };
+    // View navigation is transparent. A choice on the same control uses a quiet track.
+    CHECK (face().getAlpha() == 0);
+    sw.setNavigation (false);
     const auto enabled = face();
     CHECK (enabled.getGreen() > enabled.getRed() + 20);
     sw.setEnabled (false);

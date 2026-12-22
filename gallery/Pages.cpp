@@ -494,6 +494,15 @@ void wheelExamples (PageContext& page)
         s.setHoverTarget (wheel.knob());
     }
     {
+        auto& s = page.add ("Wheel   /   Face power", controls + "Wheel.h + PowerToggle.h",
+                            "Click the power symbol or press Space to switch Denoise. Drag the value to adjust Amount. Switching off keeps your setting.", 250, 240);
+        auto& wheel = s.make<staple::Wheel> (page.parameter ("wheel_amount"), "Amount", refined::wheelCompact, percent);
+        wheel.setLook (staple::Knob::Look::refined);
+        s.make<staple::PowerToggleAttachment> (wheel.knob(), page.parameter ("wheel_power"));
+        s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 125, 120 }));
+        s.setHoverTarget (wheel.knob());
+    }
+    {
         auto& s = page.add ("Wheel   /   Satellite and dots", controls + "Wheel.h  setSatellite, setChoiceDots, setLook (refined)",
                             "Turn the main Knob for Decay, the smaller one for Size, or click a dot for Space. Reverb1 also lets you drag between spaces.", 300, 270);
         auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheel, [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); });
@@ -652,11 +661,16 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     };
     if (name == "gate1")
     {
+        choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.", keyConfig());
         choice ("gate_source", "Source", "Resets timing, Ratio, Knee, Hysteresis and filters. Turns Lookahead off. Keeps Threshold and Depth.", FooterSelector::presetChoice());
         s.make<gate::Character> (p.parameter ("gate_character")).mount (footer);
         choice ("gate_mode", "Mode", "Gate cuts the gaps. Duck turns the sound down while the key plays.");
-        choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.", keyConfig());
         s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead")).mount (footer);
+    }
+    if (name == "delay1" || name == "reverb1")
+    {
+        auto& key = choice (name == "delay1" ? "delay_key" : "reverb_key", "Key", "Choose the key for Duck and Gate.", keyConfig());
+        WetGateBinding::helpKey (key.chip(), WetGateBinding::KeyFeed::simulated);
     }
     if (name == "delay1")
     {
@@ -677,11 +691,6 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
         choice ("delay_change", "Time Change", "Glide to a new time, jump immediately or follow the selected style.");
     }
 
-    if (name == "delay1" || name == "reverb1")
-    {
-        auto& key = choice (name == "delay1" ? "delay_key" : "reverb_key", "Key", "Choose the key for Duck and Gate.", keyConfig());
-        WetGateBinding::helpKey (key.chip(), WetGateBinding::KeyFeed::simulated);
-    }
     if (name == "delay1")
     {
         auto& start = choice ("delay_start", "Start", "Choose which side plays the first Ping-Pong repeat.");
@@ -1027,6 +1036,31 @@ void delayPage (PageContext& page)
 void switchesPage (PageContext& page)
 {
     {
+        auto& s = page.add ("View navigation", controls + "SegmentedSwitch.h  +  ViewSelector.h",
+                            "Choose a view with the tabs, then step through the same views with the arrows or menu below. These choices leave the sound alone.", 390, 100);
+        auto& selector = s.make<staple::ViewSelector> ("Display view");
+        selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
+        selector.setNavigationEnabled (true);
+        auto& tabs = s.make<staple::SegmentedSwitch> ("Display tabs", selector.getChoices(),
+                                                      [&selector] (int index) { selector.setCurrent (index); });
+        selector.onChange = [&tabs] (int index) { tabs.setChosen (index); };
+        s.place (tabs, { (390 - tabs.idealWidth()) / 2, 8, tabs.idealWidth(), tabs.height });
+        s.place (selector, { 71, 52, 248, 36 });
+        s.setHoverTarget (tabs.segment (1));
+    }
+    {
+        auto& s = page.add ("Parameter choices", controls + "SegmentedSwitch.h  +  ChoiceChip.h",
+                            "Change Space with the switch or dropdown. Both edit the same parameter. Use the menu or press Up and Down on the value.", 390, 100);
+        auto& space = page.parameter ("space");
+        auto& sw = s.make<staple::SegmentedSwitch> (space);
+        sw.setRefined (true);
+        auto& history = s.make<plugkit::ui::EditHistory> (page.processor);
+        auto& menu = s.make<plugkit::ui::FooterSelector> (space, history, "Space");
+        s.place (sw, { (390 - sw.idealWidth()) / 2, 8, sw.idealWidth(), sw.height });
+        s.place (menu, { (390 - menu.getIdealWidth()) / 2, 56, menu.getIdealWidth(), sw.height });
+        s.setHoverTarget (menu.chip());
+    }
+    {
         auto& s = page.add ("SectionTab", controls + "SectionTab.h  setToggle, setIcon, setOpener",
                             "Sync toggles directly. Gate opens a drawer. Its power switch lives inside.", 470, 44);
         auto& syncOff = s.make<staple::SectionTab> ("Sync");
@@ -1051,22 +1085,6 @@ void switchesPage (PageContext& page)
         }
     }
     {
-        auto& s = page.add ("ViewSelector", controls + "ViewSelector.h  setChoices, setCurrent",
-                            "Step through views with the arrows or open the centre menu. Left and right keys also change views.", 300, 68);
-        auto& selector = s.make<staple::ViewSelector>();
-        selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
-        selector.setNavigationEnabled (true);
-        s.place (selector, { 26, 16, 248, 36 });
-    }
-    {
-        auto& s = page.add ("SegmentedSwitch", controls + "SegmentedSwitch.h",
-                            "Choose a space. The accent follows the selected label. Hover another choice to preview its feedback.", 300, 44);
-        auto& sw = s.make<staple::SegmentedSwitch> (page.parameter ("space"));
-        sw.setRefined (true);
-        s.place (sw, { 0, 10, sw.idealWidth(), staple::SegmentedSwitch::height });
-        s.setHoverTarget (sw.segment (sw.chosen() == 1 ? 0 : 1));
-    }
-    {
         auto& s = page.add ("PillButton", controls + "PillButton.h  setCompact (Icon)",
                             "Two text toggles and a compact toggle with an icon beside its label.", 300, 44);
         auto& off = s.make<staple::PillButton> ("Analyzer");
@@ -1079,15 +1097,6 @@ void switchesPage (PageContext& page)
         s.place (off, { 0, 10, off.idealWidth(), 24 });
         s.place (on, { off.idealWidth() + 12, 10, on.idealWidth(), 24 });
         s.place (compact, { off.idealWidth() + on.idealWidth() + 24, 10, compact.idealWidth(), 24 });
-    }
-    {
-        auto& s = page.add ("TextChip", controls + "TextChip.h  Look::filled, Look::plain, setChevron",
-                            "Small text buttons: filled with a chevron for a menu (12 dB), plain for a word (A/B).", 200, 44);
-        auto& filled = s.make<staple::TextChip> ("12 dB", staple::TextChip::Look::filled);
-        filled.setChevron (true);
-        auto& plain = s.make<staple::TextChip> ("A/B", staple::TextChip::Look::plain);
-        s.place (filled, { 0, 10, filled.getIdealWidth(), 22 });
-        s.place (plain, { filled.getIdealWidth() + 16, 10, plain.getIdealWidth(), 22 });
     }
     {
         auto& s = page.add ("SectionIcons over a knob", controls + "SectionIcons.h  attachBypass, setCard",
@@ -1625,6 +1634,7 @@ plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s
     refresh();
     auto& layer = page.parameter ("eq_layer");
     auto& picker = s.make<staple::SegmentedSwitch> (layer);
+    picker.setNavigation (true);
     picker.setRefined (true);
     place (picker, { pickerX, 10, picker.idealWidth(), picker.height });
     s.make<juce::ParameterAttachment> (layer, [&post, &decay] (float index) {
@@ -2167,32 +2177,6 @@ void tooltipsPage (PageContext& page)
 
 using CompressorState = std::shared_ptr<preview::Compressor>;
 
-void followDetectorPower (PageContext& page, Specimen& s, juce::Component& control, const juce::String& id)
-{
-    const auto* bypass = id.startsWith ("band3_") ? "band3_bypass"
-                       : id == "detect_low" || id == "comp_hp_slope" ? "hp_bypass" : "lp_bypass";
-    s.make<juce::ParameterAttachment> (page.parameter (bypass), [&control] (float off) {
-        control.setEnabled (off < 0.5f);
-    }).sendInitialUpdate();
-}
-
-void detectionButtons (PageContext& page, Specimen& s, juce::Component& parent, int centre, int y, int gap)
-{
-    for (auto [id, name] : { std::pair { "hp_bypass", "Low Cut" }, { "band3_bypass", "Free Band" }, { "lp_bypass", "High Cut" } })
-    {
-        auto& button = s.make<staple::PillButton> (name);
-        button.setClickingTogglesState (true);
-        auto& attachment = s.make<juce::ParameterAttachment> (page.parameter (id), [&button] (float bypass) {
-            button.setToggleState (bypass < 0.5f, juce::dontSendNotification);
-        });
-        attachment.sendInitialUpdate();
-        button.onClick = [&button, &attachment] { attachment.setValueAsCompleteGesture (button.getToggleState() ? 0 : 1); };
-        parent.addAndMakeVisible (button);
-        button.setBounds (juce::Rectangle<int> (button.idealWidth(), 24).withCentre ({ centre, y }));
-        centre += gap;
-    }
-}
-
 staple::IconButton& autoReleaseAction (PageContext& page, Specimen& s)
 {
     auto& button = s.make<staple::IconButton> ("Auto Release", staple::Icon::automatic);
@@ -2207,25 +2191,16 @@ staple::IconButton& autoReleaseAction (PageContext& page, Specimen& s)
 void compressorDetection (PageContext& page, const CompressorState& model)
 {
     using namespace plugkit::ui;
-    auto& s = page.add ("comp1   /   Detection EQ", "EqDisplay + BandParameters + BandEditing",
-                        "Enable Low Cut, Free Band or High Cut to edit it. Drag cuts horizontally. Drag the free band for frequency and gain, or scroll for Q.", 632, 372);
+    auto& s = page.add ("comp1   /   Detection EQ", "EqDisplay + HoverCard",
+                        "Drag a node to activate it over the simulated filtered key. Hover to adjust its values or switch it off.", 632, 268);
     s.keep (model);
     staple::markOverlayLayer (s.stage());
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& display = s.make<eq::EqDisplay> (*model, edit);
-    s.place (display, { 0, 0, 632, 222 });
-    int x = 1;
-    for (auto [id, label] : { std::pair { "detect_low", "Low Cut" }, { "comp_hp_slope", "Slope" },
-                              { "band3_frequency", "Frequency" }, { "band3_gain", "Gain" }, { "band3_q", "Q" },
-                              { "comp_lp_slope", "Slope" }, { "detect_high", "High Cut" } })
-    {
-        auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), label, refined::small);
-        dial.setLook (staple::Knob::Look::refined, juce::String (id) == "band3_gain" ? staple::Icon::inflate : staple::Icon::tone);
-        followDetectorPower (page, s, dial.knob(), id);
-        s.place (dial, { x, 272, 90, dial.idealHeight() });
-        x += 90;
-    }
-    detectionButtons (page, s, s.stage(), 91, 244, 225);
+    display.cardDuringDrag = true;
+    display.setHasFocusOutline (true);
+    display.setDisplayHelp ("Drag a node to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
+    s.place (display, s.stageBounds());
 
 }
 

@@ -102,3 +102,74 @@ TEST_CASE ("A mapped high cut exposes editable resonance in native units instead
     CHECK (host.visible ("Band 3 Slope") == nullptr);
     CHECK (host.visible ("Band 3 Q") == nullptr);
 }
+
+TEST_CASE ("Detector cards wake only on a real edit and a single undo restores power and value")
+{
+    CardHost host;
+    auto* power = host.processor.state.getParameter ("band2_in_use");
+    auto* cutoff = host.processor.state.getParameter ("low_cut");
+    host.parameters.setDetector (1, *power);
+    host.card.show (1, { 6.0f, 78.0f }, host.layer.getLocalBounds());
+    auto* value = host.visible ("Low Cut");
+    REQUIRE (value != nullptr);
+    CHECK (value->isEnabled());
+    CHECK_FALSE (value->commitTypedText ("invalid"));
+    cutoff->setValueNotifyingHost (0.0f);
+    REQUIRE (value->commitTypedText ("10 Hz"));
+    CHECK (host.editing.band (1).eq.bypass);
+    CHECK (host.history.undoSteps() == 0);
+    REQUIRE (value->commitTypedText ("1.25k"));
+    CHECK_FALSE (host.editing.band (1).eq.bypass);
+    CHECK_THAT (host.editing.band (1).eq.frequency, Catch::Matchers::WithinAbs (1250.0, 0.01));
+    CHECK (host.history.undoSteps() == 1);
+    host.history.undo();
+    CHECK (host.editing.band (1).eq.bypass);
+    CHECK_THAT (host.editing.band (1).eq.frequency, Catch::Matchers::WithinAbs (10.0, 0.01));
+    host.history.redo();
+    CHECK_FALSE (host.editing.band (1).eq.bypass);
+    CHECK_THAT (host.editing.band (1).eq.frequency, Catch::Matchers::WithinAbs (1250.0, 0.01));
+}
+
+TEST_CASE ("The free detector card offers only Bell and the two shelves with power and no delete")
+{
+    CardHost host;
+    auto& state = host.processor.state;
+    host.parameters.setFixed (2, { .shape = plugkit::Shape::Bell });
+    host.parameters.setFixedName (2, "Free Band");
+    host.parameters.setDetector (2, *state.getParameter ("band2_in_use"), state.getParameter ("band2_shape"));
+    host.layer.setSize (380, 216);
+    const juce::Point<int> node { 190, 108 };
+    host.card.show (2, node.toFloat(), host.layer.getLocalBounds());
+    juce::Button* shape = nullptr;
+    juce::Button* power = nullptr;
+    for (auto* c : host.card.getChildren())
+        if (auto* b = dynamic_cast<juce::Button*> (c); b && b->isVisible())
+        {
+            if (b->getName() == "Hover Card Shape") shape = b;
+            else if (b->getName() == "Hover Card Bypass") power = b;
+            else FAIL ("Unexpected action on detector card");
+        }
+    REQUIRE (power != nullptr);
+    CHECK (power->isEnabled());
+    REQUIRE (shape != nullptr);
+    CHECK (shape->isEnabled());
+    shape->onClick();
+    auto* strip = host.card.shapeStrip();
+    REQUIRE (strip != nullptr);
+    REQUIRE (strip->getNumChildComponents() == 3);
+    CHECK (host.layer.getLocalBounds().contains (strip->getBounds()));
+    CHECK_FALSE (strip->getBounds().intersects (host.card.body()));
+    CHECK_FALSE (strip->getBounds().contains (node));
+    CHECK (strip->getChildComponent (0)->getName() == "Bell");
+    CHECK (strip->getChildComponent (1)->getName() == "Low Shelf");
+    auto* high = dynamic_cast<juce::Button*> (strip->getChildComponent (2));
+    REQUIRE (high != nullptr);
+    REQUIRE (high->getName() == "High Shelf");
+    high->onClick();
+    CHECK (host.card.shapeStrip() == nullptr);
+    CHECK_FALSE (host.editing.band (2).eq.bypass);
+    CHECK (host.editing.band (2).eq.shape == plugkit::Shape::HighShelf);
+    host.history.undo();
+    CHECK (host.editing.band (2).eq.bypass);
+    CHECK (host.editing.band (2).eq.shape == plugkit::Shape::Bell);
+}

@@ -211,3 +211,37 @@ TEST_CASE ("An extra field set on add only when asked keeps its slot's value as 
     REQUIRE (editing.paste ({ eq::CopiedBand { { "frequency", 800.0 } } }) == std::vector<int> { 3 });
     CHECK_THAT (parameters.value (3, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
 }
+
+TEST_CASE ("Detector mapping restricts shape choices, wake-up and group activation to the intended filter")
+{
+    Host host;
+    auto& state = host.processor.state;
+    eq::BandParameters bands (state, 2, [] (int slot, const juce::String& name) -> juce::String {
+        if (slot == 1) return name == eq::field::frequency ? "low_cut" : "";
+        if (name == eq::field::frequency || name == eq::field::q || name == eq::field::gain) return "band2_" + name;
+        return {};
+    });
+    bands.setFixed (1, eqtest::lowCutBand());
+    bands.setFixed (2, {});
+    bands.setDetector (1, *state.getParameter ("band2_bypass"));
+    bands.setDetector (2, *state.getParameter ("band3_bypass"), state.getParameter ("band2_placement"));
+    eq::BandEditing edit (bands, host.history);
+    edit.setShape (2, plugkit::Shape::Notch);
+    edit.scaleQ ({ 1, 2 }, 2);
+    edit.nudge ({ 1, 2 }, 1, 1);
+    CHECK (bands.read (1).eq.bypass);
+    CHECK (bands.read (2).eq.bypass);
+    CHECK (host.history.undoSteps() == 0);
+    edit.setShape (2, plugkit::Shape::HighShelf);
+    CHECK_FALSE (bands.read (2).eq.bypass);
+    CHECK (bands.read (2).eq.shape == plugkit::Shape::HighShelf);
+    CHECK (host.history.undoSteps() == 1);
+    host.history.undo();
+    CHECK (bands.read (2).eq.bypass);
+    CHECK (bands.read (2).eq.shape == plugkit::Shape::Bell);
+    edit.scaleQ (2, 2);
+    CHECK_FALSE (bands.read (2).eq.bypass);
+    CHECK_THAT (bands.read (2).eq.q, WithinRel (2.0, 1.0e-4));
+    host.history.undo();
+    CHECK (bands.read (2).eq.bypass);
+}

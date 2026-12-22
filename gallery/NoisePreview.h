@@ -15,14 +15,14 @@ struct NoisePreview
     void mount (PageContext& page, const std::function<void()>& reflow)
     {
         auto& panel = page.add ("noise1   /   Hum, Denoise and Expand", "noise1/plugin/Body.h   Controls",
-                                "Tune the 60 Hz hum during playback. The Frequency ring sets Q and the Threshold ring sets hysteresis. Choose Gated to try Detection. Open Timing to shape Expand.", 1080, noise1::Controls::stripHeight);
+                                "Click power on Depth for Hum, Amount for Denoise or Threshold for Expand. Drag the faces for values and the outer rings for Q, Harmonics, Hysteresis and Range.", 1080, noise1::Controls::stripHeight);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
         fit (panel, *controls, 1080, [c = controls] {
             return noise1::Controls::stripHeight + (c->drawerOpen() ? noise1::Controls::cardSpace : 0);
         });
         auto& strip = page.add ("noise1   /   Quality, algorithm and levels", "noise1/plugin/PluginEditor.h   Footer",
-                                "Live has no delay. Choose Monitor or Studio to learn a profile. Turn on Denoise and compare Wiener and Subtraction under Algorithm.", 960, 40);
+                                "Monitor starts ready to Learn. Compare Wiener and Subtraction on the same profile. Live runs Hum and Expand without latency.", 960, 40);
         auto& footer = strip.make<noise1::Footer> (owner);
         footer.uiScaleMenu().onPicked = [&p = owner] (int) {
             if (auto* editor = dynamic_cast<noise1::PluginEditor*> (p.getActiveEditor()))
@@ -47,7 +47,7 @@ struct NoisePreview
     void update (double rate, int block)
     {
         const auto state = owner.display();
-        controls->update (state);
+        controls->refreshAvailability();
         learning = state.capture.state == noise1::PluginProcessor::Learner::State::capturing;
         // Only Quality changes the host latency. Hum edits must reach the
         // running processor without interrupting playback or audition.
@@ -83,7 +83,7 @@ struct NoisePreview
 
     noise1::PluginProcessor& owner;
     noise1::Controls* controls = nullptr;
-    noise1::Quality lastQuality = noise1::Quality::live;
+    noise1::Quality lastQuality = owner.requestedQuality();
     juce::Random hiss { 20261217 };
     bool learning = false;
     int settled = 0;

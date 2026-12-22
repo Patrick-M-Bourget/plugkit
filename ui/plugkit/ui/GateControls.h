@@ -181,7 +181,6 @@ struct DetectorControls final : eq::EqHost
     eq::BandParameters bands;
     eq::BandEditing editing;
     staple::SegmentedSwitch views, slope;
-    staple::SectionTab low { "Low Cut" }, high { "High Cut" };
     staple::IconButton listen { "Key Listen", staple::Icon::headphones };
     juce::Label unit;
     std::function<void (bool)> change, onListen;
@@ -205,8 +204,10 @@ struct DetectorControls final : eq::EqHost
         views.setChosen (0);
         slope.setRefined (true);
         detector::configureAudition (listen, [this] (bool held) { if (onListen) onListen (held); });
-        low.setToggle (lowOn);
-        high.setToggle (highOn);
+        display.cardDuringDrag = true;
+        display.setHasFocusOutline (true);
+        bands.setFixedName (1, "Low Cut");
+        bands.setFixedName (2, "High Cut");
         const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
             const bool active = lowOn.getValue() >= 0.5f || highOn.getValue() >= 0.5f;
             slope.setEnabled (active);
@@ -226,15 +227,15 @@ struct DetectorControls final : eq::EqHost
         for (size_t i = 0; i < inputs.size(); ++i)
             updates[i] = std::make_unique<juce::ParameterAttachment> (*inputs[i], refresh);
         refresh (0);
-        display.setDisplayHelp ("Select a cut to inspect it. Turn on Low Cut or High Cut before dragging its node horizontally.", "Detector");
+        bands.setDetector (1, lowOn);
+        bands.setDetector (2, highOn);
+        display.setDisplayHelp ("Drag a cut to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
         unit.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
         unit.setBorderSize ({});
         unit.setColour (juce::Label::textColourId, staple::tokens::colour::text2);
         unit.setAccessible (false);
         unit.setInterceptsMouseClicks (false, false);
         unit.setText ("dB/oct", juce::dontSendNotification);
-        staple::setHelp (low.face(), "Remove bass from the detector signal.", "Low Cut");
-        staple::setHelp (high.face(), "Remove treble from the detector signal.", "High Cut");
         staple::setHelp (slope, "Enable a cut to set the slope shared by both filters.", "Slope");
         staple::setHelp (views, "View level history or edit detector filters.", "Display");
     }
@@ -260,6 +261,7 @@ struct DetectorControls final : eq::EqHost
         AnalyzerSettings settings;
         settings.showPreEq = false;
         settings.showPostEq = bool (read);
+        settings.peakHold = false;
         settings.showSidechain = false;
         return settings;
     }
@@ -269,7 +271,7 @@ struct DetectorControls final : eq::EqHost
 
     void mount (juce::Component& parent)
     {
-        for (auto* c : std::initializer_list<juce::Component*> { &display, &views, &listen, &low, &high, &slope, &unit })
+        for (auto* c : std::initializer_list<juce::Component*> { &display, &views, &listen, &slope, &unit })
             parent.addAndMakeVisible (*c);
     }
     void layout (juce::Rectangle<int> plot, staple::EnvelopeInset& inset)
@@ -278,12 +280,6 @@ struct DetectorControls final : eq::EqHost
         views.setBounds (top.removeFromLeft (views.idealWidth()).withSizeKeepingCentre (views.idealWidth(), views.height));
         top.removeFromLeft (8);
         listen.setBounds (top.removeFromLeft (24));
-        for (auto* tab : { &high, &low })
-        {
-            const int width = tab->idealWidth();
-            tab->setBounds (top.removeFromRight (width).withSizeKeepingCentre (width, staple::SectionTab::idealHeight()));
-            top.removeFromRight (8);
-        }
         top.removeFromRight (12);
         unit.setBounds (top.removeFromRight (40));
         top.removeFromRight (6);
@@ -294,7 +290,7 @@ struct DetectorControls final : eq::EqHost
     void show (bool filters, std::initializer_list<juce::Component*> levels)
     {
         for (auto* c : levels) c->setVisible (! filters);
-        for (auto* c : std::initializer_list<juce::Component*> { &display, &low, &high, &slope, &unit })
+        for (auto* c : std::initializer_list<juce::Component*> { &display, &slope, &unit })
             c->setVisible (filters);
     }
 };

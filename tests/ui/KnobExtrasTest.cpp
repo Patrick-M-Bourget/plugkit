@@ -247,6 +247,54 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     host.processor.removeListener (&log);
 }
 
+TEST_CASE ("Wheel power lives above the numeric readout and leaves drag, reset and text entry on the amount")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Wheel wheel (host.parameter (TestProcessor::mixId), "Amount", staple::tokens::knob::refined::large);
+    wheel.setLook (staple::Knob::Look::refined);
+    host.editor->addAndMakeVisible (wheel);
+    wheel.setBounds (40, 200, wheel.idealWidth(), wheel.idealHeight());
+    auto& knob = wheel.knob();
+    auto& stage = host.parameter (TestProcessor::invertId);
+    CHECK (wheel.powerBounds().isEmpty());
+    auto power = staple::attachPowerToggle (knob, stage);
+    const auto target = wheel.powerBounds();
+    REQUIRE_FALSE (target.isEmpty());
+    REQUIRE (target.getBottom() < wheel.faceCentre().y);
+    const auto glyph = knob.getLocalPoint (&wheel, target.getCentre());
+    const auto centre = knob.getFaceCentre();
+    const auto spoken = [&] { return knob.spokenValue (knob.getValue()); };
+    CHECK (spoken().contains (stage.getName (64)));
+    CHECK (spoken().endsWith (" off"));
+    click (knob, centre);
+    CHECK_FALSE (knob.isPowerOn());
+    click (knob, glyph);
+    REQUIRE (knob.isPowerOn());
+    CHECK (spoken().endsWith (" on"));
+    const double initial = knob.getValue();
+    drag (knob, glyph, { 0.0f, 40.0f });
+    CHECK (knob.getValue() < initial);
+    CHECK (knob.isPowerOn());
+    click (knob, centre, 2);
+    CHECK_THAT (knob.getValue(), WithinAbs (initial, 0.001));
+    knob.grabKeyboardFocus();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::F2Key)));
+    REQUIRE (knob.getKnobTooltip()->isEditing());
+    knob.getKnobTooltip()->getEditor()->setText ("37");
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK_THAT (knob.getValue(), WithinAbs (37, 0.001));
+    const auto saved = wheel.valueText();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
+    REQUIRE_FALSE (knob.isPowerOn());
+    drag (knob, centre, { 0.0f, 40.0f });
+    CHECK (wheel.valueText() == saved);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (knob.isPowerOn());
+    power.reset();
+    CHECK (wheel.powerBounds().isEmpty());
+    CHECK (spoken() == saved);
+}
+
 TEST_CASE ("A knob's power glyph is amber while on and grey while off, and its arc dims while off")
 {
     harness::OpenEditor<TestProcessor> host;

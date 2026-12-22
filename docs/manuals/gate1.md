@@ -49,9 +49,11 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 [Both detector filters off](images/gate1-detector-off.png)
 
-Choose **Key** independently of Source. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
+Choose **Key** beside **In** in the footer. Source sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
 
-Select **Detector**. You can select a dimmed node without changing its frequency. Turn on **Low Cut** or **High Cut** to move its node horizontally by dragging or using the arrow keys. Low Cut rejects rumble and kick bleed. High Cut rejects cymbal spill. Slope applies to both cuts and becomes available when either cut is on. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope. These filters leave the main signal’s tone intact.
+Select **Detector** to see the filtered key. Drag **Low Cut** right to reject rumble and kick bleed, or **High Cut** left to reject cymbal spill. Moving a node turns on just that cut. Selecting it leaves the sound alone.
+
+Hover for the [node card](images/gate1-detector-card.png). Drag its frequency or double-click to type. Use the card’s power icon to compare with the cut off. The **12, 24 and 48 dB/oct** choices above the graph set the slope for both cuts. They become available when either cut is active. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope.
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
 
@@ -63,7 +65,7 @@ An external key keeps its own input level. Click **Out** to adjust Output Gain a
 
 ### Keep ghost notes on a snare
 
-Choose Drums. Drag Character to **Fairly tight** (around 0.3), then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, enable Low Cut, raise its frequency and hold **Key Listen** to check the result. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
+Choose Drums. Drag Character to **Fairly tight** (around 0.3), then raise Threshold slowly while looping the ghost notes. If the kick opens the gate, drag Low Cut to the right and hold **Key Listen** to check the result. For a snare that rattles as it decays, increase Hysteresis a little, then Hold. Reduce Depth if the room sounds unnaturally quiet.
 
 ### Tidy a voice without clipping breaths
 

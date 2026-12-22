@@ -309,6 +309,19 @@ juce::String EqDisplay::spokenBand (int slot) const
         return parameter != nullptr ? accessibility::spokenValue (*parameter, parameter->getValue()) : otherwise;
     };
     const auto& name = editing.parameters().fixedName (slot);
+    if (editing.parameters().isDetector (slot))
+    {
+        juce::StringArray parts { name, band.bypass ? "Off" : "On", value (field::frequency, valueText::frequency (band.frequency)) };
+        if (editing.canChangeShape (slot))
+        {
+            parts.add (shapeNames()[static_cast<int> (band.shape)]);
+            parts.add (value (field::gain, valueText::signedDb (band.gain)));
+            parts.add ("Q " + value (field::q, valueText::q (band.q)));
+        }
+        if (isCut (band.shape)) parts.add (valueText::slope (band.slope));
+        parts.add ("Press Return to edit");
+        return parts.joinIntoString (", ");
+    }
     if (name.isNotEmpty())
     {
         auto text = name + ", " + value (field::frequency, valueText::frequency (band.frequency));
@@ -474,7 +487,12 @@ void EqDisplay::CardWatch::mouseDown (const juce::MouseEvent& event)
 bool EqDisplay::CardWatch::keyPressed (const juce::KeyPress& key, juce::Component*)
 {
     if (key != juce::KeyPress::escapeKey || ! display.card.shownSlot()) return false;
+    const int slot = display.card.shownSlot();
+    const auto* strip = display.card.shapeStrip();
+    const bool restore = display.editing.parameters().isDetector (slot)
+                      && (display.card.hasKeyboardFocus (true) || (strip && strip->hasKeyboardFocus (true)));
     display.hideCard();
+    if (restore) display.handles[static_cast<size_t> (slot - 1)]->grabKeyboardFocus();
     return true;
 }
 
@@ -796,6 +814,20 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
+    if (! adding && editing.parameters().isDetector (slot) && selected == std::set<int> { slot })
+    {
+        // Preserve the drag target. Only a second stationary click cycles stacked nodes.
+        for (int offset = 1; offset < slots; ++offset)
+        {
+            const int next = (slot - 1 + offset) % slots + 1;
+            if (editing.parameters().isDetector (next)
+                && handleOf (shown[static_cast<size_t> (next - 1)]).getDistanceFrom (e.position) <= staple::tokens::handle::hitRadius)
+            {
+                overlapCandidate = next;
+                break;
+            }
+        }
+    }
     if (adding)
     {
         // Shift or Cmd toggles the Band; one added can be dragged with the rest at once.
@@ -806,7 +838,7 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         if (! selected.contains (slot))
             return;
     }
-    else if (! selected.contains (slot))
+    else if (! selected.contains (slot) || (editing.parameters().isDetector (slot) && editing.band (slot).eq.bypass))
     {
         select ({ slot });
     }
@@ -815,7 +847,12 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         heldSlot = slot;
         heldSince = juce::Time::getMillisecondCounter();
     }
-    if (editing.band (slot).eq.bypass) return;
+    if (editing.band (slot).eq.bypass)
+    {
+        if (editing.parameters().isDetector (slot) && selected.size() == 1 && ! adding)
+            pendingDetector = slot;
+        return;
+    }
     editing.beginDrag (std::vector<int> (selected.begin(), selected.end()));
     dragging = true;
 }
@@ -834,6 +871,15 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
     // Moving before the hold Solos makes it a drag; once Soloed, the Band can be dragged while heard.
     if (heldSlot != 0 && e.getDistanceFromDragStart() > dragThreshold)
         heldSlot = 0;
+    if (e.getDistanceFromDragStart() > dragThreshold)
+    {
+        overlapCandidate = 0;
+        if (pendingDetector)
+        {
+            editing.beginDrag ({ std::exchange (pendingDetector, 0) });
+            dragging = true;
+        }
+    }
     if (grabFrequency && e.getDistanceFromDragStart() > dragThreshold)
     {
         if (const auto grabbed = editing.grab (*grabFrequency))
@@ -865,7 +911,7 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
         select (inside);
         return;
     }
-    if (! dragging)
+    if (! dragging || overlapCandidate != 0)
         return;
     // A grabbed Band stays on its peak: the drag sets its Gain.
     const double frequencyRatio = grabbing ? 1.0 : frequencyAt (e.position.x) / frequencyAt (dragStart.x);
@@ -902,6 +948,12 @@ void EqDisplay::mouseUp (const juce::MouseEvent&)
         // The drag drew the Bands where they went (shown) without moving their focus elements: they follow now,
         // where eq1 left them until the Bands next changed.
         placeHandles();
+    }
+    pendingDetector = 0;
+    if (overlapCandidate)
+    {
+        select ({ std::exchange (overlapCandidate, 0) });
+        showCard (*selected.begin());
     }
     dragging = grabbing = false;
     heldSlot = 0;
@@ -941,7 +993,11 @@ void EqDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
     if (const int slot = slotAt (e.position); slot != 0)
         targets = { slot };
     else
+    {
+        if (selected.size() == 1 && editing.parameters().isDetector (*selected.begin()) && editing.band (*selected.begin()).eq.bypass)
+            return;
         targets = selected;
+    }
     const double factor = std::pow (2.0, static_cast<double> (wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0));
     editing.scaleQ ({ targets.begin(), targets.end() }, factor);
     shown = heardSettings();
@@ -1063,6 +1119,22 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
         hideCard();
         return true;
     }
+    if (const int slot = focusedSlot(); editing.parameters().isDetector (slot))
+    {
+        if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        {
+            endHeldNudge();
+            showCard (slot);
+            card.focusValues();
+            return true;
+        }
+        if (key == juce::KeyPress::spaceKey)
+        {
+            endHeldNudge();
+            editing.setBypass ({ slot }, ! editing.band (slot).eq.bypass);
+            return true;
+        }
+    }
     // Use the focused slot directly. Overlapping nodes cannot be resolved by pixel position.
     if (key == juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0))
     {
@@ -1074,6 +1146,7 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
             return true;
         }
     }
+    if (editing.parameters().detectorOnly() && (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)) return false;
     if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && ! selected.empty())
     {
         // A Band with focus hands it to the next Band in Tab's order that is left, else the one before,
@@ -1121,6 +1194,7 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
         selectAll();
         return true;
     }
+    if (editing.parameters().detectorOnly()) return false;
     const bool cut = key == juce::KeyPress ('x', juce::ModifierKeys::commandModifier, 0);
     if ((cut || key == juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0)) && ! selected.empty())
     {

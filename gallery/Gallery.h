@@ -6,6 +6,7 @@
 // specimen on its page in the PR that adds it (CLAUDE.md).
 
 #include "GalleryProcessor.h"
+#include "ProductPalette.h"
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/HelpStrip.h"
@@ -163,6 +164,7 @@ public:
     explicit GalleryView (GalleryProcessor& processor, juce::PropertySet* preferences = nullptr);
     ~GalleryView() override;
     void show (int pageIndex, State state);
+    void usePluginPalettes();
     juce::String manualName() const
     {
         const auto& info = pages()[static_cast<size_t> (current)];
@@ -179,6 +181,11 @@ private:
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
     std::unique_ptr<juce::Component> stateSwitch, sizeSwitch;
     bool actualSize = false;
+    bool perPlugin = false;
+    PaletteChoices sharedChoices;
+    std::vector<PaletteChoices> experiments;
+    PaletteChoices& currentChoices();
+    void refreshPalette();
     juce::ComboBox accents;
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;

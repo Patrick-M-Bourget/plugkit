@@ -41,10 +41,11 @@ inline int prepareChoiceMenu (juce::PopupMenu& popup)
     return selected;
 }
 
-inline void showChoiceMenu (juce::PopupMenu popup, juce::Component& owner, const juce::PopupMenu::Options& options)
+inline void showChoiceMenu (juce::PopupMenu popup, juce::Component& owner, const juce::PopupMenu::Options& options,
+                            std::function<void (int)> done = {})
 {
     const int current = prepareChoiceMenu (popup);
-    showMenu (std::move (popup), owner, options.withInitiallySelectedItem (current));
+    showMenu (std::move (popup), owner, options.withInitiallySelectedItem (current), std::move (done));
 }
 
 } // namespace plugkit::ui

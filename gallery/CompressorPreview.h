@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GalleryProcessor.h"
+#include "plugkit/ui/DetectorActions.h"
 #include "plugkit/BandResponse.h"
 #include "plugkit/TransferCurve.h"
 #include "plugkit/ui/eq/EqHost.h"
@@ -17,18 +18,16 @@ struct Compressor final : plugkit::ui::eq::EqHost
 {
     explicit Compressor (GalleryProcessor& p) : processor (p), history (p), bands (p.parameterState(), 3, idFor)
     {
-        bands.setFixed (1, { .inUse = true, .shape = plugkit::Shape::LowCut, .q = 0.7071 });
-        bands.setFixed (2, { .inUse = true, .shape = plugkit::Shape::Bell });
-        bands.setFixed (3, { .inUse = true, .shape = plugkit::Shape::HighCut, .q = 0.7071 });
+        plugkit::ui::detector::configureCompressorBands (bands, p.parameter ("comp_hp_on"), p.parameter ("comp_band_on"),
+            p.parameter ("comp_lp_on"), p.parameter ("comp_band_shape"));
     }
     static juce::String idFor (int slot, const juce::String& field)
     {
         namespace f = plugkit::ui::eq::field;
         if (slot == 2 && (field == f::gain || field == f::q || field == f::frequency))
-            return "band3_" + field;
+            return "comp_band_" + field;
         if (field == f::slope && slot != 2) return slot == 1 ? "comp_hp_slope" : "comp_lp_slope";
-        if (field == f::frequency) return slot == 1 ? "detect_low" : "detect_high";
-        if (field == f::bypass) return slot == 1 ? "hp_bypass" : slot == 2 ? "band3_bypass" : "lp_bypass";
+        if (field == f::frequency) return slot == 1 ? "comp_hp_frequency" : "comp_lp_frequency";
         return {};
     }
     plugkit::ui::EditHistory& editHistory() override { return history; }
@@ -60,15 +59,16 @@ struct Compressor final : plugkit::ui::eq::EqHost
     plugkit::ui::AnalyzerSettings analyzerSettings() const override
     {
         plugkit::ui::AnalyzerSettings settings;
-        settings.showPostEq = settings.peakHold = false;
+        settings.showPreEq = settings.showSidechain = settings.peakHold = false;
+        settings.showPostEq = true;
         return settings;
     }
     int analysisCapacity() const override { return 800; }
     int readAnalysis (plugkit::ui::eq::Tap tap, float* data, int count) override
     {
-        if (tap != plugkit::ui::eq::Tap::preEq)
+        if (tap != plugkit::ui::eq::Tap::postEq)
             return 0;
-        // Feed each Gallery EQ display the same pre-filter preview at the current frame.
+        // Feed each Gallery EQ display the same filtered key at the current frame.
         std::fill_n (data, count, 0.0f);
         for (int i = 0; i <= bins; ++i)
         {
@@ -93,11 +93,11 @@ struct Compressor final : plugkit::ui::eq::EqHost
             const double distance = std::log2 (f / hz);
             const double ripple = 4 * std::sin (i * 1.6 + phase * 4) + 3 * std::sin (i * 5.2 - phase * 8);
             const double shape = ripple - std::abs (distance) * 5 - 9;
-            levels[n] = db + shape;
             double gain = 0;
             for (const auto& band : filters)
                 if (! band.bypass)
                     gain += plugkit::bandResponseDb (band, f, sampleRate());
+            levels[n] = db + shape + gain;
             dry += std::pow (10, shape / 10);
             wet += std::pow (10, (shape + gain) / 10);
         }

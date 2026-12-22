@@ -35,7 +35,7 @@ int labelWidth() { return staple::textWidth (staple::font (tokens::size::fs3), "
 
 } // namespace
 
-TEST_CASE ("A footer selector is its label, then its choice in a filled box, the label gap apart")
+TEST_CASE ("A footer selector is its label, then its choice, the label gap apart")
 {
     Footer f;
     auto& box = f.selector.chip();
@@ -87,7 +87,7 @@ TEST_CASE ("A footer selector's choice and look come from its config")
     host.editor->removeChildComponent (&selector);
 }
 
-TEST_CASE ("A footer selector's box is filled whatever its config, padded around its text and a down chevron, and read as a value")
+TEST_CASE ("A selector keeps its padding, value and down chevron on a transparent surface inside and outside a footer")
 {
     Footer f;
     auto& box = f.selector.chip();
@@ -101,7 +101,7 @@ TEST_CASE ("A footer selector's box is filled whatever its config, padded around
     REQUIRE (handler->getValueInterface() != nullptr);
     CHECK (handler->getValueInterface()->getCurrentValueAsString() == "Stereo");
 
-    // The look comes from the selector, not the config: a plain-config selector paints a filled box.
+    // Inline choices and footer choices share the same resting treatment.
     harness::OpenEditor<TestProcessor> host;
     staple::ChoiceChip::Config config;
     config.look = staple::TextChip::Look::plain;
@@ -113,12 +113,27 @@ TEST_CASE ("A footer selector's box is filled whatever its config, padded around
     const auto w = plainBox.getWidth();
     const auto h = plainBox.getHeight();
     const auto image = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
-    CHECK (image.getPixelAt (3, h / 2) == tokens::colour::graphite);
+    CHECK (image.getPixelAt (3, h / 2).isTransparent());
+    CHECK (image.getPixelAt (w / 2, 0).isTransparent());
     staple::TextChip::markFooter (selector);
     const auto resting = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
     const auto hovered = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, true, false); });
     CHECK (resting.getPixelAt (3, h / 2).isTransparent());
     CHECK (hovered.getPixelAt (3, h / 2) == tokens::colour::fill1);
+    plainBox.openMenu();
+    REQUIRE (host.settleUntil ([] { return harness::openMenu() != nullptr; }));
+    const auto opened = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
+    CHECK (opened.getPixelAt (3, h / 2).getAlpha() > hovered.getPixelAt (3, h / 2).getAlpha());
+    harness::openMenu()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    harness::deliverModalResults();
+    REQUIRE (host.settleUntil ([] { return harness::openMenu() == nullptr; }));
+    REQUIRE (host.settleUntil ([&] {
+        const auto closed = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
+        return closed.getPixelAt (3, h / 2).isTransparent();
+    }));
+    plainBox.setEnabled (false);
+    const auto disabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, true, false); });
+    CHECK (disabled.getPixelAt (3, h / 2).isTransparent());
     host.editor->removeChildComponent (&selector);
 }
 

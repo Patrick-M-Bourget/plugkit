@@ -4,6 +4,7 @@
 #include "EqBands.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/BandPanel.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -81,6 +82,29 @@ struct Host : harness::OpenEditor<PanelProcessor>
     }
 };
 } // namespace
+
+TEST_CASE ("The Band panel wash follows the selected node through surface and accent overrides")
+{
+    Host host;
+    host.addBell (2, 300.0f);
+    host.addBell (3, 1200.0f);
+    auto& panel = host.panel();
+    const auto wash = [&] (int slot) {
+        panel.show (slot);
+        host.settle();
+        // Sample the clear area between the crest and the controls.
+        const auto image = panel.createComponentSnapshot (panel.getLocalBounds());
+        return image.getPixelAt (image.getWidth() / 2, 5);
+    };
+    const auto second = wash (2);
+    const auto third = wash (3);
+    REQUIRE (second.isOpaque());
+    REQUIRE (second != third);
+    panel.setColour (staple::LookAndFeel::accentId, juce::Colours::orange);
+    panel.setColour (staple::LookAndFeel::fillId, juce::Colours::darkgreen);
+    CHECK (wash (2) == second);
+    CHECK (wash (3) == third);
+}
 
 TEST_CASE ("The Band panel on a fixed Band offers only what the Band has a parameter for: Frequency")
 {
