@@ -578,7 +578,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     plugkit::ui::InputHistory::envelope (input, envelope);
 
     // The Gate, while on: the stretches where the key is over Gate Threshold, where it lets the echoes through.
-    if (settings.gateOn)
+    if (settings.gateOn && ! settings.missingKey)
     {
         const auto teal = colour::anSc;
         // Over Gate Threshold at a bin or one within gateReach of it, so the stretches read whole, not block by block.
@@ -589,7 +589,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
             return false;
         };
         // Each stretch open, as one shaded column with a teal line along its top.
-        for (int b = 0; b < binCount;)
+        for (int b = 0; ! settings.gateAuto && b < binCount;)
         {
             if (! over (b))
             {
@@ -609,7 +609,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
         // A caption that only explains, so a hint: it shows while the pointer is over the view.
         g.setColour (teal.withAlpha (0.8f * hintAlpha()));
         // The words in capitals, the value with its unit as written ("−30.0 dB").
-        g.drawText ("GATE OPENS OVER " + valueText::signedDb (settings.gateThresholdDb),
+        g.drawText (settings.gateAuto ? juce::String ("AUTO GATE") : "GATE OPENS OVER " + valueText::signedDb (settings.gateThresholdDb),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
     }
 

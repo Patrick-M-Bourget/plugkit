@@ -244,6 +244,11 @@ public:
     juce::Rectangle<int> freezeTarget() const { return freezeBounds (views.getBounds() + getPosition()); }
     juce::Rectangle<int> tapsTarget() const
     {
+        const auto listen = keyListenTarget();
+        return listen.translated (listen.getWidth() + lightGap / 2, 0);
+    }
+    juce::Rectangle<int> keyListenTarget() const
+    {
         const auto freeze = freezeTarget();
         return freeze.translated (freeze.getWidth() + lightGap / 2, 0);
     }

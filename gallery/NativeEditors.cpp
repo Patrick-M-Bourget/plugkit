@@ -105,6 +105,7 @@ public:
     {
         stopTimer();
         extra.gestures.clear();
+        gallery.wetListen = false;
         extra.attachments.clear();
         links.clear();
         processor->editorBeingDeleted (editor.get());
@@ -274,7 +275,9 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
         link ("time_left", "echo_ms");
         link ("time_right", "echo_right_ms");
         link ("gate", "gate_on");
-        link ("gate_release", "delay_release");
+        link ("gate_auto", "delay_gate_auto");
+        for (const auto* id : { "hold", "hold_sync", "hold_note", "release" })
+            link (juce::String ("gate_") + id, juce::String ("delay_") + id);
         link ("key_source", "delay_key");
         link ("time_change", "delay_change");
         link ("start_side", "delay_start");

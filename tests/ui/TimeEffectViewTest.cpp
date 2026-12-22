@@ -233,7 +233,8 @@ TEST_CASE ("Time effect actions and the Duck & Gate card follow an inset display
     const auto freeze = view.freezeTarget();
     const auto taps = view.tapsTarget();
     CHECK (freeze == TimeEffectView::freezeBounds (selector));
-    CHECK (taps == freeze.translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
+    CHECK (taps == view.keyListenTarget().translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
+    CHECK (view.keyListenTarget() == freeze.translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
     const auto card = view.duckGateArea();
     constexpr int gap = staple::tokens::layout::gap;
     CHECK (card.getY() == taps.getBottom() + gap);

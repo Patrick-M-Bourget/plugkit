@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TimeEffectView.h"
+#include "DetectorActions.h"
 #include "staple/controls/ControlStrip.h"
 #include "staple/controls/LabelledKnob.h"
 #include "staple/controls/SectionTab.h"
@@ -24,6 +25,14 @@ inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, do
                                     + " at this tempo. Choose a shorter note or turn off Sync."
                               : juce::String (hint);
     staple::setHelp (dial, text, dial.getName());
+}
+
+inline void bindKeyListen (staple::IconButton& button, std::function<void (bool)> listen)
+{
+    button.setName ("Key Listen");
+    button.setIcon (staple::Icon::headphones);
+    detector::configureAudition (button, std::move (listen),
+        "Hold to hear the selected Duck and Gate key. Release to return to the mix. With focus, hold Space.");
 }
 
 inline void configureSync (staple::IconButton& button)

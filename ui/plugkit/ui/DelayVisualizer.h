@@ -65,6 +65,7 @@ public:
         double tempo = 120, cross = 1, feedback = 0.5, width = 1, wow = 0, wowRateHz = 1, duck = 0;
         double feelMs = 0, spreadMs = 0, timeLeftMs = 375, timeRightMs = 375;
         double lowCutHz = 80, toneHz = 6000, gateThresholdDb = -40;
+        bool gateAuto = false;
         plugkit::NoteValue noteLeft {}, noteRight {};
     };
     // The owner supplies stable parameter references, a snapshot reader and the loop filter response.

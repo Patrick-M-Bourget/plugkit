@@ -18,13 +18,6 @@
 
 namespace gallery::preview
 {
-// Reverb1 caps the effective hold at one second even for longer notes.
-inline double gateHoldMs (double freeMs, bool sync, int note, double bpm)
-{
-    if (! sync) return freeMs;
-    return std::clamp (1000.0 * plugkit::noteSeconds (plugkit::noteValueAt (note, 18), bpm), 10.0, 1000.0);
-}
-
 inline double trebleDecay (double multiplier, double tone)
 {
     return multiplier * (1.0 - 0.5 * std::log (20000.0 / tone) / std::log (20.0));
@@ -105,7 +98,8 @@ public:
         configureDynamics();
         inputStage.setSettings (bypass ? InputSettings {} : InputSettings { read ("input_gain"), read ("input_pan") / 100.0 }, first);
         first = false;
-        output.begin (bypass);
+        const bool listen = processor.wetListen.get() && ! bypass;
+        output.begin (bypass, listen);
         const double width = read ("reverb_width") / 100, mix = read ("mix") / 100;
         const double cut = read ("reverb_lowcut");
         const auto hp = onePole (cut, rate), lp = onePole (12000 * std::pow (5.0 / 12, distance), rate);
@@ -203,7 +197,7 @@ public:
             duck.process ({ signal, 2, runSamples }, &trigger);
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < runSamples; ++i)
-                    wet[ch][i] = static_cast<float> ((bypass ? 1 : 1 - mix) * dry[ch][i] + mix * wet[ch][i]);
+                    wet[ch][i] = listen ? (external ? key[i] : dry[ch][i]) : static_cast<float> ((bypass ? 1 : 1 - mix) * dry[ch][i] + mix * wet[ch][i]);
             output.process ({ input, 2, runSamples }, { signal, 2, runSamples });
         }
         ++analysis->sequence;

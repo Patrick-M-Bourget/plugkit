@@ -4,6 +4,8 @@
 // allocates once prepared.
 
 #include "plugkit/KeySource.h"
+#include "plugkit/KeyListen.h"
+#include <limits>
 #include "plugkit/WetGate.h"
 #include "plugkit/test/AllocationGuard.h"
 #include "plugkit/test/Measure.h"
@@ -306,4 +308,43 @@ TEST_CASE ("Auto Gate allocates nothing while it runs")
     stage.startRun();
     stage.process ({ w.data(), 2, runSamples }, &keyPiece);
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("Key Listen glides between buses, silences missing keys and releases to the untouched mix")
+{
+    plugkit::KeyListen monitor;
+    monitor.prepare (48000);
+    constexpr int n = 4800;
+    float left[n], right[n], internal[n], external[n];
+    float* out[] { left, right };
+    const float* in[] { internal }, *sc[] { internal, external };
+    std::fill_n (internal, n, 0.25f);
+    std::fill_n (external, n, -0.5f);
+    auto run = [&] (bool listen, bool useSidechain, int count) {
+        std::fill_n (left, n, 0.75f);
+        std::fill_n (right, n, 0.5f);
+        monitor.process (out, 2, n, in, 1, count ? sc : nullptr, count, useSidechain, listen);
+    };
+    run (false, false, 2);
+    CHECK (left[0] == 0.75f);
+    run (true, false, 2);
+    CHECK (monitor.active());
+    CHECK (left[0] > 0.74f);
+    CHECK (left[n-1] == 0.25f);
+    CHECK (right[n-1] == 0.25f);
+    run (true, true, 2);
+    CHECK (right[0] > 0.24f);
+    CHECK (right[n-1] == -0.5f);
+    monitor.process (out, 1, n, in, 1, sc, 2, true, true);
+    CHECK (left[n-1] == -0.125f);
+    external[0] = std::numeric_limits<float>::infinity();
+    run (true, true, 2);
+    CHECK (right[0] == 0);
+    run (true, true, 0);
+    CHECK (left[n-1] == 0);
+    CHECK (right[n-1] == 0);
+    run (false, false, 0);
+    CHECK_FALSE (monitor.active());
+    CHECK (left[n-1] == 0.75f);
+    CHECK (right[n-1] == 0.5f);
 }

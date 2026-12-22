@@ -179,7 +179,7 @@ struct DelayPreview
 // carriers keep Width audible to the meters even for equal delay times.
 struct DelayOutput
 {
-    explicit DelayOutput (GalleryProcessor& p) : output (p)
+    explicit DelayOutput (GalleryProcessor& p) : processor (p), output (p)
     {
         gate.prepare (48000, 2);
         ducker.prepare (48000);
@@ -190,13 +190,18 @@ struct DelayOutput
     {
         using namespace plugkit::dynamics;
         const auto settings = bindings.read();
-        gate.setSettings (wetGateSettings (settings.gateOn, settings.gateThresholdDb, releaseMs),
+        const auto read = [this] (const char* id) { return processor.parameterState().getRawParameterValue (id)->load(); };
+        const auto hold = gateHoldMs (read ("delay_hold"), read ("delay_hold_sync") > 0.5f,
+                                      juce::roundToInt (read ("delay_hold_note")), settings.tempo);
+        gate.setSettings (wetGateSettings (settings.gateOn, settings.gateThresholdDb, releaseMs, hold, settings.gateAuto),
                           DetectionSource::External, {}, first);
         DuckerSettings duck;
         duck.depthDb = settings.duck * 24;
         ducker.setSettings (duck, first);
         first = false;
-        output.begin (bypass);
+        const bool listen = processor.wetListen.get() && ! bypass;
+        const bool external = read ("delay_key") > 0.5f;
+        output.begin (bypass, listen);
         const auto [leftBalance, rightBalance] = delay.inputBalance (bypass);
         const double dryLevel = plugkit::decibelsToGain (inputDb + (bypass ? 0.0 : delay.inputGainDb));
         const double keyLevel = plugkit::decibelsToGain (keyDb);
@@ -228,11 +233,12 @@ struct DelayOutput
             ducker.process ({ wet, 2, count }, &keyBlock);
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < count; ++i)
-                    wet[ch][i] = static_cast<float> ((bypass ? 1.0 : 1.0 - mix) * dry[ch][i] + mix * wet[ch][i]);
+                    wet[ch][i] = listen ? (external ? key[i] : dry[ch][i]) : static_cast<float> ((bypass ? 1.0 : 1.0 - mix) * dry[ch][i] + mix * wet[ch][i]);
             output.process ({ dry, 2, count }, { wet, 2, count });
         }
     }
 
+    GalleryProcessor& processor;
     StereoOutput output;
     plugkit::dynamics::GateStage gate;
     plugkit::dynamics::Ducker ducker;

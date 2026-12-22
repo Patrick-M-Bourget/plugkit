@@ -9,7 +9,7 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
 ## Quick start
 
 1. Insert Delay1 on a vocal or guitar. Loop a short phrase with a gap at the end so you can hear each repeat.
-2. In the footer, choose **Tape** and **Single**. Click **Out** to set the blend for your routing.
+2. Choose **Tape** with the dots on the Time wheel. Choose **Single** in the footer. Click **Out** to set the blend for your routing.
 
     - **Insert** — start with **Mix** near 20%.
     - **Effects return** — set Mix to 100% and adjust the send level. Recheck Mix after loading a preset.
@@ -33,7 +33,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 - **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. If a slow tempo stretches the selected note beyond 8 seconds, the Time helper shows the limit. Choose a shorter note or turn off Sync. The original note stays selected as the tempo changes.
 - **Tap tempo**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% repeats can grow until the loop limits them. Reduce monitoring level before trying extreme values.
-- **Style dots** and the footer **Style** selector choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
+- Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
 
 ### Stereo and the Time ring
@@ -71,15 +71,20 @@ Turn the outer ring of **Width** to raise **Duck**. When the key plays, the echo
 
 Choose **Key** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. If the external sidechain is disconnected, Duck applies no reduction and Gate stays open.
 
-[Duck on the Width ring](images/delay1-duck-amount.png) · [Gate off](images/delay1-gate-off.png)
+Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Release to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
+
+[Key Listen](images/delay1-key-listen.png) · [Duck on the Width ring](images/delay1-duck-amount.png) · [Gate off](images/delay1-gate-off.png)
 
 ### Shape the end of the sound
 
 Open **Gate** above Width and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
 
-Drag the fader to set Threshold. The readout shows the threshold in dB. Turn **Release** to set how quickly the repeats fade. Turn Gate off to hear the uncut repeats again. The threshold and release settings are retained.
+- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats.
+- **Auto**. Click **A** to follow the key automatically. Hold sets the duration and determines the release time. Threshold and the Release face dim. The Hold ring and note icon remain active. Turn off A to return to your saved manual settings.
 
-[Threshold and Release](images/delay1-slide-on.png)
+For a quarter-note delay, try a dotted quarter-note Hold to let the first repeat through after a short phrase. At 120 BPM this keeps the gate open for 750 ms. Synced Hold stays within 10–1,000 ms. If the end sounds abrupt, switch off Auto and lengthen Release. Older sessions start in Manual with a 10 ms Hold.
+
+[Manual threshold](images/delay1-slide-on.png) · [Automatic timing](images/delay1-slide-auto.png)
 
 ### Freeze and bypass
 
@@ -134,6 +139,7 @@ These are initial settings for a new instance. Presets may change them.
 | Drive / Pitch | 0–24 dB / −12 to +12 semitones | 0 dB / 0 semitones, In Loop on, Mirror off |
 | Taps | Up to eight | Off, four evenly spaced |
 | Duck / Key | 0–100%, up to 24 dB of reduction / Internal or External | 0% / Internal |
+| Gate Hold / Sync / Auto | 10–1,000 ms or a note length / off or on / off or on | 10 ms, eighth note / off / off |
 | Gate Threshold / Release | −60 to 0 dBFS / 10–1,000 ms | Gate off, −40 dBFS / 150 ms |
 
 Delay1 reports zero processing latency. A synced delay is capped at eight seconds. The host receives a tail estimate of up to 30 seconds, including under Freeze. A held or self-sustaining sound may continue beyond that estimate. Check the end of an offline bounce.
