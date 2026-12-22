@@ -19,11 +19,13 @@ namespace plugkit::ui::timeEffect
 enum class Target { delay, preDelay, gateHold };
 
 // Keep the requested note intact. Only the effective delay changes with host tempo.
-inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, double maximumSeconds)
+inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, double maximumSeconds, double syncedSeconds = 0.0)
 {
     const auto text = limited ? "Limited to " + valueText::time (maximumSeconds * 1000.0)
                                     + " at this tempo. Choose a shorter note or turn off Sync."
-                              : juce::String (hint);
+                              : syncedSeconds > 0.0 ? valueText::time (syncedSeconds * 1000.0) + " at this tempo. " + hint
+                                                    : juce::String (hint);
+    dial.getProperties().set ("plugkitTimeHelp", true);
     staple::setHelp (dial, text, dial.getName());
 }
 

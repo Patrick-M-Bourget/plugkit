@@ -53,7 +53,7 @@ The footer shows the active latency. When a **Quality** change is pending, audio
 The graph compares Input with the profile. During Learn the capture trace is provisional. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
-- **Clear** removes the saved profile. Undo is available. If you want to compare two recordings, use A/B or save a user preset first.
+- **Clear** removes the saved profile, even after a failed replacement. Undo restores it. If Learn fails, press **Learn** again to retry while keeping your previous profile. With no saved profile, Clear just dismisses the failed capture. If you want to compare two recordings, use A/B or save a user preset first.
 
 ### Hum
 

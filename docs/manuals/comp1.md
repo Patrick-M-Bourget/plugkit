@@ -111,17 +111,17 @@ Use the view icon in the footer to switch between Full and Compact. The window s
 
 Choosing a style in the editor loads a starting compression response, turns off Auto Threshold and turns on Follow and Auto Gain. It also resets Colour, the Gate and the output limiter. Vocal enables Gate. Every style starts with the legacy limiter off. Check these stages when comparing styles. Undo restores the previous settings. Saturation and its placement are separate choices.
 
-Choose **Style** in the footer to change the controls on either side of Comp. The table lists each side from left to right. In Opto, **Range** sets the same limit as **Max GR** in Full. Switch back to Full for the five main controls, Gate and sidechain audition. Full returns to the last tab you used, including Curve or Detector.
+Choose **Style** in the footer to change the controls on either side of Comp. The table lists each side from left to right. In Opto, the **Max GR** knob sets the same limit as the Comp ring in Full. In Vocal, double-click Gate Threshold to enter a level such as −36 dB. Switch back to Full for the five main controls, Gate and sidechain audition. Full returns to the last tab you used, including Curve or Detector.
 
 | Style | Compressor character | Compact left controls | Compact right controls |
 |---|---|---|---|
 | Clean | Clean | Knee, Attack | Release, Auto Release |
-| VCA | VCA | High-Pass switch, Attack | Release, Auto Release |
+| VCA | VCA | Low Cut switch, Attack | Release, Auto Release |
 | FET | FET | Colour, Attack | Release, Hold |
-| Opto | Opto | Range, Colour | High-Pass frequency and switch |
+| Opto | Opto | Max GR, Colour | Low Cut frequency and switch |
 | Vocal | Clean | Gate switch, Gate Threshold | Release, Auto Release |
 | Instrument | Opto | Knee, Attack | Release, Auto Release |
-| Bus | VCA | High-Pass switch, Attack | Release, Auto Release |
+| Bus | VCA | Low Cut switch, Attack | Release, Auto Release |
 | Drums | FET | Hold, Attack | Drive, Saturation switch |
 
 ### Stereo, quality and output

@@ -42,7 +42,7 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 
 | Action | How |
 | --- | --- |
-| Discover a control | Hover or focus it. Read the help strip below the footer. Use the chevron to reopen it. |
+| Discover a control | Hover or focus it. Read the help strip below the footer. Click the chevron or Tab to Show help and press Return to reopen it. |
 | Turn a knob | Drag vertically, up to increase and down to decrease. Hold Shift for finer moves. |
 | Adjust the outer ring | Start on the arc outside the face. On editable parameter rings, Alt or Option-drag on the knob also targets the ring. A moving meter arc can be display-only. |
 | Enter a number | Focus an editable knob and press Return or F2. Confirm with Return or cancel with Escape. A knob with a built-in power action may use Return to switch instead. |
@@ -54,9 +54,11 @@ The outer control can have a different purpose from the centre. In Comp1, switch
 
 ## Listen to a detector
 
-In EQ1, Comp1 and Gate1, hold the headphones button to hear the signal driving the effect. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+Hold **Detection Audition** in EQ1 or Comp1 Full, or **Key Listen** in Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
 
-**Listen Removed** in Noise1 and **Delta** in Limiter1 compare the processed signal with the input. Click once to listen and again to return. Check that these modes are off before exporting.
+If External produces no action, check the sidechain send in your DAW. Without a connected key, Comp1 detects silence. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive. A connected track with silent audio can still close a gate.
+
+**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Before exporting, turn these off and check **Unity** in Limiter1 too. Closing the Limiter1 window leaves Unity and Delta as you set them.
 
 ## Power and bypass
 

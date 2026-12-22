@@ -85,7 +85,7 @@ Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Cl
 
 **Mix** in the Output panel blends the trimmed dry input with the entire EQ response, including cuts. Start at 100% and turn down to soften the effect. Auto Gain compensation scales with Mix. Solo and detection audition remain audible at 0% Mix.
 
-Drag the **Out** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Hover over Out to see the correction while the footer keeps showing your trim. Check the output meter for headroom. Pan and Pan Mode are disabled on mono tracks.
+Drag the **Out** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Hover over Out to see the estimated correction in the help strip. It updates when the EQ curve or host sample rate changes. The footer keeps showing your manual trim. Check the output meter for headroom. Pan and Pan Mode are disabled on mono tracks.
 
 ## Workflows
 
