@@ -115,7 +115,7 @@ Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **
 
 **Target** is a reference. Its built-in starting points are Streaming −14, Apple Music −16, Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are plugin presets. Check the actual delivery brief. [Off disables Match](images/limiter1-target-off.png).
 
-**LUFS held** means monitoring or bypass has suspended measurement. [Level and VU name the active monitoring modes](images/limiter1-compact-held.png). In [Loudness](images/limiter1-monitoring.png), check the instruction next to Match. Turn off Unity and Delta, enable the limiter and let audio play to resume.
+**LUFS held** means measurement is suspended. In Level, VU and Loudness, check beside the view tabs for [Unity, Delta or both](images/limiter1-compact-held.png). These modes change what you hear. In [Loudness](images/limiter1-monitoring.png), check the instruction next to Match. Turn off Unity and Delta, enable the limiter and let audio play to resume.
 
 **LUFS paused** means you pressed Pause. A valid reading is still available for Match. Press Resume to keep measuring from where you stopped.
 

@@ -100,7 +100,7 @@ void HeroControl::resized()
         ring->setBounds (dial.getBounds());
     if (topIcons.size() == 1 || topIcons.size() == 2)
     {
-        const auto radius = ring != nullptr ? static_cast<float> (side) * 0.5f : dial.getFaceRadius();
+        const auto radius = ring != nullptr || dial.hasRing() ? static_cast<float> (side) * 0.5f : dial.getFaceRadius();
         for (size_t i = 0; i < topIcons.size(); ++i)
         {
             const auto corner = topIcons.size() == 2 && i == 0 ? Wheel::Corner::upperLeft : Wheel::Corner::upperRight;

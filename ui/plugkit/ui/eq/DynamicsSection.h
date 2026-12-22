@@ -27,6 +27,8 @@ public:
     {
         std::function<double (int)> level;
         std::function<void (int)> audition;
+        // Empty for isolated studies. An enabled bus may still be silent.
+        std::function<bool()> hasSidechainBus {};
     };
     DynamicsSection (BandParameters& bands, EditHistory& history, Detector detector);
     ~DynamicsSection() override;
@@ -35,6 +37,7 @@ public:
     void show (int slot) override;
     void setBandColour (juce::Colour colour) override;
     void releaseAudition() override;
+    void refreshRouting() override;
 
     // The Detection Range switch: a bell and "Band", or ↔ and "Free".
     class DetectionRangeButton;
@@ -48,6 +51,8 @@ private:
     BandParameters& bands;
     EditHistory& history;
     Detector detector;
+    enum class Route { unknown, internal, external, unavailable };
+    Route route = Route::unknown;
     bool listening = false;
     int slot = 0;
     staple::SlideOutPanel panel;

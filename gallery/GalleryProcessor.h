@@ -217,36 +217,19 @@ private:
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
                                                             juce::StringArray { "Gate", "Duck" }, 0));
         addBands (l, 5, false);
-        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_follow", 1 }, "Follow", true),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_view", 1 }, "Compressor view",
-                   juce::StringArray { "Quick", "Detail" }, 0),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_source", 1 }, "Source",
-                   juce::StringArray { "Vocals", "Bass", "Guitar", "Drums", "Mix Bus" }, 0),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_style", 1 }, "Compressor style",
-                   juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, 0),
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_character", 1 }, "Compressor character",
+                                                            juce::StringArray { "Clean", "VCA", "FET", "Opto" }, 0),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_colour_enabled", 1 }, "Colour enabled", true),
                number ("comp_threshold", "Threshold", { -60, 0 }, -18, 1, "dB"),
-               number ("comp_range", "Range", { 0, 60 }, 60, 1, "dB"),
-               number ("comp_colour", "Colour", { 0, 100 }, 100, 0, "%"),
-               number ("comp_drive", "Drive", { 0, 24 }, 6, 1, "dB"),
-               number ("comp_link", "Stereo Link", { 0, 100 }, 100, 1, "%"),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_position", 1 }, "Saturation Position",
-                                                            juce::StringArray { "Pre", "Post" }, 1),
+               number ("comp_colour", "Colour", { 0, 100 }, 0, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_placement", 1 }, "Stereo Placement",
-                                                            juce::StringArray { "Stereo", "Mid", "Side" }, 0),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_gate_position", 1 }, "Gate Position",
-                                                            juce::StringArray { "Pre", "Post" }, 0),
-               number ("comp_gate_range", "Gate Range", { 0, 60 }, 20, 1, "dB"),
-               number ("comp_gate_attack", "Gate Attack", skewed (0.005f, 250, 1), 1, 3, "ms"),
-               number ("comp_gate_hold", "Gate Hold", skewed (0, 500, 50), 20, 1, "ms"),
-               number ("comp_gate_release", "Gate Release", skewed (5, 5000, 150), 100, 1, "ms"),
+                                                            juce::StringArray { "Stereo", "Mid", "Side", "Dual Mono" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_key", 1 }, "Detection Source",
                                                             juce::StringArray { "Internal", "External" }, 0),
                number ("gate_threshold", "Gate Threshold", { -60, 0 }, -40, 1, "dB"),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hp_bypass", 1 }, "High-Pass bypass", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lp_bypass", 1 }, "Low-Pass bypass", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
-        l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false));
         for (const auto* id : { "delay_key", "reverb_key" })
             l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Key Source",
                                                                 juce::StringArray { "Input", "Sidechain" }, 0));

@@ -207,7 +207,7 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     click (knob, centre);
     CHECK (power.getValue() > 0.5f);
     CHECK (knob.isPowerOn());
-    CHECK (log.begun >= 1); // the toggle's own gesture (the knob's press opens one on its amount, as any press does)
+    CHECK (log.begun == 1);
     CHECK (log.open == 0);
 
     // A drag sets the amount and leaves the power alone.
@@ -221,10 +221,20 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     knob.mouseUp (harness::mouseEvent (knob, centre.translated (1.0f, 1.0f), {}, centre, 1));
     CHECK (power.getValue() < 0.5f);
 
-    // A double-click: the first click turns it on, the second back off, and the amount resets.
+    const float heldValue = host.parameter (TestProcessor::mixId).getValue();
+    drag (knob, centre, { 0.0f, -60.0f });
+    CHECK (host.parameter (TestProcessor::mixId).getValue() == heldValue);
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK_FALSE (knob.keyPressed (juce::KeyPress (juce::KeyPress::F2Key)));
     click (knob, centre, 1);
     click (knob, centre, 2);
-    CHECK (power.getValue() < 0.5f);
+    CHECK (knob.isPowerOn());
+    CHECK (host.parameter (TestProcessor::mixId).getValue() == heldValue);
+    const auto rim = centre.translated (knob.getFaceRadius() - 2.0f, 0.0f);
+    click (knob, rim, 1);
+    click (knob, rim, 2);
+    CHECK (knob.isPowerOn());
+    click (knob, centre);
     CHECK_THAT (host.parameter (TestProcessor::mixId).getValue(), WithinAbs (1.0, 1.0e-6));
     CHECK (log.open == 0);
 

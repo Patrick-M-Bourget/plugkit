@@ -127,16 +127,15 @@ public:
     void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset,
                   float hitWidth = 0.0f);
     // A passive meter occupies a lane but never advertises an edit target.
+    bool hasRing() const { return ring != nullptr; }
     bool isInRingLane (juce::Point<float> position) const;
     bool isOnRing (juce::Point<float> position) const;
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();
 
-    // A power toggle in the face (plugkit#369, after FabFilter Timeless 3's effect knobs): a click on the face that does
-    // not move turns its section on or off through setOn, and a drag still sets the amount. The face shows Icon::power,
-    // in the arc's colour while isOn() says so and text3 while not, and the value arc dims while off. A double-click
-    // still resets the amount and leaves the power as it was; Space or Return with focus toggles it. Empty functions
-    // remove it. attachPowerToggle (PowerToggle.h) ties it to a bool parameter.
+    // Click the centre or press Space/Return to toggle. Drag to set the amount when on.
+    // Double-click on the rim resets the amount. Double-click the readout or use F2 to type.
+    // Empty callbacks detach the toggle.
     void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn);
     bool hasPowerToggle() const { return powerIsOn != nullptr && powerSetOn != nullptr; }
     bool isPowerOn() const { return ! hasPowerToggle() || powerIsOn(); }

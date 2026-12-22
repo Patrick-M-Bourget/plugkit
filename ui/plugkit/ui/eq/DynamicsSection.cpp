@@ -117,8 +117,9 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     };
     // What each control does, for the help strip under the footer.
     staple::setHelp (threshold, "The level above which Gain starts to move; its top step is Auto", "Threshold");
-    staple::setHelp (detectionSource, "Listens to the main input, or while lit, to the Sidechain", "Detection Source");
-    staple::setHelp (audition, "Hold the headphones or press and hold Space with focus here to hear the detector. Release to return.", "Detection Audition");
+    detectionSource.getProperties().set ("plugkitLiveHelp", true);
+    audition.getProperties().set ("plugkitLiveHelp", true);
+    refreshRouting();
     staple::setHelp (*detectionRange, "Listens around the Band itself, or Free, in a range you set on the display", "Detection Range");
     panel.firstKnob().setGlyph (staple::Icon::attack);
     panel.secondKnob().setGlyph (staple::Icon::release);
@@ -208,7 +209,25 @@ void DynamicsSection::showChoices()
     if (slot == 0)
         return;
     detectionSource.setToggleState (bands.value (slot, "detection_source", 0) > 0.5, juce::dontSendNotification);
+    refreshRouting();
     detectionRange->setFree (bands.value (slot, "detection_range", 0) > 0.5);
+}
+
+void DynamicsSection::refreshRouting()
+{
+    const auto next = ! detectionSource.getToggleState() ? Route::internal
+                    : detector.hasSidechainBus && ! detector.hasSidechainBus() ? Route::unavailable : Route::external;
+    if (route == next) return;
+    route = next;
+    const juce::String source = route == Route::unavailable ? "External has no sidechain bus. Enable it in the host or choose Internal."
+                              : route == Route::external ? "External uses the sidechain. Click to use the main input."
+                                                         : "Internal uses the main input. Click to use the external sidechain.";
+    const juce::String listen = route == Route::unavailable ? "No external sidechain bus. Audition will be silent."
+                              : "Hold here or hold Space to hear the detector. Release to return to the mix.";
+    staple::setHelp (detectionSource, source, "Detection Source");
+    staple::setHelp (audition, listen, "Detection Audition");
+    detectionSource.setDescription (source);
+    audition.setDescription (listen);
 }
 
 void DynamicsSection::resized()

@@ -92,8 +92,8 @@ void HelpStrip::showHelpOf (const juce::Component* component)
     // JUCE SafePointer needs a non-const Component, even for observation.
     // Compensation and synced times can change under a stationary pointer or keyboard focus.
     const bool trim = dynamic_cast<const OutputReadout*> (component) != nullptr && ! shownNow.isEmpty();
-    const bool time = component != nullptr && ! shownNow.isEmpty() && component->getProperties().contains ("plugkitTimeHelp");
-    liveTarget = trim || time || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
+    const bool live = component != nullptr && ! shownNow.isEmpty() && component->getProperties().contains ("plugkitLiveHelp");
+    liveTarget = trim || live || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
     if (reading.isNotEmpty())
         shownNow.text += "    " + reading;
     if (open && liveTarget != nullptr)

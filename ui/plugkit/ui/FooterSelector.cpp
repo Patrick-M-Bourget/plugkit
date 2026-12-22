@@ -38,6 +38,17 @@ FooterSelector::FooterSelector (const juce::String& l, juce::StringArray names, 
     initialise();
 }
 
+staple::ChoiceChip::Config FooterSelector::sidechainKey (const juce::AudioProcessor& processor)
+{
+    const auto name = [&processor] (int index, bool full) -> juce::String {
+        if (index == 0) return "Internal";
+        if (processor.getChannelCountOfBus (true, 1) > 0) return "External";
+        return full ? "External (no sidechain bus)" : "No bus";
+    };
+    return { .text = [name] (int index) { return name (index, false); },
+             .item = [name] (int index) { return name (index, true); } };
+}
+
 void FooterSelector::initialise()
 {
     setName (label);
@@ -56,7 +67,14 @@ void FooterSelector::alignLabelsWith (FooterSelector& other)
     other.resized();
 }
 
-int FooterSelector::getIdealWidth() const { return labelWidth() + tokens::footer::labelGap + box.widestIdealWidth(); }
+int FooterSelector::getIdealWidth() const
+{
+    // A DAW can enable the external bus with the editor already open.
+    // Leave room for External even if the selector initially says No bus.
+    const int width = label == "Key" ? juce::jmax (box.widestIdealWidth(), box.widestIdealWidth ({ "External" }))
+                                     : box.widestIdealWidth();
+    return labelWidth() + tokens::footer::labelGap + width;
+}
 
 void FooterSelector::paint (juce::Graphics& g)
 {

@@ -642,6 +642,8 @@ void BandPanel::tick (double)
 {
     if (slot != 0 && followed() != shownBand)
         updateAvailability();
+    if (slot != 0 && section && section->isVisible())
+        section->refreshRouting();
     // The Solo button lights while its Band is Soloed, whatever holds the Solo: the button itself or a
     // held handle on the display.
     const bool soloed = slot != 0 && host.soloSlot() == slot;

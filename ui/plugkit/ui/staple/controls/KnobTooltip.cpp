@@ -147,6 +147,7 @@ void KnobTooltip::startEditing (juce::Component* keyboardOrigin)
     // Into the ring while this shows the ring's content, if the ring takes typing, else nothing; into the knob
     // otherwise. Which of them is kept until the field closes, wherever the pointer goes meanwhile.
     auto* ring = knob.isTooltipOnRing() ? knob.ring : nullptr;
+    if (ring == nullptr && ! knob.isPowerOn()) return;
     if (ring != nullptr && ! ring->ringAcceptsTypedText())
         return;
     typingIntoRing = ring != nullptr;
@@ -184,6 +185,7 @@ void KnobTooltip::stopEditing (bool commit)
         return;
     // Check the original target before closing the field. A parser may reject
     // a unit or pan direction. Keep the value editable without opening an undo step.
+    commit = commit && (typingIntoRing || knob.isPowerOn());
     if (commit)
     {
         const auto typed = editor->getText();
