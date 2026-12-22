@@ -83,9 +83,11 @@ With **Gate** on, the dashed line marks the cut. The Character dot and Brightnes
 
 ### Post EQ and Decay EQ
 
-**Post EQ** shows Low Cut and Brightness as the two fixed end bands. The low band follows the Tone ring and the high band follows the face. Edits work in both directions. The filters keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it, then use the band controls to refine frequency, gain and Q where the chosen shape supports them. These additional bands shape the wet output.
+Use the switch at the top right of Frequency to choose which layer to edit. Both layers keep processing when you switch. Pause over a node and move onto its card. Drag a value to adjust it or double-click to type. The same card follows the node as you drag it.
 
-**Decay EQ** has two shelves. Move a shelf horizontally to change where it takes effect and vertically to change the duration multiplier. For example, a 2 s Decay with Low Decay at 1.5× gives a 3 s low tail. At 0.5× it gives 1 s. Brightness also shortens the highs, so High Decay at 1× can still fade faster than the midrange.
+[**Post EQ**](images/reverb1-post-card.png) shows Low Cut and Brightness as the two fixed end bands. The low band follows the Tone ring and the high band follows the face. Edits work in both directions. The filters keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it. Its card offers frequency and, depending on the filter shape, gain, Q and slope in dB/oct. The two fixed nodes offer frequency alone. These additional bands shape the wet output.
+
+[**Decay EQ**](images/reverb1-decay-card.png) has two shelves. The Low Decay and High Decay cards show the crossover frequency and a multiplier of the main Decay time. Move a shelf horizontally to change where it takes effect and vertically to change the duration multiplier. For example, a 2 s Decay with Low Decay at 1.5× gives a 3 s low tail. At 0.5× it gives 1 s. Brightness also shortens the highs, so High Decay at 1× can still fade faster than the midrange.
 
 If the reverb is boomy from the first reflection, raise Low Cut or use Post EQ. If the attack sounds right and the bass lingers, shorten Low Decay instead.
 

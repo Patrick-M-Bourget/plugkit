@@ -48,6 +48,7 @@ struct EqFrame
     const std::set<int>& selected;
     int soloedSlot = 0;
     bool dragging = false; // the selected Bands are being dragged
+    bool dragCard = false; // the editable card already follows this node
     std::optional<juce::Rectangle<float>> marquee;
     bool allInUseMessage = false; // "All 24 Bands are in use", with the set's size
     double sampleRate = assumedSampleRate;

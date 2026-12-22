@@ -595,7 +595,12 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     auto* post = visible();
     REQUIRE (post != nullptr);
     processor.set ("band3_gain", 7);
-    processor.set ("eq_layer", 1);
+    auto* layer = harness::findChild<staple::SegmentedSwitch> (*frame, [] (auto& item) { return item.getName() == "Layer"; });
+    REQUIRE (layer != nullptr);
+    auto& decayButton = layer->segment (1);
+    REQUIRE (frame->getComponentAt (frame->getLocalPoint (&decayButton, decayButton.getLocalBounds().getCentre())) == &decayButton);
+    decayButton.onClick();
+    CHECK (layer->chosen() == 1);
     REQUIRE_FALSE (post->isVisible());
     auto* decay = visible();
     REQUIRE (decay != nullptr);
@@ -604,6 +609,7 @@ TEST_CASE ("Gallery Reverb Frequency keeps post filter edits separate from decay
     processor.set ("high_decay_hz", 6000);
     REQUIRE (harness::settleUntil ([&] { return decay->handlePlacements() > before; }));
     processor.set ("eq_layer", 0);
+    CHECK (layer->chosen() == 0);
     CHECK (visible() == post);
     CHECK_FALSE (decay->isVisible());
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("band3_gain")->load() - 7.0f) < 0.001f);

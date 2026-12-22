@@ -1336,6 +1336,68 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (150);
                     check (tabs->chosen() == i && tab->getToggleState(), "select view");
                     if (i != 0) save ("-" + views[i].toLowerCase());
+                    if (views[i] == "Frequency")
+                    {
+                        const auto hoverNode = [&] (int slot, const char* suffix) {
+                            auto* display = first<eq::EqDisplay> (*editor, {}, true);
+                            if (! display) return false;
+                            auto* node = first<juce::Component> (*display, "Band " + juce::String (slot), true);
+                            if (! node) return false;
+                            const auto centre = node->getLocalBounds().getCentre();
+                            auto* hit = editor->getComponentAt (editor->getLocalPoint (node, centre));
+                            if (hit != display) return false;
+                            hit->mouseMove (pointerAt (*hit, hit->getLocalPoint (node, centre).toFloat(), {}));
+                            pump (staple::tokens::bandHoverCard::restMs + 140);
+                            auto* card = first<eq::HoverCard> (*editor, {}, true);
+                            if (! card || card->shownSlot() != slot) return false;
+                            auto* field = first<eq::HoverCard::Value> (*card, {}, true);
+                            if (! field || ! field->isEnabled()) return false;
+                            const auto point = editor->getLocalPoint (field, field->getLocalBounds().getCentre());
+                            auto* target = editor->getComponentAt (point);
+                            if (target != field) return false;
+                            const auto event = pointerAt (*target, target->getLocalPoint (editor, point).toFloat(), {});
+                            display->mouseExit (event.getEventRelativeTo (display));
+                            card->mouseEnter (event.getEventRelativeTo (card));
+                            target->mouseEnter (event);
+                            pump (staple::tokens::motion::hoverFadeMs + 100);
+                            check (card->isShowing() && card->shownSlot() == slot, "pointer can cross to EQ card");
+                            save (suffix);
+                            return true;
+                        };
+                        if (reverb)
+                        {
+                            auto* layer = first<staple::SegmentedSwitch> (*editor, "Layer", true);
+                            if (! layer) return false;
+                            const auto clickLayer = [&] (int index) {
+                                auto& segment = layer->segment (index);
+                                const auto centre = segment.getLocalBounds().getCentre();
+                                auto* hit = editor->getComponentAt (editor->getLocalPoint (&segment, centre));
+                                if (hit != &segment) return false;
+                                hit->mouseDown (pointerAt (*hit, centre.toFloat(), juce::ModifierKeys::leftButtonModifier, 1));
+                                hit->mouseUp (pointerAt (*hit, centre.toFloat(), {}, 1));
+                                pump (180);
+                                return layer->chosen() == index && segment.getToggleState()
+                                    && juce::roundToInt (studies.parameter ("eq_layer").getValue()) == index;
+                            };
+                            auto* post = first<eq::EqDisplay> (*editor, {}, true);
+                            check (hoverNode (1, "-post-card"), "Post EQ node and card hit targets");
+                            check (clickLayer (1), "Decay EQ pointer and linked study");
+                            check (post && ! post->isVisible() && ! first<eq::HoverCard> (*editor, {}, true), "old layer closes");
+                            check (hoverNode (1, "-decay-card"), "Decay EQ node and card hit targets");
+                            check (clickLayer (0) && post && post->isShowing(), "Post EQ pointer and linked study");
+                            studies.set ("eq_layer", 1);
+                            pump (100);
+                            check (layer->chosen() == 1, "study selects Decay EQ");
+                            studies.set ("eq_layer", 0);
+                        }
+                        else
+                        {
+                            check (hoverNode (1, "-lowcut-card"), "Low Cut node and card hit targets");
+                            check (hoverNode (2, "-tone-card"), "Tone node and card hit targets");
+                        }
+                    }
+                    else
+                        check (! first<eq::HoverCard> (*editor, {}, true), "frequency cards close when changing view");
                 }
             }
             check (! first<FooterAdvanced> (*editor), "no Advanced footer");

@@ -286,7 +286,7 @@ Use `ChoiceChip` directly on the display. Use `FooterSelector` to pair it with a
 | `EqHost` | `eq/EqHost.h` | What the display asks its plugin beyond the Band parameters. Required: `editHistory()`, `sampleRate()`. Optional (defaults in brackets): `displayRangeDb` (12), `fitDisplayRangeToHeardGains`, `liveGainDb` (0), `soloSlot`/`holdSolo`/`releaseSolo` (none), `globalBypass` (none), `analyzerSettings` and the `readAnalysis` taps (no spectrum), `clipboardFormat`. |
 | `EqDisplay` | `eq/EqDisplay.h` | eq1's EQ display over any Band set: every mouse and key gesture, the Band menu, Hover Card, Dynamic Range Handles, Analyzer and screen reader elements. Opt-in `paintUnder` / `paintOver` draw a plugin's own curves under and over the Bands' (reverb1's decay per Frequency). Opt-in `setDisplayHelp (text, title)`: the help strip's line over empty space (eq1's), kept as the pointer moves. `onSelectionChanged` feeds a Band panel. Needs an `EditorTick::Host` above it. |
 | `setBandGlyph` | `eq/ShapeIcon.h` | EQ and detector knobs share moving frequency and Q indicators. Use `setDecibelFace()` for band gain. |
-| `HoverCard`, `shapeIcon` | `eq/HoverCard.h`, `eq/ShapeIcon.h` | The card over a resting handle; a fixed Band's missing Gain or Q shows read-only, its Bypass and Delete greyed. |
+| `HoverCard`, `shapeIcon` | `eq/HoverCard.h`, `eq/ShapeIcon.h` | Editable frequency, gain, Q and slope where supported. Use `BandParameters::setFixedName` and `GainMapping::format` for fixed nodes with native values and no band actions. Delay1 and Reverb1 set `EqDisplay::cardDuringDrag` to keep one readout during node drags. |
 
 ```cpp
 struct MyEq : plugkit::ui::eq::EqHost { /* editHistory(), sampleRate(), and what else the plugin has */ };

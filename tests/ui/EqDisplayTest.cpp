@@ -156,7 +156,7 @@ TEST_CASE ("An EQ display's own help line shows over empty space and after the p
     CHECK (staple::helpTextOf (host.display()) == "Double-click to add a Band");
 }
 
-TEST_CASE ("The Hover Card of a fixed Band shows its Frequency, with Gain and Q read-only and no Delete")
+TEST_CASE ("The Hover Card of a fixed low cut exposes only Frequency")
 {
     Host host;
     host.set ("low_cut", 1000.0f);
@@ -169,22 +169,48 @@ TEST_CASE ("The Hover Card of a fixed Band shows its Frequency, with Gain and Q 
         return card->shownSlot() == 1;
     }));
 
-    // Frequency, Gain and Q, in the card's order.
-    std::vector<juce::Slider*> values;
+    int visibleValues = 0;
     for (auto* child : card->getChildren())
+    {
+        if (! child->isVisible()) continue;
         if (auto* slider = dynamic_cast<juce::Slider*> (child))
-            values.push_back (slider);
-    REQUIRE (values.size() == 3);
-    CHECK (values[0]->isEnabled());
-    CHECK_FALSE (values[1]->isEnabled());
-    CHECK_FALSE (values[2]->isEnabled());
-    CHECK (values[2]->getTitle() == "Band 1 Q");
-    const auto button = [card] (const juce::String& title) {
-        auto* found = harness::findChild<juce::Component> (*card, [&title] (juce::Component& c) { return c.getTitle() == title; });
-        INFO ("No card control is titled " << title);
-        REQUIRE (found != nullptr);
-        return found;
-    };
-    CHECK_FALSE (button ("Delete Band 1")->isEnabled());
-    CHECK_FALSE (button ("Band 1 Bypass")->isEnabled());
+        {
+            CHECK (slider->isEnabled());
+            CHECK_THAT (static_cast<float> (slider->getValue()), WithinRel (1000.0f, 1.0e-4f));
+            ++visibleValues;
+        }
+        CHECK_FALSE (child->getTitle() == "Delete Band 1");
+        CHECK_FALSE (child->getTitle() == "Band 1 Bypass");
+    }
+    CHECK (visibleValues == 1);
+}
+
+TEST_CASE ("Frequency card follows a drag, stays open on the route into the card and closes with its layer")
+{
+    Host host;
+    auto& display = host.display();
+    display.cardDuringDrag = true;
+    host.set ("low_cut", 1000.0f);
+    host.settle();
+    auto* card = harness::findChild<eq::HoverCard> (*host.editor);
+    REQUIRE (card);
+    const auto at = host.handle (1);
+    host.drag (at, at.translated (42, 0));
+    REQUIRE (card->shownSlot() == 1);
+    host.settle();
+    const auto node = host.handle (1);
+    const auto box = display.getLocalArea (card->getParentComponent(), card->body()).toFloat();
+    const auto gap = juce::Point<float> (node.x, box.getBottom() + 3);
+    display.mouseMove (harness::mouseEvent (display, gap));
+    host.settle (350);
+    CHECK (card->shownSlot() == 1);
+    CHECK (display.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (card->isVisible());
+    display.mouseMove (harness::mouseEvent (display, node));
+    REQUIRE (host.settleUntil ([&] { return card->shownSlot() == 1; }));
+    display.setVisible (false);
+    CHECK_FALSE (card->isVisible());
+    display.setVisible (true);
+    host.settle (350);
+    CHECK_FALSE (card->isVisible());
 }

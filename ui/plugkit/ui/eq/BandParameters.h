@@ -73,6 +73,9 @@ public:
     // Stereo Placement changed: one of the plugin's own controls shown as a Band. Its In Use reads true unless it has
     // a parameter for it.
     void setFixed (int slot, const BandSettings& fallback);
+    // Use the product's name for a permanent filter, independently of the host parameter ID.
+    void setFixedName (int slot, juce::String name) { fixedNames[static_cast<size_t> (slot - 1)] = std::move (name); }
+    const juce::String& fixedName (int slot) const { return fixedNames[static_cast<size_t> (slot - 1)]; }
     bool isFixed (int slot) const { return fixed[static_cast<size_t> (slot - 1)]; }
     bool allFixed() const { return std::all_of (fixed.begin(), fixed.end(), [] (bool b) { return b; }); }
     // What a missing field reads: the fixed Band's settings, or BandSettings' defaults.
@@ -108,6 +111,7 @@ private:
     IdOf idOf;
     std::vector<ExtraField> extras;
     std::vector<bool> fixed;
+    std::vector<juce::String> fixedNames;
     std::vector<BandSettings> fallbacks;
     std::vector<GainMapping> gainMappings;
 };

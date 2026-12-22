@@ -1,8 +1,7 @@
 #pragma once
 
-// Copied from eq1's plugin/HoverCard.h (eq1 at d715e43), over BandEditing and EqHost; listed in eq1#231. A value whose
-// parameter the Band lacks (a fixed Band's Gain or Q) shows its value read-only; a fixed Band has no Delete and keeps
-// its Shape.
+// Copied from eq1's plugin/HoverCard.h (eq1 at d715e43), over BandEditing and EqHost; listed in eq1#231. A fixed node shows its
+// own name and only the fields it can change.
 
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/eq/BandEditing.h"
@@ -23,7 +22,7 @@ namespace plugkit::ui::eq
 
 // The Hover Card (eq1's HANDOFF.md, "HoverCard"): quick controls for the Band whose handle the
 // pointer rests on, which edit that Band alone and never select it. Left, Bypass and the Shape; in the
-// middle Frequency, Gain and Q; right, Delete and ▾, which opens the Band menu (BandMenu.h) for that
+// middle Frequency, Gain, Slope and Q as applicable; right, Delete and ▾, which opens the Band menu (BandMenu.h) for that
 // one Band. Every edit is one undo step. The EQ display shows, places and hides it (EqDisplay.h). It is
 // for the mouse only: neither it nor its controls take keyboard focus, and the Band panel serves the
 // keyboard. A screen reader reads it as a group, "Band 4 quick controls".
@@ -54,7 +53,7 @@ public:
     // it stays where it is, too, while a value is dragged or typed in.
     bool isHeld() const;
 
-    // Frequency, Gain or Q, as text attached to its parameter: a vertical drag moves it as a knob does
+    // Frequency, Gain, Slope or Q, as text attached to its parameter: a vertical drag moves it as a knob does
     // (staple::draggedAlongRange), one undo step, and a double-click opens a field to type it in
     // (staple/controls/TypeIn.h: Enter sets it as one undo step, Esc or a click away cancels). There is
     // no reset gesture. Disabled, it shows readOnlyText dimmed. It has no Tooltip, so nothing pops up
@@ -109,10 +108,11 @@ private:
     class ShapeChoice;
     std::unique_ptr<ShapeChoice> shape;
     std::unique_ptr<juce::Component> strip;
-    std::unique_ptr<Value> frequency, gain, q;
-    std::array<Value*, 3> values() const { return { frequency.get(), gain.get(), q.get() }; }
+    juce::String fixedTitle;
+    std::unique_ptr<Value> frequency, gain, q, slope;
+    std::array<Value*, 4> values() const { return { frequency.get(), gain.get(), q.get(), slope.get() }; }
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    std::unique_ptr<SliderAttachment> frequencyAttachment, gainAttachment, qAttachment;
+    std::unique_ptr<SliderAttachment> frequencyAttachment, gainAttachment, qAttachment, slopeAttachment;
     // The values' Bypassed fade.
     staple::Tween fade { staple::tokens::motion::dur2Ms, 1.0f };
 };
@@ -124,7 +124,8 @@ public:
     {
         frequency,
         gain,
-        q
+        q,
+        slope
     };
     explicit Value (Kind kind);
     ~Value() override;

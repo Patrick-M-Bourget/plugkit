@@ -46,7 +46,7 @@ Switch a band off with the power icon at the left of its panel to compare the re
 | Frequency | The centre of a Bell or the corner of a cut or shelf. |
 | Gain | Positive boosts and negative cuts. The knob controls the starting gain even when dynamics are active. |
 | Q | Higher values concentrate the effect around the chosen frequency. On a cut, listen for resonance near the corner. |
-| Slope | Controls the steepness of supported shapes. Low Cut and High Cut offer Brickwall. Start gently and check transients. |
+| Slope | Controls the steepness of supported shapes. On the hover card, drag the slope value or double-click to type a rate in dB/oct. Low Cut and High Cut offer Brickwall. Start gently and check transients. |
 | Stereo Placement | Stereo processes both sides. Left or Right isolates a channel. Mid addresses common material and Side addresses differences. Placement options depend on the channel format. |
 | Band power | Bypasses the whole band and retains its settings. The dimmed band remains selectable. |
 | Solo | Hold to isolate the region of the input affected by this band. Release to resume normal monitoring. |
