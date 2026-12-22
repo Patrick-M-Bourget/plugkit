@@ -91,11 +91,11 @@ Hover over the chevron or Tab to it to check both times and the Auto setting in 
 | Unity | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |
 | Delta | Plays the difference between the gain-adjusted reference and the processed result. Inflate and Clip can contribute to what you hear. Lower monitoring level before switching back. |
 | Scroll | In Level, choose Fast, Medium, Slow or Off. Off freezes the picture while processing and metering continue. |
-| OUT | Zoom the output meter to −48, −32 or −16 dB, or choose K-14 to put the scale zero at −14 dBFS. The held peak keeps its absolute units. Zoom leaves GR, Gain and Ceiling unchanged. |
+| Meter | Zoom the output meter to −48, −32 or −16 dB, or choose K-14 to put the scale zero at −14 dBFS. The held peak keeps its absolute units. Zoom leaves GR, Gain and Ceiling unchanged. |
 | Quality summary | Click the abbreviated readout, such as TP · 4x · DC, to open the quality settings. |
 | In | Drag vertically to trim the source by up to ±24 dB. Click for the Input knob and left/right pan ring. The central Gain wheel still sets limiter drive. |
 | Out | Drag for final trim. Click for Output Gain, the pan ring, L/R or M/S balance, polarity, Auto Gain and Mix. Mix starts fully processed at 100%. |
-| Auto Gain | **A** offsets the Gain wheel by the same dB amount on the processed path before Mix. This changes the rendered sound. Leave it off for louder masters and use Unity for listening comparisons. |
+| Auto Gain | **A** offsets the Gain wheel by the same dB amount on the processed path before Mix. Hover over Out to check the offset. The footer value stays at your manual trim. This changes the rendered sound. Leave it off for louder masters and use Unity for listening comparisons. |
 
 Presets recall Mix and Auto Gain while keeping your input and output trims, pan settings and polarity. A/B and session recall restore the full parameter state.
 

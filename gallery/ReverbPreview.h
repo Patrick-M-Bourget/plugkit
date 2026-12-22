@@ -91,6 +91,7 @@ public:
     }
 
     StereoOutput output;
+    double duckReductionDb() const { return read ("bypass") > 0 || read ("reverb_gate_bypass") > 0 ? 0.0 : duck.lastGainReductionDb(); }
     const std::shared_ptr<ReverbAnalysis> analysis;
     double midPower = 0, sidePower = 0;
 

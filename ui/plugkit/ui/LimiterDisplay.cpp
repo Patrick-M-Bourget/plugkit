@@ -29,7 +29,7 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
             [this] (int view) { select (view); }), peaks (plot), ceiling (ceilingDb),
       speed ("Scroll", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
              [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed"),
-      range ("OUT", [] {
+      range ("Meter", [] {
           auto scales = PeakMeter::standardScales();
           std::erase_if (scales, [] (const auto& choice) { return choice.loudness; });
           return PeakMeter::scaleNames (scales);

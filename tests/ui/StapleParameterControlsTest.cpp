@@ -547,6 +547,22 @@ struct Paired
 
 } // namespace
 
+TEST_CASE ("Live parameter ring activity preserves the editable depth and face")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.ring->setStyle (staple::ParameterRing::Style::hairline);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 50.0); }));
+    p.ring->setLiveAmount (0.25);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (0.25, 1.0e-9));
+    p.ring->setLiveAmount (1.2);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (1.0, 1.0e-9));
+    p.ring->setLiveAmount (-1.0);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (p.ring->filled().getEnd(), WithinAbs (0.5, 1.0e-9));
+    CHECK (p.knob.getValue() == 0.0);
+}
+
 TEST_CASE ("A parameter ring fills a percent from its sweep's start, and a bipolar value from 12 o'clock either way")
 {
     SECTION ("Percent")

@@ -82,7 +82,7 @@ Enter a signed number with an optional dB suffix in the Output gain field. Ceili
 
 Use the live card to evaluate the shipping layout and gestures. The Quick prototype, alternate Delay1 toolbar and other studies follow it. EQ1 opens flat. Add a band in the live editor or try the preconfigured examples below. Mapped controls exchange values in both directions, using each parameter’s units and range. The studies retain their own signal models, undo histories and view state. The studies remain available when a product checkout is absent. See [the layout audit](GALLERY-LAYOUTS.md) for the differences and interaction checks.
 
-Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `HeroRow`. A ring changes the space a control reserves, so align to the face centre and top of the label instead of the outer bounds. Gate1 uses this in the product and Gallery. The smaller `SlideOutPanel` dials use the refined look. Set their glyphs when binding the controls, including the Release dial in Duck & Gate.
+Use `LabelledKnob::alignInColumn` to line up faces and captions alongside a `HeroRow`. A ring changes the space a control reserves, so align to the face centre and top of the label instead of the outer bounds. Gate1 uses this in the product and Gallery. The smaller `SlideOutPanel` dials use the refined look. Set their glyphs when binding the controls, including the wet gate’s Release dial.
 
 ### Slide-out panels
 
@@ -92,7 +92,7 @@ For two existing dials, construct `SlideOutPanel (leftDial, rightDial, optionalR
 
 In **Limiter1 → Gain and processing controls**, try the double chevron beside Lookahead. The isolated example opens with the drawer visible. The production editor starts closed. The two share Attack, Release and Auto Release while each controls its own drawer. Use the existing `Icon::dynamicsOpen` and `Tween` to show the direction of travel and keep the other controls in place.
 
-Use a card anchored to the section tab for a separate process with its own power state, such as Gate or Duck & Gate. Keep the threshold meter and fader on the left. A lone power switch shares the selector row above two dials. For one ringed dial, centre the actions over the selector and use setLower for an optional readout. Let the panel lay out every row. Keep plugin-wide choices in the footer.
+Use a card anchored to the section tab for a separate process with its own power state, such as Gate. Keep the threshold meter and fader on the left. A lone power switch shares the selector row above two dials. For one ringed dial, centre the actions over the selector and use setLower for an optional readout. Let the panel lay out every row. Keep plugin-wide choices in the footer.
 
 Check the drawer at actual size and fitted into a narrow Gallery window. Verify that the ring stays reachable, captions clear the end dots, and disabling Gate leaves independent Duck controls available.
 
@@ -102,12 +102,14 @@ Use [MeterLabel::place](../ui/plugkit/ui/MeterLabel.h) to position a vertical me
 
 [LimiterMeterLayout](../ui/plugkit/ui/LimiterMeterLayout.h) shares the meter scales, channel names, live ceiling colour and positioning between the Limiter1 editor and its Gallery study. Level, VU and Loudness occupy the same area between stationary meters. Compact moves Gain beside the display and reuses the same vertical meters, preserving their holds and zoom.
 
-### Duck & Gate
+### Duck and the wet gate
 
-Delay1 and Reverb1 use `SlideOutPanel` and [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in both the production editor and the isolated Gallery study. The editor or study supplies the key level and source. Use `WetGateBinding::configureKey` to connect the selector and its threshold meter. Choose the simulated feed in studies so the helper explains the offbeat sidechain. The binding owns the attachments. Destroy it before the controls, and destroy the rings before their knob.
+Delay1 and Reverb1 share [WetGateBinding](../ui/plugkit/ui/WetGateBinding.h) in production and in the Gallery. Use `configureWidth` for the Width face and Duck ring. Feed `ParameterRing::setLiveAmount` the actual ducker reduction divided by the maximum depth of 24 dB. The end dot stays at the parameter value. Leave Width and Duck editable when Gate is off.
 
-- Delay1 keeps Duck available when Gate is off. Gate powers Threshold and Release.
-- Reverb1 keeps Duck on Mix. Gate powers Threshold, Hold and Sync. Auto derives Release from Hold, so only the face dims. Drag the ring to change Hold, or use the note in its upper right to switch units. Each unit remembers its own setting.
+Use `keyConfig` for the Key footer selector and `helpKey` on its chip. Internal and External map to the existing input and sidechain choices. In studies identify the simulated key. Set `threshold().readLevel` from the selected source. The Gate tab opens the shared one-dial slide-out above Width. Destroy the binding before the controls and the rings before their knobs.
+
+- Delay1 uses Gate power, Threshold and Release.
+- Reverb1 adds Auto and a Hold ring with Sync. Auto dims Threshold and Release and leaves Hold editable. When a legacy session bypasses both processors, the existing power button restores their stored values.
 
 ### Importing a plugin composite
 
@@ -130,7 +132,7 @@ The eq1 footer adjusts Gain Scale without rewriting stored gains. Its analyzer a
 
 In Limiter1, DRIVE sits left of Level, VU or Loudness. GR and OUT sit right. Scroll changes the history speed. OUT zooms the output meter without resetting the held peak. Unity and Delta stay in the footer. Choose Loudness beside Level and VU in either layout. Match uses the loudest short-term reading since restart. Unity, Delta and bypass hold programme measurement. The isolated FaderColumn and DisplayTray examples show alternative control arrangements with a simulated signal.
 
-Delay1 and its Gallery study share [DelayControls.h](../ui/plugkit/ui/DelayControls.h). The curved `ControlStrip` centres Time where Reverb1 puts Decay. Pitch, Wow, Diffuse and Feel sit to the left. Tone, Resonance, Drive and Mix sit to the right. Open Duck & Gate above Mix for Key, Duck, Gate Threshold and Release. The card floats over the display so the row stays still.
+[TimeEffectActions.h](../ui/plugkit/ui/TimeEffectActions.h) aligns seven controls around the central wheel. [DelayControls.h](../ui/plugkit/ui/DelayControls.h) places Pitch, Diffuse and Feel left of Time. Tone, Drive with Wow, and Width with Duck sit to the right. In [ReverbControls.h](../ui/plugkit/ui/ReverbControls.h) the same positions hold Pre-delay, Shimmer with Pitch, Distance, Decay, Tone, Character and Width with Duck. Both Tone rings control Low Cut.
 
 - `delay::configureWheel` adds the Feedback satellite, Style dots and lower corner actions. Bind `WheelDots::onPick` to the same Style action as the footer so selecting a dot also sets Low Cut and Tone in one undo step.
 - `delay::attachTime` connects the active channel’s milliseconds or note value. `delay::selectRing` gives Time a Spread ring in Single and a Cross ring in Ping-Pong. Dual disables the ring and shows the channel switch above Feel.
@@ -224,10 +226,9 @@ Use `Knob::isLit()` for the face and `Knob::isRingLit()` for the editable ring. 
 | `TypeIn`, `parseValue`, `parseNoteValue` | `staple/controls/TypeIn.h`, `ParseValue.h` | Typing a value ("1.2k", "3/16", "1/8t", "2 bars"). | |
 
 ```cpp
-// A section tab with power and », opening a slide-out panel as a card over the display (reverb1's Duck & Gate).
-staple::SectionTab tab { "Duck & Gate" };
-tab.setPower (parameter (ids::duckGateBypassId));
-tab.setCard (panel, tab, [this] { return cardArea(); });
+// The Gate tab opens the card. Gate power lives inside it.
+staple::SectionTab tab { "Gate" };
+plugkit::ui::WetGateBinding::attachTab (tab, panel, picture);
 ```
 
 ## Rows and layout
@@ -345,13 +346,13 @@ The Gallery sends a generated hit into a silent 48 kHz stereo tank every three s
 
 The Frequency view and its isolated study share the input and post-EQ wet spectra before Width, Duck, Gate and Mix. Both EQ layers show the held decay curve at the top during Freeze or Infinite. The output meter follows the mixed signal through measured Auto Gain, output trim and pan, with independent stereo peak, RMS and clip readings.
 
-In the Gallery, open Duck & Gate on Delay1 or Reverb1 and switch Input to Sidechain. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
+In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. The threshold meter follows an offbeat key at 120 BPM. On Reverb1, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
 EQ1 keeps the output meter visible. In Comp1, Detail and Compact share a pair of gain reduction and output meters driven by the Quick view’s signal.
 
-On Delay1 and Reverb1, the music note toggles Sync. In Delay1, open Duck & Gate above Mix to adjust Gate and its threshold. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
+On Delay1 and Reverb1, the music note toggles Sync. In Delay1, open Gate above Width to adjust Gate and its threshold. Drag the tempo when synced. Tap Tempo averages up to four intervals and starts a new count after two seconds of inactivity. With Sync on, it picks the nearest note. With Sync off, it sets both times in milliseconds. Turn on Gate to drag its threshold. Selecting a style sets Low Cut and Tone in the same undo step. Clean disables both filters, Tape uses 80 Hz and 6 kHz, Analog uses 120 Hz and 3.5 kHz, and Lo-Fi uses 300 Hz and 3 kHz.
 
-In Single, use the Time ring for Spread. Its 25 ms maximum shifts each side by 25 ms in opposite directions. In Ping-pong, choose the first side with Start. The Feedback ring sets Cross. At 100% the echoes alternate, at 50% each repeat splits equally and at 0% they stay on the starting side. Switching modes preserves these settings. In all modes the Tone ring sets Low Cut, the Mix ring sets Width and Duck stays available. Feedback goes up to 200%. The loop applies PlugKit’s soft limiter to the feedback path.
+In Single, use the Time ring for Spread. Its 25 ms maximum shifts each side by 25 ms in opposite directions. In Ping-pong, choose the first side with Start. The Time ring sets Cross. At 100% the echoes alternate, at 50% each repeat splits equally and at 0% they stay on the starting side. Switching modes preserves these settings. In all modes the Tone ring sets Low Cut, the Width ring sets Duck and the Drive ring sets Wow. Feedback goes up to 200%. The loop applies PlugKit’s soft limiter to the feedback path.
 
 In delay1, set Mix and Width to 100%, select Ping-pong and change Start to see which channel leads on the output meter. Cross sets the portion sent to the opposite channel. Width at 0% collapses the wet signal to mono. Dual separates the repeat times. Early taps use the left delay time and their own level and pan. Freeze recirculates stored peaks. Bypass stops new sends and lets existing repeats play over the dry input. Duck and Gate affect only the wet signal, leaving feedback intact.
 
@@ -376,7 +377,7 @@ Every product and the starter template use the same footer. Drag **In** at the f
 - **In** adjusts gain by ±24 dB. Its ring balances left and right before processing. External sidechains keep their own level.
 - **Out** adjusts final gain. Its ring balances L/R or M/S. The Mix knob controls dry/wet balance. The row below selects Pan Mode, inverts polarity and enables Auto Gain. Pan and mode require stereo.
 - **Presets** recall Mix and Auto Gain while preserving both trims and pans, output mode and polarity. Session and A/B recall restore the complete signal settings. Check Mix on effects returns after browsing presets.
-- **Compatibility**. Comp1 exposes additional controls for patches that still use independent Dry and Wet trims or its legacy limiter. Delay1 and Reverb1 bind their main Mix knob to the same parameter as Out. Limiter1 blends before the final peak catch.
+- **Compatibility**. Comp1 exposes additional controls for patches that still use independent Dry and Wet trims or its legacy limiter. Delay1 and Reverb1 place Mix in Out. Limiter1 blends before the final peak catch.
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |
@@ -426,7 +427,7 @@ Add `eq::DetectionRangeBar` as a sibling of the panel, pass the same parameters 
 
 ## Reverb time and space views
 
-The [playable layout audit](GALLERY-LAYOUTS.md) tracks the seven editors. Reverb1 uses the 144 px `wheelCompact` size with the same 50 px satellite as the 168 px wheel. Turn Decay on the curved strip, adjust Size on its satellite or drag between the four Space dots. The isolated Decay study shares all three parameters. Shimmer’s ring selects pitch and the Mix ring sets Duck. Open Duck & Gate for the threshold and timing controls. The output meter estimates the mix from the generated hit and tail.
+The [playable layout audit](GALLERY-LAYOUTS.md) tracks the seven editors. Reverb1 uses the 144 px `wheelCompact` size with the same 50 px satellite as the 168 px wheel. Turn Decay on the curved strip, adjust Size on its satellite or drag between the four Space dots. The isolated Decay study shares all three parameters. Shimmer’s ring selects pitch and the Width ring sets Duck. Open Gate for the threshold and timing controls. The output meter estimates the mix from the generated hit and tail.
 
 `plugkit::ui::ReverbVisualizer` in `ReverbVisualizer.h` takes nine parameter references. Pass pre-delay in milliseconds, decay in seconds (0.2–20, with 20 held indefinitely), tone in Hz, Character, Size, Distance and Width as percentages, then Low and High Decay as multipliers. The editor owns the parameters. Use `setOptions` for space, Freeze, gate, shimmer and duck. Select `View::room` with `Space::plate` for the plate geometry. Use `update ({ inputDb, keyDb, tailDb }, elapsedSeconds)` on the editor tick. The handles write to the same parameters as the knobs. For synced pre-delay pass the host-owned note choice in `Options::preDelayNote` and refresh `Options::bpm` with the host tempo. Note indices follow `plugkit/NoteValue.h`. The handle snaps to the closest duration on a logarithmic scale. The display caps pre-delay at two seconds. Clear the pointer to resume milliseconds. The Gallery uses 120 BPM and generates a hit every three seconds. Pre-delay sets the onset of the simulated tail. Decay sets the time to fall by 60 dB. Freeze holds the current tail level and bypass clears it. Hosts that own a frequency EQ can pass `true` as the second constructor argument and implement `layoutFrequency` to position their two EQ layers under the fourth tab.
 

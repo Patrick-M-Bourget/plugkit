@@ -296,7 +296,8 @@ public:
     {
         OutputPopover::Options options;
         options.autoGainTooltip = "Compensate the processed path before Mix and the peak catch.";
-        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options);
+        const auto* drive = p.parameterState().getRawParameterValue ("limiter_gain");
+        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options, [drive] { return -drive->load(); });
     }
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
@@ -394,7 +395,7 @@ public:
     static PluginFooter::Config footerConfig (Compressor& model)
     {
         auto c = Editor::footerConfig (model.processor);
-        c.read = [&model] { return PluginFooter::Reading { model.outputTrim(), model.value ("bypass") > 0.5 }; };
+        c.read = [&model] { return PluginFooter::Reading { model.outputTrim(), model.value ("bypass") > 0.5, false, model.makeupDb() }; };
         return c;
     }
 

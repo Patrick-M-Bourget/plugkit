@@ -105,11 +105,9 @@ A manual threshold in dB on Comp1’s centre wheel looks like a threshold contro
 
 ### Reverb1 • Put a vocal in a room without blurring the words
 
-**Finding.** Delay1 and Reverb1 have similar wheels and Mix locations. On Delay1 the Mix ring is Width and Duck is inside the card. On Reverb1 the ring is Duck and Width has a separate knob. Reverb1’s tab can bypass the whole section. Its inner power affects Gate only. Auto can leave the Hold ring usable around a dim Release.
+**Current design.** Both time effects use a seven-knob strip. Set Mix in Out, adjust Width on the rightmost face and Duck on its ring. Key lives in the footer. The Gate card controls gate timing independently of Duck.
 
-**Proposed.** Preserve both Mix rings and the current main rows. Make the Duck & Gate card the reliable place to find Duck in both products. First try an existing readout in Reverb1’s open card bound to the same Duck parameter, with the Mix ring as a shortcut. If that crowds the card or creates two confusing focus stops, reference the Mix ring from the existing tab helper instead. Retain the distinction between Gate power and section bypass. Never add a decorative power button to Delay1 without an actual matching function.
-
-**Acceptance.** Browse presets, check the recalled blend, set both returns to 100% wet, duck the vocal with Gate off and verify Width stays put. In Reverb1 use Auto, adjust Hold with Release inactive, then bypass the section and verify Mix remains editable. Compare low-frequency boom at the start with a tail that rings too long. Use Low Cut for the former and Decay EQ for the latter. Verify Freeze, Infinite, bypass and the end of a bounce.
+**Acceptance.** Browse presets, set both returns to 100% wet, duck the vocal with Gate off and verify Width stays put. In Reverb1 use Auto and adjust Hold with Release inactive. Restore an older session with combined bypass, then use the Gate card to restore the saved state. Verify Freeze, Infinite, bypass and the end of a bounce.
 
 **Gallery check.** In the Space study, drag BPM to 60. A dotted half note requests three seconds, so Pre-delay should stop at two and the helper should explain the limit. Double-click BPM to return to 120. The same note should now play at 1.5 seconds. Check both the study and the embedded editor. The tempo readout belongs only in the Gallery.
 
@@ -156,7 +154,7 @@ The guides already follow the same six sections. Keep that structure, the task-b
 | P0 | Gate1, Source help | Explain the reset beyond timing. The snare recipe should say “Fairly tight” alongside 0.3 because the footer displays words. |
 | P1 | Comp1, quick start | Say “Drag Comp up for more” and give the manual alternative immediately. Mention Vocal’s Gate and Limiter before the first comparison. Identify the shared Gate key. |
 | P1 | Delay1, quick start | Split insert and send at the Mix step. Explain that Echo 1 remains at zero Feedback. Mention the effect of Tap on Dual before use. |
-| P1 | Reverb1, Duck & Gate | Put a two-line map of section power, Gate power and the Duck ring beside the first ducking recipe. Explain why Release is dim in Auto. |
+| P1 | Reverb1, Duck & Gate | Explain the Width ring and separate Gate power beside the first ducking recipe. Explain why Release is dim in Auto. |
 | P1 | Noise1, quick start | Offer three short routes for hum, hiss and pauses. Put the three-second capture requirement only on the hiss route. Name the controls that affect a saved profile before instructing users to change them. |
 | P1 | Shared controls and index | Give hold, latch and Freeze separate examples. Add a comparison table for level, monitoring and output. Link directly to “I hear only the trigger”, “My settings changed” and “Why is this dim?” with product-specific answers. |
 

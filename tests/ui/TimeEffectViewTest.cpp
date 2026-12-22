@@ -413,7 +413,7 @@ TEST_CASE ("A Time-effect View names its sound at the top right only when given 
     const auto centre = view.getLocalBounds().getCentre();
     CHECK (view.message().isEmpty());
     view.setMessage (TimeEffectView::missingSidechainText);
-    CHECK (view.message() == "No sidechain connected. Send one from your DAW, or set Key to Input.");
+    CHECK (view.message() == "No sidechain connected. Send one from your DAW, or set Key to Internal.");
     // The card's edge, in the Sidechain's teal, at its top centre.
     const auto image = render (view);
     bool edge = false;

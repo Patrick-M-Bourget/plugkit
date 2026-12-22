@@ -10,7 +10,7 @@ See [Shared controls](shared.md) for editing values, presets, comparison and byp
 
 1. Insert Reverb1 on a vocal or instrument. Loop a phrase with a clear stop. Listen through the gap after it.
 2. Click a **Space** dot around the central wheel. Try Hall for a flowing tail or Room for a more immediate sense of place.
-3. Set **Mix** near 15% for an insert. On a dedicated effects return, set it to 100% and adjust the track's send. Recheck Mix after loading a preset.
+3. Click **Out** in the footer. Set **Mix** near 15% for an insert. On a dedicated effects return, set it to 100% and adjust the track's send. Recheck Mix after loading a preset.
 4. Open **Tail**. Pull the end of the tail horizontally until it clears the next phrase. Start around 1.5 seconds for a vocal.
 5. Set **Pre-delay** near 25 ms to give consonants space before the reflections arrive. Turn the centre of **Tone** down if the tail exaggerates breaths or cymbals.
 6. Check the result in the full mix. Use the output readout to trim level before comparing.
@@ -31,7 +31,7 @@ The wet sound then passes through the additional Post EQ bands, Width, Gate and 
 
 ### The main strip
 
-To the left of Decay you’ll find Pre-delay, Shimmer and Distance. On the right, Tone sets the frequency balance, followed by Character, Width and Mix.
+To the left of Decay you’ll find Pre-delay, Shimmer and Distance. On the right, Tone sets the frequency balance, followed by Character and Width.
 
 In the Gallery, drag the **BPM** readout at the upper right of the Space study to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the requested three seconds reach the two-second limit. Check the helper strip, then double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
 
@@ -44,7 +44,7 @@ In the Gallery, drag the **BPM** readout at the upper right of the Space study t
 | Tone · Low Cut | Drag the outer ring right to remove more bass before it enters the reverb. The arc starts at Off on the left and rises clockwise to 1 kHz. |
 | Character | Low values sound steady. Higher values add motion and a chorus-like quality. Listen to sustained notes for pitch movement. |
 | Width | Changes the stereo spread of the wet sound. Zero centres it, 100% preserves it and higher settings widen it. Check mono playback when widening. |
-| Mix | Sets the wet share. The outer ring controls Duck independently of the dry/wet balance. |
+| Width · Duck | Turn the ring to lower the tail under the key. Use **Out → Mix** to set the wet share. |
 
 To clear up a muddy vocal, start with the **Low Cut** ring around 150 Hz. If the tail still sounds sharp, lower **Brightness** on the face. Each has its own value, reset and automation. Double-click the readout to type a frequency. The ring also accepts **Off**.
 
@@ -89,18 +89,23 @@ With **Gate** on, the dashed line marks the cut. The Character dot and Brightnes
 
 If the reverb is boomy from the first reflection, raise Low Cut or use Post EQ. If the attack sounds right and the bass lingers, shorten Low Decay instead.
 
-### Duck & Gate
+### Make room for the source
 
-[Duck amount](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png) · [Whole section bypassed](images/reverb1-section-off.png)
+Turn the outer ring of **Width** to raise **Duck**. When the key plays, the reverb recedes. Listen for the sound coming back between phrases. The dot marks the amount you set and the brighter arc shows the current reduction. At 100%, a strong key can reduce the wet level by 24 dB. Double-click the ring for zero. Duck works even with Gate off.
 
-Drag **Duck** below the key selector in **Duck & Gate**, or turn the Mix ring. Both edit the same amount. Leave Mix at 100% on a return and adjust Duck without changing Width or Mix. The tab’s power switches Duck and Gate together. The power inside the card switches Gate alone.
+Choose **Key** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. If the external sidechain is disconnected, Duck applies no reduction and Gate stays open.
 
-Open **Duck & Gate** above Mix to inspect the key and set the Gate. Choose **Input** to follow the track, or route another track to the host's sidechain input and select **Sidechain**. The fader meter shows key level. A disconnected sidechain leaves the gate open and applies no ducking.
+[Duck on the Width ring](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png)
 
-- **Gate power** enables the wet gate. With Gate off its timing and threshold controls are unavailable. Duck can still work.
-- **Auto** on the threshold fader follows key level and derives timing from **Hold**. Use the ring around Release to set Hold even when the central Release knob is disabled. Use Hold Sync for a tempo-based duration.
-- For manual control, drag the fader away from Auto to a threshold in dBFS. After the key falls below that threshold, Hold keeps the gate open and Release fades the wet signal down. Drag back to Auto to resume automatic behaviour.
-- **Section power** on the tab bypasses both Duck and Gate while preserving settings. You can open the card to inspect its settings and still turn the Mix face. To edit the card or Duck ring again, switch the section back on above Mix. The Mix helper points you there while the section is bypassed. **Clear** in the card sets Duck to zero and switches Gate off in one undo step. Use section power to compare, Clear to start again.
+### Shape the end of the sound
+
+Open **Gate** above Width and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
+
+- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats.
+- **Auto**. Click **A** to follow the key automatically. Hold sets the duration and determines the release time. Threshold and the Release face dim. The Hold ring and note icon remain active. Turn off A to return to your saved manual settings.
+- **Older sessions**. If the drawer says **Restore**, the saved Duck and Gate section is bypassed. Click power once to restore both saved settings. If the host automates this bypass it can switch them off again.
+
+[Manual threshold](images/reverb1-slide-on.png) · [Automatic timing](images/reverb1-slide-auto.png) · [Restore older settings](images/reverb1-section-off.png)
 
 ### Freeze, Infinite and bypass
 
@@ -114,7 +119,7 @@ Open **Duck & Gate** above Mix to inspect the key and set the Gate. Choose **Inp
 
 Open **In** at the left of the footer for Input Gain and its Pan ring. Both affect the dry and wet paths. Open **Out** for Output Gain, Pan, Pan Mode, Phase Invert, Auto Gain and Mix. Use Input Gain to change the level feeding the space and Output Gain to trim the final balance.
 
-Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Pan is unavailable in mono. The Mix knob in **Out** edits the same blend as the main panel.
+Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Pan is unavailable in mono. Use **Out** to change Mix. Turning Width or Duck leaves the blend unchanged.
 
 Presets recall Mix and Auto Gain. Input and Output gains, both pans, Pan Mode and Phase Invert stay as you set them.
 
@@ -122,11 +127,11 @@ Presets recall Mix and Auto Gain. Input and Output gains, both pans, Pan Mode an
 
 ### Keep a vocal articulate
 
-Try Chamber, 25–45 ms Pre-delay and 1.2–1.8 s Decay. Raise Low Cut towards 150 Hz. Bring up Duck on the Mix ring until words come through clearly and the reverb rises in the gaps. If the tail swells too much after each word, back off Duck.
+Try Chamber, 25–45 ms Pre-delay and 1.2–1.8 s Decay. Raise Low Cut towards 150 Hz. Bring up Duck on the Width ring until words come through clearly and the reverb rises in the gaps. If the tail swells too much after each word, back off Duck.
 
 ### Make a gated snare
 
-Choose Plate. Start with 1.5 s Decay. Open Duck & Gate, set Key to Input, switch Gate on and use Auto. Try an eighth-note Hold with Hold Sync. Shorten Hold if the next hit arrives before the tail closes. For a more abrupt cut, choose a manual threshold and a short Release.
+Choose Plate. Start with 1.5 s Decay. Set Key to Internal in the footer. Open Gate above Width, switch it on and select A. Try an eighth-note Hold with Hold Sync. Shorten Hold if the next hit arrives before the tail closes. For a more abrupt cut, choose a manual threshold and a short Release.
 
 ### Build a wide, pitched pad
 
@@ -136,9 +141,9 @@ Choose Hall and raise Size. Try 4 s Decay, 10% Shimmer and +12 semitones on its 
 
 | Symptom | Check |
 | --- | --- |
-| The space seems silent | Check Mix, section bypass, Gate threshold, Duck and sidechain routing. Release Freeze if it captured silence. |
-| Release is dim while Gate is on | Auto derives Release from Hold. Edit the Hold ring or move the threshold fader out of Auto. |
-| Decay is long but the tail stops abruptly | Bypass Duck & Gate and listen again. Gate can close before the reverb decays naturally. |
+| The space seems silent | Check Out → Mix, Gate threshold, Duck and sidechain routing. Release Freeze if it captured silence. |
+| Release is dim while Gate is on | Auto derives Release from Hold. Edit the Hold ring or switch A off. |
+| Decay is long but the tail stops abruptly | Switch off Gate and listen again. Gate can close before the reverb decays naturally. |
 | Pre-delay snaps to beats | Turn off the note icon for milliseconds. Very long synced values are capped at two seconds. |
 | The highs still die quickly | High Decay and Brightness work together. Raise Brightness as well as High Decay. |
 | The dry sound changed | Check Input Gain and Pan as well as the Output settings. Both sections affect the direct path. |
@@ -158,7 +163,7 @@ Initial values apply to a new instance. Presets may change them.
 | High Decay / crossover | 0.2–1× / 1–16 kHz | 0.6× / 4 kHz |
 | Additional Post EQ bands | 10 Hz–30 kHz, ±30 dB, Q 0.025–40, slope 6–96 dB/oct where applicable | None active |
 | Width / Duck | 0–150% / 0–100%, up to 24 dB reduction | 100% / 0% |
-| Gate / Key | Off or On / Input or Sidechain | Off / Input |
+| Gate / Key | Off or On / Internal or External | Off / Internal |
 | Threshold / Hold / Release | Auto or −60 to 0 dBFS / 10–1,000 ms or synced / 10–1,000 ms | Auto on, −40 dBFS stored / 250 ms, Sync off / 60 ms stored |
 | Input Gain / Pan | ±24 dB / left to right | 0 dB / centre |
 

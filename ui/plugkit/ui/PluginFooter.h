@@ -33,13 +33,13 @@ namespace plugkit::ui
 class PluginFooter : public juce::Component, private EditorTick::Client
 {
 public:
-    // What the Output readout shows: the plugin's Output Gain (and Auto Gain's correction, while it is on), and
-    // whether the plugin's processing is not applied (Global Bypass).
+    // The editable trim stays stable. Automatic compensation is reported separately in help.
     struct Reading
     {
         double outputDb = 0.0;
         bool notApplied = false;
         bool parallel = false;
+        double correctionDb = 0.0;
     };
     struct Config
     {

@@ -67,6 +67,9 @@ public:
     // The arc's colour; tokens::colour::text2 unless set (refinedRing in the hairline style).
     void setColour (juce::Colour colour);
     juce::Colour getColour() const { return arcColour; }
+    // Optional activity, normalized to the full unipolar sweep. The end dot stays at the stored setting.
+    void setLiveAmount (double fraction);
+    double liveAmount() const { return activity.value_or (0.0); }
     Fill getFill() const { return fill; }
     // For Fill::band: the scale both values sit on, which the sweep spans (20 Hz to 20 kHz for two filter corners), and
     // whether the ring's value is the band's low end (Low Cut under Tone) or its high end. Without a scale, the knob's
@@ -123,6 +126,7 @@ private:
     const Fill fill;
     juce::Colour arcColour;
     std::optional<juce::NormalisableRange<double>> bandScale;
+    std::optional<double> activity;
     bool ringLow = true;
     int choices = 0;
     // Where a value sits on the band's scale, as a proportion of the sweep.

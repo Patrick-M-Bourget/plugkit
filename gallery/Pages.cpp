@@ -355,12 +355,14 @@ void knobsPage (PageContext& page)
         gain.setRange (-30.0, 30.0);
         gain.setValue (-11.4, juce::dontSendNotification);
         gain.setBipolar (true);
-        auto& output = s.make<staple::Knob> (64.0f, "Output Gain");
-        refine (output, staple::Icon::meter);
-        output.setRange (-80.0, 36.0);
-        output.setSkewFactorFromMidPoint (0.0);
+        auto& output = s.make<staple::Knob> (refined::small, "Output Gain");
+        auto& trim = page.parameter ("output_gain");
+        s.make<Attachment> (trim, output);
+        output.setLook (staple::Knob::Look::refined);
+        output.setNumericFace ([] (double db) { return plugkit::ui::outputReadoutText (db, plugkit::ui::outputGainSilentDb); });
+        output.setArrowSteps (1.0, 0.1);
+        output.describe (trim);
         output.setArcOrigin (0.0);
-        output.setValue (6.0, juce::dontSendNotification);
         s.place (gain, juce::Rectangle<int> (gain.getIdealSize(), gain.getIdealSize()).withCentre ({ 55, 75 }));
         s.place (output, juce::Rectangle<int> (output.getIdealSize(), output.getIdealSize()).withCentre ({ 160, 75 }));
     }
@@ -522,7 +524,61 @@ void wheelExamples (PageContext& page)
         s.place (wheel, juce::Rectangle<int> (wheel.idealWidth(), wheel.idealHeight()).withCentre ({ 140, 130 }));
         s.setHoverTarget (wheel.knob());
     }
-
+    {
+        auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  Width",
+                            "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 180);
+        auto& wet = s.make<staple::LabelledKnob> (page.parameter ("mix"), "Wet", refined::small);
+        wet.setLook (staple::Knob::Look::refined, staple::Icon::mix);
+        wet.knob().setEndDotsVisible (false);
+        wet.setLabelGap (10);
+        s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 96 }));
+        auto& width = s.make<staple::ArcSlider> (43.0f, 239.0f, 301.0f, "Width");
+        auto& marks = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
+            g.setColour (colour::refinedLabel);
+            g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium).withExtraKerningFactor (0.05f));
+            g.drawText ("STEREO", bounds.removeFromTop (16), juce::Justification::centredRight);
+            g.drawText ("MONO", bounds.removeFromBottom (16), juce::Justification::centredRight);
+        });
+        const auto hub = wet.getPosition() + wet.knob().getBounds().getCentre();
+        s.place (marks, { hub.x - 100, hub.y - 36, 54, 72 });
+        s.make<Attachment> (page.parameter ("width"), width);
+        s.place (width, juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wet.getPosition() + wet.knob().getBounds().getCentre()));
+        s.setHoverTarget (width);
+    }
+    {
+        auto& s = page.add ("Power in the face, and end labels", controls + "Knob.h  setPowerToggle, setEndLabels",
+                            "A section's power drawn in its knob's face (on, off), and words or icons at the sweep's ends.", 300, 160);
+        int x = 20;
+        for (auto [id, name, on, low, high] : { std::tuple { "drive", "Drive", true, "0%", "100" }, std::tuple { "pitch", "Pitch", false, "-12", "+12" } })
+        {
+            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
+            k.setLook (staple::Knob::Look::refined);
+            k.knob().setEndLabels ({ low }, { high });
+            auto& state = s.keep (std::make_shared<bool> (on));
+            k.knob().setPowerToggle ([&state] { return state; }, [&state] (bool b) { state = b; });
+            s.place (k, { x, 20, k.knob().getIdealSize(), k.idealHeight() });
+            x += 140;
+        }
+    }
+    {
+        auto& s = page.add ("KnobSideButtons", controls + "KnobSideButtons.h  attach, place",
+                            "Two optional icon toggles at the base of a knob.", 180, 120);
+        auto& feedback = s.make<staple::LabelledKnob> (page.parameter ("feedback"), "Feedback", refined::small);
+        feedback.setLook (staple::Knob::Look::refined, staple::Icon::restart);
+        s.place (feedback, { 40, 10, feedback.knob().getIdealSize() + 40, feedback.idealHeight() });
+        auto& sides = s.make<staple::KnobSideButtons> ("Invert Left", "Invert Right");
+        sides.attach (page.parameter ("invert_left"), page.parameter ("invert_right"));
+        feedback.addAndMakeVisible (sides.left());
+        feedback.addAndMakeVisible (sides.right());
+        sides.place (feedback.knob());
+        s.setHoverTarget (feedback.knob());
+    }
+    {
+        auto& s = page.add ("TapLabel", controls + "TapLabel.h  tapAt",
+                            "A name that taps a tempo: click it in time and it sets the time, flashing on each tap.", 160, 60);
+        auto& label = s.make<staple::TapLabel> ("Delay");
+        s.place (label, { 30, 18, 100, 24 });
+    }
 }
 
 // Timeless set -----------------------------------------------------------------------------------------------------
@@ -617,12 +673,20 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
         footer.addLeft (style);
         choice ("delay_mode", "Stereo", "Use one time, split left and right times or alternate echoes between sides.");
         choice ("delay_change", "Time Change", "Glide to a new time, jump immediately or follow the selected style.");
+    }
+
+    if (name == "delay1" || name == "reverb1")
+    {
+        auto& key = choice (name == "delay1" ? "delay_key" : "reverb_key", "Key", "Choose the key for Duck and Gate.", WetGateBinding::keyConfig());
+        WetGateBinding::helpKey (key.chip(), WetGateBinding::KeyFeed::simulated);
+    }
+    if (name == "delay1")
+    {
         auto& start = choice ("delay_start", "Start", "Choose which side plays the first Ping-Pong repeat.");
         s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&start] (float mode) {
             start.setVisible (juce::roundToInt (mode) == 2);
         }).sendInitialUpdate();
     }
-
     frame.editor.mount (s.stage(), footer);
     s.place (frame, s.stageBounds());
     return frame;
@@ -654,7 +718,7 @@ void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& leve
     label.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom });
 }
 
-// The same production controls are used in the floating panel and the isolated study.
+// Isolate the timing and pitch actions, plus a dial for studying the Frequency node's vertical axis.
 constexpr int timingHeight = 98;
 juce::Component& delayTimingRow (PageContext& page, Specimen& s)
 {
@@ -731,18 +795,10 @@ juce::Component& delayTimingRow (PageContext& page, Specimen& s)
 void delayTimingStudy (PageContext& page)
 {
     auto& s = page.add ("delay1   /   Timing and pitch", "LabelledKnob + SegmentedSwitch",
-                       "Start follows Ping-pong. Lower Tone to enable Resonance. Pitch is simulated through the loop filter.",
+                       "Start follows Ping-pong. This isolated Resonance dial mirrors the vertical Tone drag in Frequency. Lower Tone first.",
                        592, timingHeight);
     auto& row = delayTimingRow (page, s);
     s.place (row, row.getBounds());
-}
-
-void keySelector (PageContext& page, Specimen& s, const char* id, staple::SlideOutPanel& panel,
-                  plugkit::ui::EditHistory& history, std::function<double()> readLevel)
-{
-    using Binding = plugkit::ui::WetGateBinding;
-    auto& key = s.make<staple::ChoiceChip> (page.parameter (id), history, staple::ChoiceChip::Config {});
-    Binding::configureKey (panel, key, std::move (readLevel), Binding::KeyFeed::simulated);
 }
 
 // A 120 BPM offbeat key, independent of both the input and the effect tail.
@@ -751,7 +807,7 @@ double sidechainLevel (int tick)
     return std::max (-90.0, -5.0 - ((tick + 8) % 15) * 8.0);
 }
 
-std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page, Specimen& s, int width, int height,
+std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delayDials (PageContext& page, Specimen& s, int width, int height,
                                    staple::IconButton& tap, staple::IconButton& sync,
                                    plugkit::ui::DelayVisualizer& view, preview::StereoOutput& levels)
 {
@@ -787,50 +843,46 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     };
     auto& spread = outer (time, "delay_spread", "Offset the left and right echoes in Single mode.");
     auto& cross = outer (time, "delay_cross", "Set how much of each repeat crosses to the other side in Ping-pong mode.");
-    std::array<staple::LabelledKnob*, 8> effects {};
+    std::array<staple::LabelledKnob*, 6> effects {};
     auto dial = [&] (int index, const char* id, const char* label, Icon icon) -> staple::LabelledKnob& {
-        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, index == 3 || index == 4 ? refined::medium : refined::small, reading (id));
+        auto& knob = s.make<staple::LabelledKnob> (page.parameter (id), label, index == 2 || index == 3 ? refined::medium : refined::small, reading (id));
         knob.setLook (staple::Knob::Look::refined, icon);
         effects[static_cast<size_t> (index)] = &knob;
         return knob;
     };
-    auto& feel = dial (3, "delay_feel", "Feel", Icon::lookahead);
+    auto& feel = dial (2, "delay_feel", "Feel", Icon::lookahead);
     feel.knob().setBipolar (true);
     feel.setHint ("Push echoes earlier or later.");
-    auto& tone = dial (4, "delay_tone", "Tone", Icon::tone);
+    auto& tone = dial (3, "delay_tone", "Tone", Icon::tone);
     tone.setHint ("Darken each repeat with Tone. Turn the outer ring to remove bass.");
     auto& low = outer (tone, "lowcut", "Remove bass from each repeat. Turn fully left for Off.", Ring::Fill::band);
     low.setBandScale ({ 20.0, 20000.0,
                         [] (double a, double b, double x) { return a * std::pow (b / a, x); },
                         [] (double a, double b, double x) { return std::log (x / a) / std::log (b / a); } });
-    auto& resonance = dial (5, "delay_resonance", "Resonance", Icon::tone);
-    resonance.setHint ("Emphasise the cutoff on each pass.");
     auto& pitch = dial (0, "delay_pitch", "Pitch", Icon::shimmer);
     pitch.setHint ("Shift repeats in semitones.");
     pitch.knob().setBipolar (true);
-    for (auto* dialToRead : { &pitch, &resonance })
-        dialToRead->knob().setNumericFace ([dialToRead] (double) { return dialToRead->valueText(); });
-    dial (6, "delay_drive", "Drive", Icon::clip).setHint ("Add grit to the repeats.");
-    dial (1, "delay_wow", "Wow", Icon::character).setHint ("Add tape wobble.");
-    dial (2, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
-    auto& mix = dial (7, "mix", "Mix", Icon::mix);
-    mix.setHint ("Balance dry and delayed sound. The outer ring adjusts stereo width.");
-    staple::useUnitEntry (mix.knob(), "%");
-    auto& widthRing = outer (mix, "width", "Set the stereo width of the echoes. At 0% they meet in the centre.");
+    pitch.knob().setNumericFace ([&pitch] (double) { return pitch.valueText(); });
+    dial (1, "delay_diffuse", "Diffuse", Icon::shimmer).setHint ("Smear the repeats into a wash.");
+    auto& drive = dial (4, "delay_drive", "Drive", Icon::clip);
+    auto& wow = outer (drive, "delay_wow", "Add tape wobble.");
+    controls::configureDrive (drive, wow);
+    auto& stereo = dial (5, "width", "Width", Icon::width);
+    auto& duck = outer (stereo, "delay_duck", "Lower the echoes as the key plays.");
+    plugkit::ui::WetGateBinding::configureWidth (stereo, duck);
     s.place (strip, {});
     s.place (time, {});
     for (auto* k : effects) s.place (*k, {});
     s.place (low, {});
-    s.place (widthRing, {});
+    s.place (wow, {});
+    s.place (duck, {});
     s.place (channels, {});
-    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Duck", "DUCK", "Gate Release", "REL");
+    auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "RELEASE", "", "");
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     s.stage().addChildComponent (panel);
-    auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
-    tab.isOn = [&p = page.processor] {
-        return p.parameter ("delay_duck").getValue() > 0 || p.parameter ("gate_on").getValue() > 0.5f;
-    };
-    for (auto id : { "delay_duck", "gate_on" })
-        s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
+    auto& tab = s.make<staple::SectionTab> ("Gate");
+    tab.isOn = [&p = page.processor] { return p.parameter ("gate_on").getValue() > 0.5f; };
+    s.make<juce::ParameterAttachment> (page.parameter ("gate_on"), [&tab] (float) { tab.repaint(); });
     plugkit::ui::WetGateBinding::attachTab (tab, panel, view);
     s.place (tab, {});
     const auto pitchSwitch = [&] (const char* id, Icon icon, const char* hint) -> staple::IconButton& {
@@ -871,11 +923,11 @@ std::pair<staple::SlideOutPanel&, staple::Wheel&> delayDials (PageContext& page,
     for (auto id : { "delay_sync", "delay_mode", "delay_channel" })
         s.make<juce::ParameterAttachment> (page.parameter (id), update);
     update (0);
-    view.setBounds (controls::layOut ({ 0, 0, width, height }, strip, time, effects, low, widthRing, channels, mirror, loop, tab));
+    view.setBounds (controls::layOut ({ 0, 0, width, height }, strip, time, effects, low, wow, duck, channels, mirror, loop, tab));
     view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
     studyMeter (s, width, strip.getY(), levels);
     if (page.state == State::hover) s.setOnShown ([&tab] { tab.setOpen (true); });
-    return { panel, time };
+    return { panel, time, duck };
 }
 
 staple::IconButton& freezeButton (PageContext& page, Specimen& s, const char* id, juce::Rectangle<int> bounds, const char* help)
@@ -908,7 +960,7 @@ void delayPage (PageContext& page)
     {
         using namespace plugkit::ui;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
-                            "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. The study uses a simulated tempo and shows the curves alone. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
+                            "Drag the first echo for time and the tail for feedback. In Frequency, drag either filter sideways or Tone up for resonance. Turn the Drive ring for Wow or the Width ring for Duck. Mix lives in Out. The study uses simulated tempo and curves. The live editor adds input and wet spectra.", shellWidth (930), shellHeight (510));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -961,8 +1013,10 @@ void delayPage (PageContext& page)
                 keyDb = levels.keyDb;
                 view.update (levels, 1.0 / preview::DelayPreview::rate);
                 output.render (signal, bindings, input, keyDb, read ("mix") / 100.0, read ("delay_release"), off);
+                if (duckRing) duckRing->setLiveAmount (off ? 0.0 : output.ducker.lastGainReductionDb() / 24.0);
                 step = (step + 1) % 120;
             }
+            juce::Component::SafePointer<staple::ParameterRing> duckRing;
             preview::DelayOutput& output;
             GalleryProcessor& p;
             DelayVisualizer& view;
@@ -976,13 +1030,14 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        auto [panel, time] = delayDials (page, s, 930, 510, tap, sync, view, audio.output);
+        auto [panel, time, duck] = delayDials (page, s, 930, 510, tap, sync, view, audio.output);
+        feed.duckRing = &duck;
         auto& frame = mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
         s.make<WetGateBinding> (panel, power, WetGateBinding::Parameters { page.parameter ("gate_on"), page.parameter ("delay_gate_threshold"),
-                                                                         page.parameter ("delay_release"), &page.parameter ("delay_duck") },
+                                                                         page.parameter ("delay_release"), nullptr },
                                 frame.session.editHistory());
-        keySelector (page, s, "delay_key", panel, frame.session.editHistory(), [&feed] { return feed.keyDb; });
+        panel.threshold().readLevel = [&feed] { return feed.keyDb; };
         fitStudy (s, frame, 930, 510);
         tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
             counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
@@ -1010,61 +1065,7 @@ void delayPage (PageContext& page)
         s.place (painted, s.stageBounds());
         s.setFixed (true);
     }
-    {
-        auto& s = page.add ("ArcSlider beside a knob", controls + "ArcSlider.h  Width",
-                            "A thin arc round part of a knob, for a second setting (Width beside Wet), with words at its ends.", 220, 180);
-        auto& wet = s.make<staple::LabelledKnob> (page.parameter ("mix"), "Wet", refined::small);
-        wet.setLook (staple::Knob::Look::refined, staple::Icon::mix);
-        wet.knob().setEndDotsVisible (false);
-        wet.setLabelGap (10);
-        s.place (wet, juce::Rectangle<int> (wet.knob().getIdealSize(), wet.idealHeight()).withCentre ({ 110, 96 }));
-        auto& width = s.make<staple::ArcSlider> (43.0f, 239.0f, 301.0f, "Width");
-        auto& marks = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
-            g.setColour (colour::refinedLabel);
-            g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium).withExtraKerningFactor (0.05f));
-            g.drawText ("STEREO", bounds.removeFromTop (16), juce::Justification::centredRight);
-            g.drawText ("MONO", bounds.removeFromBottom (16), juce::Justification::centredRight);
-        });
-        const auto hub = wet.getPosition() + wet.knob().getBounds().getCentre();
-        s.place (marks, { hub.x - 100, hub.y - 36, 54, 72 });
-        s.make<Attachment> (page.parameter ("width"), width);
-        s.place (width, juce::Rectangle<int> (width.idealSize(), width.idealSize()).withCentre (wet.getPosition() + wet.knob().getBounds().getCentre()));
-        s.setHoverTarget (width);
-    }
-    {
-        auto& s = page.add ("Power in the face, and end labels", controls + "Knob.h  setPowerToggle, setEndLabels",
-                            "A section's power drawn in its knob's face (on, off), and words or icons at the sweep's ends.", 300, 160);
-        int x = 20;
-        for (auto [id, name, on, low, high] : { std::tuple { "drive", "Drive", true, "0%", "100" }, std::tuple { "pitch", "Pitch", false, "-12", "+12" } })
-        {
-            auto& k = s.make<staple::LabelledKnob> (page.parameter (id), name, refined::small);
-            k.setLook (staple::Knob::Look::refined);
-            k.knob().setEndLabels ({ low }, { high });
-            auto& state = s.keep (std::make_shared<bool> (on));
-            k.knob().setPowerToggle ([&state] { return state; }, [&state] (bool b) { state = b; });
-            s.place (k, { x, 20, k.knob().getIdealSize(), k.idealHeight() });
-            x += 140;
-        }
-    }
-    {
-        auto& s = page.add ("KnobSideButtons", controls + "KnobSideButtons.h  attach, place",
-                            "Two icon toggles at a knob's base (delay1's Invert Left and Right on Feedback).", 180, 120);
-        auto& feedback = s.make<staple::LabelledKnob> (page.parameter ("feedback"), "Feedback", refined::small);
-        feedback.setLook (staple::Knob::Look::refined, staple::Icon::restart);
-        s.place (feedback, { 40, 10, feedback.knob().getIdealSize() + 40, feedback.idealHeight() });
-        auto& sides = s.make<staple::KnobSideButtons> ("Invert Left", "Invert Right");
-        sides.attach (page.parameter ("invert_left"), page.parameter ("invert_right"));
-        feedback.addAndMakeVisible (sides.left());
-        feedback.addAndMakeVisible (sides.right());
-        sides.place (feedback.knob());
-        s.setHoverTarget (feedback.knob());
-    }
-    {
-        auto& s = page.add ("TapLabel", controls + "TapLabel.h  tapAt",
-                            "A name that taps a tempo: click it in time and it sets the time, flashing on each tap.", 160, 60);
-        auto& label = s.make<staple::TapLabel> ("Delay");
-        s.place (label, { 30, 18, 100, 24 });
-    }
+
 }
 
 // Switches and tabs ------------------------------------------------------------------------------------------------
@@ -1072,8 +1073,8 @@ void delayPage (PageContext& page)
 void switchesPage (PageContext& page)
 {
     {
-        auto& s = page.add ("SectionTab", controls + "SectionTab.h  setToggle, setIcon, setPower, setOpener",
-                            "Refined look's tab over a group: a toggle (Sync with a note), and a section with power and its open arrow (closed, open).", 470, 44);
+        auto& s = page.add ("SectionTab", controls + "SectionTab.h  setToggle, setIcon, setOpener",
+                            "Sync toggles directly. Gate opens a drawer. Its power switch lives inside.", 470, 44);
         auto& syncOff = s.make<staple::SectionTab> ("Sync");
         auto& syncOn = s.make<staple::SectionTab> ("Sync");
         syncOff.setIcon (staple::Icon::note);
@@ -1081,11 +1082,10 @@ void switchesPage (PageContext& page)
         syncOff.face().setClickingTogglesState (true);
         syncOn.face().setClickingTogglesState (true);
         syncOn.face().setToggleState (true, juce::dontSendNotification);
-        auto& closed = s.make<staple::SectionTab> ("Duck & Gate");
-        auto& open = s.make<staple::SectionTab> ("Duck & Gate");
+        auto& closed = s.make<staple::SectionTab> ("Gate");
+        auto& open = s.make<staple::SectionTab> ("Gate");
         for (auto* tab : { &closed, &open })
         {
-            tab->setPower (page.parameter ("reverb_gate_bypass"));
             tab->setOpener ([] (bool) {});
         }
         open.setOpen (true);
@@ -1138,7 +1138,7 @@ void switchesPage (PageContext& page)
     {
         auto& s = page.add ("SectionIcons over a knob", controls + "SectionIcons.h  attachBypass, setCard",
                             "X, power and the open arrow over the knob heading a section, shown while the section does something.", 200, 130);
-        auto& icons = s.make<staple::SectionIcons> ("Duck & Gate");
+        auto& icons = s.make<staple::SectionIcons> ("Dynamics");
         icons.isOn = [] { return true; };
         icons.attachBypass (page.parameter ("bypass"));
         auto& knob = s.make<staple::LabelledKnob> (page.parameter ("threshold"), "Duck", refined::small);
@@ -1296,7 +1296,7 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
     auto config = preview::Editor::footerConfig (processor);
     config.popover->panRing = true;
     config.read = [&output, &live] {
-        return PluginFooter::Reading { output.parameters.read().gainDb + output.compensation, live.bypassed() };
+        return PluginFooter::Reading { output.parameters.read().gainDb, live.bypassed(), false, output.compensation };
     };
     auto& strip = s.make<PluginFooter> (processor, state, session, config);
     live.analyzer = &analyzerControl (s, {}, &strip);
@@ -1566,6 +1566,7 @@ public:
         startTimerHz (30);
     }
     ~ReverbPreview() override { stopTimer(); }
+    juce::Component::SafePointer<staple::ParameterRing> duckRing;
     preview::ReverbField field;
     double keyDb = -90;
 private:
@@ -1576,6 +1577,7 @@ private:
         tick = (tick + 1) % 15;
         view.update (signal, 1.0 / 30);
         keyDb = signal.keyDb;
+        if (duckRing) duckRing->setLiveAmount (field.duckReductionDb() / 24.0);
     }
     plugkit::ui::ReverbVisualizer& view;
     juce::Component& layers;
@@ -1703,7 +1705,7 @@ void reverbPage (PageContext& page)
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. On Tone, turn the centre for Brightness and the outer ring for Low Cut.",
+                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. Tone pairs Brightness with Low Cut. Turn the Width ring for Duck. Mix lives in Out.",
                             shellWidth (width), shellHeight (height));
         auto& tone = s.make<Knob> (page.parameter ("reverb_tone"), "Tone", refined::medium,
                                    [] (double x) { return valueText::frequency (x); });
@@ -1752,7 +1754,6 @@ void reverbPage (PageContext& page)
         s.place (lowCut, {});
         auto& character = dial ("character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
         auto& stereo = dial ("reverb_width", "Width", Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
-        auto& mix = dial ("mix", "Mix", Icon::mix, "Balance the original and reverberated signal.", percent);
         auto ring = [&] (Knob& k, const char* id, const char* help) -> staple::ParameterRing& {
             auto& r = s.make<staple::ParameterRing> (k.knob(), page.parameter (id));
             r.setStyle (staple::ParameterRing::Style::hairline);
@@ -1769,12 +1770,9 @@ void reverbPage (PageContext& page)
         };
         pitchRing.spokenValue = pitchRing.textFromValueFunction;
         staple::useSemitoneEntry (pitchRing);
-        auto& duck = ring (mix, "reverb_duck", "Lower the reverb while the selected key plays. Also available in Duck & Gate.");
-        duck.spokenValue = percent;
-        s.make<juce::ParameterAttachment> (page.parameter ("reverb_gate_bypass"), [&mix] (float off) {
-            mix.setHint (off > 0.5f ? "Blend dry and wet. Switch Duck & Gate back on above Mix to edit the ring."
-                                   : "Blend dry and wet. Use 100% on a return. The outer ring sets Duck.");
-        }).sendInitialUpdate();
+        auto& duck = ring (stereo, "reverb_duck", "Lower the reverb while the selected key plays.");
+        WetGateBinding::configureWidth (stereo, duck);
+        feed.duckRing = &duck;
         auto& preSync = s.make<staple::IconButton> ("Sync", Icon::note);
         s.make<std::unique_ptr<juce::ButtonParameterAttachment>> (timeEffect::bindSync (preSync, page.parameter ("reverb_sync"), timeEffect::Target::preDelay));
         auto& note = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("pre_delay_note"));
@@ -1813,23 +1811,20 @@ void reverbPage (PageContext& page)
         auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "RELEASE", "", "");
         card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
-        auto& clear = s.make<staple::IconButton> ("Clear Duck and Gate", Icon::close);
-        staple::setHelp (clear, "Reset Duck to zero and turn Gate off. Undo restores both.", "Clear Duck and Gate");
         s.stage().addChildComponent (card);
-        auto& tab = s.make<staple::SectionTab> ("Duck & Gate");
-        tab.setPower (page.parameter ("reverb_gate_bypass"));
-        tab.isOn = [&p = page.processor] { return p.parameter ("reverb_duck").getValue() > 0 || p.parameter ("reverb_gate").getValue() > 0; };
-        for (auto id : { "reverb_duck", "reverb_gate" })
+        auto& tab = s.make<staple::SectionTab> ("Gate");
+        tab.isOn = [&p = page.processor] { return p.parameter ("reverb_gate").getValue() > 0 && p.parameter ("reverb_gate_bypass").getValue() < 0.5f; };
+        for (auto id : { "reverb_gate_bypass", "reverb_gate" })
             s.make<juce::ParameterAttachment> (page.parameter (id), [&tab] (float) { tab.repaint(); });
         plugkit::ui::WetGateBinding::attachTab (tab, card, view);
         s.place (tab, {});
-        const auto column = reverbControls::layOut (panel, wheel, shimmer, distance, tone, character, stereo, mix,
+        const auto column = reverbControls::layOut (panel, wheel, shimmer, distance, tone, character, stereo,
                                                    pitchRing, lowCut, duck, tab);
         pre.alignInColumn (column, column.getY(), column.getBottom());
         s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
         auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
         auto& history = frame.session.editHistory();
-        keySelector (page, s, "reverb_key", card, history, [&feed] { return feed.keyDb; });
+        card.threshold().readLevel = [&feed] { return feed.keyDb; };
         if (page.state == State::hover)
         {
             s.setHoverTarget (tab.face());
@@ -1841,12 +1836,9 @@ void reverbPage (PageContext& page)
         auto& binding = s.make<WetGateBinding> (card, gate,
                                                 WetGateBinding::Parameters { page.parameter ("reverb_gate"), page.parameter ("reverb_threshold"),
                                                                              page.parameter ("reverb_release"), nullptr, &page.parameter ("reverb_gate_auto") },
-                                                history, &clear);
+                                                history);
         binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck, page.parameter ("reverb_duck"));
         binding.bindHold (hold, beats, sync, page.parameter ("reverb_hold_sync"), page.parameter ("reverb_hold_note"));
-        clear.onClick = [&history, &p = page.processor] {
-            history.setAsOneEdit ({ { &p.parameter ("reverb_duck"), 0.0f }, { &p.parameter ("reverb_gate"), 0.0f } });
-        };
         fitStudy (s, frame, width, height);
     }
     {
