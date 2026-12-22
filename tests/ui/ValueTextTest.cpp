@@ -146,6 +146,13 @@ TEST_CASE ("A multiplier reads to 1 decimal after a true times sign")
     CHECK (valueText::multiplier (1.54) == times + "1.5");
 }
 
+TEST_CASE ("An editable decay multiplier keeps hundredths before the times sign")
+{
+    const auto times = juce::String::charToString (0x00d7);
+    CHECK (valueText::decayMultiplier (1.5) == "1.50" + times);
+    CHECK (valueText::decayMultiplier (0.25) == "0.25" + times);
+}
+
 TEST_CASE ("A plain number has 2 decimals below 1, 1 below 10, then none")
 {
     const auto minus = juce::String::charToString (0x2212);
