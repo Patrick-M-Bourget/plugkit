@@ -948,12 +948,21 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
                 CHECK (hero->getY() + hero->knob().getLabel()->getBottom() == row->idealHeight());
             }
         CHECK (count == 5);
+        int lastRight = 0;
+        for (const auto* title : { "Attack", "Ratio", "Threshold", "Release", "Colour" })
+        {
+            auto* control = harness::findChild<staple::HeroControl> (*row, [title] (auto& c) { return c.getTitle() == title; });
+            REQUIRE (control != nullptr);
+            CHECK (control->getX() >= lastRight);
+            lastRight = control->getRight();
+        }
         auto* ratio = harness::findChild<staple::HeroControl> (*row, [] (auto& c) { return c.getTitle() == "Ratio"; });
         REQUIRE (ratio != nullptr);
         CHECK (ratio->knob().paintFaceContent != nullptr);
         CHECK (harness::findChild<staple::ParameterRing> (*ratio, [] (auto& r) { return r.getTitle() == "Knee"; }));
         processor.set ("comp_threshold", -36);
-        ratio->knob().setValue (3, juce::sendNotificationSync);
+        CHECK_FALSE (ratio->knob().commitTypedText ("3 ms"));
+        REQUIRE (ratio->knob().commitTypedText ("3:1"));
         CHECK (std::abs (read ("ratio") - 3) < 0.01);
         CHECK (std::abs (read ("comp_threshold") + 36) < 0.01);
         auto* colour = harness::findChild<staple::Knob> (*row, [] (auto& k) { return k.hasPowerToggle(); });
@@ -2030,6 +2039,9 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         CHECK (copy->valueText() == "0.10 ms");
         copy->knob().setValue (0.05, juce::sendNotificationSync);
         CHECK (attack->valueText() == "0.05 ms");
+        CHECK_FALSE (ratio->commitTypedText ("3 dB"));
+        REQUIRE (ratio->commitTypedText ("inf"));
+        CHECK (ratio->getValue() == 1.0);
         REQUIRE (ratio->commitTypedText ("2.5:1"));
         CHECK (ratio->textFromValueFunction (ratio->getValue()) == "2.5:1");
         processor.set ("gate_mode", 1);

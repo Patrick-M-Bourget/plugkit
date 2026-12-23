@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/HoverCard.cpp (eq1 at d715e43), over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/WheelInput.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/HoverCard.h"
 
@@ -177,6 +178,8 @@ void HoverCard::Value::valueChanged()
 
 void HoverCard::Value::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (isTypingIn() || ! wheelTargetsValue (e, wheel))
+        return juce::Component::mouseWheelMove (e, wheel);
     if (! activate)
         return KeyboardSlider::mouseWheelMove (e, wheel);
     const juce::ScopedValueSetter guard (editingValue, true);

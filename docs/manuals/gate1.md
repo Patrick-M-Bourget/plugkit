@@ -41,7 +41,7 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 - **Threshold** sets the opening level. Drag the line or centre wheel. In Duck this is the trigger for reduction.
 - **Hysteresis** on the Threshold ring separates the opening and closing points. At −40 dB with 6 dB hysteresis, the gate opens at −40 dB and begins counting Hold below −46 dB. A return above the lower boundary restarts Hold. Drag the lower guide to adjust this gap.
-- **Ratio** controls how quickly sounds falling below the gate boundary are attenuated. Use a low ratio for expansion and infinity for a hard gate. **Knee** on the outer ring smooths the transition.
+- **Ratio** controls how quickly sounds falling below the gate boundary are attenuated. Use a low ratio for expansion and infinity for a hard gate. Type `2.5` or `2.5:1` for the same setting, or `inf` for a hard gate. **Knee** on the outer ring smooths the transition.
 - **Depth** sets the maximum attenuation. Drag the depth guide down for deeper gaps. Host automation calls it Gate Range. Zero leaves the level unchanged.
 - **Mode** switches between Gate and Duck. Duck applies the selected Depth while triggered. Ratio and Knee are inactive in Duck and their values are retained.
 

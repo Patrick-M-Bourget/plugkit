@@ -2024,8 +2024,10 @@ plugkit::ui::gate::MainControls gateRow (PageContext& page, Specimen& s, plugkit
                                              page.parameter ("gate_mode"), [] (double v) {
         return valueText::ratio (v >= 1 ? std::numeric_limits<double>::infinity() : 1.0 / (1.0 - v));
     });
-    response.hero.knob().parseTypedValue = [&strength] (const juce::String& text) {
-        return strength.convertFrom0to1 (strength.getValueForText (text));
+    // The study stores 1 - 1/ratio so preset data never contains infinity.
+    response.hero.knob().parseTypedValue = [] (const juce::String& text) -> std::optional<double> {
+        if (auto ratio = staple::parseValue (text, ":1")) return 1.0 - 1.0 / std::max (1.5, *ratio);
+        return {};
     };
     gate::MainControls row { response.hero, threshold, depth };
     plugkit::ui::gate::configureRow (row, ring, offset);
@@ -2251,27 +2253,24 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s)
     release.setTopIcons ({ &autoReleaseAction (page, s) });
     auto& row = s.make<staple::HeroRow>();
     comp.knob().setNumericFace ([] (double db) { return juce::String (db, 1) + " dB"; });
-    row.add (attack);
-    row.add (release);
-    row.add (comp);
     auto& ratio = heroDial (page, s, "ratio", "Ratio", staple::Icon::transients, compressor::ringDiameter);
     ratio.knob().setNumericFace (plugkit::ui::valueText::ratio);
+    staple::useUnitEntry (ratio.knob(), ":1");
     auto& knee = s.make<staple::ParameterRing> (ratio.knob(), page.parameter ("knee"));
     knee.setStyle (staple::ParameterRing::Style::hairline);
     ratio.addRing (knee);
-    row.add (ratio);
     auto& colour = heroDial (page, s, "comp_colour", "Colour", staple::Icon::power, compressor::plainDiameter);
     auto& power = s.make<staple::PowerToggleAttachment> (colour.knob(), page.parameter ("comp_colour_enabled"));
     staple::useUnitEntry (colour.knob(), "%");
     power.activateOnEdit (colour.knob());
-    row.add (colour);
+    compressor::populateRow (row, false, attack, ratio, comp, release, colour);
     return row;
 }
 
 void compressorStudy (PageContext& page)
 {
     auto& s = page.add ("comp1   /   Main controls", "comp1 / MainPanel.h",
-                        page.hasLiveEditor ? "Lower Threshold for more compression. Hold surrounds Release and Knee surrounds Ratio. Click Colour to compare. Dragging the amount turns it back on."
+                        page.hasLiveEditor ? "Lower Threshold for more compression. Set Ratio on the left and Release on the right. Their rings adjust Knee and Hold. Click Colour to compare."
                                            : "Standalone controls. Build with Comp1 for the live engine, metering, Learn and Auto Threshold.", 860, 222);
    #if defined (PLUGKIT_GALLERY_COMP1)
     if (page.liveEditor)
@@ -2317,6 +2316,7 @@ void compPage (PageContext& page)
         if (juce::String (id) != "knee")
         {
             const bool reduction = juce::String (id) == "ratio";
+            if (reduction) staple::useUnitEntry (dial.knob(), ":1");
             auto& knob = dial.knob();
             auto& meter = s.make<staple::LevelRing> (knob, page.parameter (reduction ? "reduction_scale" : "comp_threshold"),
                 [&graph, reduction] (double) {

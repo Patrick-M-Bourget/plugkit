@@ -528,15 +528,21 @@ void Knob::mouseExit (const juce::MouseEvent& e)
 void Knob::cancelUserEdit()
 {
     KeyboardSlider::cancelUserEdit();
+    if (auto* outer = dynamic_cast<plugkit::ui::KeyboardSlider*> (ring))
+        outer->cancelUserEdit();
+    ringDragging = false;
     powerPress.reset();
     hideTooltip();
 }
 
 void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (isScrollWheelEnabled() && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
+    // JUCE can deliver the rest of a wheel gesture here after a mode change
+    // removed its ring. A point outside both current targets belongs to neither.
+    const auto point = e.position.roundToInt();
+    if (isScrollWheelEnabled() && hitTest (point.x, point.y) && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
     {
-        const bool outer = isInRingLane (e.position.roundToInt().toFloat()) || (ring && e.mods.isAltDown());
+        const bool outer = isInRingLane (point.toFloat()) || (ring && e.mods.isAltDown());
         auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
         // Never let a disabled, hidden or meter-only ring adjust the face.
         if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled() && canEditFace()) && target->applyWheelStep (e, wheel))

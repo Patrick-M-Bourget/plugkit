@@ -269,6 +269,7 @@ Wheel::~Wheel() = default;
 
 void Wheel::setParameter (juce::RangedAudioParameter& p, Reading r, const juce::String& hint)
 {
+    dial.cancelUserEdit();
     attachment.reset();
     parameter = &p;
     reading = std::move (r);
@@ -301,6 +302,7 @@ juce::String Wheel::satelliteValueText() const
 
 void Wheel::setSatellite (juce::RangedAudioParameter& p, const juce::String& shortName, Reading r, const juce::String& hint)
 {
+    if (satelliteDial) satelliteDial->cancelUserEdit();
     satelliteAttachment.reset();
     satelliteParameter = &p;
     satelliteName = shortName;

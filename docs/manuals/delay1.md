@@ -71,7 +71,7 @@ Turn the outer ring of **Width** to raise **Duck**. When the key plays, the echo
 
 Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/delay1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
-Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Release to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
+Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Moving the pointer across the button keeps the keyboard hold active. Release Space or Tab away to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
 
 [Key Listen](images/delay1-key-listen.png) · [Duck on the Width ring](images/delay1-duck-amount.png) · [Gate off](images/delay1-gate-off.png)
 

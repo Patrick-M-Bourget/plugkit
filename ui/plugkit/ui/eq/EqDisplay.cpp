@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/EqDisplay.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/WheelInput.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/eq/DetectionRangeBar.h"
@@ -378,7 +379,13 @@ void EqDisplay::showSolo()
 
 void EqDisplay::tick (double seconds)
 {
-    if (heldSlot != 0 && juce::Time::getMillisecondCounter() - heldSince >= soloHoldMilliseconds)
+    // A pending hold must not start when the host comes out of bypass.
+    if (const auto* global = host.globalBypass(); global && global->load() >= 0.5f)
+    {
+        heldSlot = 0;
+        if (host.soloSlot() != 0) releaseSolo();
+    }
+    else if (heldSlot != 0 && juce::Time::getMillisecondCounter() - heldSince >= soloHoldMilliseconds)
     {
         host.holdSolo (heldSlot, EqHost::SoloHolder::display);
         heldSlot = 0;
@@ -842,7 +849,8 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
     {
         select ({ slot });
     }
-    if (! adding)
+    const auto* global = host.globalBypass();
+    if (! adding && host.hasSolo() && (! global || global->load() < 0.5f))
     {
         heldSlot = slot;
         heldSince = juce::Time::getMillisecondCounter();
@@ -988,6 +996,8 @@ void EqDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 
 void EqDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (! isEnabled() || dragging || rangeDragSlot != 0 || ! wheelTargetsValue (e, wheel))
+        return juce::Component::mouseWheelMove (e, wheel);
     // The Band under the mouse, or else the selected ones.
     std::set<int> targets;
     if (const int slot = slotAt (e.position); slot != 0)
@@ -1109,6 +1119,8 @@ bool EqDisplay::keyStateChanged (bool isKeyDown)
 
 void EqDisplay::focusLost (FocusChangeType)
 {
+    heldSlot = 0;
+    releaseSolo();
     endHeldNudge();
 }
 

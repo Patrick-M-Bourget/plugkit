@@ -1,3 +1,4 @@
+#include "plugkit/ui/WheelInput.h"
 #include "DetectionHandles.h"
 
 #include "ValueText.h"
@@ -249,14 +250,15 @@ void DetectionHandles::letGo()
 
 void DetectionHandles::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (! isOn (Band::freeBand) || e.originalComponent != handles[static_cast<std::size_t> (Band::freeBand)].get() || drag || juce::exactlyEqual (wheel.deltaY, 0.0f))
+    if (! isOn (Band::freeBand) || e.originalComponent != handles[static_cast<std::size_t> (Band::freeBand)].get() || drag
+        || ! isEnabled() || ! wheelTargetsValue (e, wheel))
     {
         Component::mouseWheelMove (e, wheel);
         return;
     }
     // One undo step for each move.
     beginEdit();
-    const double by = (wheel.deltaY > 0.0f ? 1.0 : -1.0) * wheelStep * (e.mods.isShiftDown() ? knob::dragPixels / knob::fineDragPixels : 1.0);
+    const double by = ((wheel.deltaY > 0.0f) != wheel.isReversed ? 1.0 : -1.0) * wheelStep * (e.mods.isShiftDown() ? knob::dragPixels / knob::fineDragPixels : 1.0);
     set (free.q, free.q.convertFrom0to1 (static_cast<float> (std::clamp (free.q.getValue() + by, 0.0, 1.0))));
     endEdit();
     layOutHandles();

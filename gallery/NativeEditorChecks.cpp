@@ -24,6 +24,7 @@
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/staple/controls/SectionTab.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
@@ -257,6 +258,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 return meter && display && editor->getLocalArea (meter, meter->getLocalBounds()).getRight()
                                           <= editor->getLocalArea (display, display->getLocalBounds()).getX();
             };
+            const auto checkCompressorRow = [&] (bool compact) {
+                const auto hero = [editor] (const char* title) { return first<staple::HeroControl> (*editor, title, true); };
+                auto* ratio = hero ("Ratio");
+                auto* threshold = hero ("Threshold");
+                auto* release = hero ("Release");
+                check (liesLeftOf (ratio, threshold) && liesLeftOf (threshold, release), "Ratio, Threshold and Release order");
+                check (compact ? ! hero ("Attack") && ! hero ("Colour")
+                               : liesLeftOf (hero ("Attack"), ratio) && liesLeftOf (release, hero ("Colour")),
+                       "Attack and Colour flank the Full row only");
+                check (ratio && first<staple::ParameterRing> (*ratio, "Knee", true)
+                       && release && first<staple::ParameterRing> (*release, "Hold", true)
+                       && first<staple::IconButton> (*release, "Auto Release", true), "Knee, Hold and Auto Release ownership");
+            };
+            if (info.slug == "comp1") checkCompressorRow (false);
             if (info.slug == "limiter1")
                 check (liesLeftOf (first<PeakMeter> (*editor, "Drive", true), first<LimiterDisplay> (*editor, {}, true)),
                        "Drive on left of limiter display");
@@ -1139,9 +1154,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             }
             // Check a real processing control away from the shared footer.
             // EQ needs a band selected, so exercise it after loading the preset.
-            const auto checkPanelRing = [&] {
+            const auto checkPanelRing = [&] (const char* control = nullptr) {
                 auto* time = (info.slug == "delay1" || info.slug == "gate1") ? first<staple::Wheel> (*editor, {}, true) : nullptr;
-                auto* knob = time ? &time->knob() : firstEditableRing (*editor);
+                auto* knob = control ? first<staple::Knob> (*editor, control, true)
+                                     : time ? &time->knob() : firstEditableRing (*editor);
+                const bool ratio = control && juce::String (control) == "Ratio";
                 check (knob && ! footer->isParentOf (knob), "visible processing ring");
                 if (! knob) return;
                 const auto start = history.undoSteps();
@@ -1162,7 +1179,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                            && card->getWidth() <= label->getWidth() + 2 * staple::tokens::bandPanel::knobGap, "range readout clears adjacent columns");
                 }
                 const auto* outer = dynamic_cast<const plugkit::ui::KeyboardSlider*> (knob->pointerHelpTarget());
-                save ("-processing-ring");
+                save (ratio ? "-ratio-knee" : "-processing-ring");
                 knob->endRingKeyFeedback();
                 editor->helpStrip().showHelpOf (nullptr);
                 check (history.undoSteps() == start + 1, "processing ring gesture");
@@ -1222,6 +1239,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (info.slug == "reverb1") correct (*knob, *outer, "+9 st", "+7 st", 1, "shimmer_pitch");
                 if (info.slug == "delay1") correct (*knob, *outer, "1/8", "8 ms", 8, "delay_spread");
                 if (info.slug == "limiter1") correct (*knob, *outer, "3 dB", "62%", 62, "release_link");
+                if (ratio)
+                {
+                    correct (*knob, *outer, "3 ms", "7 dB", 7, "knee");
+                    correct (*knob, *knob, "4 ms", "2.5:1");
+                    return;
+                }
                 if (info.slug == "comp1") correct (*knob, *outer, "3 dB", "0.08 s", 80, "comp_hold");
                 if (info.slug == "gate1") correct (*knob, *outer, "3 ms", "4 dB", 4, "hysteresis");
                 if (info.slug == "eq1") correct (*knob, *outer, "3 ms", "-4.5 dB", -4.5);
@@ -1352,7 +1375,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 }
                 return true;
             };
-            if (info.slug != "eq1") checkPanelRing();
+            if (info.slug == "comp1")
+            {
+                checkPanelRing ("Ratio");
+                checkPanelRing ("Release");
+            }
+            else if (info.slug != "eq1") checkPanelRing();
             if (info.slug == "reverb1" || info.slug == "delay1")
             {
                 const bool reverb = info.slug == "reverb1";
@@ -2095,6 +2123,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (first<juce::Component> (*editor, "Level", true) != nullptr
                            && first<juce::Component> (*editor, "Gain Reduction", true) != nullptr
                            && first<juce::Component> (*editor, "Detector", true) == nullptr, "Compact level and metering");
+                    checkCompressorRow (true);
                     auto* compactGR = first<juce::Component> (*editor, "Gain Reduction", true);
                     auto* compactPlot = first<juce::Component> (*editor, "Display", true);
                     check (compactGR && compactGR->getHeight() >= 64 && compactPlot && compactPlot->getHeight() >= 160,

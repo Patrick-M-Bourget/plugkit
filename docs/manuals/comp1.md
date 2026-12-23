@@ -17,7 +17,9 @@ In the Gallery the real compressor receives generated phrases that change level 
 
 ### Full and Compact
 
-The view icon between Out and UI Scale switches layouts. Compact keeps Ratio, Threshold and Release in fixed positions, along with the Level graph, meters, Key, Stereo Placement and Character. The two layouts remember separate sizes. Switching views preserves your sound and any Learn measurement. Return to Full for Attack, Colour, Curve and Detector.
+Start at **Threshold** in the centre. Turn **Ratio** on its left to control how firmly peaks are held back. Turn **Release** on its right to set how fast the level recovers. Drag the [ring on Ratio](images/comp1-ratio-knee.png) for Knee or the [ring on Release](images/comp1-processing-ring.png) for Hold.
+
+The view icon between Out and UI Scale switches layouts. Compact keeps those three knobs in the same order, along with the Level graph, meters, Key, Stereo Placement and Character. The two layouts remember separate sizes. Switching views preserves your sound and any Learn measurement. Return to Full for Attack, Colour, Curve and Detector.
 
 ![Compact with three controls](images/comp1-compact.png)
 
@@ -30,11 +32,11 @@ Input trim and pan feed the internal detector and the dry/wet split. An external
 | Control | What to listen for |
 | --- | --- |
 | Attack | Shorten it to catch peaks. Lengthen it to let the front of a drum hit through. |
+| Ratio | Set how firmly Comp1 controls levels above Threshold. At 4:1, a 4 dB rise above a hard knee corresponds to a 1 dB rise on the static curve. At 1:1 there is no compression. Type `4` or `4:1` for the same setting, or `inf` for limiting. |
+| Knee | Drag the Ratio ring to soften the transition around Threshold. |
+| Threshold | Set the level above which compression takes effect. The outer arc shows live gain reduction and takes no edits. |
 | Release | Set how quickly gain returns. Shorten it if the next phrase starts too quietly. The A beside Release adapts recovery after sustained compression. |
 | Hold | Drag the Release ring to delay recovery. A little Hold can calm rapid changes between closely spaced notes. |
-| Threshold | Set the level above which compression takes effect. The outer arc shows live gain reduction and takes no edits. |
-| Ratio | Set how firmly Comp1 controls levels above Threshold. At 4:1, a 4 dB rise above a hard knee corresponds to a 1 dB rise on the static curve. At 1:1 there is no compression. |
-| Knee | Drag the Ratio ring to soften the transition around Threshold. |
 | Colour | Add harmonics after compression. Use the centre power symbol to compare at the same stored amount. |
 
 ### Learn once or follow the performance
@@ -74,7 +76,7 @@ With Colour focused, press Space or Return to toggle power. Press F2 or double-c
 
 If a kick drum makes the whole mix dip, drag **Low Cut** to the right while listening. The first movement turns the cut on. Use **High Cut** to reduce triggering by cymbals. Each cut has its own slope in dB per octave.
 
-Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and up or down for gain. Scroll over the node for Q. Use the shape icon on its card to choose Bell, Low Shelf or High Shelf.
+Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and up or down for gain. Scroll over the node for Q. In a scrolling Gallery page, hold Shift while you scroll to edit Q. Use the shape icon on its card to choose Bell, Low Shelf or High Shelf.
 
 Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
 

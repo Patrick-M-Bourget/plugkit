@@ -78,7 +78,7 @@ Hover over the chevron or Tab to it to check both times and the Auto setting in 
 
 **Lookahead** gives the limiter advance notice of a peak at the cost of latency. **Attack** controls how quickly the slower stage takes over. A longer attack leaves more work to the fast stage. **Release** sets recovery time. With **Auto Release** on, the knob sets the base time. Sustained limiting can lengthen the recovery. Turn Auto off to use a fixed time.
 
-**Link** controls stereo linking for fast peaks. Its **outer ring** sets Release Link for the slower stage. At 100% both channels respond together. Less linking can keep a one-sided hit from pulling down the opposite channel. Listen for image movement, especially on centred vocals and bass.
+**Link** controls stereo linking for fast peaks. Its **outer ring** sets Release Link for the slower stage. Start a drag on the ring and you can cross the face without changing the fast link. At 100% both channels respond together. Less linking can keep a one-sided hit from pulling down the opposite channel. Listen for image movement, especially on centred vocals and bass.
 
 ### Inflate and Clip
 

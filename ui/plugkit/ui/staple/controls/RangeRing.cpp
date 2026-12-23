@@ -48,14 +48,14 @@ RangeRing::RangeRing (Knob& k, const juce::String& name)
 
 RangeRing::~RangeRing()
 {
-    endMouseDrag();
+    cancelUserEdit();
     knob.removeKeyListener (this);
     knob.setRing (nullptr);
 }
 
 void RangeRing::restart()
 {
-    endMouseDrag();
+    cancelUserEdit();
     live.reset();
     moving = false;
 }
@@ -106,7 +106,7 @@ void RangeRing::enablementChanged()
 {
     // Host automation can switch off the ring while the face remains editable.
     if (! isEnabled())
-        endMouseDrag();
+        cancelUserEdit();
     KeyboardSlider::enablementChanged();
     knob.ringChanged();
 }
@@ -114,7 +114,7 @@ void RangeRing::enablementChanged()
 void RangeRing::setActive (bool on)
 {
     if (! on)
-        endMouseDrag();
+        cancelUserEdit();
     active = on;
     knob.ringChanged();
 }
@@ -124,8 +124,9 @@ void RangeRing::setAvailable (bool available)
     if (available == isVisible())
         return;
     if (! available)
-        endMouseDrag();
+        cancelUserEdit();
     setVisible (available);
+    knob.ringChanged();
     if (available)
         knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
     else
@@ -258,7 +259,7 @@ juce::String RangeRing::ringTextToType() { return ringValue().upToFirstOccurrenc
 void RangeRing::ringCommitTypedText (const juce::String& text)
 {
     // KeyboardSlider's parse, set as one gesture (its begin and end change), as every typed value is.
-    if (active && commitTypedText (text))
+    if (isInteractive() && commitTypedText (text))
         knob.ringChanged();
 }
 

@@ -1,5 +1,5 @@
 // The EQ display lifted from eq1 (EqDisplay, HoverCard) over a plugin that is not eq1: 6 Bands, Band 1 a fixed Low Cut
-// on a parameter of the plugin's own (EqBands.h), and an EqHost that leaves Live Gains, Solo and the Analyzer at their
+// on a parameter of the plugin's own (EqBands.h), and an EqHost that leaves Live Gains and the Analyzer at their
 // defaults. eq1's own tests keep covering the rest once eq1 runs on these pieces.
 
 #include "EqBands.h"
@@ -40,6 +40,13 @@ public:
     plugkit::ui::EditorTick& editorTick() override { return tick; }
     plugkit::ui::EditHistory& editHistory() override { return history; }
     double sampleRate() const override { return 48000.0; }
+    bool hasSolo() const override { return true; }
+    int soloSlot() const override { return solo; }
+    void holdSolo (int slot, SoloHolder) override { solo = slot; }
+    void releaseSolo (SoloHolder) override { solo = 0; }
+    const std::atomic<float>* globalBypass() const override { return &bypass; }
+    int solo = 0;
+    std::atomic<float> bypass { 0.0f };
     void paint (juce::Graphics& g) override { g.fillAll (staple::tokens::colour::bg0); }
     void resized() override { display->setBounds (getLocalBounds()); }
 
@@ -84,6 +91,21 @@ struct Host : harness::OpenEditor<DisplayProcessor>
     }
 };
 } // namespace
+
+TEST_CASE ("An EQ handle Solo stops on focus loss or Global Bypass")
+{
+    Host host;
+    host.set ("low_cut", 100.0f);
+    host.settle();
+    auto& display = host.display();
+    const auto at = host.handle (1);
+    display.mouseDown (harness::mouseEvent (display, at, juce::ModifierKeys::leftButtonModifier, at));
+    REQUIRE (host.settleUntil ([&] { return host.ed().solo == 1; }));
+    SECTION ("Focus moves away") { display.focusLost (juce::Component::focusChangedByTabKey); }
+    SECTION ("Bypass") { host.ed().bypass = 1.0f; }
+    CHECK (host.settleUntil ([&] { return host.ed().solo == 0; }));
+    display.mouseUp (harness::mouseEvent (display, at, {}, at));
+}
 
 TEST_CASE ("A double-click on an EQ display over 6 Bands adds a Bell in the first free slot, never over its fixed Band")
 {
@@ -275,4 +297,45 @@ TEST_CASE ("Stacked detector handles cycle without editing and the keyboard card
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK_FALSE (params.read (1).eq.bypass);
     CHECK (params.read (2).eq.bypass);
+}
+
+TEST_CASE ("Page scrolling over a selected EQ band preserves Q and the undo history")
+{
+    Host host;
+    auto& graph = host.display();
+    host.settle();
+    host.doubleClick (graph.getLocalBounds().getCentre().toFloat());
+    host.settle();
+    const auto point = host.handle (2);
+    const auto q = [&] { return host.ed().parameters.read (2).eq.q; };
+    const auto original = q();
+    const int steps = host.ed().history.undoSteps();
+
+    juce::Viewport viewport;
+    host.ed().addAndMakeVisible (viewport);
+    viewport.setBounds (0, 0, 720, 220);
+    viewport.setViewedComponent (&graph, false);
+    REQUIRE (viewport.canScrollVertically());
+    auto wheel = harness::wheelTurn();
+    wheel.deltaY = -0.25f;
+    const auto turn = [&] (juce::ModifierKeys mods = {}) {
+        graph.mouseWheelMove (harness::mouseEvent (graph, point, mods), wheel);
+    };
+    turn();
+    CHECK (viewport.getViewPositionY() > 0);
+    wheel.isInertial = true;
+    turn (juce::ModifierKeys::shiftModifier);
+    wheel.isInertial = false;
+    wheel.deltaX = 0.5f;
+    turn (juce::ModifierKeys::shiftModifier);
+    CHECK (host.ed().history.undoSteps() == steps);
+    CHECK_THAT (q(), WithinRel (original, 1.0e-5));
+    wheel.deltaX = 0.0f;
+    turn (juce::ModifierKeys::shiftModifier);
+    CHECK (q() < original);
+    CHECK (host.ed().history.undoSteps() == steps + 1);
+    host.ed().history.undo();
+    CHECK_THAT (q(), WithinRel (original, 1.0e-5));
+    viewport.setViewedComponent (nullptr, false);
+    host.ed().addAndMakeVisible (graph);
 }

@@ -261,7 +261,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     solo.setSpaceHoldEnabled (true);
     solo.setIconSize (13.0f);
     solo.onStateChange = [this] {
-        if (solo.isDown() && slot != 0)
+        if (solo.isDown() && solo.isEnabled() && slot != 0)
         {
             host.holdSolo (slot, EqHost::SoloHolder::panel);
             solo.setToggleState (true, juce::dontSendNotification);
@@ -414,6 +414,11 @@ void BandPanel::setDynamicsSection (std::unique_ptr<BandDynamicsSection> newSect
 
 void BandPanel::releaseSolo()
 {
+    if (solo.isDown())
+    {
+        solo.setState (juce::Button::buttonNormal); // state callback completes the release
+        return;
+    }
     solo.setToggleState (false, juce::dontSendNotification);
     host.releaseSolo (EqHost::SoloHolder::panel);
 }
@@ -428,6 +433,11 @@ void BandPanel::show (int newSlot)
     releaseSolo();
     if (newSlot != slot)
         slope->closeList();
+    // Close gestures on their original parameters before rebinding the same controls.
+    frequency.cancelUserEdit();
+    gain.cancelUserEdit();
+    q.cancelUserEdit();
+    slope->cancelUserEdit();
     slot = newSlot;
     // Attachments are rebuilt for the new slot; the old ones go first so they let go of the controls.
     shapeAttachment.reset();
@@ -556,13 +566,13 @@ void BandPanel::updateAvailability()
     offer ({ &frequency, &frequencyLabel }, enabled && has (field::frequency));
     offer ({ &bypass }, has (field::bypass));
     offer ({ &deleteButton }, editing.canDelete (slot));
-    offer ({ &solo }, host.hasSolo());
+    const auto* global = host.globalBypass();
+    offer ({ &solo }, host.hasSolo() && (! global || global->load() < 0.5f));
     // The ring goes with Gain: Cut, Notch, Band Pass and All Pass keep their dynamics settings but
     // don't offer them.
     offer ({ &dynamicsOpen }, dynamics);
     offer ({ &dynamicsBypass }, enabled && has (field::dynamicsBypass));
     ring.setEnabled (dynamics);
-    ring.setVisible (ring.hasParameter());
     ring.setAvailable (hasGain (band.shape) && ring.hasParameter());
     showDynamics (true);
     host.setMeteredBand (hasDynamics (band.shape) ? slot : 0);
@@ -644,6 +654,8 @@ void BandPanel::tick (double)
         updateAvailability();
     if (slot != 0 && section && section->isVisible())
         section->refreshRouting();
+    if (const auto* global = host.globalBypass())
+        solo.setEnabled (host.hasSolo() && global->load() < 0.5f);
     // The Solo button lights while its Band is Soloed, whatever holds the Solo: the button itself or a
     // held handle on the display.
     const bool soloed = slot != 0 && host.soloSlot() == slot;

@@ -9,7 +9,7 @@ See [Shared controls](shared.md) for presets, undo, A/B, global bypass and scali
 ## Quick start
 
 1. Loop a passage that contains the problem. Double-click in the graph just below the centre line to create a small cut.
-2. Drag the node left or right to find the frequency. Drag vertically to set gain. Scroll over the node to narrow or widen the band with Q.
+2. Drag the node left or right to find the frequency. Drag vertically to set gain. Scroll over the node to narrow or widen the band with Q. In a scrolling Gallery page, hold Shift while you scroll.
 3. Hold **Solo** on the band panel to hear the region you picked. Release it to judge the whole sound.
 4. Click the band's power icon to compare with that band bypassed. Leave it enabled if the correction helps.
 5. If the cut helps only on loud notes, return Gain to 0 dB and pull the outer ring of Gain down to about −3 dB. The band can now cut up to 3 dB when triggered.
@@ -100,7 +100,7 @@ Drag the **Out** readout vertically for level or click for the panel. Double-cli
 
 - **No dynamic movement.** Check the shape, nonzero range, both bypass states, Gain Scale and threshold. For External, audition the sidechain. An unconnected external feed supplies no trigger.
 - **Can't add or split.** Check the 24-slot limit. Bypassed bands still occupy slots. Delete unused bands to free them.
-- **A sound seems isolated.** Release Solo or Detection Audition. Confirm the monitor source with the header bypass.
+- **A sound seems isolated.** Release Solo or Detection Audition. Header bypass ends the audition. Press again after re-enabling EQ1 if you want to keep listening.
 - **Band and graph gains differ.** Check Gain Scale and live dynamic movement. The graph shows the fully processed EQ response before Mix. Live gain is limited to ±30 dB.
 
 ## Reference

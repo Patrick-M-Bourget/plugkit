@@ -78,7 +78,7 @@ public:
     void enablementChanged() override;
 
     // Knob::RingHandler
-    bool isInteractive() const override { return active && isEnabled(); }
+    bool isInteractive() const override { return active && isEnabled() && isVisible(); }
     void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) override;
     void ringMouseDown (Knob&, const juce::MouseEvent& e) override;
     void ringMouseDrag (Knob&, const juce::MouseEvent& e) override;

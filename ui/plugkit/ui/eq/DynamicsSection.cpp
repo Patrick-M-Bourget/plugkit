@@ -1,5 +1,6 @@
 #include "DynamicsSection.h"
 
+#include "plugkit/ui/PresetSettings.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Light.h"
@@ -101,7 +102,7 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     audition.setSpaceHoldEnabled (true);
     audition.setIconSize (13.0f);
     audition.onStateChange = [this] {
-        if (audition.isDown() && ! listening && slot != 0 && detector.audition)
+        if (audition.isDown() && audition.isEnabled() && ! listening && slot != 0 && detector.audition)
         {
             listening = true;
             detector.audition (slot);
@@ -138,6 +139,11 @@ DynamicsSection::~DynamicsSection()
 
 void DynamicsSection::releaseAudition()
 {
+    if (audition.isDown())
+    {
+        audition.setState (juce::Button::buttonNormal); // state callback completes the release
+        return;
+    }
     audition.setToggleState (false, juce::dontSendNotification);
     if (std::exchange (listening, false))
         detector.audition (0);
@@ -155,6 +161,7 @@ void DynamicsSection::show (int newSlot)
     slot = newSlot;
     bypassAttachment.reset();
     dynamicsBypassAttachment.reset();
+    globalBypassAttachment.reset();
     attackAttachment.reset();
     releaseAttachment.reset();
     thresholdAttachment.reset();
@@ -177,6 +184,8 @@ void DynamicsSection::show (int newSlot)
         bypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
     if (auto* bypass = bands.find (slot, field::dynamicsBypass))
         dynamicsBypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
+    if (auto* bypass = bands.state().getParameter (globalBypassId))
+        globalBypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
     updateAudition();
     attackAttachment = std::make_unique<SliderAttachment> (*attack, panel.firstKnob());
     releaseAttachment = std::make_unique<SliderAttachment> (*release, panel.secondKnob());
@@ -198,7 +207,9 @@ void DynamicsSection::updateAudition()
     const auto band = bands.read (slot);
     setEnabled (! band.eq.bypass && ! band.dynamicsBypass);
     detectionRange->setAlpha (isEnabled() ? 1.0f : staple::tokens::motion::disabledAlpha);
-    const bool available = detector.audition && isEnabled();
+    // Global Bypass interrupts monitoring, but the dynamics settings remain editable.
+    auto* global = bands.state().getParameter (globalBypassId);
+    const bool available = detector.audition && isEnabled() && (! global || global->getValue() < 0.5f);
     if (! available)
         releaseAudition();
     audition.setEnabled (available);

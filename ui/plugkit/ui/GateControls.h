@@ -109,6 +109,7 @@ struct Response
         auto& dial = hero.knob();
         dial.setLook (staple::Knob::Look::refined);
         dial.setNumericFace (reading);
+        staple::useUnitEntry (dial, ":1");
         dial.setName ("Gate Ratio");
         dial.setTitle ("Gate Ratio");
         dial.textFromValueFunction = reading;

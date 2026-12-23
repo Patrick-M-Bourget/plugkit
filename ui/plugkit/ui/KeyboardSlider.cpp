@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/KeyboardSlider.cpp (eq1 at dbb1127), in namespace plugkit::ui; listed in eq1#231.
 
+#include "plugkit/ui/WheelInput.h"
 #include "KeyboardSlider.h"
 
 #include <cmath>
@@ -94,22 +95,27 @@ bool KeyboardSlider::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
-bool KeyboardSlider::applyWheelStep (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+bool wheelTargetsValue (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (! isEnabled() || ! isScrollWheelEnabled() || e.mods.isAnyMouseButtonDown() || mouseDrag || held
-        || e.mods.isCtrlDown() || e.mods.isCommandDown() || wheel.isInertial || ! std::isfinite (wheel.deltaY)
+    if (e.mods.isAnyMouseButtonDown() || e.mods.isCtrlDown() || e.mods.isCommandDown()
+        || wheel.isInertial || ! std::isfinite (wheel.deltaY) || ! std::isfinite (wheel.deltaX)
         || std::abs (wheel.deltaY) <= std::abs (wheel.deltaX))
         return false;
 
-    // A fitted editor may sit inside a second, scrolling viewport. Follow
-    // the actual pointer source even when this slider is a hidden proxy.
-    const bool fine = e.mods.isShiftDown();
-    if (! fine && ! e.mods.isAltDown())
+    // Follow the pointer source through fitted editors and hidden proxy sliders.
+    if (! e.mods.isShiftDown() && ! e.mods.isAltDown())
         for (auto* c = e.eventComponent; c != nullptr; c = c->getParentComponent())
             if (auto* view = dynamic_cast<juce::Viewport*> (c); view && view->getViewedComponent()
                 && (view->canScrollVertically() || view->canScrollHorizontally()))
                 return false;
+    return true;
+}
 
+bool KeyboardSlider::applyWheelStep (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! isEnabled() || ! isScrollWheelEnabled() || mouseDrag || held || ! wheelTargetsValue (e, wheel))
+        return false;
+    const bool fine = e.mods.isShiftDown();
     const float delta = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
     const auto time = e.eventTime.toMilliseconds();
     // Accumulate small trackpad deltas. Discard fractional travel across
