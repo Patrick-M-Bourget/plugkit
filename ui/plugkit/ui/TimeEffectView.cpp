@@ -11,6 +11,7 @@
 #include "staple/controls/HandlePainting.h"
 
 #include <algorithm>
+#include <array>
 
 namespace plugkit::ui
 {
@@ -20,7 +21,7 @@ namespace
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 
-juce::Font pillFont() { return staple::font (size::fs3, staple::Weight::semiBold); }
+
 } // namespace
 
 void TimeEffectView::configureFreeze (staple::IconButton& button, const juce::String& help)
@@ -104,6 +105,7 @@ void TimeEffectView::Handle::mouseDown (const juce::MouseEvent& e)
 {
     if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown())
         return;
+    view.readoutSide.reset();
     if (onGrab != nullptr)
         onGrab();
     startMouseDrag (inView (e), axis == Axis::vertical ? DragAxis::vertical : DragAxis::horizontal);
@@ -196,6 +198,7 @@ std::unique_ptr<juce::AccessibilityHandler> TimeEffectView::createAccessibilityH
 
 void TimeEffectView::setView (int index)
 {
+    if (index != view()) readoutSide.reset();
     views.setChosen (index);
     repaint();
 }
@@ -427,23 +430,120 @@ void TimeEffectView::paintMessage (juce::Graphics& g) const
     g.drawFittedText (shownMessage, box.toNearestInt().reduced (12, 2), juce::Justification::centred, 2);
 }
 
+TimeEffectView::Handle* TimeEffectView::readoutHandle() const
+{
+    Handle* active = nullptr;
+    int priority = 0;
+    for (const auto& h : handles)
+    {
+        if (! h->isVisible()) continue;
+        const int rank = h->isDragged() ? (h->alsoDragged() ? 4 : 3)
+                       : h->isHovered() ? 2 : h->hasKeyboardFocus (false) ? 1 : 0;
+        if (rank > priority)
+        {
+            active = h.get();
+            priority = rank;
+        }
+    }
+    return active;
+}
+
+bool TimeEffectView::LabelSpace::fits (Box box) const
+{
+    return safe.contains (box) && std::none_of (occupied.begin(), occupied.end(),
+                                               [box] (Box other) { return box.intersects (other); });
+}
+
+TimeEffectView::LabelSpace::Box TimeEffectView::LabelSpace::place (juce::Point<float> p, float w, float height,
+                                                                  Placement preferred, float below, bool live,
+                                                                  std::optional<std::size_t>* side) const
+{
+    if (safe.isEmpty() || height > safe.getHeight()) return {};
+    const auto box = Box (std::min (w, safe.getWidth()), height).withCentre (p).constrainedWithin (safe);
+    std::array candidates { box.withY (p.y - 15 - height), box.withY (std::max (p.y + 15, below)),
+                            box.withX (p.x + 15), box.withX (p.x - 15 - box.getWidth()) };
+    switch (preferred)
+    {
+        case Placement::above: break;
+        case Placement::below: std::swap (candidates[0], candidates[1]); break;
+        case Placement::right: std::swap (candidates[0], candidates[2]); break;
+        case Placement::left: std::swap (candidates[0], candidates[3]); break;
+        case Placement::leftArrow: candidates[0].setX (p.x - 18); break;
+        case Placement::rightArrow: candidates[0].setX (p.x + 18 - box.getWidth()); break;
+    }
+    if (side && *side && fits (candidates[**side])) return candidates[**side];
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        if (fits (candidates[i]))
+        {
+            if (side) *side = i;
+            return candidates[i];
+        }
+    if (live)
+        for (float shift = 8; shift < std::max (safe.getWidth(), safe.getHeight()); shift += 8)
+            for (auto candidate : { box.translated (0, -shift), box.translated (0, shift),
+                                    box.translated (shift, 0), box.translated (-shift, 0) })
+                if (fits (candidate))
+                    return candidate;
+    return {};
+}
+
+juce::Rectangle<float> TimeEffectView::paintReadout (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text,
+                                                      LabelSpace space, Placement preferred, const Handle* handle,
+                                                      const juce::String& secondAxis) const
+{
+    const auto separator = juce::String::fromUTF8 (" \xc2\xb7 ");
+    const auto labelFont = staple::readoutLabelFont();
+    const auto valueFont = staple::readoutValueFont();
+    const auto* partner = handle && secondAxis.isNotEmpty() ? handle->alsoDragged() : nullptr;
+    // The first separator divides the caption from the value. Tempo and tap
+    // values may themselves contain separators.
+    const auto measure = [&] (const juce::String& reading, const Handle* axis) {
+        return static_cast<float> (staple::textWidth (labelFont, reading.upToFirstOccurrenceOf (separator, false, false))
+                                   + staple::textWidth (valueFont, reading.fromFirstOccurrenceOf (separator, false, false)))
+               + (axis ? 26.0f : 7.0f);
+    };
+    constexpr float columnGap = 14.0f;
+    const float primary = measure (text, handle);
+    const float width = 18.0f + primary + (partner ? columnGap + measure (secondAxis, partner) : 0.0f);
+    const auto box = space.place (anchor, width, pillHeight, preferred, 0, true,
+                                  handle && handle->isDragged() ? &readoutSide : nullptr);
+    if (box.isEmpty()) return {};
+    staple::drawReadoutCardBackground (g, box, *this, accent());
+    auto row = box.reduced (9, 0);
+    const auto draw = [&] (juce::Rectangle<float> area, const juce::String& reading, const Handle* axis) {
+        if (axis)
+        {
+            g.setColour (accent());
+            g.setFont (valueFont);
+            g.drawText (juce::String::charToString (axis->dragAxis() == Handle::Axis::vertical ? 0x2195 : 0x2194),
+                        area.removeFromLeft (13), juce::Justification::centred);
+            area.removeFromLeft (6);
+        }
+        const auto label = reading.upToFirstOccurrenceOf (separator, false, false);
+        g.setColour (colour::text2);
+        g.setFont (labelFont);
+        g.drawText (label, area.removeFromLeft (static_cast<float> (staple::textWidth (labelFont, label))),
+                    juce::Justification::centredLeft, false);
+        g.setColour (staple::LookAndFeel::ink (*this, colour::text1));
+        g.setFont (valueFont);
+        g.drawText (reading.fromFirstOccurrenceOf (separator, false, false), area, juce::Justification::centredRight, false);
+    };
+    if (partner)
+    {
+        draw (row.removeFromLeft (primary), text, handle);
+        row.removeFromLeft (columnGap);
+        draw (row, secondAxis, partner);
+    }
+    else draw (row, text, handle);
+    return box;
+}
+
 void TimeEffectView::paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf) const
 {
-    if (! lit)
-        return;
-    const float w = static_cast<float> (staple::textWidth (pillFont(), text)) + pillPadding, h = pillHeight;
-    auto pill = juce::Rectangle<float> (w, h).withCentre (anchor);
-    pill.setX (rightOf ? anchor.x + pillGap : anchor.x - pillGap - w);
-    // Kept inside the view.
-    const auto bounds = getLocalBounds().toFloat().reduced (4.0f);
-    pill.setX (juce::jlimit (bounds.getX(), std::max (bounds.getX(), bounds.getRight() - w), pill.getX()));
-    pill.setY (juce::jlimit (bounds.getY(), std::max (bounds.getY(), bounds.getBottom() - h), pill.getY()));
-    const auto tint = accent();
-    g.setColour (tint);
-    g.fillRoundedRectangle (pill, h / 2.0f);
-    g.setColour (colour::menu);
-    g.setFont (pillFont());
-    g.drawText (text, pill, juce::Justification::centred, false);
+    if (! lit) return;
+    const auto safe = openArea().withTop (topRow().getBottom()).reduced (4);
+    const auto grab = juce::Rectangle<float> (2 * hitRadius, 2 * hitRadius).withCentre (anchor);
+    paintReadout (g, anchor, text, { safe, { &grab, 1 } }, rightOf ? Placement::right : Placement::left);
 }
 
 void TimeEffectView::paintHandle (juce::Graphics& g, const Handle& handle)

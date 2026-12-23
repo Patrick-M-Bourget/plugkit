@@ -105,10 +105,7 @@ void KnobTooltip::paint (juce::Graphics& g)
     }
     namespace colour = tokens::colour;
     const auto accent = staple::LookAndFeel::accent (knob, knob.getArcColour());
-    g.setColour (staple::LookAndFeel::surface (knob, colour::refinedFaceMid));
-    g.fillRoundedRectangle (box, tokens::size::r2);
-    g.setColour (accent.withAlpha (0.28f));
-    g.drawRoundedRectangle (box.reduced (0.5f), tokens::size::r2, 1.0f);
+    drawReadoutCardBackground (g, box, knob, accent);
     auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0);
     g.setFont (font (tokens::size::fs1, Weight::medium));
     g.setColour (colour::text2);

@@ -203,7 +203,8 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
     // Reserve the standard anchors first. Measure both groups against the same budget
     // so a right-hand selector cannot displace Key or squeeze the leftmost value.
     const int available = row.getWidth();
-    int count = 0, selectors = 0, total = 0, savings = 0;
+    constexpr int minimumGap = 4;
+    int count = 0, selectors = 0, total = 0;
     for (auto* group : { &left, &right })
         for (auto& item : *group)
         {
@@ -217,36 +218,39 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
             }
             item.width = item.idealWidth();
             total += item.width;
-            int minimum = item.width;
-            if (item.compactWidth)
-                minimum = item.compactWidth();
-            else if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
-                minimum = readout->getShrunkWidth();
-            savings += std::max (0, item.width - minimum);
         }
     if (count == 0) return;
+
+    // Spend whitespace before shortening a value. Measure again after padding
+    // changes because selectors clamp their insets to keep glyphs legible.
     const int deficit = total + count * footer::gap - available;
-    if (deficit > 0)
+    if (deficit > 0 && selectors > 0)
     {
-        const int trim = selectors > 0 ? std::max (0, (deficit - savings + selectors - 1) / selectors) : 0;
-        total = 0;
+        const int trim = (deficit + selectors - 1) / selectors;
         for (auto* group : { &left, &right })
             for (auto& item : *group)
-            {
-                if (! item.visible) continue;
-                if (item.compactWidth)
-                    item.width = std::min (item.width, item.compactWidth());
-                else if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
-                    item.width = std::min (item.width, readout->getShrunkWidth());
-                else if (auto* selector = dynamic_cast<FooterSelector*> (item.component); selector && trim > 0)
-                {
-                    selector->setFooterPadding (trim);
-                    item.width = item.idealWidth();
-                }
-                total += item.width;
-            }
+                if (item.visible)
+                    if (auto* selector = dynamic_cast<FooterSelector*> (item.component))
+                    {
+                        selector->setFooterPadding (trim);
+                        const int width = item.idealWidth();
+                        total += width - item.width;
+                        item.width = width;
+                    }
     }
-    const int gap = std::clamp ((available - total) / count, 4, footer::gap);
+
+    // Only the owner knows how to abbreviate a setting without losing its
+    // state. A readout's label alone cannot stand in for a numeric value.
+    for (auto* group : { &left, &right })
+        for (auto& item : *group)
+            if (item.visible && item.compactWidth && total + count * minimumGap > available)
+            {
+                const int width = std::min (item.width, item.compactWidth());
+                total -= item.width - width;
+                item.width = width;
+            }
+
+    const int gap = std::clamp ((available - total) / count, minimumGap, footer::gap);
     for (auto item = right.rbegin(); item != right.rend(); ++item)
         if (item->visible)
         {

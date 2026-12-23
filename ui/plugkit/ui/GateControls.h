@@ -7,6 +7,8 @@
 #include "eq/EqDisplay.h"
 #include "eq/EqHost.h"
 #include "staple/controls/SectionTab.h"
+#include "FooterPopoverFrame.h"
+#include "PopoverSlider.h"
 #include "FooterReadout.h"
 #include "FooterSelector.h"
 #include "PluginFooter.h"
@@ -28,11 +30,6 @@
 
 namespace plugkit::ui::gate
 {
-inline juce::String characterText (double c)
-{
-    return c < 0.2 ? "Tight" : c < 0.4 ? "Fairly tight" : c < 0.6 ? "Balanced" : c < 0.8 ? "Fairly natural" : "Natural";
-}
-
 inline std::array<juce::NormalisableRange<double>, 3> timingTravel (double attackMin, double attackMax, double holdMax,
                                                                    double releaseMin, double releaseMax)
 {
@@ -54,8 +51,6 @@ inline juce::String timeText (double ms)
 
 inline constexpr std::array<const char*, 3> timingNames { "Attack", "Hold", "Release" };
 
-// Travel and readouts always use milliseconds. For automated trims the editor supplies
-// timeNow and valueFor on each part to translate between the trim and the effective time.
 inline std::vector<staple::EnvelopeInset::Part> timingParts (juce::RangedAudioParameter& attack, juce::RangedAudioParameter& hold,
                                                               juce::RangedAudioParameter& release,
                                                               const std::array<juce::NormalisableRange<double>, 3>& travel)
@@ -126,60 +121,78 @@ struct Response
     }
 };
 
-struct Character
+// One explicit enable switch. A zero advance still costs the fixed host delay.
+struct Lookahead final : FooterPopoverFrame
 {
-    FooterReadout readout { "Gate Character", "Character", "" };
-    juce::SliderParameterAttachment attachment;
-
-    explicit Character (juce::RangedAudioParameter& parameter)
-        : attachment (parameter, readout.setting())
-    {
-        readout.makeDraggable ("Gate Character", "Move Attack, Hold and Release together from Tight to Natural for this setup.");
-        auto& slider = readout.setting();
-        slider.setArrowSteps (0.05, 0.01);
-        slider.onValueChange = [this] { readout.setButtonText ("Character    " + characterText (readout.setting().getValue())); };
-        slider.onValueChange();
-    }
-};
-
-struct Lookahead
-{
+    FooterReadout readout { "Gate Lookahead", "Lookahead", "" };
     staple::IconButton power { "Gate Lookahead On", staple::Icon::power };
-    FooterReadout time { "Gate Lookahead", "Lookahead", "" };
-    std::unique_ptr<juce::SliderParameterAttachment> duration;
-    std::unique_ptr<juce::ButtonParameterAttachment> enabled;
-    juce::ParameterAttachment state;
+    PopoverSlider time { PopoverSlider::Fill::fromLeft, "Gate Lookahead Time" };
 
     Lookahead (juce::RangedAudioParameter& on, juce::RangedAudioParameter& ms)
-        : state (on, [this] (float v) { time.setEnabled (v > 0.5f); })
     {
+        setTitle ("Lookahead");
         detector::configureSwitch (power, true);
         power.setIconSize (13);
+        time.setArrowSteps (0.5, 0.1);
+        time.readout = [] (double value) { return PopoverSlider::Readout { "Advance", {}, timeText (value) }; };
+        addAndMakeVisible (power);
+        addAndMakeVisible (time);
         enabled = std::make_unique<juce::ButtonParameterAttachment> (on, power);
-        time.makeDraggable ("Gate Lookahead", "Drag to open before a transient. Host latency stays at 10 ms even at 0 ms.");
-        duration = std::make_unique<juce::SliderParameterAttachment> (ms, time.setting());
-        time.setting().onValueChange = [this] { time.setButtonText ("Lookahead    " + timeText (time.setting().getValue())); };
-        time.setting().onValueChange();
+        duration = std::make_unique<juce::SliderParameterAttachment> (ms, time);
+        staple::setHelp (readout, "Set how far ahead to listen. Enabling Lookahead adds 10 ms of host latency.", "Lookahead");
         staple::setHelp (power, "Enable Lookahead to anticipate transients. Adds 10 ms of host latency even at 0 ms.", "Lookahead");
-        state.sendInitialUpdate();
+        staple::setHelp (time, "Drag to open before a transient. Host latency stays at 10 ms even at 0 ms.", "Lookahead");
+        power.onStateChange = [this] { followProcessor(); };
+        time.onValueChange = [this] { followProcessor(); };
+        const int headerWidth = row + 6 + staple::textWidth (headerFont(), "Lookahead") + staple::tokens::footer::gap
+                              + staple::textWidth (headerFont(), "Latency 10 ms");
+        setCardSize (2 * inset + headerWidth, 2 * inset + row + 8 + PopoverSlider::height);
+        followProcessor();
+    }
+
+    void resized() override
+    {
+        auto area = getCardBounds().reduced (inset);
+        power.setBounds (area.removeFromTop (row).removeFromLeft (row));
+        time.setBounds (area.removeFromBottom (PopoverSlider::height));
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        FooterPopoverFrame::paint (g);
+        auto line = getCardBounds().reduced (inset).removeFromTop (row).withTrimmedLeft (row + 6);
+        g.setFont (headerFont());
+        g.setColour (staple::tokens::colour::text2);
+        g.drawText ("Lookahead", line, juce::Justification::centredLeft);
+        g.drawText (getDescription(), line, juce::Justification::centredRight);
+    }
+
+private:
+    static juce::Font headerFont() { return staple::font (staple::tokens::size::fs3); }
+    static constexpr int inset = 12 + staple::tokens::popover::edge, row = 22;
+    std::unique_ptr<juce::SliderParameterAttachment> duration;
+    std::unique_ptr<juce::ButtonParameterAttachment> enabled;
+
+    void followProcessor() override
+    {
+        const bool active = power.getToggleState();
+        const auto label = "Lookahead " + (active ? timeText (time.getValue()) : juce::String ("Off"));
+        if (label == readout.getButtonText()) return;
+        readout.setButtonText (label);
+        time.setEnabled (active);
+        setDescription (active ? "Latency 10 ms" : "Latency 0 ms");
+        repaint();
     }
 };
 
-inline constexpr const char* setupLabel = "Setup";
-
-// Key stays beside Input. Keep the same order and accessible names in the editor and Gallery.
-inline void mountSettings (PluginFooter& footer, Lookahead& ahead, FooterSelector& setup, Character& character, FooterSelector& mode)
+inline void mountSettings (PluginFooter& footer, Lookahead& ahead, FooterSelector& mode)
 {
-    setup.chip().setName (setupLabel);
-    setup.chip().setTitle (setupLabel);
-    setup.chip().setTooltip ({});
-    staple::setHelp (setup, "Changing Setup resets timing, Character, Ratio, Knee, Hysteresis, filters and slope. Turns Lookahead off. Keeps Threshold, Depth and Key.", setupLabel);
     mode.chip().setTitle ("Gate Mode");
     staple::setHelp (mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
-    footer.addRight (ahead.power, [] { return 20; });
-    footer.addRight (ahead.time, [] { return 132; });
-    footer.addRight (setup);
-    footer.addRight (character.readout, [] { return 162; });
+    ahead.attachTo (ahead.readout, footer);
+    footer.addRight (ahead.readout, [&ahead] {
+        return ahead.readout.widestIdealWidth ({ "Lookahead Off", "Lookahead 0.88 ms", "Lookahead 10 ms" });
+    });
     footer.addRight (mode);
 }
 
@@ -315,20 +328,31 @@ struct PanelControls
     staple::ParameterRing& hold;
 };
 
-inline void configurePanel (PanelControls c)
+inline void configureTiming (staple::LabelledKnob& attack, staple::LabelledKnob& release, staple::ParameterRing& hold)
 {
-    for (auto* dial : { &c.attack, &c.release })
+    for (auto* dial : { &attack, &release })
     {
         dial->setLook (staple::Knob::Look::refined);
+        staple::useUnitEntry (dial->knob(), "ms");
         dial->knob().setNumericFace ([dial] (double) { return dial->valueText(); });
     }
+    attack.setHint ("Set how quickly the gate opens or ducking begins.");
+    release.setHint ("Set the recovery time. Drag the ring for Hold.");
+    hold.textFromValueFunction = timeText;
+    hold.spokenValue = timeText;
+    staple::useUnitEntry (hold, "ms");
+    hold.setStyle (staple::ParameterRing::Style::hairline);
+    release.addAndMakeVisible (hold);
+    staple::setHelp (hold, "Keep the gate open before Release begins.", "Hold");
+}
+
+inline void configurePanel (PanelControls c)
+{
+    configureTiming (c.attack, c.release, c.hold);
     int order = 1;
     for (auto* cpt : std::initializer_list<juce::Component*> { &c.attack, &c.heroes.ratio, &c.heroes.threshold,
                                                                &c.heroes.depth, &c.release })
         cpt->setExplicitFocusOrder (order++);
-    c.hold.setStyle (staple::ParameterRing::Style::hairline);
-    c.release.addAndMakeVisible (c.hold);
-    staple::setHelp (c.hold, "Keep the gate open before Release begins.", "Hold");
 }
 
 inline constexpr int nameInset = 6 + staple::Wheel::labelHeight;

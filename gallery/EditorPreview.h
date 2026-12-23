@@ -27,7 +27,7 @@
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/PluginFooter.h"
-#include "plugkit/ui/QualityPopover.h"
+#include "plugkit/ui/LimiterFooter.h"
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/Session.h"
 #include "plugkit/ui/UiScaleMenu.h"
@@ -49,13 +49,7 @@ inline LimiterStrip::Parameters parameters (GalleryProcessor& page)
 inline std::function<void (int)> chooseStyle (LimiterStrip::Parameters params, EditHistory& history)
 {
     return [params, &history] (int index) {
-        if (params.style.getIndex() == index) return;
-        const auto& timing = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (index));
-        const auto value = [] (juce::RangedAudioParameter& p, double plain) {
-            return NewValue { &p, p.convertTo0to1 (static_cast<float> (plain)) };
-        };
-        history.setAsOneEdit ({ value (params.style, index), value (params.attack, timing.attackMs),
-                                value (params.release, timing.releaseMs) });
+        plugkit::ui::limiterFooter::chooseStyle (history, params.style, params.attack, params.release, index);
     };
 }
 
@@ -314,7 +308,7 @@ public:
               [this] (int channel) { return source.outputPeaks[static_cast<size_t> (channel)]; },
               [this] { return source.truePeak; })),
           strip (parameters (p), display.ceilingLine()),
-          style (p.parameter ("limiter_style"), session.editHistory(), "Style",
+          style (p.parameter ("limiter_style"), session.editHistory(), "",
                  FooterSelector::presetChoice ({ .choose = chooseStyle (parameters (p), session.editHistory()) })),
           sessionRef (session),
           targets (programme, *feed, session.editHistory()),
@@ -324,12 +318,8 @@ public:
           qualityCard (qualityParameters, session.editHistory()),
           followBypass (p.parameter ("bypass"), [this] (float value) { source.bypass.store (value); })
     {
-        qualityCard.attachTo (quality, footer);
-        quality.setButtonText (qualityText (qualityParameters));
-        footer.addRight (quality);
-        staple::setHelp (style.chip(), "Changing Style replaces Attack and Release together. Choosing the current style keeps your timing.", "Style");
-        footer.addRight (style);
-        for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth, &qualityParameters.dc })
+        plugkit::ui::limiterFooter::mountSettings (footer, quality, qualityCard, style);
+        for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth })
             readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {
                 quality.setButtonText (qualityText (qualityParameters));
                 footer.resized();

@@ -127,9 +127,9 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 | The knob catalogue shows both Knob and Wheel, generic rings, face power and ArcSlider. | Reorganize by decision — ordinary value, second editable value, live meter, powered amount, wheel with satellite. Keep the specializations. Move experimental examples out of the recommended path. |
 | Switches, icons, meters, tokens and tooltips show techniques without always showing consequences. | Show the same actions in off, available, armed, active and unavailable states where relevant. Demonstrate a held audition beside a latched one, one local drawer and one missing-key recovery. Reuse existing controls. |
 
-**Before deletion** — classify each example as live, linked, independent or fallback in its existing caption. A linked parameter does not imply shared measurements. Limiter1’s study has separate history and monitoring. Gate1’s study uses absolute times while production derives effective timing from trims. Time effects simplify their signals. Preserve one exercise for each unique gesture, test navigation links and build both with and without sibling repositories. Keep the Gallery’s actual-size option. Do not add a second Gallery-wide helper.
+**Before deletion** — classify each example as live, linked, independent or fallback in its existing caption. A linked parameter does not imply shared measurements. Limiter1’s study has separate history and monitoring. Gate1 shares independent times in milliseconds between the editor and the study. Time effects simplify their signals. Preserve one exercise for each unique gesture, test navigation links and build both with and without sibling repositories. Keep the Gallery’s actual-size option. Do not add a second Gallery-wide helper.
 
-**Product feature candidates.** Start with the already-disabled Scroll selector on Limiter1 VU and Loudness. Keep Gate1 Character until a comparison proves its linked timing macro is redundant. Keep Noise1 Algorithm, Limiter1 VU, EQ1 Gain Scale, Comp1 Curve and both time-effect Frequency views because they expose distinct decisions or measurements. Do not delete audio parameters on the strength of screenshot density. If a control still looks unnecessary, remove it from a comparison layout, run its specialist task and reject the change if a useful result becomes unreachable or slower to recover.
+**Product feature candidates.** Keep history speed inside Display for Level only. Gate1 uses the header preset library for starting points. Keep Noise1 Algorithm, Limiter1 VU, EQ1 Gain Scale, Comp1 Curve and both time-effect Frequency views because they expose distinct decisions or measurements. Do not delete audio parameters on the strength of screenshot density. If a control still looks unnecessary, remove it from a comparison layout, run its specialist task and reject the change if a useful result becomes unreachable or slower to recover.
 
 
 ## 6. Comp1 is the first proof
@@ -174,11 +174,11 @@ The dots indicate groups for this document. Use spacing in the actual interface.
 | Plugin | Left after In | Right before Out | Deliberate exception or reduction |
 |---|---|---|---|
 | Comp1 | Key | Processing mode · Character · Stereo | Keep continuous Auto and one-shot Learn on Threshold. |
-| Gate1 | Key | Lookahead · Setup · Character · Gate/Duck | Relabel Source as Setup in the UI after testing comprehension. Keep the reset warning and one-step undo. Pair power and time so the icon has an obvious owner. |
+| Gate1 | Key | Lookahead · Gate/Duck | Keep the power switch, advance time and host delay together in the Lookahead popover. |
 | Delay1 | Key | Time Change · Stereo · Start when Ping-Pong | Keep Start adjacent to Stereo. Style stays on Time. Sync stays with the time it changes. |
 | Reverb1 | Key | Leave clear | Keep Space on Decay. Keep Post/Decay inside Frequency. |
 | EQ1 | Analyzer | Gain Scale | Identify the ambiguous 100% as Scale in the readout or its existing label. Keep the graph range on the axis. |
-| Limiter1 | Unity · Delta · Scroll · Meter | Quality · Style | Keep direct controls in both layouts. Only show Scroll in Level after checking stable placement and focus. Test whether users still notice active monitoring. |
+| Limiter1 | Unity · Delta · Display | Quality · Style | Display groups history speed in Level with OUT scale across all views. |
 | Noise1 | No global Key | Quality with effective delay · Algorithm | Keep latency visible when it matters to recording. Explain Live limitations at Learn. Do not make selecting a quality silently clear a profile. |
 
 **No new toolbar.** The minimum useful move is to remove a decision from the wrong place. A setting moves only if its new owner is clear and frequent tasks take no extra steps.
@@ -227,9 +227,9 @@ Run each starting from the default state, then repeat from a saved session with 
 
 ![Gate1](manuals/images/gate1.png)
 
-- **Path** — Starting setup, Threshold, Depth, Ratio and Release. Level shows the opening decision and envelope. Detector narrows what triggers it. Keep the large Threshold and directly accessible Ratio.
-- **Simplify** — Keep setup and Key conceptually separate. Setup changes timing, Ratio, Knee, Hysteresis and filtering and switches Lookahead off. Make this consequence visible before choice. Keep Character beside setup. Compare the inset over the quietest trace at minimum size.
-- **Prove** — Change Key without resetting the setup. Undo a setup in one step. Try Gate and Duck with a silent send and with the bus removed. Confirm the GR direction. Distinguish the Lookahead setting from the fixed 10 ms host latency when enabled.
+- **Path** — Header preset, Threshold, Depth, Ratio and Release. Level shows the opening decision and envelope. Detector narrows what triggers it. Keep the large Threshold and directly accessible Ratio.
+- **Simplify** — Set Attack, Hold and Release directly in the inset or the row. Use Key for routing.
+- **Prove** — Change Key without resetting timing. Undo a Hold edit in one step. Try Gate and Duck with a silent send and with the bus removed. Confirm the GR direction. Distinguish the Lookahead setting from the fixed 10 ms host latency when enabled.
 
 ### EQ1 · Remove one harsh note
 
@@ -269,7 +269,7 @@ Run each starting from the default state, then repeat from a saved session with 
 
 - **Path** — Gain first. Set Ceiling on the line or readout. Watch GR and OUT, compare with Unity, clear monitoring and measure a full pass. Keep Timing local. Do not require touching Attack or Release.
 - **Simplify** — Preserve DRIVE on the left. It includes Gain before limiting. Keep GR and OUT right. Keep the distinction between sample peaks, true peaks, VU and integrated loudness. Style changes Attack and Release together. State that before selection.
-- **Prove** — Switch Level/VU/Loudness and Compact during a measurement. Verify reset, pause, Match eligibility and the displayed ceiling unit. Confirm Meter zoom and Scroll do not affect sound. Compare rendered output with a reference meter after positive output trim, partial Mix and monitor changes.
+- **Prove** — Switch Level/VU/Loudness and Compact during a measurement. Verify reset, pause, Match eligibility and the displayed ceiling unit. Confirm OUT scale and history speed do not affect sound. Compare rendered output with a reference meter after positive output trim, partial Mix and monitor changes.
 
 ### Noise1 · Remove noise without removing words
 
@@ -315,7 +315,7 @@ Run each starting from the default state, then repeat from a saved session with 
 | Risk in the original direction | Revised decision and check |
 |---|---|
 | Putting everything in the footer recreates the original Comp1 problem. | Move global setup only. Keep parameter actions, local editing layers and meter gestures next to their targets. LimiterDisplay attaches four controls separately. There is no shared display menu to absorb them. Keep the direct controls. Test the conditional Scroll change in both layouts and restore it everywhere if it causes jumps. |
-| Standardizing names hides consequences. | Keep Limiter1 Style’s timing changes explicit. Gate1 Setup resets more settings than Comp1 Character. Run a before/after parameter diff for each, then undo. Never change host parameter IDs for a display label. |
+| Standardizing names hides consequences. | Keep Limiter1 Style’s timing changes explicit. Compare the affected parameters before and after switching, then undo. Never change host parameter IDs for a display label. |
 | Moving Ratio and the footer at once makes results impossible to interpret. | Ship the footer trial independently. Keep the knob arrangement stable during it. The optional Ratio comparison happens only if users still hunt for controls across views. |
 | Accidental activation can affect a mix. | Test trackpad page scroll with the pointer above an inactive knob, first drag across the power target, a no-op at an end stop, reset, a rejected unit, cancellation and host automation during a gesture. Keep one grouped undo. Preserve the existing Gallery scroll policy. |
 | Learn means two tasks. | Comp1 needs active programme audio and pauses on silence. Noise1 needs noise alone. State the required source before capture, what will change and how to cancel. Verify failed replacement retains the usable profile. |
@@ -346,7 +346,7 @@ Run every product’s default task and recovery path. Apply special cases only t
 
 For every changed product, update the production editor, its linked study, helper text, quick start, troubleshooting, keyboard path and screenshots in one review packet. Check the shared manual, component catalogue, Gallery layouts and power rules as well. Run the existing document checks and native editor verification. Record which interactions were tested with generated input and which were auditioned. Keep the same control names in screenshots, accessibility text and instructions.
 
-**Review in this order** — Comp1 Full and Compact, Gate1’s setup and key, Delay1 then Reverb1 on the same phrase, EQ1 against their node cards, Limiter1 and Noise1 monitoring with help hidden. End with a saved session reopened in a host. If any control is being added, specify which existing decision it removes or which failed task it fixes.
+**Review in this order** — Comp1 Full and Compact, Gate1’s timing and key, Delay1 then Reverb1 on the same phrase, EQ1 against their node cards, Limiter1 and Noise1 monitoring with help hidden. End with a saved session reopened in a host. If any control is being added, specify which existing decision it removes or which failed task it fixes.
 
 ## 12. Evidence and scope
 

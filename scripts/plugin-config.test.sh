@@ -304,7 +304,7 @@ expect fail "has no '## demo's own rules' section" "only the plugin's own name m
 # A scratch plugkit checkout, run on itself: its CODING_STANDARDS.md is the shared one, with no plugin's section.
 kit=$(mktemp -d "$tmp/plugkit.XXXXXX")
 mkdir "$kit/scripts"
-cp "$(dirname "$check")"/{check,config,cited-tickets}.sh "$kit/scripts/"
+cp "$(dirname "$check")"/{check,config,cited-tickets,theme-patterns}.sh "$kit/scripts/"
 cp "$standards" "$kit/CODING_STANDARDS.md"
 printf '%s\n' "${base[@]/PLUGIN_NAME=demo/PLUGIN_NAME=plugkit}" > "$kit/plugkit.conf"
 git -C "$kit" init -q

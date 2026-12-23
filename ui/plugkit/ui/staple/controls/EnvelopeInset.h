@@ -23,7 +23,7 @@
 //   display.addAndMakeVisible (timing);
 //   timing.setBounds (display.getX() + 12, display.getY() + 40, timing.idealWidth(), staple::EnvelopeInset::height);
 //
-// A part's parameter can be a trim of a time set elsewhere (gate1's trims a time its Character sets): then the caller
+// A part's parameter can be a trim of a time set elsewhere: then the caller
 // gives timeNow (the time in use, not the parameter's) and valueFor (the parameter's value that gives a dragged time).
 
 #include "../../EditorTick.h"

@@ -372,8 +372,8 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
     }
     else if (name == "gate1")
     {
-        for (const auto* id : { "gate_mode", "gate_character", "gate_knee" }) link (id, id);
-        for (const auto* id : { "threshold", "hysteresis", "range" }) link (juce::String ("gate_") + id, id);
+        for (const auto* id : { "gate_mode", "gate_knee" }) link (id, id);
+        for (const auto* id : { "threshold", "hysteresis", "range", "attack", "hold", "release" }) link (juce::String ("gate_") + id, id);
         link ("detection_source", "gate_key");
         link ("gate_lookahead", "gate_ahead");
         link ("gate_lookahead_on", "gate_ahead_on");

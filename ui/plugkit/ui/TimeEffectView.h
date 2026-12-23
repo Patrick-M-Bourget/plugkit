@@ -21,6 +21,8 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -187,10 +189,8 @@ public:
     void addControl (juce::Component& control);
     void removeControl (juce::Component& control);
 
-    // The value pill beside a handle at anchor: text on a pill right of it (or left, where rightOf is false), kept inside
-    // the view, filled with the accent. Drawn only while lit (its handle hovered, dragged or focused): at rest a view
-    // shows its handles alone, as every graph in the suite (Pat, 2026-12-13: values on a graph show only on hover or
-    // drag; design-system/components/Handles).
+    // Tap Lane and other non-slider anchors use the same card, without a drag arrow.
+    // A middle dot separates the name from the value. Later dots belong to the value.
     void paintPill (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text, bool lit, bool rightOf = true) const;
     // A handle's disc (staple::handles::paint): curve-main, ringed white while dragged or focused, lit while hovered.
     static void paintHandle (juce::Graphics& g, const Handle& handle);
@@ -265,6 +265,24 @@ public:
     static constexpr float handleRadius = 7.0f, hitRadius = 13.0f, pillHeight = 24.0f, pillPadding = 28.0f, pillGap = 18.0f;
 
 protected:
+    // One live readout across the view. A two-axis drag belongs to its initiating handle.
+    Handle* readoutHandle() const;
+    enum class Placement { above, below, right, left, leftArrow, rightArrow };
+    struct LabelSpace
+    {
+        using Box = juce::Rectangle<float>;
+        Box safe;
+        std::span<const Box> occupied;
+        bool fits (Box box) const;
+        // Static names yield when crowded. A live value searches farther and can keep
+        // its previous side through a drag as long as that space remains free.
+        Box place (juce::Point<float> anchor, float width, float height, Placement preferred,
+                   float below = 0, bool live = false, std::optional<std::size_t>* side = nullptr) const;
+    };
+    juce::Rectangle<float> paintReadout (juce::Graphics& g, juce::Point<float> anchor, const juce::String& text,
+                                         LabelSpace space, Placement preferred, const Handle* handle = nullptr,
+                                         const juce::String& secondAxis = {}) const;
+
     // The plugin's view, painted over the tint, clipped to the frame; its edges then dissolve (edgeFades).
     virtual void paintView (juce::Graphics& g) = 0;
     // What the plugin draws over the faded edges, crisp to the frame's edge: its handles, value pills and labels, as
@@ -293,6 +311,7 @@ private:
     std::vector<std::unique_ptr<Handle>> handles;
     std::vector<juce::Component*> controls;
     Handle* pressed = nullptr;
+    mutable std::optional<std::size_t> readoutSide;
     juce::String runningWord, frozenWord, caption, cornerWord, shownMessage;
     bool frozen = false;
     CaptionPlace captionAt = CaptionPlace::top;

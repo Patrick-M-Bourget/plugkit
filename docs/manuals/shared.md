@@ -32,13 +32,12 @@ Double-click a gain face or footer value for 0 dB. Pressing Home on **In** or **
 
 To compare a different starting point, make one choice while a passage loops. Use Undo to hear your previous settings and Redo to return to the new ones. Each choice takes one step, even when several controls change.
 
-Choosing the current **Gate1 Setup**, **Delay1 Style** or **Limiter1 Style** again keeps your edits and any pending Redo. To start over, use the preset browser.
+Choosing the current **Delay1 Style** or **Limiter1 Style** again keeps your edits and any pending Redo. To start over, use the preset browser.
 
 | Choice | What to listen for |
 | --- | --- |
 | Comp1 Stereo Placement | Choose Stereo, Mid, Side or Dual Mono beside Character in the footer. Output Pan Mode adjusts the final balance independently. |
 | [Comp1 Character](images/comp1-character-choice.png) | Changes the response while keeping Threshold, Ratio, timing and Colour. Use the preset browser for complete starting points. |
-| [Gate1 Setup](images/gate1-setup-choice.png) | Recalls timing, Character, Ratio, Knee, Hysteresis, filters and slope. Lookahead switches off but keeps its time. Key, Gate/Duck, Threshold and Depth stay put. |
 | [Delay1 Style](images/delay1-style-choice.png) | Changing the Style dot around Time also sets Low Cut and Tone. Listen to the repeats. |
 | [Limiter1 Style](images/limiter1-style-choice.png) | Changing Style sets Attack and Release together. Check transients and recovery. |
 | [Reverb1 Space](images/reverb1-space-blend.png) | Drag from a dot to blend spaces. One Undo restores the starting blend, even if you began on a different dot. Clicking a dot selects that exact space. |

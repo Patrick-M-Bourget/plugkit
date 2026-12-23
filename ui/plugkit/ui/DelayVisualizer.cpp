@@ -861,16 +861,61 @@ double DelayVisualizer::timeDraggedBy (double from, float pixels, bool fine) con
 
 void DelayVisualizer::paintOverFades (juce::Graphics& g)
 {
-    // The handles, their value pills and the picture's labels stay crisp over the faded edges, as eq1's handles do
-    // (plugkit's open Time-effect View).
-    if (view() == View::field)
-        paintFieldHandles (g);
-    else if (view() == View::trail)
+    if (view() == View::tone) return;
+    const bool field = view() == View::field;
+    const auto* active = readoutHandle();
+    if (field)
+    {
+        for (const auto* h : { &timeHandle, &feedbackHandle })
+            if (h->isVisible()) paintHandle (g, *h);
+        if (! settings.mono)
+            floor.paintWidth (g, active == &widthLeft, active == &widthRight, accent(), hintAlpha());
+    }
+    else
     {
         paintTrailHandles (g);
-        if (taps->isVisible())
+        if (taps->isVisible() && ! (active && active->isDragged()))
+        {
             taps->paintPill (g);
+            if (taps->litTap()) return; // Tap hover takes precedence over keyboard focus.
+        }
     }
+    if (active == nullptr) return;
+
+    using Box = juce::Rectangle<float>;
+    const auto safe = openArea().withTop (marginTop).reduced (4, 0);
+    std::array<Box, 5> occupied {};
+    std::size_t used = 0;
+    for (const auto* h : { &timeHandle, &feedbackHandle })
+        if (h->isVisible())
+            occupied[used++] = Box (2 * hitRadius, 2 * hitRadius).withCentre (h->centre());
+    if (field)
+    {
+        if (! settings.mono)
+            for (const bool right : { false, true }) occupied[used++] = floor.widthGrab (right);
+        occupied[used++] = Box (80, 18).withCentre (floor.inputPoint().translated (
+            0, FieldFloor::inputRadius (history.shownInputDb()) + 9));
+    }
+
+    juce::String text, secondAxis;
+    auto preferred = Placement::above;
+    if (active == &timeHandle)
+    {
+        text = "Time" + middleDot + timeReadout();
+        if (! field) preferred = Placement::right;
+        // Trail's first echo drags Feedback on the other axis. Keep both values
+        // together instead of drawing a second card over the tail.
+        if (active->isDragged() && active->alsoDragged() && feedbackHandle.isDragged())
+            secondAxis = feedbackReadout();
+    }
+    else if (active == &feedbackHandle)
+        text = feedbackReadout();
+    else
+    {
+        text = widthReadout();
+        preferred = active == &widthLeft ? Placement::leftArrow : Placement::rightArrow;
+    }
+    paintReadout (g, active->centre(), text, { safe, { occupied.data(), used } }, preferred, active, secondAxis);
 }
 
 void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
@@ -898,48 +943,27 @@ void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
     if (! stream.empty())
     {
         const auto handle = firstEchoHandle();
-        const auto lit = timeHandle.isLit();
         const float dots[] { 2.0f, 3.0f };
         g.setColour (tint.withAlpha (0.6f));
         g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, centreY - barHeight (stream.front().level)), dots, 2, 1.0f);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        if (! timeHandle.isLit())
+        {
+            g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
+            g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+            g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        }
         paintHandle (g, timeHandle);
-        paintPill (g, { handle.x + 18.0f, handle.y }, timeReadout(), lit);
     }
     // The tail's handle on the curve: Feedback.
     if (stream.size() > 1)
     {
         const auto tail = tailHandle();
-        const bool lit = feedbackHandle.isLit();
         paintHandle (g, feedbackHandle);
+        if (feedbackHandle.isLit()) return;
         g.setColour (tint);
         g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
-        paintPill (g, { tail.x, tail.y - 28.0f }, feedbackReadout(), lit);
     }
-}
-
-void DelayVisualizer::paintFieldHandles (juce::Graphics& g)
-{
-    const auto tint = accent();
-    const auto stream = activeEchoes();
-    // The handles: the first echo (Time) and the farthest (Feedback).
-    if (! stream.empty())
-    {
-        paintHandle (g, timeHandle);
-        paintPill (g, firstEchoHandle(), timeReadout(), timeHandle.isLit());
-    }
-    if (stream.size() > 1)
-    {
-        const auto tail = tailHandle();
-        paintHandle (g, feedbackHandle);
-        paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
-    }
-
-    // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    if (! settings.mono) floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
 }
 
 } // namespace plugkit::ui

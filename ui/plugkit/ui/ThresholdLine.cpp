@@ -273,7 +273,7 @@ void DepthLine::paint (juce::Graphics& g)
     // The suite's range handle, as eq1's Dynamic Range Handle: a depth is a range dragged down from the Threshold.
     staple::handles::paintRangeHandle (g, *centre, colour::dynRange, lit ? 1.0f : 0.55f);
     if (dragging)
-        staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value);
+        staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value, this);
 }
 
 bool DepthLine::hitTest (int x, int y)
@@ -389,7 +389,7 @@ void CloseLine::paint (juce::Graphics& g)
 
     staple::handles::paint (g, *centre, { ThresholdLine::handleRadius - 1.5f, dragging || focusedByKeyboard(), hovered, lit ? 0.9f : 0.6f, staple::LookAndFeel::accent (*this, colour::curveMain) });
     if (dragging)
-        staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value);
+        staple::handles::paintReadout (g, *centre, ThresholdLine::handleRadius, width, caption, value, this);
 }
 
 bool CloseLine::hitTest (int x, int y)

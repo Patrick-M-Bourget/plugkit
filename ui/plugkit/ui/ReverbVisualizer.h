@@ -87,7 +87,6 @@ private:
     void paintTail (juce::Graphics&);
     void paintControls (juce::Graphics&);
     juce::Point<float> contourPoint (double seconds) const;
-    std::optional<std::size_t> readoutSide;
     staple::Tween nodeNames { staple::tokens::motion::hoverFadeMs, 1.0f };
     void paintRoom (juce::Graphics&);
     void paintField (juce::Graphics&);

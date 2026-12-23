@@ -50,14 +50,14 @@ Read each row left to right. All rows start with **In** and end with **Out**, th
 | Product | After In | Before Out, left to right | Responsive rule |
 |---|---|---|---|
 | Comp1 | Key Internal | Zero Latency · Clean · Stereo | Retain placement glyph. On mono remove Stereo and remember the choice. |
-| Gate1 | Key Internal | Lookahead · Setup Drums · Character · Gate | Keep power physically paired with Lookahead. Remove “Mode” before Gate/Duck. |
+| Gate1 | Key Internal | Lookahead Off · Gate | Keep power physically paired with Lookahead. Remove “Mode” before Gate/Duck. |
 | Delay1 | Key Internal | Time Change · Single | Ping-Pong adds Start directly after routing. Dual puts Left/Right by the time control. |
 | Reverb1 | Key Internal | Leave open | Space is chosen on the wheel. No second style menu. |
 | EQ1 | Analyzer Pre + Post | Gain Scale 100% | Keep ±dB on its graph axis. No global Key. |
-| Limiter1 | Unity · Delta · Scroll · Meter | Quality summary · Style | In VU and Loudness, omit the inactive Scroll control while keeping Meter stationary. Leave the existing disabled version if focus or position would jump. |
+| Limiter1 | Unity · Delta · Display | Quality summary · Style | Display includes OUT scale in every view and history speed only in Level. |
 | Noise1 | Leave open | Quality Monitor · active delay · Algorithm | Tie delay to effective quality and reserve space for the pending state. |
 
-**Fit before moving controls.** PluginFooter currently assigns right-hand items their ideal width before reducing left-side items. Measure both groups together. Reserve stable edge controls and visible listening states. Use short readouts such as “HQ 4×” and “Zero Lat.” when required, then tighten existing insets. Never truncate a signed number, shrink text to fit or drop an active state. Restore normal spacing when the window grows. Test the full accessible name and keyboard order after every reflow.
+**Fit before moving controls.** Reserve edge controls and listening states, tighten selector padding and gaps, then use explicit value-preserving summaries only as needed. Keep accessible names and keyboard order stable.
 
 **Latency has three meanings.** A processing mode is selectable, lookahead is an editable time and host delay is a measured consequence. Keep them distinct. Comp1 shows mode in the footer and actual delay in its existing processing popover. Gate1 shows enabled Lookahead and its setting, with the fixed host cost in help. Limiter1 reports effective latency in Quality. Noise1 keeps active delay visible because recording versus spectral cleanup is a primary decision. No permanent zero-delay badge in the other three.
 
@@ -148,8 +148,8 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 **Proposed row** — Attack · Ratio (Knee) · **Threshold** (Hysteresis) · Depth · Release (Hold)
 
 1. **Keep the smaller panel.** Show Depth numerically in dB using the existing value style. Its direction icon alone gives little indication of the resulting attenuation. Keep Ratio on the face. In Duck, dim and skip Ratio and Knee while retaining both settings. Do not shift the other targets.
-2. **Separate routing from a starting sound.** Rename the visible Source label **Setup**. Keep host IDs intact. Key chooses a signal. Setup can change timing, Character, Ratio, Knee, Hysteresis, detector filters and slope and turn Lookahead off while retaining its time. Explain the scope before selection. Preserve Threshold and Depth. Let one Undo restore the entire setup.
-3. **Keep Character as the quick timing macro.** Use the same effective times in the envelope inset, dials and manual. Retain individual trims and relative resets. Anchor the inset away from the decision line and fade moving traces behind the tabs. Keep GR and OUT legible. Add no permanent meter column solely for symmetry.
+2. **Use header presets for starting sounds.** Keep Key for routing and Gate/Duck for direction.
+3. **Keep times independent.** The inset, controls and processor share absolute Attack, Hold and Release in milliseconds.
 4. **Keep Detector familiar.** Use the shared node behaviour for the two cuts. Label the single shared 12/24/48 dB-per-octave slope clearly. Do not create two apparently independent slope controls. In Detector, reserve left space for a KEY meter only if the actual measured key tap is available and the narrow display still fits. Otherwise use the live spectrum and existing audition.
 5. **Pair Lookahead power with its value.** An enabled setting of 2 ms can cost 10 ms of host latency, even the zero setting still incurs that fixed delay while enabled. Explain this in context. Require explicit enablement because this affects recording latency.
 
@@ -220,7 +220,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 2. **Preserve DRIVE.** It measures after input trim, optional DC filtering and Gain. Show GR falling from zero and OUT in its delivered units. Keep one deepest reduction tag. Keep scales stationary across Level, VU and Loudness. Switching view must never clear ongoing measurement. VU reference changes display calibration only.
 3. **Protect comparisons.** Keep Unity and Delta visible with explicit On text. OUT follows the heard signal. Measurement can be held for monitoring or paused deliberately. Keep those reasons distinct. Auto Gain offsets Gain on the processed path. Unity is for comparison. Neither is Match.
 4. **Make Match honest.** Retain the command and proposed Gain. Name its basis “Max short term” immediately beside the preview. After three seconds of valid material it uses the loudest short-term reading, not Integrated. Present the reason when unavailable without adding a disabled popup. A real Gain change restarts measurement. Prompt for a fresh full pass.
-5. **Preserve Compact.** Retain Gain, Ceiling, stationary meters, all three measurement views and the active processing summary. No second set of tuning controls. Full remains one icon away. Keep Scroll only where it affects the picture and verify Meter, monitoring, focus and the right-hand group stay fixed.
+5. **Preserve Compact.** Retain Gain, Ceiling, stationary meters, all three measurement views and the active processing summary. No second set of tuning controls. Full remains one icon away. Keep history speed inside Display in Level only. Verify the OUT scale remains accessible in every view and the footer stays stationary.
 
 **Review task** — Raise Gain by 4 dB and compare DRIVE with OUT. Set −1 dBTP. Check held peaks, independent resets, True Peak off and on, VU calibration and positive output trim. Test the final catch at 0% Mix. Compare with Unity and Delta, close and reopen, return to normal, restart and measure Integrated through the entire piece. Verify the exported audio separately.
 

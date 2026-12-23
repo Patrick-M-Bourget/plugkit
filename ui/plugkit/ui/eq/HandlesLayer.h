@@ -56,6 +56,7 @@ Readout dragReadout (int slot, const BandSettings& band);
 // one, the readouts beside the Bands being dragged, the marquee, and the "All 24 Bands are in use" message (with the set's size).
 // The handles' shadows are drawn from images in shadows, kept from frame to frame, where the display
 // starts on a whole device pixel; origin is its top left in the window (staple::SoftShadowCache).
-void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows, juce::Point<float> origin);
+void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows,
+                   juce::Point<float> origin, const juce::Component* owner = nullptr);
 
 } // namespace plugkit::ui::eq

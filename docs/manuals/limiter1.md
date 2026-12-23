@@ -88,15 +88,15 @@ On a [mono track](images/limiter1-mono.png), Link and its ring are dimmed. DRIVE
 
 ### Footer and monitoring
 
-After **In**, use **Unity** and **Delta** for listening, then **Scroll** and **Meter** for the display. Scroll is available in Level. On the right, open **Quality** or choose a **Style** beside **Out**.
+After **In**, use **Unity** and **Delta** for listening. Open **Display** to change the view settings. On the right, the quality summary and current style sit beside **Out**. Click the style name, such as **Transparent**, to choose another response.
 
 | Control | Behaviour |
 |---|---|
 | Unity | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |
 | Delta | Plays the difference between the gain-adjusted reference and the processed result. Inflate and Clip can contribute to what you hear. Lower monitoring level before switching back. |
-| Scroll | In Level, choose Fast, Medium, Slow or Off. Off freezes the picture while processing and metering continue. |
-| Meter | Zoom the output meter to −48, −32 or −16 dB, or choose K-14 to put the scale zero at −14 dBFS. The held peak keeps its absolute units. Zoom leaves GR, Gain and Ceiling unchanged. |
-| Quality summary | Click the abbreviated readout, such as TP · 4x · DC, to open the quality settings. |
+| Display → History speed | In Level, choose Fast, Medium, Slow or Off. Off freezes the picture while processing and metering continue. The footer reads **Scroll Off**. In VU and Loudness, the menu omits this setting. |
+| Display → OUT scale | Zoom the output meter to −48, −32 or −16 dB, or choose K-14 to put the scale zero at −14 dBFS. The held peak keeps its absolute units. Zoom leaves GR, Gain and Ceiling unchanged. |
+| Quality summary | Click the abbreviated readout, such as TP · 4×, to open the quality settings. |
 | In | Drag vertically to trim the source by up to ±24 dB. Click for the Input knob and left/right pan ring. The central Gain wheel still sets limiter drive. |
 | Out | Drag for final trim. Click for Output Gain, the pan ring, L/R or M/S balance, polarity, Auto Gain and Mix. Mix starts fully processed at 100%. |
 | Auto Gain | **A** offsets the Gain wheel by the same dB amount on the processed path before Mix. Hover over Out to check the offset. The footer value stays at your manual trim. This changes the rendered sound. Leave it off for louder masters and use Unity for listening comparisons. |
@@ -135,7 +135,7 @@ For example, with Gain at +3 dB, Max short term at −17 LUFS and a target of �
 
 ### Quality and export
 
-Click the footer summary next to Style, such as **TP · 4x · DC**, to open [Quality](images/limiter1-quality.png). **TP** means True Peak is on. **No OS** means oversampling is off. If dither is enabled, its bit depth appears in the summary.
+Click the footer summary next to Style, such as **TP · 4×**, to open [Quality](images/limiter1-quality.png). **TP** means True Peak is on. **Sample Peak** means it is off. Open Quality to check the DC Filter. **No OS** means oversampling is off. If dither is enabled, its bit depth appears in the summary.
 
 - **True Peak** catches estimated peaks between samples. **Oversampling** offers Off, 2x, 4x and 8x. Higher settings cost more CPU and can reduce aliasing.
 - **DC Filter** removes offset that can use up headroom.
@@ -155,7 +155,7 @@ Click the footer summary next to Style, such as **TP · 4x · DC**, to open [Qua
 - **Match is dim.** Turn off Unity, Delta, Auto Gain and global bypass. Set Mix to 100%. Choose Target and play a loud passage with measurement running. A paused reading remains usable. Gain may already be at its limit. To reduce a hot input further, lower the upstream level.
 - **The mix sounds thin or unexpectedly quiet.** Check Delta, Unity and global bypass. Confirm the output trim and pan.
 - **Peaks change after export.** Check True Peak, downstream processing and conversion. Measure the delivered file and leave additional headroom if necessary.
-- **The graph is missing.** Select Level and choose a Scroll speed other than Off.
+- **The graph is missing.** Select Level, click **Scroll Off** and choose a history speed.
 
 ## Reference
 

@@ -171,13 +171,10 @@ juce::String QualityPopover::summary() const { return qualityText (parameters); 
 juce::String qualityText (const QualityPopover::Parameters& p)
 {
     juce::StringArray parts;
-    if (p.peak.getValue() >= 0.5f)
-        parts.add ("TP");
-    parts.add (staple::choiceOf (p.oversampling) == 0 ? "No OS" : p.oversampling.getCurrentValueAsText());
+    parts.add (p.peak.getValue() >= 0.5f ? "TP" : "Sample Peak");
+    parts.add (staple::choiceOf (p.oversampling) == 0 ? "No OS" : p.oversampling.getCurrentValueAsText().replace ("x", juce::String::charToString (0xd7)));
     if (staple::choiceOf (p.depth) != 0)
         parts.add (p.depth.getCurrentValueAsText());
-    if (p.dc.getValue() >= 0.5f)
-        parts.add ("DC");
     return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }
 

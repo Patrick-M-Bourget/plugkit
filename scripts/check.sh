@@ -366,11 +366,17 @@ colours() {
         echo "Skipped the colours check: no PLUGIN_DIR, so no Plugin Shell to check"
         return
     fi
+    # shellcheck source=theme-patterns.sh
+    source "$PLUGKIT_DIR/scripts/theme-patterns.sh"
     local found tokens=${TOKENS_DIR:+${TOKENS_DIR%/}/}Tokens.h
-    found=$(design_files |
-        xargs -0 grep -HnE '(^|[^A-Za-z0-9_])Colour *[({] *[0-9.]|Colour::(from[A-Za-z]+|greyLevel) *\(|Colours::|(^|[^A-Za-z0-9_])Colour[^;]*[({=] *0[xX][0-9A-Fa-f]{6}' || true)
+    found=$(design_files | xargs -0 grep -HnE "$raw_colour" || true)
     if [ -n "$found" ]; then
         design_report "$found" "hard-coded colour: use a token from $tokens or plugkit/ui/staple/Tokens.h"
+        return 1
+    fi
+    found=$(design_files | xargs -0 grep -HnE "$fixed_decoration|$local_style" || true)
+    if [ -n "$found" ]; then
+        design_report "$found" "fixed UI styling: use LookAndFeel theme roles and shared hover/readout tokens"
         return 1
     fi
     echo "Every colour in $PLUGIN_DIR/ ${TOKENS_DIR:+outside $TOKENS_DIR }comes from a token"
@@ -388,7 +394,7 @@ fonts() {
     fi
     local found
     found=$(design_files |
-        xargs -0 grep -HnE '(^|[^A-Za-z0-9_:])(juce::)?Font *[({] *[^)} ]|FontOptions *[({]|Typeface::create|createSystemTypefaceFor|[Ff]ont[A-Za-z]*\(\)\.with(Point)?Height *\(|staple::font *\( *[0-9.]|(^|[^A-Za-z0-9_])font *\( *[0-9.]+f? *[,)]' || true)
+        xargs -0 grep -HnE '(^|[^A-Za-z0-9_:])(juce::)?Font *[({] *[^)} ]|FontOptions *[({]|Typeface::create|createSystemTypefaceFor|[Ff]ont[A-Za-z]*\(\)\.with(Point)?Height *\(|\.setFont *\( *[0-9.]|staple::font *\( *[0-9.]|(^|[^A-Za-z0-9_])font *\( *[0-9.]+f? *[,)]' || true)
     if [ -n "$found" ]; then
         design_report "$found" "font outside Staple: use staple::font with a tokens::size::fs token"
         return 1

@@ -1,8 +1,14 @@
-# Gallery 456 · Suite verification
+# Gallery 457 · Suite verification
 
 [Consolidation plan](SUITE-CONSOLIDATION.md) · [Detailed scenarios](SUITE-UX-PLAN.md) · [Operating guides](manuals/README.md) · [Gallery review procedure](GALLERY-LAYOUTS.md)
 
 The Gallery 407 proposals are the baseline. Use the first live editor on each product page to judge the result. It runs the production processor with generated input. The [study differences](GALLERY-LAYOUTS.md) matter when comparing a setting to its graph. The seven product repositories and PlugKit are separate checkouts. A local Gallery can include work newer than the PlugKit pin in a product release.
+
+## Readout consistency
+
+- Compare the live Delay1 Trail and Field handles with Reverb1 Tail, Room and Field. The same dark card should follow hover, keyboard focus and a drag. In Trail, pressing the first repeat shows both axes in one card. Inspect both Width arrows and try the product palettes.
+- On the Tooltips page, edit the knob through its value. One card should track the updated value and disappear on exit. Check the EQ and detector drag cards against the same palette.
+- In Comp1 Curve, change the accent with Knee above zero. The transition area should follow the curve. Focus Out with Auto Gain active to hear or read the correction. Global bypass should clear that correction.
 
 ## Linked controls and temporary listening
 
@@ -16,7 +22,7 @@ The Gallery 407 proposals are the baseline. Use the first live editor on each pr
 | Task | Action and expected result | Repeatable evidence |
 | --- | --- | --- |
 | [Comp1](manuals/comp1.md) · control a vocal | Raise Ratio next to Threshold. Learn fixes a value while Auto follows the signal. In Detector, press a dim filter, press Escape and release. Only a fresh drag should activate it. Try entering 36 dB for Colour, cancel, then enter 36%. Undo should restore amount and power. | EditorControlsTest, EqDisplayTest, HoverCardTest and live Full and Compact captures |
-| [Gate1](manuals/gate1.md) · preserve the quiet hit | Change Setup, tune Threshold and Hysteresis, then compare Gate with Duck. With External, Silent, ∞:1 and −24 dB Depth, GR settles at 24 dB in Gate and 0 dB in Duck. Disconnecting the send releases the audition. | SidechainTest covers connected, silent, missing and restored sends. Live checks measure settled GR. |
+| [Gate1](manuals/gate1.md) · preserve the quiet hit | Load a drum preset, tune Threshold and Hysteresis, then compare Gate with Duck. With External, Silent, ∞:1 and −24 dB Depth, GR settles at 24 dB in Gate and 0 dB in Duck. Disconnecting the send releases the audition. | SidechainTest covers connected, silent, missing and restored sends. Live checks measure settled GR. |
 | [EQ1](manuals/eq1.md) · catch a resonance | Create overlapping Bell and Low Cut bands. Cycle at either end of the axis with Gain Scale at zero. The selected band owns the card. Restoring Gain Scale reveals the original range. | BandPanelTest covers 12 Hz and 19 kHz. Display range and Gain Scale remain separate. |
 | [Delay1](manuals/delay1.md) · place a repeat | In Dual select Right. Set a dotted eighth at 120 BPM. Trail and Time should agree on 375 ms and leave Left alone. Reselect the current Style without losing tone edits. | BodyTest and the Dual, tempo and linked study checks |
 | [Reverb1](manuals/reverb1.md) · hold a chord | Enter Infinite for Decay. The next chord can still join the tail. Freeze blocks new excitation. Release Freeze to return to Infinite. Use Post EQ for filtering and Decay EQ for frequency-dependent tail length. | BodyTest, EditorTest and live Infinite and Frozen captures |

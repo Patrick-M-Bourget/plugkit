@@ -2,6 +2,7 @@
 #include "LimiterDisplay.h"
 #include "LoudnessPanel.h"
 #include "PluginFooter.h"
+#include "ShowMenu.h"
 #include "staple/LookAndFeel.h"
 
 #include "plugkit/ui/ValueText.h"
@@ -26,17 +27,7 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     : EditorTick::Client (static_cast<juce::Component&> (*this)),
       monitor (std::move (callbacks)), programme (panel),
       tabs ("View", panel ? juce::StringArray { "Level", "VU", "Loudness" } : juce::StringArray { "Level", "VU" },
-            [this] (int view) { select (view); }), peaks (plot), ceiling (ceilingDb),
-      speed ("Scroll", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
-             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed"),
-      range ("Meter", [] {
-          auto scales = PeakMeter::standardScales();
-          std::erase_if (scales, [] (const auto& choice) { return choice.loudness; });
-          return PeakMeter::scaleNames (scales);
-      }(), [this] { return rangeIndex; }, [this] (int index) {
-          rangeIndex = index;
-          if (out) out->setScale (PeakMeter::standardScales().at (static_cast<size_t> (index)));
-      }, nullptr, "Output meter range")
+            [this] (int view) { select (view); }), peaks (plot), ceiling (ceilingDb)
 {
     setName ("LimiterDisplay");
     addAndMakeVisible (peaks);
@@ -82,13 +73,19 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
         updateMonitorHelp();
     };
 
-    staple::setHelp (speed.chip(), "How fast the history scrolls by", "Display Speed");
-    addAndMakeVisible (speed);
+    preferences.setChevron (staple::TextChip::footerChevron (10.0f));
+    preferences.onClick = [this] {
+        preferences.setOpen (true);
+        showMenu (displayMenu(), preferences, juce::PopupMenu::Options().withTargetComponent (&preferences),
+                  [safe = SafePointer<LimiterDisplay> (this)] (int) { if (safe) safe->preferences.setOpen (false); });
+    };
+    addAndMakeVisible (preferences);
+    updateDisplayLabel();
 
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&unity), static_cast<juce::Component*> (&delta),
-                                static_cast<juce::Component*> (&speed), static_cast<juce::Component*> (&tabs), static_cast<juce::Component*> (&ceiling), static_cast<juce::Component*> (&vu) })
+                                static_cast<juce::Component*> (&preferences), static_cast<juce::Component*> (&tabs), static_cast<juce::Component*> (&ceiling), static_cast<juce::Component*> (&vu) })
         c->setExplicitFocusOrder (++order);
     setGainReduction (0.0);
     tick (0.0);
@@ -113,15 +110,14 @@ void LimiterDisplay::setView (int view)
     if (! juce::isPositiveAndBelow (view, programme ? 3 : 2) || view == tabs.chosen()) return;
     // Session restore can switch views while a child of the old view has focus.
     const bool leavingControl = (view != 1 && vu.hasKeyboardFocus (true))
-                             || (view != 2 && programme && programme->hasKeyboardFocus (true))
-                             || (view != 0 && speed.hasKeyboardFocus (true));
+                             || (view != 2 && programme && programme->hasKeyboardFocus (true));
     tabs.setChosen (view);
     if (leavingControl && tabs.isShowing()) tabs.segment (view).grabKeyboardFocus();
     peaks.setVisible (view == 0);
     vu.setVisible (view == 1);
     if (programme) programme->setVisible (view == 2);
     ceiling.showLine (view == 0);
-    speed.setEnabled (view == 0);
+    updateDisplayLabel();
     staple::setHelp (ceiling, view == 0 ? "Drag the line or value to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
                                        : "Drag the value to set the peak limit. Shift for fine adjustment. Click or press Return to type.", "Ceiling");
     repaint();
@@ -221,6 +217,54 @@ void LimiterDisplay::paintLoudness (juce::Graphics& g) const
     draw (narrow ? "I" : "Integrated", integratedText);
 }
 
+void LimiterDisplay::updateDisplayLabel()
+{
+    preferences.setButtonText (tabs.chosen() == 0 && peaks.speed() == PeakHistoryGraph::Speed::off ? "Scroll Off" : "Display");
+}
+
+void LimiterDisplay::setHistorySpeed (PeakHistoryGraph::Speed speed)
+{
+    // An asynchronous menu action can arrive after a session restored another tab.
+    if (tabs.chosen() != 0) return;
+    peaks.setSpeed (speed);
+    updateDisplayLabel();
+}
+
+void LimiterDisplay::setOutputScale (int index)
+{
+    const auto scales = PeakMeter::standardScales();
+    if (! juce::isPositiveAndBelow (index, static_cast<int> (scales.size()))) return;
+    const auto& scale = scales[static_cast<size_t> (index)];
+    if (scale.loudness) return;
+    rangeIndex = index;
+    if (out) out->setScale (scale);
+}
+
+juce::PopupMenu LimiterDisplay::displayMenu()
+{
+    juce::PopupMenu menu;
+    SafePointer<LimiterDisplay> safe (this);
+    if (tabs.chosen() == 0)
+    {
+        menu.addSectionHeader ("History speed");
+        const auto names = PeakHistoryGraph::speedNames();
+        for (int i = 0; i < names.size(); ++i)
+        {
+            const auto speed = static_cast<PeakHistoryGraph::Speed> (i);
+            menu.addItem (names[i], true, speed == peaks.speed(), [safe, speed] { if (safe) safe->setHistorySpeed (speed); });
+        }
+    }
+    menu.addSectionHeader ("OUT scale");
+    const auto scales = PeakMeter::standardScales();
+    for (size_t i = 0; i < scales.size(); ++i)
+        if (! scales[i].loudness)
+        {
+            const auto index = static_cast<int> (i);
+            menu.addItem (scales[i].name, true, index == rangeIndex, [safe, index] { if (safe) safe->setOutputScale (index); });
+        }
+    return menu;
+}
+
 void LimiterDisplay::updateMonitorHelp()
 {
     unity.setButtonText (unity.getToggleState() ? "Unity On" : "Unity");
@@ -264,17 +308,16 @@ static int monitorWidth (const PillButton& button)
 void LimiterDisplay::attachFooter (PluginFooter& footer, PeakMeter& output)
 {
     out = &output;
-    staple::setHelp (range.chip(), "Zoom the OUT meter. K-14 places zero at −14 dBFS. The held peak stays in its original units.", "Output meter range");
+    setOutputScale (rangeIndex);
     // Inline footer toggles have no pill border. Reserve the active text
-    // plus the footer inset, leaving room for a complete Meter value.
+    // plus the footer inset.
     const auto inlineWidth = [] (const PillButton& button) {
         const auto full = button.getButtonText() + (button.getToggleState() ? "" : " On");
         return staple::textWidth (staple::labelFont(), full) + staple::tokens::footer::inset;
     };
     footer.addLeft (unity, [this, inlineWidth] { return inlineWidth (unity); });
     footer.addLeft (delta, [this, inlineWidth] { return inlineWidth (delta); });
-    footer.addLeft (speed);
-    footer.addLeft (range);
+    footer.addLeft (preferences, [this] { return preferences.widestIdealWidth ({ "Display", "Scroll Off" }); });
     resized();
 }
 
@@ -304,8 +347,8 @@ void LimiterDisplay::resized()
         pill->setBounds (x, bar.getY(), monitorWidth (*pill), PillButton::compactHeight);
         x += monitorWidth (*pill) + pillGap;
     }
-    const int speedWidth = speed.getIdealWidth();
-    speed.setBounds (bar.getRight() - speedWidth, bar.getY(), speedWidth, PillButton::compactHeight);
+    const int width = preferences.widestIdealWidth ({ "Display", "Scroll Off" });
+    preferences.setBounds (bar.getRight() - width, bar.getY(), width, PillButton::compactHeight);
 }
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)
