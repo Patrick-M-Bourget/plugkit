@@ -9,6 +9,7 @@ Changes from this development line onward are recorded here. Earlier history rem
 - Gated and adaptive hum detectors now integrate a full mains cycle at high sample rates. This reduces phase-dependent false opening and closing. The detector response at 50/60 Hz now takes 20/16.7 ms per read. Both banks reuse settled notch designs.
 
 ### Added
+- Drum-bleed validation harness (#500): deterministic seeded fixtures (snare/hat/kick stems and known-ratio/known-offset mixtures), a reproducibility manifest with strict parse and authorization fields, event matching, scoring and gates, an offline render command (`bleed-render`) and 30 harness tests (#500)
 
 - Added optional PresetData callbacks for non-parameter settings in user presets, A/B comparisons, undo, redo and host sessions.
 - Added NoiseView with live spectrum, independent saved and capture overlays, harmonic markers, optional confidence and a Gallery specimen.
