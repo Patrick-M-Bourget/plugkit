@@ -21,6 +21,7 @@
 #include "../../gallery/GatePreview.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/HoverCard.h"
 #include "plugkit/ui/eq/DetectionRangeBar.h"
 #include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 #include "plugkit/ui/eq/BandPanel.h"
@@ -160,10 +161,29 @@ TEST_CASE ("Gallery footer studies share display, loudness, output and view with
     REQUIRE (unity != &editor.display.unityButton());
     unity->setToggleState (true, juce::sendNotificationSync);
     CHECK (editor.source.unity);
+    CHECK (unity->getButtonText() == "Unity On");
+    CHECK (editor.display.unityButton().getButtonText() == unity->getButtonText());
+    editor.display.unityButton().setToggleState (false, juce::sendNotificationSync);
+    CHECK_FALSE (editor.source.unity);
+    REQUIRE (harness::settleUntil ([&] { return unity->getButtonText() == "Unity"; }));
+    CHECK_FALSE (unity->getToggleState());
     auto* output = harness::findChild<OutputReadout> (page, [] (auto& r) { return r.getTitle() == "Output"; });
     REQUIRE (output != nullptr);
     output->outputGain().setValue (-3, juce::sendNotificationSync);
     CHECK (std::abs (editor.footer.outputReadout().outputGain().getValue() + 3.0) < 0.001);
+    auto* strip = output->findParentComponentOfClass<PluginFooter>();
+    REQUIRE (strip != nullptr);
+    REQUIRE (strip != &editor.footer);
+    processor.set ("limiter_gain", 6);
+    for (bool enabled : { true, false })
+    {
+        processor.set ("auto_gain", enabled ? 1.0f : 0.0f);
+        strip->refresh();
+        editor.footer.refresh();
+        CHECK (output->getDescription().contains ("Auto Gain: " + outputReadoutText (-6.0)) == enabled);
+        CHECK (output->getDescription() == editor.footer.outputReadout().getDescription());
+        CHECK (output->getButtonText() == outputReadoutText (-3.0));
+    }
     auto* view = harness::findChild<ViewSwitch> (page);
     REQUIRE (view != nullptr);
     view->onClick();
@@ -323,6 +343,54 @@ TEST_CASE ("Gallery gate and duck attenuate opposite parts of the same bursts")
         CHECK (std::abs (a.outputDb + a.gainReductionDb - a.inputDb) < 0.05);
         CHECK ((index == 2400 ? a.gainReductionDb < b.gainReductionDb : a.gainReductionDb > b.gainReductionDb));
     }
+}
+
+TEST_CASE ("Gallery EQ studies share selection and settings without moving the independent range example")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "eq1"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* main = harness::findChild<eq::BandPanel> (page);
+    auto* panel = harness::findChild<eq::BandPanel> (page, [] (auto& item) { return item.getName() == "Band panel study"; });
+    auto* graph = harness::findChild<eq::EqDisplay> (page, [] (auto& item) { return item.getName() == "Band display study"; });
+    auto* card = harness::findChild<eq::HoverCard> (page, [] (auto& item) { return item.getName() == "Band card study"; });
+    REQUIRE ((main && panel && graph && card));
+    REQUIRE (main != panel);
+    REQUIRE (panel->onSelectBand != nullptr);
+    for (int slot : { 1, 3, 5 })
+    {
+        if (slot != 3) graph->selectBand (slot);
+        else panel->onSelectBand (slot);
+        CHECK (graph->selection().count (slot) == 1);
+        CHECK (panel->shownSlot() == slot);
+        CHECK (card->shownSlot() == slot);
+        CHECK (main->shownSlot() == 3);
+    }
+
+    auto* range = harness::findChild<eq::DetectionRangeBar> (page);
+    auto* limits = harness::findChild<staple::RangeBar> (page, [] (auto& item) { return item.getName() == "Band 3 range study"; });
+    REQUIRE ((range && limits));
+    limits->lowHandle().setValue (250, juce::sendNotificationSync);
+    CHECK (std::abs (range->lowHandle().getValue() - 250) < 0.1);
+    range->highHandle().setValue (4000, juce::sendNotificationSync);
+    CHECK (std::abs (limits->highHandle().getValue() - 4000) < 0.1);
+
+    auto* study = harness::findChild<AnalyzerButton> (page, [] (auto& item) { return item.getName() == "Analyzer study"; });
+    auto* source = harness::findChild<AnalyzerButton> (page, [] (auto& item) { return item.getName() == "Analyzer"; });
+    auto* popup = harness::findChild<AnalyzerPopover> (page, [] (auto& item) { return item.getName() == "Analyzer study settings"; });
+    REQUIRE ((study && source && popup));
+    if (! popup->isOpen()) study->onClick();
+    auto* pre = harness::findChild<juce::Button> (*popup, [] (auto& item) { return item.getName() == "Analyzer Pre-EQ"; });
+    REQUIRE (pre != nullptr);
+    pre->setToggleState (false, juce::sendNotificationSync);
+    REQUIRE (harness::settleUntil ([&] { return source->getButtonText() == "Post"; }));
+    CHECK (study->getButtonText() == source->getButtonText());
+    CHECK_FALSE (processor.analyzer.showPreEq);
 }
 
 TEST_CASE ("Gallery EQ footer edits Gain Scale and opens the analyzer and output in the same card")

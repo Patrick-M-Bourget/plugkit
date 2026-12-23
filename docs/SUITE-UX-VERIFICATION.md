@@ -1,8 +1,15 @@
-# Gallery 455 · Suite verification
+# Gallery 456 · Suite verification
 
 [Consolidation plan](SUITE-CONSOLIDATION.md) · [Detailed scenarios](SUITE-UX-PLAN.md) · [Operating guides](manuals/README.md) · [Gallery review procedure](GALLERY-LAYOUTS.md)
 
 The Gallery 407 proposals are the baseline. Use the first live editor on each product page to judge the result. It runs the production processor with generated input. The [study differences](GALLERY-LAYOUTS.md) matter when comparing a setting to its graph. The seven product repositories and PlugKit are separate checkouts. A local Gallery can include work newer than the PlugKit pin in a product release.
+
+## Linked controls and temporary listening
+
+- In EQ1, switch Pre off in the Analyzer example. Open the live footer and check Post alone. Restore Pre there. Both captions should agree and the last audio edit should still be undoable.
+- In the EQ display example, select a different band. The pinned card and panel follow it. Use the panel arrows to return. The live editor and the signed range example retain their own selections. In the range example, choose Band 3 and Free, then adjust either limit in the separate Detection range example.
+- In the Plugin footer example, enable Unity, then immediately switch it off in the assembled editor. Check both captions after each action.
+- In Comp1 or Gate1, hold Key Listen and switch views. In Delay1 or Reverb1, recall a preset while holding Key Listen or Freeze. The temporary state should clear. Keep Space down briefly, release and press again. Only the new press should restart the action.
 
 ## What to verify in one pass
 
@@ -22,6 +29,7 @@ The Gallery 407 proposals are the baseline. Use the first live editor on each pr
 - [Power rules](POWER-CONTROLS.md) distinguish explicit power, activation on first change and settings protected by another mode. Right-clicks and a held pointer should never create a first edit. A host change during a press must survive release.
 - Keep separate [Knob and Wheel roles](COMPONENTS.md), meter-only arcs and editable ranges. The live processor owns product state. Colour experiments remain optional. The review baseline uses Graphite with independent accent and readout settings.
 - Run the production Gallery with `--verify-editors <folder>`. Each product writes a JSON parameter inventory alongside its captures. Check IDs, factory text, host automation flags, labels and exact study mappings. Some shared controls have no isolated binding. Momentary actions and keyboard commands need separate review. The parameter list alone cannot prove help text, hit targets, or focus order.
+- Run `python3 scripts/gallery-inventory.py <folder> <output-stem>` to generate a searchable HTML index and CSV. Add `--compare <second-folder>` to require the same parameter list and bindings from a second capture. A blank study field can indicate a direct processor control or a separate example.
 - Test every CLAP using the pinned UTF-8 and state-recall patches. A local dependency override can skip both. Check that Gate1’s ∞ ratio and Delay1’s negative tap levels survive a host text round trip.
 
 ## Host listening sequence

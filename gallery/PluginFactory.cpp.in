@@ -17,6 +17,20 @@ Momentary momentaryControl (T& processor)
 }
 
 template <typename T>
+void connectAnalyzer (T& processor, GalleryProcessor& studies, StudyBindings& bindings)
+{
+    if constexpr (requires { processor.analyzerSettings(); processor.setAnalyzerSettings (studies.analyzer); })
+    {
+        studies.applyAnalyzer = [&processor] (const auto& settings) { processor.setAnalyzerSettings (settings); };
+        bindings.refresh = [previous = std::move (bindings.refresh), &processor, &studies] {
+            if (previous) previous();
+            studies.analyzer = processor.analyzerSettings();
+        };
+        bindings.refresh();
+    }
+}
+
+template <typename T>
 void connectListen (T& processor, GalleryProcessor& studies, StudyBindings& bindings)
 {
     if constexpr (requires { processor.keyListen(); processor.setKeyListen (false); })
@@ -36,7 +50,9 @@ extern const Product product_@product@ {
     productSession<@product@::PluginProcessor>,
     [] (juce::AudioProcessor& processor) { return momentaryControl (static_cast<@product@::PluginProcessor&> (processor)); },
     [] (juce::AudioProcessor& processor, GalleryProcessor& studies, StudyBindings& bindings) {
-        connectListen (static_cast<@product@::PluginProcessor&> (processor), studies, bindings);
+        auto& plugin = static_cast<@product@::PluginProcessor&> (processor);
+        connectListen (plugin, studies, bindings);
+        connectAnalyzer (plugin, studies, bindings);
 #if defined (PLUGKIT_GALLERY_REVERB1)
         // Layer selection is editor state. Share it with both studies without
         // introducing a host parameter or a product undo step.

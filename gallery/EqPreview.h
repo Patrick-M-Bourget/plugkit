@@ -210,6 +210,10 @@ struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
         for (auto& tap : taps) tap.prepare (live.sampleRate());
     }
 
+    // Both Analyzer examples follow the active processor, including state
+    // restored from the production footer, on the existing preview clock.
+    std::vector<std::function<void()>> refreshAnalyzer;
+
     void startPreview()
     {
         timerCallback();
@@ -271,6 +275,7 @@ struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
 private:
     void timerCallback() override
     {
+        for (auto& refresh : refreshAnalyzer) refresh();
         const auto read = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
         live.mix = read ("mix") / 100.0;
         input.setSettings (live.bypassed() ? plugkit::InputSettings {}

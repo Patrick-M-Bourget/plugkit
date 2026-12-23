@@ -1,6 +1,7 @@
 #pragma once
 
 #include "plugkit/ui/staple/controls/ParseValue.h"
+#include "AssumedSampleRate.h"
 #include "DetectorActions.h"
 #include "eq/BandEditing.h"
 #include "eq/EqDisplay.h"
@@ -234,7 +235,7 @@ struct DetectorControls final : eq::EqHost
                 cut.shape = slot == 1 ? Shape::LowCut : Shape::HighCut;
                 cut.bypass = (slot == 1 ? lowOn : highOn).getValue() < 0.5f;
                 cut.slope = db;
-                cut.q = 0.7071067811865476;
+                cut.q = butterworthQ;
                 bands.setFixed (slot, cut);
             }
         };
@@ -261,15 +262,10 @@ struct DetectorControls final : eq::EqHost
     }
     void releaseListen()
     {
-        if (listen.isDown())
-            listen.setState (juce::Button::buttonNormal);
+        detector::releaseAudition (listen);
     }
     EditHistory& editHistory() override { return edits; }
-    double sampleRate() const override
-    {
-        const auto rate = state.processor.getSampleRate();
-        return rate > 0 ? rate : 48000;
-    }
+    double sampleRate() const override { return sampleRateOrAssumed (state.processor); }
     const std::atomic<float>* globalBypass() const override { return &bypass; }
     AnalyzerSettings analyzerSettings() const override
     {
@@ -304,6 +300,7 @@ struct DetectorControls final : eq::EqHost
     }
     void show (bool filters, std::initializer_list<juce::Component*> levels)
     {
+        if (display.isVisible() != filters) releaseListen();
         for (auto* c : levels) c->setVisible (! filters);
         for (auto* c : std::initializer_list<juce::Component*> { &display, &slope, &unit })
             c->setVisible (filters);

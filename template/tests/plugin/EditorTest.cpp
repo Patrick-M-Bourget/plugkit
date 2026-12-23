@@ -24,7 +24,13 @@ TEST_CASE ("The editor opens with the product's header, on stereo and on mono")
     host.editor->addToDesktop (0);
     host.editor->setVisible (true);
 
-    REQUIRE (dynamic_cast<@NAME@::PluginEditor*> (host.editor.get()) != nullptr);
+    auto* editor = dynamic_cast<@NAME@::PluginEditor*> (host.editor.get());
+    REQUIRE (editor != nullptr);
+    auto& footer = editor->footer();
+    REQUIRE (footer.hasInput());
+    CHECK (footer.inputReadout().getRight() < footer.outputReadout().getX());
+    CHECK (footer.outputReadout().getRight() <= footer.uiScaleMenu().getX());
+    CHECK (footer.getBottom() <= editor->helpStrip().getY());
     auto* header = harness::findChild<plugkit::ui::HeaderBar> (*host.editor);
     REQUIRE (header != nullptr);
     CHECK (header->wordmark() == "@PRODUCT@");
@@ -39,7 +45,6 @@ TEST_CASE ("The footer opens one tray at a time, with independent trim and Mix")
 {
     Editor host;
     auto& footer = dynamic_cast<@NAME@::PluginEditor&> (*host.editor).footer();
-    REQUIRE (footer.inputReadout().getRight() < footer.outputReadout().getX());
     footer.inputReadout().onClick();
     REQUIRE (footer.inputPopover().isOpen());
     footer.inputPopover().inputGainKnob()->setValue (-6.0, juce::sendNotificationSync);

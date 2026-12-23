@@ -7,6 +7,7 @@
 #include "noise1/plugin/PluginEditor.h"
 #endif
 #include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/AnalyzerPopover.h"
 #include "plugkit/ui/ReverbVisualizer.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/PluginFooter.h"
@@ -676,7 +677,44 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (100);
                 check (study->choiceConfig().shown() == original && study->getButtonText() == control->getButtonText(), "live display to study");
             };
-            if (info.slug == "eq1") checkChoice ("Display Range");
+            if (info.slug == "eq1")
+            {
+                checkChoice ("Display Range");
+                auto* button = first<AnalyzerButton> (*editor);
+                auto* study = first<AnalyzerButton> (page, "Analyzer study");
+                auto* popup = first<AnalyzerPopover> (page, "Analyzer study settings");
+                auto* native = first<AnalyzerPopover> (*editor);
+                if (! popup && study)
+                {
+                    study->onClick();
+                    popup = first<AnalyzerPopover> (page, "Analyzer study settings");
+                }
+                check (button && study && popup && native, "Analyzer controls");
+                if (! button || ! study || ! popup || ! native) return false;
+                auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+                const int steps = history.undoSteps();
+                if (! popup->isOpen()) study->onClick();
+                auto* toggle = first<juce::Button> (*popup, "Analyzer Pre-EQ");
+                auto* liveToggle = first<juce::Button> (*native, "Analyzer Pre-EQ");
+                check (toggle && liveToggle, "Analyzer pre-EQ controls");
+                if (! toggle || ! liveToggle) return false;
+                const bool pre = toggle->getToggleState();
+                toggle->setToggleState (! pre, juce::sendNotificationSync);
+                pump (200);
+                check (studies.analyzer.showPreEq != pre && study->getButtonText() == button->getButtonText(),
+                       "Analyzer study updates the production footer");
+                popup->close();
+                button->onClick();
+                pump (240);
+                check (native->isOpen() && liveToggle->getToggleState() != pre, "production Analyzer reads study choice");
+                save ("-analyzer-linked");
+                liveToggle->setToggleState (pre, juce::sendNotificationSync);
+                pump (200);
+                check (studies.analyzer.showPreEq == pre && button->getButtonText() == study->getButtonText(),
+                       "production Analyzer updates the study");
+                native->close();
+                check (history.undoSteps() == steps, "Analyzer display changes preserve Undo");
+            }
             if (info.slug == "limiter1")
             {
                 auto* screen = first<LimiterDisplay> (*editor);

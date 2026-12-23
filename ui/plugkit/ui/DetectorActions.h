@@ -64,4 +64,28 @@ inline bool updateAuditionAvailability (staple::IconButton& button, bool bypasse
     }
     return available;
 }
+
+// Key Listen is a hold. End the physical press as well as its highlight, so
+// changing view or a cancelled processor request cannot restart the audition.
+inline void releaseAudition (staple::IconButton& button)
+{
+    if (button.isDown()) button.setState (juce::Button::buttonNormal);
+}
+
+// A preset or view change can end a hold before the physical release.
+// Leave Space captured until key-up so repeat cannot re-enter audition.
+inline void showAudition (staple::IconButton& button, bool listening)
+{
+    if (! listening) releaseAudition (button);
+    if (button.getToggleState() != listening)
+        button.setToggleState (listening, juce::dontSendNotification);
+}
+
+inline bool syncAudition (staple::IconButton& button, bool bypassed, bool missingKey, bool held)
+{
+    const bool available = updateAuditionAvailability (button, bypassed, missingKey);
+    const bool listening = available && button.isShowing() && held;
+    showAudition (button, listening);
+    return listening;
+}
 } // namespace plugkit::ui::detector
