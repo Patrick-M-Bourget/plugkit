@@ -182,15 +182,22 @@ void KeyboardSlider::endHeldStep()
 
 void KeyboardSlider::startMouseDrag (const juce::MouseEvent& e, DragAxis axis, std::optional<double> pressed)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown())
+        return;
     mouseDrag.reset();
-    mouseDrag = std::make_unique<MouseDrag> (*this);
+    mouseDrag = std::make_unique<MouseDrag>();
     mouseDrag->axis = axis;
-    if (e.getNumberOfClicks() >= 2 && isDoubleClickReturnEnabled())
+    const bool reset = e.getNumberOfClicks() >= 2 && isDoubleClickReturnEnabled();
+    // A stationary press on a first-edit control must not capture a host
+    // automation change as an undoable edit. Track presses and resets act now.
+    if (! activateOnChange || pressed || reset) mouseDrag->gesture.emplace (*this);
+    if (reset)
         setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
     else if (pressed.has_value())
         setValueFromUser (*pressed);
-    mouseDrag->anchor = along (e);
-    mouseDrag->anchorValue = getValue();
+    if (! mouseDrag) return; // A synchronous parameter callback can cancel the edit.
+    mouseDrag->lastPosition = mouseDrag->anchor = along (e);
+    mouseDrag->lastValue = mouseDrag->anchorValue = getValue();
     mouseDrag->fine = e.mods.isShiftDown();
 }
 
@@ -198,13 +205,22 @@ void KeyboardSlider::continueMouseDrag (const juce::MouseEvent& e)
 {
     if (mouseDrag == nullptr)
         return;
-    if (e.mods.isShiftDown() != mouseDrag->fine)
+    // A host update can arrive under a stationary pointer. Rebase the next
+    // movement without replaying the old value or activating a dormant stage.
+    const auto position = along (e);
+    const bool shiftChanged = e.mods.isShiftDown() != mouseDrag->fine;
+    if (shiftChanged || ! juce::approximatelyEqual (getValue(), mouseDrag->lastValue))
     {
         mouseDrag->fine = e.mods.isShiftDown();
-        mouseDrag->anchor = along (e);
-        mouseDrag->anchorValue = getValue();
+        mouseDrag->anchor = shiftChanged ? position : mouseDrag->lastPosition;
+        mouseDrag->lastValue = mouseDrag->anchorValue = getValue();
     }
-    setValueFromUser (valueDraggedBy (mouseDrag->anchorValue, along (e) - mouseDrag->anchor, mouseDrag->fine));
+    const bool moved = ! juce::approximatelyEqual (position, mouseDrag->lastPosition);
+    mouseDrag->lastPosition = position;
+    if (! moved || shiftChanged) return;
+    if (! mouseDrag->gesture) mouseDrag->gesture.emplace (*this);
+    setValueFromUser (valueDraggedBy (mouseDrag->anchorValue, position - mouseDrag->anchor, mouseDrag->fine));
+    if (mouseDrag) mouseDrag->lastValue = getValue();
 }
 
 void KeyboardSlider::endMouseDrag()

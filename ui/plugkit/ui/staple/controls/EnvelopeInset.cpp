@@ -198,6 +198,7 @@ void EnvelopeInset::mouseExit (const juce::MouseEvent&)
 
 void EnvelopeInset::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     dragging = handleAt (e.position);
     if (! dragging)
         return;
@@ -237,6 +238,7 @@ void EnvelopeInset::mouseUp (const juce::MouseEvent&)
 
 void EnvelopeInset::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     const auto which = handleAt (e.position);
     if (! which)
         return;

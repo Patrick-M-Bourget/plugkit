@@ -68,7 +68,7 @@ In Full, drag **Colour** up from zero. It works with all four characters, even w
 
 Click the centre power symbol to compare with Colour off. Your amount stays stored. Drag the knob, scroll or type a different amount to turn Colour back on at the new value. One Undo restores the previous amount and switches Colour back off.
 
-With Colour focused, press Space or Return to toggle power. Press F2 or double-click the readout to type a percentage. Double-click the rim or press Home to reset to zero without turning Colour on.
+With Colour focused, press Space or Return to toggle power. Press F2 or double-click the readout to type a percentage. Confirm with Return or cancel with Escape. If you enter [36 dB](images/comp1-colour-retry.png), the field stays open. Replace it with **36%** to apply the change. Cancelling or accepting an unchanged entry leaves Colour off and keeps any amount set by automation. Double-click the rim or press Home to reset to zero without turning Colour on.
 
 ### Level, Curve and Detector
 
@@ -78,7 +78,7 @@ With Colour focused, press Space or Return to toggle power. Press F2 or double-c
 
 [Detector](images/comp1-detection.png) shows the filtered key signal that drives compression. The left meter reads **KEY**. The EQ curve shows how the filters shape the trigger. To see how much the track is compressed, watch GR or return to Level.
 
-If a kick drum makes the whole mix dip, drag **Low Cut** to the right while listening. The first movement turns the cut on. Use **High Cut** to reduce triggering by cymbals. Each cut has its own slope in dB per octave.
+If a kick drum makes the whole mix dip, drag **Low Cut** to the right while listening. The first movement turns the cut on. Press Escape before moving to [leave it off](images/comp1-detection-cancel.png). Use **High Cut** to reduce triggering by cymbals. Each cut has its own slope in dB per octave.
 
 Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and up or down for gain. Scroll over the node for Q. In a scrolling Gallery page, hold Shift while you scroll to edit Q. Use the shape icon on its card to choose Bell, Low Shelf or High Shelf.
 

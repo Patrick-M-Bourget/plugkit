@@ -1,5 +1,7 @@
 # Seven plugins, one workflow
 
+**Implementation update** · [Gallery 455 verification, product tasks and remaining release checks](SUITE-UX-VERIFICATION.md). The proposal below records the Gallery 407 baseline. Use the [current manuals](manuals/README.md) for operating instructions.
+
 **Revision 2 · Review proposal · Gallery 407**
 
 **Make the first move obvious, the second move easy to find and the result easy to trust.** The strongest controls already do this. In Limiter1, turning Gain makes a visible difference to GR and OUT. In EQ1, a single node leads naturally to a deeper edit. Use those as the benchmarks.

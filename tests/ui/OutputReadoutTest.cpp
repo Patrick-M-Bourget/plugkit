@@ -257,6 +257,31 @@ TEST_CASE ("A click on a draggable Output readout without a drag opens and close
     CHECK (host.undoSteps() == steps);
 }
 
+TEST_CASE ("Secondary presses leave the Output tray and gain alone")
+{
+    DraggableFooter host;
+    host.set (plugkit::test::TestProcessor::gainId, -6.0f);
+    const auto steps = host.undoSteps();
+    juce::Component& c = host.output;
+    const juce::Point<float> at { 10, 10 };
+    for (const auto mods : { juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier),
+                             juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::rightButtonModifier),
+                             juce::ModifierKeys (juce::ModifierKeys::middleButtonModifier) })
+    {
+        for (const int clicks : { 1, 2 })
+        {
+            c.mouseDown (harness::mouseEvent (c, at, mods, at, clicks));
+            if (clicks == 2) c.mouseDrag (harness::mouseEvent (c, at.translated (0, -20), mods, at, clicks));
+            c.mouseUp (harness::mouseEvent (c, at, {}, at, clicks));
+            CHECK_FALSE (host.popover.isOpen());
+            CHECK (host.gain() == Catch::Approx (-6.0f).margin (1.0e-4));
+            CHECK (host.undoSteps() == steps);
+        }
+    }
+    host.click();
+    CHECK (host.popover.isOpen());
+}
+
 TEST_CASE ("Home resets the focused Output value once without opening or closing the panel")
 {
     const bool alreadyOpen = GENERATE (false, true);

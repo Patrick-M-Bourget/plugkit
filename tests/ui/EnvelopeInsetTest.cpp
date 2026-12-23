@@ -124,6 +124,12 @@ TEST_CASE ("Dragging an Envelope Inset handle sets only its parameter, as one un
     const float part = inset.plotArea().getWidth() / 3.0f;
     const float mix = host.value (TestProcessor::mixId), threshold = host.value (TestProcessor::thresholdId);
     const int steps = host.undoSteps();
+    const auto popup = juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier);
+    const auto point = inset.handleCentre (0);
+    inset.mouseDown (harness::mouseEvent (inset, point, popup, point));
+    inset.mouseDrag (harness::mouseEvent (inset, point.translated (part / 4, 0), popup, point));
+    inset.mouseUp (harness::mouseEvent (inset, point, {}, point));
+    CHECK (host.undoSteps() == steps);
     // A quarter of the part to the right: Depth 40 -> 60.
     Host::drag (inset, inset.handleCentre (0), part / 4.0f);
     CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (60.0, 0.5));

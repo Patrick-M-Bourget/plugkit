@@ -121,6 +121,11 @@ double FooterReadout::Setting::valueDraggedBy (double from, float pixels, bool f
 
 void FooterReadout::mouseDown (const juce::MouseEvent& e)
 {
+    if (! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown())
+    {
+        openBeforeClick.reset();
+        return;
+    }
     staple::TextChip::mouseDown (e);
     if (! draggable || ! isEnabled() || ! slider.isEnabled() || ! e.mods.isLeftButtonDown())
         return;
@@ -140,6 +145,7 @@ void FooterReadout::mouseDown (const juce::MouseEvent& e)
 
 void FooterReadout::mouseDrag (const juce::MouseEvent& e)
 {
+    if (! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     staple::TextChip::mouseDrag (e);
     if (! draggable || ! isEnabled() || ! slider.isEnabled() || ! e.mods.isLeftButtonDown() || ! e.mouseWasDraggedSinceMouseDown())
         return;

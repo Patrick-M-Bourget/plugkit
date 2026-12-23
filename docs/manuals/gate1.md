@@ -59,7 +59,7 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Hold the headphones again when the key is available.
 
-In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/gate1-sidechain.png). The right meter reads KEY and the footer still reads External. The key goes quiet and Gate can close. Release the headphones to see OUT again. Choose **No bus** and Gate stays open. Choose **Offbeat** to trigger Gate with pulses between the main hits.
+In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/gate1-sidechain.png). The right meter reads KEY and the footer still reads External. Release the headphones to see OUT again. Set Depth to −24 dB and Ratio to ∞:1. Let the GR meter settle. A silent key gives 24 dB of gain reduction in [Gate](images/gate1-silent-gate.png) and 0 dB in [Duck](images/gate1-silent-duck.png). Choose **Offbeat**. Each pulse opens Gate or turns the audio down in Duck. Choose **No bus** and GR settles at 0 dB in both modes.
 
 Select **Detector** to see the filtered key. Drag **Low Cut** right to reject rumble and kick bleed, or **High Cut** left to reject cymbal spill. Moving a node turns on just that cut. Selecting it leaves the sound alone.
 
@@ -93,7 +93,8 @@ Insert Gate1 on the music track. Send the voice to its sidechain. Choose Vocals 
 |---|---|
 | Chattering around quiet notes | Increase Hysteresis or Hold. Check the detector for unrelated sounds. |
 | Late or missing attacks | Lower Threshold, shorten Attack or enable a little Lookahead. |
-| No reduction | Check bypass, Mix, Depth, mode and sidechain routing. Audition the key. |
+| GR stays at zero | Check bypass, Depth, Gate or Duck mode and sidechain routing. Hold Key Listen to check the trigger. |
+| GR moves but the gaps sound unchanged | Open **Out** and raise Mix. GR measures the reduction before the dry signal is blended in. |
 | Timing changes after choosing Setup | Setup loads a response and clears trims. Undo, then adjust Character instead. |
 | Only the trigger is audible | Release the headphones button or Space. |
 

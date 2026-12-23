@@ -28,6 +28,9 @@ Switch off the controls that no longer affect sound. Determine that separately f
 
 ## Regression checks
 
+- Hold the pointer still on a dormant amount while changing the value from the host. Release to keep the host value without activation or an Undo step. Repeat and drag to continue from the new value. Change local power from the host during a press on its symbol. Releasing the old press must respect the new state.
+- In a detector, press an inactive node and cancel before moving. Repeat with focus loss and a hidden view. Confirm the next drag starts a new edit. Secondary clicks on a card field leave the filter unchanged.
+
 1. With a non-default value and the mouse over its face, turn power off through automation. Test drag, wheel, reset, arrow keys and typed entry. No edit should reach the host from the disabled control.
 2. Exercise any active outer ring by mouse and keyboard. Confirm the underlying face value is unchanged. Turn the section back on and check the previous setting.
 3. Repeat with A/B, preset recall, undo, Compact, an open drawer and Gallery studies. Check that focus can always reach the power button and that re-enabling respects other dependencies.

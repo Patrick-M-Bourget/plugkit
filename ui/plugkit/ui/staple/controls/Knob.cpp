@@ -558,7 +558,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
 {
     // A separately enabled parameter ring (Hold in Auto) can outlive face editing.
     const bool outer = isOnRingAsHit (e) || (ring && e.mods.isAltDown() && ring->ringTakesAltDrag());
-    if (! e.mods.isLeftButtonDown() || (outer ? ! ringEnabled() : ! isEnabled()))
+    if (! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || (outer ? ! ringEnabled() : ! isEnabled()))
         return;
     endKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.

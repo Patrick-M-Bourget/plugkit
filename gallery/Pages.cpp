@@ -1756,7 +1756,7 @@ plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s
 staple::Wheel& decayWheel (PageContext& page, Specimen& s)
 {
     auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheelCompact,
-        [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); }, "How long the reverb rings. Turn fully clockwise for Infinite.");
+        [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); }, "Turn fully clockwise for Infinite to keep adding sound. Freeze holds the tail and blocks new input.");
     wheel.setSatellite (page.parameter ("size"), "Size", percent, "Change the size of the space.");
     wheel.setStopDots (page.parameter ("reverb_space"), reverbSpaceNames(),
                        "Click a dot or use the arrow keys to choose a space. Drag between dots to blend. Other settings stay put.");
@@ -1791,7 +1791,7 @@ void reverbPage (PageContext& page)
         s.place (view, { 0, 0, displayWidth, line });
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         auto& freeze = freezeButton (page, s, "reverb_freeze", view.freezeTarget(),
-                                     "Holds the current reverb tail.");
+                                     "Hold the current tail and block new input.");
         keyListenButton (page, s, view, "reverb_key");
         hostTempo (page, s, view, freeze.getBounds());
         auto& layers = s.make<juce::Component>();

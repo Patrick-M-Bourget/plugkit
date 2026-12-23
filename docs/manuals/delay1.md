@@ -14,7 +14,7 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
     - **Insert** — start with **Mix** near 20%.
     - **Effects return** — set Mix to 100% and adjust the send level. Recheck Mix after loading a preset.
 
-3. Turn **Sync** on beside Time. Set a dotted eighth note. At 120 BPM, the first repeat arrives 375 ms after the original when Feel and Spread are zero.
+3. Turn **Sync** on beside Time. Focus the Time wheel, press Return, type `1/8d` and press Return again. With Feel and Spread at zero, this dotted eighth lands at 375 ms at 120 BPM or 500 ms at 90 BPM. Check the duration in the Time helper or on the first echo in Trail.
 4. Start with Feedback around 30%. At zero you still hear the first echo and any enabled taps. Raise it until the repeats fill the gap, then ease it back if they obscure the next phrase.
 5. In **Trail**, pull the first echo sideways to try a different rhythm. Reduce **Tone** to move the repeats behind the original.
 
@@ -120,7 +120,7 @@ Pick Clean, disable Sync, set Time near 95 ms and Feedback to zero. Disable Taps
 
 ### An alternating shimmer
 
-Use a stereo track. Choose Ping-Pong, Start Left and Cross 100%. Set a dotted eighth and 25% Feedback. Try Pitch at +7 semitones with In Loop on. Turn Mirror on for opposite shifts. Reduce Resonance and Feedback if individual notes build up.
+Use a stereo track. Choose Ping-Pong, Start Left and Cross 100%. Set a dotted eighth and turn off Taps. Start at zero Feedback to hear the first echo on the left. Raise Feedback to 25% and listen for the second echo on the right. Switch Start to Right to reverse the pattern. Try Pitch at +7 semitones with In Loop on. Turn Mirror on for opposite shifts. Reduce Resonance and Feedback if individual notes build up.
 
 ## Troubleshooting
 

@@ -1,4 +1,5 @@
 #include "EqBands.h"
+#include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/eq/HoverCard.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -132,6 +133,67 @@ TEST_CASE ("Detector cards wake only on a real edit and a single undo restores p
     host.history.redo();
     CHECK_FALSE (host.editing.band (1).eq.bypass);
     CHECK_THAT (host.editing.band (1).eq.frequency, Catch::Matchers::WithinAbs (1250.0, 0.01));
+}
+
+TEST_CASE ("Detector cards ignore secondary drags and double clicks without activating the filter")
+{
+    CardHost host;
+    host.parameters.setDetector (1, *host.processor.state.getParameter ("band2_in_use"));
+    host.card.show (1, { 6.0f, 78.0f }, host.layer.getLocalBounds());
+    auto* value = host.visible ("Low Cut");
+    REQUIRE (value);
+    const auto start = value->getLocalBounds().getCentre().toFloat();
+    const auto end = start.translated (0, -40);
+    const auto before = value->getValue();
+    const auto drag = [&] (juce::ModifierKeys button) {
+        value->mouseDown (harness::mouseEvent (*value, start, button));
+        value->mouseDrag (harness::mouseEvent (*value, end, button, start));
+        value->mouseUp (harness::mouseEvent (*value, end, {}, start));
+    };
+    for (const auto button : { juce::ModifierKeys::rightButtonModifier, juce::ModifierKeys::middleButtonModifier })
+    {
+        drag (button);
+        CHECK (host.editing.band (1).eq.bypass);
+        CHECK (juce::approximatelyEqual (value->getValue(), before));
+        CHECK (host.history.undoSteps() == 0);
+        value->mouseDoubleClick (harness::mouseEvent (*value, start, button, start, 2));
+        CHECK_FALSE (value->isTypingIn());
+    }
+    drag (juce::ModifierKeys::leftButtonModifier);
+    CHECK_FALSE (host.editing.band (1).eq.bypass);
+    CHECK (value->getValue() > before);
+    REQUIRE (host.history.undoSteps() == 1);
+    host.history.undo();
+    CHECK (host.editing.band (1).eq.bypass);
+    CHECK (juce::approximatelyEqual (value->getValue(), before));
+}
+
+TEST_CASE ("A stationary detector card press leaves host automation out of Undo and a cancelled press stays inactive")
+{
+    CardHost host;
+    auto& state = host.processor.state;
+    host.parameters.setDetector (1, *state.getParameter ("band2_in_use"));
+    host.card.show (1, { 6.0f, 78.0f }, host.layer.getLocalBounds());
+    auto* value = host.visible ("Low Cut");
+    REQUIRE (value);
+    auto* cutoff = state.getParameter ("low_cut");
+    const auto start = value->getLocalBounds().getCentre().toFloat();
+    const auto end = start.translated (0, -40);
+    const auto left = juce::ModifierKeys::leftButtonModifier;
+    value->mouseDown (harness::mouseEvent (*value, start, left));
+    CHECK (value->isBusy());
+    cutoff->setValueNotifyingHost (cutoff->convertTo0to1 (220.0f));
+    SECTION ("Release without moving") {}
+    SECTION ("Drag events after cancellation")
+    {
+        value->stop();
+        value->mouseDrag (harness::mouseEvent (*value, end, left, start));
+    }
+    value->mouseUp (harness::mouseEvent (*value, start, {}, start));
+    CHECK_FALSE (value->isBusy());
+    CHECK (host.editing.band (1).eq.bypass);
+    CHECK_THAT (host.editing.band (1).eq.frequency, Catch::Matchers::WithinAbs (220.0, 0.01));
+    CHECK (host.history.undoSteps() == 0);
 }
 
 TEST_CASE ("The free detector card offers only Bell and the two shelves with power and no delete")

@@ -152,7 +152,7 @@ public:
 
     bool isTypingIn() const { return field != nullptr; }
     juce::TextEditor* getTypeInField() const { return field.get(); }
-    bool isBusy() const { return isMouseDragging() || isTypingIn(); }
+    bool isBusy() const { return pendingDrag || isMouseDragging() || isTypingIn(); }
     // Ends a drag or a type-in at once, the typed text unused: its Band went.
     void stop();
 
@@ -170,6 +170,7 @@ private:
 
     void beginTyping();
     void valueChanged() override;
+    bool pendingDrag = false;
     bool editingValue = false;
     juce::String original;
     const Kind kind;

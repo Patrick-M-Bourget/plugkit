@@ -1,5 +1,7 @@
 # Seven plugins, one set of habits
 
+**Implementation update** · [Gallery 455 verification, product tasks and remaining release checks](SUITE-UX-VERIFICATION.md). The proposal below records the Gallery 407 baseline. Use the [current manuals](manuals/README.md) for operating instructions.
+
 **Final consolidation proposal · PlugKit and the seven production editors · Gallery 407 baseline**
 
 A musician should be able to get a useful result from the first large control, hear exactly what changed and move to a second plugin without relearning the interface. Give the main task the best space. Make less frequent decisions easy to find when they matter. Leave room for each product to do something distinctive.

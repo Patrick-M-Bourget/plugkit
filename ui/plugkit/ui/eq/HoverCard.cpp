@@ -112,6 +112,7 @@ juce::String HoverCard::Value::text()
 
 void HoverCard::Value::stop()
 {
+    pendingDrag = false;
     cancelUserEdit();
     closeField (false);
 }
@@ -139,14 +140,22 @@ void HoverCard::Value::resized()
 
 void HoverCard::Value::mouseDown (const juce::MouseEvent& e)
 {
-    if (isEnabled() && ! isTypingIn())
-        startMouseDrag (e);
+    // Do not capture host automation as an edit while resting on a detector row.
+    pendingDrag = false;
+    if (! isEnabled() || isTypingIn() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
+    if (activate) pendingDrag = true;
+    else startMouseDrag (e);
     repaint();
 }
 
 void HoverCard::Value::mouseDrag (const juce::MouseEvent& e)
 {
-    if (isMouseDragging() && (! activate || e.mouseWasDraggedSinceMouseDown()))
+    if (pendingDrag && e.mouseWasDraggedSinceMouseDown())
+    {
+        pendingDrag = false;
+        startMouseDrag (e.withNewPosition (e.getMouseDownPosition().toFloat()));
+    }
+    if (isMouseDragging())
     {
         const juce::ScopedValueSetter guard (editingValue, true);
         continueMouseDrag (e);
@@ -155,12 +164,16 @@ void HoverCard::Value::mouseDrag (const juce::MouseEvent& e)
 
 void HoverCard::Value::mouseUp (const juce::MouseEvent&)
 {
+    pendingDrag = false;
     if (isMouseDragging())
         endMouseDrag();
     repaint();
 }
 
-void HoverCard::Value::mouseDoubleClick (const juce::MouseEvent&) { beginTyping(); }
+void HoverCard::Value::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu() && ! e.mods.isMiddleButtonDown()) beginTyping();
+}
 
 bool HoverCard::Value::commitTypedText (const juce::String& text)
 {
@@ -200,6 +213,7 @@ void HoverCard::Value::beginTyping()
 {
     if (! isEnabled() || isTypingIn())
         return;
+    pendingDrag = false;
     cancelUserEdit();
     original = textToType (getTextFromValue (getValue()));
     field = staple::makeTypeInField (getTitle() + " value", original, [this] { closeField (true); },

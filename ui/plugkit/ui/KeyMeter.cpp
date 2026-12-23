@@ -103,8 +103,9 @@ bool KeyMeter::hitTest (int, int y)
     return line && std::abs (static_cast<float> (y) - *line) <= grabDistance;
 }
 
-void KeyMeter::mouseDown (const juce::MouseEvent&)
+void KeyMeter::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     dragging = true;
     dragStartDb = parameter.convertFrom0to1 (parameter.getValue());
     attachment.beginGesture();
@@ -113,6 +114,7 @@ void KeyMeter::mouseDown (const juce::MouseEvent&)
 
 void KeyMeter::mouseDrag (const juce::MouseEvent& e)
 {
+    if (! dragging) return;
     const float dbPerPixel = static_cast<float> (scaleDb) / std::max (1.0f, barArea().getHeight());
     const float scale = e.mods.isShiftDown() ? 0.25f : 1.0f;
     const auto range = parameter.getNormalisableRange();
@@ -123,13 +125,15 @@ void KeyMeter::mouseDrag (const juce::MouseEvent& e)
 
 void KeyMeter::mouseUp (const juce::MouseEvent&)
 {
+    if (! dragging) return;
     dragging = false;
     attachment.endGesture();
     repaint();
 }
 
-void KeyMeter::mouseDoubleClick (const juce::MouseEvent&)
+void KeyMeter::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     attachment.setValueAsCompleteGesture (parameter.convertFrom0to1 (parameter.getDefaultValue()));
 }
 

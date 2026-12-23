@@ -1,5 +1,9 @@
 # Playable Gallery layout audit
 
+[Suite verification and remaining host checks](SUITE-UX-VERIFICATION.md)
+
+For first edits, compare Noise1 Hum and Comp1 Colour with the process off. Press without moving, cancel an invalid entry, then make a real edit. Only the last action should enable the process. Check the linked study where available and Undo once. In Comp1 and Gate1, press a dim Detector node, hit Escape before dragging and release. A new drag should activate the filter. Use a silent external key in Gate1 and let GR settle at the selected Depth before comparing Duck.
+
 Choose **Mono** in the Gallery toolbar to test the production editor with a single input channel. Reverb1 produces stereo output. The other six have mono output. Component studies use a stereo source, so choose **Stereo** to bring them back. Switching format reopens the editor on the same processor. Check saved balance settings on return. This resets playback and metering history. Finish any active recording or Learn pass first.
 
 On Comp1, Gate1, Delay1 and Reverb1, set the footer Key to External. On EQ1, choose External on a dynamic band. Use Sidechain above the editor to compare Offbeat and Silent. Hold the headphones in each state. The first four editors should show KEY over the output meter during the hold, even when the signal is silent. The right peak should lose the previous mix immediately. The input peak and any clip warning remain independent. Switch to No bus and check that audition stops and the headphones dim. Reconnect and check that audition stays off until the next press. Choose Internal to use the main input independently of the send. Revisit the page and switch input format to verify that the Gallery remembers each product’s send separately.

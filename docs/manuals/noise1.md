@@ -68,7 +68,9 @@ The graph compares Input with the profile. During Learn the **Capture** trace is
 
 ### Hum
 
-Changing Frequency, Depth, either outer ring or Hum mode turns Hum on. One Undo restores both the previous value and the off state. Clicking the power symbol on Depth lets you compare without retuning. An unchanged value leaves Hum off. If you are learning a profile, finish the capture before changing Hum.
+Changing Frequency, Depth, either outer ring or Hum mode turns Hum on. One Undo restores both the previous value and the off state. Clicking the power symbol on Depth lets you compare without retuning. If you are learning a profile, finish the capture before changing Hum.
+
+With the Harmonics ring focused, press Return and type a count such as **6**. If you enter **6 Hz**, the field stays open for correction. Press Escape to cancel. Cancelling, confirming an unchanged value or trying to turn past a limit leaves Hum off and keeps Redo available.
 
 **Static** holds fixed notches at the fundamental and its multiples. **Gated** engages individual notches according to detection. **Adaptive** tracks a drifting fundamental. Start with Static for a constant buzz. Use Adaptive when the peaks wander.
 

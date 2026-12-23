@@ -100,12 +100,11 @@ private:
     bool tabbedTo = false;
     struct MouseDrag
     {
-        explicit MouseDrag (KeyboardSlider& slider) : gesture (slider) {}
         DragAxis axis = DragAxis::vertical;
-        float anchor = 0.0f;
-        double anchorValue = 0.0;
+        float anchor = 0.0f, lastPosition = 0.0f;
+        double anchorValue = 0.0, lastValue = 0.0;
         bool fine = false;
-        ScopedDragNotification gesture;
+        std::optional<ScopedDragNotification> gesture;
     };
     std::unique_ptr<MouseDrag> mouseDrag;
     float along (const juce::MouseEvent& e) const;
