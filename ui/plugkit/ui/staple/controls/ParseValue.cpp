@@ -4,6 +4,7 @@
 #include "plugkit/ui/KeyboardSlider.h"
 
 #include <cmath>
+#include <limits>
 
 namespace staple
 {
@@ -50,11 +51,29 @@ static std::optional<double> parseQuantity (const juce::String& text, const juce
 
 std::optional<double> parseValue (const juce::String& text, const juce::String& unit)
 {
-    return parseQuantity (text, unit, true);
+    if (unit != ":1") return parseQuantity (text, unit, true);
+
+    auto number = text.trim();
+    if (number.endsWith (":1")) number = number.dropLastCharacters (2).trimEnd();
+    if (number.equalsIgnoreCase ("inf") || number == juce::String::charToString (0x221e))
+        return std::numeric_limits<double>::infinity();
+    const auto ratio = parseQuantity (number, {}, false);
+    if (! ratio || ! std::isfinite (*ratio) || *ratio <= 0) return {};
+    return ratio;
 }
 
 void useUnitEntry (plugkit::ui::KeyboardSlider& dial, const juce::String& unit, const juce::String& alternate)
 {
+    if (unit == ":1")
+    {
+        dial.typedValueHint = [] { return "Try 4 or 4:1"; };
+        dial.parseTypedValue = [&dial] (const juce::String& text) -> std::optional<double> {
+            auto ratio = parseValue (text, ":1");
+            if (ratio && std::isinf (*ratio) && ! std::isinf (dial.getMaximum())) return {};
+            return ratio;
+        };
+        return;
+    }
     dial.typedValueHint = [unit] {
         if (unit.isEmpty()) return juce::String ("Enter a number");
         if (unit == "ms" || unit == "s") return juce::String ("Use ms or s");

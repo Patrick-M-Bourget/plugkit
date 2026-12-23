@@ -45,11 +45,13 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 | --- | --- |
 | Discover a control | Hover or focus it. Read the help strip below the footer. Click the chevron or Tab to Show help and press Return to reopen it. |
 | Turn a knob | Drag vertically, up to increase and down to decrease. Hold Shift for finer moves. |
-| Adjust the outer ring | Start on the arc outside the face. On editable parameter rings, Alt or Option-drag on the knob also targets the ring. A moving meter arc can be display-only. |
+| Adjust the outer ring | Start on the arc outside the face. On editable parameter rings, Alt or Option-drag on the knob also targets the ring. Keep dragging across the face to continue editing the ring. Moving meter arcs can be display-only. |
 | Enter a number | Focus an editable knob and press Return or F2. Confirm with Return or cancel with Escape. A knob with a built-in power action may use Return to switch instead. |
 | Step a value | With a slider focused, use Up or Right to increase, Down or Left to decrease. Hold Shift for finer steps. |
 | Reset | On controls with a default reset, double-click or press Home while focused. Check the individual manual for graph-specific actions. |
 | Navigate | Tab moves forward, Shift+Tab moves back. Return or Space operates a focused button. Escape closes an open panel or menu. |
+
+**Scrolling in the Gallery.** When a page can scroll, a normal wheel gesture moves the page. Hold Shift to adjust a knob, ring or EQ node under the pointer. Let the scroll finish before you start a new edit. If a control changes its target during a drag, release it and start a fresh drag.
 
 The outer control can have a different purpose from the centre. In Comp1 the ring around Threshold meters gain reduction. The rings on Ratio and Release adjust Knee and Hold. In EQ1, a moving gain indication shows what the detector is doing. A meter reading and the stored range can differ.
 
@@ -59,7 +61,7 @@ In Comp1, Gate1, Delay1 and Reverb1, the **Key** menu beside **In** selects the 
 
 In Comp1 and Gate1, open **Detector** and drag a dimmed node to activate its filter. Hovering or selecting alone leaves it off. Click again to cycle through overlapping nodes. Tab to a node and use the arrow keys to adjust it, Space to toggle power or Return or F2 to reach its card. Escape closes the card. In EQ1, bypassed bands stay off when you move the other bands.
 
-Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Release to return to the mix. For keyboard control, Tab to the button and hold Space. Moving focus away ends a keyboard audition. If your host uses Space for playback, use the mouse.
+Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Press and hold the primary mouse button, or Tab to the headphones and hold Space. Release to return to the mix. Moving the pointer over the button while holding Space keeps the audition running. Moving keyboard focus away, hiding the control or losing the selected input ends the hold. Press again to listen. If your host uses Space for playback, use the mouse.
 
 **No bus** in the Key selector means External is selected and your DAW has disabled the sidechain input. Key Listen releases and the headphones dim until you enable the input in your DAW or choose Internal. In EQ1, check the Detection Source helper. With the bus disabled, Comp1 and EQ1 have no external trigger. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive.
 

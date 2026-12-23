@@ -677,6 +677,41 @@ TEST_CASE ("An enabled parameter ring keeps its readout and wheel when Auto disa
     CHECK (p.ring->getValue() == changed);
 }
 
+TEST_CASE ("A ring drag crossing the face stays with the ring until hidden or cancelled")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 70.0f);
+    p.host.settle();
+    const auto down = p.onLane();
+    const auto face = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, down, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, face, mods, down));
+    const auto saved = p.host.value (TestProcessor::mixId);
+    REQUIRE (saved < 70.0f);
+    REQUIRE (p.knob.isRingLit());
+    CHECK_FALSE (p.knob.isLit());
+    SECTION ("Hide then restore")
+    {
+        p.ring->setVisible (false);
+        p.ring->ringCommitTypedText ("15");
+        p.knob.mouseWheelMove (harness::mouseEvent (p.knob, down), harness::wheelTurn());
+        p.ring->setVisible (true);
+    }
+    SECTION ("Cancel the composite")
+    {
+        p.knob.cancelUserEdit();
+    }
+    CHECK_FALSE (p.knob.isRingLit());
+    const auto move = harness::mouseEvent (p.knob, face.translated (0, 10), mods, down);
+    p.knob.mouseDrag (move);
+    p.knob.mouseUp (move);
+    CHECK (p.host.value (TestProcessor::mixId) == saved);
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    p.dragLane (20.0f);
+    CHECK (p.host.value (TestProcessor::mixId) > saved);
+}
+
 TEST_CASE ("A disabled parameter ring takes no drag")
 {
     Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
@@ -862,6 +897,11 @@ TEST_CASE ("A range ring hangs below its knob's value or centres on it, as place
     ring->setValue (6.0);
     ring->setActive (true);
     host.add (std::move (made), { 40, 40, 110, 110 });
+    // Like Gate1's Threshold, mount the ring over the knob before sending pointer events.
+    CHECK_FALSE (ring->isInteractive());
+    host.layer.addAndMakeVisible (*ring);
+    ring->setBounds (knob.getBounds());
+    REQUIRE (ring->isInteractive());
 
     using Placement = staple::RangeRing::Placement;
     CHECK (ring->getPlacement() == Placement::fromValue);

@@ -9,6 +9,7 @@ TEST_CASE ("Detector controls follow a band switch and release held audition on 
     namespace eq = plugkit::ui::eq;
     juce::ScopedJuceInitialiser_GUI gui;
     auto layout = eqtest::BandsProcessor::layout();
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "global_bypass", 1 }, "Global Bypass", false));
     for (int slot : { 2, 3 })
     {
         const auto id = [slot] (const char* field) { return juce::ParameterID { eqtest::bandId (slot, field), 1 }; };
@@ -34,6 +35,7 @@ TEST_CASE ("Detector controls follow a band switch and release held audition on 
     section->show (3);
     CHECK (listening == 0);
     CHECK (button->getTitle() == "Band 3 Detection Audition");
+    CHECK_FALSE (button->isDown());
     auto* panel = harness::findChild<staple::SlideOutPanel> (*section);
     REQUIRE (panel != nullptr);
     panel->firstKnob().setValue (80, juce::sendNotificationSync);
@@ -49,6 +51,18 @@ TEST_CASE ("Detector controls follow a band switch and release held audition on 
     CHECK_FALSE (button->isEnabled());
     bypass->setValueNotifyingHost (0.0f);
     button->setState (juce::Button::buttonNormal);
+    button->setState (juce::Button::buttonDown);
+    CHECK (listening == 3);
+    auto* global = processor.state.getParameter ("global_bypass");
+    REQUIRE (global != nullptr);
+    global->setValueNotifyingHost (1.0f);
+    CHECK (listening == 0);
+    CHECK_FALSE (button->isEnabled());
+    CHECK_FALSE (button->isDown());
+    CHECK (panel->firstKnob().isEnabled());
+    global->setValueNotifyingHost (0.0f);
+    CHECK (button->isEnabled());
+    CHECK (listening == 0);
     button->setState (juce::Button::buttonDown);
     CHECK (listening == 3);
     section.reset();

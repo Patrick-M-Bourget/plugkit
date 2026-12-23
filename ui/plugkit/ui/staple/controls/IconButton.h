@@ -45,6 +45,7 @@ public:
     void setSpaceHoldEnabled (bool enabled);
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool isKeyDown) override;
+    void focusGained (FocusChangeType) override;
     void focusLost (FocusChangeType) override;
     void visibilityChanged() override;
 
@@ -60,6 +61,8 @@ public:
     std::function<void()> onPress, onRelease; // momentary only
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
+    void mouseEnter (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent& e) override;
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
@@ -68,7 +71,9 @@ public:
 private:
     void setHeld (bool nowHeld);
     void cancelAudition();
-    bool spaceEnabled = false, spaceHeld = false;
+    struct AuditionVisibility;
+    std::unique_ptr<juce::ComponentMovementWatcher> auditionVisibility;
+    bool spaceHeld = false;
 
     ButtonHold hold;
     Icon icon;

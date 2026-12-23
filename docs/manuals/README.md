@@ -16,6 +16,8 @@ Choose the change you want to hear. The quick starts get you to a first result. 
 
 ## Using these guides in PlugKit Gallery
 
+Scroll through a page to compare the editor and its studies. To edit a knob or EQ node while the page can scroll, hold Shift and scroll over the control.
+
 Select a plugin in the sidebar and press **F1** to open its guide. On a component page, F1 opens this index. On a Mac with media keys you may need **Fn+F1**. Screenshots show the production editors using Gallery input. The graphs and preset state on your machine will vary.
 
 The Gallery plays a generated signal through the live editor’s processor. Use it to check control behaviour and visual feedback. Use your DAW for listening decisions, external sidechain routing, host automation and latency compensation. Some isolated studies use simulated signals and some share parameter values with the live editor. Changing a linked study can change the editor above it.

@@ -6,6 +6,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/Wheel.h"
 
@@ -93,6 +94,38 @@ TEST_CASE ("A wheel put on another parameter reads it, sets it and is named for 
     CHECK_THAT (host.parameter (TestProcessor::gainId).convertFrom0to1 (host.parameter (TestProcessor::gainId).getValue()), WithinAbs (6.0, 1.0e-3));
     // The name under it stays the wheel's own.
     CHECK (wheel.labelText() == "Gain");
+}
+
+TEST_CASE ("Changing a knob target mid-drag leaves the incoming parameter alone")
+{
+    Editor host (false);
+    host.set (TestProcessor::mixId, 40.0f);
+    auto& target = host.parameter (TestProcessor::mixId);
+    const auto check = [&] (staple::Knob& knob, auto rebind) {
+        const auto down = knob.getFaceCentre();
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        knob.mouseDown (harness::mouseEvent (knob, down, mods));
+        knob.mouseDrag (harness::mouseEvent (knob, down.translated (0, -20), mods, down));
+        const auto original = host.value (TestProcessor::gainId);
+        REQUIRE (original > 0.0f);
+        rebind();
+        const auto move = harness::mouseEvent (knob, down.translated (0, -45), mods, down);
+        knob.mouseDrag (move);
+        knob.mouseUp (move);
+        CHECK (host.value (TestProcessor::gainId) == original);
+        CHECK_THAT (host.value (TestProcessor::mixId), WithinAbs (40.0, 1.0e-3));
+    };
+    SECTION ("Wheel")
+    {
+        check (host.wheel->knob(), [&] { host.wheel->setParameter (target); });
+    }
+    SECTION ("Labelled knob")
+    {
+        staple::LabelledKnob dial (host.parameter (TestProcessor::gainId), "Gain", 48.0f);
+        host.editor->addAndMakeVisible (dial);
+        dial.setBounds (20, 20, 100, 100);
+        check (dial.knob(), [&] { dial.retarget (target); });
+    }
 }
 
 TEST_CASE ("A wheel's satellite sits on its rim at the upper right and sets its own parameter")

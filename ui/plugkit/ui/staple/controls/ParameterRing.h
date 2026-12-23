@@ -92,6 +92,7 @@ public:
     bool keyStateChanged (bool isKeyDown) override { return KeyboardSlider::keyStateChanged (isKeyDown); }
     void valueChanged() override;
     void enablementChanged() override;
+    void visibilityChanged() override;
     void focusGained (FocusChangeType cause) override;
     void focusLost (FocusChangeType cause) override;
 

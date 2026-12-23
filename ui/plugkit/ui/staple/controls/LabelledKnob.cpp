@@ -35,6 +35,7 @@ LabelledKnob::LabelledKnob (juce::RangedAudioParameter& p, const juce::String& l
 void LabelledKnob::retarget (juce::RangedAudioParameter& next, Reading format)
 {
     if (parameter == &next) return;
+    dial.cancelUserEdit();
     attachment.reset();
     parameter = &next;
     reading = std::move (format);

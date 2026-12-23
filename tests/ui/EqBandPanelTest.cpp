@@ -8,6 +8,7 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 using Catch::Matchers::WithinRel;
@@ -38,6 +39,14 @@ public:
     plugkit::ui::EditorTick& editorTick() override { return tick; }
     plugkit::ui::EditHistory& editHistory() override { return history; }
     double sampleRate() const override { return 48000.0; }
+    bool offersSolo = false;
+    bool hasSolo() const override { return offersSolo; }
+    int soloSlot() const override { return solo; }
+    void holdSolo (int slot, SoloHolder) override { solo = slot; }
+    void releaseSolo (SoloHolder) override { solo = 0; }
+    const std::atomic<float>* globalBypass() const override { return &bypass; }
+    int solo = 0;
+    std::atomic<float> bypass { 0.0f };
     void setMeteredBand (int slot) override { metered = slot; }
     void paint (juce::Graphics& g) override { g.fillAll (staple::tokens::colour::bg0); }
     void resized() override { panel->setAnchor ({ getWidth() / 2, getHeight() - 20 }); }
@@ -82,6 +91,25 @@ struct Host : harness::OpenEditor<PanelProcessor>
     }
 };
 } // namespace
+
+TEST_CASE ("Global bypass releases panel Solo without locking band edits or reviving the hold")
+{
+    Host host;
+    host.ed().offersSolo = true;
+    host.addBell (2, 300.0f);
+    host.panel().show (2);
+    auto& solo = dynamic_cast<juce::Button&> (host.control ("Band 2 Solo"));
+    solo.setState (juce::Button::buttonDown);
+    REQUIRE (host.ed().solo == 2);
+    host.ed().bypass = 1.0f;
+    REQUIRE (host.settleUntil ([&] { return ! solo.isEnabled(); }));
+    CHECK (host.ed().solo == 0);
+    CHECK_FALSE (solo.isDown());
+    CHECK (host.control ("Band 2 Frequency").isEnabled());
+    host.ed().bypass = 0.0f;
+    REQUIRE (host.settleUntil ([&] { return solo.isEnabled(); }));
+    CHECK (host.ed().solo == 0);
+}
 
 TEST_CASE ("The Band panel wash follows the selected node through surface and accent overrides")
 {
@@ -157,6 +185,38 @@ TEST_CASE ("The Band panel on a Band with eq1's fields attaches each, and its ar
     host.settle();
     CHECK (host.value ("band3_in_use") == 0.0f);
     CHECK_FALSE (host.panel().isVisible());
+}
+
+TEST_CASE ("The Band panel restores the Gain ring after a cut and releases a gesture before changing band")
+{
+    Host host;
+    host.addBell (2, 300.0f);
+    host.addBell (3, 1200.0f);
+    auto& panel = host.panel();
+    panel.show (2);
+    auto& gain = dynamic_cast<staple::Knob&> (host.control ("Band 2 Gain"));
+    const auto lane = [&] { return gain.getFaceCentre().translated (0, -gain.getFaceRadius() - 5.0f); };
+    REQUIRE (gain.isOnRing (lane()));
+    host.set ("band2_shape", static_cast<float> (plugkit::Shape::LowCut));
+    REQUIRE (host.settleUntil ([&] { return ! gain.isEnabled() && ! gain.isOnRing (lane()); }));
+    host.set ("band2_shape", static_cast<float> (plugkit::Shape::Bell));
+    REQUIRE (host.settleUntil ([&] { return gain.isEnabled() && gain.isOnRing (lane()); }));
+
+    const bool onRing = GENERATE (false, true);
+    const auto down = onRing ? lane() : gain.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    gain.mouseDown (harness::mouseEvent (gain, down, mods));
+    gain.mouseDrag (harness::mouseEvent (gain, down.translated (0, -18), mods, down));
+    const auto id = onRing ? "band2_dynamic_range" : "band2_gain";
+    const auto original = host.value (id);
+    REQUIRE (original > (onRing ? 0.0f : 3.0f));
+    panel.show (3);
+    const auto move = harness::mouseEvent (gain, down.translated (0, -40), mods, down);
+    gain.mouseDrag (move);
+    gain.mouseUp (move);
+    CHECK (host.value (id) == original);
+    CHECK_THAT (host.value ("band3_gain"), WithinRel (3.0f, 1.0e-4f));
+    CHECK (host.value ("band3_dynamic_range") == 0.0f);
 }
 
 TEST_CASE ("A plugin's dynamics section opens between Gain and Q on a Dynamic Band, and the panel has no section without one")

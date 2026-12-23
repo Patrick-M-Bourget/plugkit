@@ -63,7 +63,7 @@ private:
     using SliderAttachment = juce::SliderParameterAttachment;
     std::unique_ptr<SliderAttachment> attackAttachment, releaseAttachment;
     std::unique_ptr<staple::ThresholdAttachment> thresholdAttachment;
-    std::unique_ptr<juce::ParameterAttachment> bypassAttachment, dynamicsBypassAttachment;
+    std::unique_ptr<juce::ParameterAttachment> bypassAttachment, dynamicsBypassAttachment, globalBypassAttachment;
     std::unique_ptr<juce::ParameterAttachment> detectionSourceAttachment, detectionRangeAttachment;
 };
 

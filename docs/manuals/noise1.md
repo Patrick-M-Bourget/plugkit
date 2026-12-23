@@ -112,7 +112,7 @@ Turn on Expand and open **Timing** for **Attack** and **Release**. Opening Timin
 
 | Control | Range | Default | Use |
 | --- | --- | --- | --- |
-| Ratio | 1:1–10:1 | 2:1 | Higher ratios attenuate quiet sounds faster. At 1:1 levels stay unchanged. |
+| Ratio | 1:1–10:1 | 2:1 | Higher ratios attenuate quiet sounds faster. At 1:1 levels stay unchanged. Type `3` or `3:1` for the same setting. The maximum is 10:1. |
 | Threshold | −90 to −10 dB | −55 dB | Set below the quietest sound to preserve. |
 | Range | 0–60 dB | 12 dB | Caps attenuation. Set 0 dB for no reduction. |
 | Attack | 0.1–50 ms | 2 ms | Shorten if the first syllable is lost. |

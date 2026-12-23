@@ -64,7 +64,7 @@ ParameterRing::ParameterRing (Knob& k, juce::RangedAudioParameter& parameter, Fi
 
 ParameterRing::~ParameterRing()
 {
-    endMouseDrag();
+    cancelUserEdit();
     knob.removeKeyListener (this);
     knob.setRing (nullptr);
 }
@@ -303,7 +303,7 @@ juce::String ParameterRing::ringTextToType() { return textToType (getTextFromVal
 void ParameterRing::ringCommitTypedText (const juce::String& text)
 {
     // KeyboardSlider's parse, set as one gesture (its begin and end change), as every typed value is.
-    if (commitTypedText (text))
+    if (isInteractive() && commitTypedText (text))
         knob.ringChanged();
 }
 
@@ -360,7 +360,16 @@ void ParameterRing::valueChanged()
 void ParameterRing::enablementChanged()
 {
     if (! isEnabled())
-        endMouseDrag();
+        cancelUserEdit();
+    KeyboardSlider::enablementChanged();
+    knob.ringChanged();
+}
+
+void ParameterRing::visibilityChanged()
+{
+    if (! isVisible())
+        cancelUserEdit();
+    KeyboardSlider::visibilityChanged();
     knob.ringChanged();
 }
 

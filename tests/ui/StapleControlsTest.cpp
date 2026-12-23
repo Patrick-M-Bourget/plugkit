@@ -5,6 +5,7 @@
 #include "TestProcessor.h"
 #include "TipControls.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/DetectorActions.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Painting.h"
@@ -470,6 +471,72 @@ TEST_CASE ("Space holds only audition buttons and releases on key up, focus loss
         CHECK_FALSE (listen.keyStateChanged (false));
     }
     CHECK_FALSE (listen.keyPressed (space));
+}
+
+TEST_CASE ("A held audition ignores hover, other buttons and clicks from the other input")
+{
+    Kit kit;
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; });
+    const auto at = centreOf (listen);
+    const juce::KeyPress space (juce::KeyPress::spaceKey);
+    listen.mouseDown (harness::mouseEvent (listen, at, juce::ModifierKeys::rightButtonModifier, at));
+    CHECK_FALSE (listen.isDown());
+    CHECK_FALSE (listen.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (listen.keyPressed (space));
+    listen.mouseEnter (harness::mouseEvent (listen, at, {}, at));
+    listen.mouseExit (harness::mouseEvent (listen, at, {}, at));
+    Kit::click (listen);
+    CHECK (listen.isLit());
+    CHECK (presses == 1);
+    CHECK (releases == 0);
+    CHECK (listen.keyStateChanged (false));
+    CHECK_FALSE (listen.isLit());
+    CHECK (releases == 1);
+
+    Kit::press (listen);
+    CHECK (listen.keyPressed (space));
+    CHECK_FALSE (listen.keyStateChanged (false));
+    CHECK (listen.isLit());
+    Kit::release (listen);
+    CHECK_FALSE (listen.isLit());
+    CHECK (presses == 2);
+    CHECK (releases == 2);
+}
+
+TEST_CASE ("Hiding a parent or withdrawing an audition releases it until a fresh press")
+{
+    Kit kit;
+    juce::Component panel;
+    kit.add (panel, { 10, 10, 60, 60 });
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    panel.addAndMakeVisible (listen);
+    listen.setBounds (0, 0, 24, 24);
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; });
+    Kit::press (listen);
+    REQUIRE (listen.isLit());
+    panel.setVisible (false);
+    CHECK_FALSE (listen.isLit());
+    panel.setVisible (true);
+    CHECK_FALSE (listen.isDown());
+    Kit::release (listen);
+    CHECK (presses == 1);
+    CHECK (releases == 1);
+
+    for (const bool bypass : { false, true })
+    {
+        REQUIRE (listen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+        CHECK_FALSE (plugkit::ui::detector::updateAuditionAvailability (listen, bypass, ! bypass));
+        CHECK_FALSE (listen.isLit());
+        CHECK (plugkit::ui::detector::updateAuditionAvailability (listen, false, false));
+        CHECK_FALSE (listen.isDown());
+        CHECK_FALSE (listen.keyStateChanged (false));
+    }
+    CHECK (presses == 3);
+    CHECK (releases == 3);
 }
 
 TEST_CASE ("A momentary IconButton is lit only while held, and reports its press and release")

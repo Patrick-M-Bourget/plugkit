@@ -70,6 +70,8 @@ On live pages, the Gallery builds directly linked study controls from the produc
 
 Edits to linked study parameters forward their gesture boundaries to the live processor. Use Undo or Redo in the live header to move both displays together. A drag counts as one edit. Passive refreshes, meter animation and the generated signal do not create history entries. The prototype headers retain their own histories.
 
+The shared `wheelTargetsValue` check in `WheelInput.h` reserves ordinary scrolling for a scrollable parent, including one outside a fitted editor. Ignore horizontal movement, inertia and button-held gestures before editing a value or activating a node.
+
 Home resets the focused value to its double-click default without opening or closing a panel. A vertical wheel step on a knob, editable ring or draggable footer readout uses its arrow step. Hold Shift for the fine step. Alt over a knob with an editable ring targets the ring. Meter rings never change the knob. In a scrolling container, including a long Gallery page, an unmodified wheel scrolls the page. Hold Shift to adjust a value in place. Horizontal swipes and trackpad momentum never edit these controls.
 
 Tab to a knob or an editable ring. Return or F2 opens its value field with the current text selected. On a knob that also switches power, Return and Space still toggle power and F2 edits the amount. Return applies the edit and Escape cancels it. Both return focus to the control. Moving focus elsewhere discards the edit. Accepting untouched text leaves the underlying value at its original precision. Arrow adjustments on icon knobs briefly show their value.
@@ -313,7 +315,7 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 
 With Comp1 checked out, the page runs the production engine and editor. The five-knob study instantiates the same `MainPanel` with the live processor and level history. Without the checkout, the page shows isolated controls and diagrams only.
 
-- Attack and Release set timing. Hold surrounds Release and Knee surrounds Ratio. Threshold shows dB and carries a passive gain reduction ring. Auto Threshold sits on the left and Learn on the right.
+- Use `compressor::populateRow` for both the production panel and the isolated fallback. Ratio, Threshold and Release keep their order in Full and Compact. Full adds Attack on the far left and Colour on the far right. Attack and Release set timing. Hold surrounds Release and Knee surrounds Ratio. Threshold shows dB and carries a passive gain reduction ring. Auto Threshold sits on the left and Learn on the right.
 - Colour uses `attachPowerToggle`. Click the centre or press Space to compare at the stored amount. Drag to adjust, double-click the rim to reset or double-click the readout to enter a number. Changing the stored amount activates Colour in the same undo step. Use `PowerToggleAttachment::activateOnEdit` for the dial. Noise1 also uses this for Hum Frequency, Depth and their rings.
 - Both views keep Key Listen above the graph and Key beside Input. The right side of the footer holds Processing Mode, Character, Stereo Placement on stereo tracks, then Output. Open Processing Mode for the actual host delay.
 - The separate Transfer curve and Detection EQ studies use a generated sweep. Their parameter edits reach the live editor. The sweep and the timing study's envelopes are illustrations. For actual detector levels, gain reduction and timing response use the editor.
