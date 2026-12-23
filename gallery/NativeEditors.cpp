@@ -82,7 +82,7 @@ struct Link
     juce::ParameterAttachment fromProduct, fromExample;
 };
 
-// No device or host installation. A fixed stereo loop and an offbeat key
+// No device or host installation. A generated loop and an offbeat key
 // pass through the product's processBlock, including its meters and analyzer.
 class Playback final : private juce::Timer, private juce::AudioPlayHead
 {
@@ -174,6 +174,8 @@ private:
         // Short drum hits leave time for Gate to close and for effects to ring
         // out. Alternate harder and softer peaks to exercise Limiter recovery.
         const double fall = delay || name == "reverb1" || name == "gate1" ? 24 : 7;
+        const int mainInputs = processor->getMainBusNumInputChannels();
+        const int totalInputs = processor->getTotalNumInputChannels();
         const bool limiting = name == "limiter1";
         const bool compressor = name == "comp1";
         constexpr auto tau = juce::MathConstants<double>::twoPi;
@@ -195,9 +197,10 @@ private:
                 const auto tone = [t] (double hz) { return std::sin (tau * hz * t); };
                 const double common = 0.45 * tone (110) + 0.24 * tone (330) + 0.12 * tone (990);
                 buffer.setSample (0, i, static_cast<float> (env * (common + 0.1 * tone (5300))));
-                buffer.setSample (1, i, static_cast<float> (env * (0.75 * common + 0.15 * tone (2200))));
+                if (mainInputs > 1)
+                    buffer.setSample (1, i, static_cast<float> (env * (0.75 * common + 0.15 * tone (2200))));
                 const float key = static_cast<float> (0.7 * tone (90) * std::exp (-18 * std::fmod (t + 0.25, 0.5)));
-                for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.setSample (ch, i, key);
+                for (int ch = mainInputs; ch < totalInputs; ++ch) buffer.setSample (ch, i, key);
             }
             midi.clear();
             processor->processBlock (buffer, midi);
@@ -247,6 +250,19 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
             folder = scratch;
         }
         processor = factory.create (folder);
+    }
+    // The previous page has released the processor. Change only its main
+    // buses, keeping the host key bus, parameter values and Undo history.
+    const bool mono = sessions && sessions->monoInput;
+    if (mono != (processor->getMainBusNumInputChannels() == 1))
+    {
+        auto layout = processor->getBusesLayout();
+        layout.inputBuses.set (0, mono ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo());
+        layout.outputBuses.set (0, layout.getMainInputChannelSet());
+        if (! processor->checkBusesLayoutSupported (layout))
+            layout.outputBuses.set (0, juce::AudioChannelSet::stereo());
+        if (! processor->setBusesLayout (layout))
+            juce::Logger::writeToLog (name + " rejected the Gallery bus layout");
     }
 
     const auto link = [&] (const juce::String& id, const juce::String& study, bool invert = false) {
@@ -392,7 +408,11 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     auto playback = std::make_shared<Playback> (live);
     auto& editor = *playback->editor;
     page.liveEditor = &editor;
-    auto& card = page.add (product + "   /   Live editor", "Production editor and processor",
+    const auto& processor = *live.instance.processor;
+    const bool mono = processor.getMainBusNumInputChannels() == 1;
+    const auto format = processor.getMainBusNumOutputChannels() == 1 ? "Mono input and output" : "Mono input, stereo output";
+    auto& card = page.add (product + "   /   Live editor", mono ? format : "Production editor and processor",
+                           mono ? "Generated mono input. Switch to Stereo to compare the linked component studies. Your settings stay in this session." :
                            product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. The offbeat sidechain stays steady."
                            : product == "noise1" ? "Set Amount, then press Learn. The Gallery supplies three seconds of noise alone. For buzz, switch on Hum at Depth and tune it before learning. Quality changes restart processing."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
@@ -425,7 +445,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     if (product == "noise1")
     {
         playback->noise = std::make_unique<NoisePreview> (static_cast<noise1::PluginProcessor&> (*live.instance.processor));
-        playback->noise->mount (page, reflow);
+        if (! mono) playback->noise->mount (page, reflow);
     }
 #endif
 }

@@ -894,7 +894,18 @@ TEST_CASE ("The pan ring sets Output Pan, steps 5 a key, reads Pan Mode's sides,
     useChannels (host.processor, juce::AudioChannelSet::mono());
     host.settle (300);
     CHECK_FALSE (ring.isEnabled());
-    CHECK_FALSE (host.titled<juce::Button> ("Pan Mode").isEnabled());
+    CHECK_FALSE (ring.isVisible());
+    auto& mode = host.titled<juce::Button> ("Pan Mode");
+    CHECK_FALSE (mode.isEnabled());
+    CHECK_FALSE (mode.isVisible());
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.settle (300);
+    CHECK (mode.isVisible());
+    CHECK (ring.isInteractive());
+    CHECK (ring.ringValue() == "20 M");
+    ring.grabKeyboardFocus();
+    CHECK (host.press (left));
+    CHECK_THAT (host.value ("output_pan"), WithinAbs (-25.0, 1.0e-3));
 }
 
 TEST_CASE ("Output popover snapshots: with Output Pan's slider, with its ring", "[.screens]")

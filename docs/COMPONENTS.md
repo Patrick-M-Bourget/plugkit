@@ -50,6 +50,8 @@ scripts/gallery.sh verify build-gallery/noise-review noise1
 
 Each available product page starts with **Live editor**. It compiles the corresponding checkout’s editor, processor, engine and factory presets into the Gallery. Change a plugin source and rebuild the Gallery to see the change. No installed audio format, DAW or separate plugin build is needed. The CMake cache remembers the source folder. To return to a standalone build, run `PLUGKIT_GALLERY_PLUGIN_ROOT="" scripts/gallery.sh open`.
 
+**Input format.** Use the Gallery’s Stereo / Mono switch on production editor pages. Mono runs the real processor with a one-channel source and leaves the sidechain separate. Reverb1 expands to stereo before input balance. True mono hides both balance rings and Pan Mode. Switch back to Stereo for linked studies. The setting applies across product pages for this session.
+
 **Linked studies.** Gate1, Delay1 and Reverb1 each have a single production editor. Use its header for presets, Undo and Bypass and its footer for routing and output. The controls below share edits with that editor. Gate1 separates the graph from the control row. The two time effects add BPM for the simulated host. The standalone Gallery still mounts a preview shell when the corresponding plugin is absent.
 
 Use `Specimen::fitControls` to fit a linked group at the editor’s scale. Supply the logical width and a height function so a drawer can open without clipping. Keep controls attached to the production session where available. Each linked study must be destroyed before the production editor it references.

@@ -117,6 +117,19 @@ void configurePanRing (staple::ParameterRing& ring, const staple::Knob& gain, st
     ring.typedValueHint = [midSide] { return midSide() ? "Use M or S" : "Use L or R"; };
     ring.parseTypedValue = [midSide] (const juce::String& text) { return parsePan (text, midSide()); };
 }
+
+// The face paints its own ring, so hiding the slider alone leaves a
+// misleading arc. End the ring edit before detaching it from the face.
+void showBalance (staple::Knob& face, staple::ParameterRing& ring, bool available)
+{
+    if (ring.isVisible() == available) return;
+    ring.setEnabled (available);
+    ring.setVisible (available);
+    if (available)
+        ring.setStyle (staple::ParameterRing::Style::hairline);
+    else
+        face.setRing (nullptr);
+}
 } // namespace
 
 InputPopover::InputPopover (juce::AudioProcessor& p, juce::AudioProcessorValueTreeState& state)
@@ -138,7 +151,8 @@ InputPopover::InputPopover (juce::AudioProcessor& p, juce::AudioProcessorValueTr
 
 void InputPopover::followProcessor()
 {
-    pan.setEnabled (processor.getMainBusNumInputChannels() > 1);
+    // Reverb1 expands a mono source to stereo before applying input balance.
+    showBalance (gain, pan, processor.getMainBusNumOutputChannels() > 1);
 }
 
 void InputPopover::resized()
@@ -334,7 +348,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
 void OutputPopover::sizeForControls()
 {
     const int width = knobCount() == 1 ? cardWidth : 2 * (edge + paddingSide) + knobCount() * knobPitch;
-    const int height = 2 * edge + paddingTop + paddingBottom + knobDiameter + (panRing ? 2 * ringReach : gap + PopoverSlider::height)
+    const int height = 2 * edge + paddingTop + paddingBottom + knobDiameter + (panRing ? 2 * ringReach : outputPan.isVisible() ? gap + PopoverSlider::height : 0)
                        + (knobCount() > 1 ? nameGap + nameHeight : 0)
                        + (showLevels ? gap + 2 * PopoverSlider::height + levelGap : 0) + 2 * gap + 1 + toggleHeight;
     setCardSize (width, height);
@@ -375,12 +389,18 @@ void OutputPopover::followProcessor()
     if (wet) wet->setVisible (showLevels);
     // The track can change between mono and stereo while the editor is open.
     const bool stereo = processor.getMainBusNumOutputChannels() > 1;
-    juce::Component& pan = panRing != nullptr ? static_cast<juce::Component&> (*panRing) : outputPan;
-    if (pan.isEnabled() != stereo || panMode->isEnabled() != stereo)
+    if (panRing)
+        showBalance (outputGain, *panRing, stereo);
+    else
     {
-        pan.setEnabled (stereo);
+        outputPan.setEnabled (stereo);
+        outputPan.setVisible (stereo);
+    }
+    if (panMode->isVisible() != stereo)
+    {
         panMode->setEnabled (stereo);
-        repaint();
+        panMode->setVisible (stereo);
+        sizeForControls();
     }
 }
 
@@ -431,7 +451,7 @@ void OutputPopover::resized()
     }
     if (panRing != nullptr)
         panRing->setBounds (outputGain.getBounds());
-    else
+    else if (outputPan.isVisible())
     {
         area.removeFromTop (gap);
         outputPan.setBounds (area.removeFromTop (PopoverSlider::height));
@@ -446,7 +466,9 @@ void OutputPopover::resized()
     area.removeFromTop (gap);
     divider = area.removeFromTop (1);
     area.removeFromTop (gap);
-    std::vector<juce::Component*> toggles { panMode.get(), &phaseInvert };
+    std::vector<juce::Component*> toggles;
+    if (panMode->isVisible()) toggles.push_back (panMode.get());
+    toggles.push_back (&phaseInvert);
     if (hasAutoGainToggle())
         toggles.push_back (&autoGain);
     if (showLimiter)

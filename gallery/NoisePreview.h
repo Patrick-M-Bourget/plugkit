@@ -34,7 +34,7 @@ struct NoisePreview
     void update (double rate, int block)
     {
         const auto state = owner.display();
-        controls->refreshAvailability();
+        if (controls) controls->refreshAvailability();
         learning = state.capture.state == noise1::PluginProcessor::Learner::State::capturing;
         // Only Quality changes the host latency. Hum edits must reach the
         // running processor without interrupting playback or audition.

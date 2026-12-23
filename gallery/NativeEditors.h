@@ -33,6 +33,7 @@ struct LiveSessions
             if (scratch != juce::File()) scratch.deleteRecursively();
         }
     };
+    bool monoInput = false;
     std::map<juce::String, Instance> products;
 };
 

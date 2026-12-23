@@ -236,6 +236,8 @@ DelayVisualizer::View DelayVisualizer::view() const { return static_cast<View> (
 void DelayVisualizer::setView (View v)
 {
     TimeEffectView::setView (static_cast<int> (v));
+    staple::setHelp (timeHandle, v == View::field ? "Drag the first echo farther away for a longer delay."
+                                                 : "Drag sideways to set the time between echoes; right is longer.", "Time");
     layOut();
     repaint();
 }
@@ -303,6 +305,15 @@ void DelayVisualizer::layOut()
         return;
     const juce::ScopedValueSetter<bool> busy (layingOut, true);
     auto next = bindings.read();
+    // Mirror the single delay line heard on a mono track without changing saved routing.
+    if (next.mono)
+    {
+        next.delayMode = DelayMode::single;
+        next.spreadMs = 0.0;
+    }
+    if (next.mono != settings.mono)
+        staple::setHelp (viewSwitch(), next.mono ? "Trail shows repeat timing, Field shows depth, Frequency shows the filters on each repeat."
+                                                 : "Trail shows the echoes over time, Field their stereo spread, Frequency the filters on each repeat.", "View");
     // Never detach an open host gesture or send its remaining motion to a new target.
     if (timeHandle.isDragged())
     {
@@ -362,7 +373,7 @@ void DelayVisualizer::layOut()
     else
     {
         stream (times[0], 0, false);
-        stream (times[1], 1, false);
+        if (! settings.mono) stream (times[1], 1, false);
     }
     // Field: the echo time Trail spaces its span by stands firstDepth deep.
     floor.setTimeScale (spanSeconds / echoesShown, firstDepth);
@@ -408,7 +419,7 @@ void DelayVisualizer::placeHandles()
     for (auto* arrow : { &widthLeft, &widthRight })
     {
         const bool right = arrow == &widthRight;
-        arrow->setVisible (field);
+        arrow->setVisible (field && ! settings.mono);
         arrow->place (widthArrow (right), floor.widthGrab (right));
     }
 }
@@ -700,7 +711,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
         }
         const auto bar = e.channel == 0 ? juce::Rectangle<float> (x - barWidth / 2.0f, centreY - h, barWidth, h)
                                         : juce::Rectangle<float> (x - barWidth / 2.0f, centreY, barWidth, h);
-        paintEcho (g, bar, c, e.number, false);
+        paintEcho (g, settings.mono ? bar.withBottom (centreY + h) : bar, c, e.number, false);
     }
 
     if (taps->isVisible())
@@ -872,8 +883,11 @@ void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
     // The channels' letters and what the grey picture is: hints, shown while the pointer is over the view.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
     g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
-    g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    if (! settings.mono)
+    {
+        g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+        g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    }
     g.setFont (staple::font (size::fs2));
     // At the plot's top left: its bottom runs on behind the floating slab.
     g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
@@ -925,7 +939,7 @@ void DelayVisualizer::paintFieldHandles (juce::Graphics& g)
     }
 
     // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
+    if (! settings.mono) floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
 }
 
 } // namespace plugkit::ui

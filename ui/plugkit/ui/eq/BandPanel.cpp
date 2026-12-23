@@ -533,6 +533,7 @@ BandPanel::Followed BandPanel::followed() const
              .dynamic = isDynamic (band),
              .brickwallCut = isCut (band.eq.shape) && band.eq.brickwall,
              .stereo = host.isStereoPlacementAvailable(),
+             .side = band.eq.placement == StereoPlacement::Side,
              .shape = band.eq.shape,
              .fixed = editing.parameters().isFixed (slot) };
 }
@@ -561,7 +562,11 @@ void BandPanel::updateAvailability()
     offer ({ slope.get() }, enabled && hasSlope (band.shape) && has (field::slope));
     // Flat Tilt's design ignores Q.
     offer ({ &q, &qLabel }, enabled && band.shape != Shape::FlatTilt && has (field::q));
-    offer ({ &placement }, enabled && host.isStereoPlacementAvailable() && has (field::placement) && ! editing.parameters().isFixed (slot));
+    offer ({ &placement }, enabled && shownBand.stereo && has (field::placement) && ! shownBand.fixed);
+    const auto* placementHelp = shownBand.stereo ? "Which part of the stereo signal the Band processes"
+                              : shownBand.side ? "Side has no effect on a mono track. Switch the track to stereo to hear this band."
+                                               : "This band processes the mono signal. Its placement is saved for stereo.";
+    staple::setHelp (placement, placementHelp, "Stereo Placement");
     offer ({ &shape }, enabled && editing.canChangeShape (slot));
     offer ({ &frequency, &frequencyLabel }, enabled && has (field::frequency));
     offer ({ &bypass }, has (field::bypass));

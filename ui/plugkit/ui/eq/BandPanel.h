@@ -106,7 +106,7 @@ private:
     // What updateAvailability() follows of the Band and the track: it runs again only when this changes.
     struct Followed
     {
-        bool inUse = false, bypass = false, dynamicsBypass = false, dynamic = false, brickwallCut = false, stereo = false;
+        bool inUse = false, bypass = false, dynamicsBypass = false, dynamic = false, brickwallCut = false, stereo = false, side = false;
         Shape shape = Shape::Bell;
         bool fixed = false;
         bool operator== (const Followed&) const = default;

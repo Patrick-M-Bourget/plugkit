@@ -48,7 +48,7 @@ Switch a band off with the power icon at the left of its panel to compare the re
 | Gain | Positive boosts and negative cuts. The knob controls the starting gain even when dynamics are active. |
 | Q | Higher values concentrate the effect around the chosen frequency. On a cut, listen for resonance near the corner. |
 | Slope | Controls the steepness of supported shapes. On the hover card, drag the slope value or double-click to type a rate in dB/oct. Low Cut and High Cut offer Brickwall. Start gently and check transients. |
-| Stereo Placement | Stereo processes both sides. Left or Right isolates a channel. Mid addresses common material and Side addresses differences. Placement options depend on the channel format. |
+| Stereo Placement | Stereo processes both sides. Left or Right isolates a channel. Mid addresses common material and Side addresses differences. On a mono track the selector keeps showing its saved choice and cannot be edited. A Side band has no effect until the track returns to stereo. |
 | Band power | Bypasses the whole band and retains its settings. The dimmed band remains selectable. |
 | Solo | Hold to isolate the region of the input affected by this band. Release to resume normal monitoring. |
 
@@ -88,7 +88,7 @@ Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Cl
 
 **Mix** in the Output panel blends the trimmed dry input with the entire EQ response, including cuts. Start at 100% and turn down to soften the effect. Auto Gain compensation scales with Mix. Solo and detection audition remain audible at 0% Mix.
 
-Drag the **Out** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Hover over Out to see the estimated correction in the help strip. It updates when the EQ curve or host sample rate changes. The footer keeps showing your manual trim. Check the output meter for headroom. Pan and Pan Mode are disabled on mono tracks.
+Drag the **Out** readout vertically for level or click for the panel. Double-click the readout for 0 dB. The outer ring pans. L/R balances left and right, M/S balances common and difference signals. Double-click the ring to centre it. Phase Invert reverses polarity. Auto Gain estimates level compensation and does not track each dynamic move. Hover over Out to see the estimated correction in the help strip. It updates when the EQ curve or host sample rate changes. The footer keeps showing your manual trim. Check the output meter for headroom. On a mono track both pan rings and Pan Mode are hidden. Their saved settings return with stereo playback.
 
 ## Workflows
 

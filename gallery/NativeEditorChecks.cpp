@@ -193,6 +193,101 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
     const int pageAt = args.indexOf ("--page");
     const auto only = pageAt >= 0 ? args[pageAt + 1] : juce::String();
     if (pageAt >= 0 && ! findProduct (only)) return false;
+    // Use the real Gallery selector, including editor teardown, processor
+    // reuse and stereo restoration. Run independently from stereo fixtures.
+    if (args.contains ("--mono"))
+    {
+        auto failed = [] (int line) { std::cerr << "Mono check failed at line " << line << std::endl; return false; };
+        GalleryView view (fallback);
+        root.addAndMakeVisible (view);
+        root.setSize (1440, 1024);
+        view.setBounds (root.getLocalBounds());
+        auto* format = first<staple::SegmentedSwitch> (view, "Input format");
+        auto* accents = first<juce::ComboBox> (view, "Accent");
+        if (! format || ! accents) return failed (__LINE__);
+        for (const auto& test : cases)
+        {
+            const juce::String slug (test.slug);
+            if (! findProduct (slug) || (only.isNotEmpty() && only != slug)) continue;
+            const auto found = std::find_if (pages().begin(), pages().end(), [&] (const PageInfo& item) { return item.slug == slug; });
+            if (found == pages().end()) return failed (__LINE__);
+            std::cout << "Checking mono " << slug << std::endl;
+            view.show (static_cast<int> (found - pages().begin()), State::rest);
+            if (! format->isShowing()) return failed (__LINE__);
+            auto* page = first<Page> (view);
+            if (! page || ! page->liveStudies()) return failed (__LINE__);
+            auto* processor = page->liveStudies()->instance.processor.get();
+            page->liveStudies()->studies->set ("input_pan", -20);
+            page->liveStudies()->studies->set ("output_pan", 30);
+            pump (100);
+            clickReadout (format->segment (1), 1);
+            pump (1350);
+            page = first<Page> (view);
+            auto* editor = first<EditorShell> (view);
+            auto* footer = first<PluginFooter> (view);
+            const bool expanded = slug == "reverb1";
+            if (! page || ! editor || ! footer || ! footer->hasInput() || processor != editor->getAudioProcessor()
+                || processor->getMainBusNumInputChannels() != 1 || processor->getMainBusNumOutputChannels() != (expanded ? 2 : 1))
+                return failed (__LINE__);
+            auto save = [&] (const juce::String& suffix, juce::Component& target) {
+                juce::MemoryOutputStream png;
+                if (! juce::PNGImageFormat().writeImageToStream (target.createComponentSnapshot (target.getLocalBounds()), png)
+                    || ! folder.getChildFile (slug + "-mono" + suffix + ".png").replaceWithData (png.getData(), png.getDataSize())) ok = false;
+            };
+            if (slug == "limiter1")
+            {
+                auto* drive = first<PeakMeter> (*editor, "Drive", true);
+                auto* out = first<PeakMeter> (*editor, "Output", true);
+                auto* strip = first<LimiterStrip> (*editor);
+                if (! drive || ! out || ! strip || drive->bars() != 1 || out->bars() != 1
+                    || strip->releaseLinkRing().isEnabled()) return failed (__LINE__);
+            }
+            save ("", *editor);
+            if (slug == "delay1")
+            {
+                auto* graph = first<DelayVisualizer> (*editor);
+                if (! graph || first<FooterSelector> (*editor, "Stereo", true)
+                    || first<staple::SegmentedSwitch> (*editor, "Time Channel", true)) return failed (__LINE__);
+                graph->viewSwitch().segment (1).onClick();
+                pump (200);
+                if (graph->view() != DelayVisualizer::View::field || graph->widthControl (true).isShowing() || graph->widthControl (false).isShowing()) return failed (__LINE__);
+                save ("-field", *editor);
+                graph->viewSwitch().segment (0).onClick();
+            }
+            footer->inputReadout().onClick();
+            pump (180);
+            auto* input = footer->inputPopover().inputPanRing();
+            if (! input || input->isShowing() != expanded || input->isInteractive() != expanded) return failed (__LINE__);
+            save ("-input", *editor);
+            footer->outputReadout().onClick();
+            pump (180);
+            auto* output = footer->outputPopover().outputPanRing();
+            if (! output || output->isShowing() != expanded || output->isInteractive() != expanded) return failed (__LINE__);
+            save ("-output", *editor);
+            footer->outputReadout().onClick();
+            view.setSize (960, 600);
+            if (format->getRight() + 60 > accents->getX() || accents->getWidth() < 90) return failed (__LINE__);
+            pump (80);
+            if (slug == "delay1") save ("-gallery", view);
+            clickReadout (format->segment (0), 1);
+            pump (220);
+            editor = first<EditorShell> (view);
+            footer = first<PluginFooter> (view);
+            if (! editor || ! footer || processor != editor->getAudioProcessor() || processor->getMainBusNumInputChannels() != 2)
+                return failed (__LINE__);
+            footer->inputReadout().onClick();
+            pump (100);
+            input = footer->inputPopover().inputPanRing();
+            if (! input || ! input->isInteractive() || std::abs (input->getValue() + 20) > 0.01) return failed (__LINE__);
+            footer->outputReadout().onClick();
+            pump (100);
+            output = footer->outputPopover().outputPanRing();
+            if (! output || ! output->isInteractive() || std::abs (output->getValue() - 30) > 0.01) return failed (__LINE__);
+            view.setBounds (root.getLocalBounds());
+            std::cout << slug << " mono and stereo recall passed" << std::endl;
+        }
+        return ok;
+    }
     const bool ioOnly = args.contains ("--io");
     const bool menusOnly = args.contains ("--menus") || ioOnly;
     for (int pass = 0; pass < (menusOnly ? 1 : 2); ++pass)

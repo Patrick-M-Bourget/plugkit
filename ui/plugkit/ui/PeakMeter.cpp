@@ -89,13 +89,24 @@ void PeakMeter::clearHold()
     moving = true;
 }
 
+void PeakMeter::setMono (bool mono)
+{
+    if (monoInput == mono || shown.size() != 2) return;
+    monoInput = mono;
+    clearHold();
+    repaint();
+}
+
 void PeakMeter::tick (double seconds)
 {
     const bool tp = settings.truePeak && settings.truePeak();
     bool changed = tp != readsTruePeak || lastReset != *resetSerial;
     if (changed) clearHold();
     readsTruePeak = tp;
-    for (size_t i = 0; i < shown.size(); ++i)
+    // History readers latch the loudest frame until consumed. Keep the
+    // inactive lane drained so its old peak cannot return on stereo recall.
+    if (monoInput && ! settings.peakDb) readings[1]->next (seconds);
+    for (size_t i = 0; i < static_cast<size_t> (bars()); ++i)
     {
         const double peak = settings.peakDb ? settings.peakDb (static_cast<int> (i)) : readings[i]->next (seconds);
         const double raw = std::max ({ rest(), peak, shown[i] - LevelBallistics::fallDbPerSecond * seconds });
@@ -317,7 +328,7 @@ juce::String PeakMeter::describe() const
         return (db <= rest() ? juce::String ("-inf") : valueText::signedDb (db, { .unit = false })) + " " + unit();
     };
     for (int b = 0; b < bars(); ++b)
-        parts.add ((b < settings.barNames.size() ? settings.barNames[b] + " " : juce::String()) + spoken (shownDb (b)));
+        parts.add ((! monoInput && b < settings.barNames.size() ? settings.barNames[b] + " " : juce::String()) + spoken (shownDb (b)));
     parts.add ("Peak " + spoken (held));
     return parts.joinIntoString (", ");
 }

@@ -154,4 +154,6 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and watch the marke
 
 ## Reference
 
+On a mono track, both balance rings and Pan Mode are hidden. The [mono output tray](images/noise1-mono-output.png) keeps Output Gain, Mix, polarity and Auto Gain available. Stereo restores your saved balance settings.
+
 Noise1 supports mono and stereo at 44.1–192 kHz. Quality and the Learn, Clear Profile and audition commands are outside the automation parameter list. A/B stores separate requested quality settings and profiles. A user `.noise1preset` includes its profile and can replace the current measurement, including with an empty one. The four factory starting points keep your existing measurement. Mix defaults to 100%. The input and output trims start at 0 dB with pan centred, L/R balance selected, polarity unchanged and Auto Gain off.

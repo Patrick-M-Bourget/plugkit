@@ -97,7 +97,9 @@ public:
     static juce::StringArray scaleNames (const std::vector<Scale>& scales);
     // Sets a level meter's scale: its range, its labels' step and offset (a reduction meter ignores it).
     void setScale (const Scale& scale);
-    int bars() const { return static_cast<int> (shown.size()); }
+    // The first lane is the mono signal. A format change clears stale held peaks.
+    void setMono (bool mono);
+    int bars() const { return monoInput ? 1 : static_cast<int> (shown.size()); }
     // A bar's level as shown, and its held-peak tick.
     double shownDb (int bar) const { return shown[static_cast<size_t> (bar)]; }
     double tickDb (int bar) const { return ticks[static_cast<size_t> (bar)]; }
@@ -151,7 +153,7 @@ private:
     void clearHold();
     std::shared_ptr<unsigned> resetSerial = std::make_shared<unsigned> (0);
     unsigned lastReset = 0;
-    bool readsTruePeak = false;
+    bool readsTruePeak = false, monoInput = false;
     double held;
     bool moving = false;
 };
