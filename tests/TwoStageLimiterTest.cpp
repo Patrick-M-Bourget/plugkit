@@ -3,7 +3,8 @@
 // reports is the one the audio has (and 0 with Lookahead 0, Oversampling Off and True Peak off), audio under the
 // Ceiling with Inflate and Clip off comes out as it went in, Delta and the output add up to the input, Unity brings the
 // output back to the input's loudness, the Output section plays before the catch so not even +36 dB of Output Gain
-// passes the Ceiling, and it allocates nothing as it plays and its settings move.
+// passes the Ceiling, Mix blends the dry branch with the limited one, Auto Gain cancels the Gain on the Wet branch,
+// and it allocates nothing as it plays and its settings move.
 
 #include "plugkit/Loudness.h"
 #include "plugkit/TwoStageLimiter.h"
@@ -537,4 +538,183 @@ TEST_CASE ("The limiter allocates nothing as it plays and its settings, Oversamp
         limiter.process ({ pointers.data(), 2, 512 });
     }
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("Two-stage Mix 0 passes the dry input delayed bit for bit and the catch still holds it")
+{
+    const double sampleRate = 48000.0;
+    SECTION ("Quiet: the dry input delayed bit for bit")
+    {
+        const auto oversampling = GENERATE (Oversampling::x1, Oversampling::x4);
+        const bool truePeak = GENERATE (false, true);
+        const double lookaheadMs = GENERATE (0.0, 1.0);
+        CAPTURE (oversampling, truePeak, lookaheadMs);
+        auto settings = loudSettings();
+        settings.oversampling = oversampling;
+        settings.truePeak = truePeak;
+        settings.lookaheadMs = lookaheadMs;
+        settings.mix = 0.0;
+        const auto input = test::pinkNoise (2, static_cast<int> (sampleRate), -48.0, 3);
+        const auto out = limited (input, sampleRate, settings);
+        const int latency = TwoStageLimiter::latencySamples (sampleRate, oversampling, lookaheadMs, truePeak);
+        const auto expected = test::delayed (input, latency);
+        bool same = true;
+        for (std::size_t ch = 0; ch < out.size(); ++ch)
+            for (std::size_t i = 0; i < out[ch].size(); ++i)
+                same = same && out[ch][i] == expected[ch][i];
+        CHECK (same);
+    }
+    SECTION ("Loud: the catch still holds it")
+    {
+        auto settings = loudSettings();
+        settings.ceilingDb = -6.0;
+        settings.truePeak = false;
+        settings.mix = 0.0;
+        const auto input = loudMaterial (sampleRate);
+        const auto out = limited (input, sampleRate, settings);
+        CHECK (dbOf (test::samplePeak (input)) > -6.0);
+        CHECK (dbOf (test::samplePeak (out)) <= -6.0 + 1.0e-4);
+    }
+}
+
+TEST_CASE ("Two-stage Mix blends dry and wet and Auto Gain cancels the Gain on the wet branch")
+{
+    const double sampleRate = 48000.0;
+    const auto input = test::pinkNoise (2, static_cast<int> (sampleRate), -48.0, 3);
+    const int latency = TwoStageLimiter::latencySamples (sampleRate, Oversampling::x1, 1.0, true);
+    const auto delayedInput = test::delayed (input, latency);
+    auto quietSettings = [&] (double gainDb, double mix) {
+        auto settings = loudSettings();
+        settings.gainDb = gainDb;
+        settings.mix = mix;
+        settings.oversampling = Oversampling::x1;
+        settings.lookaheadMs = 1.0;
+        settings.truePeak = true;
+        return settings;
+    };
+    auto worstError = [&] (const test::Channels& out, double scale) {
+        double worst = 0.0;
+        for (std::size_t ch = 0; ch < out.size(); ++ch)
+            for (std::size_t i = 0; i < out[ch].size(); ++i)
+                worst = std::max (worst, std::abs (static_cast<double> (out[ch][i]) - scale * delayedInput[ch][i]));
+        return worst;
+    };
+    SECTION ("Gain 6, mix 0.5: half dry and half a Gain-6 wet branch")
+    {
+        auto settings = quietSettings (6.0, 0.5);
+        const auto out = limited (input, sampleRate, settings);
+        const double expected = 0.5 + 0.5 * test::gainOf (6.0);
+        CHECK (worstError (out, expected) < 1.0e-6);
+    }
+    SECTION ("Gain 12, mix 1, Auto Gain: the wet branch cancels the Gain")
+    {
+        auto settings = quietSettings (12.0, 1.0);
+        settings.autoGain = true;
+        const auto out = limited (input, sampleRate, settings);
+        CHECK (worstError (out, 1.0) < 1.0e-6);
+    }
+    SECTION ("Gain 12, mix 0.5, Auto Gain: both the dry and the wet branch are input-level")
+    {
+        auto settings = quietSettings (12.0, 0.5);
+        settings.autoGain = true;
+        const auto out = limited (input, sampleRate, settings);
+        CHECK (worstError (out, 1.0) < 1.0e-6);
+    }
+    SECTION ("Auto Gain: past and below the Gain, still input-level")
+    {
+        auto settings = quietSettings (30.0, 1.0);
+        settings.autoGain = true;
+        CHECK (worstError (limited (input, sampleRate, settings), 1.0) < 1.0e-6);
+        settings.gainDb = -6.0;
+        CHECK (worstError (limited (input, sampleRate, settings), 1.0) < 1.0e-6);
+    }
+    SECTION ("Mix past its ends acts as the ends")
+    {
+        auto settings = quietSettings (6.0, 1.0);
+        const auto atOne = limited (input, sampleRate, settings);
+        settings.mix = 1.5;
+        const auto pastOne = limited (input, sampleRate, settings);
+        settings.mix = 0.0;
+        const auto atZero = limited (input, sampleRate, settings);
+        settings.mix = -0.5;
+        const auto pastZero = limited (input, sampleRate, settings);
+        bool same = true;
+        for (std::size_t ch = 0; ch < atOne.size(); ++ch)
+            for (std::size_t i = 0; i < atOne[ch].size(); ++i)
+                same = same && pastOne[ch][i] == atOne[ch][i];
+        CHECK (same);
+        same = true;
+        for (std::size_t ch = 0; ch < atZero.size(); ++ch)
+            for (std::size_t i = 0; i < atZero[ch].size(); ++i)
+                same = same && pastZero[ch][i] == atZero[ch][i];
+        CHECK (same);
+    }
+    SECTION ("Loud material with Delta: the output and Delta add up")
+    {
+        const bool truePeak = GENERATE (false, true);
+        CAPTURE (truePeak);
+        auto settings = loudSettings();
+        settings.mix = 0.5;
+        settings.truePeak = truePeak;
+        const auto loud = loudMaterial (sampleRate);
+        const int latency = TwoStageLimiter::latencySamples (sampleRate, settings.oversampling, settings.lookaheadMs, settings.truePeak);
+        const auto loudDelayed = test::delayed (loud, latency);
+        const double gain = test::gainOf (12.0);
+        // Out plus Delta, with Auto Gain and without it, delta off and delta on.
+        auto evaluate = [&] (bool autoGain) {
+            auto run = settings;
+            run.autoGain = autoGain;
+            const auto out = limited (loud, sampleRate, run);
+            run.delta = true;
+            const auto delta = limited (loud, sampleRate, run);
+            double worst = 0.0;
+            for (std::size_t ch = 0; ch < out.size(); ++ch)
+                for (std::size_t i = 0; i < out[ch].size(); ++i)
+                    worst = std::max (worst, std::abs (static_cast<double> (out[ch][i]) + static_cast<double> (delta[ch][i]) - (autoGain ? 1.0 : 0.5 + 0.5 * gain) * loudDelayed[ch][i]));
+            return worst;
+        };
+        CHECK (evaluate (false) < 1.0e-5);
+        CHECK (evaluate (true) < 1.0e-5);
+    }
+}
+
+TEST_CASE ("Two-stage Mix takes its dry branch from the dry source when one is given")
+{
+    const double sampleRate = 48000.0;
+    const auto input = test::pinkNoise (2, 1024, -20.0, 9);
+    const auto dry = test::stereo (test::sine (440.0, -20.0, sampleRate, 1024));
+    auto run = [&] (double mix, bool withDry) {
+        TwoStageSettings settings;
+        settings.oversampling = Oversampling::x1;
+        settings.lookaheadMs = 0.0;
+        settings.truePeak = false;
+        settings.ceilingDb = 0.0;
+        settings.mix = mix;
+        TwoStageLimiter limiter;
+        limiter.prepare (sampleRate, 2, 512, settings);
+        auto audio = input;
+        const float* dryPointers[2] { dry[0].data(), dry[1].data() };
+        float* pointers[2] { audio[0].data(), audio[1].data() };
+        limiter.process ({ pointers, 2, 1024 }, withDry ? dryPointers : nullptr);
+        return audio;
+    };
+    SECTION ("Mix 0: the output is the dry source, bit for bit")
+    {
+        const auto out = run (0.0, true);
+        bool same = true;
+        for (std::size_t ch = 0; ch < dry.size(); ++ch)
+            for (std::size_t i = 0; i < dry[ch].size(); ++i)
+                same = same && out[ch][i] == dry[ch][i];
+        CHECK (same);
+    }
+    SECTION ("Mix 1: the output is the same block run without a dry source, bit for bit")
+    {
+        const auto outWithDry = run (1.0, true);
+        const auto outWithoutDry = run (1.0, false);
+        bool same = true;
+        for (std::size_t ch = 0; ch < outWithDry.size(); ++ch)
+            for (std::size_t i = 0; i < outWithDry[ch].size(); ++i)
+                same = same && outWithDry[ch][i] == outWithoutDry[ch][i];
+        CHECK (same);
+    }
 }
