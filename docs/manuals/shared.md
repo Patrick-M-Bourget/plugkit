@@ -67,7 +67,7 @@ The outer control can have a different purpose from the centre. In Comp1 the rin
 
 In Comp1, Gate1, Delay1 and Reverb1, the **Key** menu beside **In** selects the trigger source. EQ1 keeps this choice on each dynamic band.
 
-In Comp1 and Gate1, open **Detector** and drag a dimmed node to activate its filter. Hovering or selecting alone leaves it off. Click again to cycle through overlapping nodes. Tab to a node and use the arrow keys to adjust it, Space to toggle power or Return or F2 to reach its card. Escape closes the card. In EQ1, bypassed bands stay off when you move the other bands.
+In Comp1 and Gate1, open **Detector** and drag a dimmed node to activate its filter. Hovering or selecting alone leaves it off. If you press the node and change your mind, press Escape before moving the pointer. Release and start a fresh drag when ready. Click again to cycle through overlapping nodes. Tab to a node and use the arrow keys to adjust it, Space to toggle power or Return or F2 to reach its card. Escape closes the card. In EQ1, bypassed bands stay off when you move the other bands.
 
 Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Press and hold the primary mouse button, or Tab to the headphones and hold Space. Release to return to the mix. Moving the pointer over the button while holding Space keeps the audition running. Moving keyboard focus away, hiding the control or losing the selected input ends the hold. Press again to listen. If your host uses Space for playback, use the mouse.
 
@@ -84,6 +84,8 @@ Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and
 The power symbol at the far right of the **header** bypasses the whole plugin. A red power icon and dimmed editor indicate bypass. Live displays settle. You can still edit settings, so check levels before turning processing back on. Host bypass can behave differently if the DAW stops sending audio to the plugin.
 
 A power icon on a knob, beside it or in a section controls that local process. In Noise1, click the symbol on the knob face or focus the knob and press Space. Drag the value to adjust it, or press F2 to type. Settings are retained when switching it off. An active local power icon uses the product accent. Inactive sections dim their controls. Tab skips unavailable settings and still reaches power switches and controls that activate on edit. Some controls are shared. Turning off Gate in a delay leaves Duck available. In Comp1, changing the Colour amount turns it back on. In Noise1, changing Hum mode, Frequency, Depth, Q or Harmonics turns Hum on. One Undo restores the previous setting and power state. If a control stays dim after you switch on, check the mode, routing or profile required in the product guide. Automatic timing, sync, solo, audition and freeze change how the plugin operates. They do not all switch a process off.
+
+**When automation moves a knob.** In Noise1, a host change can leave Frequency at [50 Hz with Hum off](images/noise1-hum-automated.png). Holding the pointer still keeps that value. The next drag starts there. For comparison, start with Hum off at 60 Hz and enter [50 Hz yourself](images/noise1-hum-edit.png). The harmonic lines appear. One Undo returns to 60 Hz with Hum off.
 
 ## Read the meters
 

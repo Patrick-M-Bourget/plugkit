@@ -18,7 +18,7 @@ See [Shared controls](shared.md) for presets, undo, A/B, global bypass and scali
 
 Input trim and pan feed the dry and processed paths. On the processed path the optional DC Filter removes offset. Gain feeds Inflate, Clip and the two limiting stages. The transient stage catches brief peaks and the slower stage manages sustained reduction. Oversampling runs this part of the chain at a higher rate.
 
-Mix blends the time-aligned input and processed signal. Output gain, pan and polarity come before a final peak catch. Even 0% Mix stays under the ceiling during normal playback. A positive output trim can therefore cause more limiting. Unity and Delta change what you hear after the catch. Dither follows. Global bypass crossfades to the unprocessed input delayed by the reported latency, so the two paths stay aligned.
+Mix blends the time-aligned input and processed signal. Output gain, pan and polarity come before a final peak catch. Even 0% Mix stays under the ceiling during normal playback. For example, set Ceiling to −3 dB and raise Out. Even at 0% Mix, peaks above −3 dB still trigger the final catch. Use header bypass to hear the original input. Unity and Delta change what you hear after the catch. Dither follows. Global bypass crossfades to the unprocessed input delayed by the reported latency, so the two paths stay aligned.
 
 ## Controls
 

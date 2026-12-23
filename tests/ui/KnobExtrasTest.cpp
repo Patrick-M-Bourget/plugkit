@@ -342,6 +342,81 @@ TEST_CASE ("Wheel power lives above the numeric readout and leaves drag, reset a
     CHECK (spoken() == saved);
 }
 
+TEST_CASE ("Only primary clicks toggle face power and a host change cancels a pending click or drag")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Wheel wheel (host.parameter (TestProcessor::mixId), "Amount", staple::tokens::knob::refined::large);
+    host.editor->addAndMakeVisible (wheel);
+    wheel.setBounds (40, 200, wheel.idealWidth(), wheel.idealHeight());
+    auto& knob = wheel.knob();
+    auto power = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    const auto glyph = knob.getLocalPoint (&wheel, wheel.powerBounds().getCentre());
+    const auto centre = knob.getFaceCentre();
+    const auto down = [&] { knob.mouseDown (harness::mouseEvent (knob, glyph, held, glyph)); };
+    const auto up = [&] { knob.mouseUp (harness::mouseEvent (knob, glyph, {}, glyph)); };
+    const auto checkIgnored = [&] (juce::ModifierKeys mods) {
+        knob.mouseDown (harness::mouseEvent (knob, glyph, mods, glyph));
+        up();
+        CHECK_FALSE (knob.isPowerOn());
+    };
+    checkIgnored (juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier));
+    checkIgnored (held.withFlags (juce::ModifierKeys::rightButtonModifier));
+   #if JUCE_MAC
+    checkIgnored (held.withFlags (juce::ModifierKeys::ctrlModifier));
+   #endif
+
+    // Releasing a click must not undo the host's new setting in either direction.
+    for (const float next : { 1.0f, 0.0f })
+    {
+        down();
+        host.set (TestProcessor::invertId, next);
+        up();
+        CHECK (knob.isPowerOn() == (next > 0.5f));
+    }
+
+    host.set (TestProcessor::invertId, 1.0f);
+    host.set (TestProcessor::mixId, 50.0f);
+    host.settle();
+    const auto start = knob.getValue();
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre));
+    knob.mouseDrag (harness::mouseEvent (knob, glyph, held, centre));
+    const auto atPower = knob.getValue();
+    CHECK (atPower > start);
+    CHECK (knob.isPowerOn());
+    host.set (TestProcessor::invertId, 0.0f);
+    host.set (TestProcessor::invertId, 1.0f);
+    knob.mouseDrag (harness::mouseEvent (knob, centre, held, centre));
+    knob.mouseUp (harness::mouseEvent (knob, centre, {}, centre));
+    CHECK_THAT (knob.getValue(), WithinAbs (atPower, 0.001));
+    CHECK (knob.isPowerOn());
+}
+
+TEST_CASE ("The first drag from a power glyph stays live after activation and commits one edit")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::LabelledKnob drive (host.parameter (TestProcessor::mixId), "Drive", 64.0f);
+    host.editor->addAndMakeVisible (drive);
+    auto& knob = drive.knob();
+    drive.setBounds (40, 200, knob.getIdealSize(), drive.idealHeight());
+    auto power = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    power->activateOnEdit (knob);
+    auto& history = host.processor.editHistory();
+    const auto before = history.undoSteps();
+    const auto centre = knob.getFaceCentre();
+    const auto end = centre.translated (0.0f, 60.0f);
+    knob.mouseDown (harness::mouseEvent (knob, centre, held, centre));
+    knob.mouseDrag (harness::mouseEvent (knob, centre.translated (0.0f, 20.0f), held, centre));
+    const auto first = knob.getValue();
+    REQUIRE (knob.isPowerOn());
+    knob.mouseDrag (harness::mouseEvent (knob, end, held, centre));
+    knob.mouseUp (harness::mouseEvent (knob, end, {}, centre));
+    CHECK (knob.getValue() < first);
+    REQUIRE (history.undoSteps() == before + 1);
+    history.undo();
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK_THAT (knob.getValue(), WithinAbs (100, 0.001));
+}
+
 TEST_CASE ("A knob's power glyph is amber while on and grey while off, and its arc dims while off")
 {
     harness::OpenEditor<TestProcessor> host;

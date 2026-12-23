@@ -264,6 +264,33 @@ TEST_CASE ("A detector cut wakes only for a meaningful single-node edit and undo
     CHECK_FALSE (parameters.read (1).eq.bypass);
 }
 
+TEST_CASE ("Cancelling a dormant detector press prevents a late drag from waking the filter")
+{
+    Host host;
+    auto& display = host.display();
+    auto& parameters = host.ed().parameters;
+    parameters.setDetector (1, *parameters.state().getParameter ("band2_bypass"));
+    host.set ("low_cut", 100);
+    host.settle();
+    const auto node = host.handle (1);
+    const auto end = node.translated (65, 0);
+    const auto held = juce::ModifierKeys::leftButtonModifier;
+    const int before = host.ed().history.undoSteps();
+    display.mouseDown (harness::mouseEvent (display, node, held));
+    SECTION ("Escape before motion") { CHECK (display.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey))); }
+    SECTION ("The layer is hidden and restored")
+    {
+        display.setVisible (false);
+        display.setVisible (true);
+    }
+    SECTION ("Focus leaves the display") { display.focusLost (juce::Component::focusChangedByTabKey); }
+    display.mouseDrag (harness::mouseEvent (display, end, held, node));
+    display.mouseUp (harness::mouseEvent (display, end, {}, node));
+    CHECK (parameters.read (1).eq.bypass);
+    CHECK_THAT (host.value ("low_cut"), WithinRel (100.0f, 1.0e-4f));
+    CHECK (host.ed().history.undoSteps() == before);
+}
+
 TEST_CASE ("EQ card keys enter an ordinary or fixed node and Escape unwinds typing before the card")
 {
     Host host;
@@ -385,6 +412,16 @@ TEST_CASE ("Page scrolling over a selected EQ band preserves Q and the undo hist
     host.settle();
     host.doubleClick (graph.getLocalBounds().getCentre().toFloat());
     host.settle();
+    auto& parameters = host.ed().parameters;
+    SECTION ("Ordinary band") {}
+    SECTION ("Dormant detector")
+    {
+        parameters.setFixed (2, {});
+        parameters.setDetector (2, *parameters.state().getParameter ("band3_bypass"));
+        host.settle();
+        REQUIRE (parameters.read (2).eq.bypass);
+    }
+    const bool dormant = parameters.read (2).eq.bypass;
     const auto point = host.handle (2);
     const auto q = [&] { return host.ed().parameters.read (2).eq.q; };
     const auto original = q();
@@ -410,11 +447,20 @@ TEST_CASE ("Page scrolling over a selected EQ band preserves Q and the undo hist
     CHECK (host.ed().history.undoSteps() == steps);
     CHECK_THAT (q(), WithinRel (original, 1.0e-5));
     wheel.deltaX = 0.0f;
+    if (dormant)
+    {
+        // Intentional wheel edits on empty graph space cannot wake the selected detector.
+        graph.mouseWheelMove (harness::mouseEvent (graph, { 15, 15 }, juce::ModifierKeys::shiftModifier), wheel);
+        CHECK (parameters.read (2).eq.bypass);
+        CHECK (host.ed().history.undoSteps() == steps);
+    }
     turn (juce::ModifierKeys::shiftModifier);
+    CHECK_FALSE (parameters.read (2).eq.bypass);
     CHECK (q() < original);
     CHECK (host.ed().history.undoSteps() == steps + 1);
     host.ed().history.undo();
     CHECK_THAT (q(), WithinRel (original, 1.0e-5));
+    CHECK (parameters.read (2).eq.bypass == dormant);
     viewport.setViewedComponent (nullptr, false);
     host.ed().addAndMakeVisible (graph);
 }

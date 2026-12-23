@@ -4,6 +4,12 @@ Where to find a UI piece before building one, with the switch that turns on any 
 
 **Keep it current:** a PR that adds a component, renames one, or adds or removes an opt-in setter updates this page in the same PR. The weekly drift check fixes what slips through.
 
+## First edits and host updates
+
+Use the existing `KeyboardSlider` first-edit binding for a dormant amount. A stationary press must leave host automation in control. Rebase movement on the latest parameter value and group a real change with activation in one Undo step. Keep explicit power actions separate from dragging a value. Test a host update between press and release on `Knob` and `PowerToggle`. A secondary click must leave power and values alone.
+
+Use `EqDisplay` and `HoverCard` together for detector editing. Selecting a dormant node is safe. The first drag owns the edit. Escape, loss of focus or hiding the view cancels a pending node drag. Check these cases in `EqDisplayTest`, `HoverCardTest` and the production editor checks.
+
 ## Designing plugins in the Gallery
 
 The Gallery is the primary place to try a plugin UI before building the plugin. Aim for one playable editor per plugin with its individual components and composite views available separately on the same page. Use the shared controls, keep settings linked, and provide generated input for metering and interaction. Make it possible to evaluate the layout, workflow, themes, tooltips and keyboard controls here. Document any simulation or difference from the shipping plugin. Verify audio processing and host integration in the actual plugin.

@@ -282,6 +282,13 @@ TEST_CASE ("A double-click on the Key Meter's Gate Threshold line sets it back t
     host.settle();
     auto& meter = *host.meter;
     const juce::Point<float> at { meter.barArea().getCentreX(), *meter.thresholdY() };
+    const auto popup = juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier);
+    meter.mouseDown (harness::mouseEvent (meter, at, popup, at));
+    meter.mouseDrag (harness::mouseEvent (meter, at.translated (0, 15), popup, at));
+    meter.mouseUp (harness::mouseEvent (meter, at, {}, at));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-12.0, 0.01));
+    meter.mouseDoubleClick (harness::mouseEvent (meter, at, popup, at, 2));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-12.0, 0.01));
     drag (meter, at, {});
     meter.mouseDown (harness::mouseEvent (meter, at, juce::ModifierKeys::leftButtonModifier, at, 2));
     meter.mouseDoubleClick (harness::mouseEvent (meter, at, juce::ModifierKeys::leftButtonModifier, at, 2));

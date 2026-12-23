@@ -15,6 +15,7 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/GainReductionMeter.h"
 #include "plugkit/ui/LimiterStrip.h"
 #include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/LimiterDisplay.h"
@@ -53,6 +54,38 @@ T* first (juce::Component& parent, const juce::String& name = {}, bool showingOn
         if (auto* found = first<T> (*c, name, showingOnly)) return found;
     }
     return nullptr;
+}
+
+// Report the host surface from the same processor and bindings we test.
+// A factory default is not necessarily a neutral setting. Momentary editor
+// actions have no host parameter and are covered by the interaction checks.
+bool writeParameterInventory (const LiveStudies& live, const juce::File& file)
+{
+    juce::Array<juce::var> rows;
+    for (auto* parameter : live.instance.processor->getParameters())
+    {
+        auto* named = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter);
+        if (! named || named->paramID.isEmpty()) return false;
+        auto row = juce::DynamicObject::Ptr (new juce::DynamicObject());
+        row->setProperty ("product", live.factory.name);
+        row->setProperty ("id", named->paramID);
+        row->setProperty ("name", named->getName (128));
+        row->setProperty ("unit", named->getLabel());
+        row->setProperty ("defaultText", named->getText (named->getDefaultValue(), 128));
+        row->setProperty ("automatable", named->isAutomatable());
+        juce::Array<juce::var> studies;
+        for (const auto& [id, binding] : live.bindings)
+            if (&binding.product == named)
+            {
+                auto study = juce::DynamicObject::Ptr (new juce::DynamicObject());
+                study->setProperty ("id", id);
+                study->setProperty ("inverted", binding.inverted);
+                studies.add (study.get());
+            }
+        row->setProperty ("studies", studies);
+        rows.add (row.get());
+    }
+    return ! rows.isEmpty() && file.replaceWithText (juce::JSON::toString (rows));
 }
 
 // Check the actual parameters after APVTS construction, including controls
@@ -343,7 +376,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             Page page (info, fallback, State::rest, pass == 0 ? 1550 : 930, pass == 0 ? nullptr : &sessions);
             if (! page.liveStudies()) return false;
             auto& studies = *page.liveStudies()->studies;
-            if (pass == 0 && ! checkStudies (*page.liveStudies())) ok = false;
+            if (pass == 0)
+            {
+                if (! checkStudies (*page.liveStudies())) ok = false;
+                if (! writeParameterInventory (*page.liveStudies(), folder.getChildFile (info.slug + "-parameters.json")))
+                {
+                    std::cerr << info.slug << " failed to write parameter inventory" << std::endl;
+                    ok = false;
+                }
+            }
             root.setSize (page.getWidth(), page.getHeight());
             root.addAndMakeVisible (page);
             page.applyState();
@@ -868,7 +909,18 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! studyAmount) return false;
                     studyAmount->knob().setValue (61, juce::sendNotificationSync);
                     check (waitFor ([&] { return std::abs (amount->knob().getValue() - 61) < 0.01; }), "pre-Learn Amount linked");
+                    // The host can change power while a click on the glyph is still pending.
+                    auto& amountDial = amount->knob();
+                    const auto glyph = amountDial.getLocalPoint (amount, amount->powerBounds().getCentre());
+                    juce::Component& target = amountDial;
+                    const auto popup = juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::rightButtonModifier;
+                    target.mouseDown (pointerAt (target, glyph, popup, 1));
+                    target.mouseUp (pointerAt (target, glyph, {}, 1));
+                    check (amountDial.isPowerOn(), "popup click leaves Amount on");
+                    target.mouseDown (pointerAt (target, glyph, juce::ModifierKeys::leftButtonModifier, 1));
                     set ("denoise_enabled", 0);
+                    pump (100);
+                    target.mouseUp (pointerAt (target, glyph, {}, 1));
                     check (waitFor ([&] { return ! amount->knob().isPowerOn() && ! algorithm->isEnabled(); }), "Denoise off");
                     save ("-off");
                     set ("denoise_amount", 50);
@@ -879,6 +931,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! frequency || ! depth) return false;
                     auto& edits = processor.session().editHistory();
                     const int beforeHum = edits.undoSteps();
+                    juce::Component& freqTarget = *frequency;
+                    const auto freqPoint = frequency->getFaceCentre();
+                    const auto press = pointerAt (freqTarget, freqPoint, juce::ModifierKeys::leftButtonModifier, 1);
+                    freqTarget.mouseDown (press);
+                    set ("hum_frequency", 50);
+                    pump (100);
+                    freqTarget.mouseDrag (press);
+                    freqTarget.mouseUp (pointerAt (freqTarget, freqPoint, {}, 1));
+                    check (! depth->isPowerOn() && std::abs (frequency->getValue() - 50) < 0.01 && edits.undoSteps() == beforeHum,
+                           "stationary press preserves the host Hum value without activation");
+                    pump (160);
+                    save ("-hum-automated");
+                    set ("hum_frequency", 60);
+                    pump (100);
                     check (! depth->isPowerOn() && frequency->commitTypedText ("50"), "edit Hum from the powered-off study");
                     check (waitFor ([&] { return depth->isPowerOn() && edits.undoSteps() == beforeHum + 1; }),
                            "first Hum edit enables both panels in one step");
@@ -1916,7 +1982,23 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 {
                     const auto original = colour->getValue();
                     const auto previousSteps = history.undoSteps();
-                    check (colour->commitTypedText ("36"), "edit Colour from off");
+                    const auto edit = juce::KeyPress (juce::KeyPress::F2Key);
+                    if (! colour->keyPressed (edit)) return false;
+                    auto* colourTip = colour->getKnobTooltip();
+                    if (! colourTip || ! colourTip->getEditor()) return false;
+                    colourTip->getEditor()->setText ("36 dB");
+                    colourTip->getEditor()->keyPressed (enter);
+                    if (! colourTip->getEditor()) return false;
+                    check (colourTip->getEditor()->getHighlightedText() == "36 dB", "wrong Colour units stay selected");
+                    pump (160);
+                    save ("-colour-retry");
+                    colourTip->getEditor()->setText ("36%");
+                    colourTip->getEditor()->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                    check (! colour->isPowerOn() && history.undoSteps() == previousSteps
+                           && std::abs (colour->getValue() - original) < 0.01, "Escape leaves Colour dormant");
+                    if (! colour->keyPressed (edit) || ! colourTip->getEditor()) return false;
+                    colourTip->getEditor()->setText ("36%");
+                    colourTip->getEditor()->keyPressed (enter);
                     pump (160);
                     check (colour->isPowerOn() && std::abs (colour->getValue() - 36) < 0.01
                            && history.undoSteps() == previousSteps + 1
@@ -1955,12 +2037,23 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     return node ? eqView->getLocalPoint (node, node->getLocalBounds().getCentre()).toFloat() : juce::Point<float>();
                 };
                 const auto down = pointerAt (*eqView, nodeCentre (1), juce::ModifierKeys::leftButtonModifier, 1);
+                const auto stepsBeforeDetector = history.undoSteps();
                 eqView->mouseDown (down);
+                check (eqView->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)), "escape pending low cut press");
                 const auto drag = down.withNewPosition (down.position.translated (145, 0));
                 eqView->mouseDrag (drag);
                 eqView->mouseUp (pointerAt (*eqView, drag.position, {}, 1));
+                pump (120);
+                check (studies.parameter ("comp_hp_on").getValue() < 0.5f && history.undoSteps() == stepsBeforeDetector
+                       && std::abs (studies.parameterState().getRawParameterValue ("comp_hp_frequency")->load() - initialHz) < 0.01,
+                       "late drag after Escape leaves detector dormant");
+                save ("-detection-cancel");
+                eqView->mouseDown (down);
+                eqView->mouseDrag (drag);
+                eqView->mouseUp (pointerAt (*eqView, drag.position, {}, 1));
                 pump (240);
-                check (studies.parameter ("comp_hp_on").getValue() > 0.5f, "drag activates low cut");
+                check (studies.parameter ("comp_hp_on").getValue() > 0.5f && history.undoSteps() == stepsBeforeDetector + 1,
+                       "drag activates low cut in one edit");
                 check (wheel->getScreenBounds() == before, "Detector keeps the row in place");
                 checkFit ("detection fit");
                 save ("-detection");
@@ -2275,6 +2368,33 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 momentary.write (false);
                 pump (100);
                 check (studies.parameter (id).getValue() < 0.5f, "momentary off");
+                if (info.slug == "reverb1" && pass == 0)
+                {
+                    auto* dial = first<staple::Knob> (*editor, "Decay", true);
+                    auto* snow = first<staple::IconButton> (*editor, "Freeze", true);
+                    if (! dial || ! snow) return false;
+                    auto& decay = studies.parameter ("decay");
+                    const auto storedDecay = decay.getValue();
+                    studies.set ("decay", 20);
+                    pump (300);
+                    editor->helpStrip().showHelpOf (dial);
+                    pump (160);
+                    check (editor->helpStrip().shown().text.contains ("Infinite") && ! momentary.read(),
+                           "Infinite keeps accepting new sound without Freeze");
+                    save ("-infinite");
+                    studies.set (id, 1);
+                    pump (250);
+                    editor->helpStrip().showHelpOf (snow);
+                    pump (160);
+                    check (snow->isLit() && editor->helpStrip().shown().text.contains ("block new input"),
+                           "Freeze blocks new input even at Infinite");
+                    save ("-infinite-frozen");
+                    studies.set (id, 0);
+                    pump (160);
+                    editor->helpStrip().showHelpOf (nullptr);
+                    check (! momentary.read() && decay.getValue() > 0.999f, "unfreezing preserves Infinite");
+                    decay.setValueNotifyingHost (storedDecay);
+                }
             }
             if (info.slug == "gate1")
             {
@@ -2858,6 +2978,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                    && folder.getChildFile (slug + suffix).replaceWithData (frame.getData(), frame.getDataSize());
         };
         if (! capture ("-sidechain.png")) return false;
+        if (slug == "gate1")
+        {
+            auto* gr = first<GainReductionMeter> (*editor, {}, true);
+            if (! gr) return false;
+            listen->keyStateChanged (false);
+            auto& host = *page.liveStudies()->studies;
+            // Send silence through an enabled bus. The two modes respond in
+            // opposite directions even though the same key and amount are used.
+            host.set ("range", 24);
+            host.set ("gate_mode", 0);
+            // Wait out the earlier depth before capturing the new meter reading.
+            for (int n = 0; n < 100 && std::abs (gr->shownDb() - 24.0) > 0.5; ++n) pump (50);
+            pump (260);
+            verify (std::abs (gr->shownDb() - 24.0) <= 0.5, "silent key closes the gate to the selected depth");
+            if (! capture ("-silent-gate.png")) return false;
+            host.set ("gate_mode", 1);
+            for (int n = 0; n < 100 && gr->shownDb() > 1; ++n) pump (50);
+            pump (200);
+            verify (gr->shownDb() < 1 && output->getName() == "OUT", "silent key releases ducking");
+            if (! capture ("-silent-duck.png")) return false;
+            listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+            pump (160);
+            verify (listen->isLit(), "hold the silent duck key before disconnect");
+        }
         if (learn)
         {
             listen->keyStateChanged (false);

@@ -495,6 +495,7 @@ void EqDisplay::CardWatch::mouseDown (const juce::MouseEvent& event)
 bool EqDisplay::CardWatch::keyPressed (const juce::KeyPress& key, juce::Component*)
 {
     if (key != juce::KeyPress::escapeKey || ! display.card.shownSlot()) return false;
+    if (display.pendingDetector) return display.keyPressed (key);
     const int slot = display.card.shownSlot();
     const auto* strip = display.card.shapeStrip();
     const bool restore = display.card.hasKeyboardFocus (true) || (strip && strip->hasKeyboardFocus (true));
@@ -524,6 +525,7 @@ void EqDisplay::visibilityChanged()
 {
     if (! isVisible())
     {
+        pendingDetector = overlapCandidate = 0;
         pointer.reset();
         hoveredSlot = 0;
         hideCard();
@@ -1119,14 +1121,21 @@ bool EqDisplay::keyStateChanged (bool isKeyDown)
 
 void EqDisplay::focusLost (FocusChangeType)
 {
+    pendingDetector = overlapCandidate = 0;
     releaseSolo();
     endHeldNudge();
 }
 
 bool EqDisplay::keyPressed (const juce::KeyPress& key)
 {
-    if (key == juce::KeyPress::escapeKey && card.shownSlot())
+    if (key == juce::KeyPress::escapeKey && (pendingDetector || card.shownSlot()))
     {
+        // An uncommitted press must not wake a detector or cycle to its neighbour on release.
+        if (pendingDetector)
+        {
+            pendingDetector = overlapCandidate = 0;
+            releaseSolo();
+        }
         hideCard();
         return true;
     }

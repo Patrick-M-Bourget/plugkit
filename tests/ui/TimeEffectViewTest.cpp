@@ -500,6 +500,10 @@ TEST_CASE ("A handle's drag is one undo step through the kit's shared drag: Shif
     CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-38.0, 0.01));
     CHECK (host.undoSteps() == steps + 1);
 
+    decay.mouseDoubleClick (harness::mouseEvent (decay, at, juce::ModifierKeys::rightButtonModifier, at, 2));
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-38.0, 0.01));
+    CHECK (host.undoSteps() == steps + 1);
+
     // A double-click the release left alone returns the default, one step; at its default, it changes nothing.
     steps = host.undoSteps();
     decay.mouseDoubleClick (harness::mouseEvent (decay, at, juce::ModifierKeys::leftButtonModifier));

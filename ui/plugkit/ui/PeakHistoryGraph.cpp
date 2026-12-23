@@ -860,6 +860,7 @@ bool CeilingLine::hitTest (int x, int y)
 
 void CeilingLine::mouseDown (const juce::MouseEvent& e)
 {
+    if (! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     readoutPressed = combinedOn && isEnabled() && e.mods.isLeftButtonDown() && pillBounds().contains (e.position);
     if (readoutPressed) return;
     if (field) finishEntry (false);

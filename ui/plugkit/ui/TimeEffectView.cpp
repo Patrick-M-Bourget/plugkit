@@ -102,7 +102,7 @@ juce::MouseEvent TimeEffectView::Handle::inView (const juce::MouseEvent& e) cons
 
 void TimeEffectView::Handle::mouseDown (const juce::MouseEvent& e)
 {
-    if (! isEnabled() || ! e.mods.isLeftButtonDown())
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown())
         return;
     if (onGrab != nullptr)
         onGrab();
@@ -137,8 +137,9 @@ void TimeEffectView::Handle::mouseUp (const juce::MouseEvent&)
     view.repaint();
 }
 
-void TimeEffectView::Handle::mouseDoubleClick (const juce::MouseEvent&)
+void TimeEffectView::Handle::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     if (! isEnabled() || ! isDoubleClickReturnEnabled() || juce::approximatelyEqual (getValue(), getDoubleClickReturnValue()))
         return;
     const ScopedDragNotification gesture (*this);

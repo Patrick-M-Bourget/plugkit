@@ -14,6 +14,8 @@ Choose the change you want to hear. The quick starts get you to a first result. 
 
 [Shared controls](shared.md) covers editing, keyboard access, presets, comparisons, bypass and window size.
 
+For a quick comparison across plugins, try [entering a value or editing a ring](shared.md), then open the product guide for its exceptions. In the guides, **Key** means the signal a processor listens to. **Mix** is in **Out**.
+
 ## Using these guides in PlugKit Gallery
 
 Scroll through a page to compare the editor and its studies. To edit a knob or EQ node while the page can scroll, hold Shift and scroll over the control.

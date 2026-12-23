@@ -25,6 +25,21 @@ function(plugkit_fetch_clap_juce_extensions)
         SYSTEM
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(clap-juce-extensions)
+
+    # A source override skips PATCH_COMMAND. Warn only about known unpatched
+    # code, leaving developer checkouts and alternate implementations alone.
+    if(FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS)
+        set(wrapper "${clap-juce-extensions_SOURCE_DIR}/src/wrapper/clap-juce-wrapper.cpp")
+        if(EXISTS "${wrapper}")
+            file(STRINGS "${wrapper}" asciiReadback REGEX "processorParam->getValueForText[(]display[)]")
+            if(asciiReadback)
+                message(WARNING
+                    "The local CLAP wrapper reads parameter text as ASCII. Unicode minus and infinity "
+                    "will not round-trip. Clear FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS or "
+                    "use a copy with PlugKit's patches. Run the CLAP parameter text test after rebuilding.")
+            endif()
+        endif()
+    endif()
 endfunction()
 
 # plugkit_finish_plugin(<target> STRIP <value>): links, strips and signs each format's binary of the juce_add_plugin

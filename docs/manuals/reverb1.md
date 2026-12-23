@@ -117,7 +117,9 @@ Open **Gate** above Width and click the power icon. Watch the key level behind t
 
 **Freeze** captures what is ringing and stops new sound entering the reverb. Click the snowflake or focus it and tap Space to latch. Click or tap again to release. For a temporary freeze, hold the button or Space for at least 300 ms and release. Closing the plugin window ends a hold but leaves a latch active. [The graph reads **FROZEN**](images/reverb1-freeze.png) and gains an ice-blue accent. Loading a preset or restoring a session releases Freeze.
 
-**Infinite** keeps the tail alive while allowing more sound into the space. Reverb1 reduces new excitation as the held sound builds. Use Freeze to isolate a chord and Infinite to layer several chords. To clear a sustained sound, release Freeze and turn Decay down from Infinite.
+[Infinite](images/reverb1-infinite.png) keeps the tail alive while allowing more sound into the space. Reverb1 reduces new excitation as the held sound builds.
+
+To compare the two on a dedicated return, set **Out → Mix** to 100%. Focus Decay, press Return, type `Infinite` and press Return again. Play a chord, let it ring, then [latch Freeze](images/reverb1-infinite-frozen.png). The next chord stays out of the reverb. Release Freeze and play again to layer another chord. Decay still reads Infinite. To let the sound fade, release Freeze and turn Decay down or type a shorter time such as `2.4 s`.
 
 **Global bypass** restores the dry path and stops feeding the space. Existing sound can ring out over it. To hear only the dry signal immediately, release any hold and set Mix to zero before comparing.
 

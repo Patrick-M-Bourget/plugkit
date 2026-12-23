@@ -31,6 +31,7 @@ private:
     juce::RangedAudioParameter& parameter;
     juce::ParameterAttachment attachment;
     bool on = false;
+    bool activatingFromEdit = false;
     std::vector<juce::Component::SafePointer<plugkit::ui::KeyboardSlider>> sliders;
 };
 
