@@ -224,7 +224,10 @@ private:
             const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : phraseGain;
             buffer.clear();
 #if defined (PLUGKIT_GALLERY_NOISE1)
-            if (noise) noise->fill (buffer, samples, rate);
+            if (noise)
+            {
+                if (! gallery.silentNoiseInput) noise->fill (buffer, samples, rate);
+            }
             else
 #endif
             for (int i = 0; i < block; ++i)
@@ -458,8 +461,8 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     const auto format = processor.getMainBusNumOutputChannels() == 1 ? "Mono input and output" : "Mono input, stereo output";
     auto& card = page.add (product + "   /   Live editor", mono ? format : "Production editor and processor",
                            mono ? "Generated mono input. Switch to Stereo to compare the linked component studies. Your settings stay in this session." :
-                           product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. Choose External to follow the Gallery sidechain."
-                           : product == "noise1" ? "Set Amount, then press Learn. The Gallery supplies three seconds of noise alone. For buzz, switch on Hum at Depth and tune it before learning. Quality changes restart processing."
+                           product == "comp1" ? "Try Learn on a loud phrase. With Key set to External, choose Silent above to pause Learn. Choose Offbeat to resume. Auto Threshold follows level changes continuously."
+                           : product == "noise1" ? "Example supplies three seconds of noise alone during Learn. After saving a profile, choose Silence above and try Learn again. Dismiss keeps your profile. Choose Example to resume."
                            : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " with a separate sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());

@@ -52,6 +52,7 @@ public:
     }
     // A monitor hold is neither a preset value nor an edit. Keep it outside the parameter tree.
     // Simulated host routing, never attached to the product's parameter tree.
+    bool silentNoiseInput = false; // Set and read on the Gallery message thread only.
     enum class Send { offbeat, silent, disconnected };
     juce::AudioParameterChoice sidechain { juce::ParameterID { "gallery_send", 1 }, "Sidechain", { "Offbeat", "Silent", "No bus" }, 0 };
     Send send() const { return static_cast<Send> (sidechain.getIndex()); }

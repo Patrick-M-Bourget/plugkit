@@ -44,6 +44,12 @@ Compare a linked study with its live control at the same dial position and after
 
 ## Checking a shared interaction
 
+**Learn and recovery**
+
+- In Comp1, choose External in Key and Silent in the Gallery sidechain. Start Learn. Confirm the wheel shows Waiting and holds the percentage. Switch to Offbeat and watch the same measurement resume. Cancel before it finishes. Threshold and Undo should stay unchanged.
+- In Noise1, start in Monitor with Source set to Example above the editor. Learn a profile, select Silence and start Learn again. After three seconds, Dismiss should leave the previous Profile trace in place. Switch back to Example. Check that the helper follows Learn, Cancel and Dismiss under a stationary pointer. The source selector affects the Gallery only.
+- In all seven editors, focus Out and check that its help names Mix. Press Return to open Out. Type 100% on Mix, confirm and check that output gain and pan have stayed put. Undo once if Mix changed. On Delay1 and Reverb1, do this again after loading a preset.
+
 On each editor, adjust Output and press Home with the readout focused. Undo should restore the trim in both places. In every editor, press Home on the outer ring and check that gain stays put. Home should leave text editing and modified shortcuts alone.
 
 For the [seven proposed plugin palettes](PLUGIN-PALETTES.md), choose **Plugin palette** in Surface fill. Changes stay with each product until you close the Gallery. **Shared palette** restores your common settings.

@@ -445,6 +445,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* mix = output.mixKnob();
                 if (! mix || ! output.outputPanRing() || ! output.hasAutoGainToggle()) return false;
                 check (in.getRight() < out.getX() && ! in.isShrunk() && ! out.isShrunk(), "readout placement");
+                editor->helpStrip().showHelpOf (&out);
+                pump (280);
+                check (out.getHelpText().contains ("Mix") && editor->helpStrip().shown().text.contains ("Return for Mix"),
+                       "Out names Mix in accessible and visible help");
+                save ("-help");
+                editor->helpStrip().showHelpOf (nullptr);
                 in.onClick();
                 studies.set ("input_gain", -6);
                 studies.set ("input_pan", -20);
@@ -455,6 +461,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 in.keyPressed (juce::KeyPress (juce::KeyPress::homeKey));
                 check (std::abs (input.inputGainKnob()->getValue()) < 0.01, "input reset");
                 studies.set ("input_pan", 0);
+                const juce::KeyPress enter (juce::KeyPress::returnKey);
+                // JUCE Return dispatches the button asynchronously. This snapshot
+                // loop runs timers only, so invoke the same click handler directly.
                 out.onClick();
                 pump (200);
                 check (! input.isShowing() && output.isShowing() && mix->isShowing(), "exclusive output tray");
@@ -486,6 +495,34 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 studies.set ("mix", 45);
                 pump (80);
                 check (std::abs (mix->getValue() - 45) < 0.01, "mix from study");
+                auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+                auto* gain = first<staple::Knob> (output, "Output Gain");
+                auto* pan = output.outputPanRing();
+                if (! gain || ! pan) return false;
+                check (mix->getHelpText().contains ("100% wet"), "Mix explains wet returns");
+                const auto oldMix = mix->getValue();
+                const auto mixSteps = history.undoSteps();
+                const auto trimBeforeMix = gain->getValue();
+                const auto panBeforeMix = pan->getValue();
+                if (! mix->keyPressed (enter)) return false;
+                auto* mixTip = mix->getKnobTooltip();
+                if (! mixTip || ! mixTip->getEditor()) return false;
+                mixTip->getEditor()->setText ("100%");
+                mixTip->getEditor()->keyPressed (enter);
+                pump (120);
+                check (! mixTip->isEditing() && std::abs (mix->getValue() - 100) < 0.01
+                       && std::abs (studies.parameterState().getRawParameterValue ("mix")->load() - 100) < 0.01
+                       && juce::approximatelyEqual (gain->getValue(), trimBeforeMix)
+                       && juce::approximatelyEqual (pan->getValue(), panBeforeMix), "wet return leaves trim and pan intact");
+                editor->helpStrip().showHelpOf (mix);
+                pump (200);
+                save ("-wet");
+                editor->helpStrip().showHelpOf (nullptr);
+                const bool changedMix = std::abs (oldMix - 100) > 0.01;
+                check (history.undoSteps() == mixSteps + (changedMix ? 1 : 0), "only a changed Mix creates an edit");
+                if (history.undoSteps() > mixSteps) history.undo();
+                pump (100);
+                check (std::abs (mix->getValue() - oldMix) < 0.01, "restore Mix");
                 mix->setValue (67, juce::sendNotificationSync);
                 check (std::abs (studies.parameterState().getRawParameterValue ("mix")->load() - 67) < 0.01, "mix from editor");
                 if (auto* strip = first<LimiterStrip> (*editor))
@@ -874,6 +911,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     }
                     set ("hum_frequency", 60);
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 60) < 0.01 && learn->isEnabled(); }), "60 Hz");
+                    editor->helpStrip().showHelpOf (learn);
+                    pump (180);
+                    check (editor->helpStrip().shown().text.contains ("3 seconds of noise alone"), "guide first Learn");
+                    save ("-learn-start");
+                    editor->helpStrip().showHelpOf (nullptr);
                     learn->onClick();
                     pump (1100);
                     check (plot->isCapturing() && ! clear->isVisible(), "Learn in progress");
@@ -894,12 +936,46 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (waitFor ([&] { return algorithm->isEnabled(); }), "Denoise controls reflect the learned profile");
                     save ("-profile");
                     savePalette(); // Review colour with active controls and a learned profile.
-                    learn->onClick();
+                    const auto previousProfile = processor.display().profile;
+                    if (! previousProfile) return false;
+                    editor->helpStrip().showHelpOf (learn);
                     pump (160);
+                    check (editor->helpStrip().shown().text.contains ("replaces"), "explain replacing a profile");
+                    save ("-replace");
+                    learn->onClick();
+                    check (waitFor ([&] { return editor->helpStrip().shown().text.contains ("keep"); }), "explain cancelling a replacement");
+                    pump (180);
+                    save ("-cancel");
+                    editor->helpStrip().showHelpOf (nullptr);
                     learn->onClick();
                     pump (180);
                     check (plot->hasOverlay() && ! plot->isCapturing(), "cancel retains profile");
                     check (quality->isEnabled() && studyQuality->isEnabled(), "cancel restores Quality on both surfaces");
+                    auto* source = first<FooterSelector> (page, "Source", true);
+                    if (! source) return false;
+                    const auto undoBeforeDismiss = edits.undoSteps();
+                    source->chip().pick (1);
+                    pump (600);
+                    learn->onClick();
+                    if (! waitFor ([&] { return clear->getButtonText() == "Dismiss" && clear->isVisible(); }, 220))
+                    {
+                        std::cerr << "Noise capture failed to reach Dismiss, state " << int (processor.display().capture.state)
+                                  << " error " << int (processor.display().capture.error) << std::endl;
+                        return false;
+                    }
+                    editor->helpStrip().showHelpOf (clear);
+                    pump (160);
+                    save ("-dismiss");
+                    save ("-source", &page);
+                    clear->onClick();
+                    editor->helpStrip().showHelpOf (nullptr);
+                    check (waitFor ([&] { return clear->getButtonText() == "Clear Profile" && plot->hasOverlay(); }),
+                           "dismissal returns to the saved profile");
+                    source->chip().pick (0);
+                    pump (400);
+                    const auto retained = processor.display().profile;
+                    check (retained && retained->profileDb == previousProfile->profileDb && edits.undoSteps() == undoBeforeDismiss,
+                           "Dismiss preserves the entire measured profile and history");
                     auto* caption = first<MeterLabel> (*editor, "OUT", true);
                     auto* inputCaption = first<MeterLabel> (*editor, "IN", true);
                     if (! caption || ! inputCaption) return false;
@@ -1062,7 +1138,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             editor->helpStrip().showHelpOf (&readout);
             pump (290);
             const auto& help = editor->helpStrip().shown();
-            check (help.title == "Output" && help.text.contains ("Double-click") && help.text.contains ("Click for output controls"),
+            check (help.title == "Output" && help.text.contains ("Double-click") && help.text.contains ("Return for Mix")
+                   && readout.getHelpText().contains ("Mix"),
                    "shared Output help");
             save ("-help");
             editor->helpStrip().showHelpOf (nullptr);
@@ -2040,6 +2117,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! learn || ! learn->onClick) return false;
                     const auto before = snapshot();
                     const auto steps = history.undoSteps();
+                    editor->helpStrip().showHelpOf (learn);
+                    pump (160);
+                    check (editor->helpStrip().shown().text.contains ("loud phrase"), "guide threshold Learn");
+                    save ("-learn-start");
                     learn->onClick();
                     pump (900);
                     check (learn->getToggleState(), "Learn starts");
@@ -2777,6 +2858,32 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                    && folder.getChildFile (slug + suffix).replaceWithData (frame.getData(), frame.getDataSize());
         };
         if (! capture ("-sidechain.png")) return false;
+        if (learn)
+        {
+            listen->keyStateChanged (false);
+            pump (100);
+            learn->onClick();
+            editor->helpStrip().showHelpOf (learn);
+            for (int n = 0; n < 50 && ! learn->getDescription().contains ("Waiting for sidechain audio"); ++n) pump (50);
+            pump (160);
+            verify (learn->getToggleState() && editor->helpStrip().shown().text.contains ("Waiting for sidechain audio"),
+                    "silent sidechain pauses threshold Learn");
+            if (! capture ("-learn-waiting.png")) return false;
+            send->chip().pick (0);
+            for (int n = 0; n < 30 && ! learn->getDescription().contains ("Measuring"); ++n) pump (50);
+            pump (240);
+            verify (learn->getToggleState() && learn->getDescription().contains ("Measuring"),
+                    "returning sidechain resumes the current Learn");
+            if (! capture ("-learn-resumed.png")) return false;
+            learn->onClick();
+            send->chip().pick (1);
+            pump (120);
+            editor->helpStrip().showHelpOf (nullptr);
+            verify (! learn->getToggleState() && history.undoSteps() == steps, "cancel waiting Learn without an edit");
+            listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+            pump (180);
+            verify (listen->isLit(), "resume held audition before disconnect");
+        }
         send->chip().pick (2);
         pump (250);
         verify (key->chip().getButtonText() == "No bus" && ! listen->isEnabled() && ! listen->isLit()

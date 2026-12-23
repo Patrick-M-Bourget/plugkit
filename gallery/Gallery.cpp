@@ -207,14 +207,27 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
     if (live) addNativeEditor (context, *live, [this] { layOut (layoutWidth); });
-    if (live && live->routeSidechain)
+    if (live)
     {
-        auto feed = std::make_unique<plugkit::ui::FooterSelector> ("Sidechain", processor.sidechain.choices,
-            [this] { return processor.sidechain.getIndex(); }, live->routeSidechain);
-        feed->setSize (feed->getIdealWidth(), 26);
-        staple::setHelp (feed->chip(), "Choose an offbeat pulse, a silent send or a disconnected bus. Select External in the plugin to see the key response.", "Gallery sidechain");
-        addAndMakeVisible (*feed);
-        sidechain = std::move (feed);
+        std::unique_ptr<plugkit::ui::FooterSelector> feed;
+        if (live->routeSidechain)
+        {
+            feed = std::make_unique<plugkit::ui::FooterSelector> ("Sidechain", processor.sidechain.choices,
+                [this] { return processor.sidechain.getIndex(); }, live->routeSidechain);
+            staple::setHelp (feed->chip(), "Choose an offbeat pulse, a silent send or a disconnected bus. Select External in the plugin to see the key response.", "Gallery sidechain");
+        }
+        else if (info.slug == "noise1")
+        {
+            feed = std::make_unique<plugkit::ui::FooterSelector> ("Source", juce::StringArray { "Example", "Silence" },
+                [this] { return processor.silentNoiseInput ? 1 : 0; }, [this] (int index) { processor.silentNoiseInput = index == 1; });
+            staple::setHelp (feed->chip(), "Example supplies noise alone during Learn. Choose Silence before Learn to try a failed capture.", "Gallery source");
+        }
+        if (feed)
+        {
+            feed->setSize (feed->getIdealWidth(), 26);
+            addAndMakeVisible (*feed);
+            signalSelector = std::move (feed);
+        }
     }
 #else
     juce::ignoreUnused (sessions);
@@ -248,7 +261,7 @@ void Page::layOut (int width)
     // widens the page. A plugin resize must not reuse that wider content width.
     layoutWidth = width;
 #if defined (PLUGKIT_GALLERY_EDITORS)
-    if (sidechain) sidechain->setTopRightPosition (width - margin, margin);
+    if (signalSelector) signalSelector->setTopRightPosition (width - margin, margin);
 #endif
     int contentWidth = width;
     const int available = actualSize ? std::numeric_limits<int>::max() : width - 2 * (margin + Specimen::pad);

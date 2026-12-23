@@ -64,11 +64,11 @@ Use `Specimen::fitControls` to fit a linked group at the editor’s scale. Suppl
 
 | Noise1 study | Source | What to try |
 | --- | --- | --- |
-| Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | On a fresh insert set Amount, press Learn and wait three seconds. The confirmation fades and the Profile trace stays visible. Listen Removed switches the output meter to the removed signal. Cancel retains a prior profile. Clear removes it. |
+| Live editor | `noise1/plugin/Body.cpp` and `plugkit/ui/NoiseView.h` | On a fresh insert set Amount, press Learn and wait three seconds. The confirmation fades and the Profile trace stays visible. Listen Removed switches the output meter to the removed signal. Cancel and Dismiss keep the saved profile. Clear Profile removes it. |
 | Hum, Denoise and Expand | `noise1/plugin/Body.h` · `Controls` | Use the power symbols on Depth, Amount and Threshold for Hum, Denoise and Expand. The centre Wheel displays Amount below its power symbol. Drag the face for Amount. Frequency, Depth, Threshold and Ratio carry Q, Harmonics, Hysteresis and Range respectively. The second instance shares the processor parameters, including the 50/60 Hz shortcuts and gated detector settings. Open Detection or Timing independently in each instance. The Release ring sets Hold. |
 | Quality, latency and levels | `noise1/plugin/PluginEditor.h` · `Footer` | Both footers share Quality, latency, Algorithm, Input, Output and scale. Open Out for Mix. |
 
-The Gallery feeds seeded stereo hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. Hum parameters feed the running processor. Check that Listen Removed stays active while changing Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis. Only Quality requires the Gallery to model a host restart between blocks because it changes latency. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
+The Gallery’s Source selector uses the shared FooterSelector above the editor. Example feeds seeded hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. Silence sends zeros so you can try a failed replacement. This source belongs to the Gallery and never changes product parameters or history. Hum parameters feed the running processor. Check that Listen Removed stays active while changing Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis. Only Quality requires the Gallery to model a host restart between blocks because it changes latency. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
 
 Each processor runs a generated 48 kHz loop with no audio device. Processors with a sidechain bus start with a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
 
@@ -377,7 +377,7 @@ Every product and the starter template use the same footer. Drag **In** at the f
 - **In** adjusts gain by ±24 dB. Its ring balances left and right before processing. External sidechains keep their own level.
 - **Out** adjusts final gain. Its ring balances L/R or M/S. The Mix knob controls dry/wet balance. The row below selects Pan Mode, inverts polarity and enables Auto Gain. Pan and mode require stereo.
 - **Presets** recall Mix and Auto Gain while preserving both trims and pans, output mode and polarity. Session and A/B recall restore the complete signal settings. Check Mix on effects returns after browsing presets.
-- **Mix**. Comp1, Delay1 and Reverb1 place Mix in Out. Limiter1 blends before the final peak catch.
+- **Mix** lives in Out across all seven plugins. Expose the keyboard route in the helper and accessible help on Out. Keep live gain compensation in the description. Limiter1 blends before the final peak catch.
 
 | Use | Shared control | Behaviour |
 | --- | --- | --- |

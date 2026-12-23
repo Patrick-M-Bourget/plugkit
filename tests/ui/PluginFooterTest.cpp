@@ -159,6 +159,28 @@ TEST_CASE ("Output reserves space for gain changes and only shows an arrow when 
     }
 }
 
+TEST_CASE ("Output points to Mix in the helper and accessible help, including with Auto Gain and bypass")
+{
+    Host host;
+    Footer panel (host, true, false), plain (host, false, false);
+    auto& out = panel.outputReadout();
+    auto* mix = panel.outputPopover().mixKnob();
+    REQUIRE (mix != nullptr);
+    CHECK (mix->getHelpText().contains ("100% wet"));
+    CHECK (mix->getHelpText() == staple::helpTextOf (*mix));
+    CHECK (out.getTitle() == "Output");
+    CHECK (out.getHelpText().contains ("Return for Mix"));
+    CHECK_FALSE (staple::helpTextOf (plain.outputReadout()).contains ("Mix"));
+    CHECK_FALSE (plain.outputReadout().getHelpText().contains ("Mix"));
+    for (const bool bypass : { false, true })
+    {
+        host.reading = { 1.0, bypass, false, 3.0 };
+        panel.refresh();
+        CHECK (staple::helpTextOf (out).contains (out.getHelpText()));
+        CHECK (out.getDescription().contains ("Auto Gain") == ! bypass);
+    }
+}
+
 TEST_CASE ("Footer keeps manual trim stable as compensation changes and clears help on bypass")
 {
     Host host;

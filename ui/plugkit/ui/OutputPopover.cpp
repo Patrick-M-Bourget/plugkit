@@ -254,7 +254,8 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         mixAttachment = std::make_unique<SliderAttachment> (state, "mix", *mix);
         mix->describe (*parameter);
         staple::useUnitEntry (*mix, "%");
-        staple::setHelp (*mix, "Blend the original and processed signal. Double-click for the default blend.", "Mix");
+        mix->setHelpText ("Blend dry and wet. Press Return to type. Use 100% wet on an effects return. Double-click for the default blend.");
+        staple::setHelp (*mix, mix->getHelpText(), "Mix");
     }
     const auto& extras = options.extras;
     if (extras.hasCeiling())

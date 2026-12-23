@@ -16,9 +16,11 @@
 
 1. Drag **In** at the far left of the footer to set the level feeding the effect. Turning it up can trigger more compression or open a gate sooner. An external sidechain keeps its own level.
 2. Click **In** for the gain knob and its stereo balance ring. Input Gain covers ±24 dB. Input adjustments affect both the dry and processed signal.
-3. Click **Out** to switch trays. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, open **Out** whenever you want to change Mix. The rightmost knob controls Width and its outer ring controls Duck. In mono, Delay1 puts Duck directly on the face. Limiter1 still protects peaks at 0% Mix during normal playback.
+3. Click **Out** or focus it and press **Return**. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, the rightmost knob controls Width and its outer ring controls Duck. In mono, Delay1 puts Duck directly on the face. Limiter1 still protects peaks at 0% Mix during normal playback.
 4. Use **A** for automatic gain compensation. Listen again, then drag **Out** to match levels by ear. The method used by each effect is described in its guide.
 5. The Output ring balances left and right in **L/R**, or centre and sides in **M/S**. Click the mode to switch. **Ø** flips polarity. On a [mono signal path](images/gate1-mono-output.png), both balance rings and Pan Mode disappear. Their values return in stereo. [Reverb1 expands mono input to stereo](images/reverb1-mono-input.png) before applying balance, so both rings remain available.
+
+**For a dedicated effects return**, open [Out](images/gate1-help.png) and set [Mix to 100% wet](images/delay1-wet.png). With the keyboard, Tab to **Out** and press Return. Tab to **Mix**, press Return, type **100%** and press Return again. Press Escape to close the tray. The original track supplies the dry sound. Use the send to control how much goes to the effect.
 
 **Out** shows the manual trim, just like the Output knob. Hover over Out or focus it with Tab to see any Auto Gain adjustment in the helper strip. For example, with +1 dB of trim and +3 dB of compensation, Out still reads +1 dB. Watch the output meter for the signal level. [See the trim and Auto Gain together in Limiter1](images/limiter1-auto-trim.png).
 
