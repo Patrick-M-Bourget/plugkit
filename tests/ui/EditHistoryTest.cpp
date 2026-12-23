@@ -6,6 +6,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/EditHistory.h"
+#include "plugkit/ui/LimiterFooter.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -403,4 +404,61 @@ TEST_CASE ("An edit that changes nothing adds no undo step, and a gesture end wi
     host.history.endTransaction();
     CHECK (host.history.undoSteps() == 0);
     CHECK (host.history.canRedo());
+}
+
+TEST_CASE ("A limiter Style pick loads its Attack and Release as one undo step; reselecting it, a pick past the list or a Style the host set changes nothing")
+{
+    Host host;
+    auto& style = host.parameter (TestProcessor::placementId);
+    auto& attack = host.parameter (TestProcessor::depthId);
+    auto& release = host.parameter (TestProcessor::frequencyId);
+    auto pick = [&] (int index) { plugkit::ui::limiterFooter::chooseStyle (host.history, style, attack, release, index); };
+
+    // a) A pick loads the Style's Attack and Release as one undo step; one undo brings back all three.
+    pick (1);
+    CHECK (host.value (TestProcessor::placementId) == 1.0f);
+    const auto& punchy = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (1));
+    CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (punchy.attackMs, 1.0e-3));
+    CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (punchy.releaseMs, 1.0e-4));
+    CHECK (host.history.undoSteps() == 1);
+    host.history.undo();
+    CHECK (host.value (TestProcessor::placementId) == 0.0f);
+    CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (40.0, 1.0e-3));
+    CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (1000.0, 1.0e-4));
+
+    // b) Each pick from the undone state loads its Style's Attack and Release.
+    for (int i = 4; i >= 0; --i)
+    {
+        pick (i);
+        CHECK (host.value (TestProcessor::placementId) == static_cast<float> (i));
+        const auto& timing = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (i));
+        CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (timing.attackMs, 1.0e-3));
+        CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (timing.releaseMs, 1.0e-4));
+    }
+
+    // c) Reselecting the Style in force keeps edits made since the pick, and adds no undo step.
+    host.edit (TestProcessor::depthId, 7.0f);
+    const int stepsBeforeReselect = host.history.undoSteps();
+    pick (0);
+    CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (7.0, 1.0e-3));
+    CHECK (host.history.undoSteps() == stepsBeforeReselect);
+
+    // d) A pick past the list changes neither the three values nor the undo steps.
+    const float styleBefore = host.value (TestProcessor::placementId);
+    const float depthBefore = host.value (TestProcessor::depthId);
+    const float frequencyBefore = host.value (TestProcessor::frequencyId);
+    const int stepsBeforePast = host.history.undoSteps();
+    pick (5);
+    pick (-1);
+    CHECK (host.value (TestProcessor::placementId) == styleBefore);
+    CHECK (host.value (TestProcessor::depthId) == depthBefore);
+    CHECK (host.value (TestProcessor::frequencyId) == frequencyBefore);
+    CHECK (host.history.undoSteps() == stepsBeforePast);
+
+    // e) A Style the host set keeps the host's Attack: a pick of it changes nothing.
+    host.hostSets (TestProcessor::placementId, 2.0f);
+    const int stepsBeforeHostSet = host.history.undoSteps();
+    pick (2);
+    CHECK_THAT (host.value (TestProcessor::depthId), WithinAbs (7.0, 1.0e-3));
+    CHECK (host.history.undoSteps() == stepsBeforeHostSet);
 }
