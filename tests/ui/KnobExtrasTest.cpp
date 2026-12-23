@@ -548,6 +548,117 @@ TEST_CASE ("A Tap Label on a wheel's name line takes the line, and a click on it
     wheel.setNameComponent (nullptr);
 }
 
+TEST_CASE ("A Tap Label keeps a run through a pause of exactly its timeout, averages its last four intervals, and wraps its dots at eight")
+{
+    staple::TapLabel label ("Delay");
+    label.setSize (100, 24);
+    std::vector<double> reported;
+    label.onTapped = [&reported] (double seconds) { reported.push_back (seconds); };
+
+    label.tapAt (0.0);
+    label.tapAt (1.0);
+    label.tapAt (1.5);
+    label.tapAt (2.0);
+    label.tapAt (2.5);
+    REQUIRE (reported.size() == 4);
+    CHECK_THAT (reported[0], WithinAbs (1.0, 1.0e-9));
+    CHECK_THAT (reported[1], WithinAbs (0.75, 1.0e-9));
+    CHECK_THAT (reported[2], WithinAbs (2.0 / 3.0, 1.0e-9));
+    CHECK_THAT (reported[3], WithinAbs (0.625, 1.0e-9));
+
+    // The sixth tap averages the last four intervals, letting the oldest tap go.
+    label.tapAt (3.0);
+    CHECK_THAT (reported.back(), WithinAbs (0.5, 1.0e-9));
+    CHECK (label.tapsInRun() == 6);
+
+    // A gap of exactly the timeout keeps the run.
+    label.tapAt (5.0);
+    CHECK (label.tapsInRun() == 7);
+    CHECK_THAT (reported.back(), WithinAbs (0.875, 1.0e-9));
+
+    // A gap past the timeout starts a new run, with no report for its single tap.
+    label.tapAt (7.001);
+    CHECK (label.tapsInRun() == 1);
+    CHECK (reported.size() == 6);
+
+    // Eight dots wrap round.
+    staple::TapLabel dots ("Delay");
+    dots.setSize (100, 24);
+    for (int i = 0; i < 8; ++i)
+        dots.tapAt (i * 0.1);
+    CHECK (dots.litDots() == 8);
+    dots.tapAt (0.8);
+    CHECK (dots.litDots() == 1);
+    for (int i = 9; i < 16; ++i)
+        dots.tapAt (i * 0.1);
+    CHECK (dots.litDots() == 8);
+    dots.tapAt (1.6);
+    CHECK (dots.litDots() == 1);
+}
+
+TEST_CASE ("A Tap Label shows TAP through a run, starts afresh when tapping comes back on, and taps only on a left click, Space or a press while enabled")
+{
+    staple::TapLabel label ("Delay");
+    label.setSize (100, 24);
+    std::vector<double> reported;
+    label.onTapped = [&reported] (double seconds) { reported.push_back (seconds); };
+    label.mouseEnter (harness::mouseEvent (label, { 50.0f, 8.0f }));
+    label.tapAt (1.0);
+    label.mouseExit (harness::mouseEvent (label, { 50.0f, 8.0f }));
+    CHECK (label.shownText() == "Tap");
+
+    // Tapping off clears the run: the plain name, no intercepts, and a tap on return starts afresh.
+    label.setTapEnabled (false);
+    CHECK (label.shownText() == "Delay");
+    bool clicksSelf = true, clicksChildren = true;
+    label.getInterceptsMouseClicks (clicksSelf, clicksChildren);
+    CHECK_FALSE (clicksSelf);
+    const auto count = reported.size();
+    label.setTapEnabled (true);
+    label.tapAt (1.5);
+    CHECK (reported.size() == count);
+    CHECK (label.tapsInRun() == 1);
+
+    // A fresh label: only a left button taps.
+    staple::TapLabel fresh ("Delay");
+    fresh.setSize (100, 24);
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f },
+                                          juce::ModifierKeys().withFlags (juce::ModifierKeys::rightButtonModifier),
+                                          juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == 0);
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f }, held, juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == 1);
+
+    // Disabled: no press, no Space, no accessibility press.
+    fresh.setEnabled (false);
+    const auto disabledTaps = fresh.tapsInRun();
+    fresh.mouseDown (harness::mouseEvent (fresh, { 50.0f, 8.0f }, held, juce::Point<float> (50.0f, 8.0f)));
+    CHECK (fresh.tapsInRun() == disabledTaps);
+    CHECK (! fresh.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (fresh.tapsInRun() == disabledTaps);
+    fresh.createAccessibilityHandler()->getActions().invoke (juce::AccessibilityActionType::press);
+    CHECK (fresh.tapsInRun() == disabledTaps);
+
+    fresh.setEnabled (true);
+    CHECK (fresh.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK (fresh.tapsInRun() == disabledTaps + 1);
+    CHECK (! fresh.keyPressed (juce::KeyPress ('a')));
+    CHECK (fresh.tapsInRun() == disabledTaps + 1);
+    auto handler = fresh.createAccessibilityHandler();
+    CHECK (handler->getRole() == juce::AccessibilityRole::button);
+    handler->getActions().invoke (juce::AccessibilityActionType::press);
+    CHECK (fresh.tapsInRun() == disabledTaps + 2);
+
+    // The name follows setNameText, in title and name, and shows as the text with no run and no hover.
+    label.setNameText ("Time");
+    CHECK (label.getTitle() == "Tap Time");
+    CHECK (label.getName() == "Tap Time");
+    staple::TapLabel plain ("Delay");
+    plain.setSize (100, 24);
+    plain.setNameText ("Time");
+    CHECK (plain.shownText() == "Time");
+}
+
 TEST_CASE ("A Split Readout shows a value chip either side of the name, follows its parameters, and types into a side")
 {
     harness::OpenEditor<TestProcessor> host;
