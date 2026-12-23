@@ -90,6 +90,34 @@ TEST_CASE ("A drag moves the fixed Band's Frequency on its own parameter, and ev
     CHECK_THAT (host.editing.band (2).eq.frequency, WithinRel (500.0, 1.0e-3));
 }
 
+TEST_CASE ("Slope menu ticks: each listed Slope a Cut is given, none between them, and Brickwall alone")
+{
+    Host host;
+    REQUIRE (host.editing.add (1000.0, 0.0) == 2);
+    host.editing.setShape ({ 2 }, plugkit::Shape::LowCut);
+    const auto tickedTexts = [&] (const juce::PopupMenu& menu) {
+        juce::StringArray ticked;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().isTicked)
+                ticked.add (it.getItem().text);
+        return ticked;
+    };
+    for (const double v : { 6.0, 12.0, 18.0, 24.0, 30.0, 36.0, 48.0, 72.0, 96.0 })
+    {
+        host.editing.setSlope ({ 2 }, v);
+        CAPTURE (v);
+        CHECK_THAT (host.editing.band (2).eq.slope, WithinAbs (v, 1.0e-5));
+        CHECK (tickedTexts (eq::slopeMenu (host.editing, { 2 })) == juce::StringArray { eq::slopeText (v, false) });
+    }
+    host.editing.setSlope ({ 2 }, 30.0);
+    CHECK (tickedTexts (eq::slopeMenu (host.editing, { 2 })) == juce::StringArray { "30 dB/oct" });
+    host.editing.setSlope ({ 2 }, 31.0);
+    CHECK (tickedTexts (eq::slopeMenu (host.editing, { 2 })).isEmpty());
+    host.editing.setSlope ({ 2 }, 30.0);
+    host.editing.setBrickwall ({ 2 });
+    CHECK (tickedTexts (eq::slopeMenu (host.editing, { 2 })) == juce::StringArray { "Brickwall" });
+}
+
 TEST_CASE ("A fixed Band keeps its Shape and Placement and can't be split; Copy and Paste carry Bands by field")
 {
     Host host;
