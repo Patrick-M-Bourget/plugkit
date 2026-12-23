@@ -393,8 +393,13 @@ TEST_CASE ("Key Listen changes the peak source without clearing Clip Lights")
     label.setKeyListen (meter, true);
     CHECK (meter.numberText() == silence);
     // A block of the fading mix still reaches the output after the switch.
+    // The meter advances at most one frame per tick during the crossfade.
+    // Under load, 230 ms of wall time can contain only a few callbacks.
+    constexpr auto hz = plugkit::ui::EditorTick::activeHz;
+    host.fixTickSeconds (1.0 / hz);
+    const auto start = host.editorTick().count();
     host.processor.play (-8.0, -16.0);
-    host.settle (230);
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().count() - start >= (230 * hz + 999) / 1000; }));
     CHECK (meter.numberText() == silence);
     CHECK (host.processor.isClipLit (0));
     host.processor.play (-25.0, -32.0);
