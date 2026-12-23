@@ -2,6 +2,8 @@
 #include <limits>
 #if defined (PLUGKIT_GALLERY_EDITORS)
 #include "NativeEditors.h"
+#include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/staple/Help.h"
 #endif
 
 #include "plugkit/ui/staple/Fonts.h"
@@ -205,6 +207,15 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
     if (live) addNativeEditor (context, *live, [this] { layOut (layoutWidth); });
+    if (live && live->routeSidechain)
+    {
+        auto feed = std::make_unique<plugkit::ui::FooterSelector> ("Sidechain", processor.sidechain.choices,
+            [this] { return processor.sidechain.getIndex(); }, live->routeSidechain);
+        feed->setSize (feed->getIdealWidth(), 26);
+        staple::setHelp (feed->chip(), "Choose an offbeat pulse, a silent send or a disconnected bus. Select External in the plugin to see the key response.", "Gallery sidechain");
+        addAndMakeVisible (*feed);
+        sidechain = std::move (feed);
+    }
 #else
     juce::ignoreUnused (sessions);
 #endif
@@ -236,6 +247,9 @@ void Page::layOut (int width)
     // The viewport width controls wrapping even when a native-size editor
     // widens the page. A plugin resize must not reuse that wider content width.
     layoutWidth = width;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (sidechain) sidechain->setTopRightPosition (width - margin, margin);
+#endif
     int contentWidth = width;
     const int available = actualSize ? std::numeric_limits<int>::max() : width - 2 * (margin + Specimen::pad);
     int x = margin, y = margin + headerHeight, rowHeight = 0;
@@ -306,7 +320,7 @@ void Page::paint (juce::Graphics& g)
                           ? "Single-channel processing. Stereo settings are preserved."
                           : "A mono source feeds both sides of the stereo reverb.";
 #endif
-    g.drawText (description, line, juce::Justification::centredLeft);
+    g.drawText (description, line.withTrimmedRight (100), juce::Justification::centredLeft);
     g.setColour (colour::text4);
     g.drawText (juce::String ("State: ") + nameOf (state), line, juce::Justification::centredRight);
 }

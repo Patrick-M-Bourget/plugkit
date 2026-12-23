@@ -63,9 +63,13 @@ A new band starts with **Internal** and **Band**, so its detector follows the se
 1. Select a gain-capable shape. Drag the **Gain outer ring** or the smaller handle below a selected static node to set **Dynamic Range**. Negative values cut and positive values boost. A starting gain of +2 dB with a range of −5 dB can reach −3 dB at 100% Gain Scale.
 2. Once the range is nonzero, the chevron above Gain shows or hides the dynamics drawer. The ring sets the maximum change. Watch the moving arc for the actual correction.
 3. Leave **Threshold** on Auto for adaptive triggering. Drag down from the top step for a fixed threshold. Compare the incoming detection level with the thumb. Double-click the fader to return to Auto.
-4. Choose **Internal** for the main input or **External** for a host-routed sidechain. If the host disables the sidechain bus, the Detection Source and Audition helpers explain why External is silent. An enabled bus still needs a routed signal. Hold **Detection Audition** to hear what triggers movement. It takes priority over Solo. With **Solo** or **Detection Audition** focused, hold Space to listen and release it to return. Moving focus away ends a keyboard audition. Neither listening mode is saved. Detection Audition is unavailable when the band or its dynamics are bypassed.
+4. Choose **Internal** for the main input or **External** for a host-routed sidechain. Hold **Detection Audition** to hear the selected trigger. Release it to return to the mix.
 5. **Band** follows the region being processed. **Free** exposes a bar above the panel. Drag its ends to narrow the trigger region or move the segment as a unit. This changes what the detector hears while the EQ stays put.
 6. **Attack** determines how quickly gain moves into the change. **Release** controls recovery. Both use percentages with 50% as automatic timing. Lower is faster and higher is slower.
+
+**Check the sidechain.** If the [external bus is unavailable](images/eq1-no-bus.png), External stays selected and the headphones dim. Losing the bus ends an active audition. Enable the sidechain in your DAW or switch Detection Source to Internal, then hold the headphones again. If you can audition External but hear silence, check the send level and routing in your DAW.
+
+**Listen temporarily.** Hold Space with **Solo** or **Detection Audition** focused. Release Space or move focus away to stop. Detection Audition takes priority over Solo and is unavailable when the band, its dynamics or the plugin is bypassed. Neither listening mode is saved.
 
 With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
 
@@ -100,7 +104,7 @@ Drag the **Out** readout vertically for level or click for the panel. Double-cli
 
 ## Troubleshooting
 
-- **No dynamic movement.** Check the shape, nonzero range, both bypass states, Gain Scale and threshold. For External, audition the sidechain. An unconnected external feed supplies no trigger.
+- **No dynamic movement.** Check the shape, nonzero range, both bypass states, Gain Scale and threshold. For External, check the sidechain bus first. If the headphones are available, audition the send. A silent send supplies no trigger.
 - **Can't add or split.** Check the 24-slot limit. Bypassed bands still occupy slots. Delete unused bands to free them.
 - **A sound seems isolated.** Release Solo or Detection Audition. Header bypass ends the audition. Press again after re-enabling EQ1 if you want to keep listening.
 - **Band and graph gains differ.** Check Gain Scale and live dynamic movement. The graph shows the fully processed EQ response before Mix. Live gain is limited to ±30 dB.

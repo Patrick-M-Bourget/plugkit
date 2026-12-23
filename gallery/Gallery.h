@@ -159,6 +159,7 @@ private:
     bool actualSize = false;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     std::unique_ptr<LiveStudies> live;
+    std::unique_ptr<juce::Component> sidechain;
 #endif
     GalleryProcessor& processor;
     plugkit::ui::EditorTick tick;

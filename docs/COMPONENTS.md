@@ -52,6 +52,8 @@ Each available product page starts with **Live editor**. It compiles the corresp
 
 **Input format.** Use the Gallery’s Stereo / Mono switch on production editor pages. Mono runs the real processor with a one-channel source and leaves the sidechain separate. Reverb1 expands to stereo before input balance. True mono hides both balance rings and Pan Mode. Switch back to Stereo for linked studies. The setting applies across product pages for this session.
 
+**Sidechain.** The existing FooterSelector above each sidechain-capable live editor controls the Gallery’s generated send. Offbeat is the default. Silent sends zeros while keeping the bus connected. No bus disables the processor’s second input bus. Reconnecting or disconnecting re-prepares playback and can interrupt tails or Learn. The choice stays with each product during the session, across page and main input format changes. Presets and Undo leave it alone. Select External in the plugin to follow the send. EQ1 keeps this choice per dynamic band. Use its live editor to test routing, as the isolated EQ studies have their own signals.
+
 **Linked studies.** Gate1, Delay1 and Reverb1 each have a single production editor. Use its header for presets, Undo and Bypass and its footer for routing and output. The controls below share edits with that editor. Gate1 separates the graph from the control row. The two time effects add BPM for the simulated host. The standalone Gallery still mounts a preview shell when the corresponding plugin is absent.
 
 Use `Specimen::fitControls` to fit a linked group at the editor’s scale. Supply the logical width and a height function so a drawer can open without clipping. Keep controls attached to the production session where available. Each linked study must be destroyed before the production editor it references.
@@ -66,7 +68,7 @@ Use `Specimen::fitControls` to fit a linked group at the editor’s scale. Suppl
 
 The Gallery feeds seeded stereo hiss, 60 Hz hum and short tonal bursts. Learn temporarily excludes the bursts. Hum parameters feed the running processor. Check that Listen Removed stays active while changing Frequency, Q, Depth, Harmonics, Gate floor and Hum hysteresis. Only Quality requires the Gallery to model a host restart between blocks because it changes latency. Listen Removed changes the signal reaching the meter. The Gallery opens no audio device. [Track the remaining Noise1 studies](https://github.com/Patrick-M-Bourget/plugkit/issues/549).
 
-Each processor runs a generated 48 kHz stereo loop with no audio device. Processors with a sidechain bus receive a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
+Each processor runs a generated 48 kHz loop with no audio device. Processors with a sidechain bus start with a separate offbeat key. Gate1 gets short hits with gaps and Limiter1 gets alternating peaks. Delay1 uses the BPM in the visualizer study. Gallery settings and presets live under the platform’s application data folder in `PlugKit Gallery/<product>`. Verification and screenshot runs use temporary folders. Larger UI scales scroll inside the card.
 
 Resize the Gallery while editing to compare widths. The live card and wide studies fit the available width without rebuilding the controls. Opening a taller panel or switching between Full and Compact resizes the live card. UI Scale above 100% deliberately zooms within it.
 
@@ -342,7 +344,7 @@ The Gallery sends a generated hit into a silent 48 kHz stereo tank every three s
 
 The Frequency view and its isolated study share the input and post-EQ wet spectra before Width, Duck, Gate and Mix. Both EQ layers show the held decay curve at the top during Freeze or Infinite. The output meter follows the mixed signal through measured Auto Gain, output trim and pan, with independent stereo peak, RMS and clip readings.
 
-In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. The threshold meter follows an offbeat key at 120 BPM. On either plugin, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
+In the Gallery, open Gate on Delay1 or Reverb1 and switch the footer Key from Internal to External. With Sidechain set to Offbeat, the threshold meter follows a key at 120 BPM. On either plugin, enable Gate and use the note above Release to switch the Hold ring between milliseconds and note lengths. Each setting keeps its own value.
 
 EQ1 keeps the output meter visible. Comp1 uses IN, GR and OUT in Level. Detector replaces IN with KEY.
 

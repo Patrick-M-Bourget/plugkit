@@ -209,7 +209,8 @@ void DynamicsSection::updateAudition()
     detectionRange->setAlpha (isEnabled() ? 1.0f : staple::tokens::motion::disabledAlpha);
     // Global Bypass interrupts monitoring, but the dynamics settings remain editable.
     auto* global = bands.state().getParameter (globalBypassId);
-    const bool available = detector.audition && isEnabled() && (! global || global->getValue() < 0.5f);
+    const bool available = detector.audition && isEnabled() && route != Route::unavailable
+                           && (! global || global->getValue() < 0.5f);
     if (! available)
         releaseAudition();
     audition.setEnabled (available);
@@ -230,10 +231,13 @@ void DynamicsSection::refreshRouting()
                     : detector.hasSidechainBus && ! detector.hasSidechainBus() ? Route::unavailable : Route::external;
     if (route == next) return;
     route = next;
+    // A host can remove the bus without editing the band's source. End the
+    // hold, but leave Source available and keep a connected quiet bus usable.
+    if (detectionSourceAttachment != nullptr) updateAudition();
     const juce::String source = route == Route::unavailable ? "External has no sidechain bus. Enable it in the host or choose Internal."
                               : route == Route::external ? "External uses the sidechain. Click to use the main input."
                                                          : "Internal uses the main input. Click to use the external sidechain.";
-    const juce::String listen = route == Route::unavailable ? "No external sidechain bus. Audition will be silent."
+    const juce::String listen = route == Route::unavailable ? source
                               : "Hold here or hold Space to hear the detector. Release to return to the mix.";
     staple::setHelp (detectionSource, source, "Detection Source");
     staple::setHelp (audition, listen, "Detection Audition");

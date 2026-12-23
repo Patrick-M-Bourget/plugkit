@@ -31,6 +31,13 @@ public:
         repaint();
     }
 
+    // The output meter follows the signal heard during a momentary audition.
+    void setKeyListen (juce::Component& meter, bool active)
+    {
+        setText (active ? "KEY" : "OUT");
+        meter.setTitle (active ? "Key Listen Output Meter" : "Output Meter");
+    }
+
     void paint (juce::Graphics& g) override;
 
     // The width its text takes, rounded up to whole pixels.
