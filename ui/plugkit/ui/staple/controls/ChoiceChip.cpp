@@ -19,9 +19,17 @@ ChoiceChip::ChoiceChip (juce::RangedAudioParameter& p, plugkit::ui::EditHistory&
       choices (p.getAllValueStrings()), config (std::move (c))
 {
     if (! config.shown)
+    {
         config.shown = [&p] { return choiceOf (p); };
+        if (config.choose)
+            config.choose = [&p, apply = std::move (config.choose)] (int choice) {
+                // A preset-like action can replace several hand edits.
+                if (choiceOf (p) != choice) apply (choice);
+            };
+    }
     if (! config.choose)
         config.choose = [&p] (int choice) {
+            if (choiceOf (p) == choice) return;
             p.beginChangeGesture();
             p.setValueNotifyingHost (p.convertTo0to1 (static_cast<float> (choice)));
             p.endChangeGesture();

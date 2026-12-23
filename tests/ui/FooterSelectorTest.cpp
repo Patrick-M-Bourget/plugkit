@@ -75,6 +75,24 @@ TEST_CASE ("A footer selector's box shows the parameter's choice and picks one a
     CHECK (box.getButtonText() == "Stereo");
 }
 
+TEST_CASE ("Reselecting an active footer choice does not reapply its settings")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& placement = host.parameter (TestProcessor::placementId);
+    int applications = 0;
+    plugkit::ui::FooterSelector selector (placement, host.processor.editHistory(), "Setup",
+        plugkit::ui::FooterSelector::presetChoice ({ .choose = [&] (int) { ++applications; } }));
+    auto& box = selector.chip();
+    box.pick (0);
+    CHECK (applications == 0);
+    // An open menu can outlast the value that was checked when it opened.
+    placement.setValueNotifyingHost (placement.convertTo0to1 (2.0f));
+    box.pick (2);
+    CHECK (applications == 0);
+    box.pick (0);
+    CHECK (applications == 1);
+}
+
 TEST_CASE ("A footer selector's choice and look come from its config")
 {
     harness::OpenEditor<TestProcessor> host;

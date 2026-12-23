@@ -25,7 +25,7 @@ The wet sound then passes through the extra EQ bands after the tank, Width, Gate
 
 ### The Decay wheel
 
-- **Space dots** select Room, Chamber, Hall or Plate. Click a dot for a distinct space or drag between dots to blend neighbouring spaces. Moving between spaces preserves your other knob settings. Plate has no separate room reflection pattern.
+- **Space dots** select Room, Chamber, Hall or Plate. Click a dot or focus the dots and use the arrow keys to choose a space. Drag between dots to blend neighbouring spaces. [Hall 60% Plate](images/reverb1-space-blend.png) means the sound is 60% of the way from Hall to Plate. Undo restores the previous space or blend in one step. Decay, Size and the other knobs keep their settings. Plate has no separate room reflection pattern.
 - **Decay** sets the midrange time to fall by 60 dB. Turn the main wheel to change it. The upper endpoint reads **Infinite**. Reduce it below the endpoint to restore a fading tail.
 - **Size**, the small upper-right dial, scales reflection timing and the dimensions of the reverb. A larger space can still have a short decay. Try increasing Size with Decay fixed to hear the change in spacing.
 

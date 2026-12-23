@@ -58,7 +58,7 @@ If **Key** reads **No bus**, Learn is unavailable. Losing the sidechain during L
 
 ### Character and Colour
 
-In the footer, **Character** changes the compressor response without replacing the rest of the setup. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
+Change **Character** in the footer to compare responses with the same Threshold, Ratio, timing, detector and Colour settings. In Full or Compact, Undo restores the previous Character in one step. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
 
 [Colour on](images/comp1-colour.png) · [Colour bypassed](images/comp1-colour-off.png) · [First edit at 36%](images/comp1-colour-edit.png)
 

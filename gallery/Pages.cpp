@@ -1758,8 +1758,8 @@ staple::Wheel& decayWheel (PageContext& page, Specimen& s)
     auto& wheel = s.make<staple::Wheel> (page.parameter ("decay"), "Decay", refined::wheelCompact,
         [] (double v) { return plugkit::ui::valueText::decay (v, 20.0); }, "How long the reverb rings. Turn fully clockwise for Infinite.");
     wheel.setSatellite (page.parameter ("size"), "Size", percent, "Change the size of the space.");
-    wheel.setStopDots (page.parameter ("reverb_space"), { "Room", "Chamber", "Hall", "Plate" },
-                       "Choose Room, Chamber, Hall or Plate. Drag between dots to blend spaces.");
+    wheel.setStopDots (page.parameter ("reverb_space"), reverbSpaceNames(),
+                       "Click a dot or use the arrow keys to choose a space. Drag between dots to blend. Other settings stay put.");
     wheel.setLook (staple::Knob::Look::refined);
     staple::useDecayEntry (wheel.knob());
     return wheel;
@@ -1867,7 +1867,9 @@ void reverbPage (PageContext& page)
             const double bpm = read ("delay_tempo");
             const double seconds = synced ? plugkit::noteSeconds (plugkit::noteValueAt (note.getIndex(), note.choices.size()), bpm) : 0.0;
             timeEffect::showTimeHelp (pre.knob(), "Gap before the space", seconds > 2.0, 2.0, seconds);
-            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (juce::roundToInt (read ("reverb_space"))),
+            // As in Reverb1's engine, the integer part names the base room.
+            // Only a fully blended Plate uses the Plate pattern.
+            view.setOptions ({ .space = static_cast<ReverbVisualizer::Space> (static_cast<int> (read ("reverb_space"))),
                                .freeze = read ("reverb_freeze") > 0.5f, .gateOn = ! bypass && read ("reverb_gate") > 0.5f,
                                .gateAuto = read ("reverb_gate_auto") > 0.5f, .gateHoldMs = holdMs,
                                .gateReleaseMs = read ("reverb_release"), .gateThresholdDb = read ("reverb_threshold"),

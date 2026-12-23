@@ -182,7 +182,7 @@ TEST_CASE ("A wheel's dots sit round its upper left, one per choice, and a click
 
     auto& history = host.processor.editHistory();
     const int steps = history.undoSteps();
-    dots->mouseDown (harness::mouseEvent (*dots, dots->centreOf (3)));
+    dots->mouseDown (harness::mouseEvent (*dots, dots->centreOf (3), juce::ModifierKeys::leftButtonModifier));
     host.settle();
     CHECK (dots->chosen() == 3);
     CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 3);
@@ -245,13 +245,21 @@ TEST_CASE ("Wheel dots take a press up to half their hit size from a centre, and
     host.set (TestProcessor::placementId, 2.0f);
     host.settle();
     CHECK (dots.chosen() == 2);
+    int applications = 0;
+    dots.onPick = [&] (int) { ++applications; };
+    dots.pick (2);
+    dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (1), juce::ModifierKeys::rightButtonModifier));
+    CHECK (applications == 0);
+    dots.pick (3);
+    CHECK (applications == 1);
+    dots.onPick = {};
     // A press exactly half a hit-size from a dot's centre takes it; one beyond takes nothing.
-    dots.mouseDown (harness::mouseEvent (dots, { 17.0f, 10.0f }));
+    dots.mouseDown (harness::mouseEvent (dots, { 17.0f, 10.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (dots.chosen() == 0);
     CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 0);
-    dots.mouseDown (harness::mouseEvent (dots, { 47.5f, 10.0f }));
+    dots.mouseDown (harness::mouseEvent (dots, { 47.5f, 10.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (dots.chosen() == 0);
-    dots.mouseDown (harness::mouseEvent (dots, { 40.0f, 3.0f }));
+    dots.mouseDown (harness::mouseEvent (dots, { 40.0f, 3.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (dots.chosen() == 1);
     // The arrows and the screen reader carry a pick past either end to the end itself.
     dots.pick (-3);
@@ -547,7 +555,7 @@ TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag move
     CHECK (dots.currentName() == "2.00");
 
     // A click on a dot jumps to its stop, one gesture.
-    dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (0)));
+    dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (0), juce::ModifierKeys::leftButtonModifier));
     dots.mouseUp (harness::mouseEvent (dots, dots.centreOf (0)));
     CHECK (space.get() == 0.0f);
     CHECK (gestures.begun == 1);
@@ -556,9 +564,9 @@ TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag move
     // A drag from it to half way between the second and third dots lands between them, as one more gesture.
     const auto between = dots.centreOf (1) + (dots.centreOf (2) - dots.centreOf (1)) * 0.5f;
     CHECK_THAT (dots.positionAt (between), WithinAbs (1.5, 1.0e-3));
-    const auto down = harness::mouseEvent (dots, dots.centreOf (0));
+    const auto down = harness::mouseEvent (dots, dots.centreOf (0), juce::ModifierKeys::leftButtonModifier);
     dots.mouseDown (down);
-    const auto drag = harness::mouseEvent (dots, between, {}, dots.centreOf (0));
+    const auto drag = harness::mouseEvent (dots, between, juce::ModifierKeys::leftButtonModifier, dots.centreOf (0));
     dots.mouseDrag (drag);
     dots.mouseUp (drag);
     CHECK_THAT (space.get(), WithinAbs (1.5, 1.0e-3));
@@ -566,6 +574,20 @@ TEST_CASE ("Stop dots on a float parameter: a click jumps to a stop, a drag move
     CHECK (dots.chosen() == 2);
     CHECK (gestures.begun == gestures.ended);
     CHECK (gestures.begun == 2); // the press on the dot already chosen changes nothing; the drag is one gesture
+
+    // A different starting stop must not create a separate undo step.
+    const auto right = juce::ModifierKeys::rightButtonModifier;
+    dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (3), right));
+    dots.mouseDrag (harness::mouseEvent (dots, between, right, dots.centreOf (3)));
+    dots.mouseUp (drag);
+    CHECK (gestures.begun == 2);
+    dots.mouseDown (down);
+    CHECK (space.get() == 0.0f);
+    dots.mouseDrag (drag);
+    dots.mouseUp (drag);
+    CHECK (gestures.begun == 3);
+    CHECK (gestures.ended == 3);
+    CHECK_THAT (space.get(), WithinAbs (1.5, 1.0e-3));
 
     // The arrows step to the next stop up or down from where it is.
     CHECK (dots.keyPressed (juce::KeyPress (juce::KeyPress::rightKey)));

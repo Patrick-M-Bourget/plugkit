@@ -55,6 +55,8 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 
 Find **Quality**, the active delay and **Algorithm** together beside **Out**. Quality shows your requested mode. While the host switches, the delay readout names the mode you still hear. For example, **Using Live 0.0 ms** means the audio still runs in Live. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
+**Quality** dims during Learn because restarting the audio engine would interrupt recording. Wait for Learn to finish or press **Cancel** to keep the previous profile and change Quality. With Denoise on, you can still switch **Algorithm** without interrupting Learn or replacing the measurement.
+
 The graph compares Input with the profile. During Learn the **Capture** trace is provisional. **Stored** identifies a saved measurement that is pending or no longer matches the current settings. You can restore the original setup without recording again. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.

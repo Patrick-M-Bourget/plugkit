@@ -172,7 +172,7 @@ inline void mountSettings (PluginFooter& footer, Lookahead& ahead, FooterSelecto
     setup.chip().setName (setupLabel);
     setup.chip().setTitle (setupLabel);
     setup.chip().setTooltip ({});
-    staple::setHelp (setup, "Resets timing, Character, Ratio, Knee, Hysteresis, filters and slope. Turns Lookahead off. Keeps Threshold and Depth.", setupLabel);
+    staple::setHelp (setup, "Changing Setup resets timing, Character, Ratio, Knee, Hysteresis, filters and slope. Turns Lookahead off. Keeps Threshold, Depth and Key.", setupLabel);
     mode.chip().setTitle ("Gate Mode");
     staple::setHelp (mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
     footer.addRight (ahead.power, [] { return 20; });

@@ -47,7 +47,10 @@ WheelDots::WheelDots (juce::RangedAudioParameter& p, juce::StringArray stops, co
     attachment.sendInitialUpdate();
 }
 
-WheelDots::~WheelDots() = default;
+WheelDots::~WheelDots()
+{
+    if (dragging) attachment.endGesture();
+}
 
 juce::String WheelDots::currentName() const { return stepless ? parameter.getCurrentValueAsText() : chosenName(); }
 
@@ -95,6 +98,10 @@ void WheelDots::setChosen (int index)
 void WheelDots::pick (int index)
 {
     const int clamped = juce::jlimit (0, choices.size() - 1, index);
+    // Compare the live value, including automation delivered before the
+    // attachment repaints. A blend near a stop can still snap to that stop.
+    if (juce::approximatelyEqual (parameter.convertFrom0to1 (parameter.getValue()), static_cast<float> (clamped)))
+        return;
     if (onPick && ! stepless)
     {
         onPick (clamped);
@@ -138,16 +145,29 @@ bool WheelDots::hitTest (int x, int y) { return dotAt ({ static_cast<float> (x) 
 
 void WheelDots::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu()) return;
     const int dot = dotAt (e.position);
-    if (dot >= 0)
+    if (dot < 0) return;
+    if (! stepless)
+    {
         pick (dot);
+        return;
+    }
+    // Choosing a stop and blending away from it is one continuous edit.
+    // A press on the exact current stop need not start a gesture yet.
+    const auto value = static_cast<float> (dot);
+    if (juce::approximatelyEqual (parameter.convertFrom0to1 (parameter.getValue()), value)) return;
+    if (! dragging) attachment.beginGesture();
+    dragging = true;
+    attachment.setValueAsPartOfGesture (value);
+    setAt (value);
 }
 
 void WheelDots::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! stepless || e.mouseWasClicked())
+    if (! stepless || ! isEnabled() || e.mouseWasClicked() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu()
+        || dotAt (e.getMouseDownPosition().toFloat()) < 0)
         return;
-    // The click picked the dot as one gesture; the drag on from it is another.
     if (! dragging)
     {
         dragging = true;
@@ -634,7 +654,7 @@ void Wheel::paintOverChildren (juce::Graphics& g)
         paintWheelReadout (g, faceCentre().translated (0.0f, 10.0f), dial.getDiameter(), ink, valueText(), {}, isRefined);
     }
     else
-        paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->chosenName() : caption, isRefined);
+        paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->currentName() : caption, isRefined);
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();
