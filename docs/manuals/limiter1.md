@@ -103,7 +103,9 @@ After **In**, use **Unity** and **Delta** for listening, then **Scroll** and **M
 
 Presets recall Mix and Auto Gain while keeping your input and output trims, pan settings and polarity. A/B and session recall restore the full parameter state.
 
-Click **Unity** or **Delta** in the footer to switch it on. The active labels read **Unity On** and **Delta On**, even in Compact with help collapsed. Click again to turn each one off. Closing the editor or temporarily bypassing the plugin leaves the switches as you set them. Loading a preset or session resets them. Turn both off before rendering.
+Click **Unity** or **Delta** in the footer to switch it on. The active labels read **Unity On** and **Delta On**, even in Compact with help collapsed. Click again to turn each one off. Closing the editor or temporarily bypassing the plugin leaves the switches as you set them. Loading a preset or session resets them.
+
+**Before exporting**, turn both off and reset the held OUT peak. These switches affect the audio sent to the host, even during offline rendering. Unity can print a quieter master. Delta prints the difference signal, which can exceed Ceiling. With both on, Unity attenuates the difference when the processed signal is louder than the reference.
 
 ### Loudness and Match
 

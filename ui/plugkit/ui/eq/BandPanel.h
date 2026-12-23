@@ -76,6 +76,8 @@ public:
     void show (int slot);
     // Opt-in: the plugin's dynamics section (eq1's), which » opens on a Dynamic Band. Without one there is no ».
     void setDynamicsSection (std::unique_ptr<BandDynamicsSection> section);
+    // End both monitoring holds without changing the selected band or drawer.
+    void releaseMonitoring();
     int shownSlot() const { return slot; }
 
     // Where the panel's bottom centre sits in its parent; it keeps it as its width changes.

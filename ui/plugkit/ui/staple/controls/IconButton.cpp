@@ -5,6 +5,8 @@
 
 #include "../Light.h"
 
+#include <utility>
+
 namespace staple
 {
 
@@ -115,6 +117,7 @@ void IconButton::mouseDown (const juce::MouseEvent& e)
             setState (buttonDown);
         return;
     }
+    if (hold.enabled && (spaceHeld || hold.held || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu())) return;
     if (hold.begin (*this, e)) return;
     juce::Button::mouseDown (e);
     if (momentary && isEnabled() && e.mods.isLeftButtonDown())
@@ -123,7 +126,7 @@ void IconButton::mouseDown (const juce::MouseEvent& e)
 
 void IconButton::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! auditionVisibility && ! hold.held)
+    if (! auditionVisibility && ! hold.held && ! spaceHeld)
         juce::Button::mouseDrag (e);
 }
 
@@ -134,42 +137,77 @@ void IconButton::mouseUp (const juce::MouseEvent& e)
         if (! spaceHeld && isDown()) setState (isMouseOver() ? buttonOver : buttonNormal);
         return;
     }
+    if (hold.enabled && spaceHeld) return;
     if (hold.finish (*this, e)) return;
+    // After cancellation, JUCE may still deliver the original mouse-up.
+    // Only an already latched toggle uses the normal click-to-release path.
+    if (hold.enabled && ! getToggleState()) return;
     juce::Button::mouseUp (e);
     setHeld (false);
 }
 
 // Hiding a drawer, editor or Gallery page need not hide the button itself.
-// Watch the ancestor chain only for controls that can own an audition.
-struct IconButton::AuditionVisibility final : juce::ComponentMovementWatcher
+// Watch the ancestor chain only for controls that can own a temporary press.
+struct IconButton::HoldVisibility final : juce::ComponentMovementWatcher
 {
-    explicit AuditionVisibility (IconButton& b) : ComponentMovementWatcher (&b), button (b) {}
+    explicit HoldVisibility (IconButton& b) : ComponentMovementWatcher (&b), button (b) {}
     void componentMovedOrResized (bool, bool) override {}
-    void componentPeerChanged() override { button.cancelAudition(); }
+    void componentPeerChanged() override { button.cancelPress(); }
     void componentVisibilityChanged() override
     {
-        if (! button.isShowing()) button.cancelAudition();
+        if (! button.isShowing()) button.cancelPress();
     }
     IconButton& button;
 };
+
+void IconButton::setMomentaryHold (bool enabled)
+{
+    if (enabled == hold.enabled) return;
+    if (! enabled) cancelMomentaryHold();
+    hold.enabled = enabled;
+    holdVisibility = enabled ? std::make_unique<HoldVisibility> (*this) : nullptr;
+    setMouseClickGrabsKeyboardFocus (enabled);
+}
+
+void IconButton::cancelMomentaryHold()
+{
+    if (! hold.enabled) return;
+    spaceHeld = false;
+    const bool temporary = std::exchange (hold.held, false);
+    if (isDown()) setState (buttonNormal);
+    if (temporary) setToggleState (false, juce::sendNotification);
+}
 
 void IconButton::setSpaceHoldEnabled (bool enabled)
 {
     if (enabled == (auditionVisibility != nullptr)) return;
     if (enabled)
     {
-        auditionVisibility = std::make_unique<AuditionVisibility> (*this);
+        auditionVisibility = std::make_unique<HoldVisibility> (*this);
         setWantsKeyboardFocus (true);
     }
     else
     {
-        cancelAudition();
+        cancelPress();
         auditionVisibility.reset();
     }
 }
 
 bool IconButton::keyPressed (const juce::KeyPress& key)
 {
+    if (hold.enabled && key == juce::KeyPress::spaceKey && isEnabled() && isShowing())
+    {
+        // Space repeats must not restart the clock or release a new latch.
+        if (! spaceHeld && ! hold.held && ! isDown())
+        {
+            spaceHeld = true;
+            spacePressedAt = juce::Time::getMillisecondCounter();
+            hold.held = ! getToggleState();
+            setState (buttonDown);
+            setToggleState (hold.held, juce::sendNotification);
+        }
+        return true;
+    }
     if (! auditionVisibility) return juce::Button::keyPressed (key);
     if (key != juce::KeyPress::spaceKey || ! isEnabled() || ! isShowing())
         return false;
@@ -185,12 +223,15 @@ bool IconButton::keyStateChanged (bool down)
 {
     if (! spaceHeld || down || juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey))
         return false;
-    cancelAudition();
+    if (hold.enabled && juce::Time::getMillisecondCounter() - spacePressedAt < tokens::controls::momentaryHoldMs)
+        hold.held = false; // A deliberate tap leaves Freeze latched.
+    cancelPress();
     return true;
 }
 
-void IconButton::cancelAudition()
+void IconButton::cancelPress()
 {
+    if (hold.enabled) return cancelMomentaryHold();
     spaceHeld = false;
     if (isDown()) setState (buttonNormal);
 }
@@ -199,31 +240,31 @@ void IconButton::cancelAudition()
 // A cancelled audition must stay off until another deliberate press.
 void IconButton::focusGained (FocusChangeType cause)
 {
-    if (auditionVisibility) repaint();
+    if (auditionVisibility || hold.enabled) repaint();
     else juce::Button::focusGained (cause);
 }
 
 void IconButton::focusLost (FocusChangeType cause)
 {
-    if (! auditionVisibility) return juce::Button::focusLost (cause);
-    cancelAudition();
+    if (! auditionVisibility && ! hold.enabled) return juce::Button::focusLost (cause);
+    cancelPress();
     repaint();
 }
 
 void IconButton::visibilityChanged()
 {
-    if (! auditionVisibility) return juce::Button::visibilityChanged();
-    if (! isShowing()) cancelAudition();
+    if (! auditionVisibility && ! hold.enabled) return juce::Button::visibilityChanged();
+    if (! isShowing()) cancelPress();
 }
 
 void IconButton::enablementChanged()
 {
-    if (! auditionVisibility)
+    if (! auditionVisibility && ! hold.enabled)
     {
         if (! isEnabled()) setHeld (false);
         return juce::Button::enablementChanged();
     }
-    if (! isEnabled()) cancelAudition();
+    if (! isEnabled()) cancelPress();
     repaint();
 }
 

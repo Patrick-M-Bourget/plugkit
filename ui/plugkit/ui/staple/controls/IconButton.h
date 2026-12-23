@@ -51,7 +51,8 @@ public:
 
     // A click latches and a long press lets go on release (Freeze).
     // setMomentary is for press-only controls such as audition.
-    void setMomentaryHold (bool shouldHold) { hold.enabled = shouldHold; }
+    void setMomentaryHold (bool shouldHold);
+    void cancelMomentaryHold();
     bool hasMomentaryHold() const { return hold.enabled; }
     bool isHeldOn() const { return hold.held; }
 
@@ -70,9 +71,10 @@ public:
 
 private:
     void setHeld (bool nowHeld);
-    void cancelAudition();
-    struct AuditionVisibility;
-    std::unique_ptr<juce::ComponentMovementWatcher> auditionVisibility;
+    void cancelPress();
+    struct HoldVisibility;
+    std::unique_ptr<juce::ComponentMovementWatcher> auditionVisibility, holdVisibility;
+    juce::uint32 spacePressedAt = 0;
     bool spaceHeld = false;
 
     ButtonHold hold;

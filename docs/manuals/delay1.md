@@ -98,7 +98,7 @@ For a quarter-note delay, try a dotted quarter-note Hold to let the first repeat
 
 ### Freeze and bypass
 
-Use **Freeze** while an echo is audible to hold the loop and stop new input entering it. Hold the button for a momentary freeze or click to latch and click again to release. Freeze is temporary and clears when loading a preset or restoring a session. Global bypass brings back the full dry signal and stops feeding new sound into the loop. Existing repeats continue, including a frozen loop. Release Freeze and lower Feedback if you need the sound to die away.
+Use **Freeze** while an echo is audible to hold the loop and stop new input entering it. Click the snowflake or focus it and tap Space to latch. Click or tap again to release. For a temporary freeze, hold the button or Space for at least 300 ms and release. Closing the plugin window ends a hold but leaves a latch active. [The graph reads **FROZEN**](images/delay1-freeze.png). Loading a preset or restoring a session clears Freeze. Global bypass brings back the full dry signal and stops feeding new sound into the loop. Existing repeats continue, including a frozen loop. Release Freeze and lower Feedback if you need the sound to die away.
 
 ### Output
 

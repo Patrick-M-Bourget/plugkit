@@ -71,7 +71,7 @@ Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and
 
 **Try it in the Gallery.** Select External in the plugin, then use [Sidechain above the editor](images/comp1-sidechain.png). **Offbeat** sends pulses. **Silent** keeps the bus connected and sends silence. Hold the headphones in either state and check the right meter in Comp1, Gate1, Delay1 or Reverb1. It reads **KEY** during the hold and **OUT** on release. **No bus** disconnects the input. Reconnect and press again to monitor. The Gallery shows the meter response without playing audio.
 
-**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Before exporting, turn these off and check **Unity** in Limiter1 too. Closing the Limiter1 window leaves Unity and Delta as you set them.
+**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Turn these off before exporting. An active audition can print the difference signal. In Limiter1, also turn off **Unity** to export at the processed level. Closing Limiter1 keeps both settings. Closing Noise1 ends Listen Removed.
 
 ## Power and bypass
 
@@ -82,6 +82,8 @@ A power icon on a knob, beside it or in a section controls that local process. I
 ## Read the meters
 
 **IN** and **OUT** identify the input and output. **GR** is gain reduction. A larger reduction means more gain is being taken away. Peak readings in dBFS, true peak in dBTP and loudness in LUFS answer different questions. Use the reading named by the meter. A held maximum can remain after the signal drops.
+
+When **OUT** changes to **KEY** or **REMOVED**, the right meter starts a fresh peak reading. Returning to **OUT** starts another. The input meter keeps its own history. Key Listen leaves clip warnings intact. In Limiter1, click **OUT** to clear the held maximum after comparing with Unity or Delta.
 
 For a fair comparison, adjust Output until the two versions sound equally loud. Listen through a loud passage and a quiet one. If a peak light comes on, reduce the relevant gain before resetting the light.
 

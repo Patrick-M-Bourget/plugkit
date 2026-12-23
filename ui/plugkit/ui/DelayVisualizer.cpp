@@ -37,7 +37,7 @@ constexpr double firstDepth = 0.6;
 // Tone: how many passes through the loop's filters it draws.
 constexpr int tonePasses = 4;
 // Across the top while Freeze holds.
-const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO");
+const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD");
 // The Gate's shading: how many bins either side of a key over Gate Threshold it counts as open.
 constexpr int gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.

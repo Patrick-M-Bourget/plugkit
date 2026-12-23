@@ -1,6 +1,7 @@
 // New in plugkit, lifted from comp1's plugin/MeterLabel.cpp (comp1 at 754016a), in namespace plugkit::ui.
 
 #include "MeterLabel.h"
+#include "OutputMeter.h"
 
 #include "staple/Fonts.h"
 #include "staple/Tokens.h"
@@ -19,6 +20,17 @@ MeterLabel::MeterLabel (const juce::String& text)
     setText (text);
     setInterceptsMouseClicks (false, false);
     setAccessible (false);
+}
+
+void MeterLabel::setKeyListen (OutputMeter& meter, bool active)
+{
+    const char* caption = active ? "KEY" : "OUT";
+    if (getName() != caption)
+    {
+        meter.resetPeaks();
+        setText (caption);
+    }
+    meter.setTitle (active ? "Key Listen Output Meter" : "Output Meter");
 }
 
 void MeterLabel::paint (juce::Graphics& g)

@@ -62,6 +62,8 @@ public:
     juce::String numberText() const;
     // One-second held peaks from the ticks, per channel, for the helper.
     juce::String peakReadout() const;
+    // A new monitor source starts a new peak hold. Clip Lights belong to the output path.
+    void resetPeaks();
 
     void paint (juce::Graphics& g) override;
     void focusGained (FocusChangeType) override { repaint(); }
@@ -75,7 +77,7 @@ public:
 
 private:
     void tick (double seconds) override;
-    bool isActive() const override { return moving; }
+    bool isActive() const override { return moving || monitorFadeLeft >= 0; }
     // The whole strip above the bars clears both lights.
     bool overLights = false;
     juce::Rectangle<float> clipLightArea() const;
@@ -100,6 +102,7 @@ private:
         bool operator== (const Drawn& other) const;
     };
     Drawn drawn;
+    double monitorFadeLeft = -1;
     bool moving = false; // the last tick changed what is drawn
     bool numberAbove = false;
     // How far the Clip Lights and bars sit below the top: the number's row while it shows.
