@@ -49,20 +49,6 @@ double share60 (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }
 
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
 
-// The echoes a handle stands on: Left's, or in Ping-Pong each repeat's louder side (the first listed of each), in time
-// order.
-std::vector<DelayVisualizer::Echo> streamOf (const std::vector<DelayVisualizer::Echo>& echoes, DelayMode mode)
-{
-    std::vector<DelayVisualizer::Echo> stream;
-    for (const auto& e : echoes)
-        if (mode == DelayMode::pingPong ? stream.empty() || stream.back().number != e.number : e.channel == 0)
-            stream.push_back (e);
-    return stream;
-}
-} // namespace
-
-namespace
-{
 double baseDelaySeconds (const DelayVisualizer::Settings& settings, int channel, double bpm)
 {
     const bool right = channel == 1 && settings.delayMode == DelayMode::dual;
@@ -227,6 +213,24 @@ DelayVisualizer::~DelayVisualizer()
     removeControl (*taps);
 }
 
+void DelayVisualizer::setTimeChannel (int channel)
+{
+    if (rightRequested == (channel == 1))
+        return;
+    rightRequested = channel == 1;
+    refresh();
+}
+
+// Trail and Field follow the same channel. In Ping-Pong follow each repeat's louder side.
+std::vector<DelayVisualizer::Echo> DelayVisualizer::activeEchoes() const
+{
+    std::vector<Echo> stream;
+    for (const auto& e : echoes)
+        if (settings.delayMode == DelayMode::pingPong ? stream.empty() || stream.back().number != e.number : e.channel == (editingRight ? 1 : 0))
+            stream.push_back (e);
+    return stream;
+}
+
 DelayVisualizer::View DelayVisualizer::view() const { return static_cast<View> (TimeEffectView::view()); }
 
 void DelayVisualizer::setView (View v)
@@ -298,7 +302,16 @@ void DelayVisualizer::layOut()
     if (layingOut)
         return;
     const juce::ScopedValueSetter<bool> busy (layingOut, true);
-    settings = bindings.read();
+    auto next = bindings.read();
+    // Never detach an open host gesture or send its remaining motion to a new target.
+    if (timeHandle.isDragged())
+    {
+        next.delayMode = settings.delayMode;
+        next.sync = settings.sync;
+    }
+    else
+        editingRight = rightRequested && next.delayMode == DelayMode::dual && bindings.noteRight && bindings.millisecondsRight;
+    settings = next;
     bpm = std::isfinite (settings.tempo) && settings.tempo > 0 ? settings.tempo : 120;
     beatSeconds = 60.0 / bpm;
     const bool single = settings.delayMode == DelayMode::single;
@@ -362,8 +375,13 @@ void DelayVisualizer::layOut()
 void DelayVisualizer::placeHandles()
 {
     const bool field = view() == View::field, toneShown = view() == View::tone;
-    const auto stream = streamOf (echoes, settings.delayMode);
-    timeHandle.attachTo (settings.sync ? noteLeft : timeLeft);
+    const auto stream = activeEchoes();
+    auto& note = editingRight ? *bindings.noteRight : noteLeft;
+    auto& milliseconds = editingRight ? *bindings.millisecondsRight : timeLeft;
+    timeHandle.attachTo (settings.sync ? note : milliseconds);
+    const auto title = settings.delayMode != DelayMode::dual ? "Time" : (editingRight ? "Time Right" : "Time Left");
+    if (timeHandle.getTitle() != title)
+        timeHandle.setTitle (title);
     timeHandle.setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
     // On Trail the first echo is dragged both ways: sideways for Time, up and down for Feedback (the tail's handle,
     // which moves with it).
@@ -429,7 +447,7 @@ juce::Point<float> DelayVisualizer::echoPoint (const Echo& echo) const
 
 juce::Point<float> DelayVisualizer::firstEchoHandle() const
 {
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     if (stream.empty())
         return {};
     if (view() == View::field)
@@ -439,7 +457,7 @@ juce::Point<float> DelayVisualizer::firstEchoHandle() const
 
 juce::Point<float> DelayVisualizer::tailHandle() const
 {
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     if (stream.size() < 2)
         return {};
     if (view() == View::field)
@@ -461,10 +479,11 @@ juce::Point<float> DelayVisualizer::widthArrow (bool right) const { return floor
 
 juce::String DelayVisualizer::timeReadout() const
 {
-    const double ms = baseDelaySeconds (settings, 0, bpm) * 1000.0;
+    const juce::String side = settings.delayMode != DelayMode::dual ? "" : (editingRight ? "R " : "L ");
+    const double ms = baseDelaySeconds (settings, editingRight ? 1 : 0, bpm) * 1000.0;
     if (settings.sync)
-        return plugkit::ui::valueText::noteValue (settings.noteLeft) + middleDot + plugkit::ui::valueText::time (ms);
-    return plugkit::ui::valueText::time (ms);
+        return side + plugkit::ui::valueText::noteValue (editingRight ? settings.noteRight : settings.noteLeft) + middleDot + plugkit::ui::valueText::time (ms);
+    return side + plugkit::ui::valueText::time (ms);
 }
 
 juce::String DelayVisualizer::feedbackReadout() const
@@ -691,7 +710,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     }
 
     // The decay: a dashed curve over the tops of the echoes the handles stand on.
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     const auto tint = accent();
     if (stream.size() > 1)
     {
@@ -737,9 +756,9 @@ void DelayVisualizer::paintField (juce::Graphics& g)
 
     // A line across the floor at each echo of the stream, labelled with how many echo times in it is ("2× 1/4." for
     // two dotted quarters), where the label clears the one nearer and the Feedback handle's echo.
-    const auto stream = streamOf (echoes, settings.delayMode);
-    const auto every = settings.sync ? plugkit::ui::valueText::noteValue (settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
-                                     : plugkit::ui::valueText::time (baseDelaySeconds (settings, 0, bpm) * 1000.0);
+    const auto stream = activeEchoes();
+    const auto every = settings.sync ? plugkit::ui::valueText::noteValue (editingRight ? settings.noteRight : settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
+                                     : plugkit::ui::valueText::time (baseDelaySeconds (settings, editingRight ? 1 : 0, bpm) * 1000.0);
     std::vector<plugkit::ui::FieldFloor::Mark> marks;
     for (const auto& e : stream)
         marks.push_back ({ floor.depthOf (e.seconds), juce::String (e.number) + juce::String::fromUTF8 ("\xc3\x97 ") + every });
@@ -789,27 +808,32 @@ void DelayVisualizer::paintField (juce::Graphics& g)
 
 double DelayVisualizer::firstEchoSeconds (double from) const
 {
-    // Where the first echo of the stream lands with Time at from: Left's time plus what Feel and Spread add.
+    // Where the first echo of the stream lands with Time at from: the selected time plus what Feel and Spread add.
     auto at = settings;
     if (at.sync)
-        at.noteLeft = plugkit::noteValueAt (static_cast<int> (std::lround (from)), noteCount);
+        (editingRight ? at.noteRight : at.noteLeft) = plugkit::noteValueAt (static_cast<int> (std::lround (from)), noteCount);
     else
-        at.timeLeftMs = from;
+        (editingRight ? at.timeRightMs : at.timeLeftMs) = from;
     const double spread = at.delayMode == DelayMode::single ? at.spreadMs / 1000.0 : 0.0;
-    return std::max (0.001, baseDelaySeconds (at, 0, bpm) + at.feelMs / 1000.0 + spread);
+    return std::max (0.001, baseDelaySeconds (at, editingRight ? 1 : 0, bpm) + at.feelMs / 1000.0 + spread);
 }
 
 double DelayVisualizer::timeValueFor (double seconds) const
 {
-    // The echo's time less what Feel and Spread add to Left's.
+    // The echo's time less the Feel and Spread offsets.
     const double spread = settings.delayMode == DelayMode::single ? settings.spreadMs / 1000.0 : 0.0;
     const double base = std::max (0.001, seconds - settings.feelMs / 1000.0 - spread);
-    return settings.sync ? static_cast<double> (nearestDivision (base, bpm))
-                         : std::clamp (base * 1000.0, double (timeLeft.getNormalisableRange().start), double (timeLeft.getNormalisableRange().end));
+    if (settings.sync)
+        return static_cast<double> (nearestDivision (base, bpm));
+    const auto& range = timeHandle.parameter().getNormalisableRange();
+    return std::clamp (base * 1000.0, double (range.start), double (range.end));
 }
 
 double DelayVisualizer::timeDraggedBy (double from, float pixels, bool fine) const
 {
+    // A Feedback-only gesture must preserve the stored note even when its duration is capped.
+    if (juce::approximatelyEqual (pixels, 0.0f))
+        return from;
     const float moved = pixels * (fine ? 0.25f : 1.0f);
     const double startSeconds = firstEchoSeconds (from);
     if (view() == View::field)
@@ -842,7 +866,7 @@ void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
 {
     const auto plot = plotArea();
     const float centreY = plot.getCentreY();
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     const auto tint = accent();
 
     // The channels' letters and what the grey picture is: hints, shown while the pointer is over the view.
@@ -886,7 +910,7 @@ void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
 void DelayVisualizer::paintFieldHandles (juce::Graphics& g)
 {
     const auto tint = accent();
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     // The handles: the first echo (Time) and the farthest (Feedback).
     if (! stream.empty())
     {

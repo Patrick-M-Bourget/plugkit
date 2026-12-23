@@ -9,7 +9,7 @@
 // centre line and the right ones below it, in Single and Dual each channel's on its own side. Later echoes darken as
 // Tone (the High Cut) works on them. Duck draws plugkit's Duck band along the top and bottom edges, deeper where the key
 // plays (the band shows its setting and the key's level), and the Gate, while on, shades the stretches where the key is
-// over Gate Threshold, where it lets the echoes through. Dragging the first echo sideways sets Time (Left's, the
+// over Gate Threshold, where it lets the echoes through. Dragging the first echo sideways sets Time (the selected channel's
 // Note Value nearest it while Sync is on, else ms); dragging the tail's handle up or down sets Feedback.
 //
 // Field: a stereo floor in perspective, the echoes receding into it as they come later and bouncing left and right as
@@ -81,10 +81,14 @@ public:
         const std::atomic<float>* bypass;
         MeanTap* input = nullptr;
         MeanTap* wet = nullptr;
+        juce::RangedAudioParameter* noteRight = nullptr;
+        juce::RangedAudioParameter* millisecondsRight = nullptr;
     };
     explicit DelayVisualizer (Bindings bindings);
     ~DelayVisualizer() override;
     Handle& widthControl (bool right) { return right ? widthRight : widthLeft; }
+    // Follows the Time wheel in Dual. Single and Ping-Pong always use the main interval.
+    void setTimeChannel (int channel);
     void refresh() { layOut(); repaint(); }
 
     // The level feed's latest reading, seconds after the one before, and the settings now: what the next paint draws.
@@ -165,6 +169,8 @@ private:
     Bindings bindings;
     juce::RangedAudioParameter &noteLeft, &timeLeft, &feedback, &width;
     Settings settings;
+    bool rightRequested = false, editingRight = false;
+    std::vector<Echo> activeEchoes() const;
     double bpm = 120;
 
     // The picture of the input and the key.

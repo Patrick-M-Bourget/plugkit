@@ -46,7 +46,7 @@ public:
     using IdOf = std::function<juce::String (int slot, const juce::String& field)>;
     // A field beyond the EQ's and Dynamic Range and Dynamics Bypass, with the value a new or cleared Band takes:
     // eq1's Threshold, Attack, Release and Detection settings. dynamics marks those Clear Dynamics resets. Opt-in:
-    // setOnAdd false keeps the slot's value when a Band is added there (eq1's Detection settings), though Paste and
+    // setOnAdd false keeps the slot's value when a Band is added there, though Paste and
     // Clear Dynamics still set it.
     struct ExtraField
     {

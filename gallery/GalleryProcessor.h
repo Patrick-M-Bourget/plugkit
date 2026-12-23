@@ -97,7 +97,8 @@ public:
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
                  parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain, state, delayHistory,
-                 parameter ("delay_resonance"), state.getRawParameterValue ("bypass") };
+                 parameter ("delay_resonance"), state.getRawParameterValue ("bypass"),
+                 nullptr, nullptr, &parameter ("echo_right"), &parameter ("echo_right_ms") };
     }
 
     // Every parameter back to its default: what a page starts from.
