@@ -2,9 +2,10 @@
 // stage itself where comp1 played its Engine at Ratio 1:1, and so are comp1's tests of what it listens to; the rows
 // that need comp1's Engine (Gate Position, the Dry path, latency) stay in comp1. New here: the level hold and the
 // hysteresis as settings, LevelHold against a plain sliding maximum, switching on and off, Gate Ratio, Gate Knee, Gate
-// Lookahead, Duck, the detection signal a plugin reads, and allocations.
+// Lookahead, Duck, the detection signal a plugin reads, the Sources' Character paths, and allocations.
 
 #include "plugkit/Gate.h"
+#include "plugkit/GateSource.h"
 #include "plugkit/test/AllocationGuard.h"
 #include "plugkit/test/Measure.h"
 #include "plugkit/test/Signals.h"
@@ -12,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/generators/catch_generators_range.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -1015,4 +1017,55 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
         noted += stage.detectionSignal().channelFollowedBy (1)[runSamples - 1] + stage.detectionLeadSamples();
     }
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("Gate Source paths: timing at a knot, the log midpoint between knots, clamped ends, and never moving back")
+{
+    using namespace plugkit::gateSource;
+
+    // At a knot. Guitar's 1.0 knot is its last, so reading it past the table would see the zero 5th knot.
+    const auto vocals40 = timingAt (Source::vocals, 0.4);
+    CHECK_THAT (vocals40.attackMs, Catch::Matchers::WithinRel (2.0, 1.0e-9));
+    CHECK_THAT (vocals40.holdMs, Catch::Matchers::WithinRel (50.0, 1.0e-9));
+    CHECK_THAT (vocals40.releaseMs, Catch::Matchers::WithinRel (250.0, 1.0e-9));
+    const auto guitar1 = timingAt (Source::guitar, 1.0);
+    CHECK_THAT (guitar1.attackMs, Catch::Matchers::WithinRel (2.0, 1.0e-9));
+    CHECK_THAT (guitar1.holdMs, Catch::Matchers::WithinRel (150.0, 1.0e-9));
+    CHECK_THAT (guitar1.releaseMs, Catch::Matchers::WithinRel (500.0, 1.0e-9));
+
+    // Log midpoint between two knots: a straight line would give 35 and 115 for the Drums, not their geometric means.
+    const auto drums40 = timingAt (Source::drums, 0.4);
+    CHECK_THAT (drums40.attackMs, Catch::Matchers::WithinRel (0.05, 1.0e-9));
+    CHECK_THAT (drums40.holdMs, Catch::Matchers::WithinRel (std::sqrt (1200.0), 1.0e-9));
+    CHECK_THAT (drums40.releaseMs, Catch::Matchers::WithinRel (std::sqrt (12000.0), 1.0e-9));
+    const auto bass025 = timingAt (Source::bass, 0.25);
+    CHECK_THAT (bass025.attackMs, Catch::Matchers::WithinRel (std::sqrt (0.2), 1.0e-9));
+    CHECK_THAT (bass025.holdMs, Catch::Matchers::WithinRel (30.0, 1.0e-9));
+    CHECK_THAT (bass025.releaseMs, Catch::Matchers::WithinRel (std::sqrt (15000.0), 1.0e-9));
+
+    // Clamped ends: Character outside 0..1 lands on the end knots.
+    const auto drumsLow = timingAt (Source::drums, -0.5);
+    CHECK_THAT (drumsLow.attackMs, Catch::Matchers::WithinRel (0.02, 1.0e-9));
+    CHECK_THAT (drumsLow.holdMs, Catch::Matchers::WithinRel (15.0, 1.0e-9));
+    CHECK_THAT (drumsLow.releaseMs, Catch::Matchers::WithinRel (40.0, 1.0e-9));
+    const auto drumsHigh = timingAt (Source::drums, 1.5);
+    CHECK_THAT (drumsHigh.attackMs, Catch::Matchers::WithinRel (0.5, 1.0e-9));
+    CHECK_THAT (drumsHigh.holdMs, Catch::Matchers::WithinRel (200.0, 1.0e-9));
+    CHECK_THAT (drumsHigh.releaseMs, Catch::Matchers::WithinRel (800.0, 1.0e-9));
+
+    // Never moving back: Attack, Hold and Release each rise or hold their value from Character 0 to 1.
+    // The tolerance allows one ulp of overshoot where a knot's end and the next segment's start meet.
+    for (int s = 0; s < sourceCount; ++s)
+    {
+        const auto source = static_cast<Source> (s);
+        auto previous = timingAt (source, 0.0);
+        for (int i = 1; i <= 100; ++i)
+        {
+            const auto now = timingAt (source, i / 100.0);
+            CHECK (now.attackMs >= previous.attackMs * (1.0 - 1.0e-12));
+            CHECK (now.holdMs >= previous.holdMs * (1.0 - 1.0e-12));
+            CHECK (now.releaseMs >= previous.releaseMs * (1.0 - 1.0e-12));
+            previous = now;
+        }
+    }
 }
