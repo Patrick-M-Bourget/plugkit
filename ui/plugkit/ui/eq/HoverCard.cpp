@@ -658,6 +658,17 @@ void HoverCard::refresh()
     const bool layoutChanged = gain->isVisible() != hasLevel || q->isVisible() != hasQ || slope->isVisible() != hasRate;
     gain->setVisible (hasLevel);
     gain->setEnabled (editable && hasLevel);
+    // A mapped reading can depend on controls outside this card, such as
+    // the main Decay wheel and Freeze. Keep a focused or held card current.
+    if (hasLevel && gain->parameterText)
+    {
+        const auto reading = gain->text();
+        if (reading != lastMappedValue)
+        {
+            lastMappedValue = reading;
+            gain->repaint();
+        }
+    }
     if (! hasLevel)
         gain->readOnlyText = isCut (band.shape) ? slopeText (band.slope, band.brickwall) : "No Gain";
     else

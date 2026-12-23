@@ -121,7 +121,13 @@ Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **
 
 **LUFS paused** means you pressed Pause. A valid reading is still available for Match. Press Resume to keep measuring from where you stopped.
 
-**Match uses the loudest short-term reading.** After Restart, play at least three seconds of a representative loud passage to capture a fresh reading. Read **Max short term** and the proposed Gain before clicking Match. In Compact the preview sits above the Target and Match controls. It shows the new Gain setting. The preview updates as louder material arrives. Pause to keep a reading while you decide. With Match unavailable, focus Target for the reason. Match adds the difference between Target and the loudest measured short-term value to Gain, bounds the result to 0–24 dB and restarts measurement only when Gain changes. If Gain cannot move or the target is already met, Match stays dim and preserves the reading. One Undo reverses the Gain edit. For example, with Gain at +3 dB, a loudest short-term value of −17 LUFS and a target of −14 LUFS, Match sets Gain to +6 dB. Limiting can change the result. Measure again.
+**Match uses the loudest three-second window.** Integrated measures the whole programme. Choosing a different reading for the large number leaves Match unchanged.
+
+1. Set a Target, leave **Mix** at 100% and switch **Auto Gain** off. Press **Restart** and play at least three seconds of a representative loud passage.
+2. Check **Max short term** and the proposed Gain beside Match. In Compact, look above the controls. Pause to hold a reading while you decide. If Match is unavailable, focus **Target** for the reason. A manual pause survives Unity and Delta. Press **Resume** to continue measuring after the comparison.
+3. Click **Match** once. A Gain change restarts measurement and [prompts a full pass](images/limiter1-matched.png). If you used the keyboard, focus moves back to Target. Press **Resume** if paused. Play the programme from the beginning and check **Integrated** and **Max true peak** before export. One Undo reverses the Gain edit.
+
+For example, with Gain at +3 dB, Max short term at −17 LUFS and a target of −14 LUFS, Match adds 3 dB and sets Gain to +6 dB. Limiting can change the result. **(limit)** means the proposal reached the 0–24 dB Gain range boundary. If Gain cannot move or the target is already met, Match stays dim and preserves the reading.
 
 ### Quality and export
 

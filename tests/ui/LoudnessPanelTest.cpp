@@ -7,6 +7,8 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/controls/TextChip.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -387,6 +389,8 @@ TEST_CASE ("Loudness distinguishes a manual pause from every monitoring hold whi
         CHECK (panel.matchPreview() == "Turn off Unity to match");
         panel.setMonitor (Mode::both);
         CHECK (panel.matchPreview() == "Turn off Unity and Delta to match");
+        CHECK (staple::helpTextOf (editorOf (host).lyingTarget).contains (panel.matchPreview()));
+        CHECK_FALSE (panel.pauseButton().isEnabled());
         panel.setMonitor (Mode::delta);
         CHECK (panel.matchPreview() == "Turn off Delta to match");
         panel.setMonitor (Mode::bypass);
@@ -396,8 +400,31 @@ TEST_CASE ("Loudness distinguishes a manual pause from every monitoring hold whi
     }
     panel.setMatchPlan ({ State::noReading });
     CHECK (panel.pauseButton().getTitle() == "Resume");
+    CHECK (panel.pauseButton().isEnabled());
     CHECK (panel.matchPreview() == "Resume to measure");
+    CHECK (staple::helpTextOf (editorOf (host).lyingTarget).contains ("Resume"));
     host.processor.paused = false;
     REQUIRE (host.settleUntil ([&] { return panel.pauseButton().getTitle() == "Pause"; }));
     CHECK (panel.matchPreview() == "Play 3 seconds to match");
+}
+
+
+TEST_CASE ("Loudness keeps the Match basis and the gain limit visible in short windows")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    Host host;
+    auto& editor = editorOf (host);
+    auto& panel = editor.lying;
+    panel.setMatchPlan (plugkit::ui::planMatch (-14, -62, 2));
+    for (int width : { 468, 520, 669, 719, 720, 800 })
+    {
+        CAPTURE (width);
+        panel.setSize (width, 144);
+        REQUIRE (panel.matchPreview().contains ("Max short term"));
+        CHECK (panel.matchPreview().contains ("+24.0 dB (limit)"));
+        const int space = width < 720 ? width - panel.barsArea().getX()
+                                      : editor.lyingTarget.getX() - panel.scaleChip().getRight() - 60;
+        CHECK (staple::textWidth (staple::readoutLabelFont(), panel.matchPreview()) <= space);
+        CHECK (panel.readingChip().getBottom() <= panel.pauseButton().getY());
+    }
 }

@@ -111,7 +111,7 @@ private:
     class ShapeChoice;
     std::unique_ptr<ShapeChoice> shape;
     std::unique_ptr<juce::Component> strip;
-    juce::String fixedTitle;
+    juce::String fixedTitle, lastMappedValue;
     std::unique_ptr<Value> frequency, gain, q, slope;
     std::array<Value*, 4> values() const
     {

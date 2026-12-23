@@ -602,6 +602,26 @@ constexpr int shellHeight (int height)
            + plugkit::ui::EditorShell::helpGap + plugkit::ui::HelpStrip::openHeight;
 }
 
+template <typename T>
+T* descendant (juce::Component& root)
+{
+    if (auto* result = dynamic_cast<T*> (&root)) return result;
+    for (auto* child : root.getChildren())
+        if (auto* found = descendant<T> (*child)) return found;
+    return nullptr;
+}
+
+// A linked exercise shares the live editor's undo boundaries and has no second
+// preset library, bypass or output tray. Standalone examples still own a session.
+plugkit::ui::EditHistory& studyEdits (PageContext& page, Specimen& s)
+{
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (auto* live = page.liveStudies)
+        return live->factory.session (*live->instance.processor).editHistory();
+#endif
+    return s.make<plugkit::ui::EditHistory> (page.processor);
+}
+
 using StudyFrame = preview::EditorFrame<preview::PreviewShell>;
 StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name)
 {
@@ -716,6 +736,16 @@ void fitStudy (Specimen& s, StudyFrame& frame, int width, int height)
     frame.editor.resized();
     const auto size = frame.session.windowFor (plugkit::ui::Session::View::full).defaultSize;
     s.onFit = [&s, &frame, size] (int available) { s.fitWindow (available, frame.editor, frame, size.x, size.y); };
+}
+
+// Keep the controls at their original logical coordinates when the Gallery narrows.
+void fitLinkedStudy (Specimen& s, int width, int height)
+{
+    auto& body = s.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int>) { g.fillAll (colour::bg0); });
+    body.setInterceptsMouseClicks (false, true);
+    const auto controls = s.stage().getChildren();
+    for (auto* child : controls) body.addChildComponent (child);
+    s.fitControls (body, width, [height] { return height; });
 }
 
 void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels)
@@ -885,7 +915,7 @@ void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectVie
 }
 
 plugkit::ui::WetGateBinding& bindWetGate (PageContext& page, Specimen& s, staple::SlideOutPanel& card,
-                                        staple::IconButton& power, StudyFrame& frame, const juce::String& prefix)
+                                        staple::IconButton& power, plugkit::ui::EditHistory& edits, const juce::String& prefix)
 {
     using namespace plugkit::ui;
     auto& p = page.processor;
@@ -896,7 +926,7 @@ plugkit::ui::WetGateBinding& bindWetGate (PageContext& page, Specimen& s, staple
     WetGateBinding::Parameters params { p.parameter (delay ? "gate_on" : "reverb_gate"),
                                        p.parameter (delay ? "delay_gate_threshold" : "reverb_threshold"),
                                        p.parameter (prefix + "release"), nullptr, &p.parameter (prefix + "gate_auto") };
-    auto& binding = s.make<WetGateBinding> (card, power, params, frame.session.editHistory());
+    auto& binding = s.make<WetGateBinding> (card, power, params, edits);
     binding.bindHold (hold, beats, sync, p.parameter (prefix + "hold_sync"), p.parameter (prefix + "hold_note"));
     return binding;
 }
@@ -918,13 +948,15 @@ void delayPage (PageContext& page)
 {
     {
         using namespace plugkit::ui;
+        constexpr int width = 1000, height = 510;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
-                            "Style dots on Time also set Low Cut and Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (930), shellHeight (510));
+                            page.hasLiveEditor ? "Linked controls with generated echoes. Drag BPM to simulate host tempo. Use Frequency to inspect four passes through the filters. Routing and Mix are in the live editor above."
+                            : "Style dots on Time also set Low Cut and Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (width), shellHeight (height));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
         auto& view = s.make<DelayVisualizer> (page.processor.delayBindings());
-        s.place (view, { 0, 0, 930 - t::layout::meterWidth - t::layout::gap, 368 });
+        s.place (view, { 0, 0, width - t::layout::meterWidth - t::layout::gap, 368 });
         auto& audio = s.make<preview::DelayOutput> (page.processor);
         using Icon = staple::Icon;
         const auto freeze = view.freezeTarget();
@@ -994,18 +1026,30 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        auto [panel, time, duck] = delayDials (page, s, 930, 510, tap, sync, view, audio.output);
+        auto [panel, time, duck] = delayDials (page, s, width, height, tap, sync, view, audio.output);
         feed.duckRing = &duck;
-        auto& frame = mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
+        auto* frame = page.hasLiveEditor ? nullptr : &mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
+        auto& edits = frame ? frame->session.editHistory() : studyEdits (page, s);
+        if (page.liveEditor)
+        {
+            // Use the real Style action so changes to voicings cannot drift from the product.
+            auto* dots = descendant<staple::WheelDots> (*page.liveEditor);
+            jassert (dots && time.choiceDots());
+            if (dots && time.choiceDots())
+                time.choiceDots()->onPick = [dots] (int index) { dots->pick (index); };
+        }
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
-        bindWetGate (page, s, panel, power, frame, "delay_");
+        bindWetGate (page, s, panel, power, edits, "delay_");
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };
-        fitStudy (s, frame, 930, 510);
-        tap.onClick = [&p = page.processor, &frame, counter = preview::DelayTapTempo {}] () mutable {
-            counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), frame.session.editHistory(),
+        if (frame) fitStudy (s, *frame, width, height);
+        else fitLinkedStudy (s, width, height);
+        tap.onClick = [&p = page.processor, &edits, counter = preview::DelayTapTempo {}] () mutable {
+            counter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0, p.delayBindings(), edits,
                          p.parameter ("echo_right"), p.parameter ("echo_right_ms"));
         };
     }
+    // The live Frequency graph already draws the four editable passes.
+    if (! page.hasLiveEditor)
     {
         auto& s = page.add ("LoopFilterResponse", "ui/plugkit/ui/LoopFilterResponse.h  (a painter)",
                             "This isolated response plot shows four trips through the feedback filters. Drag Low Cut or Tone in Frequency to compare the passes here.",
@@ -1289,7 +1333,7 @@ void dynamicPage (PageContext& page)
     constexpr int width = t::layout::editorLargeWidth - t::layout::outerPadding, height = t::layout::editorLargeHeight - shellHeight (0);
     constexpr int plotWidth = width - t::layout::gap - t::layout::meterWidth;
     auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
-                        "Drag Gain for the resting value. Drag its outer ring or Option-drag the face for signed range. "
+                        "Independent bands with simulated input. Drag Gain for the resting value and its ring for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Signals are simulated.", t::layout::editorLargeWidth, shellHeight (height));
     auto& live = s.keep (std::make_shared<LiveEq>());
     staple::markOverlayLayer (s.stage());
@@ -1455,15 +1499,6 @@ void faderStudy (PageContext& page)
     history.tick (0);
 }
 
-template <typename T>
-T* descendant (juce::Component& root)
-{
-    if (auto* result = dynamic_cast<T*> (&root)) return result;
-    for (auto* child : root.getChildren())
-        if (auto* found = descendant<T> (*child)) return found;
-    return nullptr;
-}
-
 void limiterPage (PageContext& page)
 {
     using namespace plugkit::ui;
@@ -1601,7 +1636,7 @@ plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s
         parent.addAndMakeVisible (c);
         c.setBounds (bounds);
     };
-    auto& edits = s.make<EditHistory> (page.processor);
+    auto& edits = studyEdits (page, s);
     auto& host = s.make<Host> (edits, analysis);
     auto& decayHost = s.make<Host> (edits, analysis);
     auto& state = page.processor.parameterState();
@@ -1626,7 +1661,11 @@ plugkit::ui::eq::BandParameters& frequencyLayers (PageContext& page, Specimen& s
     const eq::BandParameters::GainMapping multiplier {
         [] (double times) { return 20.0 * std::log10 (std::max (times, 1.0e-6)); },
         [] (double db) { return std::pow (10.0, db / 20.0); },
-        [] (double times) { return juce::String (times, 2) + juce::String::charToString (0x00d7); }
+        [&state] (double times) {
+            const double seconds = state.getRawParameterValue ("decay")->load();
+            return DecayResponse::shelfReadout (times, seconds >= 20.0 ? std::numeric_limits<double>::infinity() : seconds,
+                                               state.getRawParameterValue ("reverb_freeze")->load() > 0.5f);
+        }
     };
     auto& curve = s.make<DecayResponse>();
     for (int slot : { 1, 2 })
@@ -1695,7 +1734,8 @@ void reverbPage (PageContext& page)
     {
         constexpr int width = 1000, height = 534;
         auto& s = page.add ("reverb1   /   Space study", "ReverbVisualizer + ControlStrip + Wheel",
-                            "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. Tone pairs Brightness with Low Cut. Turn the Width ring for Duck. Hold the headphones to see the simulated key on the output meters. Mix lives in Out.",
+                            page.hasLiveEditor ? "Linked controls with a simulated reverb tail. Drag BPM to change the host tempo. Move a node in Tail, Room or Field, then compare the live editor above."
+                            : "Hover over Tail, Room or Field for names. Drag a node to see its value and direction. Tone pairs Brightness with Low Cut. Turn the Width ring for Duck. Hold the headphones to see the simulated key on the output meters. Mix lives in Out.",
                             shellWidth (width), shellHeight (height));
         auto& tone = s.make<Knob> (page.parameter ("reverb_tone"), "Tone", refined::medium,
                                    [] (double x) { return valueText::frequency (x); });
@@ -1813,16 +1853,18 @@ void reverbPage (PageContext& page)
                                                    pitchRing, lowCut, duck, tab);
         pre.alignInColumn (column, column.getY(), column.getBottom());
         s.place (preSync, staple::Wheel::cornerBounds (pre.knob(), s.stage(), staple::Wheel::Corner::upperRight));
-        auto& frame = mountStudy (page, s, "reverb1", &feed.field.output);
+        auto* frame = page.hasLiveEditor ? nullptr : &mountStudy (page, s, "reverb1", &feed.field.output);
+        auto& edits = frame ? frame->session.editHistory() : studyEdits (page, s);
         card.threshold().readLevel = [&feed] { return feed.keyDb; };
         if (page.state == State::hover)
         {
             s.setHoverTarget (tab.face());
             s.setOnShown ([&tab] { tab.setOpen (true); });
         }
-        auto& binding = bindWetGate (page, s, card, gate, frame, "reverb_");
+        auto& binding = bindWetGate (page, s, card, gate, edits, "reverb_");
         binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck, page.parameter ("reverb_duck"));
-        fitStudy (s, frame, width, height);
+        if (frame) fitStudy (s, *frame, width, height);
+        else fitLinkedStudy (s, width, height);
     }
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
@@ -1911,7 +1953,7 @@ void eqPage (PageContext& page)
     }
     {
         auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
-                            "Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display above.", 410, 220);
+                            "Independent example with Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display above.", 410, 220);
         auto& live = s.keep (std::make_shared<LiveEq>());
         const juce::Point<float> node { 205.0f, 178.0f };
         auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
@@ -2084,14 +2126,15 @@ void gatePage (PageContext& page)
     {
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
-        auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a starting response in Setup. Key selects the trigger signal. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
-        auto& slab = s.make<staple::ControlStrip>();
+        const bool linked = page.hasLiveEditor;
+        auto& s = page.add (linked ? "gate1   /   Trigger and timing" : "gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
+                            linked ? "Linked controls with generated levels. Drag the three guides or shape timing in the inset. In Detector, move a cut to enable it. The live editor above shows the key spectrum."
+                                   : "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a starting response in Setup. Key selects the trigger signal. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
         auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
         auto& line = s.make<ThresholdLine> (threshold);
-        auto heroes = gateRow (page, s, &line, &close, &depth);
+
         constexpr int width = gate::windowWidth - shellWidth (0), height = gate::windowHeight - shellHeight (0);
         auto& source = s.make<preview::GateFeed> (page.processor);
         auto& history = s.make<LevelHistory<Record>> (s.stage(), source);
@@ -2104,18 +2147,37 @@ void gatePage (PageContext& page)
         auto& inset = gateEnvelope (s, page);
         s.place (inset, {});
         const juce::Rectangle<int> area { 0, 0, width, height };
-        gatePanel (page, s, slab, heroes, area);
-        const auto columns = gate::layOutGraph (area, slab, graph, line, close, depth, inset);
-        auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", depth.getMaximum());
-        auto& grLabel = s.make<MeterLabel> ("GR");
-        s.place (meter, {});
-        s.place (grLabel, {});
-        grLabel.place (meter, columns.reduction);
-        studyMeter (s, columns.output.getRight(), columns.output.getBottom(), source.output);
+        StudyFrame* frame = nullptr;
+        const auto plot = area.withHeight (300);
+        auto detectorArea = plot;
+        if (linked)
+        {
+            const auto traces = plot.withTrimmedTop (40);
+            graph.setBounds (traces);
+            depth.keepFloorAbove (gate::depthFloorFromBottom);
+            for (auto* guide : std::initializer_list<juce::Component*> { &line, &depth, &close })
+                guide->setBounds (traces);
+            inset.setBounds (0, 0, inset.idealWidth(), staple::EnvelopeInset::height);
+        }
+        else
+        {
+            auto& slab = s.make<staple::ControlStrip>();
+            auto heroes = gateRow (page, s, &line, &close, &depth);
+            gatePanel (page, s, slab, heroes, area);
+            const auto columns = gate::layOutGraph (area, slab, graph, line, close, depth, inset);
+            auto& meter = s.make<GainReductionMeter> (std::make_unique<ShownLevel<Record>> (history, &Record::gainReductionDb, 0.0), "Gate reduction", depth.getMaximum());
+            auto& grLabel = s.make<MeterLabel> ("GR");
+            s.place (meter, {});
+            s.place (grLabel, {});
+            grLabel.place (meter, columns.reduction);
+            studyMeter (s, columns.output.getRight(), columns.output.getBottom(), source.output);
+            detectorArea = graph.getBounds().withBottom (slab.getY());
+            frame = &mountStudy (page, s, "gate1", &source.output);
+        }
         history.tick (0);
-        auto& frame = mountStudy (page, s, "gate1", &source.output);
-        auto& body = frame.editor.study;
-        auto& detector = s.make<gate::DetectorControls> (page.processor.parameterState(), frame.session.editHistory(),
+        auto& body = frame ? frame->editor.study : s.stage();
+        auto& edits = frame ? frame->session.editHistory() : studyEdits (page, s);
+        auto& detector = s.make<gate::DetectorControls> (page.processor.parameterState(), edits,
             *page.processor.parameterState().getRawParameterValue ("bypass"), page.parameter ("gate_hp_on"),
             page.parameter ("gate_hp"), page.parameter ("gate_lp_on"), page.parameter ("gate_lp"), page.parameter ("gate_slope"));
         detector.mount (body);
@@ -2127,9 +2189,10 @@ void gatePage (PageContext& page)
             detector.show (filters, { &graph, &depth, &close, &line, &inset });
         };
         detector.change (false);
-        detector.layout (graph.getBounds().withBottom (slab.getY()), inset);
+        detector.layout (detectorArea, inset);
         line.keepPillClearOf (line.getLocalArea (&inset, inset.getLocalBounds()).toFloat());
-        fitStudy (s, frame, width, height);
+        if (frame) fitStudy (s, *frame, width, height);
+        else fitLinkedStudy (s, width, plot.getHeight());
     }
     {
         auto& s = page.add ("gate1   /   Control panel", "GateControls.h + ControlStrip + Wheel",
@@ -2138,6 +2201,8 @@ void gatePage (PageContext& page)
         auto& slab = s.make<staple::ControlStrip>();
         auto heroes = gateRow (page, s);
         gatePanel (page, s, slab, heroes, s.stageBounds());
+        if (page.hasLiveEditor)
+            fitLinkedStudy (s, s.stageBounds().getWidth(), s.stageBounds().getHeight());
 #if defined (PLUGKIT_GALLERY_EDITORS)
         if (! findProduct ("gate1"))
 #endif
@@ -2274,7 +2339,7 @@ void compressorStudy (PageContext& page)
     if (page.liveEditor)
     {
         auto& panel = liveCompPanel (*page.liveEditor, s);
-        s.place (panel, panel.getLocalBounds().withCentre ({ 430, 111 }));
+        s.fitControls (panel, panel.getWidth(), [height = panel.getHeight()] { return height; });
         s.setHoverTarget (panel);
         return;
     }

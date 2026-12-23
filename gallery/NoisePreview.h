@@ -18,7 +18,7 @@ struct NoisePreview
                                 "Move Frequency or Depth to start Hum. Their rings set Q and Harmonics. Use the power symbols on Depth, Amount and Threshold to compare the three stages.", 1080, noise1::Controls::stripHeight);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
-        fit (panel, *controls, 1080, [c = controls] {
+        panel.fitControls (*controls, 1080, [c = controls] {
             return noise1::Controls::stripHeight + (c->drawerOpen() ? noise1::Controls::cardSpace : 0);
         });
         auto& strip = page.add ("noise1   /   Quality, algorithm and levels", "noise1/plugin/PluginEditor.h   Footer",
@@ -28,20 +28,7 @@ struct NoisePreview
             if (auto* editor = dynamic_cast<noise1::PluginEditor*> (p.getActiveEditor()))
                 editor->applyUiScale();
         };
-        fit (strip, footer, 960, [] { return 40; });
-    }
-
-    // Fit the production geometry, including the open drawer, at narrow widths.
-    static void fit (Specimen& card, juce::Component& child, int width, std::function<int()> height)
-    {
-        auto& frame = card.make<juce::Component>();
-        card.place (frame, card.stageBounds());
-        frame.addAndMakeVisible (child);
-        card.setHoverTarget (child);
-        card.onFit = [&card, &frame, &child, width, height] (int available) {
-            child.setSize (width, height());
-            card.fitWindow (available, child, frame, width, child.getHeight());
-        };
+        strip.fitControls (footer, 960, [] { return 40; });
     }
 
     void update (double rate, int block)

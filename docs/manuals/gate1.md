@@ -23,6 +23,8 @@ Hold the headphones button to hear the filtered key. With the button focused, ho
 
 ## Controls
 
+In the Gallery, use [Trigger and timing](images/gate1-linked.png) to compare the threshold and timing handles with the control row below. Its levels are simulated. Use the live editor above for Setup, Key and Undo.
+
 ### Setup, Character and timing
 
 Choosing **Setup** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims and sets Ratio, Knee, Hysteresis and key filters. It sets the shared slope to 12 dB/oct and turns Lookahead off without changing its time. Key, Gate/Duck, Threshold and Depth stay where you put them. Undo restores the previous setup in one step.

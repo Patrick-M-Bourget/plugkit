@@ -5,15 +5,32 @@
 #include "plugkit/ui/DecayResponse.h"
 #include "plugkit/ui/LoopFilterResponse.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/Fonts.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <limits>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
 using plugkit::ui::DecayResponse;
+
+TEST_CASE ("Decay shelves show a nominal time before damping and name held states in the fixed card")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::SharedResourcePointer<staple::Typefaces> fonts;
+    const auto infinite = std::numeric_limits<double>::infinity();
+    CHECK (DecayResponse::shelfReadout (1.5, 2.0, false) == juce::String::fromUTF8 ("1.50× ≈ 3.00 s"));
+    CHECK (DecayResponse::shelfReadout (2.0, 15.0, false).endsWith ("30.0 s"));
+    CHECK (DecayResponse::shelfReadout (0.5, infinite, false).endsWith ("Infinite"));
+    CHECK (DecayResponse::shelfReadout (0.5, infinite, true).endsWith ("Frozen"));
+    const auto font = staple::font (staple::tokens::size::fs3, staple::Weight::regular);
+    constexpr int available = 132 - 2 * staple::tokens::bandHoverCard::padding - 4;
+    for (double seconds : { 0.2, 2.0, 19.9, infinite })
+        CHECK (staple::textWidth (font, DecayResponse::shelfReadout (2.0, seconds, false)) <= available);
+}
 
 TEST_CASE ("The tank's decay is Decay in the mids, Low Decay's multiple in the lows and High Decay's in the highs")
 {

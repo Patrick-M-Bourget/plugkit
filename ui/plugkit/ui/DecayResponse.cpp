@@ -1,6 +1,7 @@
 // New in plugkit: the Decay Response. See DecayResponse.h.
 
 #include "DecayResponse.h"
+#include "ValueText.h"
 
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -25,6 +26,14 @@ double DecayResponse::tankDecaySeconds (double hz, double decaySeconds, double l
     const double high = (hz / highHz) / std::sqrt (1.0 + (hz / highHz) * (hz / highHz));
     const double loss = std::max (1.0e-6, midLoss + low * (lowLoss - midLoss) + high * (highLoss - midLoss));
     return 60.0 / loss;
+}
+
+juce::String DecayResponse::shelfReadout (double factor, double baseSeconds, bool frozen)
+{
+    const auto ratio = valueText::decayMultiplier (factor);
+    if (frozen || std::isinf (baseSeconds))
+        return ratio + juce::String::fromUTF8 (frozen ? " · Frozen" : " · Infinite");
+    return ratio + juce::String::fromUTF8 (" ≈ ") + valueText::time (baseSeconds * factor * 1000.0);
 }
 
 void DecayResponse::setDecay (Decay d)

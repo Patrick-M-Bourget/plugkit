@@ -254,6 +254,7 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     addAndMakeVisible (*readingButton);
     addAndMakeVisible (*scaleButton);
 
+    pause.getProperties().set ("plugkitLiveHelp", true);
     pause.setClickingTogglesState (true);
     pause.onClick = [this] {
         source.pauseLoudness (pause.getToggleState());
@@ -262,6 +263,12 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     };
     restart.onClick = [this] {
         source.restartLoudness();
+        if (awaitingPass)
+        {
+            awaitingPass = false;
+            updateMatchControls();
+            repaint();
+        }
         wake();
     };
     staple::setHelp (restart, "Start a new measurement for Integrated, Range, Max true peak and Match.");
@@ -292,7 +299,11 @@ void LoudnessPanel::setTargetChip (juce::Component* chip)
         removeChildComponent (targetChip);
     targetChip = chip;
     if (targetChip != nullptr)
+    {
         addAndMakeVisible (targetChip);
+        targetChip->getProperties().set ("plugkitLiveHelp", true);
+    }
+    updateMatchControls();
     resized();
 }
 
@@ -302,7 +313,11 @@ void LoudnessPanel::setAccessory (juce::Component* a)
         removeChildComponent (accessory);
     accessory = a;
     if (accessory != nullptr)
+    {
         addAndMakeVisible (accessory);
+        accessory->getProperties().set ("plugkitLiveHelp", true);
+    }
+    updateMatchControls();
     resized();
 }
 
@@ -386,6 +401,7 @@ void LoudnessPanel::followPause()
     staple::setHelp (pause, monitoring() ? "Measurement is held while monitoring."
                            : paused ? "Continue measuring from the held readings."
                                     : "Hold the programme readings while audio continues.");
+    updateMatchControls();
     repaint();
 }
 
@@ -439,10 +455,14 @@ void LoudnessPanel::resized()
         if (accessory) accessory->setBounds (bottom.removeFromRight (76));
         bottom.removeFromRight (8);
         if (targetChip) targetChip->setBounds (bottom.removeFromRight (100));
-        if (wrapProposal()) area.removeFromBottom (30);
         area.removeFromTop (30);
+        // At minimum height the reading needs the full column. Wrap the proposal
+        // under the bars alone so it never competes with the reading menu.
+        const int sideWidth = getWidth() > 660 ? 144 : 108;
+        auto side = area.removeFromLeft (sideWidth);
+        if (wrapProposal()) area.removeFromBottom (30);
         auto middle = area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), 126));
-        auto side = middle.removeFromLeft (getWidth() > 660 ? 144 : 108);
+        if (area.getHeight() >= 84) side.setCentre (side.getCentreX(), middle.getCentreY());
         numberBox = side.withSizeKeepingCentre (side.getWidth(), numberHeight).translated (0, -12);
         readingButton->setBounds (side.withSizeKeepingCentre (chipWidth (*readingButton, side.getWidth()), 24).translated (0, 16));
         middle.removeFromLeft (16);
@@ -529,17 +549,64 @@ void LoudnessPanel::resized()
 
 void LoudnessPanel::setMatchPlan (MatchPlan next)
 {
-    if (proposal == next) return;
+    if (matchLinked && proposal == next) return;
+    matchLinked = true;
     proposal = next;
+    if (next.state != MatchPlan::State::noReading && ! monitoring()) awaitingPass = false;
     followPause();
+    updateMatchControls();
     repaint();
+}
+
+void LoudnessPanel::matchApplied()
+{
+    awaitingPass = true;
+    setMatchPlan ({ MatchPlan::State::noReading });
+}
+
+void LoudnessPanel::updateMatchControls()
+{
+    if (! matchLinked) return;
+    using State = MatchPlan::State;
+    const bool ready = proposal.state == State::ready;
+    const bool paused = source.loudnessPaused();
+    auto help = matchHelp (proposal);
+    if (monitoring()) help = matchPreview() + ".";
+    else if (proposal.state == State::noReading)
+    {
+        if (awaitingPass)
+            help = paused ? "Gain changed. Resume and play the full programme to check Integrated."
+                          : "Gain changed. Play the full programme to check Integrated.";
+        else if (paused)
+            help = "Resume measurement and play at least 3 seconds of a loud passage.";
+        else
+            help = "Play a loud passage for at least 3 seconds to measure short-term loudness.";
+    }
+
+    // Disabled controls drop out of Tab order. Keep their reason on Target.
+    auto* fallback = targetChip && targetChip->isShowing() ? targetChip : nullptr;
+    if (fallback && ((! ready && accessory && accessory->hasKeyboardFocus (true))
+                     || (monitoring() && pause.hasKeyboardFocus (true))))
+        fallback->grabKeyboardFocus();
+    pause.setEnabled (! monitoring());
+    if (accessory)
+    {
+        accessory->setEnabled (ready);
+        staple::setHelp (*accessory, help, "Match");
+    }
+    if (targetChip)
+        staple::setHelp (*targetChip, ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
 }
 
 void LoudnessPanel::setMonitor (Monitor mode)
 {
     if (monitor == mode) return;
     monitor = mode;
-    if (monitoring()) repaint();
+    if (monitoring())
+    {
+        updateMatchControls();
+        repaint();
+    }
 }
 
 juce::String LoudnessPanel::matchPreview() const
@@ -548,7 +615,9 @@ juce::String LoudnessPanel::matchPreview() const
     switch (proposal.state)
     {
         case State::noTarget: return "Choose a target";
-        case State::noReading: return source.loudnessPaused() ? "Resume to measure" : "Play 3 seconds to match";
+        case State::noReading:
+            if (awaitingPass) return source.loudnessPaused() ? "Gain changed. Resume for a full pass" : "Gain changed. Play a full pass";
+            return source.loudnessPaused() ? "Resume to measure" : "Play 3 seconds to match";
         case State::monitoring:
             switch (monitor)
             {
@@ -562,15 +631,19 @@ juce::String LoudnessPanel::matchPreview() const
         case State::compensated: return "Turn off Auto Gain";
         case State::parallel: return "Set Mix to 100%";
         case State::aligned: return "On target";
-        case State::atMinimum: return (wrapProposal() || getWidth() >= 670) && std::isfinite (latest.loudestShortTerm)
-            ? "Max short term " + valueText::lufs (latest.loudestShortTerm) + "    Gain at minimum" : "Gain at minimum";
-        case State::atMaximum: return "Gain at maximum";
+        case State::atMinimum:
+        case State::atMaximum:
+        {
+            const juce::String limit = proposal.state == State::atMinimum ? "Gain at minimum" : "Gain at maximum";
+            return std::isfinite (latest.loudestShortTerm)
+                ? "Max short term " + valueText::lufs (latest.loudestShortTerm) + "    " + limit : limit;
+        }
         case State::ready:
         {
             auto text = valueText::signedDb (proposal.gainDb);
             if (proposal.limited) text += " (limit)";
             const auto peak = valueText::lufs (proposal.loudest);
-            return (getWidth() < 670 && ! wrapProposal() ? "Max " : "Max short term ") + peak + "   " + juce::String::charToString (0x2192) + "   Gain " + text;
+            return "Max short term " + peak + "   " + juce::String::charToString (0x2192) + "   Gain " + text;
         }
     }
     return {};
@@ -601,7 +674,8 @@ void LoudnessPanel::paintSummary (juce::Graphics& g) const
     g.setFont (staple::readoutLabelFont());
     if (wrapProposal() || row.getWidth() > 290)
         g.drawText ("Target", row.removeFromRight (44), juce::Justification::centredRight, false);
-    if (wrapProposal()) row = getLocalBounds().removeFromBottom (60).removeFromTop (30);
+    if (wrapProposal())
+        row = getLocalBounds().removeFromBottom (60).removeFromTop (30).withLeft (bars->getX());
     g.drawText (matchPreview(), row, juce::Justification::centred, false);
 }
 

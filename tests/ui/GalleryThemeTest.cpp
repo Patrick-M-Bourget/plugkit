@@ -817,7 +817,8 @@ TEST_CASE ("Gallery limiter links timing, quality and loudness to the editor")
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
     CHECK_FALSE (std::isfinite (editor.feed->loudest));
     REQUIRE (harness::settleUntil ([&] { return ! editor.targets.match.isEnabled(); }));
-    CHECK (staple::helpAt (&editor.targets.target).text.contains ("Play a loud passage"));
+    CHECK (editor.programme.matchPreview().contains ("Resume for a full pass"));
+    CHECK (staple::helpAt (&editor.targets.target).text.contains ("Resume and play the full programme"));
     editor.sessionRef.editHistory().undo();
     CHECK (std::abs (gain() - previous) < 0.01);
     editor.footer.viewSwitch().onClick();
