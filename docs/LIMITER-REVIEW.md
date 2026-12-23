@@ -28,7 +28,7 @@ The first Limiter1 implementation (1bebfb6) and the shared display already used 
 
 Unity attenuates for comparison. Delta isolates the difference. Auto Gain compensates before Mix. Match writes a new Gain value using the loudest short-term window. The large reading selection never changes that calculation.
 
-**Highest remaining risk** — printing a comparison. Limiter1 746615b covers the current offline behaviour. A separate audio change should evaluate suppressing monitor-only signals during host-declared offline renders. Preserve the live selection on return. Test offline and real-time bounce, both switches together, bypass, the first and last blocks and held metering. A host can record live output without declaring an offline render. Keep the export warning until that case is addressed.
+**Export protection.** A host-declared offline block skips the final Unity and Delta blend, including any fade already in flight. Test each button and both together, bypass, the first and last blocks and the return to live playback. A real-time recorder or a host that omits the offline flag can still capture the monitored signal. Keep the active buttons and export warning visible.
 
 ## Acceptance pass
 

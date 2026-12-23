@@ -29,8 +29,7 @@ inline void configureStyle (FooterSelector& style)
 
 inline void attachQuality (FooterReadout& quality, QualityPopover& card, juce::Component& parent)
 {
-    quality.setChevron (staple::TextChip::footerChevron (10.0f));
-    quality.setButtonText (card.summary());
+    card.updateReadout (quality);
     card.attachTo (quality, parent);
 }
 

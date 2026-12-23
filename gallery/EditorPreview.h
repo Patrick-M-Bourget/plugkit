@@ -321,8 +321,7 @@ public:
         plugkit::ui::limiterFooter::mountSettings (footer, quality, qualityCard, style);
         for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth })
             readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {
-                quality.setButtonText (qualityText (qualityParameters));
-                footer.resized();
+                if (qualityCard.updateReadout (quality)) footer.resized();
             }));
         followBypass.sendInitialUpdate();
         source.display = &display;

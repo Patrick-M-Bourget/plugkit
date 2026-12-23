@@ -1586,7 +1586,7 @@ void limiterPage (PageContext& page)
         staple::setHelp (undo, "Undo the last edit in the limiter preview or its studies.", "Undo");
         undo.onClick = [&history] { history.undo(); };
         for (auto* param : { &p.peak, &p.oversampling, &p.depth })
-            s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
+            s.make<juce::ParameterAttachment> (*param, [&popup, &button] (float) { popup.updateReadout (button); });
     }
     {
         const int width = t::layout::editorMediumWidth;

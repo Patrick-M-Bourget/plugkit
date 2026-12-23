@@ -76,7 +76,13 @@ Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and
 
 **Try it in the Gallery.** Select External in the plugin, then use [Sidechain above the editor](images/comp1-sidechain.png). **Offbeat** sends pulses. **Silent** keeps the bus connected and sends silence. Hold the headphones in either state and check the right meter in Comp1, Gate1, Delay1 or Reverb1. It reads **KEY** during the hold and **OUT** on release. **No bus** disconnects the input. Reconnect and press again to monitor. The Gallery shows the meter response without playing audio.
 
-**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Turn these off before exporting. An active audition can print the difference signal. In Limiter1, also turn off **Unity** to export at the processed level. Closing Limiter1 keeps both settings. Closing Noise1 ends Listen Removed.
+**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Closing Noise1 ends Listen Removed. Closing Limiter1 leaves Unity and Delta as you set them.
+
+### Before recording or exporting
+
+Release the headphones and any EQ solo. Turn off Listen Removed, Unity and Delta. Check the normal output before recording. A real-time bounce can capture exactly what you hear, including a solo, a key signal or the difference signal.
+
+When the host marks a block as offline, the plugins render the processed signal without those listening controls from the first sample. An external key still drives processing. Mix, Auto Gain, Freeze and bypass keep their normal effect. A listening control left active can become audible again when live playback resumes. Hosts that render without sending the offline flag follow the live path.
 
 ## Power and bypass
 

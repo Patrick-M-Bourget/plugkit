@@ -350,40 +350,37 @@ inline void configurePanel (PanelControls c)
 {
     configureTiming (c.attack, c.release, c.hold);
     int order = 1;
-    for (auto* cpt : std::initializer_list<juce::Component*> { &c.attack, &c.heroes.ratio, &c.heroes.threshold,
-                                                               &c.heroes.depth, &c.release })
+    for (auto* cpt : std::initializer_list<juce::Component*> { &c.heroes.ratio, &c.attack, &c.heroes.threshold,
+                                                               &c.release, &c.heroes.depth })
         cpt->setExplicitFocusOrder (order++);
 }
 
 inline constexpr int nameInset = 6 + staple::Wheel::labelHeight;
 
 // A fixed centre and shared label baseline for the editor and the isolated study.
-inline void layOutRow (MainControls controls, juce::Rectangle<int> area)
-{
-    auto [ratio, wheel, depth] = controls;
-    const int x = area.getCentreX(), names = area.getBottom() - nameInset;
-    // The wheel has no satellite or corner actions. Its face and ring own the centre column.
-    constexpr int wheelWidth = 174;
-    wheel.setBounds (x - wheelWidth / 2, names - wheel.labelTop(), wheelWidth, wheel.idealHeight());
-    const auto hero = [names] (staple::HeroControl& dial, int centre) {
-        constexpr int width = 106;
-        dial.setBounds (centre - width / 2, names - dial.titleTop(), width, dial.idealHeight());
-    };
-    hero (ratio, x - 140);
-    hero (depth, x + 140);
-}
-
 inline void layOutPanel (PanelControls c, juce::Rectangle<int> area)
 {
     using Strip = staple::ControlStrip;
-    layOutRow (c.heroes, area);
+    auto [ratio, wheel, depth] = c.heroes;
+    constexpr int wheelWidth = 174, columnWidth = 106;
+    constexpr int timingOffset = (wheelWidth + columnWidth) / 2;
+    constexpr int outerOffset = timingOffset + columnWidth + staple::mainPanel::heroGap;
     const int centre = area.getCentreX(), names = area.getBottom() - nameInset;
-    const int line = c.heroes.threshold.getY() - 8 + Strip::bulgeHeightFor (wheelDiameter);
+    wheel.setBounds (centre - wheelWidth / 2, names - wheel.labelTop(), wheelWidth, wheel.idealHeight());
+
+    const auto placeSide = [=] (int direction, staple::LabelledKnob& timing, staple::HeroControl& outer) {
+        const int innerX = centre + direction * timingOffset - columnWidth / 2;
+        const int outerX = centre + direction * outerOffset - columnWidth / 2;
+        timing.alignInColumn ({ innerX, 0, columnWidth, 0 }, names - staple::mainPanel::wheelSideCentreToLabel, names);
+        outer.setBounds (outerX, names - outer.titleTop(), columnWidth, outer.idealHeight());
+    };
+    placeSide (-1, c.attack, ratio);
+    placeSide (1, c.release, depth);
+    c.hold.setBounds (c.release.knob().getBounds());
+
+    const int line = wheel.getY() - 8 + Strip::bulgeHeightFor (wheelDiameter);
     c.slab.setBounds (Strip::bounds (area, area.getBottom() - line, wheelDiameter));
     c.slab.setBulge (static_cast<float> (centre - area.getX()), wheelDiameter);
-    c.attack.alignInColumn ({ centre - 308, 0, 110, 0 }, names - staple::mainPanel::wheelSideCentreToLabel, names);
-    c.release.alignInColumn ({ centre + 198, 0, 110, 0 }, names - staple::mainPanel::wheelSideCentreToLabel, names);
-    c.hold.setBounds (c.release.knob().getBounds());
 }
 
 inline void configureRow (MainControls controls, staple::RangeRing& ring, juce::RangedAudioParameter& hysteresis)

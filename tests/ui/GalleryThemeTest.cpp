@@ -2148,7 +2148,11 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         CHECK (attack->getRight() <= wheel->getX());
         auto* release = find ("Release");
         REQUIRE (release != nullptr);
-        CHECK (release->getX() >= depth->getRight());
+        auto* ratioControl = ratio->findParentComponentOfClass<staple::HeroControl>();
+        REQUIRE (ratioControl != nullptr);
+        CHECK (ratioControl->getRight() <= attack->getX());
+        CHECK (wheel->getRight() <= release->getX());
+        CHECK (release->getRight() <= depth->getX());
         CHECK (harness::findChild<staple::ParameterRing> (*release) != nullptr);
         const auto bounds = panel->getBounds();
         CHECK (bounds.contains (attack->getBounds()));

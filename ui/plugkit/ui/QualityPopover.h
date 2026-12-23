@@ -40,6 +40,7 @@ public:
     staple::PillButton& dcFilterButton() { return dcFilter; }
 
     juce::String summary() const;
+    bool updateReadout (FooterReadout&) const;
     const juce::String& latencyText() const { return latency; }
     void paint (juce::Graphics& g) override;
     void resized() override;
