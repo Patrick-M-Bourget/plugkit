@@ -428,3 +428,38 @@ TEST_CASE ("Loudness keeps the Match basis and the gain limit visible in short w
         CHECK (panel.readingChip().getBottom() <= panel.pauseButton().getY());
     }
 }
+
+
+TEST_CASE ("Match plan edges: no target before no reading, the Gain range's ends, a float-equal Gain, and the help text")
+{
+    using State = plugkit::ui::MatchPlan::State;
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    const auto negInf = -std::numeric_limits<double>::infinity();
+    // a) A non-finite target beats a non-finite reading; either alone gives its own state.
+    CHECK (plugkit::ui::planMatch (nan, -18.0, 2.0) == (plugkit::ui::MatchPlan { State::noTarget }));
+    CHECK (plugkit::ui::planMatch (nan, nan, 2.0) == (plugkit::ui::MatchPlan { State::noTarget }));
+    CHECK (plugkit::ui::planMatch (-14.0, negInf, 2.0) == (plugkit::ui::MatchPlan { State::noReading }));
+    // b) Ready, exactly at the top of the range, past it, past the bottom, and with a custom range.
+    CHECK (plugkit::ui::planMatch (-14.0, -18.0, 2.0) == (plugkit::ui::MatchPlan { State::ready, -18.0, 6.0, false }));
+    CHECK (plugkit::ui::planMatch (-14.0, -15.0, 23.0) == (plugkit::ui::MatchPlan { State::ready, -15.0, 24.0, false }));
+    CHECK (plugkit::ui::planMatch (-14.0, -62.0, 2.0) == (plugkit::ui::MatchPlan { State::ready, -62.0, 24.0, true }));
+    CHECK (plugkit::ui::planMatch (-14.0, -10.0, 2.0) == (plugkit::ui::MatchPlan { State::ready, -10.0, 0.0, true }));
+    CHECK (plugkit::ui::planMatch (-14.0, -40.0, 2.0, -12.0, 12.0) == (plugkit::ui::MatchPlan { State::ready, -40.0, 12.0, true }));
+    // c) Already there as floats, at the range's ends, and one float-equal Gain.
+    CHECK (plugkit::ui::planMatch (-14.0, -62.0, 24.0) == (plugkit::ui::MatchPlan { State::atMaximum }));
+    CHECK (plugkit::ui::planMatch (-14.0, -10.0, 0.0) == (plugkit::ui::MatchPlan { State::atMinimum }));
+    CHECK (plugkit::ui::planMatch (-14.0, -14.0, 24.0) == (plugkit::ui::MatchPlan { State::aligned }));
+    CHECK (plugkit::ui::planMatch (-14.0, -14.0000001, 6.0) == (plugkit::ui::MatchPlan { State::aligned }));
+    const auto near = plugkit::ui::planMatch (-14.0, -14.001, 6.0);
+    CHECK (near.state == State::ready);
+    CHECK_THAT (near.gainDb, WithinAbs (6.001, 1.0e-9));
+    // d) The help text.
+    CHECK (plugkit::ui::matchHelp (plugkit::ui::planMatch (-14.0, -18.0, 2.0))
+              == "Loudest short-term " + minus + "18.0 LUFS. Set Gain to +6.0 dB and restart measurement.");
+    CHECK (plugkit::ui::matchHelp (plugkit::ui::planMatch (-14.0, -62.0, 2.0))
+              == "Loudest short-term " + minus + "62.0 LUFS. Set Gain to +24.0 dB (limit) and restart measurement.");
+    CHECK (plugkit::ui::matchHelp (plugkit::ui::planMatch (-14.0, -10.0, 2.0))
+              == "Loudest short-term " + minus + "10.0 LUFS. Set Gain to 0.0 dB (limit) and restart measurement.");
+    CHECK (plugkit::ui::matchHelp (plugkit::ui::MatchPlan { State::atMaximum })
+              == "Gain is at its maximum. Check the input level.");
+}
