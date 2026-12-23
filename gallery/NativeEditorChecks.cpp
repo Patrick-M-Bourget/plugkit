@@ -1949,9 +1949,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (160);
                 const auto voice = studies.delayBindings().read();
                 check (dots->chosen() == targetStyle && static_cast<int> (voice.style) == targetStyle
-                       && std::abs (voice.lowCutHz - (targetStyle ? 80 : 0)) < 0.1
-                       && std::abs (voice.toneHz - (targetStyle ? 6000 : 0)) < 0.1
-                       && history.undoSteps() == beforeStyle + 1, "dot updates Style and both filters in one edit");
+                       && std::abs (voice.lowCutHz - 155) < 0.1
+                       && std::abs (voice.toneHz - 8750) < 0.1
+                       && history.undoSteps() == beforeStyle + 1, "dot switches Style in one edit and keeps custom filters");
                 if (history.undoSteps() > beforeStyle) history.undo();
                 pump (160);
                 check (dots->chosen() == originalStyle && static_cast<int> (studies.delayBindings().read().style) == originalStyle, "undo restores Style");

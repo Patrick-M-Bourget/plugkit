@@ -1913,15 +1913,18 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         auto* style = harness::findChild<FooterSelector> (*frame, [] (auto& item) { return item.getName() == "Style"; });
         CHECK (style == nullptr);
         CHECK (bindings.loopGain (1000) > 0.999);
+        p.set ("lowcut", 155);
+        p.set ("delay_tone", 8750);
         time->choiceDots()->pick (1);
         CHECK (time->choiceDots()->chosen() == 1);
         CHECK (bindings.read().style == DelayVisualizer::Style::tape);
-        CHECK (std::abs (bindings.read().lowCutHz - 80) < 0.1);
-        CHECK (std::abs (bindings.read().toneHz - 6000) < 0.1);
+        CHECK (std::abs (bindings.read().lowCutHz - 155) < 0.1);
+        CHECK (std::abs (bindings.read().toneHz - 8750) < 0.1);
         session.editHistory().undo();
         CHECK (bindings.read().style == DelayVisualizer::Style::clean);
         CHECK (time->choiceDots()->chosen() == 0);
-        CHECK (bindings.loopGain (1000) > 0.999);
+        CHECK (std::abs (bindings.read().lowCutHz - 155) < 0.1);
+        CHECK (std::abs (bindings.read().toneHz - 8750) < 0.1);
     }
 }
 
@@ -2075,8 +2078,8 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     CHECK (ring ("Spread") == nullptr);
     wheel->choiceDots()->pick (1);
     CHECK (wheel->choiceDots()->chosen() == 1);
-    CHECK (tone->valueText() == valueText::frequency (6000));
-    CHECK (ring ("Low Cut")->ringValue() == valueText::frequency (80));
+    CHECK (tone->valueText() == "Off");
+    CHECK (ring ("Low Cut")->ringValue() == "Off");
 }
 
 TEST_CASE ("Gallery Delay and Gate keep their floating rows and output meters inside the editor")

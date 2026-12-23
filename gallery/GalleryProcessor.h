@@ -14,6 +14,7 @@
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
 #include "plugkit/ui/ParameterTable.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -385,7 +386,7 @@ private:
                number ("comp_band_gain", "Detection Free Band Gain", { -30, 30 }, 0, 2, "dB"),
                number ("comp_band_q", "Detection Free Band Q", plugkit::ui::parameterTable::logarithmic (0.025, 40), 1, 3, ""));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
-                   juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
+                   plugkit::ui::loudnessTargetNames(), 0),
                number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 0.0f, 1, "dB"),
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 2, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),

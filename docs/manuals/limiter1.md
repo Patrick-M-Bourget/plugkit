@@ -32,6 +32,8 @@ Mix blends the time-aligned input and processed signal. Output gain, pan and pol
 
 Click a meter or focus it and press Space to clear its held maximum. Reset OUT after comparing in Unity or Delta, then check the programme again with both off.
 
+Use **Level** for peaks and reduction, **VU** for average level and **Loudness** for LUFS. Short Term and Integrated keep measuring as you switch views. Ceiling stays editable at the top right.
+
 **Level** shows the louder channel's output envelope. Red hanging from the top shows the measured reduction. A single GR tag marks the deepest reduction in the visible history. [Hover over the history](images/limiter1-inspect.png) to follow a hit as it scrolls. The reading shows the sample peak in dBFS and GR for that slice of time. In Delta, only GR appears. Move away to see the deepest reduction again.
 
 Drag the **Ceiling** value up or down in any display. In Level you can also drag the white line or its handle. Hold Shift for finer moves. With Ceiling focused, the arrow keys adjust by 0.1 dB, or 0.01 dB with Shift.
@@ -42,7 +44,7 @@ Click the number or press Return to type. Enter a number such as `-1.25`, or inc
 
 ![Stereo VU with independent output needles](images/limiter1-vu.png)
 
-Use **VU** to judge how steadily a passage sits and whether one channel consistently runs louder. The needles follow average output with roughly a 300 ms response. Short peaks can pass before the needles move much. Watch OUT for those peaks and Integrated for programme loudness. On a mono track, VU shows one needle and DRIVE and OUT each show one bar.
+Use **VU** to judge how steadily a passage sits and whether one channel consistently runs louder. The needles follow average output with roughly a 300 ms response. Short peaks can pass before the needles move much. Watch OUT for those peaks. Open Loudness to check Integrated for the entire pass. On a mono track, VU shows one needle and DRIVE and OUT each show one bar.
 
 **0 VU** chooses the peak level of a steady sine wave that reads zero. Choose −20, −18, −14 (default), −10 or −8 dBFS. If the needles spend most of the time at the right stop, try −10 or −8. The scale ends at +3 VU and the numbers keep reading above it. Changing the reference leaves Gain, Ceiling and the audio untouched. Drag the Ceiling value to adjust the limit while watching the needles.
 
@@ -117,11 +119,11 @@ Choose **Loudness** beside Level and VU. Start playback at the beginning of the 
 - **Range** shows the spread in loudness, in LU. A dash means too few qualifying windows. A steady passage can give a valid 0.0 LU.
 - **Max true peak** shows the highest estimated programme peak since Restart in dBTP, even if True Peak limiting is off. The OUT meter has its own reset and follows what you hear during comparisons.
 
-Choose the large number's reading. **Momentary** covers the last 0.4 seconds, **Short Term** the last 3 seconds and **Integrated** the programme measured since restart. Pause holds the readings without stopping audio. Restart clears elapsed time, Integrated, Range, Max true peak and the reading used by Match. Momentary and Short Term continue to roll. The scale menu changes how the bars are displayed, with two target-relative scales and a fixed −36 to 0 LUFS scale.
+Use the menu below the large number to choose a reading. The highlighted bar follows that number. The other two values sit beside their bars. **Momentary** covers the last 0.4 seconds, **Short Term** the last 3 seconds and **Integrated** the programme measured since restart. Pause holds the readings without stopping audio. Restart clears elapsed time, Integrated, Range, Max true peak and the reading used by Match. Momentary and Short Term continue to roll. The scale menu changes how the bars are displayed, with two target-relative scales and a fixed −36 to 0 LUFS scale.
 
 **Target** is a reference. Its built-in starting points are Streaming −14, Apple Music −16, Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are plugin presets. Check the actual delivery brief. [Off disables Match](images/limiter1-target-off.png).
 
-**LUFS held** means measurement is suspended. In Level, VU and Loudness, check beside the view tabs for [Unity, Delta or both](images/limiter1-compact-held.png). These modes change what you hear. In [Loudness](images/limiter1-monitoring.png), check the instruction next to Match. Turn off Unity and Delta, enable the limiter and let audio play to resume.
+**LUFS held** means measurement is suspended. In Level, VU and Loudness, check the footer for [Unity, Delta or both](images/limiter1-compact-held.png). These modes change what you hear. In [Loudness](images/limiter1-monitoring.png), focus Target to find out why Match is unavailable. Turn off Unity and Delta, enable the limiter and let audio play to resume.
 
 **LUFS paused** means you pressed Pause. A valid reading is still available for Match. Press Resume to keep measuring from where you stopped.
 

@@ -102,11 +102,6 @@ void WheelDots::pick (int index)
     // attachment repaints. A blend near a stop can still snap to that stop.
     if (juce::approximatelyEqual (parameter.convertFrom0to1 (parameter.getValue()), static_cast<float> (clamped)))
         return;
-    if (onPick && ! stepless)
-    {
-        onPick (clamped);
-        return;
-    }
     attachment.setValueAsCompleteGesture (static_cast<float> (clamped));
     if (stepless)
         setAt (static_cast<float> (clamped));

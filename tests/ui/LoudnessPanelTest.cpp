@@ -368,6 +368,36 @@ TEST_CASE ("Loudness keeps the Match preview and controls clear of the meters in
     }
 }
 
+TEST_CASE ("Loudness prints the selected value once and keeps both other values beside the bars")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& panel = editorOf (host).lying;
+    host.processor.playing = loud (-12, -13, -14);
+    REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (panel.reading().shortTerm, -12.0); }));
+    using Shown = LoudnessPanel::Shown;
+    const auto readings = { Shown::shortTerm, Shown::momentary, Shown::integrated };
+    for (int width : { 520, 800 })
+    {
+        panel.setSize (width, 300);
+        for (auto selected : readings)
+        {
+            panel.setShown (selected);
+            const auto image = panel.createComponentSnapshot (panel.getLocalBounds());
+            for (auto row : readings)
+            {
+                const auto bar = panel.barArea (row);
+                const int centre = juce::roundToInt (bar.getCentreY());
+                bool hasInk = false;
+                for (int y = centre - 8; y < centre + 8; ++y)
+                    for (int x = juce::roundToInt (bar.getRight()) + 12; x < panel.barsArea().getRight(); ++x)
+                        hasInk |= image.getPixelAt (x, y).getAlpha() > 0;
+                CHECK (hasInk == (row != selected));
+            }
+        }
+    }
+}
+
 TEST_CASE ("Loudness distinguishes a manual pause from every monitoring hold while readings stay still")
 {
     juce::ScopedJuceInitialiser_GUI juce;
