@@ -88,6 +88,58 @@ TEST_CASE ("With no Bands the ghost rests at 1 kHz at half the Display Range")
     CHECK_THAT (ghost.gain, WithinAbs (15.0, 1.0e-4));
 }
 
+TEST_CASE ("Ghost edges: a label fades only on the readout's row and under 46 px from the ghost")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
+    eq::Ghost ghost;
+    ghost.x = 500.0f;
+    const auto labelOf = [] (float x, float y, const char* text, juce::Colour colour = juce::Colours::white) {
+        plugkit::ui::display::Label label;
+        label.text = text;
+        label.area = { x, y, 20.0f, 10.0f };
+        label.colour = colour;
+        return label;
+    };
+    const auto labels = std::vector<plugkit::ui::display::Label> {
+        labelOf (535.9f, 590.0f, "a"),   // centre 545.9, 45.9 px from the ghost
+        labelOf (536.0f, 590.0f, "b"),   // centre 546.0, exactly 46 px
+        labelOf (444.5f, 590.0f, "c"),   // centre 454.5, 45.5 px, left side
+        labelOf (490.0f, 578.0f, "d"),   // bottom 588, the row's top
+        labelOf (490.0f, 578.5f, "e"),   // bottom 588.5, just on the row
+        labelOf (490.0f, 602.0f, "f"),   // top 602, the row's bottom
+        labelOf (490.0f, 300.0f, "g")     // nowhere near the row
+    };
+    const auto faded = eq::fadedForGhost (labels, geometry, ghost);
+    REQUIRE (faded.size() == labels.size());
+    const bool expectedFaded[7] { true, false, true, false, true, false, false };
+    for (size_t i = 0; i < labels.size(); ++i)
+    {
+        CAPTURE (labels[i].text);
+        CHECK_THAT (faded[i].colour.getFloatAlpha(), WithinAbs (expectedFaded[i] ? 0.12f : 1.0f, 0.01));
+        CHECK (faded[i].text == labels[i].text);
+        CHECK (faded[i].area == labels[i].area);
+    }
+
+    // A label at half alpha fades to half of 12 %.
+    const auto half = labelOf (535.9f, 590.0f, "a", juce::Colours::white.withAlpha (0.5f));
+    const auto halfAlpha = eq::fadedForGhost (std::vector<plugkit::ui::display::Label> { half }, geometry, ghost);
+    CHECK_THAT (halfAlpha.front().colour.getFloatAlpha(), WithinAbs (0.06f, 0.01));
+}
+
+TEST_CASE ("Ghost edges: the 12 % floor follows the Display Range, and on a short display the 60 px peak clearance wins")
+{
+    const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 30 };
+    CHECK_THAT (eq::ghostBell (geometry, { 500.0f, geometry.yOf (-1.0) }).gain, WithinAbs (-3.6, 1.0e-4));
+    CHECK_THAT (eq::ghostBell (geometry, { 500.0f, geometry.yOf (4.0) }).gain, WithinAbs (4.0, 1.0e-4));
+
+    const DisplayGeometry shortDisplay { .width = 1134, .height = 130, .rangeDb = 12 };
+    CHECK_THAT (eq::ghostBell (shortDisplay, { 500.0f, 65.0f }).gain, WithinAbs (1.0714286, 1.0e-5));
+    CHECK_THAT (eq::ghostBell (shortDisplay, { 500.0f, 70.0f }).gain, WithinAbs (-1.0714286, 1.0e-5));
+    CHECK_THAT (eq::ghostBell (shortDisplay, { 500.0f, 0.0f }).gain, WithinAbs (1.0714286, 1.0e-5));
+    CHECK_THAT (shortDisplay.yOf (eq::ghostBell (shortDisplay, { 500.0f, 65.0f }).gain), WithinAbs (60.0, 1.0e-3));
+    CHECK_THAT (eq::restingGhost (shortDisplay).gain, WithinAbs (1.0714286, 1.0e-5));
+}
+
 TEST_CASE ("Frequency labels within 46 px of the ghost's readout fade to 12 %")
 {
     const DisplayGeometry geometry { .width = 1134, .height = 612, .rangeDb = 12 };
