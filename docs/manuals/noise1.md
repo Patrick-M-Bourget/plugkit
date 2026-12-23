@@ -19,7 +19,7 @@ For a constant buzz, leave Hum in **Static** and move **Frequency** or **Depth**
 ### Steady hiss
 
 1. In **Monitor** or **Studio**, set Amount to 35% for a gentle starting point. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
-2. Start playback and press the **Learn** sparkle at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
+2. Start playback and press the **Learn** sparkle at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again. Cancel keeps any earlier profile.
 3. When the **Capture** line becomes **Profile**, the measurement is ready. If Denoise is off, click power above the percentage to start processing.
 4. Play a phrase and click the headphones above the graph to hear **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click the lit headphones again to return to the mix.
 
@@ -31,7 +31,9 @@ For any route, match the perceived level using Output. Compare with the header p
 
 The Gallery runs the plugin on a generated signal with a 60 Hz hum. With Hum off, focus Frequency and press **5** to turn it on at **50 Hz**. Press **6** for **60 Hz** and watch the harmonic markers move. **Listen Removed** routes the difference to the right meter. The Gallery runs silently. In your DAW, listen for the buzz in the removed signal and check that you can still hear the bass clearly in the mix.
 
-During Learn, the Gallery supplies three seconds of background alone. It simulates a host restart only for Quality changes.
+In the Gallery, leave **Source** above the editor on **Example**. Press [Learn](images/noise1-learn-start.png) to record three seconds of background alone. Once **Profile** appears, try Learn again and press [Cancel](images/noise1-cancel.png) before the bar fills. The earlier profile returns.
+
+To try a failed recording, choose **Silence** above the editor. Press Learn again and wait three seconds. [Dismiss](images/noise1-dismiss.png) keeps the saved measurement. Switch back to **Example** to restore the signal. In your DAW, the track supplies the sound. Choose a passage with audible noise and no speech or music.
 
 ## Signal flow
 
@@ -60,8 +62,9 @@ Find **Quality**, the active delay and **Algorithm** together beside **Out**. Qu
 The graph compares Input with the profile. During Learn the **Capture** trace is provisional. **Stored** identifies a saved measurement that is pending or no longer matches the current settings. You can restore the original setup without recording again. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
-- **Dismiss** appears after a failed first capture. It closes the error without changing your sound. Press **Learn** to retry.
-- **Profile kept** means a replacement failed and your previous measurement is still saved. Press **Learn** again to retry. **Clear Profile** removes the saved measurement, including one kept after a failed capture. Undo restores it. To compare two measurements, use A/B or save a user preset first.
+- **Dismiss** closes a failed capture without clearing a saved profile or adding an Undo step. You can also press **Learn** directly to retry.
+- **Profile kept** means a replacement failed. Press **Dismiss** to keep using the previous measurement. **Clear Profile** becomes available again after a short delay so a second click cannot erase the profile.
+- **Clear Profile** removes the saved measurement. Undo restores it. To compare two measurements, use A/B or save a user preset first.
 
 ### Hum
 
@@ -146,7 +149,8 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and watch the marke
 
 | Symptom | What to check |
 | --- | --- |
-| Learn unavailable | Turn off global bypass. Confirm Monitor or Studio is active, audio is running and no Quality change is pending. Let Hum settle after editing. |
+| Learn unavailable | Turn off global bypass. Confirm Monitor or Studio is active and no Quality change is pending. Let Hum settle after editing. |
+| Play noise alone, progress at zero | Start playback on room tone. Learn needs three seconds of incoming audio. Digital silence gives a **Too quiet to learn** message. |
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
 | Denoise controls are dim | Click power above the percentage on Amount to switch Denoise on. |
 | Amount moves but the hiss stays | Use Monitor or Studio, learn a profile and check that Mix is above 0%. |

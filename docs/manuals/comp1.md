@@ -9,7 +9,7 @@ Use Comp1 to even out a voice, preserve drum transients or make one track move o
 ## Quick start
 
 1. Loop a quiet phrase and a louder one. Leave Key on Internal. Start with Clean or choose **Vocals – Gentle Levelling** in the preset browser.
-2. Click the sparkle on the upper right of Threshold. Play a representative loud phrase until **Learn** finishes. It sets a fixed threshold for roughly 3 dB of gain reduction on louder moments.
+2. Play a loud phrase and click the sparkle on the upper right of Threshold. Give **Learn** three seconds of active audio. It sets a fixed threshold for roughly 3 dB of gain reduction on louder moments.
 3. Adjust the wheel or drag the horizontal line in Level. Listen for quiet words becoming easier to hear relative to the loudest ones. Reduce Ratio if the performance sounds flattened.
 4. Open Out and adjust the output level. Compare with header bypass at similar loudness. Check OUT for peaks before exporting.
 
@@ -41,9 +41,11 @@ Input trim and pan feed the internal detector and the dry/wet split. An external
 
 ### Learn once or follow the performance
 
-[Learn in Full](images/comp1-learning.png) · [Learn in Compact](images/comp1-compact-learning.png)
+[Before Learn](images/comp1-learn-start.png) · [Learn in Full](images/comp1-learning.png) · [Learn in Compact](images/comp1-compact-learning.png)
 
-**Learn** measures three seconds of active detector signal through the selected Key and detector EQ. Silence on a connected key pauses progress. Click the sparkle again to cancel. If there is too little signal within 15 seconds, the existing settings remain. Changing processing settings or closing the editor stops capture. Success leaves Ratio alone, turns off Auto Threshold and sets a fixed threshold. Undo restores the previous settings.
+**Learn** measures three seconds of active audio after the detector EQ. With **Internal**, play a loud phrase on this track. With **External**, play the signal on the sidechain send. Success leaves Ratio alone, turns off Auto Threshold and sets a fixed threshold. Undo restores the previous settings.
+
+After half a second without active audio, including when playback stops, **Waiting** replaces **Learn** above the percentage in both views. Resume playback or check the send. Measurement continues from that percentage when the signal returns. Click the **×** in place of the sparkle to cancel. If Learn cannot collect enough audio within 15 seconds, it stops without changing your settings. Editing processing settings or closing the editor also ends capture.
 
 If **Key** reads **No bus**, Learn is unavailable. Losing the sidechain during Learn cancels the measurement and keeps your threshold. Enable the sidechain in your DAW or select Internal, then click the sparkle again.
 
@@ -86,7 +88,7 @@ In Full and Compact, choose **Key** beside **In** in the footer. Internal follow
 
 [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Hold the headphones again when the key is available.
 
-In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/comp1-sidechain.png). The right meter reads KEY and the footer still reads External. The key goes quiet and Learn waits for signal. Release the headphones to see OUT again. Choose **No bus** to see Learn and Key Listen become unavailable. Choose **Offbeat** to drive the detector with pulses between the main hits.
+In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/comp1-sidechain.png). The right meter reads KEY and the footer still reads External. Release the headphones to see OUT again. Start Learn and look for [Waiting](images/comp1-learn-waiting.png) above the percentage. Choose **Offbeat** to [resume the measurement](images/comp1-learn-resumed.png) with pulses between the main hits. Choose **No bus** to see Learn and Key Listen become unavailable.
 
 ### Which channels should I compress?
 
@@ -126,7 +128,8 @@ Insert Comp1 on bass and send the kick to its sidechain. Choose **Bass – Duck 
 | Symptom | Check |
 | --- | --- |
 | Learn is dim | For No bus, enable the sidechain or select Internal. Start Learn again. |
-| Learn stalls or GR stays at zero | Check playback, bypass, Ratio above 1:1 and the detector filters. For External, make sure the send carries audio. |
+| Learn shows Waiting | Start playback and check the detector filters. For External, hold Key Listen to check the send. |
+| Learn will not start or GR stays at zero | Check bypass and raise Ratio above 1:1. |
 | Threshold moves by itself | Check Auto Threshold and host automation. |
 | Colour seems inactive | Check its power symbol, amount, Mix and the selected stereo component. |
 | The output clips | Lower Out or disable Auto Gain and compare. Use [Limiter1](limiter1.md) after Comp1 when a peak ceiling is needed. |

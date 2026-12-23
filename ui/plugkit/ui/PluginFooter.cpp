@@ -55,6 +55,11 @@ PluginFooter::PluginFooter (juce::AudioProcessor& processor, juce::AudioProcesso
     {
         popover = std::make_unique<OutputPopover> (processor, state, *config.popover);
         popover->attachTo (output, *this);
+        // Keep the action available to assistive technology even with the
+        // strip collapsed. The description carries live compensation instead.
+        const juce::String action = popover->mixKnob() ? "Click or press Return for Mix and output controls."
+                                                     : "Click or press Return for output controls.";
+        output.setHelpText (action + " Drag to trim. Shift for fine steps. Double-click or Home resets trim.");
         auto* gain = state.getParameter ("input_gain");
         if (gain && state.getParameter ("input_pan"))
         {
@@ -151,8 +156,7 @@ void PluginFooter::tick (double)
         const auto description = details.joinIntoString (". ");
         if (description != output.getDescription())
             output.setDescription (description);
-        const auto help = (description.isEmpty() ? juce::String() : description + ". ")
-                        + "Click for output controls. Drag to trim. Shift for fine steps. Double-click or Home resets trim.";
+        const auto help = (description.isEmpty() ? juce::String() : description + ". ") + output.getHelpText();
         if (staple::helpTextOf (output) != help)
             staple::setHelp (output, help, "Output");
     }
