@@ -49,6 +49,57 @@ TEST_CASE ("BandParameters reads each Band from its plugin's own IDs; a fixed Ba
     CHECK (host.parameters.find (3, eq::field::gain) != nullptr);
 }
 
+TEST_CASE ("Band parameters fallback: eq1's IDs, and every field but In Use in order, then the extra ones")
+{
+    Host host;
+    eq::BandParameters parameters { host.processor.state, eqtest::slots,
+                                   eq::BandParameters::eq1Ids(),
+                                   { { "threshold", -30.0 }, { "attack", 10.0, false } } };
+    CHECK (eq::BandParameters::eq1Ids() (3, "gain") == "band3_gain");
+    CHECK (eq::BandParameters::eq1Ids() (12, "dynamic_range") == "band12_dynamic_range");
+    CHECK (parameters.fields() == std::vector<juce::String> { "bypass",       "shape",      "frequency",
+                                                             "gain",        "q",          "slope",
+                                                             "brickwall",   "placement",  "dynamic_range",
+                                                             "dynamics_bypass", "threshold", "attack" });
+    CHECK (parameters.extraFields().size() == 2);
+    CHECK (parameters.extraFields()[1].defaultValue == 10.0);
+    CHECK_FALSE (parameters.extraFields()[1].dynamics);
+    CHECK (parameters.slots() == 6);
+}
+
+TEST_CASE ("Band parameters fallback: a missing field reads its Band's fallback, a parameter wins, and a fixed Band is in use only without an In Use parameter")
+{
+    Host host;
+    eq::BandParameters parameters { host.processor.state, eqtest::slots,
+                                   [] (int slot, const juce::String& name) {
+                                       if (slot == 2 && (name == eq::field::gain || name == eq::field::inUse))
+                                           return juce::String {};
+                                       return eqtest::bandId (slot, name);
+                                   } };
+    CHECK (parameters.find (2, "gain") == nullptr);
+    CHECK (parameters.find (2, "q") != nullptr);
+    const auto band2 = parameters.read (2);
+    CHECK (band2.eq.gain == 0.0);
+    CHECK_FALSE (band2.eq.inUse);
+    CHECK (parameters.value (2, "gain", 3.25) == 3.25);
+    CHECK (parameters.value (2, "no_such_field", -1.5) == -1.5);
+    CHECK_THAT (parameters.value (2, "q", 9.0), WithinRel (1.0, 1.0e-3));
+    parameters.setFallback (2, { .inUse = true, .frequency = 50.0, .gain = -7.5 });
+    const auto fallback = parameters.read (2);
+    CHECK (fallback.eq.gain == -7.5);
+    CHECK (fallback.eq.inUse);
+    CHECK_THAT (fallback.eq.frequency, WithinRel (1000.0, 1.0e-3));
+    CHECK_FALSE (parameters.isFixed (2));
+    parameters.setFixed (2, { .gain = 2.0 });
+    const auto fixed = parameters.read (2);
+    CHECK (fixed.eq.inUse);
+    CHECK (fixed.eq.gain == 2.0);
+    CHECK (parameters.isFixed (2));
+    parameters.setFixed (3, {});
+    CHECK (parameters.isFixed (3));
+    CHECK_FALSE (parameters.read (3).eq.inUse);
+}
+
 TEST_CASE ("BandEditing adds into the lowest free slot, never over a fixed Band, and says when all are in use")
 {
     Host host;
