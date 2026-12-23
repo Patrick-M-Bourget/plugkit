@@ -958,7 +958,7 @@ void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectVie
     auto& listen = page.processor.wetListen;
     plugkit::ui::timeEffect::bindKeyListen (button, [&listen] (bool held) { listen = held; });
     s.make<juce::ParameterAttachment> (listen, [&button] (float held) {
-        button.setToggleState (held > 0.5f, juce::dontSendNotification);
+        plugkit::ui::detector::showAudition (button, held > 0.5f);
     }).sendInitialUpdate();
     followKeyAvailability (page, s, button, source, listen);
     s.place (button, view.keyListenTarget());
@@ -1297,17 +1297,27 @@ void metersPage (PageContext& page)
 
 using preview::LiveEq;
 
-const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectangle<int> bounds, plugkit::ui::PluginFooter* footer = nullptr)
+void analyzerControl (Specimen& s, GalleryProcessor& processor, preview::EqOutput& output,
+                      juce::Rectangle<int> bounds, plugkit::ui::PluginFooter* footer = nullptr)
 {
     using namespace plugkit::ui;
-    auto& state = s.keep (std::make_shared<AnalyzerSettings>());
     auto& button = s.make<AnalyzerButton>();
-    button.setButtonText (analyzerButtonText (state));
-    auto& popover = s.make<AnalyzerPopover> ([&state] { return state; }, [&state, &button, footer] (AnalyzerSettings next) {
-        state = next;
-        button.setButtonText (analyzerButtonText (state));
+    if (! footer) button.setName ("Analyzer study");
+    auto refresh = [source = juce::Component::SafePointer<AnalyzerButton> (&button), &processor, footer] {
+        if (! source) return;
+        const auto text = analyzerButtonText (processor.analyzer);
+        if (source->getButtonText() == text) return;
+        source->setButtonText (text);
         if (footer) footer->resized();
+    };
+    refresh();
+    output.refreshAnalyzer.push_back (refresh);
+    auto& popover = s.make<AnalyzerPopover> ([&processor] { return processor.analyzer; }, [&processor, refresh] (AnalyzerSettings next) {
+        processor.analyzer = next;
+        if (processor.applyAnalyzer) processor.applyAnalyzer (next);
+        refresh();
     });
+    if (! footer) popover.setName ("Analyzer study settings");
     if (footer)
         popover.attachTo (*footer, button, s.make<juce::Label>());
     else
@@ -1319,7 +1329,6 @@ const plugkit::ui::AnalyzerSettings& analyzerControl (Specimen& s, juce::Rectang
             else popover.openFrom (button, button);
         };
     }
-    return state;
 }
 
 plugkit::ui::GainScaleReadout& gainScaleControl (Specimen& s, GalleryProcessor& processor)
@@ -1347,7 +1356,8 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
         return PluginFooter::Reading { output.parameters.read().gainDb, live.bypassed(), false, output.compensation };
     };
     auto& strip = s.make<PluginFooter> (processor, state, session, config);
-    live.analyzer = &analyzerControl (s, {}, &strip);
+    live.analyzer = &processor.analyzer;
+    analyzerControl (s, processor, output, {}, &strip);
     strip.addRight (gainScaleControl (s, processor));
     return strip;
 }
@@ -1366,7 +1376,7 @@ void choiceStudy (PageContext& page, staple::ChoiceChip& fallback, const juce::S
     s.setHoverTarget (chip);
 }
 
-void dynamicPage (PageContext& page)
+preview::EqOutput& dynamicPage (PageContext& page, const std::shared_ptr<LiveEq>& dynamics)
 {
     namespace eq = plugkit::ui::eq;
     // EQ1 extends its display through the shell's left padding.
@@ -1375,7 +1385,7 @@ void dynamicPage (PageContext& page)
     auto& s = page.add ("eq1   /   Gain and Dynamic Range study", "eq/BandPanel.h   +   eq/DynamicRangeRing.h",
                         "Independent bands with simulated input. Drag Gain for the resting value and its ring for signed range. "
                         "Band 3 cuts, Band 5 boosts. Switch Band/Free for detection limits. Hold headphones to simulate audition. Drag the percentage to scale gain and range together. Signals are simulated.", t::layout::editorLargeWidth, shellHeight (height));
-    auto& live = s.keep (std::make_shared<LiveEq>());
+    auto& live = s.keep (dynamics);
     staple::markOverlayLayer (s.stage());
     auto& frame = studyFrame (page, s, "eq1");
     auto& output = s.make<preview::EqOutput> (live, page.processor);
@@ -1413,6 +1423,7 @@ void dynamicPage (PageContext& page)
     frame.editor.mount (s.stage(), footer, true);
     s.place (frame, s.stageBounds());
     fitStudy (s, frame, width, height);
+    return output;
 }
 
 std::shared_ptr<preview::Frame> editorPage (PageContext& page, std::shared_ptr<preview::Frame> frame = {})
@@ -1420,16 +1431,18 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, std::shared_ptr<p
     constexpr int width = preview::Editor::width, height = preview::Editor::height;
     const bool footer = frame != nullptr;
     auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
-                                "Open the quality summary for processing options. Drag In or Out for level. Click for pan. The last two icons switch views and set UI scale.", width, height)
+                                "Open the quality summary for processing options. Drag In or Out for level. Click Out for pan, Mix and Auto Gain. The last two icons switch views and set UI scale.", width, height)
                      : page.add ("limiter1   /   Simulated editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Switch to Compact to focus on Gain and Ceiling. Level, VU and Loudness stay available in both layouts. This study uses a simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
     s.onFit = [&s, &editor] (int available) { s.fitWindow (available, editor.editor, editor, width, height); };
-    s.setHoverTarget (editor.editor.strip.gain().knob());
+    juce::Component& target = footer ? static_cast<juce::Component&> (editor.editor.footer.outputReadout())
+                                     : editor.editor.strip.gain().knob();
+    s.setHoverTarget (target);
     if (page.state == State::hover)
-        s.setOnShown ([&editor] { editor.editor.helpStrip().showHelpOf (&editor.editor.strip.gain().knob()); });
+        s.setOnShown ([&editor, &target] { editor.editor.helpStrip().showHelpOf (&target); });
     editor.editor.history.tick (0);
     return frame;
 }
@@ -1454,8 +1467,8 @@ void footerPage (PageContext& page)
     }
     {
         auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
-                            "Click In for trim and balance or Out for gain, pan, Mix and monitoring. Drag a readout to adjust level. Double-click to reset it.", 460, 284);
-        auto& strip = s.make<PluginFooter> (page.processor, page.processor.parameterState(), s.keep (frame).session, preview::Editor::footerConfig (page.processor));
+                            "Click In for trim and balance or Out for gain, pan, Mix and Auto Gain. Drag a readout to adjust level. Double-click to reset it.", 460, 284);
+        auto& strip = s.make<PluginFooter> (page.processor, page.processor.parameterState(), s.keep (frame).session, preview::Editor::limiterFooter (page.processor));
         strip.viewSwitch().onPicked = [&editor = frame->editor] { editor.applyUiScale(); };
         strip.uiScaleMenu().onPicked = [&editor = frame->editor] (int) { editor.applyUiScale(); };
         s.place (strip, s.stageBounds().removeFromBottom (t::layout::footerHeight));
@@ -1465,12 +1478,25 @@ void footerPage (PageContext& page)
         auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
                             "Switch Unity on in the editor below for a level comparison. Delta uses the same control.", 290, 56);
         auto& editor = s.keep (frame).editor;
-        auto& button = s.make<staple::PillButton> ("Unity");
+        auto& unity = editor.display.unityButton();
+        auto& button = s.make<staple::PillButton> ("Unity On");
         button.setCompact (std::nullopt);
         button.setClickingTogglesState (true);
-        button.getToggleStateValue().referTo (editor.display.unityButton().getToggleStateValue());
-        button.onClick = [&editor] { editor.display.unityButton().onClick(); };
         place (s, button, button.idealWidth());
+        // Follow the editor after it has committed both the state and the caption.
+        // A shared Value alone can coalesce two rapid clicks before the label updates.
+        auto mirror = [study = juce::Component::SafePointer<staple::PillButton> (&button), &unity] {
+            if (! study) return;
+            study->setToggleState (unity.getToggleState(), juce::dontSendNotification);
+            study->setButtonText (unity.getButtonText());
+        };
+        mirror();
+        unity.onClick = [commit = std::move (unity.onClick), mirror] {
+            commit();
+            mirror();
+        };
+        button.onClick = [&button, &unity] { unity.setToggleState (button.getToggleState(), juce::sendNotificationSync); };
+        s.setHoverTarget (button);
     }
     {
         auto& s = page.add ("View and UI scale", "ViewSwitch.h  +  UiScaleMenu.h",
@@ -1980,7 +2006,8 @@ void noisePage (PageContext& page)
 
 void eqPage (PageContext& page)
 {
-    dynamicPage (page);
+    const auto dynamics = std::make_shared<LiveEq>();
+    auto& output = dynamicPage (page, dynamics);
     {
         auto& s = page.add ("eq1   /   Gain Scale", "FooterReadout.h  /  GainScaleReadout",
                             "Drag to scale all bands together. Arrow keys step 5%, or 1% with Shift. Double-click for 100%.", 286, 56);
@@ -1989,40 +2016,84 @@ void eqPage (PageContext& page)
         s.setHoverTarget (scale);
     }
     {
-        auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
-                            "Click a row or press Space to cycle. Arrow keys adjust Tilt in half-decibel steps.", 286, 310);
-        analyzerControl (s, { 13, 270, 132, 28 });
-    }
-    {
-        auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
-                            "Independent example with Band 3 pinned open for editing. For pointer tracking and dismissal, try the EQ display above.", 410, 220);
-        auto& live = s.keep (std::make_shared<LiveEq>());
-        const juce::Point<float> node { 205.0f, 178.0f };
-        auto& marker = s.make<Painted> ([node] (juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setColour (t::band[2].withAlpha (0.3f));
-            g.drawHorizontalLine (178, 0.0f, static_cast<float> (area.getWidth()));
-            g.setColour (t::band[2]);
-            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (node));
-        });
-        s.place (marker, s.stageBounds());
-        auto& card = s.make<plugkit::ui::eq::HoverCard> (live, live.editing);
-        s.place (card, s.stageBounds());
-        card.show (3, node, s.stageBounds());
-        s.setHoverTarget (card);
-    }
-    {
         auto& s = page.add ("eq1   /   Detection range", controls + "RangeBar.h",
-                            "Drag either limit or move the whole interval. The minimum frequency ratio is 1.25.", 414, 228);
+                            "Linked to Band 3 in Gain and Dynamic Range. Choose Free there, then drag either end here or move the interval.", 414, 228);
         auto& bar = s.make<staple::RangeBar> ("Detection Low", "Detection High", "Detection Range");
+        auto& bands = s.keep (dynamics).parameters;
+        bar.setName ("Band 3 range study");
         bar.setRangeColour (t::band[2]);
-        s.make<Attachment> (page.parameter ("detect_low"), bar.lowHandle());
-        s.make<Attachment> (page.parameter ("detect_high"), bar.highHandle());
+        s.make<Attachment> (*bands.find (3, "detection_low"), bar.lowHandle());
+        s.make<Attachment> (*bands.find (3, "detection_high"), bar.highHandle());
         s.place (bar, staple::RangeBar::boundsAbove (s.stageBounds(), 198));
     }
     {
-        auto& s = page.add ("EQ curves, handles and ghost", "ui/plugkit/ui/eq/CurvesLayer.h, HandlesLayer.h, GhostLayer.h  (painters)",
-                            "eq1's EQ display layers over a set of 6 Bands: each Band's curve and handle, the sum, Band 3 selected, the ghost Bell.",
+        auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
+                            "Change Pre, Post or Tilt here or in the EQ footer. Both displays follow the same settings.", 286, 310);
+        analyzerControl (s, page.processor, output, { 13, 270, 132, 28 });
+    }
+    // Share one six-band exercise across the three editable examples. The
+    // production EQ and the signed-range demonstration keep their own bands.
+    namespace eq = plugkit::ui::eq;
+    const auto exercise = std::make_shared<LiveEq>();
+    const juce::Point<float> node { 198.0f, 178.0f };
+    juce::Component::SafePointer<eq::HoverCard> pinned;
+    juce::Component::SafePointer<eq::EqDisplay> graph;
+    {
+        auto& s = page.add ("EQ display", "ui/plugkit/ui/eq/EqDisplay.h, HoverCard.h, EqHost.h",
+                            "A fixed Low Cut, two Bells and three free slots. Drag a node or choose one to edit in the Band panel and pinned card. "
+                            "Double-click empty space to add a Bell in a free slot.",
                             560, 240);
+        auto& live = s.keep (exercise);
+        auto& display = s.make<plugkit::ui::eq::EqDisplay> (live, live.editing);
+        s.place (display, s.stageBounds());
+        graph = &display;
+        display.setName ("Band display study");
+    }
+    {
+        auto& s = page.add ("eq1   /   Node hover card", "ui/plugkit/ui/eq/HoverCard.h",
+                            "Select a band in the EQ display. This card and the Band panel follow that band. These edits stay in the exercise.", 396, 220);
+        auto& live = s.keep (exercise);
+        auto& card = s.make<eq::HoverCard> (live, live.editing);
+        pinned = &card;
+        card.setName ("Band card study");
+        auto& marker = s.make<Painted> ([node, &card] (juce::Graphics& g, juce::Rectangle<int> area) {
+            if (card.shownSlot() == 0) return;
+            const auto band = eq::bandColour (card.shownSlot());
+            g.setColour (band.withAlpha (0.3f));
+            g.drawHorizontalLine (178, 0.0f, static_cast<float> (area.getWidth()));
+            g.setColour (band);
+            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (node));
+        });
+        s.place (marker, s.stageBounds());
+        s.place (card, s.stageBounds());
+        s.setHoverTarget (card);
+    }
+    {
+        auto& s = page.add ("Band panel", "ui/plugkit/ui/eq/BandPanel.h, DynamicRangeRing.h",
+                            "Use the arrows to step through the example bands. Watch the selected node and its card follow the panel. "
+                            "If the panel is empty, select a node in the EQ display.",
+                            560, 170);
+        auto& live = s.keep (exercise);
+        auto& panel = s.make<plugkit::ui::eq::BandPanel> (live, live.editing);
+        s.place (panel, s.stageBounds());
+        panel.setAnchor ({ s.stageBounds().getCentreX(), s.stageBounds().getBottom() - 8 });
+        panel.setName ("Band panel study");
+        panel.onSelectBand = [graph] (int slot) { if (graph) graph->selectBand (slot); };
+        graph->onSelectionChanged = [target = juce::Component::SafePointer<eq::BandPanel> (&panel), pinned, node] (int slot) {
+            if (target) target->show (slot);
+            if (pinned && pinned->getParentComponent())
+            {
+                if (slot > 0) pinned->show (slot, node, pinned->getParentComponent()->getLocalBounds());
+                else pinned->hide();
+                pinned->getParentComponent()->repaint();
+            }
+        };
+        graph->selectBand (3);
+    }
+    {
+        auto& s = page.add ("EQ curves, handles and ghost", "ui/plugkit/ui/eq/CurvesLayer.h, HandlesLayer.h, GhostLayer.h  (painters)",
+                            "Static example. Compare the six individual curves with their sum and the Bell preview.",
+                            396, 170);
         struct Bands
         {
             std::vector<plugkit::ui::eq::DisplayBand> bands = std::vector<plugkit::ui::eq::DisplayBand> (6);
@@ -2056,27 +2127,6 @@ void eqPage (PageContext& page)
         });
         s.place (painted, s.stageBounds());
         s.setFixed (true);
-    }
-    {
-        auto& s = page.add ("EQ display", "ui/plugkit/ui/eq/EqDisplay.h, HoverCard.h, EqHost.h",
-                            "eq1's EQ display over a plugin's own 6 Bands: Band 1 a fixed Low Cut on the plugin's own parameter. "
-                            "Double-click adds a Bell, drag moves, rest on a handle for its Hover Card, right-click for the menu.",
-                            560, 240);
-        auto& live = s.keep (std::make_shared<LiveEq>());
-        auto& display = s.make<plugkit::ui::eq::EqDisplay> (live, live.editing);
-        s.place (display, s.stageBounds());
-        display.selectBand (3);
-    }
-    {
-        auto& s = page.add ("Band panel", "ui/plugkit/ui/eq/BandPanel.h, DynamicRangeRing.h",
-                            "eq1's Band panel over a plugin's own Bands, showing Band 3: Shape and Stereo Placement at its sides, Slope, "
-                            "Frequency, Gain with its Dynamic Range ring where the Band has one, and Q; arrows step through the Bands.",
-                            560, 170);
-        auto& live = s.keep (std::make_shared<LiveEq>());
-        auto& panel = s.make<plugkit::ui::eq::BandPanel> (live, live.editing);
-        s.place (panel, s.stageBounds());
-        panel.setAnchor ({ s.stageBounds().getCentreX(), s.stageBounds().getBottom() - 8 });
-        panel.show (3);
     }
 }
 

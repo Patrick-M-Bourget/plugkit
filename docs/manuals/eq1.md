@@ -43,6 +43,8 @@ Switch a band off with the power icon at the left of its panel to compare the re
 
 ### Band panel
 
+In the Gallery, select a node in the **EQ display** example. The **Band panel** and **Node hover card** follow that selection. Try the panel arrows to move to the next band. These three examples share their own bands, so experimenting here leaves the live editor’s curve alone.
+
 | Control | What to listen for |
 |---|---|
 | Frequency | The centre of a Bell or the corner of a cut or shelf. |
@@ -86,6 +88,8 @@ With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. A
 The display range menu offers ±6, ±12 and ±30 dB. The graph zooms out when an edited gain exceeds the current view. It stays there until you choose a smaller range. Dynamic movement alone does not change the zoom.
 
 Open **Analyzer** in the footer. Pre shows the input, Post the result and Sidechain the external feed. Peak Hold retains peaks. Range changes visible depth, Resolution changes spectral detail, Speed changes responsiveness and Tilt changes the visual weighting of highs. These settings affect the display only.
+
+For a clearer view of the result, turn off Pre and leave [Post selected](images/eq1-analyzer-linked.png). In the Gallery, the Analyzer example and the live footer share this setting. Changing the display leaves your last EQ edit available to Undo.
 
 Drag **Gain Scale** beside **Out** to vary the overall correction. The ±dB menu on the graph changes only the display range. Double-click to restore 100%. At 0%, band gain and dynamic range have no audible effect. The stored values stay intact and cuts still work. Raise Gain Scale above zero before dragging a dynamic range handle on the graph. Use global bypass for a complete comparison.
 

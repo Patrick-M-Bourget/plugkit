@@ -48,22 +48,25 @@ public:
         staple::setHelp (duck, "Lower the wet sound while the key plays. The bright arc follows reduction. Double-click for Off.", "Duck");
     }
 
+    static void helpTab (staple::SectionTab& tab, const char* hint = "Open the wet gate to set threshold and timing. Duck is on the Width ring.")
+    {
+        tab.face().setTitle ("Gate controls");
+        for (auto* button : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
+            staple::setHelp (*button, hint, "Gate");
+    }
+
     static void attachTab (staple::SectionTab& tab, staple::SlideOutPanel& panel, TimeEffectView& display,
                            std::function<void (bool)> onOpen = {})
     {
         tab.setOpener (std::move (onOpen));
-        tab.face().setTitle ("Gate controls");
-        for (auto* button : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
-            staple::setHelp (*button, "Open the wet gate to set threshold and timing. Duck is on the Width ring.", "Gate");
+        helpTab (tab);
         tab.setCard (panel, tab, [&display] { return display.duckGateArea(); });
     }
 
     static void attachTab (staple::SectionTab& tab, staple::SlideOutPanel& panel, std::function<juce::Rectangle<int>()> area)
     {
         tab.setOpener (nullptr);
-        tab.face().setTitle ("Gate controls");
-        for (auto* button : { &tab.face(), static_cast<juce::Button*> (tab.openButton()) })
-            staple::setHelp (*button, "Adjust Gate threshold, range, timing and position.", "Gate");
+        helpTab (tab, "Adjust Gate threshold, range, timing and position.");
         tab.setCard (panel, tab, std::move (area));
     }
 

@@ -57,7 +57,9 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 [Both detector filters off](images/gate1-detector-off.png)
 
-Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Hold the headphones again when the key is available.
+Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Switching between Level and Detector also ends Key Listen. Hold the headphones again to resume listening.
+
+Hold **Key Listen** (headphones) to hear the filtered key, or hold **Space** with the button focused. Release to return to the mix.
 
 In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/gate1-sidechain.png). The right meter reads KEY and the footer still reads External. Release the headphones to see OUT again. Set Depth to −24 dB and Ratio to ∞:1. Let the GR meter settle. A silent key gives 24 dB of gain reduction in [Gate](images/gate1-silent-gate.png) and 0 dB in [Duck](images/gate1-silent-duck.png). Choose **Offbeat**. Each pulse opens Gate or turns the audio down in Duck. Choose **No bus** and GR settles at 0 dB in both modes.
 

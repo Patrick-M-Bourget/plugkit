@@ -39,6 +39,18 @@ inline void bindKeyListen (staple::IconButton& button, std::function<void (bool)
         "Hold to hear the selected Duck and Gate key. Release to return to the mix. With focus, hold Space.");
 }
 
+// The headphones and the output meter must reflect the same processor request.
+template <class Processor>
+inline bool updateKeyListen (staple::IconButton& button, Processor& processor, bool bypassed, bool external)
+{
+    const bool missing = external && ! processor.sidechainConnected();
+    if (! detector::updateAuditionAvailability (button, bypassed, missing))
+        processor.setKeyListen (false);
+    const bool listening = processor.keyListen();
+    detector::showAudition (button, listening);
+    return listening;
+}
+
 inline void configureSync (staple::IconButton& button)
 {
     button.setIcon (staple::Icon::note);
@@ -62,6 +74,9 @@ inline std::unique_ptr<juce::ButtonParameterAttachment> bindSync (staple::IconBu
 
 inline void showFreeze (staple::IconButton& button, bool frozen)
 {
+    // An externally released hold still owns the original input until release.
+    if (! frozen && button.isHeldOn() && button.isDown())
+        button.setState (juce::Button::buttonNormal);
     if (button.getToggleState() != frozen)
         button.setToggleState (frozen, juce::dontSendNotification);
 }

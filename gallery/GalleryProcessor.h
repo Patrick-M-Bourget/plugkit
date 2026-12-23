@@ -5,6 +5,7 @@
 // meters have something to show. It processes no audio; the gallery never runs it in a host.
 
 #include "plugkit/ui/eq/BandParameters.h"
+#include "plugkit/ui/AnalyzerSettings.h"
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/InputStage.h"
@@ -50,7 +51,9 @@ public:
         auto& p = parameter (id);
         p.setValueNotifyingHost (p.convertTo0to1 (plain));
     }
-    // A monitor hold is neither a preset value nor an edit. Keep it outside the parameter tree.
+    // Display preferences are session state, never host automation.
+    plugkit::ui::AnalyzerSettings analyzer;
+    std::function<void (const plugkit::ui::AnalyzerSettings&)> applyAnalyzer;
     // Simulated host routing, never attached to the product's parameter tree.
     bool silentNoiseInput = false; // Set and read on the Gallery message thread only.
     enum class Send { offbeat, silent, disconnected };
@@ -389,8 +392,6 @@ private:
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 2, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("comp_lp_slope", "Low-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
-               number ("detect_low", "Detection Low", skewed (10, 30000, 1000), 120, 0, "Hz"),
-               number ("detect_high", "Detection High", skewed (10, 30000, 1000), 6000, 0, "Hz"),
                number ("gain", "Gain", { -30.0f, 30.0f }, 4.5f, 1, "dB"),
                number ("frequency", "Frequency", skewed (20.0f, 20000.0f, 1000.0f), 2400.0f, 0, "Hz"),
                number ("threshold", "Threshold", { -80.0f, 0.0f }, -40.0f, 1, "dB"),
