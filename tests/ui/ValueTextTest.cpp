@@ -2,6 +2,8 @@
 
 #include "plugkit/ui/ValueText.h"
 
+#include "plugkit/ui/ReverbSpaceText.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <limits>
@@ -223,4 +225,26 @@ TEST_CASE ("Decay marks its infinite endpoint and ceiling follows the peak stand
     CHECK (valueText::decay (std::numeric_limits<double>::infinity(), 20.0) == "Infinite");
     CHECK (valueText::ceiling (0.0, true) == "0.0 dBTP");
     CHECK (valueText::ceiling (0.0, false) == "0.0 dBFS");
+}
+
+TEST_CASE ("Reverb Space text reads a stop by name and a blend by percent, rounds over to the next stop, and clamps its ends")
+{
+    const juce::StringArray names { "Room", "Hall", "Plate" };
+    CHECK (plugkit::ui::reverbSpaceText (0.0f, names) == "Room");
+    CHECK (plugkit::ui::reverbSpaceText (1.0f, names) == "Hall");
+    CHECK (plugkit::ui::reverbSpaceText (2.0f, names) == "Plate");
+    CHECK (plugkit::ui::reverbSpaceText (0.25f, names) == "Room 25% Hall");
+    CHECK (plugkit::ui::reverbSpaceText (1.5f, names) == "Hall 50% Plate");
+    CHECK (plugkit::ui::reverbSpaceText (0.006f, names) == "Room 1% Hall");
+    CHECK (plugkit::ui::reverbSpaceText (0.994f, names) == "Room 99% Hall");
+    CHECK (plugkit::ui::reverbSpaceText (0.004f, names) == "Room");
+    CHECK (plugkit::ui::reverbSpaceText (0.996f, names) == "Hall");
+    CHECK (plugkit::ui::reverbSpaceText (1.004f, names) == "Hall");
+    CHECK (plugkit::ui::reverbSpaceText (-1.0f, names) == "Room");
+    CHECK (plugkit::ui::reverbSpaceText (2.5f, names) == "Plate");
+    CHECK (plugkit::ui::reverbSpaceText (5.0f, names) == "Plate");
+    const juce::StringArray noNames {};
+    CHECK (plugkit::ui::reverbSpaceText (0.5f, noNames) == "");
+    const juce::StringArray oneName { "Room" };
+    CHECK (plugkit::ui::reverbSpaceText (0.7f, oneName) == "Room");
 }
