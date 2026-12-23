@@ -122,6 +122,8 @@ public:
 
     // The Band whose handle draws the Solo cue: the Soloed one, whichever holder Solos it, or 0.
     int soloCueSlot() const { return frame().soloedSlot; }
+    // Cancel a pending or active node audition without changing the band or its drag.
+    void releaseSolo();
 
     // What the display has built since it opened, for a test of what a frame does: the curves it has
     // designed (display::CurveCache) and how many times it has placed its handles, reading out what
@@ -245,7 +247,6 @@ private:
     int heldSlot = 0; // the handle being held, before it Solos or the mouse moves
     juce::uint32 heldSince = 0;
     int soloedSlot = 0; // the Soloed Band as last drawn, whichever holder Solos it
-    void releaseSolo();
     void showSolo();
     // How far the mouse moves before a press counts as a drag, in pixels.
     static constexpr int dragThreshold = 3;

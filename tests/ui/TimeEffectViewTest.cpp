@@ -996,7 +996,7 @@ TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on 
     Editor host;
     auto& two = host.add ({ "Trail", "Field" }, { 0, 0, 1050, 400 });
     two.setStateWords ("Echoing", "Frozen");
-    two.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO"));
+    two.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD"));
     host.settle();
     harness::writeSnapshot (render (two), "time-effect-view-two-views");
     two.setFrozen (true);

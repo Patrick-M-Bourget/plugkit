@@ -3,6 +3,7 @@
 
 #include "plugkit/ui/EditorShell.h"
 #include "OutputMeter.h"
+#include "plugkit/Smoother.h"
 #include "staple/Help.h"
 #include "staple/LookAndFeel.h"
 
@@ -117,6 +118,21 @@ bool OutputMeter::Drawn::operator== (const Drawn& other) const
     return true;
 }
 
+void OutputMeter::resetPeaks()
+{
+    // The unread interval can contain both signals. Read it once so a
+    // pending over still reaches the Clip Lights, then start fresh.
+    for (int ch = 0; ch < source.outputLevelChannels(); ++ch)
+        source.readOutputLevel (ch);
+    channels = {};
+    // During the monitor crossfade the output still contains the previous
+    // signal. Show each live frame but start holding peaks only after it
+    // settles. For a two-pole glide, (1 + 18) * exp (-18) is below 1e-6.
+    monitorFadeLeft = 18 * glideTimeConstantSeconds;
+    wake();
+    repaint();
+}
+
 void OutputMeter::tick (double seconds)
 {
     // Read even while hidden, so an over lights its Clip Light when it happens.
@@ -127,11 +143,22 @@ void OutputMeter::tick (double seconds)
         numChannels = shownChannels;
         placeClipLights();
     }
+    // Include the first complete frame after the glide. The last frame
+    // touching the fade can still contain a peak from the outgoing signal.
+    const bool refresh = monitorFadeLeft >= 0;
+    if (refresh)
+    {
+        // A delayed UI callback can contain a whole audio block from
+        // before the switch. Avoid consuming the entire glide in one tick.
+        const auto elapsed = std::min (seconds, 1.0 / EditorTick::activeHz);
+        monitorFadeLeft = monitorFadeLeft > 0 ? std::max (0.0, monitorFadeLeft - elapsed) : -1.0;
+    }
     Drawn now { .numChannels = numChannels };
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto level = source.readOutputLevel (ch);
         auto& channel = channels[static_cast<size_t> (ch)];
+        if (refresh) channel = {};
         const float activity = EditorShell::signalActivity (*this);
         if (activity < 1.0f)
         {

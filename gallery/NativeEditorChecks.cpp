@@ -799,6 +799,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (pass == 0)
                 {
                     noise1::Controls* panelStudy = nullptr;
+                    // With the default chain and no profile, nothing is removed.
+                    // Switching monitors must not move the old mix maximum under REMOVED.
+                    auto* outMeter = first<PeakMeter> (*editor, "Output dBFS", true);
+                    auto* inMeter = first<PeakMeter> (*editor, "Input dBFS", true);
+                    if (! outMeter || ! inMeter) return false;
+                    check (waitFor ([&] { return outMeter->heldDb() > -65; }), "mix has a peak before Listen Removed");
+                    listen->setToggleState (true, juce::sendNotificationSync);
+                    pump (250);
+                    check (outMeter->getTitle() == "Removed dBFS" && outMeter->heldDb() < -80 && inMeter->heldDb() > -65,
+                           "unprocessed signal gives a silent difference, input peak stays visible");
+                    save ("-removed-silent");
+                    listen->setToggleState (false, juce::sendNotificationSync);
+                    check (waitFor ([&] { return outMeter->heldDb() > -65; }), "return to mix reopens metering");
                     noise1::Footer* footerStudy = nullptr;
                     for (auto* c : page.getChildren())
                     {
@@ -2068,6 +2081,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto id = info.slug == "gate1" ? "gate_listen" : info.slug == "delay1" ? "delay_freeze" : "reverb_freeze";
                 if (! momentary.read || ! momentary.write) return false;
                 studies.set (id, 1);
+                check (momentary.read(), "study press reaches processor before next playback tick");
+                studies.set (id, 0);
+                check (! momentary.read(), "short study release reaches processor before next playback tick");
+                studies.set (id, 1);
                 pump (100);
                 check (momentary.read(), "momentary on");
                 if (info.slug != "gate1")
@@ -2081,6 +2098,28 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         button->setToggleState (false, juce::sendNotificationSync);
                         pump (120);
                         check (! momentary.read() && studies.parameter (id).getValue() < 0.5f, "release Freeze from editor");
+                        const auto space = juce::KeyPress (juce::KeyPress::spaceKey);
+                        check (button->keyPressed (space), "Space starts Freeze");
+                        pump (380);
+                        check (momentary.read() && button->isLit() && studies.parameter (id).getValue() > 0.5f, "held Freeze reaches both views");
+                        button->keyStateChanged (false);
+                        pump (120);
+                        check (! momentary.read() && ! button->isLit(), "long Space releases Freeze");
+                        button->keyPressed (space);
+                        button->keyStateChanged (false);
+                        pump (120);
+                        check (momentary.read() && button->isLit(), "short Space latches Freeze");
+                        button->keyPressed (space);
+                        button->keyStateChanged (false);
+                        pump (120);
+                        check (! momentary.read() && ! button->isLit(), "second Space releases Freeze");
+                        button->keyPressed (space);
+                        pump (80);
+                        button->setVisible (false);
+                        button->setVisible (true);
+                        button->keyStateChanged (false);
+                        pump (120);
+                        check (! momentary.read() && studies.parameter (id).getValue() < 0.5f, "hide cancels temporary Freeze");
                         button->setToggleState (true, juce::sendNotificationSync);
                         pump (120);
                         check (momentary.read() && studies.parameter (id).getValue() > 0.5f, "latch Freeze from editor");
@@ -2509,6 +2548,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     bandPower->setToggleState (false, juce::sendNotificationSync);
                     pump (250);
                     check (frequency->isEnabled(), "band power restores frequency");
+                    auto* node = first<juce::Component> (*display, "Band 1", true);
+                    if (! node) return false;
+                    const auto centre = display->getLocalPoint (node, node->getLocalBounds().getCentre()).toFloat();
+                    const auto hold = pointerAt (*display, centre, juce::ModifierKeys::leftButtonModifier, 1);
+                    display->mouseDown (hold);
+                    pump (500);
+                    check (display->soloCueSlot() == 1, "holding a band isolates it");
+                    save ("-solo");
+                    display->setVisible (false);
+                    display->setVisible (true);
+                    pump (120);
+                    check (display->soloCueSlot() == 0, "hidden graph ends node Solo");
+                    display->mouseUp (pointerAt (*display, centre, {}, 1));
                     if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
                     if (! checkAudition ("Detection Audition")) return false;
@@ -2630,6 +2682,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
         pump (550);
         verify (listen->isLit() && output->getName() == "KEY", "silent key caption");
+        auto* meter = first<OutputMeter> (*editor, {}, true);
+        verify (meter && meter->numberText().endsWith ("inf"), "silent key does not inherit the mix peak");
         auto capture = [&] (const char* suffix) {
             juce::MemoryOutputStream frame;
             auto bounds = page.getLocalBounds().withBottom (card->getBottom() + Page::margin);

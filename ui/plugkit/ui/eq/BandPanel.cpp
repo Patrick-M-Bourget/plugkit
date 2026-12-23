@@ -390,10 +390,15 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
 BandPanel::~BandPanel()
 {
+    releaseMonitoring();
+    host.setMeteredBand (0);
+}
+
+void BandPanel::releaseMonitoring()
+{
     releaseSolo();
     if (section != nullptr)
         section->releaseAudition();
-    host.setMeteredBand (0);
 }
 
 void BandPanel::setDynamicsSection (std::unique_ptr<BandDynamicsSection> newSection)

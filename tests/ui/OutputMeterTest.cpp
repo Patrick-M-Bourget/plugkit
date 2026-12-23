@@ -14,6 +14,7 @@
 #include "plugkit/ui/LevelBallistics.h"
 #include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -376,6 +377,35 @@ TEST_CASE ("The Output Meter's number is the louder channel's held peak, and rea
     host.processor.play (1, -7.0, -10.0);
     REQUIRE (host.settleUntil ([&] { return meter.numberText() != minus + "inf"; }));
     CHECK (meter.numberText() == minus + "4.0");
+}
+
+TEST_CASE ("Key Listen changes the peak source without clearing Clip Lights")
+{
+    Host host;
+    auto& meter = host.showing<OutputMeter>();
+    plugkit::ui::MeterLabel label ("OUT");
+    const auto silence = meter.numberText();
+    host.processor.play (-4.0, -8.0);
+    REQUIRE (host.settleUntil ([&] { return meter.numberText() != silence; }));
+    // The unread interval straddles the routing change. Preserve the over
+    // without attributing it to the silent key.
+    host.processor.play (0, 1.0, levelFloorDb);
+    label.setKeyListen (meter, true);
+    CHECK (meter.numberText() == silence);
+    // A block of the fading mix still reaches the output after the switch.
+    host.processor.play (-8.0, -16.0);
+    host.settle (230);
+    CHECK (meter.numberText() == silence);
+    CHECK (host.processor.isClipLit (0));
+    host.processor.play (-25.0, -32.0);
+    REQUIRE (host.settleUntil ([&] { return meter.numberText() != silence; }));
+    const auto keyPeak = meter.numberText();
+    CHECK (keyPeak.endsWith ("25.0"));
+    label.setKeyListen (meter, true);
+    CHECK (meter.numberText() == keyPeak);
+    label.setKeyListen (meter, false);
+    CHECK (meter.numberText() == silence);
+    CHECK (host.processor.isClipLit (0));
 }
 
 TEST_CASE ("The Output Meter's colours are fixed to the scale: -10 dBFS RMS draws in the meter2-meter3 blend at any rail height")

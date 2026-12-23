@@ -7,6 +7,8 @@
 namespace plugkit::ui
 {
 
+class OutputMeter;
+
 // A meter's label, one line under its bar, for the Gain Reduction meters and the Output Meter alike: its text in
 // uppercase, in the kit's label style (staple::labelFont, its 14 px line) in text3, letter-spaced as uppercase text is,
 // centred. Named by its text, as a test finds it. The meter it labels is already read by its own title, so a screen
@@ -32,11 +34,7 @@ public:
     }
 
     // The output meter follows the signal heard during a momentary audition.
-    void setKeyListen (juce::Component& meter, bool active)
-    {
-        setText (active ? "KEY" : "OUT");
-        meter.setTitle (active ? "Key Listen Output Meter" : "Output Meter");
-    }
+    void setKeyListen (OutputMeter& meter, bool active);
 
     void paint (juce::Graphics& g) override;
 

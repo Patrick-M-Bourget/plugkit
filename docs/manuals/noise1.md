@@ -39,7 +39,9 @@ Input → Hum → Denoise → Expand → Mix with the time-aligned original → 
 
 Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum can invalidate the measurement. Changing Expand or Output does not require learning again. Monitor and Studio ease spectral reduction on sudden attacks. When Denoise and Expand both reduce a fading sound, a little background may return as the engine preserves the note.
 
-**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. Mix and Auto Gain pause during the audition. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. The headphones light up and the right meter reads **REMOVED**. Click the headphones again to restore normal output and your Mix and Auto Gain settings. The meter label returns from REMOVED to OUT. Closing the editor, engaging bypass or loading a session ends audition.
+**Listen Removed** auditions the aligned original minus the processed signal, with Output trim. Mix and Auto Gain pause during the audition. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. The headphones light up and the right meter reads **REMOVED**. Click the headphones again to restore normal output and your Mix and Auto Gain settings. Switching between **OUT** and **REMOVED** clears the right meter’s held peak so you can judge each signal separately. The input peak stays in place.
+
+**Before exporting**, check that the right meter reads **OUT**. If Listen Removed is still active when the host renders, the file contains the difference signal. Closing the editor, engaging bypass or loading a session ends audition.
 
 ## Controls
 
@@ -86,7 +88,7 @@ Finish tuning before you press Learn. A Hum change during capture cancels that m
 
 ### Denoise
 
-[Lit headphones and the REMOVED meter](images/noise1-removed.png)
+[Lit headphones and the REMOVED meter](images/noise1-removed.png) · [Silent difference before processing](images/noise1-removed-silent.png)
 
 [Learning a profile](images/noise1-learn.png) · [Learned profile](images/noise1-profile.png)
 

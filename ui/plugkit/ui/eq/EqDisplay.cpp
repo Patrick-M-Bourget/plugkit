@@ -365,6 +365,7 @@ int EqDisplay::focusedSlot() const
 
 void EqDisplay::releaseSolo()
 {
+    heldSlot = 0;
     host.releaseSolo (EqHost::SoloHolder::display);
     showSolo();
 }
@@ -964,7 +965,6 @@ void EqDisplay::mouseUp (const juce::MouseEvent&)
         showCard (*selected.begin());
     }
     dragging = grabbing = false;
-    heldSlot = 0;
     releaseSolo();
     grabFrequency.reset();
     marquee.reset();
@@ -1119,7 +1119,6 @@ bool EqDisplay::keyStateChanged (bool isKeyDown)
 
 void EqDisplay::focusLost (FocusChangeType)
 {
-    heldSlot = 0;
     releaseSolo();
     endHeldNudge();
 }

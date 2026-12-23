@@ -18,7 +18,7 @@
 //
 // The Style shows in both: Tape smears the echoes and wobbles them with Wow, Lo-Fi draws them as pixel grain, Analog
 // gives them a soft glow and Clean keeps them crisp. Freeze tints the view icy blue and holds the echoes still, all as
-// loud as the first, with a line across the top saying they hold until you let go. With Key on Sidechain and no
+// loud as the first, with a line across the top saying the echoes hold. With Key on Sidechain and no
 // Sidechain connected, it says so in its centre.
 //
 // It is drawn in plugkit's Time-effect View (plugkit/ui/TimeEffectView.h), as every time effect in the suite is: the

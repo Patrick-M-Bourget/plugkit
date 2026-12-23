@@ -25,7 +25,7 @@ Up to 24 bands process the input. Each band affects the selected stereo placemen
 
 ### Graph and band editing
 
-- **Solo and sweep.** Hold a band node still for about a third of a second until Solo lights up. Drag horizontally to hear the isolated region move and release to return to the mix. The band stays at the new frequency. Drag immediately to move it without Solo.
+- **Solo and sweep.** [Hold a band node](images/eq1-solo.png) still for about a third of a second until Solo lights up. Drag horizontally to hear the isolated region move and release to return to the mix. The band stays at the new frequency. Drag immediately to move it without Solo.
 - **Add and select.** A faint preview shows where a new Bell would go. Double-click to add it, or drag from a spectrum peak to grab that peak. Click a handle or its filled curve to select a band. Click empty space to deselect.
 - **Edit precisely.** Hover over a node, or focus it and press Return or F2 to open its card. Tab between values. Press Return or F2 on a value to type. Drag a value, or double-click the value, type and press Return. Escape cancels. The card edits that band alone.
 - **Edit together.** Drag a rectangle from empty space to select several nodes. Shift-click to change the selection. Drag the selection together or nudge it with arrow keys. The wheel over a node adjusts its Q. Away from a node it adjusts the selected bands.
@@ -69,7 +69,7 @@ A new band starts with **Internal** and **Band**, so its detector follows the se
 
 **Check the sidechain.** If the [external bus is unavailable](images/eq1-no-bus.png), External stays selected and the headphones dim. Losing the bus ends an active audition. Enable the sidechain in your DAW or switch Detection Source to Internal, then hold the headphones again. If you can audition External but hear silence, check the send level and routing in your DAW.
 
-**Listen temporarily.** Hold Space with **Solo** or **Detection Audition** focused. Release Space or move focus away to stop. Detection Audition takes priority over Solo and is unavailable when the band, its dynamics or the plugin is bypassed. Neither listening mode is saved.
+**Listen temporarily.** Hold Space with **Solo** or **Detection Audition** focused. Release Space or move focus away to stop. Global Bypass or hiding the editor ends a held audition and cancels any pending node Solo. Press again to listen after returning. Detection Audition takes priority over Solo and is unavailable when the band, its dynamics or the plugin is bypassed. Neither listening mode is saved.
 
 With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
 

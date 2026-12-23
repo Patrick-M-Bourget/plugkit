@@ -154,6 +154,16 @@ public:
         }
         for (auto& binding : links) binding->fromProduct.sendInitialUpdate();
         if (factory.connect) factory.connect (*processor, gallery, extra);
+        if (momentary.write)
+        {
+            // A study press and its release can both occur between playback
+            // ticks. Deliver each edge, just as the production button does.
+            extra.attachments.push_back (std::make_unique<juce::ParameterAttachment> (
+                gallery.parameter (monitorId()), [this] (float value) {
+                    const bool active = value > 0.5f;
+                    if (! reflectingMonitor && active != momentary.read()) momentary.write (active);
+                }));
+        }
         timerCallback();
         startTimerHz (30);
     }
@@ -175,6 +185,11 @@ private:
         info.setPpqPosition (static_cast<double> (samples) / rate * tempo / 60.0);
         return info;
     }
+    const char* monitorId() const
+    {
+        return name == "gate1" ? "gate_listen" : delay ? "delay_freeze" : "reverb_freeze";
+    }
+
     void timerCallback() override
     {
         if (fitEditor) fitEditor();
@@ -186,14 +201,12 @@ private:
             tempo = gallery.parameterState().getRawParameterValue ("delay_tempo")->load();
         if (momentary.read)
         {
-            const char* id = name == "gate1" ? "gate_listen" : delay ? "delay_freeze" : "reverb_freeze";
             const bool active = momentary.read();
-            const bool study = gallery.parameter (id).getValue() > 0.5f;
-            if (active != lastMomentary)
-                gallery.set (id, active ? 1.0f : 0.0f);
-            else if (study != lastMomentary)
-                momentary.write (study);
-            lastMomentary = momentary.read();
+            if (active != (gallery.parameter (monitorId()).getValue() > 0.5f))
+            {
+                const juce::ScopedValueSetter<bool> guard (reflectingMonitor, true);
+                gallery.set (monitorId(), active ? 1.0f : 0.0f);
+            }
         }
         // Short drum hits leave time for Gate to close and for effects to ring
         // out. Alternate harder and softer peaks to exercise Limiter recovery.
@@ -243,7 +256,7 @@ private:
     const Product& factory;
     const juce::String name;
     Momentary momentary;
-    bool delay, copying = false, lastMomentary = false;
+    bool delay, copying = false, reflectingMonitor = false;
     Processor& processor;
     double& tempo;
     juce::int64 samples = 0;
