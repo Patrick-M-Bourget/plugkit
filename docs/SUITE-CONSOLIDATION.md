@@ -145,7 +145,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 
 ![Current Gate1](manuals/images/gate1.png)
 
-**Proposed row** — Attack · Ratio (Knee) · **Threshold** (Hysteresis) · Depth · Release (Hold)
+**Proposed row** — Ratio (Knee) · Attack · **Threshold** (Hysteresis) · Release (Hold) · Depth
 
 1. **Keep the smaller panel.** Show Depth numerically in dB using the existing value style. Its direction icon alone gives little indication of the resulting attenuation. Keep Ratio on the face. In Duck, dim and skip Ratio and Knee while retaining both settings. Do not shift the other targets.
 2. **Use header presets for starting sounds.** Keep Key for routing and Gate/Duck for direction.

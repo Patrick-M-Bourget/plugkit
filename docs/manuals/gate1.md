@@ -25,6 +25,8 @@ Hold the headphones button to hear the filtered key. With the button focused, ho
 
 In the Gallery, use [Trigger and timing](images/gate1-linked.png) to compare the threshold and timing handles with the control row below. Its levels are simulated. Use the live editor above for presets, Key and Undo.
 
+From left to right, the row holds **Ratio**, **Attack**, **Threshold**, **Release** and **Depth**. Attack and Release sit on either side of Threshold. Turn the outer rings on Ratio for Knee, Threshold for Hysteresis and Release for Hold.
+
 ### Timing
 
 Start with a preset such as **Drums – Snare** or **Vocals – Expander**. Check Key, Gate/Duck and Lookahead after loading a preset. For individual changes, drag the handles in Level or use the controls below. Each time is independent and stays the same when you switch Key or change between Gate and Duck.

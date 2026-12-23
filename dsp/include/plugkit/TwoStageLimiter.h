@@ -292,7 +292,9 @@ public:
 
     // Limits block in place. Never allocates.
     // Optional dry source before preprocessing (same dimensions as block).
-    void process (AudioBlock block, const float* const* dry = nullptr)
+    // Offline hosts can omit audition from the output without changing live
+    // monitoring, its glides or the programme meter's hold state.
+    void process (AudioBlock block, const float* const* dry = nullptr, bool allowMonitoring = true)
     {
         if (! (layout == currentLayout()))
             startLayout();
@@ -302,7 +304,7 @@ public:
             const int n = std::min (maxBlock, block.numSamples - start);
             for (int ch = 0; ch < count; ++ch)
                 hostChannels[static_cast<std::size_t> (ch)] = block.channels[ch] + start;
-            processChunk (hostChannels.data(), count, n, dry, start);
+            processChunk (hostChannels.data(), count, n, dry, start, allowMonitoring);
         }
     }
 
@@ -479,7 +481,7 @@ private:
         transientPole = pole (settingsOf (settings.style).transientReleaseMs);
     }
 
-    void processChunk (float* const* audio, int count, int n, const float* const* dry, int start)
+    void processChunk (float* const* audio, int count, int n, const float* const* dry, int start, bool allowMonitoring)
     {
         auto& inflate = inflates[static_cast<std::size_t> (layout.oversampling)];
         auto& clipper = clippers[static_cast<std::size_t> (layout.oversampling)];
@@ -645,7 +647,7 @@ private:
             const double offset = unityDb.next();
             const double u = unityShare.isSettled() ? unityShare.value() : unityShare.next();
             const double d = deltaShare.isSettled() ? deltaShare.value() : deltaShare.next();
-            if (u == 0.0 && d == 0.0)
+            if (! allowMonitoring || (u == 0.0 && d == 0.0))
                 continue;
             const double monitor = u == 0.0 ? 1.0 : decibelsToGain (u * offset);
             for (int ch = 0; ch < count; ++ch)

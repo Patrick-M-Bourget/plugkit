@@ -302,6 +302,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     gain.setDecibelFace();
     staple::useUnitEntry (frequency, "Hz");
     staple::useUnitEntry (gain, "dB");
+    staple::useUnitEntry (q, {});
     setBandGlyph (frequency, BandGlyph::frequency);
     setBandGlyph (q, BandGlyph::q);
     const std::tuple<staple::Knob*, juce::Label*, const char*> knobLabels[] = { { &frequency, &frequencyLabel, "Frequency" },

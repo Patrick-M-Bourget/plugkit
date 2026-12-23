@@ -52,7 +52,7 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 | Product | Proposed arrangement and control ownership |
 |---|---|
 | Comp1 | Attack · Ratio (Knee) · **Threshold** (GR indication, Auto, Learn) · Release (Hold, Auto) · Colour (face power). Compact keeps Ratio · Threshold · Release. |
-| Gate1 | Attack · Ratio (Knee) · **Threshold** (Hysteresis) · Depth · Release (Hold). In Duck, retain the positions and stored Ratio/Knee but disable those targets. |
+| Gate1 | Ratio (Knee) · Attack · **Threshold** (Hysteresis) · Release (Hold) · Depth. In Duck, retain the positions and stored Ratio/Knee but disable those targets. |
 | Delay1 | Pitch · Diffuse · Feel · **Time** (Feedback satellite, style dots, Tap, Sync, mode-dependent ring) · Tone (Low Cut) · Drive (Wow) · Width (Duck). |
 | Reverb1 | Pre-delay (Sync) · Shimmer (Pitch) · Distance · **Decay** (Size satellite, Space dots) · Tone (Low Cut) · Character · Width (Duck). |
 | EQ1 | Frequency · **Gain** (Dynamic Range plus live change) · Q. Keep shape, placement, slope and dynamics local to the selected band. Preserve graph-first editing. |
@@ -61,7 +61,7 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 
 **Do not repurpose the same control mid-gesture.** Finish or cancel the gesture on its original parameter before a mode, preset, channel or band changes. In particular, switching Delay1 to Ping-Pong must never transfer an in-progress Spread drag to Cross.
 
-**Dynamics trial.** Change only Comp1’s order in a separate Gallery comparison after the footer. Both products would then share the left pair and centre, and Comp1’s central trio would match Compact. Keep Gate1 Depth next to Threshold because the fastest setup is to set the boundary and the attenuation. Release remains at the edge in Gate1. Do not move both products to force symmetry. Reject the trial if switching between Attack and Release gets harder without a clear gain in finding Ratio.
+**Dynamics layout.** Gate1 keeps Attack and Release beside Threshold. Ratio and Depth occupy the ends so that switching to Duck leaves the timing pair in place.
 
 **Readouts versus artwork.** Always show the primary threshold, time, gain, decay or amount. Prefer a number for Ratio and values people reproduce, especially Gate1 Depth in dB. Try replacing the anonymous arrow inside Depth with the existing numeric treatment. For Width, Tone and Character, keep the quiet glyph at rest. For Colour and Noise1 powered faces, keep the actual value legible while editing, with a stable power target. Never substitute a new font when the state changes.
 

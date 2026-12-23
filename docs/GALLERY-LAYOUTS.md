@@ -82,7 +82,7 @@ In both time effects, hold the headphones next to Freeze and release to check th
 
 ### Gate and time effect controls
 
-Use `gate::configurePanel` and `gate::layOutPanel` in the editor and the studies. Keep Attack, Ratio, Threshold, Depth and Release in a single row. Switch between Level and Detector above the graph. Drag either cut while off, check that only its node activates, then undo both changes in one step. Compare the key spectrum with Key Listen. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
+Use `gate::configurePanel` and `gate::layOutPanel` in the editor and the studies. Keep Ratio, Attack, Threshold, Release and Depth in a single row. Switch between Level and Detector above the graph. Drag either cut while off, check that only its node activates, then undo both changes in one step. Compare the key spectrum with Key Listen. Drag the thin ring around Ratio to change Knee without moving Ratio. Switch to Duck to confirm that both dim together, then return to Gate.
 
 Use [TimeEffectActions](../ui/plugkit/ui/TimeEffectActions.h) for the shared IconButton bindings. Sync uses the active accent and follows host automation. Turn Sync on and off from the study and the live editor. The same knob should keep focus, with separate values for milliseconds and beats. Try both channels in Delay1 Dual. In Reverb1, Pre-delay Sync and Gate Hold Sync work independently.
 

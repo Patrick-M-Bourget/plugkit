@@ -92,6 +92,24 @@ struct Host : harness::OpenEditor<PanelProcessor>
 };
 } // namespace
 
+TEST_CASE ("Band Q takes a unitless number and rejects frequency or gain without an edit")
+{
+    Host host;
+    host.addBell (2, 300.0f);
+    host.panel().show (2);
+    host.settle();
+    auto& q = dynamic_cast<staple::Knob&> (host.control ("Band 2 Q"));
+    auto& history = host.ed().editHistory();
+    const auto steps = history.undoSteps();
+    for (const auto* text : { "2 kHz", "6 dB", "invalid" })
+        CHECK_FALSE (q.commitTypedText (text));
+    CHECK (history.undoSteps() == steps);
+    CHECK_THAT (host.value ("band2_q"), WithinRel (1.0f, 1.0e-4f));
+    REQUIRE (q.commitTypedText ("2.5"));
+    CHECK_THAT (host.value ("band2_q"), WithinRel (2.5f, 1.0e-4f));
+    CHECK (history.undoSteps() == steps + 1);
+}
+
 TEST_CASE ("Global bypass releases panel Solo without locking band edits or reviving the hold")
 {
     Host host;

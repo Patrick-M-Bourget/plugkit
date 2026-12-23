@@ -31,7 +31,7 @@ The Gallery 407 proposals are the baseline. Use the first live editor on each pr
 
 ## Shared decisions and scope
 
-- Header power, a single footer and its helper, In and Out trays, keyboard entry, setup recall and monitoring follow the [shared guide](manuals/shared.md). Compact remains available on Comp1 and Limiter1. Review default, narrow, Fit and actual-size layouts before revisiting geometry.
+- Header power, a single footer and its helper, In and Out trays, keyboard entry, preset recall and monitoring follow the [shared guide](manuals/shared.md). Compact remains available on Comp1 and Limiter1. Review default, narrow, Fit and actual-size layouts before revisiting geometry.
 - [Power rules](POWER-CONTROLS.md) distinguish explicit power, activation on first change and settings protected by another mode. Right-clicks and a held pointer should never create a first edit. A host change during a press must survive release.
 - Keep separate [Knob and Wheel roles](COMPONENTS.md), meter-only arcs and editable ranges. The live processor owns product state. Colour experiments remain optional. The review baseline uses Graphite with independent accent and readout settings.
 - Run the production Gallery with `--verify-editors <folder>`. Each product writes a JSON parameter inventory alongside its captures. Check IDs, factory text, host automation flags, labels and exact study mappings. Some shared controls have no isolated binding. Momentary actions and keyboard commands need separate review. The parameter list alone cannot prove help text, hit targets, or focus order.

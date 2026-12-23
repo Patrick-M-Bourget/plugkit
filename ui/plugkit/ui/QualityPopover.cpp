@@ -1,4 +1,5 @@
 #include "QualityPopover.h"
+#include "FooterReadout.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/staple/Fonts.h"
 
@@ -167,6 +168,20 @@ void QualityPopover::paint (juce::Graphics& g)
 }
 
 juce::String QualityPopover::summary() const { return qualityText (parameters); }
+
+bool QualityPopover::updateReadout (FooterReadout& readout) const
+{
+    const auto text = summary();
+    if (text == readout.getButtonText()) return false;
+
+    const auto oversamplingText = staple::choiceOf (parameters.oversampling) == 0
+                                    ? juce::String ("off") : parameters.oversampling.getCurrentValueAsText().replace ("x", " times");
+    const auto ditherText = staple::choiceOf (parameters.depth) == 0 ? juce::String ("off") : parameters.depth.getCurrentValueAsText();
+    readout.setDescription (juce::String (parameters.peak.getValue() >= 0.5f ? "True Peak on" : "True Peak off")
+                            + ", oversampling " + oversamplingText + ", dither " + ditherText);
+    readout.setButtonText (text);
+    return true;
+}
 
 juce::String qualityText (const QualityPopover::Parameters& p)
 {

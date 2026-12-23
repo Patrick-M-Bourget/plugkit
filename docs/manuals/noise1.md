@@ -43,7 +43,7 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 
 **Listen Removed** auditions the aligned original minus the processed signal, with Output trim. Mix and Auto Gain pause during the audition. Hum filters change phase, so the difference can include musical sound even when a notch is narrow. The headphones light up and the right meter reads **REMOVED**. Click the headphones again to restore normal output and your Mix and Auto Gain settings. Switching between **OUT** and **REMOVED** clears the right meter’s held peak so you can judge each signal separately. The input peak stays in place.
 
-**Before exporting**, check that the right meter reads **OUT**. If Listen Removed is still active when the host renders, the file contains the difference signal. Closing the editor, engaging bypass or loading a session ends audition.
+**Before exporting**, check that the right meter reads **OUT**. A host-declared offline render omits Listen Removed. Real-time recording or a bounce without the offline flag can still capture the difference signal. Closing the editor, engaging bypass or loading a session ends audition.
 
 ## Controls
 
