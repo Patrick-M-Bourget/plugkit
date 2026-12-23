@@ -709,3 +709,33 @@ TEST_CASE ("The loop's output bound is the input plus the feedback times the lar
         CHECK (loop.outputBound (0.25) == 1.75); // mono is never doubled
     }
 }
+
+TEST_CASE ("A Loop Stage's lowCutMagnitude says what its low cut and DC blocker do", "[feedback]")
+{
+    LoopStage stage;
+    stage.prepare (sampleRate);
+    stage.setCeiling (0.0); // the DC blocker stays on, the default
+    for (const double corner : { 0.0, 200.0 })
+    {
+        CAPTURE (corner);
+        stage.setLowCut (corner);
+        for (const double hz : { 20.0, 50.0, 200.0, 1000.0, 12000.0 })
+        {
+            CAPTURE (hz);
+            const double measured = sineGain (stage, hz);
+            const double predicted = LoopStage::lowCutMagnitude (hz, corner, DcBlocker::defaultCorner, sampleRate);
+            CHECK (std::abs (20.0 * std::log10 (measured / predicted)) < 0.1);
+        }
+    }
+    // Exact values at 48 kHz with the DC blocker's 10 Hz corner.
+    CHECK (std::abs (LoopStage::lowCutMagnitude (100.0, 100.0, DcBlocker::defaultCorner, sampleRate) - 0.7035976432) < 1.0e-9);
+    CHECK (std::abs (LoopStage::lowCutMagnitude (20.0, 0.0, DcBlocker::defaultCorner, sampleRate) - 0.8944272676) < 1.0e-9);
+    CHECK (std::abs (LoopStage::lowCutMagnitude (10.0, 0.0, DcBlocker::defaultCorner, sampleRate) - 0.7071067812) < 1.0e-9);
+    CHECK (std::abs (LoopStage::lowCutMagnitude (50.0, 200.0, DcBlocker::defaultCorner, sampleRate) - 0.2378137926) < 1.0e-9);
+    CHECK (std::abs (LoopStage::lowCutMagnitude (200.0, 200.0, DcBlocker::defaultCorner, sampleRate) - 0.7062246519) < 1.0e-9);
+    CHECK (LoopStage::lowCutMagnitude (0.0, 200.0, DcBlocker::defaultCorner, sampleRate) == 0.0);
+
+    // A corner of 0 is finite, and 30 kHz, past Nyquist, is clamped to the corner ceiling and passes with gain 1.
+    CHECK (std::isfinite (LoopStage::lowCutMagnitude (1000.0, 0.0, DcBlocker::defaultCorner, sampleRate)));
+    CHECK (std::abs (LoopStage::lowCutMagnitude (30000.0, 0.0, DcBlocker::defaultCorner, sampleRate) - 1.0) < 1.0e-9);
+}
