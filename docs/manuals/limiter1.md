@@ -86,6 +86,8 @@ Hover over the chevron or Tab to it to check both times and the Auto setting in 
 
 ### Footer and monitoring
 
+After **In**, use **Unity** and **Delta** for listening, then **Scroll** and **Meter** for the display. Scroll is available in Level. On the right, open **Quality** or choose a **Style** beside **Out**.
+
 | Control | Behaviour |
 |---|---|
 | Unity | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |

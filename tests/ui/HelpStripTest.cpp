@@ -266,4 +266,8 @@ TEST_CASE ("Time help refreshes under a stationary pointer when the host tempo c
     REQUIRE (knob.isShowing());
     plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 0.5);
     CHECK (harness::settleUntil ([&] { return strip.shown().text.startsWith ("500 ms at this tempo"); }));
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", true, 8.0, 12.0);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text.contains ("8.00 s") && strip.shown().text.contains ("12.0 s"); }));
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 8.0);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text == "8.00 s at this tempo. Repeat interval."; }));
 }

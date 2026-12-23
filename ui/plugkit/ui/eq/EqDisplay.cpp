@@ -496,10 +496,10 @@ bool EqDisplay::CardWatch::keyPressed (const juce::KeyPress& key, juce::Componen
     if (key != juce::KeyPress::escapeKey || ! display.card.shownSlot()) return false;
     const int slot = display.card.shownSlot();
     const auto* strip = display.card.shapeStrip();
-    const bool restore = display.editing.parameters().isDetector (slot)
-                      && (display.card.hasKeyboardFocus (true) || (strip && strip->hasKeyboardFocus (true)));
+    const bool restore = display.card.hasKeyboardFocus (true) || (strip && strip->hasKeyboardFocus (true));
     display.hideCard();
-    if (restore) display.handles[static_cast<size_t> (slot - 1)]->grabKeyboardFocus();
+    auto& node = *display.handles[static_cast<size_t> (slot - 1)];
+    if (restore && node.isShowing() && node.isEnabled()) node.grabKeyboardFocus();
     return true;
 }
 
@@ -1131,16 +1131,18 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
         hideCard();
         return true;
     }
-    if (const int slot = focusedSlot(); editing.parameters().isDetector (slot))
+    // A dynamic range handle shares the band's slot, but owns its own keys.
+    if (const int slot = focusedSlot(); slot != 0 && handles[static_cast<size_t> (slot - 1)]->hasKeyboardFocus (false))
     {
         if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
         {
             endHeldNudge();
+            wake(); // Follow automation and dismiss the card after focus leaves an idle graph.
             showCard (slot);
             card.focusValues();
             return true;
         }
-        if (key == juce::KeyPress::spaceKey)
+        if (key == juce::KeyPress::spaceKey && editing.parameters().isDetector (slot))
         {
             endHeldNudge();
             editing.setBypass ({ slot }, ! editing.band (slot).eq.bypass);

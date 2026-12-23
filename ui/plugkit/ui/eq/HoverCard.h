@@ -23,8 +23,9 @@ namespace plugkit::ui::eq
 // The Hover Card (eq1's HANDOFF.md, "HoverCard"): quick controls for the Band whose handle the
 // pointer rests on, which edit that Band alone and never select it. Left, Bypass and the Shape; in the
 // middle Frequency, Gain, Slope and Q as applicable; right, Delete and ▾, which opens the Band menu (BandMenu.h) for that
-// one Band. Every edit is one undo step. The EQ display shows, places and hides it (EqDisplay.h). A detector node can hand keyboard focus to its card. Other plugins
-// keep the card out of the keyboard order and use the Band panel instead. A screen reader reads it as a group, "Band 4 quick controls".
+// one Band. Every edit is one undo step. The EQ display shows, places and hides it (EqDisplay.h).
+// Enter or F2 on a focused node opens the card for keyboard editing. Escape cancels typing first,
+// then closes the card and returns to the node. A screen reader reads the card as a group.
 class HoverCard final : public juce::Component
 {
 public:
@@ -51,7 +52,7 @@ public:
     // It stays up, whatever the pointer does, while its menu is open or a value is dragged or typed in;
     // it stays where it is, too, while a value is dragged or typed in.
     bool isHeld() const;
-    // Enter from a focused detector node. Pointer-only cards stay out of Tab order.
+    // Focus the first available control. Pointer-only cards stay out of Tab order.
     void focusValues();
 
     // Frequency, Gain, Slope or Q, as text attached to its parameter: a vertical drag moves it as a knob does
@@ -112,7 +113,12 @@ private:
     std::unique_ptr<juce::Component> strip;
     juce::String fixedTitle;
     std::unique_ptr<Value> frequency, gain, q, slope;
-    std::array<Value*, 4> values() const { return { frequency.get(), gain.get(), q.get(), slope.get() }; }
+    std::array<Value*, 4> values() const
+    {
+        // Layout, initial focus and Tab order all follow the same rows.
+        if (fixedTitle.isNotEmpty()) return { frequency.get(), gain.get(), q.get(), slope.get() };
+        return { frequency.get(), gain.get(), slope.get(), q.get() };
+    }
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     std::unique_ptr<SliderAttachment> frequencyAttachment, gainAttachment, qAttachment, slopeAttachment;
     // The values' Bypassed fade.

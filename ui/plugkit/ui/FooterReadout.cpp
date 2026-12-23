@@ -19,7 +19,7 @@ namespace
 {
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
-constexpr int gainScaleWidth = 54, readoutPadding = 10;
+constexpr int gainScaleWidth = 54, readoutPadding = 10, gainScaleGap = 8;
 
 juce::Font readoutFont() { return staple::font (size::fs3); }
 } // namespace
@@ -31,7 +31,7 @@ GainScaleReadout::GainScaleReadout() : KeyboardSlider ("Gain Scale")
     setArrowSteps (5.0, 1.0);
     setDoubleClickReturnValue (true, 100.0);
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-    staple::setHelp (*this, "Scales every Band's Gain and Dynamic Range. Drag vertically or double-click for 100%.");
+    staple::setHelp (*this, "Scales every Band's Gain and Dynamic Range. Cut filters still apply at 0%. Drag vertically or double-click for 100%.");
 }
 
 void GainScaleReadout::setNotApplied (bool n)
@@ -44,9 +44,13 @@ juce::String GainScaleReadout::text() const { return valueText::percent (getValu
 
 void GainScaleReadout::paint (juce::Graphics& g)
 {
+    auto area = getLocalBounds().reduced (readoutPadding, 0);
     g.setFont (readoutFont());
+    g.setColour (colour::text2.withMultipliedAlpha (staple::enabledAlpha (*this)));
+    g.drawText (getName(), area.removeFromLeft (staple::textWidth (readoutFont(), getName())), juce::Justification::centredLeft, false);
+    area.removeFromLeft (gainScaleGap);
     g.setColour ((notApplied ? colour::text4 : colour::text1).withMultipliedAlpha (staple::enabledAlpha (*this)));
-    g.drawText (text(), getLocalBounds().reduced (readoutPadding, 0), juce::Justification::centred, false);
+    g.drawText (text(), area, juce::Justification::centred, false);
 }
 
 void GainScaleReadout::mouseDown (const juce::MouseEvent& e)
@@ -72,7 +76,8 @@ double GainScaleReadout::valueDraggedBy (double from, float pixels, bool fine)
 
 int GainScaleReadout::getIdealWidth() const
 {
-    return std::max (gainScaleWidth, staple::textWidth (readoutFont(), "200%") + 2 * readoutPadding);
+    return staple::textWidth (readoutFont(), getName()) + gainScaleGap
+           + std::max (gainScaleWidth, staple::textWidth (readoutFont(), "200%") + 2 * readoutPadding);
 }
 
 FooterReadout::FooterReadout (const juce::String& title, const juce::String& l, const juce::String& tooltip)

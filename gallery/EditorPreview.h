@@ -325,8 +325,8 @@ public:
     {
         qualityCard.attachTo (quality, footer);
         quality.setButtonText (qualityText (qualityParameters));
-        footer.addLeft (style);
-        footer.addLeft (quality);
+        footer.addRight (quality);
+        footer.addRight (style);
         for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth, &qualityParameters.dc })
             readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {
                 quality.setButtonText (qualityText (qualityParameters));

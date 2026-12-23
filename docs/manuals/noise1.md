@@ -51,7 +51,7 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 | Monitor (default) | All stages, shorter analysis window | 1,024 samples / 21.3 ms |
 | Studio | All stages, longer analysis window | 4,096 samples / 85.3 ms |
 
-The footer shows the active latency. When a **Quality** change is pending, audio continues through the previous setup. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
+Find **Quality**, the active delay and **Algorithm** together beside **Out**. Quality shows your requested mode. While the host switches, the delay readout names the mode you still hear. For example, **Using Live 0.0 ms** means the audio still runs in Live. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
 The graph compares Input with the profile. During Learn the capture trace is provisional. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 

@@ -78,7 +78,7 @@ If a kick drum makes the whole mix dip, drag **Low Cut** to the right while list
 
 Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and up or down for gain. Scroll over the node for Q. In a scrolling Gallery page, hold Shift while you scroll to edit Q. Use the shape icon on its card to choose Bell, Low Shelf or High Shelf.
 
-Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
+Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. From a focused node, Return or F2 opens the card. Press Escape to return to the node. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
 
 In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold Space. Release to return to the mix. [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
 

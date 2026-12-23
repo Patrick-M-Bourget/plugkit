@@ -662,10 +662,11 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     if (name == "gate1")
     {
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.", keyConfig());
-        choice ("gate_source", "Source", "Resets timing, Ratio, Knee, Hysteresis and filters. Turns Lookahead off. Keeps Threshold and Depth.", FooterSelector::presetChoice());
-        s.make<gate::Character> (p.parameter ("gate_character")).mount (footer);
-        choice ("gate_mode", "Mode", "Gate cuts the gaps. Duck turns the sound down while the key plays.");
-        s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead")).mount (footer);
+        auto& history = frame.session.editHistory();
+        auto& setup = s.make<FooterSelector> (p.parameter ("gate_source"), history, gate::setupLabel, FooterSelector::presetChoice());
+        auto& mode = s.make<FooterSelector> (p.parameter ("gate_mode"), history, "");
+        auto& ahead = s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead"));
+        gate::mountSettings (footer, ahead, setup, s.make<gate::Character> (p.parameter ("gate_character")), mode);
     }
     if (name == "delay1" || name == "reverb1")
     {
@@ -687,15 +688,12 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
             setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
             history.endTransaction();
         };
-        choice ("delay_mode", "Stereo", "Use one time, split left and right times or alternate echoes between sides.");
-        choice ("delay_change", "Time Change", "Glide to a new time, jump immediately or follow the selected style.");
-    }
-
-    if (name == "delay1")
-    {
-        auto& start = choice ("delay_start", "Start", "Choose which side plays the first Ping-Pong repeat.");
-        s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&start] (float mode) {
-            start.setVisible (juce::roundToInt (mode) == 2);
+        auto& change = s.make<FooterSelector> (p.parameter ("delay_change"), history, "Time Change");
+        auto& stereo = s.make<FooterSelector> (p.parameter ("delay_mode"), history, "");
+        auto& start = s.make<FooterSelector> (p.parameter ("delay_start"), history, "Start");
+        delay::mountRouting (footer, change, stereo, start);
+        s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&stereo, &start] (float mode) {
+            delay::showStartSide (stereo, start, juce::roundToInt (mode) == 2);
         }).sendInitialUpdate();
     }
     frame.editor.mount (s.stage(), footer);
@@ -795,7 +793,7 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
     auto& drive = dial (4, "delay_drive", "Drive", Icon::clip);
     auto& wow = outer (drive, "delay_wow", "Add tape wobble.");
     controls::configureDrive (drive, wow);
-    auto& stereo = dial (5, "width", "Width", Icon::width);
+    auto& stereo = dial (5, "width", plugkit::ui::WetGateBinding::widthCaption, Icon::width);
     auto& duck = outer (stereo, "delay_duck", "Lower the echoes as the key plays.");
     plugkit::ui::WetGateBinding::configureWidth (stereo, duck);
     s.place (strip, {});
@@ -1362,7 +1360,7 @@ void footerPage (PageContext& page)
     };
     {
         auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
-                            "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Source use this same selector.", 290, 56);
+                            "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Setup use this same selector.", 290, 56);
         auto& graph = s.keep (frame).editor.graph;
         auto& speed = s.make<FooterSelector> ("Scroll", PeakHistoryGraph::speedNames(),
             [&graph] { return static_cast<int> (graph.speed()); },
@@ -1746,7 +1744,7 @@ void reverbPage (PageContext& page)
         s.place (tone, {});
         s.place (lowCut, {});
         auto& character = dial ("character", "Character", Icon::character, "Move from clean to lively to chorus.", percent);
-        auto& stereo = dial ("reverb_width", "Width", Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
+        auto& stereo = dial ("reverb_width", plugkit::ui::WetGateBinding::widthCaption, Icon::width, "Set wet width from mono through natural stereo at 100% to extra width at 150%.", percent);
         auto ring = [&] (Knob& k, const char* id, const char* help) -> staple::ParameterRing& {
             auto& r = s.make<staple::ParameterRing> (k.knob(), page.parameter (id));
             r.setStyle (staple::ParameterRing::Style::hairline);
@@ -1828,7 +1826,7 @@ void reverbPage (PageContext& page)
     }
     {
         auto& s = page.add ("reverb1   /   Frequency", "ui/plugkit/ui/eq/EqDisplay.h + DecayResponse.h",
-                        "Hover a node to edit its values. Double-click to add a Post EQ band. Select Decay EQ to adjust crossover frequencies and duration multipliers.", 670, 310);
+                        "Hover a node to edit its values. Double-click in Tone & EQ to add a band. Select Decay EQ to adjust crossover frequencies and duration multipliers.", 670, 310);
         frequencyLayers (page, s, s.stage(), 0, analysis);
     }
     {
@@ -2087,7 +2085,7 @@ void gatePage (PageContext& page)
         using namespace plugkit::ui;
         using Record = LevelGraph::Levels;
         auto& s = page.add ("gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
-                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a source or trigger from a simulated external key. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
+                            "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a starting response in Setup. Key selects the trigger signal. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
         auto& slab = s.make<staple::ControlStrip>();
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);

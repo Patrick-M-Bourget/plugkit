@@ -302,7 +302,7 @@ private:
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
                                                             plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
-                                                            juce::StringArray { "Post EQ", "Decay EQ" }, 0),
+                                                            juce::StringArray { "Tone & EQ", "Decay EQ" }, 0),
                number ("low_decay_hz", "Low Decay Frequency", skewed (50, 1000, 250), 250, 0, "Hz"),
                number ("high_decay_hz", "High Decay Frequency", skewed (1000, 16000, 4000), 4000, 0, "Hz"));
         l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));

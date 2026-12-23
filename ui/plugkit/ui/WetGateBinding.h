@@ -25,6 +25,8 @@ namespace plugkit::ui
 class WetGateBinding final
 {
 public:
+    static constexpr const char* widthCaption = "Width / Duck";
+
     static staple::ChoiceChip::Config keyConfig()
     {
         const auto name = [] (int index) { return juce::String (index == 0 ? "Internal" : "External"); };

@@ -7,6 +7,7 @@
 #include "eq/EqHost.h"
 #include "staple/controls/SectionTab.h"
 #include "FooterReadout.h"
+#include "FooterSelector.h"
 #include "PluginFooter.h"
 #include "ThresholdLine.h"
 #include "TimeEffectView.h"
@@ -85,6 +86,7 @@ inline constexpr float sideDiameter = 66.0f;
 inline constexpr int buttonSize = 24;
 inline constexpr float wheelDiameter = staple::tokens::knob::refined::wheelCompact, heroDiameter = 76.0f;
 inline juce::String thresholdText (double db) { return valueText::signedDb (db); }
+inline juce::String depthText (double db) { return valueText::signedDb (-db, { .plus = false }); }
 
 struct MainControls
 {
@@ -131,13 +133,12 @@ struct Character
     explicit Character (juce::RangedAudioParameter& parameter)
         : attachment (parameter, readout.setting())
     {
-        readout.makeDraggable ("Gate Character", "Move Attack, Hold and Release together from Tight to Natural for the selected source.");
+        readout.makeDraggable ("Gate Character", "Move Attack, Hold and Release together from Tight to Natural for this setup.");
         auto& slider = readout.setting();
         slider.setArrowSteps (0.05, 0.01);
         slider.onValueChange = [this] { readout.setButtonText ("Character    " + characterText (readout.setting().getValue())); };
         slider.onValueChange();
     }
-    void mount (PluginFooter& footer) { footer.addLeft (readout, [] { return 162; }); }
 };
 
 struct Lookahead
@@ -154,19 +155,32 @@ struct Lookahead
         detector::configureSwitch (power, true);
         power.setIconSize (13);
         enabled = std::make_unique<juce::ButtonParameterAttachment> (on, power);
-        time.makeDraggable ("Gate Lookahead", "Drag to open before a transient. Adds latency.");
+        time.makeDraggable ("Gate Lookahead", "Drag to open before a transient. Host latency stays at 10 ms even at 0 ms.");
         duration = std::make_unique<juce::SliderParameterAttachment> (ms, time.setting());
         time.setting().onValueChange = [this] { time.setButtonText ("Lookahead    " + timeText (time.setting().getValue())); };
         time.setting().onValueChange();
-        staple::setHelp (power, "Enable Lookahead to anticipate transients. Adds latency.", "Lookahead");
+        staple::setHelp (power, "Enable Lookahead to anticipate transients. Adds 10 ms of host latency even at 0 ms.", "Lookahead");
         state.sendInitialUpdate();
     }
-    void mount (PluginFooter& footer)
-    {
-        footer.addLeft (power, [] { return 20; });
-        footer.addLeft (time, [] { return 132; });
-    }
 };
+
+inline constexpr const char* setupLabel = "Setup";
+
+// Key stays beside Input. Keep the same order and accessible names in the editor and Gallery.
+inline void mountSettings (PluginFooter& footer, Lookahead& ahead, FooterSelector& setup, Character& character, FooterSelector& mode)
+{
+    setup.chip().setName (setupLabel);
+    setup.chip().setTitle (setupLabel);
+    setup.chip().setTooltip ({});
+    staple::setHelp (setup, "Resets timing, Character, Ratio, Knee, Hysteresis, filters and slope. Turns Lookahead off. Keeps Threshold and Depth.", setupLabel);
+    mode.chip().setTitle ("Gate Mode");
+    staple::setHelp (mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
+    footer.addRight (ahead.power, [] { return 20; });
+    footer.addRight (ahead.time, [] { return 132; });
+    footer.addRight (setup);
+    footer.addRight (character.readout, [] { return 162; });
+    footer.addRight (mode);
+}
 
 // The same fixed-band EQ surface as Delay and Reverb. The detector has two
 // independent enables and one shared slope choice, with no gain or Q parameters.
@@ -357,8 +371,8 @@ inline void configureRow (MainControls controls, staple::RangeRing& ring, juce::
     auto& depth = controls.depth;
     threshold.setLook (staple::Knob::Look::refined);
     depth.knob().setLook (staple::Knob::Look::refined);
-    depth.knob().spokenValue = [] (double value) { return valueText::signedDb (-value); };
-    depth.knob().setGlyph (staple::Icon::distance);
+    depth.knob().spokenValue = depthText;
+    depth.knob().setNumericFace (depthText);
     depth.setHint ("Set the maximum attenuation in Gate or Duck mode.");
     staple::useUnitEntry (threshold.knob(), "dB");
     staple::useUnitEntry (ring, "dB");

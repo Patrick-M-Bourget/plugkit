@@ -34,7 +34,7 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 | --- | --- |
 | Comp1 Stereo Placement | Choose Stereo, Mid, Side or Dual Mono beside Character in the footer. Output Pan Mode adjusts the final balance independently. |
 | Comp1 Character | Compare the compressor response and Colour at the same settings. Use the preset browser for complete starting points. |
-| Gate1 Source | Timing, Ratio and detector filters can change. Lookahead switches off. Threshold and Depth stay put. |
+| Gate1 Setup | Recalls timing, Character, Ratio, Knee, Hysteresis, filters and slope. Lookahead switches off but keeps its time. Key, Gate/Duck, Threshold and Depth stay put. |
 | Delay1 Style | Choosing a Style dot around Time also sets Low Cut and Tone. Listen to the repeats. |
 | Limiter1 Style | The editor loads Attack and Release together with Style. Check transients and recovery. |
 | Reverb1 Space | Blend between spaces with the other controls left in place. |
@@ -50,6 +50,8 @@ Choose a setup in the editor, then use Undo and Redo once each while the same pa
 | Step a value | With a slider focused, use Up or Right to increase, Down or Left to decrease. Hold Shift for finer steps. |
 | Reset | On controls with a default reset, double-click or press Home while focused. Check the individual manual for graph-specific actions. |
 | Navigate | Tab moves forward, Shift+Tab moves back. Return or Space operates a focused button. Escape closes an open panel or menu. |
+
+**Edit an EQ node with the keyboard.** In EQ1, the Comp1 and Gate1 detectors, and the Delay1 and Reverb1 Frequency views, focus a node and press Return or F2. Tab through its card. Use the arrow keys to adjust a value or press Return or F2 to type. Return confirms. Escape cancels typing, then Escape returns focus to the node. Opening the card leaves the sound unchanged.
 
 **Scrolling in the Gallery.** When a page can scroll, a normal wheel gesture moves the page. Hold Shift to adjust a knob, ring or EQ node under the pointer. Let the scroll finish before you start a new edit. If a control changes its target during a drag, release it and start a fresh drag.
 

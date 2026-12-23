@@ -25,6 +25,8 @@ struct GateTiming
         if (reset)
         {
             processor.set ("gate_character", 0.5f);
+            processor.set ("gate_slope", 0);
+            processor.set ("gate_ahead_on", 0);
             const auto& defaults = settingsOf (source);
             processor.set ("hysteresis", static_cast<float> (defaults.hysteresisDb));
             processor.set ("gate_strength", static_cast<float> (1.0 - 1.0 / defaults.ratio));
