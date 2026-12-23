@@ -154,7 +154,7 @@ public:
             Block dry, main, heard;
             std::array<float, plugkit::runSamples> sidechain;
             // An offbeat mono pulse makes the key distinct from the stereo input.
-            const double pulse = 0.55 * std::exp (-23.0 * std::fmod (time + 0.25, 0.5));
+            const double pulse = processor.send() != GalleryProcessor::Send::offbeat ? 0.0 : 0.55 * std::exp (-23.0 * std::fmod (time + 0.25, 0.5));
             const double amplitude = plugkit::decibelsToGain (input);
             const double balance = 0.68 + 0.22 * std::sin (time * 3.0);
             float inputPeak = 0;
@@ -184,7 +184,7 @@ public:
             gate.startRun();
             const float* mono = sidechain.data();
             const plugkit::ConstAudioBlock keyInput { &mono, 1, count };
-            gate.process ({ channels, 2, count }, external ? &keyInput : nullptr,
+            gate.process ({ channels, 2, count }, external && processor.send() != GalleryProcessor::Send::disconnected ? &keyInput : nullptr,
                           [&reduction] (double gain) { reduction = std::max (reduction, -plugkit::gainToDecibels (gain)); });
             const auto& key = gate.detectionSignal();
             for (int ch = 0; ch < 2; ++ch)

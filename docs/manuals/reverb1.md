@@ -33,7 +33,7 @@ The wet sound then passes through the extra EQ bands after the tank, Width, Gate
 
 To the left of Decay you’ll find Pre-delay, Shimmer and Distance. On the right, Tone sets the frequency balance, followed by Character and Width.
 
-In the Gallery, drag the **BPM** readout at the upper right of the [Space study](images/reverb1-linked.png) to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the [Pre-delay helper](images/reverb1-tempo60.png) shows that the note lasts 3 seconds and the reverb starts after 2 seconds. Double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
+In the Gallery’s **Stereo** mode, drag the **BPM** readout at the upper right of the [Space study](images/reverb1-linked.png) to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the [Pre-delay helper](images/reverb1-tempo60.png) shows that the note lasts 3 seconds and the reverb starts after 2 seconds. Double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
 
 | Control | What to listen for |
 | --- | --- |
@@ -97,7 +97,9 @@ Turn the outer ring of **Width** to raise **Duck**. When the key plays, the reve
 
 Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/reverb1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
-Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Moving the pointer across the button keeps the keyboard hold active. Release Space or Tab away to hear the mix again. The effect keeps running while you listen. If External is silent, check the sidechain routing in your DAW. Key Listen is temporary and is never saved in a preset.
+Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. The right meter changes from **OUT** to **KEY** while you listen. If it reads KEY but stays empty, check the send level and routing in your DAW. Release Space or move focus with Tab to hear the mix again and restore **OUT**. The effect keeps running while you listen. Key Listen is temporary and is never saved in a preset.
+
+In the Gallery, choose **External** in the plugin footer. Set the Gallery’s **Sidechain** to **Offbeat** and hold Key Listen to see the pulses on **KEY**. Compare **Silent** (connected, no signal) with **No bus** (headphones unavailable). Choose **Internal** to use the track again.
 
 [Key Listen](images/reverb1-key-listen.png) · [Duck on the Width ring](images/reverb1-duck-amount.png) · [Gate off](images/reverb1-gate-off.png)
 

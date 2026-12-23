@@ -217,6 +217,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             auto* page = first<Page> (view);
             if (! page || ! page->liveStudies()) return failed (__LINE__);
             auto* processor = page->liveStudies()->instance.processor.get();
+            const bool hasKey = processor->getBus (true, 1) != nullptr;
+            auto* send = first<FooterSelector> (*page, "Sidechain", true);
+            if (hasKey != (send != nullptr)) return failed (__LINE__);
+            if (send)
+            {
+                if (send->chip().getButtonText() != "Offbeat") return failed (__LINE__);
+                send->chip().pick (1);
+            }
             page->liveStudies()->studies->set ("input_pan", -20);
             page->liveStudies()->studies->set ("output_pan", 30);
             pump (100);
@@ -229,6 +237,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (! page || ! editor || ! footer || ! footer->hasInput() || processor != editor->getAudioProcessor()
                 || processor->getMainBusNumInputChannels() != 1 || processor->getMainBusNumOutputChannels() != (expanded ? 2 : 1))
                 return failed (__LINE__);
+            if (hasKey)
+            {
+                send = first<FooterSelector> (*page, "Sidechain", true);
+                if (! send || send->chip().getButtonText() != "Silent"
+                    || processor->getChannelCountOfBus (true, 1) == 0) return failed (__LINE__);
+            }
             auto save = [&] (const juce::String& suffix, juce::Component& target) {
                 juce::MemoryOutputStream png;
                 if (! juce::PNGImageFormat().writeImageToStream (target.createComponentSnapshot (target.getLocalBounds()), png)
@@ -269,12 +283,21 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (format->getRight() + 60 > accents->getX() || accents->getWidth() < 90) return failed (__LINE__);
             pump (80);
             if (slug == "delay1") save ("-gallery", view);
+            if (hasKey) send->chip().pick (2);
             clickReadout (format->segment (0), 1);
             pump (220);
             editor = first<EditorShell> (view);
             footer = first<PluginFooter> (view);
             if (! editor || ! footer || processor != editor->getAudioProcessor() || processor->getMainBusNumInputChannels() != 2)
                 return failed (__LINE__);
+            if (hasKey)
+            {
+                send = first<FooterSelector> (view, "Sidechain", true);
+                if (! send || send->chip().getButtonText() != "No bus"
+                    || processor->getChannelCountOfBus (true, 1) != 0) return failed (__LINE__);
+                send->chip().pick (0);
+                if (processor->getChannelCountOfBus (true, 1) == 0) return failed (__LINE__);
+            }
             footer->inputReadout().onClick();
             pump (100);
             input = footer->inputPopover().inputPanRing();
@@ -1399,16 +1422,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             const auto checkAudition = [&] (const char* name) {
                 auto* listen = first<staple::IconButton> (*editor, name, true);
                 if (! listen || ! listen->isEnabled()) return false;
-                const bool dynamics = info.slug == "comp1" || info.slug == "gate1";
-                auto* out = dynamics ? first<MeterLabel> (*editor, "OUT", true) : nullptr;
-                if (dynamics && ! out) return false;
+                const bool keyListen = juce::String (name) == "Key Listen";
+                auto* out = keyListen ? first<MeterLabel> (*editor, "OUT", true) : nullptr;
+                if (keyListen && ! out) return false;
                 const bool accepted = listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
                 pump (100);
                 check (accepted && listen->isLit(), "audition on while Space held");
                 if (out)
                 {
                     check (out->getName() == "KEY", "output identifies the held key");
-                    save ("-listening");
+                    if (info.slug == "gate1" || info.slug == "comp1") save ("-listening");
                 }
                 if (info.slug == "gate1")
                     check (studies.parameter ("gate_listen").getValue() > 0.5f, "Key Listen reaches study");
@@ -2494,7 +2517,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* source = parameter ("band1_detection_source");
                     auto* range = parameter ("band1_detection_range");
                     if (! source || ! range) return false;
+                    auto* send = first<FooterSelector> (page, "Sidechain", true);
+                    auto* listen = first<staple::IconButton> (*editor, "Detection Audition", true);
+                    auto* route = first<staple::IconButton> (*editor, "Detection Source", true);
+                    if (! send || ! listen || ! route) return false;
                     source->setValueNotifyingHost (1);
+                    send->chip().pick (1);
+                    pump (200);
+                    check (route->isLit() && listen->isEnabled(), "silent external detector remains available");
+                    listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+                    pump (100);
+                    check (listen->isLit(), "can audition silent send");
+                    send->chip().pick (2);
+                    pump (250);
+                    check (! listen->isLit() && ! listen->isEnabled() && route->isEnabled() && route->isLit()
+                           && route->getDescription().contains ("no sidechain bus"), "missing detector stops audition and explains recovery");
+                    save ("-no-bus");
+                    listen->keyStateChanged (false);
+                    source->setValueNotifyingHost (0);
+                    pump (100);
+                    check (listen->isEnabled() && ! listen->isLit(), "Internal detector restores audition availability");
+                    source->setValueNotifyingHost (1);
+                    send->chip().pick (0);
+                    pump (150);
+                    check (listen->isEnabled() && ! listen->isLit(), "reconnected detector stays released");
                     range->setValueNotifyingHost (1);
                     display->selectBand (1);
                     pump (120);
@@ -2564,6 +2610,47 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         juce::MemoryOutputStream png;
         if (! juce::PNGImageFormat().writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds()), png)
             || ! folder.getChildFile (slug + "-no-bus.png").replaceWithData (png.getData(), png.getDataSize())) return false;
+        auto* send = first<FooterSelector> (page, "Sidechain", true);
+        auto* output = first<MeterLabel> (*editor, "OUT", true);
+        auto* card = editor->findParentComponentOfClass<Specimen>();
+        if (! send || ! output || ! card || send->chip().getButtonText() != "No bus") return false;
+        const auto& instance = page.liveStudies()->instance;
+        auto& history = page.liveStudies()->factory.session (*instance.processor).editHistory();
+        const auto steps = history.undoSteps();
+        auto verify = [&] (bool success, const char* scenario) {
+            if (! success) std::cerr << slug << " failed " << scenario << std::endl;
+            ok = ok && success;
+        };
+        listen->setState (juce::Button::buttonNormal);
+        send->chip().pick (1);
+        pump (240);
+        verify (key->chip().getButtonText() == "External" && listen->isEnabled() && ! listen->isLit()
+                && (! learn || learn->isEnabled()) && instance.processor->getChannelCountOfBus (true, 1) > 0,
+                "silent key can be auditioned");
+        listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+        pump (550);
+        verify (listen->isLit() && output->getName() == "KEY", "silent key caption");
+        auto capture = [&] (const char* suffix) {
+            juce::MemoryOutputStream frame;
+            auto bounds = page.getLocalBounds().withBottom (card->getBottom() + Page::margin);
+            return juce::PNGImageFormat().writeImageToStream (page.createComponentSnapshot (bounds), frame)
+                   && folder.getChildFile (slug + suffix).replaceWithData (frame.getData(), frame.getDataSize());
+        };
+        if (! capture ("-sidechain.png")) return false;
+        send->chip().pick (2);
+        pump (250);
+        verify (key->chip().getButtonText() == "No bus" && ! listen->isEnabled() && ! listen->isLit()
+                && output->getName() == "OUT" && (! learn || ! learn->isEnabled())
+                && instance.processor->getChannelCountOfBus (true, 1) == 0, "disconnect during held audition");
+        listen->keyStateChanged (false);
+        if (! capture ("-disconnected.png")) return false;
+        send->chip().pick (0);
+        pump (180);
+        verify (listen->isEnabled() && ! listen->isLit() && output->getName() == "OUT"
+                && key->chip().getButtonText() == "External" && history.undoSteps() == steps,
+                "restore offbeat send without editing the sound or restarting audition");
+        send->chip().pick (2);
+        pump (120);
         key->chip().pick (0);
         pump (120);
         if (key->chip().getButtonText() != "Internal" || ! listen->isEnabled() || listen->getToggleState()

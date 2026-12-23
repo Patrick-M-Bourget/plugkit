@@ -84,7 +84,9 @@ Hover over a node to open its [card](images/comp1-detection-card.png). Drag a va
 
 In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
 
-[No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
+[No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Hold the headphones again when the key is available.
+
+In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/comp1-sidechain.png). The right meter reads KEY and the footer still reads External. The key goes quiet and Learn waits for signal. Release the headphones to see OUT again. Choose **No bus** to see Learn and Key Listen become unavailable. Choose **Offbeat** to drive the detector with pulses between the main hits.
 
 ### Which channels should I compress?
 

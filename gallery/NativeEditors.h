@@ -27,6 +27,7 @@ struct LiveSessions
         Processor processor;
         juce::File scratch;
         double tempo = 120;
+        GalleryProcessor::Send send = GalleryProcessor::Send::offbeat;
         ~Instance()
         {
             processor.reset();
@@ -78,6 +79,7 @@ struct LiveStudies
     LiveSessions::Instance& instance;
     std::map<juce::String, Binding> bindings;
     bool complete = true;
+    std::function<void (int)> routeSidechain;
     std::unique_ptr<GalleryProcessor> studies;
 };
 std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String&, LiveSessions*);

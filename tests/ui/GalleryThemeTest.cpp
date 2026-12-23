@@ -1727,6 +1727,18 @@ TEST_CASE ("Gallery delay and reverb use compact time effect buttons and release
         CHECK_FALSE (p.wetListen.get());
         CHECK_FALSE (listen->isLit());
         CHECK (session.editHistory().undoSteps() == edits);
+        p.set (juce::String (slug) == "delay1" ? "delay_key" : "reverb_key", 1);
+        p.sidechain = 1;
+        REQUIRE (listen->isEnabled());
+        listen->setState (juce::Button::buttonDown);
+        REQUIRE (p.wetListen.get());
+        p.sidechain = 2;
+        CHECK_FALSE (p.wetListen.get());
+        CHECK_FALSE (listen->isEnabled());
+        p.sidechain = 0;
+        CHECK (listen->isEnabled());
+        CHECK_FALSE (p.wetListen.get());
+        CHECK (session.editHistory().undoSteps() == edits);
         p.set ("bypass", 1);
         CHECK_FALSE (listen->isEnabled());
         p.set ("bypass", 0);
@@ -2343,6 +2355,9 @@ TEST_CASE ("Gallery Delay gate follows the selected key independently of the aud
     processor.wetListen = true;
     wet (-90, -18);
     CHECK (std::abs (wet (-90, -18) + 18) < 0.1);
+    processor.sidechain = 1;
+    wet (-90, -18);
+    CHECK (wet (-90, -18) < -80);
     processor.set ("delay_key", 0);
     wet (-12, -18);
     CHECK (std::abs (wet (-12, -18) + 12) < 0.1);

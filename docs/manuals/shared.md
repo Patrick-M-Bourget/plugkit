@@ -69,6 +69,8 @@ Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and
 
 **External** means the bus is enabled. Check the send from the other track if you hear silence. A routed, silent signal can still close a gate.
 
+**Try it in the Gallery.** Select External in the plugin, then use [Sidechain above the editor](images/comp1-sidechain.png). **Offbeat** sends pulses. **Silent** keeps the bus connected and sends silence. Hold the headphones in either state and check the right meter in Comp1, Gate1, Delay1 or Reverb1. It reads **KEY** during the hold and **OUT** on release. **No bus** disconnects the input. Reconnect and press again to monitor. The Gallery shows the meter response without playing audio.
+
 **Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Before exporting, turn these off and check **Unity** in Limiter1 too. Closing the Limiter1 window leaves Unity and Delta as you set them.
 
 ## Power and bypass

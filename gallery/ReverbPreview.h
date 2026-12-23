@@ -103,8 +103,10 @@ public:
         const double width = read ("reverb_width") / 100, mix = read ("mix") / 100;
         const double cut = read ("reverb_lowcut");
         const auto hp = onePole (cut, rate), lp = onePole (12000 * std::pow (5.0 / 12, distance), rate);
-        const bool external = read ("reverb_key") > 0;
-        const double keyGain = decibelsToGain (sidechainDb);
+        const bool external = read ("reverb_key") > 0.5f;
+        const bool missing = external && processor.send() == GalleryProcessor::Send::disconnected;
+        if (external && processor.send() != GalleryProcessor::Send::offbeat) sidechainDb = -90.0;
+        const double keyGain = external && processor.send() != GalleryProcessor::Send::offbeat ? 0 : decibelsToGain (sidechainDb);
         double dryPeak = 0, tailPeak = 0;
         midPower = sidePower = 0;
         for (int offset = 0; offset < frame; offset += runSamples)
@@ -193,8 +195,8 @@ public:
             const ConstAudioBlock trigger { detector, 1, runSamples };
             gate.startRun();
             duck.startRun();
-            gate.process ({ signal, 2, runSamples }, &trigger);
-            duck.process ({ signal, 2, runSamples }, &trigger);
+            gate.process ({ signal, 2, runSamples }, missing ? nullptr : &trigger);
+            duck.process ({ signal, 2, runSamples }, missing ? nullptr : &trigger);
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < runSamples; ++i)
                     wet[ch][i] = listen ? (external ? key[i] : dry[ch][i]) : static_cast<float> ((bypass ? 1 : 1 - mix) * dry[ch][i] + mix * wet[ch][i]);

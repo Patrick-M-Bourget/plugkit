@@ -749,13 +749,16 @@ void fitLinkedStudy (Specimen& s, int width, int height)
     s.fitControls (body, width, [height] { return height; });
 }
 
-void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels)
+void studyMeter (Specimen& s, int width, int bottom, preview::StereoOutput& levels, juce::RangedAudioParameter& listen)
 {
     auto& label = s.make<plugkit::ui::MeterLabel> ("Out");
     auto& meter = s.make<plugkit::ui::OutputMeter> (levels);
     s.place (label, {});
     s.place (meter, {});
     label.place (meter, { width - t::layout::meterWidth, 0, t::layout::meterWidth, bottom });
+    s.make<juce::ParameterAttachment> (listen, [&label, &meter] (float active) {
+        label.setKeyListen (meter, active > 0.5f);
+    }).sendInitialUpdate();
 }
 
 // A 120 BPM offbeat key, independent of both the input and the effect tail.
@@ -916,7 +919,7 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
     update (0);
     view.setBounds (controls::layOut ({ 0, 0, width, height }, strip, time, effects, low, wow, duck, channels, mirror, loop, tab));
     view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
-    studyMeter (s, width, strip.getY(), levels);
+    studyMeter (s, width, strip.getY(), levels, page.processor.wetListen);
     if (page.state == State::hover) s.setOnShown ([&tab] { tab.setOpen (true); });
     return { panel, time, duck };
 }
@@ -933,7 +936,23 @@ staple::IconButton& freezeButton (PageContext& page, Specimen& s, const char* id
     return button;
 }
 
-void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectView& view)
+void followKeyAvailability (PageContext& page, Specimen& s, staple::IconButton& button,
+                            const char* source, juce::RangedAudioParameter& listen)
+{
+    auto& key = page.parameter (source);
+    auto& bypass = page.parameter ("bypass");
+    auto refresh = [&p = page.processor, &button, &key, &bypass, &listen] (float) {
+        const bool missing = key.getValue() > 0.5f && p.send() == GalleryProcessor::Send::disconnected;
+        if (! plugkit::ui::detector::updateAuditionAvailability (button, bypass.getValue() > 0.5f, missing)
+            && listen.getValue() > 0.5f)
+            listen.setValueNotifyingHost (0);
+    };
+    s.make<juce::ParameterAttachment> (key, refresh);
+    s.make<juce::ParameterAttachment> (bypass, refresh);
+    s.make<juce::ParameterAttachment> (page.processor.sidechain, refresh).sendInitialUpdate();
+}
+
+void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectView& view, const char* source)
 {
     auto& button = s.make<staple::IconButton> ("Key Listen", staple::Icon::headphones);
     auto& listen = page.processor.wetListen;
@@ -941,10 +960,7 @@ void keyListenButton (PageContext& page, Specimen& s, plugkit::ui::TimeEffectVie
     s.make<juce::ParameterAttachment> (listen, [&button] (float held) {
         button.setToggleState (held > 0.5f, juce::dontSendNotification);
     }).sendInitialUpdate();
-    s.make<juce::ParameterAttachment> (page.parameter ("bypass"), [&button, &listen] (float off) {
-        if (off > 0.5f) listen = false;
-        button.setEnabled (off <= 0.5f);
-    }).sendInitialUpdate();
+    followKeyAvailability (page, s, button, source, listen);
     s.place (button, view.keyListenTarget());
 }
 
@@ -996,7 +1012,7 @@ void delayPage (PageContext& page)
         const auto freeze = view.freezeTarget();
         view.setFrozenCaption ("FROZEN");
         freezeButton (page, s, "delay_freeze", freeze, "Holds the echoes playing now.");
-        keyListenButton (page, s, view);
+        keyListenButton (page, s, view, "delay_key");
         auto& taps = s.make<staple::IconButton> ("Taps", Icon::predelay);
         plugkit::ui::delay::configureTaps (taps);
         s.make<juce::ButtonParameterAttachment> (page.parameter ("delay_taps"), taps);
@@ -1037,7 +1053,7 @@ void delayPage (PageContext& page)
                 signal.inputPan = read ("input_pan") / 100.0;
                 signal.mirror = read ("delay_mirror") > 0.5f;
                 signal.inLoop = read ("delay_loop") > 0.5f;
-                const auto key = read ("delay_key") > 0.5f ? std::optional<double> (sidechainLevel (step)) : std::nullopt;
+                const auto key = read ("delay_key") > 0.5f ? std::optional<double> (p.send() == GalleryProcessor::Send::offbeat ? sidechainLevel (step) : -90.0) : std::nullopt;
                 const auto levels = signal.advance (bindings, input, off, read ("delay_drive"),
                                                     read ("delay_diffuse") / 100.0, key);
                 keyDb = levels.keyDb;
@@ -1776,7 +1792,7 @@ void reverbPage (PageContext& page)
         view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
         auto& freeze = freezeButton (page, s, "reverb_freeze", view.freezeTarget(),
                                      "Holds the current reverb tail.");
-        keyListenButton (page, s, view);
+        keyListenButton (page, s, view, "reverb_key");
         hostTempo (page, s, view, freeze.getBounds());
         auto& layers = s.make<juce::Component>();
         layers.setInterceptsMouseClicks (false, true);
@@ -1789,7 +1805,7 @@ void reverbPage (PageContext& page)
             layers.setVisible (next == ReverbVisualizer::View::frequency);
         };
         auto& feed = s.make<ReverbPreview> (view, page.processor, layers, post, analysis);
-        studyMeter (s, width, bounds.getY(), feed.field.output);
+        studyMeter (s, width, bounds.getY(), feed.field.output, page.processor.wetListen);
         auto& panel = s.make<staple::ControlStrip>();
         s.place (panel, bounds);
         auto& wheel = decayWheel (page, s);
@@ -2194,7 +2210,7 @@ void gatePage (PageContext& page)
             s.place (meter, {});
             s.place (grLabel, {});
             grLabel.place (meter, columns.reduction);
-            studyMeter (s, columns.output.getRight(), columns.output.getBottom(), source.output);
+            studyMeter (s, columns.output.getRight(), columns.output.getBottom(), source.output, page.parameter ("gate_listen"));
             detectorArea = graph.getBounds().withBottom (slab.getY());
             frame = &mountStudy (page, s, "gate1", &source.output);
         }
@@ -2209,6 +2225,7 @@ void gatePage (PageContext& page)
         s.make<juce::ParameterAttachment> (page.parameter ("gate_listen"), [&detector] (float active) {
             detector.listen.setToggleState (active > 0.5f, juce::dontSendNotification);
         }).sendInitialUpdate();
+        followKeyAvailability (page, s, detector.listen, "gate_key", page.parameter ("gate_listen"));
         detector.change = [&detector, &graph, &depth, &line, &close, &inset] (bool filters) {
             detector.show (filters, { &graph, &depth, &close, &line, &inset });
         };

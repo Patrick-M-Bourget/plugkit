@@ -93,6 +93,9 @@ public:
     {
         if (delay || name == "reverb1")
             gallery.set ("delay_tempo", static_cast<float> (tempo));
+        if (auto* bus = processor->getBus (true, 1); bus && ! bus->isEnabled())
+            live.instance.send = GalleryProcessor::Send::disconnected;
+        gallery.sidechain = static_cast<int> (live.instance.send);
         momentary = factory.momentary (*processor);
         processor->setPlayHead (this);
         processor->setRateAndBufferSizeDetails (rate, block);
@@ -115,6 +118,27 @@ public:
         if (momentary.write) momentary.write (false);
         // A held audition may end during teardown, after the last timer sync.
         if (name == "gate1") gallery.set ("gate_listen", 0.0f);
+    }
+
+    // Playback and the selector both run on the message thread. Only an
+    // actual bus change needs host preparation. Muting a send keeps the
+    // transport, tails, editor and Undo history intact.
+    void routeSidechain (int choice)
+    {
+        auto* bus = processor->getBus (true, 1);
+        if (! bus) return;
+        const auto send = static_cast<GalleryProcessor::Send> (choice);
+        const bool connected = send != GalleryProcessor::Send::disconnected;
+        if (bus->isEnabled() != connected)
+        {
+            processor->releaseResources();
+            const bool changed = bus->enable (connected);
+            processor->prepareToPlay (rate, block);
+            buffer.setSize (std::max (processor->getTotalNumInputChannels(), processor->getTotalNumOutputChannels()), block);
+            if (! changed) return;
+        }
+        definitions.instance.send = send;
+        gallery.sidechain = choice;
     }
 
     void start()
@@ -176,6 +200,7 @@ private:
         const double fall = delay || name == "reverb1" || name == "gate1" ? 24 : 7;
         const int mainInputs = processor->getMainBusNumInputChannels();
         const int totalInputs = processor->getTotalNumInputChannels();
+        const bool pulse = gallery.send() == GalleryProcessor::Send::offbeat && totalInputs > mainInputs;
         const bool limiting = name == "limiter1";
         const bool compressor = name == "comp1";
         constexpr auto tau = juce::MathConstants<double>::twoPi;
@@ -199,8 +224,11 @@ private:
                 buffer.setSample (0, i, static_cast<float> (env * (common + 0.1 * tone (5300))));
                 if (mainInputs > 1)
                     buffer.setSample (1, i, static_cast<float> (env * (0.75 * common + 0.15 * tone (2200))));
-                const float key = static_cast<float> (0.7 * tone (90) * std::exp (-18 * std::fmod (t + 0.25, 0.5)));
-                for (int ch = mainInputs; ch < totalInputs; ++ch) buffer.setSample (ch, i, key);
+                if (pulse)
+                {
+                    const float key = static_cast<float> (0.7 * tone (90) * std::exp (-18 * std::fmod (t + 0.25, 0.5)));
+                    for (int ch = mainInputs; ch < totalInputs; ++ch) buffer.setSample (ch, i, key);
+                }
             }
             midi.clear();
             processor->processBlock (buffer, midi);
@@ -406,6 +434,10 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     page.hasLiveEditor = true;
     page.liveStudies = &live;
     auto playback = std::make_shared<Playback> (live);
+    if (live.instance.processor->getBus (true, 1))
+        live.routeSidechain = [weak = std::weak_ptr<Playback> (playback)] (int pick) {
+            if (auto active = weak.lock()) active->routeSidechain (pick);
+        };
     auto& editor = *playback->editor;
     page.liveEditor = &editor;
     const auto& processor = *live.instance.processor;
@@ -413,9 +445,9 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
     const auto format = processor.getMainBusNumOutputChannels() == 1 ? "Mono input and output" : "Mono input, stereo output";
     auto& card = page.add (product + "   /   Live editor", mono ? format : "Production editor and processor",
                            mono ? "Generated mono input. Switch to Stereo to compare the linked component studies. Your settings stay in this session." :
-                           product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. The offbeat sidechain stays steady."
+                           product == "comp1" ? "Generated phrases change level every six seconds. Try Auto Threshold with Internal Key, then compare Learn. Choose External to follow the Gallery sidechain."
                            : product == "noise1" ? "Set Amount, then press Learn. The Gallery supplies three seconds of noise alone. For buzz, switch on Hum at Depth and tune it before learning. Quality changes restart processing."
-                           : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " and an offbeat sidechain")
+                           : "Generated stereo input" + juce::String (product == "limiter1" ? "" : " with a separate sidechain")
                                + ". Presets and settings stay in the Gallery. Matching controls below share edits.",
                            editor.getWidth(), editor.getHeight());
     card.keep (playback);

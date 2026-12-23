@@ -53,7 +53,9 @@ Attack, Hold and Release are trims relative to Character. The editor displays th
 
 [Both detector filters off](images/gate1-detector-off.png)
 
-Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
+Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Hold the headphones again when the key is available.
+
+In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/gate1-sidechain.png). The right meter reads KEY and the footer still reads External. The key goes quiet and Gate can close. Release the headphones to see OUT again. Choose **No bus** and Gate stays open. Choose **Offbeat** to trigger Gate with pulses between the main hits.
 
 Select **Detector** to see the filtered key. Drag **Low Cut** right to reject rumble and kick bleed, or **High Cut** left to reject cymbal spill. Moving a node turns on just that cut. Selecting it leaves the sound alone.
 

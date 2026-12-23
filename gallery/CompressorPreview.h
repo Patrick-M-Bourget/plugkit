@@ -108,6 +108,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
         phase = std::fmod (phase + seconds, 8.0);
         input = -21 + 15 * std::sin (phase * 4.7);
         const bool external = value ("comp_key") > 0.5;
+        if (external && processor.send() != GalleryProcessor::Send::offbeat) return detector = -80.0;
         const double key = external ? std::max (-80.0, -4.0 - 190 * std::fmod (phase + 0.25, 0.5)) : input;
         return detector = juce::jlimit (-80.0, 0.0, filteredLevel (key, external ? 90.0 : 50 * std::pow (240.0, phase / 8)));
     }

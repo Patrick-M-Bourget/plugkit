@@ -201,10 +201,11 @@ struct DelayOutput
         first = false;
         const bool listen = processor.wetListen.get() && ! bypass;
         const bool external = read ("delay_key") > 0.5f;
+        const bool missing = external && processor.send() == GalleryProcessor::Send::disconnected;
         output.begin (bypass, listen);
         const auto [leftBalance, rightBalance] = delay.inputBalance (bypass);
         const double dryLevel = plugkit::decibelsToGain (inputDb + (bypass ? 0.0 : delay.inputGainDb));
-        const double keyLevel = plugkit::decibelsToGain (keyDb);
+        const double keyLevel = external && processor.send() != GalleryProcessor::Send::offbeat ? 0 : plugkit::decibelsToGain (keyDb);
         constexpr int count = plugkit::runSamples, samples = 48000 / DelayPreview::rate;
         static_assert (samples % count == 0);
         for (int start = 0; start < samples; start += count)
@@ -229,8 +230,8 @@ struct DelayOutput
             const plugkit::ConstAudioBlock keyBlock { detector, 1, count };
             gate.startRun();
             ducker.startRun();
-            gate.process ({ wet, 2, count }, &keyBlock);
-            ducker.process ({ wet, 2, count }, &keyBlock);
+            gate.process ({ wet, 2, count }, missing ? nullptr : &keyBlock);
+            ducker.process ({ wet, 2, count }, missing ? nullptr : &keyBlock);
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < count; ++i)
                     wet[ch][i] = listen ? (external ? key[i] : dry[ch][i]) : static_cast<float> ((bypass ? 1.0 : 1.0 - mix) * dry[ch][i] + mix * wet[ch][i]);
