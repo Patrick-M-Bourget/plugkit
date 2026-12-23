@@ -34,6 +34,19 @@ inline void showStartSide (FooterSelector& stereo, FooterSelector& start, bool p
     start.setVisible (pingPong);
 }
 
+inline constexpr auto monoTimeHelp = "Set the interval between echoes. On mono tracks Time uses the left interval.";
+inline constexpr auto monoGateHelp = "Open the wet gate to set threshold and timing. Duck works independently.";
+inline constexpr auto monoTapHelp = "Tap the beat to set the mono delay interval.";
+
+inline void configureMonoDuck (staple::LabelledKnob& duck)
+{
+    duck.setLook (staple::Knob::Look::refined, staple::Icon::duck);
+    duck.setHint ("Lower the echoes while the key plays. Double-click for Off.");
+    staple::setHelp (duck.knob(), duck.hintText(), "Duck");
+    staple::useUnitEntry (duck.knob(), "%");
+    duck.knob().setArrowSteps (1.0, 0.1);
+}
+
 inline constexpr auto timeHelp = "How far apart the echoes are. Turn the outer ring for Spread between left and right.";
 
 inline constexpr const char* timeHint (bool dual, bool right, bool pingPong)
@@ -56,6 +69,8 @@ inline void configureTaps (staple::IconButton& tapsButton)
                                  "double-click to add or remove one, right-click for patterns.", "Edit taps");
 }
 
+inline constexpr auto tapHelp = "Tap the beat to set both channels. In Dual, turn Time to change only the selected side.";
+
 inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& feedback,
                             juce::RangedAudioParameter& style, staple::IconButton& tap, staple::IconButton& sync)
 {
@@ -65,7 +80,7 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
     staple::useUnitEntry (*wheel.satellite(), "%");
     wheel.setChoiceDots (style, "Choosing a style replaces Low Cut and Tone. Undo restores all three settings.");
     tap.setTitle ("Tap tempo");
-    staple::setHelp (tap, "Tap the beat to set both channels. In Dual, turn Time to change only the selected side.", "Tap tempo");
+    staple::setHelp (tap, tapHelp, "Tap tempo");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);
     wheel.setCornerIcon (staple::Wheel::Corner::lowerRight, &sync);
 }

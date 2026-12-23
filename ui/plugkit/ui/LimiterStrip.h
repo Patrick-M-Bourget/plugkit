@@ -35,6 +35,7 @@ public:
 
     staple::Wheel& gain() { return gainWheel; }
     void setCompact (bool compact);
+    void setMono (bool mono);
     void paint (juce::Graphics&) override;
     staple::IconButton& timingButton() { return timing; }
     bool timingOpen() const { return slide.target() > 0; }
@@ -69,7 +70,7 @@ private:
                                    const juce::String& help);
 
     Parameters params;
-    bool compact = false;
+    bool compact = false, mono = false;
     juce::String activeProcessing;
     staple::ControlStrip ground;
     staple::Wheel gainWheel;

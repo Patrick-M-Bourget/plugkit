@@ -991,3 +991,31 @@ TEST_CASE ("A hidden parameter ring takes no Alt arrows or Alt drag from its kno
     p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
     CHECK (p.host.value (TestProcessor::mixId) > 50.0f);
 }
+
+TEST_CASE ("A delayed menu choice checks current availability and offered values before writing")
+{
+    Editor host;
+    bool available = true;
+    std::vector<int> offered { 0, 3, 4 };
+    staple::ChoiceChip::Config config;
+    config.offered = [&] { return offered; };
+    config.available = [&] { return available; };
+    auto& chip = placementChip (host, config);
+    const int steps = host.history.undoSteps();
+    auto pending = harness::actionOf (chip.menu(), "Side");
+    REQUIRE (pending != nullptr);
+
+    // The host can change routing or sample rate before the next editor tick.
+    available = false;
+    pending();
+    CHECK (host.value (TestProcessor::placementId) == 0.0f);
+    CHECK (host.history.undoSteps() == steps);
+    available = true;
+    offered.pop_back();
+    pending();
+    CHECK (host.value (TestProcessor::placementId) == 0.0f);
+    CHECK (host.history.undoSteps() == steps);
+    chip.pick (3);
+    CHECK (host.value (TestProcessor::placementId) == 3.0f);
+    CHECK (host.history.undoSteps() == steps + 1);
+}

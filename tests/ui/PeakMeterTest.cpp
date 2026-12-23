@@ -362,6 +362,27 @@ TEST_CASE ("Peak Meter scale snapshot: a lying pair at each standard scale", "[.
 }
 
 
+TEST_CASE ("A mono peak meter ignores the inactive channel and restores both on stereo recall")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    auto config = plugkit::ui::limiterMeters::outputConfig (PeakMeter::Orientation::standing, [] { return -1.0; },
+                                                            [] (int channel) { return channel == 0 ? -18.0 : -2.0; });
+    PeakMeter meter ("Output", config);
+    editor.addAndMakeVisible (meter);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -2; }));
+    meter.setMono (true);
+    CHECK (meter.bars() == 1);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -18; }));
+    REQUIRE (meter.getAccessibilityHandler() != nullptr);
+    REQUIRE (meter.getAccessibilityHandler()->getValueInterface() != nullptr);
+    CHECK_FALSE (meter.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString().contains ("Right"));
+    meter.setMono (false);
+    CHECK (meter.bars() == 2);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -2; }));
+}
+
 TEST_CASE ("Full and Compact output meters share a reset and discard holds from the prior peak mode")
 {
     juce::ScopedJuceInitialiser_GUI juce;

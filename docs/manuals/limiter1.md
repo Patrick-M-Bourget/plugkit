@@ -42,7 +42,7 @@ Click the number or press Return to type. Enter a number such as `-1.25`, or inc
 
 ![Stereo VU with independent output needles](images/limiter1-vu.png)
 
-Use **VU** to judge how steadily a passage sits and whether one channel consistently runs louder. The needles follow average output with roughly a 300 ms response. Short peaks can pass before the needles move much. Watch OUT for those peaks and Integrated for programme loudness. Mono shows one needle.
+Use **VU** to judge how steadily a passage sits and whether one channel consistently runs louder. The needles follow average output with roughly a 300 ms response. Short peaks can pass before the needles move much. Watch OUT for those peaks and Integrated for programme loudness. On a mono track, VU shows one needle and DRIVE and OUT each show one bar.
 
 **0 VU** chooses the peak level of a steady sine wave that reads zero. Choose −20, −18, −14 (default), −10 or −8 dBFS. If the needles spend most of the time at the right stop, try −10 or −8. The scale ends at +3 VU and the numbers keep reading above it. Changing the reference leaves Gain, Ceiling and the audio untouched. Drag the Ceiling value to adjust the limit while watching the needles.
 
@@ -77,6 +77,8 @@ In **Full**, click the double chevron **«** at the upper left of **Lookahead**.
 Hover over the chevron or Tab to it to check both times and the Auto setting in the helper. Press Return to open, then Tab through Attack, Release and Auto Release. Click **»** or press Escape with focus in the drawer to close it. Switching to Compact closes the drawer and keeps your settings.
 
 **Lookahead** gives the limiter advance notice of a peak at the cost of latency. **Attack** controls how quickly the slower stage takes over. A longer attack leaves more work to the fast stage. **Release** sets recovery time. With **Auto Release** on, the knob sets the base time. Sustained limiting can lengthen the recovery. Turn Auto off to use a fixed time.
+
+On a [mono track](images/limiter1-mono.png), Link and its ring are dimmed. DRIVE and OUT each show one bar. The balance rings and Pan Mode are hidden. Switch back to stereo to use the saved settings.
 
 **Link** controls stereo linking for fast peaks. Its **outer ring** sets Release Link for the slower stage. Start a drag on the ring and you can cross the face without changing the fast link. At 100% both channels respond together. Less linking can keep a one-sided hit from pulling down the opposite channel. Listen for image movement, especially on centred vocals and bass.
 

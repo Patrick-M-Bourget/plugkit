@@ -104,7 +104,17 @@ juce::PopupMenu ChoiceChip::menu()
 
 void ChoiceChip::pick (int choice)
 {
-    if (config.offered == nullptr && ! juce::isPositiveAndBelow (choice, choices.size()))
+    // Menu actions arrive asynchronously. Routing or sample rate can change
+    // while the menu is open, even before the next tick updates the chip.
+    if (config.available && ! config.available())
+        return;
+    if (config.offered)
+    {
+        const auto current = offered();
+        if (std::find (current.begin(), current.end(), choice) == current.end())
+            return;
+    }
+    else if (! juce::isPositiveAndBelow (choice, choices.size()))
         return;
     const juce::Component::SafePointer<ChoiceChip> safe (this);
     config.choose (choice);

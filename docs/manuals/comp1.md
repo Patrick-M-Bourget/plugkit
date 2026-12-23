@@ -95,15 +95,15 @@ On a stereo track, open **Stereo** between Character and Out in the footer in Fu
 - **Side** compresses the difference between the channels. Try it when wide ambience swells around a steady centre.
 - [Dual Mono](images/comp1-dual-mono.png) lets left and right respond independently. A peak on the left can pass without pulling down the right. Listen for shifts in the stereo image.
 
-On mono tracks the selector disappears. Comp1 keeps your choice for when you return to stereo.
+On a [mono track](images/comp1-mono.png), Comp1 processes the single channel and hides Stereo Placement. The [mono output tray](images/comp1-mono-output.png) keeps Gain, Mix, polarity and Auto Gain. Both pan rings and Pan Mode return with your saved settings when the track is stereo again. The sidechain can still be stereo. Key Listen plays its two channels averaged together on the single output.
 
 ### Footer
 
 In both views, choose the detector **Key** beside **In**. On the right, work from Processing Mode to Character, then Stereo Placement and **Out**. Mono tracks skip Stereo Placement.
 
-- **In** trims and pans the input before the internal detector and the dry/wet split. The external key retains its own level.
+- **In** trims the input before the internal detector and the dry/wet split. On stereo tracks its ring balances the channels. The external key retains its own level.
 - **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead. Click the [mode readout](images/comp1-processing-mode.png) to check the delay reported to your host in samples and milliseconds. In narrow windows, Zero Lat. and HQ with the active oversampling factor are the same controls.
-- **Out** contains gain, pan, pan mode, polarity, Auto Gain and Mix. L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
+- **Out** contains gain, polarity, Auto Gain and Mix. On stereo tracks L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
 
 ## Workflows
 

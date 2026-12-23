@@ -17,6 +17,10 @@ using staple::LabelledKnob;
 
 namespace
 {
+constexpr auto linkHelp = "Link fast peaks between channels. Use the ring to link the slower recovery.";
+constexpr auto releaseLinkHelp = "Link the slow gain reduction between channels. At 100% both sides recover together.";
+constexpr auto monoLinkHelp = "Link needs two channels. Switch to stereo to adjust the saved link settings.";
+
 // A small or medium knob's reading, in eq1's readout look (plugkit::ui::valueText).
 juce::String readingOf (const LimiterStrip::Parameters& params, const juce::RangedAudioParameter& param, double plain)
 {
@@ -50,7 +54,7 @@ LimiterStrip::LimiterStrip (Parameters p, juce::Slider& ceiling)
     for (auto* time : { lookaheadKnob, attackKnob, releaseKnob })
         staple::useUnitEntry (time->knob(), "ms");
     transientLinkKnob = &addKnob (params.transientLink, "Link", 76.0f, staple::Icon::transients,
-                                  "How much the two channels share their fast limiting; the ring, their slow");
+                                  linkHelp);
     effectKnob = &addKnob (params.inflateEffect, "Inflate", 76.0f, staple::Icon::inflate,
                            "How full it sounds; the ring, where in level it adds it");
     clipKnob = &addKnob (params.clip, "Clip", refined::small, staple::Icon::clip, "How much of the peaks it clips before it limits");
@@ -67,7 +71,7 @@ LimiterStrip::LimiterStrip (Parameters p, juce::Slider& ceiling)
         ring->setStyle (staple::ParameterRing::Style::hairline);
         addAndMakeVisible (*ring);
     }
-    staple::setHelp (*releaseLinkOnRing, "Link the slow gain reduction between channels. At 100% both sides recover together.", "Release Link");
+    staple::setHelp (*releaseLinkOnRing, releaseLinkHelp, "Release Link");
     staple::setHelp (*curveOnRing, "Choose whether Inflate adds fullness to quieter or louder sounds.", "Inflate Curve");
 
     // The two times can be compared without pointing at either knob.
@@ -183,6 +187,20 @@ std::vector<juce::Component*> LimiterStrip::tabOrder()
     if (compact) return { &gainWheel.knob() };
     return { &timing, &lookaheadKnob->knob(), &transientLinkKnob->knob(), releaseLinkOnRing.get(),
              &gainWheel.knob(), &effectKnob->knob(), curveOnRing.get(), &clipKnob->knob() };
+}
+
+void LimiterStrip::setMono (bool singleChannel)
+{
+    if (mono == singleChannel) return;
+    mono = singleChannel;
+    const bool moveFocus = mono && (transientLinkKnob->hasKeyboardFocus (true) || releaseLinkOnRing->hasKeyboardFocus (true));
+    // Neither Link stage has a second channel to follow. Keep both stored values
+    // and their space in the row so changing the host layout never moves Gain.
+    transientLinkKnob->setEnabled (! mono);
+    releaseLinkOnRing->setEnabled (! mono);
+    transientLinkKnob->setHint (mono ? monoLinkHelp : linkHelp);
+    staple::setHelp (*releaseLinkOnRing, mono ? monoLinkHelp : releaseLinkHelp, "Release Link");
+    if (moveFocus && isShowing()) gainWheel.knob().grabKeyboardFocus();
 }
 
 void LimiterStrip::setCompact (bool enabled)

@@ -61,9 +61,11 @@ Hover for the [node card](images/gate1-detector-card.png), or focus a node and p
 
 Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. A 2 ms advance adds 10 ms of host latency. That cost stays fixed even at 0 ms while Lookahead is on. Switch it off for zero latency.
 
-Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
+Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob. On stereo tracks the outer ring balances the channels. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
 
-An external key keeps its own input level. Click **Out** to adjust Output Gain and Mix. The outer ring balances left and right or, in M/S mode, mid and side. Double-click the ring to centre it. Pan and Pan Mode are disabled on mono tracks. **Ø** reverses polarity. Mix blends the time-aligned dry input with the gated signal. Depth sets how far the gate closes. Mix lets some original signal through even when the gate closes fully. Key Listen takes priority over Mix. Auto Gain measures loudness and adds a correction under the manual trim. Leave it off while judging how far the gaps drop.
+An external key keeps its own input level. Click **Out** to adjust Output Gain and Mix. On stereo tracks the outer ring balances left and right or, in M/S mode, mid and side. Double-click the ring to centre it. **Ø** reverses polarity. Mix blends the time-aligned dry input with the gated signal. Depth sets how far the gate closes. Mix lets some original signal through even when the gate closes fully. Key Listen takes priority over Mix. Auto Gain measures loudness and adds a correction under the manual trim. Leave it off while judging how far the gaps drop.
+
+On a [mono track](images/gate1-mono.png), the [output tray](images/gate1-mono-output.png) keeps Gain, Mix, polarity and Auto Gain. Both pan rings and Pan Mode return with their saved settings when the track is stereo again. The sidechain can still be stereo. The louder key channel drives the gate, while Key Listen plays the average of the two channels through the single output.
 
 ## Workflows
 

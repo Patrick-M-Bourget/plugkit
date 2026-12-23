@@ -67,6 +67,7 @@ public:
         double lowCutHz = 80, toneHz = 6000, gateThresholdDb = -40;
         bool gateAuto = false;
         plugkit::NoteValue noteLeft {}, noteRight {};
+        bool mono = false;
     };
     // The owner supplies stable parameter references, a snapshot reader and the loop filter response.
     struct Bindings

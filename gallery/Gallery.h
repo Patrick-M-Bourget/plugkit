@@ -199,6 +199,7 @@ private:
     juce::Viewport viewport;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     std::unique_ptr<LiveSessions> sessions;
+    std::unique_ptr<juce::Component> inputFormat;
 #endif
     std::unique_ptr<Page> page;
     int current = 0;

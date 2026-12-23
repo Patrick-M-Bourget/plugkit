@@ -208,7 +208,12 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
 #else
     juce::ignoreUnused (sessions);
 #endif
-    info.build (context);
+    // Linked component studies model stereo. In mono the production
+    // editor is authoritative, including mono-to-stereo effects.
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (! live || live->instance.processor->getMainBusNumInputChannels() != 1)
+#endif
+        info.build (context);
     layOut (width);
 }
 
@@ -294,7 +299,14 @@ void Page::paint (juce::Graphics& g)
     g.setColour (colour::text3);
     g.setFont (staple::font (staple::tokens::size::fs3));
     auto line = header.removeFromTop (20);
-    g.drawText (info.description, line, juce::Justification::centredLeft);
+    auto description = info.description;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (live && live->instance.processor->getMainBusNumInputChannels() == 1)
+        description = live->instance.processor->getMainBusNumOutputChannels() == 1
+                          ? "Single-channel processing. Stereo settings are preserved."
+                          : "A mono source feeds both sides of the stereo reverb.";
+#endif
+    g.drawText (description, line, juce::Justification::centredLeft);
     g.setColour (colour::text4);
     g.drawText (juce::String ("State: ") + nameOf (state), line, juce::Justification::centredRight);
 }
@@ -365,6 +377,21 @@ GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) :
     staple::setHelp (*sizes, "Fit all standard editors at one scale or show them at actual size. Plugin UI Scale stays unchanged.", "Preview size");
     sizeSwitch = std::move (sizes);
     addAndMakeVisible (*sizeSwitch);
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    sessions = std::make_unique<LiveSessions>();
+    auto format = std::make_unique<staple::SegmentedSwitch> ("Input format", juce::StringArray { "Stereo", "Mono" },
+        [this] (int picked) {
+            if (sessions->monoInput == (picked == 1)) return;
+            sessions->monoInput = picked == 1;
+            show (current, state);
+            viewport.setViewPosition (0, 0);
+        });
+    format->setRefined (true);
+    format->setNavigation (false);
+    staple::setHelp (*format, "Change the generated input for the production editor. Stereo includes the component studies.", "Input format");
+    inputFormat = std::move (format);
+    addChildComponent (*inputFormat);
+#endif
     fillChoice.setName ("Surface fill");
     accents.setName ("Accent");
     inkChoice.setName ("Knob icons and values");
@@ -457,7 +484,10 @@ void GalleryView::show (int pageIndex, State newState)
     if (perPlugin) refreshPalette();
     LiveSessions* live = nullptr;
 #if defined (PLUGKIT_GALLERY_EDITORS)
-    if (! sessions) sessions = std::make_unique<LiveSessions>();
+    const auto& info = pages()[static_cast<size_t> (current)];
+    inputFormat->setVisible (info.plugin && findProduct (info.slug) != nullptr);
+    resized();
+    repaint();
     live = sessions.get();
 #endif
     page = std::make_unique<Page> (pages()[static_cast<size_t> (current)], processor, state,
@@ -491,10 +521,11 @@ void GalleryView::paint (juce::Graphics& g)
     for (size_t i = 0; i < pageButtons.size(); ++i)
         if (i == 0 || pages()[i].plugin != pages()[i - 1].plugin)
             g.drawText (pages()[i].plugin ? "PLUGIN COMPOSITES" : "SHARED COMPONENTS", 20, pageButtons[i]->getY() - 21, 170, 20, juce::Justification::centredLeft);
-    g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
+    const bool labelled = stateSwitch->getX() > top.getX() + 20;
+    if (labelled) g.drawText ("State", top.reduced (20, 0), juce::Justification::centredLeft);
     g.drawText (perPlugin && pages()[static_cast<size_t> (current)].plugin ? "Surface fill · Plugin" : "Surface fill", 20, fillChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
     g.drawText ("Knob icons & values", 20, inkChoice.getY() - 23, 165, 20, juce::Justification::centredLeft);
-    g.drawText ("Size", sizeSwitch->getX() - 42, 0, 34, topBarHeight, juce::Justification::centredRight);
+    if (labelled) g.drawText ("Size", sizeSwitch->getX() - 42, 0, 34, topBarHeight, juce::Justification::centredRight);
     g.drawText ("Accent", accents.getX() - 60, 0, 52, topBarHeight, juce::Justification::centredRight);
 }
 
@@ -513,10 +544,25 @@ void GalleryView::resized()
     inkChoice.setBounds (18, side.getY() + 102, sidebarWidth - 36, 30);
     auto top = area.removeFromTop (topBarHeight);
     auto& states = static_cast<staple::SegmentedSwitch&> (*stateSwitch);
-    stateSwitch->setBounds (top.reduced (20, 0).withTrimmedLeft (52).removeFromLeft (states.idealWidth()).withSizeKeepingCentre (states.idealWidth(), 26));
     auto& sizes = static_cast<staple::SegmentedSwitch&> (*sizeSwitch);
-    sizeSwitch->setBounds (stateSwitch->getRight() + 60, (topBarHeight - 26) / 2, sizes.idealWidth(), 26);
-    const int accentWidth = std::min (166, top.getRight() - 20 - sizeSwitch->getRight() - 80);
+    int required = 72 + states.idealWidth() + 60 + sizes.idealWidth() + 72 + 120 + 20;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (inputFormat->isVisible())
+        required += 16 + static_cast<staple::SegmentedSwitch&> (*inputFormat).idealWidth();
+#endif
+    const bool labelled = top.getWidth() >= required;
+    stateSwitch->setBounds (top.getX() + (labelled ? 72 : 20), (topBarHeight - 26) / 2, states.idealWidth(), 26);
+    sizeSwitch->setBounds (stateSwitch->getRight() + (labelled ? 60 : 16), (topBarHeight - 26) / 2, sizes.idealWidth(), 26);
+    int controlsRight = sizeSwitch->getRight();
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    if (inputFormat->isVisible())
+    {
+        auto& format = static_cast<staple::SegmentedSwitch&> (*inputFormat);
+        format.setBounds (controlsRight + 16, (topBarHeight - 26) / 2, format.idealWidth(), 26);
+        controlsRight = format.getRight();
+    }
+#endif
+    const int accentWidth = juce::jlimit (1, 166, top.getRight() - 20 - controlsRight - 72);
     accents.setBounds (top.reduced (20, 0).removeFromRight (accentWidth).withSizeKeepingCentre (accentWidth, 28));
     viewport.setBounds (area);
     const int width = std::max (720, viewport.getWidth() - viewport.getScrollBarThickness());

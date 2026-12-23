@@ -123,7 +123,9 @@ Open **Gate** above Width and click the power icon. Watch the key level behind t
 
 Open **In** at the left of the footer for Input Gain and its Pan ring. Both affect the dry and wet paths. Open **Out** for Output Gain, Pan, Pan Mode, Phase Invert, Auto Gain and Mix. Use Input Gain to change the level feeding the space and Output Gain to trim the final balance.
 
-Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Pan is unavailable in mono. Use **Out** to change Mix. Turning Width or Duck leaves the blend unchanged.
+Drag either footer readout vertically to trim gain. Double-click to reset to 0 dB. In each tray, drag the outer ring to pan and double-click it to centre. Output Pan balances left and right or mid and side. Use **Out** to change Mix. Turning Width or Duck leaves the blend unchanged.
+
+On a [mono track](images/reverb1-mono-input.png), Reverb1 sends the input to both sides before applying Input Pan. Both pan rings and Width stay active. If a centred vocal sounds off to one side, check both rings. With a ring focused, press **Home** to centre it.
 
 Presets recall Mix and Auto Gain. Input and Output gains, both pans, Pan Mode and Phase Invert stay as you set them.
 

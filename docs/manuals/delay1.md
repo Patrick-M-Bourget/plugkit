@@ -9,7 +9,7 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
 ## Quick start
 
 1. Insert Delay1 on a vocal or guitar. Loop a short phrase with a gap at the end so you can hear each repeat.
-2. Choose **Tape** with the dots on the Time wheel. Choose **Single** in the footer. Click **Out** to set the blend for your routing.
+2. Choose **Tape** with the dots on the Time wheel. On a stereo track, choose **Single** in the footer. Click **Out** to set the blend for your routing.
 
     - **Insert** — start with **Mix** near 20%.
     - **Effects return** — set Mix to 100% and adjust the send level. Recheck Mix after loading a preset.
@@ -26,12 +26,12 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 
 ## Controls
 
-The seven controls run from Pitch, Diffuse and Feel through the Time wheel to Tone, Drive and **Width / Duck**. Turn the face for stereo width or its ring for ducking.
+The seven controls run from Pitch, Diffuse and Feel through the Time wheel to Tone, Drive and **Width / Duck**. Turn the face for stereo width or its ring for ducking. On a mono track the last knob controls Duck directly.
 
 ### Time, Feedback and the wheel
 
 - **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. Hover over Time or focus it with Tab to see the selected note’s duration at the current tempo, before Feel and Spread. In Dual, the helper follows the selected channel. If the note exceeds 8 seconds, the helper shows its requested duration and the 8-second limit. Choose a shorter note or turn off Sync.
-- **Tap tempo**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
+- **Tap tempo**, at the lower left of the wheel, sets the interval from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% the repeats can grow. Strong Resonance can sustain an echo even below 100%. Reduce monitoring level before trying extreme values.
 - Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
@@ -40,7 +40,7 @@ In the Gallery, the [Visualizer study](images/delay1-linked.png) shares edits wi
 
 ### Stereo and the Time ring
 
-In the footer, open **Single** beside **Time Change**. The menu shows the current routing. In Ping-Pong, **Start** appears next to it. **Key** stays beside Input at the left.
+On a stereo track, open **Single** beside **Time Change** in the footer. The menu shows the current routing. In Ping-Pong, **Start** appears next to it. **Key** stays beside Input at the left.
 
 | Stereo setting | What plays | What to adjust |
 | --- | --- | --- |
@@ -48,7 +48,9 @@ In the footer, open **Single** beside **Time Change**. The menu shows the curren
 | Dual | Each side repeats at its own interval. | [Select Left or Right](images/delay1-dual-right.png) to edit that side with Time or the first echo in Trail and Field. Hover or focus the handle to check **L** or **R**. The Spread ring is disabled. |
 | Ping-Pong | The input is summed to mono and the first repeat goes to the Start side. | Pick **Start** in the footer. The Time ring becomes Cross. At 100% each repeat crosses sides. Lower values keep some energy on its original side. |
 
-On a **mono track**, only the left interval plays. Use Left in Dual. The editor still shows both sides of the pattern. To hear Spread, Width or alternating Ping-Pong repeats, use a stereo track.
+On a [**mono track**](images/delay1-mono.png), Time and Tap tempo set the single audible interval, stored as Left. [Field](images/delay1-mono-field.png) shows the repeats down the centre. Drag the first repeat to change the delay or the tail to change Feedback. Turn **Duck** on the far right to make space for the key.
+
+Stereo routing, Start, the channel switch, the Time ring, Pitch Mirror and Width disappear on mono tracks. Returning to stereo brings back your routing, right interval and stereo settings. To hear alternating repeats, insert Delay1 on a stereo track or stereo return.
 
 **Feel** offsets the timing in milliseconds. Negative values play early and positive values play late. **Width**, at the far right, adjusts the stereo image of the wet signal. At zero the repeats meet in the centre. Check stereo effects on a stereo output.
 
@@ -66,14 +68,14 @@ On a **mono track**, only the left interval plays. Use Left in Dual. The editor 
 ### Working in the display
 
 - **Trail** shows the rhythm. Drag the first echo horizontally for Time or vertically for Feedback, or move diagonally to change both. A straight vertical drag preserves the selected note even at the 8-second limit. Drag the tail up or down for Feedback. Double-click the tail to reset Feedback.
-- **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and the edge arrows for Width.
+- **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and, on stereo tracks, the edge arrows for Width.
 - **Frequency** shows how the filters shape four successive passes. Drag [Low Cut](images/delay1-lowcut-card.png) or [Tone](images/delay1-tone-card.png) sideways to set the cutoff. Drag Tone vertically to adjust Resonance in percent. Pause over either node and move onto its card to make a fine adjustment. Drag a value or double-click it to type. Both filters have a fixed slope. Tab to a node and press **Enter** or **F2** to reach its card. Press **Escape** to return to the node.
 
 **Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time, even when you edit Right in Dual. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
 
 ### Make room for the source
 
-Turn the outer ring of **Width** to raise **Duck**. When the key plays, the echoes recede. Listen for the sound coming back between phrases. The dot marks the amount you set and the brighter arc shows the current reduction. At 100%, a strong key can reduce the wet level by 24 dB. Double-click the ring for zero. Duck works even with Gate off.
+Raise **Duck** with the outer ring of **Width** on stereo tracks or the Duck knob on mono tracks. When the key plays, the echoes recede. Listen for the sound coming back between phrases. On the stereo ring the dot marks the amount you set and the brighter arc shows the current reduction. At 100%, a strong key can reduce the wet level by 24 dB. Double-click Duck for zero. Duck works even with Gate off.
 
 Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/delay1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
@@ -83,7 +85,7 @@ Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Ga
 
 ### Shape the end of the sound
 
-Open **Gate** above Width and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
+Open **Gate** above the last knob and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
 
 - **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats.
 - **Auto**. Click **A** to follow the key automatically. Hold sets the duration and determines the release time. Threshold and the Release face dim. The Hold ring and note icon remain active. Turn off A to return to your saved manual settings.
@@ -112,18 +114,18 @@ Use Single and a synced quarter note. Set Mix to 100% on a return. Send the fina
 
 ### A compact slap
 
-Pick Clean, disable Sync, set Time near 95 ms and Feedback to zero. Disable Taps. Start at 12% Mix on an insert. Add a few milliseconds of Spread for width, then check the result summed to mono.
+Pick Clean, disable Sync, set Time near 95 ms and Feedback to zero. Disable Taps. Start at 12% Mix on an insert. On stereo tracks, add a few milliseconds of Spread for width, then check the result summed to mono.
 
 ### An alternating shimmer
 
-Choose Ping-Pong, Start Left and Cross 100%. Set a dotted eighth and 25% Feedback. Try Pitch at +7 semitones with In Loop on. Turn Mirror on for opposite shifts. Reduce Resonance and Feedback if individual notes build up.
+Use a stereo track. Choose Ping-Pong, Start Left and Cross 100%. Set a dotted eighth and 25% Feedback. Try Pitch at +7 semitones with In Loop on. Turn Mirror on for opposite shifts. Reduce Resonance and Feedback if individual notes build up.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
 | Time snaps back to a note | Switch Sync off before entering milliseconds. For tiny beat offsets use Feel. |
-| Both repeats changed after tapping | Tap writes both channels. Select Dual and edit each side with Time. |
+| Both repeats changed after tapping | On stereo tracks, Tap writes both channels. Select Dual and edit each side with Time. |
 | Extra hits with Feedback at zero | Turn Taps off. The first main echo and enabled taps play even without feedback. |
 | Repeats never stop | Release Freeze. Reduce Feedback and Resonance together. Bypass lets existing tails play. |
 | Echoes disappear under the source | Set Duck to zero and turn off Gate, then check the selected key and Mix. |
