@@ -22,7 +22,9 @@ enum class Target { delay, preDelay, gateHold };
 inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, double maximumSeconds, double syncedSeconds = 0.0)
 {
     const auto text = limited ? "Limited to " + valueText::time (maximumSeconds * 1000.0)
-                                    + " at this tempo. Choose a shorter note or turn off Sync."
+                                    + " at this tempo. "
+                                    + (syncedSeconds > 0.0 ? "The note lasts " + valueText::time (syncedSeconds * 1000.0) + ". " : juce::String())
+                                    + "Choose a shorter note or turn off Sync."
                               : syncedSeconds > 0.0 ? valueText::time (syncedSeconds * 1000.0) + " at this tempo. " + hint
                                                     : juce::String (hint);
     dial.getProperties().set ("plugkitLiveHelp", true);

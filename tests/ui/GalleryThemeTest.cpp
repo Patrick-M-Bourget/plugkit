@@ -898,7 +898,13 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
             CHECK (wheel->getBounds().getCentreX() < centre ("Depth"));
             CHECK (std::abs (read ("gate_source")) < 0.001);
             CHECK (std::abs (read ("attack") - 0.05) < 0.001);
+            processor.set ("gate_slope", 2);
+            processor.set ("gate_ahead_on", 1);
+            processor.set ("gate_ahead", 3);
             processor.set ("gate_source", 1);
+            CHECK (read ("gate_slope") < 0.001);
+            CHECK (read ("gate_ahead_on") < 0.001);
+            CHECK (std::abs (read ("gate_ahead") - 3) < 0.01);
             processor.set ("character", 67);
             processor.set ("gate_character", 0.80f);
             CHECK (std::abs (read ("character") - 67) < 0.01);
@@ -1922,7 +1928,7 @@ TEST_CASE ("Gallery Delay1 keeps Duck available and routes each stereo mode to i
     REQUIRE (strip != nullptr);
     REQUIRE (wheel != nullptr);
     CHECK (mix == nullptr);
-    auto* width = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.labelText().equalsIgnoreCase ("Width"); });
+    auto* width = harness::findChild<staple::LabelledKnob> (page, [] (auto& c) { return c.labelText().equalsIgnoreCase ("Width / Duck"); });
     REQUIRE (width != nullptr);
     REQUIRE (tab != nullptr);
     REQUIRE (card != nullptr);
@@ -2006,9 +2012,14 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         auto* frame = harness::findChild<gallery::preview::EditorFrame<gallery::preview::PreviewShell>> (page);
         REQUIRE (frame != nullptr);
         CHECK (harness::findChild<FooterAdvanced> (*frame) == nullptr);
-        auto* sourceMenu = harness::findChild<FooterSelector> (*frame, [] (auto& c) { return c.getName() == "Source"; });
+        auto* sourceMenu = harness::findChild<FooterSelector> (*frame, [] (auto& c) { return c.getName() == "Setup"; });
         REQUIRE (sourceMenu != nullptr);
         CHECK_FALSE (sourceMenu->chip().choiceConfig().steps);
+        CHECK (sourceMenu->chip().getTitle() == "Setup");
+        auto* modeMenu = harness::findChild<FooterSelector> (*frame, [] (auto& c) { return c.chip().getTitle() == "Gate Mode"; });
+        REQUIRE (modeMenu != nullptr);
+        CHECK (modeMenu->getLabel().isEmpty());
+        CHECK (sourceMenu->getRight() < modeMenu->getX());
         auto* panel = harness::findChild<staple::ControlStrip> (*frame);
         auto* wheel = harness::findChild<staple::Wheel> (*frame);
         REQUIRE (panel != nullptr);
@@ -2019,6 +2030,7 @@ TEST_CASE ("Gallery Gate shares a single fixed panel with its isolated study")
         auto* attack = find ("Attack");
         auto* depth = harness::findChild<staple::HeroControl> (*frame, [] (auto& c) { return c.getTitle() == "Depth"; });
         REQUIRE (depth != nullptr);
+        CHECK (depth->knob().paintFaceContent != nullptr);
         CHECK_FALSE (depth->knob().commitTypedText ("2k"));
         REQUIRE (depth->knob().commitTypedText ("-18 dB"));
         CHECK (std::abs (depth->knob().getValue() - 18.0) < 0.01);

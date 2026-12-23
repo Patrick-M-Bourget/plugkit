@@ -27,7 +27,7 @@ Up to 24 bands process the input. Each band affects the selected stereo placemen
 
 - **Solo and sweep.** Hold a band node still for about a third of a second until Solo lights up. Drag horizontally to hear the isolated region move and release to return to the mix. The band stays at the new frequency. Drag immediately to move it without Solo.
 - **Add and select.** A faint preview shows where a new Bell would go. Double-click to add it, or drag from a spectrum peak to grab that peak. Click a handle or its filled curve to select a band. Click empty space to deselect.
-- **Edit precisely.** Hover over a node for its card. Drag a value, or double-click the value, type and press Return. Escape cancels. The card edits that band alone.
+- **Edit precisely.** Hover over a node, or focus it and press Return or F2 to open its card. Tab between values. Press Return or F2 on a value to type. Drag a value, or double-click the value, type and press Return. Escape cancels. The card edits that band alone.
 - **Edit together.** Drag a rectangle from empty space to select several nodes. Shift-click to change the selection. Drag the selection together or nudge it with arrow keys. The wheel over a node adjusts its Q. Away from a node it adjusts the selected bands.
 - **Organize.** Right-click a node or focus it with Tab and press Shift+F10 for actions on the selection, including bypass, copy, cut, paste and split. Use Command+A on Mac or Ctrl+A on Windows to select all bands while the graph has focus. Delete removes the selection. Panel arrows step through bands in frequency order.
 - **Split.** In stereo, split a Stereo band into separate Left and Right bands. Drag one node away from the other to hear the difference. Each split requires a free slot. If space is limited, the lowest frequencies go first.
@@ -80,7 +80,7 @@ The display range menu offers ±6, ±12 and ±30 dB. The graph zooms out when an
 
 Open **Analyzer** in the footer. Pre shows the input, Post the result and Sidechain the external feed. Peak Hold retains peaks. Range changes visible depth, Resolution changes spectral detail, Speed changes responsiveness and Tilt changes the visual weighting of highs. These settings affect the display only.
 
-Drag **Gain Scale** to vary the overall correction. Double-click to restore 100%. At 0% gain-based changes disappear, but filters such as cuts remain. Use global bypass for a complete comparison.
+Drag **Gain Scale** beside **Out** to vary the overall correction. The ±dB menu on the graph changes only the display range. Double-click to restore 100%. At 0% gain-based changes disappear, but filters such as cuts remain. Use global bypass for a complete comparison.
 
 Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
 

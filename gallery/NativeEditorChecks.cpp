@@ -21,6 +21,7 @@
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/WetGateBinding.h"
 #include "plugkit/ui/ViewSwitch.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
@@ -1307,6 +1308,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* width = first<staple::LabelledKnob> (*editor, "Width", true);
                     auto* key = first<FooterSelector> (*editor, "Key", true);
                     if (! duck || ! width || ! key) return false;
+                    check (width->labelText() == WetGateBinding::widthCaption, "Width and Duck caption");
                     check (duck->getBounds() == width->knob().getBounds() + width->getPosition(), "Duck surrounds Width");
                     check (! first<staple::LabelledKnob> (*editor, "Mix", true), "Mix only in Out");
                     juce::StringArray keyNames;
@@ -1456,11 +1458,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                                     && juce::roundToInt (studies.parameter ("eq_layer").getValue()) == index;
                             };
                             auto* post = first<eq::EqDisplay> (*editor, {}, true);
-                            check (hoverNode (1, "-post-card"), "Post EQ node and card hit targets");
+                            check (hoverNode (1, "-post-card"), "Tone & EQ node and card hit targets");
                             check (clickLayer (1), "Decay EQ pointer and linked study");
                             check (post && ! post->isVisible() && ! first<eq::HoverCard> (*editor, {}, true), "old layer closes");
                             check (hoverNode (1, "-decay-card"), "Decay EQ node and card hit targets");
-                            check (clickLayer (0) && post && post->isShowing(), "Post EQ pointer and linked study");
+                            check (clickLayer (0) && post && post->isShowing(), "Tone & EQ pointer and linked study");
                             studies.set ("eq_layer", 1);
                             pump (100);
                             check (layer->chosen() == 1, "study selects Decay EQ");
@@ -1523,7 +1525,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (! start->isShowing() && change->isShowing(), "Single hides Ping-Pong start");
                 stereo->chip().pick (2);
                 pump (160);
-                check (start->isShowing() && start->getX() > change->getRight(), "Ping-Pong exposes first side");
+                check (start->isShowing() && liesLeftOf (change, stereo) && liesLeftOf (stereo, start), "Ping-Pong exposes first side");
                 check (activeRing ("Cross", true), "Ping-Pong enables Cross on Time");
                 start->chip().pick (1);
                 change->chip().pick (2);
@@ -1688,6 +1690,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     pump (320);
                     check (note->convertFrom0to1 (note->getValue()) == requested, "tempo keeps requested note");
                     check (staple::helpAt (dial).text.contains ("Limited to") == (bpm == 60), "host tempo limit follows transport");
+                    if (bpm == 60)
+                        check (staple::helpAt (dial).text.contains (reverb ? "3.00 s" : "12.0 s"), "helper explains the requested note length");
                     editor->helpStrip().showHelpOf (dial);
                     pump (100);
                     save (bpm == 60 ? "-tempo60" : "-tempo120");
@@ -1887,9 +1891,11 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 auto* source = parameter ("gate_source");
                 auto* trim = parameter ("gate_release_trim");
                 if (! ratio || ! source || ! trim) return false;
-                groupedChoice ([&] { studies.set ("gate_source", 1); });
+                auto* setup = first<FooterSelector> (*editor, "Setup", true);
+                if (! setup) return false;
+                groupedChoice ([&] { setup->chip().pick (1); });
                 pump (90);
-                check (juce::roundToInt (source->convertFrom0to1 (source->getValue())) == 1, "Source");
+                check (juce::roundToInt (source->convertFrom0to1 (source->getValue())) == 1, "Setup");
                 studies.set ("gate_strength", 1);
                 check (std::isinf (ratio->convertFrom0to1 (ratio->getValue())), "infinite ratio");
                 ratio->setValueNotifyingHost (0.4f);

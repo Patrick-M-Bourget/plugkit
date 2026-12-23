@@ -264,6 +264,85 @@ TEST_CASE ("A detector cut wakes only for a meaningful single-node edit and undo
     CHECK_FALSE (parameters.read (1).eq.bypass);
 }
 
+TEST_CASE ("EQ card keys enter an ordinary or fixed node and Escape unwinds typing before the card")
+{
+    Host host;
+    host.set ("low_cut", 100);
+    host.set ("band2_in_use", 1);
+    host.settle();
+    int slot = 2;
+    SECTION ("Fixed cut") { slot = 1; }
+    SECTION ("Editable band") {}
+    auto* node = harness::findChild<juce::Component> (host.display(), [slot] (auto& c) { return c.getTitle() == "Band " + juce::String (slot); });
+    REQUIRE (node);
+    node->grabKeyboardFocus();
+    const auto before = host.ed().history.undoSteps();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::F2Key)));
+    auto* row = dynamic_cast<eq::HoverCard::Value*> (juce::Component::getCurrentlyFocusedComponent());
+    REQUIRE (row);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (row->isTypingIn());
+    CHECK (row->getTypeInField()->isAccessible());
+    row->getTypeInField()->setText ("2300", false);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (row->isTypingIn());
+    CHECK (row->hasKeyboardFocus (false));
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (node->hasKeyboardFocus (false));
+    CHECK_FALSE (row->getWantsKeyboardFocus());
+    CHECK (host.ed().history.undoSteps() == before);
+}
+
+TEST_CASE ("EQ card keyboard entry protects bypass and keeps invalid edits available for correction")
+{
+    Host host;
+    host.set ("band2_in_use", 1);
+    host.set ("band2_bypass", 1);
+    host.settle();
+    auto* node = harness::findChild<juce::Component> (host.display(), [] (auto& c) { return c.getTitle() == "Band 2"; });
+    REQUIRE (node);
+    node->grabKeyboardFocus();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    REQUIRE (focused);
+    REQUIRE (focused->getTitle() == "Band 2 Bypass");
+    CHECK (host.ed().parameters.read (2).eq.bypass);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK (node->hasKeyboardFocus (false));
+    host.set ("band2_bypass", 0);
+    host.settle();
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    auto* row = dynamic_cast<eq::HoverCard::Value*> (juce::Component::getCurrentlyFocusedComponent());
+    REQUIRE (row);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::F2Key)));
+    REQUIRE (row->isTypingIn());
+    row->getTypeInField()->setText ("invalid", false);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (row->isTypingIn());
+    CHECK_THAT (host.value ("band2_frequency"), WithinRel (1000.0f, 1.0e-4f));
+    row->getTypeInField()->setText ("1.25 kHz", false);
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK_THAT (host.value ("band2_frequency"), WithinRel (1250.0f, 1.0e-4f));
+    CHECK (row->hasKeyboardFocus (false));
+    REQUIRE (host.press (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (row->isTypingIn());
+    row->getTypeInField()->setText ("2600", false);
+    SECTION ("Hiding the layer cancels the field and removes its focus stops")
+    {
+        host.display().setVisible (false);
+        CHECK_FALSE (row->getWantsKeyboardFocus());
+    }
+    SECTION ("Host bypass cancels the field and returns focus to power")
+    {
+        host.set ("band2_bypass", 1);
+        REQUIRE (host.settleUntil ([&] { return focused->hasKeyboardFocus (false); }));
+        REQUIRE (host.press (juce::KeyPress (juce::KeyPress::escapeKey)));
+        CHECK (node->hasKeyboardFocus (false));
+    }
+    CHECK_FALSE (row->isTypingIn());
+    CHECK_THAT (host.value ("band2_frequency"), WithinRel (1250.0f, 1.0e-4f));
+}
+
 TEST_CASE ("Stacked detector handles cycle without editing and the keyboard card returns to its own node")
 {
     Host host;

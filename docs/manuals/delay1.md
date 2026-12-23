@@ -26,17 +26,21 @@ The loop matters. A low cut or darker tone progressively thins or darkens succes
 
 ## Controls
 
-The seven controls run from Pitch, Diffuse and Feel through the Time wheel to Tone, Drive and Width.
+The seven controls run from Pitch, Diffuse and Feel through the Time wheel to Tone, Drive and **Width / Duck**. Turn the face for stereo width or its ring for ducking.
 
 ### Time, Feedback and the wheel
 
-- **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. Hover over Time or focus it with Tab to see the selected note’s duration at the current tempo, before Feel and Spread. In Dual, the helper follows the selected channel. If a slow tempo stretches the selected note beyond 8 seconds, the Time helper shows the limit. Choose a shorter note or turn off Sync. The original note stays selected as the tempo changes.
+- **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. Hover over Time or focus it with Tab to see the selected note’s duration at the current tempo, before Feel and Spread. In Dual, the helper follows the selected channel. If the note exceeds 8 seconds, the helper shows its requested duration and the 8-second limit. Choose a shorter note or turn off Sync.
 - **Tap tempo**, at the lower left of the wheel, sets both channels from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
-- **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% repeats can grow until the loop limits them. Reduce monitoring level before trying extreme values.
+- **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% the repeats can grow. Strong Resonance can sustain an echo even below 100%. Reduce monitoring level before trying extreme values.
 - Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
 
+In the Gallery, select **2 bars dotted** with Sync on. Drag the **BPM** readout in the Visualizer study to 60. The [Time helper](images/delay1-tempo60.png) shows that the note lasts 12 seconds and the delay plays at 8 seconds. Double-click the tempo to return to 120 BPM. The same note now plays at 6 seconds.
+
 ### Stereo and the Time ring
+
+In the footer, open **Single** beside **Time Change**. The menu shows the current routing. In Ping-Pong, **Start** appears next to it. **Key** stays beside Input at the left.
 
 | Stereo setting | What plays | What to adjust |
 | --- | --- | --- |
@@ -61,7 +65,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 
 - **Trail** shows the rhythm. Drag the first echo horizontally for Time or vertically for Feedback, or move diagonally to change both. Drag the tail up or down for Feedback. Double-click the tail to reset Feedback.
 - **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and the edge arrows for Width.
-- **Frequency** shows how the filters shape four successive passes. Drag [Low Cut](images/delay1-lowcut-card.png) or [Tone](images/delay1-tone-card.png) sideways to set the cutoff. Drag Tone vertically to adjust Resonance in percent. Pause over either node and move onto its card to make a fine adjustment. Drag a value or double-click it to type. Both filters have a fixed slope.
+- **Frequency** shows how the filters shape four successive passes. Drag [Low Cut](images/delay1-lowcut-card.png) or [Tone](images/delay1-tone-card.png) sideways to set the cutoff. Drag Tone vertically to adjust Resonance in percent. Pause over either node and move onto its card to make a fine adjustment. Drag a value or double-click it to type. Both filters have a fixed slope. Tab to a node and press **Enter** or **F2** to reach its card. Press **Escape** to return to the node.
 
 **Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
 

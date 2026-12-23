@@ -112,8 +112,7 @@ juce::String HoverCard::Value::text()
 
 void HoverCard::Value::stop()
 {
-    if (isMouseDragging())
-        endMouseDrag();
+    cancelUserEdit();
     closeField (false);
 }
 
@@ -188,7 +187,7 @@ void HoverCard::Value::mouseWheelMove (const juce::MouseEvent& e, const juce::Mo
 
 bool HoverCard::Value::keyPressed (const juce::KeyPress& key)
 {
-    if (activate && (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key))
+    if (getWantsKeyboardFocus() && (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key))
     {
         beginTyping();
         return true;
@@ -201,12 +200,14 @@ void HoverCard::Value::beginTyping()
 {
     if (! isEnabled() || isTypingIn())
         return;
-    if (isMouseDragging())
-        endMouseDrag();
+    cancelUserEdit();
     original = textToType (getTextFromValue (getValue()));
     field = staple::makeTypeInField (getTitle() + " value", original, [this] { closeField (true); },
                                      [this] { closeField (false); });
     addAndMakeVisible (*field);
+    // KeyboardSlider hides its redundant built-in text box from screen readers.
+    // This editor is the actual focused input for the duration of the edit.
+    field->setAccessible (true);
     resized();
     repaint();
     staple::focusTypeInField (*field);
@@ -216,10 +217,16 @@ void HoverCard::Value::closeField (bool commit)
 {
     if (field == nullptr)
         return;
+    const auto typed = field->getText().trim();
+    const bool changed = commit && typed != original.trim();
+    if (changed && (typed.isEmpty() || (parseTypedValue && ! parseTypedValue (typed))))
+    {
+        field->selectAll();
+        return;
+    }
     const bool restore = field->hasKeyboardFocus (true) && getWantsKeyboardFocus();
-    const auto typed = staple::closeTypeInField (field);
-    if (commit && (! activate || typed.trim() != original.trim()))
-        commitTypedText (typed);
+    staple::closeTypeInField (field);
+    if (changed) commitTypedText (typed);
     if (restore && isShowing() && isEnabled()) grabKeyboardFocus();
     repaint();
 }
@@ -323,8 +330,9 @@ void HoverCard::keyboardMode (bool enabled)
 {
     keyboard = enabled;
     setFocusContainerType (enabled ? FocusContainerType::keyboardFocusContainer : FocusContainerType::none);
+    const auto rows = values();
     int order = 0;
-    for (auto* c : std::initializer_list<juce::Component*> { frequency.get(), gain.get(), q.get(), slope.get(), &bypass, shape.get() })
+    for (auto* c : std::initializer_list<juce::Component*> { rows[0], rows[1], rows[2], rows[3], &bypass, shape.get() })
     {
         c->setWantsKeyboardFocus (enabled);
         c->setHasFocusOutline (enabled);
@@ -334,9 +342,14 @@ void HoverCard::keyboardMode (bool enabled)
 
 void HoverCard::focusValues()
 {
-    if (! slot || ! editing.parameters().isDetector (slot) || ! isShowing()) return;
-    keyboardMode (true);
-    frequency->grabKeyboardFocus();
+    if (! slot || ! isShowing()) return;
+    if (! keyboard) keyboardMode (true);
+    // A mapped node may have no frequency parameter. A bypassed EQ band
+    // exposes Bypass alone. Opening either must leave its sound untouched.
+    for (auto* value : values())
+        if (value->isShowing() && value->isEnabled())
+            return value->grabKeyboardFocus();
+    if (bypass.isShowing() && bypass.isEnabled()) bypass.grabKeyboardFocus();
 }
 
 juce::Colour HoverCard::bandColour() const { return eq::bandColour (std::max (1, slot)); }
@@ -550,15 +563,33 @@ void HoverCard::attach (int newSlot)
             value->setDoubleClickReturnValue (false, 0.0);
             value->describe (*parameter);
             if (detector)
-            {
                 value->activate = [this] { editing.activate (slot); };
-                staple::useUnitEntry (*value, i == 0 ? "Hz" : i == 1 ? "dB" : i == 3 ? "dB/oct" : "");
+            if (i == 1 && value->parameterText)
+            {
+                // A mapped gain is typed in the plugin's own units, e.g. Resonance % or Decay x1.20.
+                const auto unit = parameter->getLabel();
+                staple::useUnitEntry (*value, unit);
+                if (unit == "x")
+                    value->parseTypedValue = [parse = value->parseTypedValue] (const juce::String& typed) {
+                        return parse (typed.trim().trimCharactersAtStart ("xX" + juce::String::charToString (0x00d7)));
+                    };
             }
+            else
+                staple::useUnitEntry (*value, i == 0 ? "Hz" : i == 1 ? "dB" : i == 3 ? "dB/oct" : "");
             if (fixed && i == 0)
+            {
+                // Off is at opposite ends of Low Cut and Tone. Honour the host's own endpoint.
+                if (parameter->getText (0.0f, 32) == "Off" || parameter->getText (1.0f, 32) == "Off")
+                    value->parseTypedValue = [parameter, parse = value->parseTypedValue] (const juce::String& typed) -> std::optional<double> {
+                        if (typed.trim().equalsIgnoreCase ("Off"))
+                            return parameter->convertFrom0to1 (parameter->getValueForText ("Off"));
+                        return parse (typed);
+                    };
                 value->parameterText = [parameter] (double hz) {
                     if (parameter->getCurrentValueAsText() == "Off") return juce::String ("Off");
                     return valueText::frequency (hz, { .belowHundredHz = 1, .hz = 0, .kHz = 2, .fromTenKHz = 2 });
                 };
+            }
             if (value->parameterText)
             {
                 value->setTitle (parameter->getName (64));
@@ -586,6 +617,12 @@ void HoverCard::refresh()
 {
     if (slot == 0)
         return;
+    // A host change can remove the focused row (e.g. Bell to Low Cut)
+    // or disable it while a text edit is in progress.
+    Value* focusedRow = nullptr;
+    if (keyboard && hasKeyboardFocus (true))
+        for (auto* row : values())
+            if (row->hasKeyboardFocus (true)) focusedRow = row;
     const auto band = editing.band (slot).eq;
     bypass.setToggleState (band.bypass, juce::dontSendNotification);
     const bool detector = editing.parameters().isDetector (slot);
@@ -641,6 +678,7 @@ void HoverCard::refresh()
     }
     // Changing shape can exchange two rows without changing the card height.
     if (layoutChanged) resized();
+    if (focusedRow && (! focusedRow->isVisible() || ! focusedRow->isEnabled())) focusValues();
     const auto offAlpha = detector ? tokens::readout::offAlpha : tokens::motion::bypassedAlpha;
     fade.towards (band.bypass && ! isFrozen() ? offAlpha : 1.0f);
 }
@@ -702,7 +740,7 @@ void HoverCard::resized()
     deleteButton.setBounds (right.removeFromTop (button));
     more.setBounds (right.removeFromBottom (button));
     auto middle = area.withTrimmedLeft (columnGap).withWidth (valuesWidth);
-    for (auto* value : { frequency.get(), gain.get(), slope.get(), q.get() })
+    for (auto* value : values())
         if (value->isVisible()) value->setBounds (middle.removeFromTop (valueHeight));
 }
 

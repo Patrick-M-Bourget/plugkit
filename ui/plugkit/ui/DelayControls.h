@@ -1,6 +1,8 @@
 #pragma once
 
 #include "TimeEffectActions.h"
+#include "FooterSelector.h"
+#include "PluginFooter.h"
 #include "staple/controls/ControlStrip.h"
 #include "staple/controls/LabelledKnob.h"
 #include "staple/controls/ParameterRing.h"
@@ -13,6 +15,25 @@
 
 namespace plugkit::ui::delay
 {
+inline void mountRouting (PluginFooter& footer, FooterSelector& change, FooterSelector& stereo, FooterSelector& start)
+{
+    stereo.setName ("Stereo");
+    stereo.chip().setTitle ("Delay Mode");
+    staple::setHelp (change, "Glide to a new time, jump immediately or follow the selected style.", "Time Change");
+    staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
+    staple::setHelp (start, "Choose which side plays the first Ping-Pong repeat.", "Start Side");
+    footer.addRight (change);
+    footer.addRight (stereo);
+    footer.addRight (start);
+}
+
+inline void showStartSide (FooterSelector& stereo, FooterSelector& start, bool pingPong)
+{
+    if (! pingPong && start.hasKeyboardFocus (true))
+        stereo.chip().grabKeyboardFocus();
+    start.setVisible (pingPong);
+}
+
 inline constexpr auto timeHelp = "How far apart the echoes are. Turn the outer ring for Spread between left and right.";
 
 inline constexpr const char* timeHint (bool dual, bool right, bool pingPong)
@@ -40,9 +61,9 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
 {
     wheel.setLook (staple::Knob::Look::refined);
     wheel.setSatellite (feedback, "Feedback", [] (double value) { return valueText::percent (value); },
-                        "How many times the echoes repeat.");
+                        "At zero the first echo still plays. Above 100% or with strong Resonance, repeats can sustain.");
     staple::useUnitEntry (*wheel.satellite(), "%");
-    wheel.setChoiceDots (style, "Choose the echo character and set Low Cut and Tone together.");
+    wheel.setChoiceDots (style, "Choosing a style replaces Low Cut and Tone. Undo restores all three settings.");
     tap.setTitle ("Tap tempo");
     staple::setHelp (tap, "Tap the beat to set both channels. In Dual, turn Time to change only the selected side.", "Tap tempo");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);

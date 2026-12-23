@@ -9,8 +9,8 @@ Use Gate1 to turn down spill between drum hits, soften room tone between phrases
 ## Quick start
 
 1. Insert Gate1 on the track to clean up. Loop a passage containing the quietest wanted note, a tail and a gap.
-2. Pick **Source** first. Leave **Mode** on Gate and **Key** on Internal.
-3. Start with Depth around 12 dB. Drag the Threshold line up until the gaps fall away. Back down until every wanted note opens the gate.
+2. Choose a starting sound under **Setup** in the footer. Leave **Key** on Internal and the selector beside **Out** on Gate.
+3. Start with **Depth** at −12.0 dB. Drag the Threshold line up until the gaps fall away. Back down until every wanted note opens the gate.
 4. Watch the reduction meter. It should return toward zero on wanted sound. Check the ends of notes in particular.
 5. Move **Character** toward Natural if tails disappear too abruptly. Increase Depth only as far as the mix needs.
 6. Compare using the header power button. Check quieter passages before committing.
@@ -23,11 +23,13 @@ Hold the headphones button to hear the filtered key. With the button focused, ho
 
 ## Controls
 
-### Source, Character and timing
+### Setup, Character and timing
 
-Choosing **Source** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims, sets Ratio, Knee, Hysteresis and key filters. It sets the shared slope to 12 dB/oct and turns Lookahead off without changing its time. Threshold and Depth stay where you put them. Undo restores the previous setup in one step.
+Choosing **Setup** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims and sets Ratio, Knee, Hysteresis and key filters. It sets the shared slope to 12 dB/oct and turns Lookahead off without changing its time. Key, Gate/Duck, Threshold and Depth stay where you put them. Undo restores the previous setup in one step.
 
-Drag **Character** toward Tight for shorter times or Natural for a smoother fade. The timing path depends on Source. Then refine individual times with the knobs or the three handles in the Level view.
+In your DAW, **Gate Source** selects the timing curve. Automating that parameter alone leaves the other settings untouched.
+
+Drag **Character** toward Tight for shorter times or Natural for a smoother fade. The timing path depends on Setup. Then refine individual times with the knobs or the three handles in the Level view.
 
 | Control | Gate | Duck |
 |---|---|---|
@@ -35,27 +37,27 @@ Drag **Character** toward Tight for shorter times or Natural for a smoother fade
 | Hold, on the Release ring | Keeps the gate open before closing | Keeps the bed down before recovery |
 | Release | How gradually the gap fades down | How gradually the bed comes back |
 
-Attack, Hold and Release are trims relative to Character. The editor displays the effective times. Dragging Character later carries the trims along. Double-click Attack or Release to return it to the source timing. When entering a time, include ms or s. The attainable range at the current Character is limited to a quarter through four times its base time, within the absolute limits below.
+Attack, Hold and Release are trims relative to Character. The editor displays the effective times. Dragging Character later carries the trims along. Double-click Attack or Release to return it to the time set by Setup and Character. When entering a time, include ms or s. The attainable range at the current Character is limited to a quarter through four times its base time, within the absolute limits below.
 
 ### Level view and main controls
 
 - **Threshold** sets the opening level. Drag the line or centre wheel. In Duck this is the trigger for reduction.
 - **Hysteresis** on the Threshold ring separates the opening and closing points. At −40 dB with 6 dB hysteresis, the gate opens at −40 dB and begins counting Hold below −46 dB. A return above the lower boundary restarts Hold. Drag the lower guide to adjust this gap.
 - **Ratio** controls how quickly sounds falling below the gate boundary are attenuated. Use a low ratio for expansion and infinity for a hard gate. Type `2.5` or `2.5:1` for the same setting, or `inf` for a hard gate. **Knee** on the outer ring smooths the transition.
-- **Depth** sets the maximum attenuation. Drag the depth guide down for deeper gaps. Host automation calls it Gate Range. Zero leaves the level unchanged.
-- **Mode** switches between Gate and Duck. Duck applies the selected Depth while triggered. Ratio and Knee are inactive in Duck and their values are retained.
+- **Depth** shows the maximum cut in dB. Drag the depth guide down for deeper gaps. Type `12` or `-12 dB` to set −12.0 dB. Host automation calls this **Gate Range** and stores the amount as a positive number. Zero leaves the level unchanged.
+- Choose **Gate** or **Duck** beside Out in the footer. Duck applies the selected Depth while triggered. Ratio and Knee are inactive in Duck and their values are retained.
 
 ### Detector and output
 
 [Both detector filters off](images/gate1-detector-off.png)
 
-Choose **Key** beside **In** in the footer. Source sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
+Choose **Key** beside **In** in the footer. Setup sets the starting response independently. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
 
 Select **Detector** to see the filtered key. Drag **Low Cut** right to reject rumble and kick bleed, or **High Cut** left to reject cymbal spill. Moving a node turns on just that cut. Selecting it leaves the sound alone.
 
-Hover for the [node card](images/gate1-detector-card.png). Drag its frequency or double-click to type. Use the card’s power icon to compare with the cut off. The **12, 24 and 48 dB/oct** choices above the graph set the slope for both cuts. They become available when either cut is active. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope.
+Hover for the [node card](images/gate1-detector-card.png), or focus a node and press Return or F2. Escape returns to the node. Drag its frequency or double-click to type. Use the card’s power icon to compare with the cut off. The **12, 24 and 48 dB/oct** choices above the graph set the slope for both cuts. They become available when either cut is active. Hold **Key Listen** to confirm the wanted trigger remains clear. Return to Level to check the envelope.
 
-Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. The host receives a fixed 10 ms latency while enabled, even with the time at zero. Switch it off for zero latency.
+Turn on **Lookahead** with its footer power icon, then drag its time. A little advance can rescue a missing transient. A 2 ms advance adds 10 ms of host latency. That cost stays fixed even at 0 ms while Lookahead is on. Switch it off for zero latency.
 
 Drag **In** at the far left of the footer to trim the input by up to ±24 dB. Click it for the Input knob and stereo balance ring. The trim affects the dry and processed paths. Double-click a gain readout to return to 0 dB. Presets recall Mix and Auto Gain while preserving input and output levels, pan, pan mode and polarity. Global bypass restores the original input.
 
@@ -69,11 +71,11 @@ Choose Drums. Drag Character to **Fairly tight** (around 0.3), then raise Thresh
 
 ### Tidy a voice without clipping breaths
 
-Choose Vocals. Start at 2:1 with 6 dB Knee and 6–12 dB Depth. Move Character toward Natural. Check consonants at the start of phrases and lower Threshold if they vanish. For breaths that remain distracting, increase Depth gradually.
+Choose Vocals. Start at 2:1 with 6 dB Knee and Depth between −6 and −12 dB. Move Character toward Natural. Check consonants at the start of phrases and lower Threshold if they vanish. For breaths that remain distracting, increase Depth gradually.
 
 ### Duck a music bed under speech
 
-Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals, External and Duck. Try 6 dB Depth. Hold **Key Listen** to confirm the voice arrives, then release it. Set Threshold so each phrase triggers reduction. Increase Hold to bridge short pauses and lengthen Release until music returns smoothly.
+Insert Gate1 on the music track. Send the voice to its sidechain. Choose Vocals under Setup, switch Key to External and select Duck beside Out. Try Depth at −6 dB. Hold **Key Listen** to confirm the voice arrives, then release it. Set Threshold so each phrase triggers reduction. Increase Hold to bridge short pauses and lengthen Release until music returns smoothly.
 
 ## Troubleshooting
 
@@ -82,7 +84,7 @@ Insert Gate1 on the music track. Send the voice to its sidechain. Select Vocals,
 | Chattering around quiet notes | Increase Hysteresis or Hold. Check the detector for unrelated sounds. |
 | Late or missing attacks | Lower Threshold, shorten Attack or enable a little Lookahead. |
 | No reduction | Check bypass, Mix, Depth, mode and sidechain routing. Audition the key. |
-| Timing changes after choosing Source | Source loads a response and clears trims. Undo, then adjust Character instead. |
+| Timing changes after choosing Setup | Setup loads a response and clears trims. Undo, then adjust Character instead. |
 | Only the trigger is audible | Release the headphones button or Space. |
 
 ## Reference
@@ -91,9 +93,9 @@ Initial settings refer to a fresh instance. Loading a preset can change them.
 
 | Parameter | Range | Initial |
 |---|---|---|
-| Source / Character | Drums, Vocals, Guitar, Bass / 0–1 | Drums / 0.5 |
-| Mode / Key | Gate or Duck / Internal or External | Gate / Internal |
-| Threshold / Depth | −80 to 0 dB / 0–90 dB | −40 / 40 dB |
+| Setup / Character | Drums, Vocals, Guitar, Bass / 0–1 | Drums / 0.5 |
+| Gate/Duck / Key | Gate or Duck / Internal or External | Gate / Internal |
+| Threshold / Depth | −80 to 0 dB / 0 to −90 dB | −40 / −40 dB |
 | Ratio / Knee | 1.5:1 to ∞:1 / 0–24 dB | ∞:1 / 0 dB |
 | Hysteresis | 0–12 dB | 6 dB |
 | Attack / Hold / Release | 0.01–100 / 0–2000 / 5–4000 ms | 0.05 / 40 / 150 ms |

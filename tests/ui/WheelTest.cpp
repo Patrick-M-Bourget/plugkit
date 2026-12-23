@@ -5,6 +5,8 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
@@ -384,6 +386,23 @@ TEST_CASE ("With a ring, a wheel's satellite decides its width and height, its r
     CHECK_THAT (dots.centreOf (4).x, WithinAbs (64.187, 0.01));
     CHECK_THAT (dots.centreOf (4).y, WithinAbs (11.238, 0.01));
     wheel.removeChildComponent (&ring);
+}
+
+TEST_CASE ("Wheel readouts fit the complete name of every Delay note")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const juce::SharedResourcePointer<staple::Typefaces> fonts;
+    constexpr float diameter = staple::tokens::knob::refined::wheelCompact;
+    harness::paintImage (144, 144, [&] (juce::Graphics& g) {
+        for (const auto& label : plugkit::ui::valueText::noteValueNames (24))
+        {
+            CAPTURE (label.toStdString());
+            staple::paintWheelReadout (g, { 72, 72 }, diameter, juce::Colours::white, label, {});
+            CHECK (staple::textWidth (g.getCurrentFont(), label) <= diameter * 0.8f);
+        }
+        staple::paintWheelReadout (g, { 72, 72 }, diameter, juce::Colours::white, "2.40 s", {});
+        CHECK (g.getCurrentFont() == staple::wheelValueFont (diameter));
+    });
 }
 
 // Renders a wheel with its satellite and dots, and one alone, for checking by hand (harness::writeSnapshot): wheel-full

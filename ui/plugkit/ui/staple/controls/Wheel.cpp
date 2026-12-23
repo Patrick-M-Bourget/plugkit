@@ -597,9 +597,13 @@ void Wheel::setFaceCaption (const juce::String& newCaption)
 void paintWheelReadout (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour ink,
                         const juce::String& value, const juce::String& caption, bool refined)
 {
-    const auto valueFont = refined ? wheelValueFont (diameter) : readoutHeroValueFont();
+    const float valueWidth = diameter * 0.8f;
+    auto valueFont = refined ? wheelValueFont (diameter) : readoutHeroValueFont();
+    // A synced time can read "2 bars dotted". Keep the entire name inside the arc.
+    if (refined && textWidth (valueFont, value) > valueWidth)
+        valueFont = font (size::fs5, Weight::semiBold);
     const float drop = caption.isEmpty() ? 0.0f : (refined ? 8.0f : 5.0f);
-    const auto valueArea = juce::Rectangle<float> (diameter * 0.8f, valueFont.getHeight() + 4.0f)
+    const auto valueArea = juce::Rectangle<float> (valueWidth, valueFont.getHeight() + 4.0f)
                                .withCentre (centre.translated (0.0f, drop));
     g.setFont (valueFont);
     g.setColour (ink);

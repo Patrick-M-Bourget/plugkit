@@ -84,6 +84,9 @@ TEST_CASE ("Hover card follows the shape, edits the host slope and drops irrelev
     auto* cutoff = host.visible ("Low Cut");
     REQUIRE (cutoff != nullptr);
     CHECK (cutoff->isEnabled());
+    CHECK_FALSE (cutoff->commitTypedText ("junk"));
+    REQUIRE (cutoff->commitTypedText ("1.25 kHz"));
+    CHECK_THAT (cutoff->getValue(), Catch::Matchers::WithinAbs (1250.0, 0.01));
     for (auto* child : card.getChildren())
         if (child != cutoff)
             CHECK_FALSE (child->isVisible());
@@ -96,6 +99,7 @@ TEST_CASE ("A mapped high cut exposes editable resonance in native units instead
     CHECK (host.card.getTitle() == "Tone quick controls");
     auto* resonance = host.visible ("Band 3 Gain");
     REQUIRE (resonance != nullptr);
+    CHECK_FALSE (resonance->commitTypedText ("25 dB"));
     REQUIRE (resonance->commitTypedText ("25"));
     CHECK (resonance->text() == "25.0%");
     CHECK_THAT (host.editing.band (3).eq.gain, Catch::Matchers::WithinAbs (3.0, 0.01));

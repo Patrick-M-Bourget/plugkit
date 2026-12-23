@@ -19,7 +19,7 @@ See [Shared controls](shared.md) for editing values, presets, comparison and byp
 
 **Input Gain** and **Input Pan** affect both paths. The direct path reaches Mix immediately. The wet path passes through Low Cut and Pre-delay, then produces early reflections and a sustained tail. Size, Distance and Character shape this space. Brightness and frequency-dependent decay act inside the tail. Shimmer shifts some of the sound recirculating through it.
 
-The wet sound then passes through the additional Post EQ bands, Width, Gate and Duck. Mix blends this with the direct path before the Output section. Changing Duck or Gate changes what comes out of the reverb while the sound inside can continue ringing. A sidechain controls the wet level without joining the mix.
+The wet sound then passes through the extra EQ bands after the tank, Width, Gate and Duck. Mix blends this with the direct path before the Output section. Changing Duck or Gate changes what comes out of the reverb while the sound inside can continue ringing. A sidechain controls the wet level without joining the mix.
 
 ## Controls
 
@@ -33,18 +33,18 @@ The wet sound then passes through the additional Post EQ bands, Width, Gate and 
 
 To the left of Decay you’ll find Pre-delay, Shimmer and Distance. On the right, Tone sets the frequency balance, followed by Character and Width.
 
-In the Gallery, drag the **BPM** readout at the upper right of the Space study to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the requested three seconds reach the two-second limit. Check the helper strip, then double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
+In the Gallery, drag the **BPM** readout at the upper right of the Space study to change host tempo for both the study and the embedded Reverb1 editor. Turn on Pre-delay Sync and choose a dotted half note. At 60 BPM the [Pre-delay helper](images/reverb1-tempo60.png) shows that the note lasts 3 seconds and the reverb starts after 2 seconds. Double-click the BPM readout to reset to 120 BPM and see the same note at 1.5 seconds.
 
 | Control | What to listen for |
 | --- | --- |
-| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. With Sync on, hover over Pre-delay or focus it with Tab to see the note’s duration at the current tempo. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the Pre-delay helper shows the limit. Try a shorter note. The selected note stays intact as the tempo changes. |
+| Pre-delay | The gap between the dry sound and the reverb. Use the note icon for Sync. With Sync on, hover over Pre-delay or focus it with Tab to see the note’s duration at the current tempo. Switch Sync off to set milliseconds. If the selected note exceeds 2 seconds, the helper shows its requested duration and the 2-second limit. Try a shorter note. The selected note stays intact as the tempo changes. |
 | Shimmer | Sends part of the tail through a pitch shifter on each pass. Turn the outer ring for the interval. At zero amount, changing the interval has no audible effect. |
 | Distance | Near brings early reflections forward. Far softens them, brings up the tail and slows its build. It does not delay the dry sound. |
 | Tone · Brightness | Turn the centre to soften or brighten the tail. Lower settings make the highs fade sooner. |
 | Tone · Low Cut | Drag the outer ring right to remove more bass before it enters the reverb. The arc starts at Off on the left and rises clockwise to 1 kHz. |
 | Character | Low values sound steady. Higher values add motion and a chorus-like quality. Listen to sustained notes for pitch movement. |
 | Width | Changes the stereo spread of the wet sound. Zero centres it, 100% preserves it and higher settings widen it. Check mono playback when widening. |
-| Width · Duck | Turn the ring to lower the tail under the key. Use **Out → Mix** to set the wet share. |
+| Width / Duck | Turn the ring to lower the tail under the key. Use **Out → Mix** to set the wet share. |
 
 To clear up a muddy vocal, start with the **Low Cut** ring around 150 Hz. If the tail still sounds sharp, lower **Brightness** on the face. Each has its own value, reset and automation. Double-click the readout to type a frequency. The ring also accepts **Off**.
 
@@ -59,7 +59,7 @@ All four views edit the same sound. Switch views without changing the preset. In
 | Tail | Move the filled dots sideways to change timing or Character. Drag the hollow ring up or down for Brightness. |
 | Room | Drag the upper right corner sideways for Size, including on Plate. Pull the listener ring down for more Distance or up to move closer. Drag the dot on the outer echo ring right for a longer Decay. The far edge reaches Infinite. Freeze hides this dot. |
 | Field | Drag the first reflection up for more Pre-delay. Pull the far ring up for a longer Decay. Move the swirl dot right for more Character. Drag either side arrow outward to widen the reverb. The value appears beside the arrow you use. |
-| Frequency | Inspect the input and reverb spectra. Select **Post EQ** to change tone or **Decay EQ** to change how long frequency ranges persist. |
+| Frequency | Inspect the input and reverb spectra. Select **Tone & EQ** to change tone or **Decay EQ** to change how long frequency ranges persist. |
 
 [Room controls](images/reverb1-room-names.png) · [Distance](images/reverb1-room-distance.png) · [Field controls](images/reverb1-field-names.png) · [Width](images/reverb1-field-width.png)
 
@@ -81,15 +81,15 @@ With **Gate** on, the dashed line marks the cut. The Character dot and Brightnes
 
 [See Brightness on a gated tail](images/reverb1-tail-gated.png)
 
-### Post EQ and Decay EQ
+### Shape the tone or the decay
 
-Use the switch at the top right of Frequency to choose which layer to edit. Both layers keep processing when you switch. Pause over a node and move onto its card. Drag a value to adjust it or double-click to type. The same card follows the node as you drag it.
+Use the switch at the top right of Frequency to choose which layer to edit. Both layers keep processing when you switch. Pause over a node and move onto its card. Drag a value to adjust it or double-click to type. The same card follows the node as you drag it. Tab to a node and press **Enter** or **F2** to reach its card. Press **Escape** to return to the node.
 
-[**Post EQ**](images/reverb1-post-card.png) shows Low Cut and Brightness as the two fixed end bands. The low band follows the Tone ring and the high band follows the face. Edits work in both directions. The filters keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it. Its card offers frequency and, depending on the filter shape, gain, Q and slope in dB/oct. The two fixed nodes offer frequency alone. These additional bands shape the wet output.
+[**Tone & EQ**](images/reverb1-post-card.png) shows Low Cut and Brightness as the two fixed end bands. The low band follows the Tone ring and the high band follows the face. Edits work in both directions. The filters keep their original places in the signal path. Double-click the graph to add up to four additional bands. Drag a node to position it. Its card offers frequency and, depending on the filter shape, gain, Q and slope in dB/oct. The two fixed nodes offer frequency alone. These additional bands shape the wet output.
 
 [**Decay EQ**](images/reverb1-decay-card.png) has two shelves. The Low Decay and High Decay cards show the crossover frequency and a multiplier of the main Decay time. Move a shelf horizontally to change where it takes effect and vertically to change the duration multiplier. For example, a 2 s Decay with Low Decay at 1.5× gives a 3 s low tail. At 0.5× it gives 1 s. Brightness also shortens the highs, so High Decay at 1× can still fade faster than the midrange.
 
-If the reverb is boomy from the first reflection, raise Low Cut or use Post EQ. If the attack sounds right and the bass lingers, shorten Low Decay instead.
+If the reverb is boomy from the first reflection, raise Low Cut or use Tone & EQ. If the attack sounds right and the bass lingers, shorten Low Decay instead.
 
 ### Make room for the source
 
@@ -165,7 +165,7 @@ Initial values apply to a new instance. Presets may change them.
 | Brightness / Low Cut | 1–20 kHz / 20 Hz–1 kHz, minimum off | 7 kHz / 80 Hz |
 | Low Decay / crossover | 0.5–2× / 50 Hz–1 kHz | 1.2× / 250 Hz |
 | High Decay / crossover | 0.2–1× / 1–16 kHz | 0.6× / 4 kHz |
-| Additional Post EQ bands | 10 Hz–30 kHz, ±30 dB, Q 0.025–40, slope 6–96 dB/oct where applicable | None active |
+| Extra bands in Tone & EQ | 10 Hz–30 kHz, ±30 dB, Q 0.025–40, slope 6–96 dB/oct where applicable | None active |
 | Width / Duck | 0–150% / 0–100%, up to 24 dB reduction | 100% / 0% |
 | Gate / Key | Off or On / Internal or External | Off / Internal |
 | Threshold / Hold / Release | Auto or −60 to 0 dBFS / 10–1,000 ms or synced / 10–1,000 ms | Auto on, −40 dBFS stored / 250 ms, Sync off / 60 ms stored |
