@@ -25,6 +25,22 @@ KeyboardSlider::~KeyboardSlider()
     endHeldStep();
 }
 
+void KeyboardSlider::cancelUserEdit()
+{
+    endMouseDrag();
+    endHeldStep();
+    wheelTravel = 0;
+}
+
+void KeyboardSlider::setValueFromUser (double value)
+{
+    if (! isEnabled()) return;
+    const double before = getValue();
+    setValue (value, juce::sendNotificationSync);
+    if (activateOnChange && ! juce::approximatelyEqual (before, getValue()))
+        activateOnChange();
+}
+
 bool KeyboardSlider::commitTypedText (const juce::String& text)
 {
     if (! isEnabled() || text.trim().isEmpty())
@@ -34,7 +50,7 @@ bool KeyboardSlider::commitTypedText (const juce::String& text)
         return false;
     const double value = juce::jlimit (getMinimum(), getMaximum(), parsed.has_value() ? *parsed : getValueFromText (text));
     const ScopedDragNotification gesture (*this);
-    setValue (value, juce::sendNotificationSync);
+    setValueFromUser (value);
     return true;
 }
 
@@ -130,7 +146,7 @@ void KeyboardSlider::step (int direction, bool fine)
         to = juce::jlimit (getMinimum(), getMaximum(), from + direction * interval);
     if (landStep != nullptr)
         to = landStep (from, to);
-    setValue (to, juce::sendNotificationSync);
+    setValueFromUser (to);
 }
 
 bool KeyboardSlider::keyStateChanged (bool isKeyDown)
@@ -166,7 +182,7 @@ void KeyboardSlider::startMouseDrag (const juce::MouseEvent& e, DragAxis axis, s
     if (e.getNumberOfClicks() >= 2 && isDoubleClickReturnEnabled())
         setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
     else if (pressed.has_value())
-        setValue (*pressed, juce::sendNotificationSync);
+        setValueFromUser (*pressed);
     mouseDrag->anchor = along (e);
     mouseDrag->anchorValue = getValue();
     mouseDrag->fine = e.mods.isShiftDown();
@@ -182,7 +198,7 @@ void KeyboardSlider::continueMouseDrag (const juce::MouseEvent& e)
         mouseDrag->anchor = along (e);
         mouseDrag->anchorValue = getValue();
     }
-    setValue (valueDraggedBy (mouseDrag->anchorValue, along (e) - mouseDrag->anchor, mouseDrag->fine), juce::sendNotificationSync);
+    setValueFromUser (valueDraggedBy (mouseDrag->anchorValue, along (e) - mouseDrag->anchor, mouseDrag->fine));
 }
 
 void KeyboardSlider::endMouseDrag()
@@ -240,7 +256,7 @@ private:
         void setValue (double value) override
         {
             juce::Slider::ScopedDragNotification drag (slider);
-            slider.setValue (value, juce::sendNotificationSync);
+            slider.setValueFromUser (value);
         }
         juce::String getCurrentValueAsString() const override
         {

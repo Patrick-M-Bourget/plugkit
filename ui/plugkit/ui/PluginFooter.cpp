@@ -101,9 +101,9 @@ void PluginFooter::addLeft (juce::Component& item, std::function<int()> idealWid
     numberTabOrder();
 }
 
-void PluginFooter::addRight (juce::Component& item, std::function<int()> idealWidth)
+void PluginFooter::addRight (juce::Component& item, std::function<int()> idealWidth, std::function<int()> compactWidth)
 {
-    right.push_back ({ &item, std::move (idealWidth) });
+    right.push_back ({ &item, std::move (idealWidth), std::move (compactWidth) });
     addAndMakeVisible (item);
     numberTabOrder();
 }
@@ -157,6 +157,11 @@ void PluginFooter::tick (double)
             staple::setHelp (output, help, "Output");
     }
     changed = tickItems (reading) || changed;
+    // Attachments may reveal a mode-specific choice (e.g. Ping-Pong Start)
+    // without changing the output text or resizing the editor.
+    for (const auto* group : { &left, &right })
+        for (const auto& item : *group)
+            if (item.visible != item.component->isVisible()) changed = true;
     if (changed)
         resized();
     output.setNotApplied (reading.notApplied);
@@ -165,15 +170,19 @@ void PluginFooter::tick (double)
 void PluginFooter::resized()
 {
     namespace footer = staple::tokens::footer;
-    auto row = getLocalBounds().reduced (footer::inset, 0);
+    // At the smallest Compact sizes reclaim only outside whitespace and the
+    // space between the two view icons. Input and output retain full precision.
+    const bool narrow = getWidth() < staple::tokens::layout::editorSmallWidth * 3 / 4;
+    const int edgeGap = narrow ? 4 : footer::gap;
+    auto row = getLocalBounds().reduced (narrow ? 4 : footer::inset, 0);
     row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
     // From the right: the UI Scale menu, the view switch, the Output readout, then the right items.
     uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    row.removeFromRight (footer::gap);
+    row.removeFromRight (edgeGap);
     if (views != nullptr)
     {
         views->setBounds (row.removeFromRight (views->idealWidth()));
-        row.removeFromRight (footer::gap);
+        row.removeFromRight (edgeGap);
     }
     output.setBounds (row.removeFromRight (output.preferredWidth()));
     if (inputPanel)
@@ -187,52 +196,65 @@ void PluginFooter::resized()
 void PluginFooter::layoutItems (juce::Rectangle<int> row)
 {
     namespace footer = staple::tokens::footer;
-    for (auto item = right.rbegin(); item != right.rend(); ++item)
-    {
-        row.removeFromRight (footer::gap);
-        item->component->setBounds (row.removeFromRight (item->idealWidth()));
-    }
-    // Measure full labels on every resize so expanding the window restores the
-    // standard inset. Only tighten selectors if shortening readouts cannot fit.
-    int spare = row.getWidth(), recoverable = 0, selectors = 0;
-    for (const auto& item : left)
-    {
-        if (auto* selector = dynamic_cast<FooterSelector*> (item.component))
+    // Reserve the standard anchors first. Measure both groups against the same budget
+    // so a right-hand selector cannot displace Key or squeeze the leftmost value.
+    const int available = row.getWidth();
+    int count = 0, selectors = 0, total = 0, savings = 0;
+    for (auto* group : { &left, &right })
+        for (auto& item : *group)
         {
-            selector->chip().setPadding (footer::selectorPaddingLeft, footer::selectorPaddingRight);
-            ++selectors;
-        }
-        const int width = item.idealWidth();
-        spare -= width + footer::gap;
-        if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
-            recoverable += std::max (0, width - readout->getShrunkWidth());
-    }
-    if (selectors && spare + recoverable < 0)
-    {
-        const int needed = (-spare - recoverable + selectors - 1) / selectors;
-        const float inset = std::max (4.0f, (footer::selectorPaddingLeft + footer::selectorPaddingRight - needed) * 0.5f);
-        for (const auto& item : left)
+            item.visible = item.component->isVisible();
+            if (! item.visible) continue;
+            ++count;
             if (auto* selector = dynamic_cast<FooterSelector*> (item.component))
             {
-                const int before = item.idealWidth();
-                selector->chip().setPadding (inset, inset);
-                spare += before - item.idealWidth();
+                ++selectors;
+                selector->setFooterPadding (0);
             }
-    }
-    row.removeFromRight (footer::gap);
-    for (auto& item : left)
+            item.width = item.idealWidth();
+            total += item.width;
+            int minimum = item.width;
+            if (item.compactWidth)
+                minimum = item.compactWidth();
+            else if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+                minimum = readout->getShrunkWidth();
+            savings += std::max (0, item.width - minimum);
+        }
+    if (count == 0) return;
+    const int deficit = total + count * footer::gap - available;
+    if (deficit > 0)
     {
-        int width = item.idealWidth();
-        if (spare < 0)
-            if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+        const int trim = selectors > 0 ? std::max (0, (deficit - savings + selectors - 1) / selectors) : 0;
+        total = 0;
+        for (auto* group : { &left, &right })
+            for (auto& item : *group)
             {
-                const int saved = std::max (0, width - readout->getShrunkWidth());
-                width -= saved;
-                spare += saved;
+                if (! item.visible) continue;
+                if (item.compactWidth)
+                    item.width = std::min (item.width, item.compactWidth());
+                else if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+                    item.width = std::min (item.width, readout->getShrunkWidth());
+                else if (auto* selector = dynamic_cast<FooterSelector*> (item.component); selector && trim > 0)
+                {
+                    selector->setFooterPadding (trim);
+                    item.width = item.idealWidth();
+                }
+                total += item.width;
             }
-        item.component->setBounds (row.removeFromLeft (std::min (row.getWidth(), width)));
-        row.removeFromLeft (footer::gap);
     }
+    const int gap = std::clamp ((available - total) / count, 4, footer::gap);
+    for (auto item = right.rbegin(); item != right.rend(); ++item)
+        if (item->visible)
+        {
+            row.removeFromRight (gap);
+            item->component->setBounds (row.removeFromRight (item->width));
+        }
+    for (const auto& item : left)
+        if (item.visible)
+        {
+            item.component->setBounds (row.removeFromLeft (item.width));
+            row.removeFromLeft (gap);
+        }
 }
 
 } // namespace plugkit::ui

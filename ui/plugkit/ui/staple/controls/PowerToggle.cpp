@@ -8,6 +8,9 @@ namespace staple
 PowerToggleAttachment::PowerToggleAttachment (Knob& k, juce::RangedAudioParameter& p)
     : knob (k), parameter (p), attachment (p, [this] (float value) {
           on = value >= 0.5f;
+          if (! on)
+              for (const auto& slider : sliders)
+                  if (slider) slider->cancelUserEdit();
           knob.repaint();
           if (knob.isShowing())
               if (auto* handler = knob.getAccessibilityHandler())
@@ -22,7 +25,19 @@ PowerToggleAttachment::PowerToggleAttachment (Knob& k, juce::RangedAudioParamete
 
 PowerToggleAttachment::~PowerToggleAttachment()
 {
+    for (const auto& slider : sliders)
+        if (slider) slider->activateOnChange = {};
     knob.setPowerToggle ({}, {});
+}
+
+void PowerToggleAttachment::activateOnEdit (plugkit::ui::KeyboardSlider& slider)
+{
+    jassert (! slider.activateOnChange);
+    sliders.emplace_back (&slider);
+    slider.activateOnChange = [this] {
+        if (parameter.getValue() < 0.5f)
+            attachment.setValueAsCompleteGesture (1.0f);
+    };
 }
 
 } // namespace staple

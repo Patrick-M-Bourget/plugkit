@@ -203,7 +203,8 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
 Page::~Page()
 {
     removeAllChildren();
-    specimens.clear();
+    // Linked studies own callbacks into the first (production) editor. Detach them first.
+    while (! specimens.empty()) specimens.pop_back();
 }
 
 void Page::setActualSize (bool actual)
@@ -530,7 +531,7 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
     int written = 0;
     for (const auto& info : pages())
     {
-        if (onlySlug.isNotEmpty() && info.slug != (onlySlug == "wheel" ? "knobs" : onlySlug))
+        if (onlySlug.isNotEmpty() && info.slug != pageSlug (onlySlug))
             continue;
         for (const auto state : { State::rest, State::hover, State::disabled })
         {

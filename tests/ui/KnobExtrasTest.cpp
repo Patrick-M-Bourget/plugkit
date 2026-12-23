@@ -12,6 +12,8 @@
 #include "plugkit/ui/staple/controls/KnobSideButtons.h"
 #include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "plugkit/ui/staple/controls/PowerToggle.h"
 #include "plugkit/ui/staple/controls/SplitReadout.h"
 #include "plugkit/ui/staple/controls/TapLabel.h"
@@ -245,6 +247,51 @@ TEST_CASE ("A knob's power toggle turns on and off on a click, not on a drag, an
     host.settle();
     CHECK_FALSE (knob.isPowerOn());
     host.processor.removeListener (&log);
+}
+
+TEST_CASE ("First edit can power a knob and sibling ring in one undo step without waking on automation or reset")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::LabelledKnob drive (host.parameter (TestProcessor::mixId), "Drive", 64.0f);
+    host.editor->addAndMakeVisible (drive);
+    auto& knob = drive.knob();
+    drive.setBounds (40, 200, knob.getIdealSize(), drive.idealHeight());
+    staple::useUnitEntry (knob, "%");
+    staple::ParameterRing ring (knob, host.parameter (TestProcessor::gainId));
+    auto attachment = staple::attachPowerToggle (knob, host.parameter (TestProcessor::invertId));
+    attachment->activateOnEdit (knob);
+    attachment->activateOnEdit (ring);
+    auto& history = host.processor.editHistory();
+    const int initial = history.undoSteps();
+    REQUIRE_FALSE (knob.isPowerOn());
+    CHECK_FALSE (knob.commitTypedText ("oops"));
+    REQUIRE (knob.commitTypedText ("100%"));
+    drag (knob, knob.getFaceCentre(), { 0.0f, -30.0f });
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK (history.undoSteps() == initial);
+    drag (knob, knob.getFaceCentre(), { 0.0f, 30.0f });
+    REQUIRE (knob.isPowerOn());
+    REQUIRE (knob.getValue() < 100.0);
+    REQUIRE (history.undoSteps() == initial + 1);
+    history.undo();
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK_THAT (knob.getValue(), WithinAbs (100, 0.001));
+    host.set (TestProcessor::mixId, 0.5f);
+    host.settle();
+    CHECK_FALSE (knob.isPowerOn());
+    REQUIRE (knob.keyPressed (juce::KeyPress (juce::KeyPress::homeKey)));
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK_THAT (knob.getValue(), WithinAbs (100, 0.001));
+    const int beforeRing = history.undoSteps();
+    REQUIRE (ring.commitTypedText ("6"));
+    CHECK (knob.isPowerOn());
+    REQUIRE (history.undoSteps() == beforeRing + 1);
+    history.undo();
+    CHECK_FALSE (knob.isPowerOn());
+    CHECK_THAT (ring.getValue(), WithinAbs (0, 0.001));
+    attachment.reset();
+    CHECK_FALSE (ring.activateOnChange);
+    CHECK_FALSE (knob.activateOnChange);
 }
 
 TEST_CASE ("Wheel power lives above the numeric readout and leaves drag, reset and text entry on the amount")

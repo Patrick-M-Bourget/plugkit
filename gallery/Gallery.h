@@ -102,6 +102,7 @@ private:
 };
 
 // What a page's builder gets: the processor its pieces attach to, and the page to add specimens to.
+struct LiveStudies;
 struct PageContext
 {
     GalleryProcessor& processor;
@@ -109,6 +110,7 @@ struct PageContext
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
     bool hasLiveEditor = false;
     juce::Component* liveEditor = nullptr;
+    LiveStudies* liveStudies = nullptr;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
 
@@ -120,9 +122,13 @@ struct PageInfo
 };
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();
+inline juce::String pageSlug (const juce::String& slug)
+{
+    if (slug == "editor") return "footer";
+    return slug == "wheel" ? "knobs" : slug;
+}
 
 struct LiveSessions;
-struct LiveStudies;
 
 // A page's specimens, laid out in rows at width, on the window's ground. It is the overlay layer (staple::Overlay.h), so
 // a Knob Readout or a popover opens inside it, and an EditorTick::Host, so the meters and rings follow their ticks.

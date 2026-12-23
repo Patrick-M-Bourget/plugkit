@@ -53,9 +53,16 @@ void FooterSelector::initialise()
 {
     setName (label);
     box.setChevron (staple::TextChip::footerChevron (10.0f));
-    box.setPadding (tokens::footer::selectorPaddingLeft, tokens::footer::selectorPaddingRight);
+    setFooterPadding (0);
     box.setTextIsValue (true);
     addAndMakeVisible (box);
+}
+
+void FooterSelector::setFooterPadding (int reduction)
+{
+    const float delta = static_cast<float> (reduction) * 0.5f;
+    box.setPadding (iconWidth + juce::jmax (4.0f, tokens::footer::selectorPaddingLeft - delta),
+                    juce::jmax (4.0f, tokens::footer::selectorPaddingRight - delta));
 }
 
 int FooterSelector::labelWidth() const { return juce::jmax (labelColumn, staple::textWidth (labelFont(), label)); }
@@ -73,7 +80,7 @@ int FooterSelector::getIdealWidth() const
     // Leave room for External even if the selector initially says No bus.
     const int width = label == "Key" ? juce::jmax (box.widestIdealWidth(), box.widestIdealWidth ({ "External" }))
                                      : box.widestIdealWidth();
-    return labelWidth() + tokens::footer::labelGap + width;
+    return labelWidth() + (labelWidth() > 0 ? tokens::footer::labelGap : 0) + width;
 }
 
 void FooterSelector::paint (juce::Graphics& g)
@@ -86,7 +93,7 @@ void FooterSelector::paint (juce::Graphics& g)
 void FooterSelector::resized()
 {
     auto area = getLocalBounds();
-    area.removeFromLeft (labelWidth() + tokens::footer::labelGap);
+    area.removeFromLeft (labelWidth() + (labelWidth() > 0 ? tokens::footer::labelGap : 0));
     box.setBounds (area);
 }
 

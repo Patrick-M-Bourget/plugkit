@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <vector>
 
 namespace staple
 {
@@ -19,6 +20,10 @@ public:
     PowerToggleAttachment (Knob& knob, juce::RangedAudioParameter& parameter);
     ~PowerToggleAttachment();
 
+    // Register each directly editable face or ring once. The attachment may
+    // live longer or shorter than the sibling controls it powers.
+    void activateOnEdit (plugkit::ui::KeyboardSlider& slider);
+
     bool isOn() const { return on; }
 
 private:
@@ -26,6 +31,7 @@ private:
     juce::RangedAudioParameter& parameter;
     juce::ParameterAttachment attachment;
     bool on = false;
+    std::vector<juce::Component::SafePointer<plugkit::ui::KeyboardSlider>> sliders;
 };
 
 inline std::unique_ptr<PowerToggleAttachment> attachPowerToggle (Knob& knob, juce::RangedAudioParameter& parameter)

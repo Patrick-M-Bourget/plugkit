@@ -63,7 +63,7 @@ struct PreviewPeak
     double output, rightOutput, input, rightInput, reduction;
 };
 
-// The editor and its study subscribe to one history. Process a deterministic stereo
+// Process a deterministic stereo
 // source in limiter1's 16-sample runs, without opening an audio device.
 struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
@@ -177,21 +177,20 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
         for (size_t ch = 0; ch < outputTaps.size(); ++ch)
             outputPeaks[ch] = outputTaps[ch].read().peakDb;
         const double reduction = ballistics.update (peakReduction, count / 3000.0);
-        for (auto* view : { display.getComponent(), study.getComponent() })
-            if (view != nullptr)
+        if (auto* view = display.getComponent())
+        {
+            view->vuMeter().setLevels (vu.levels());
+            view->setGainReduction (reduction);
+            view->ceilingLine().setTruePeak (truePeak);
+            if (loudness != nullptr)
             {
-                view->vuMeter().setLevels (vu.levels());
-                view->setGainReduction (reduction);
-                view->ceilingLine().setTruePeak (truePeak);
-                if (loudness != nullptr)
-                {
-                    const auto levels = loudness->readLoudness();
-                    view->setLoudness (levels.shortTerm, levels.integrated, unity || delta || loudness->loudnessPaused());
-                }
+                const auto levels = loudness->readLoudness();
+                view->setLoudness (levels.shortTerm, levels.integrated, unity || delta || loudness->loudnessPaused());
             }
+        }
         return count;
     }
-    juce::Component::SafePointer<LimiterDisplay> display, study;
+    juce::Component::SafePointer<LimiterDisplay> display;
     GalleryProcessor& processor;
     OutputParameterReader output;
     plugkit::VuDetector vu;

@@ -82,7 +82,7 @@ TEST_CASE ("Gallery composites respond to independent palette changes without de
     look.setRefinedSurfaces (true);
     for (const auto& info : gallery::pages())
     {
-        if (info.slug == "comp1" || (! info.plugin && info.slug != "editor"))
+        if (info.slug == "comp1" || (! info.plugin && info.slug != "footer"))
             continue;
         for (auto state : { gallery::State::rest, gallery::State::hover, gallery::State::disabled })
             DYNAMIC_SECTION (info.name.toStdString() << " / " << gallery::nameOf (state))
@@ -179,7 +179,9 @@ TEST_CASE ("Gallery actual size scrolls both ways, survives page changes and pre
     gallery::GalleryProcessor processor;
     juce::PropertySet settings;
     const auto& pages = gallery::pages();
-    const auto entry = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "editor"; });
+    CHECK (gallery::pageSlug ("editor") == "footer");
+    CHECK (std::none_of (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "editor"; }));
+    const auto entry = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "footer"; });
     REQUIRE (entry != pages.end());
     const auto index = static_cast<int> (entry - pages.begin());
     const auto findSize = [] (auto& view) {
@@ -226,7 +228,7 @@ TEST_CASE ("Gallery editor binds presets, history, scaling and footer overlays i
     gallery::GalleryView view (processor);
     view.setSize (960, 600);
     const auto& pages = gallery::pages();
-    const auto page = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "editor"; });
+    const auto page = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "footer"; });
     REQUIRE (page != pages.end());
     view.show (static_cast<int> (page - pages.begin()), gallery::State::rest);
     auto* frame = harness::findChild<gallery::preview::Frame> (view);
@@ -726,7 +728,7 @@ TEST_CASE ("Gallery delay keeps beat, feedback and width across Trail and Field"
 }
 
 
-TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
+TEST_CASE ("Gallery limiter links timing, quality and loudness to the editor")
 {
     using namespace plugkit::ui;
     juce::ScopedJuceInitialiser_GUI gui;
@@ -759,30 +761,16 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     undo->onClick();
     CHECK (staple::choiceOf (processor.parameter ("dither")) == 0);
     CHECK (staple::choiceOf (processor.parameter ("shaping")) == 1);
-    auto* tray = harness::findChild<staple::DisplayTray> (page);
-    auto* ceiling = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.hasTray(); });
-    auto* gain = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.valueRides(); });
-    REQUIRE (tray != nullptr);
-    REQUIRE (ceiling != nullptr);
-    REQUIRE (gain != nullptr);
+    CHECK (harness::findChild<staple::FaderColumn> (page) == nullptr);
     processor.set ("limiter_gain", 24);
-    CHECK (gain->fader().getValue() > 23.9);
-    CHECK (gain->tagArea().getRight() <= static_cast<float> (gain->getWidth()));
-    ceiling->fader().setValue (-6, juce::sendNotificationSync);
-    CHECK (std::abs (processor.parameterState().getRawParameterValue ("ceiling")->load() + 6) < 0.01);
-    tray->openTab().onClick();
-    CHECK (ceiling->isTrayOpen());
-    auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
+    auto gain = [&] { return static_cast<double> (processor.parameterState().getRawParameterValue ("limiter_gain")->load()); };
     auto& editor = frame->editor;
-    auto* study = editor.source.study.getComponent();
-    REQUIRE (study != nullptr);
-    study->deltaButton().setToggleState (true, juce::dontSendNotification);
-    study->deltaButton().onClick();
-    REQUIRE (harness::settleUntil ([&] { return editor.display.deltaButton().getToggleState(); }));
+    editor.display.deltaButton().setToggleState (true, juce::dontSendNotification);
+    editor.display.deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return editor.feed->loudnessPaused() && ! editor.targets.match.isEnabled(); }));
     CHECK (editor.feed->plan().state == MatchPlan::State::monitoring);
-    study->deltaButton().setToggleState (false, juce::dontSendNotification);
-    study->deltaButton().onClick();
+    editor.display.deltaButton().setToggleState (false, juce::dontSendNotification);
+    editor.display.deltaButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return ! editor.feed->loudnessPaused(); }));
     CHECK (editor.inputMeter.getName() == "Drive");
     CHECK (editor.inLabel.getName() == "DRIVE");
@@ -801,20 +789,11 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     CHECK (editor.display.getWidth() == wide);
     CHECK (editor.programme.getParentComponent() == &editor.display);
     CHECK (editor.display.getLocalBounds().contains (editor.programme.getBounds()));
-    auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal, frame] (auto& c) {
-        return &c != horizontal && &c != &frame->editor.programme;
-    });
-    REQUIRE (horizontal != nullptr);
-    REQUIRE (vertical != nullptr);
-    REQUIRE (harness::settleUntil ([&] { return std::isfinite (vertical->reading().shortTerm); }));
-    vertical->pauseButton().setToggleState (true, juce::dontSendNotification);
-    vertical->pauseButton().onClick();
-    REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
-    CHECK (vertical->reading().seconds == horizontal->reading().seconds);
-    CHECK (frame->editor.feed->loudnessPaused());
-    auto* studyTarget = harness::findChild<staple::ChoiceChip> (*vertical, [] (auto& c) { return c.getName() == "Target"; });
-    REQUIRE (studyTarget != nullptr);
-    studyTarget->pick (5);
+    REQUIRE (harness::settleUntil ([&] { return std::isfinite (editor.programme.reading().shortTerm); }));
+    editor.programme.pauseButton().setToggleState (true, juce::dontSendNotification);
+    editor.programme.pauseButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return editor.feed->loudnessPaused(); }));
+    editor.targets.target.pick (5);
     CHECK_FALSE (editor.targets.match.isEnabled());
     editor.footer.viewSwitch().onClick();
     CHECK (editor.programme.isVisible());
@@ -827,24 +806,59 @@ TEST_CASE ("Gallery limiter links the loudness tray, meters and fader columns")
     editor.targets.target.pick (3);
     CHECK (editor.targets.match.isEnabled());
     REQUIRE (harness::settleUntil ([&] {
-        return editor.targets.target.getButtonText().contains ("Bcast") && studyTarget->getButtonText().contains ("Bcast");
+        return editor.targets.target.getButtonText().contains ("Bcast");
     }));
     CHECK (std::abs (editor.feed->loudnessTargetLufs() + 23) < 0.001);
     const auto measured = editor.feed->loudest;
     REQUIRE (std::isfinite (measured));
-    const auto previous = gain->fader().getValue();
+    const auto previous = gain();
     editor.targets.match.onClick();
     const auto expectedGain = juce::jlimit (0.0, 24.0, previous - 23 - measured);
     CHECK (std::abs (processor.parameterState().getRawParameterValue ("limiter_gain")->load() - expectedGain) < 0.001);
-    CHECK (std::abs (gain->fader().getValue() - expectedGain) <= 0.05); // Fader displays tenths.
     CHECK_FALSE (std::isfinite (editor.feed->loudest));
     REQUIRE (harness::settleUntil ([&] { return ! editor.targets.match.isEnabled(); }));
     CHECK (staple::helpAt (&editor.targets.target).text.contains ("Play a loud passage"));
     editor.sessionRef.editHistory().undo();
-    CHECK (std::abs (gain->fader().getValue() - previous) < 0.01);
+    CHECK (std::abs (gain() - previous) < 0.01);
     editor.footer.viewSwitch().onClick();
     CHECK (editor.programme.isVisible());
     CHECK (editor.programme.pauseButton().getToggleState());
+}
+
+TEST_CASE ("Gallery meter study links the loudness tray, meters and fader columns")
+{
+    using namespace plugkit::ui;
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::GalleryProcessor processor;
+    const auto& pages = gallery::pages();
+    auto info = std::find_if (pages.begin(), pages.end(), [] (const auto& p) { return p.slug == "meters"; });
+    REQUIRE (info != pages.end());
+    gallery::Page page (*info, processor, gallery::State::rest, 1080);
+    page.applyState();
+    auto* tray = harness::findChild<staple::DisplayTray> (page);
+    auto* ceiling = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.hasTray(); });
+    auto* gain = harness::findChild<staple::FaderColumn> (page, [] (auto& c) { return c.valueRides(); });
+    REQUIRE (tray != nullptr);
+    REQUIRE (ceiling != nullptr);
+    REQUIRE (gain != nullptr);
+    processor.set ("limiter_gain", 24);
+    CHECK (gain->fader().getValue() > 23.9);
+    CHECK (gain->tagArea().getRight() <= static_cast<float> (gain->getWidth()));
+    ceiling->fader().setValue (-6, juce::sendNotificationSync);
+    CHECK (std::abs (processor.parameterState().getRawParameterValue ("ceiling")->load() + 6) < 0.01);
+    tray->openTab().onClick();
+    CHECK (ceiling->isTrayOpen());
+    auto* horizontal = dynamic_cast<LoudnessPanel*> (tray->content());
+    auto* vertical = harness::findChild<LoudnessPanel> (page, [horizontal] (auto& c) {
+        return &c != horizontal;
+    });
+    REQUIRE (horizontal != nullptr);
+    REQUIRE (vertical != nullptr);
+    REQUIRE (harness::settleUntil ([&] { return std::isfinite (vertical->reading().shortTerm); }));
+    vertical->pauseButton().setToggleState (true, juce::dontSendNotification);
+    vertical->pauseButton().onClick();
+    REQUIRE (harness::settleUntil ([&] { return horizontal->pauseButton().getToggleState(); }));
+    CHECK (vertical->reading().seconds == horizontal->reading().seconds);
     horizontal->restartButton().onClick();
     REQUIRE (harness::settleUntil ([&] { return vertical->reading().seconds < 0.01; }));
     horizontal->pauseButton().setToggleState (false, juce::dontSendNotification);
@@ -948,7 +962,10 @@ TEST_CASE ("Gallery main rows align rings, faces and names and drive their linke
         colour->togglePower();
         CHECK (read ("comp_colour_enabled") < 0.5);
         CHECK (std::abs (read ("comp_colour") - 72) < 0.01);
-        colour->togglePower();
+        processor.set ("comp_colour", 64);
+        CHECK (read ("comp_colour_enabled") < 0.5);
+        REQUIRE (colour->commitTypedText ("36"));
+        CHECK (std::abs (read ("comp_colour") - 36) < 0.01);
         CHECK (read ("comp_colour_enabled") > 0.5);
         auto* timing = harness::findChild<plugkit::ui::TimingResponseInset> (page);
         REQUIRE (timing != nullptr);
@@ -1014,13 +1031,14 @@ TEST_CASE ("Gallery footer and help fade into the window without enclosing edges
     int compared = 0;
     for (const auto& info : gallery::pages())
     {
-        if (info.slug == "comp1" || (! info.plugin && info.slug != "editor"))
+        if (info.slug == "comp1" || (! info.plugin && info.slug != "footer"))
             continue;
         CAPTURE (info.slug.toStdString());
         gallery::Page page (info, processor, gallery::State::rest, 1520);
         page.setLookAndFeel (&look);
         page.applyState();
-        auto* footer = harness::findChild<plugkit::ui::PluginFooter> (page);
+        auto* frame = harness::findChild<gallery::preview::Frame> (page);
+        auto* footer = frame ? &frame->editor.footer : harness::findChild<plugkit::ui::PluginFooter> (page);
         REQUIRE (footer != nullptr);
         const auto image = capture (page);
         const auto bounds = page.getLocalArea (footer, footer->getLocalBounds());

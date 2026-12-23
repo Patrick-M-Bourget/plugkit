@@ -29,8 +29,7 @@ scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, f
 | Switches and tabs | ![Switches and tabs](gallery/switches.png) |
 | Tooltips and bottom help bar | ![Tooltips](gallery/tooltips.png) |
 | Meters | ![Meters](gallery/meters.png) |
-| Complete editor | ![Complete editor](gallery/editor.png) |
-| Plugin footer | ![Plugin footer](gallery/footer.png) |
+| Plugin footer and editor shell | ![Plugin footer](gallery/footer.png) |
 | eq1 | ![eq1](gallery/eq1.png) |
 | reverb1 | ![reverb1](gallery/reverb1.png) |
 | limiter1 | ![limiter1](gallery/limiter1.png) |
@@ -245,7 +244,7 @@ plugkit::ui::WetGateBinding::attachTab (tab, panel, picture);
 | `mainPanel::layOut` | `staple/controls/MainPanelRow.h` | Main panel row geometry; hero column 92 px (`heroColumn`). Long end words can clip there. |
 | `compactRow::layOut` | `staple/controls/CompactRow.h` | Compact view's hero row and meters; column 160 px. Hero-size knobs need this, not `heroColumn`. |
 | `ControlGroups` | `staple/controls/ControlGroups.h` | Captioned groups with hairlines, for a tray or Compact strip; keep cells about 64 px. |
-| `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at the bottom left of the isolated Limiter1 fader study reveals a card of controls. |
+| `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at the bottom left of **Meters → Faders and loudness meters** reveals a card of controls. |
 | `FaderColumn` | `staple/controls/FaderColumn.h` | Edge fader at a display's left; `setValueRides` puts the value on a tag beside the thumb. |
 | `EnvelopeInset` | `staple/controls/EnvelopeInset.h` | An envelope's rise/hold/fall in a display corner with a handle per part (gate1's Timing inset). |
 | `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
@@ -315,8 +314,8 @@ panel.setAnchor ({ getWidth() / 2, getHeight() - 36 });
 With Comp1 checked out, the page runs the production engine and editor. The five-knob study instantiates the same `MainPanel` with the live processor and level history. Without the checkout, the page shows isolated controls and diagrams only.
 
 - Attack and Release set timing. Hold surrounds Release and Knee surrounds Ratio. Threshold shows dB and carries a passive gain reduction ring. Auto Threshold sits on the left and Learn on the right.
-- Colour uses `attachPowerToggle`. Click the centre or press Space to compare at the stored amount. Drag to adjust, double-click the rim to reset or double-click the readout to enter a number. Bypass keeps power reachable and locks amount gestures.
-- Both views keep Key Listen, Stereo Placement and Character above the graph. The footer places Key directly after Input and keeps processing mode beside Output.
+- Colour uses `attachPowerToggle`. Click the centre or press Space to compare at the stored amount. Drag to adjust, double-click the rim to reset or double-click the readout to enter a number. Changing the stored amount activates Colour in the same undo step. Use `PowerToggleAttachment::activateOnEdit` for the dial. Noise1 also uses this for Hum Frequency, Depth and their rings.
+- Both views keep Key Listen above the graph and Key beside Input. The right side of the footer holds Processing Mode, Character, Stereo Placement on stereo tracks, then Output. Open Processing Mode for the actual host delay.
 - The separate Transfer curve and Detection EQ studies use a generated sweep. Their parameter edits reach the live editor. The sweep and the timing study's envelopes are illustrations. For actual detector levels, gain reduction and timing response use the editor.
 
 ## Compressor timing
@@ -377,7 +376,7 @@ Every product and the starter template use the same footer. Drag **In** at the f
 | Multiple related settings | `FooterReadout` and a popover | Summarize the current settings. Limiter1 opens `QualityPopover` from the true peak and oversampling summary. |
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
-Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Stereo Placement and Character in Comp1, Time Change in Delay1, and Quality in Noise1. Comp1 omits both label captions above the graph and retains their accessible names. For standalone choices inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
+Keep the label separate from the selected value. The same selector shows Scroll and OUT in Limiter1, Source in Gate1, Stereo Placement and Character in Comp1, Time Change in Delay1, and Quality in Noise1. Comp1 uses value-only footer selectors for Character and Stereo Placement. Both retain accessible names. Reserve the placement glyph with `reserveIcon` so narrow layouts keep its padding. For standalone choices inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
 
 Use `PluginFooter::Config::standardOutput` for the Output popover and optional measured Auto Gain. It reads the same parameter IDs as the popover and keeps silence at the bottom of the gain range. The presence of `input_gain` and `input_pan` adds the input tray. A `mix` parameter in percent adds the blend knob. EQ1 and Comp1 supply their own `read` callbacks for the EQ estimate and parallel signal.
 

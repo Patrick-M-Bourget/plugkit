@@ -2,7 +2,7 @@
 
 Use **Hum** for pitched buzz, **Denoise** for steady background noise and **Expand** for spill in pauses. Start with the stage that addresses the sound you hear. Noise1 opens in **Monitor** with Denoise on and Amount at 50%. Hum and Expand start off. On a fresh insert you hear the original signal with 1,024 samples of delay until you learn a profile or turn on another stage.
 
-Click the power symbol on **Depth** for Hum, **Amount** for Denoise or **Threshold** for Expand. Drag the face to adjust a value. Switching a stage off dims its controls and keeps its settings. With the knob focused, press **Space** or **Return** to toggle the stage and **F2** to enter a value while it’s on.
+Click the power symbol on **Depth** for Hum, **Amount** for Denoise or **Threshold** for Expand. Drag the face to adjust a value. Switching a stage off dims its controls and keeps its settings. With the knob focused, press **Space** or **Return** to toggle the stage and **F2** to enter a value. Hum accepts edits while off. Enable Denoise or Expand before editing their settings.
 
 ![Noise1 editor](images/noise1.png)
 
@@ -14,7 +14,7 @@ Choose the problem you hear. **Hum** and **Expand** work without a profile in al
 
 ### Pitched buzz
 
-Turn on **Hum** and choose **Static** for a constant buzz. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. While the audio plays, tune for the quietest buzz and compare with Hum off. If bass notes lose body, reduce Depth.
+For a constant buzz, leave Hum in **Static** and move **Frequency** or **Depth** to turn it on. Focus Frequency and press **5** for 50 Hz or **6** for 60 Hz. If the frequency is already correct, click the power symbol on Depth. While the audio plays, tune for the quietest buzz and compare with Hum off. If bass notes lose body, reduce Depth.
 
 ### Steady hiss
 
@@ -29,7 +29,7 @@ Turn on **Expand**. Start at 2:1 with 6 dB Range. Raise Threshold until the gaps
 
 For any route, match the perceived level using Output. Compare with the header power button on a loud phrase and a quiet one.
 
-The Gallery runs the plugin on a generated signal with a 60 Hz hum. Turn on Hum at Depth, focus Frequency and try **50 Hz**, then **60 Hz** and watch the harmonic markers move. **Listen Removed** routes the difference to the right meter. The Gallery runs silently. In your DAW, listen for the buzz in the removed signal and check that you can still hear the bass clearly in the mix.
+The Gallery runs the plugin on a generated signal with a 60 Hz hum. With Hum off, focus Frequency and press **5** to turn it on at **50 Hz**. Press **6** for **60 Hz** and watch the harmonic markers move. **Listen Removed** routes the difference to the right meter. The Gallery runs silently. In your DAW, listen for the buzz in the removed signal and check that you can still hear the bass clearly in the mix.
 
 During Learn, the Gallery supplies three seconds of background alone. It simulates a host restart only for Quality changes.
 
@@ -61,6 +61,8 @@ The graph compares Input with the profile. During Learn the capture trace is pro
 
 ### Hum
 
+Changing Frequency, Depth, either outer ring or Hum mode turns Hum on. One Undo restores both the previous value and the off state. Clicking the power symbol on Depth lets you compare without retuning. An unchanged value leaves Hum off. If you are learning a profile, finish the capture before changing Hum.
+
 **Static** holds fixed notches at the fundamental and its multiples. **Gated** engages individual notches according to detection. **Adaptive** tracks a drifting fundamental. Start with Static for a constant buzz. Use Adaptive when the peaks wander.
 
 | Control | Range | Default | What to listen for |
@@ -78,7 +80,7 @@ Turn the face of **Frequency** to tune the fundamental. Use its outer ring for *
 
 You can adjust and automate **Frequency**, **Q**, **Depth**, **Harmonics**, **Gate floor** and **Hum hysteresis** during playback. Changing Hum keeps the same latency. In Adaptive mode Frequency sets the starting point and the display follows the tracked pitch.
 
-[Retuning Hum during Listen Removed](images/noise1-live-hum.png)
+[Retuning Hum during Listen Removed](images/noise1-live-hum.png) · [First edit at 50 Hz](images/noise1-hum-edit.png)
 
 Finish tuning before you press Learn. A Hum change during capture cancels that measurement and keeps the previous profile. If you see **Hum changed. Relearn**, restore the Hum settings used for that profile or learn again once the controls have settled.
 

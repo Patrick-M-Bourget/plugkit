@@ -24,8 +24,8 @@ namespace plugkit::ui
 // Input comes first when input_gain and input_pan exist. Then the plugin's left items (its FooterSelectors, a readout), left to right; at the far right the UI Scale
 // menu, the view icon (ViewSwitch) before it when the plugin has a Compact view, the Output readout,
 // draggable as Output Gain, which opens the output popover (OutputPopover) when the plugin has one, and before it the
-// plugin's right items, left to right. Tab goes left to right. Left items take their ideal
-// width, or what is left of the row; the right ones are laid out first. Named "Footer".
+// plugin's right items, left to right. Tab goes left to right. Both groups share space, shortening readouts
+// before tightening selector padding. Named "Footer".
 //
 // On the editor's tick it reads the plugin (Config::read): the Output readout shows the level the plugin gives
 // (outputReadoutText) and reads as not applied while it says so (Global Bypass). A plugin with items of its own to
@@ -64,7 +64,7 @@ public:
 
     // Tab visits Input, the left items, then the right items in insertion order, then Output.
     void addLeft (juce::Component& item, std::function<int()> idealWidth);
-    void addRight (juce::Component& item, std::function<int()> idealWidth);
+    void addRight (juce::Component& item, std::function<int()> idealWidth, std::function<int()> compactWidth = {});
     template <typename Item>
     void addLeft (Item& item)
     {
@@ -112,6 +112,9 @@ private:
     {
         juce::Component* component;
         std::function<int()> idealWidth;
+        std::function<int()> compactWidth = {};
+        bool visible = true;
+        int width = 0;
     };
 
     void tick (double seconds) override;
