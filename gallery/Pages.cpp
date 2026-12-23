@@ -9,7 +9,6 @@
 #include "plugkit/ui/staple/controls/ControlStrip.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "DelayPreview.h"
-#include "plugkit/ui/SetTogether.h"
 #include "EqPreview.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "CompressorPreview.h"
@@ -657,8 +656,7 @@ StudyFrame& studyFrame (PageContext& page, Specimen& s, const juce::String& name
     return s.make<StudyFrame> (page.processor, std::move (config), name);
 }
 
-StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, preview::StereoOutput* levels = nullptr,
-                        staple::WheelDots* styleDots = nullptr)
+StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name, preview::StereoOutput* levels = nullptr)
 {
     using namespace plugkit::ui;
     auto& frame = studyFrame (page, s, name);
@@ -694,18 +692,6 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     if (name == "delay1")
     {
         auto& history = frame.session.editHistory();
-        jassert (styleDots != nullptr);
-        if (styleDots) styleDots->onPick = [&p, &history] (int index) {
-            // Delay1's Style voicings, with the end stops representing disabled filters.
-            constexpr float cuts[] { 20, 80, 120, 300 }, tones[] { 20000, 6000, 3500, 3000 };
-            auto value = [&p] (const char* id, float plain) {
-                auto& parameter = p.parameter (id);
-                return NewValue { &parameter, parameter.convertTo0to1 (plain) };
-            };
-            history.beginTransaction();
-            setTogether ({ value ("delay_style", static_cast<float> (index)), value ("lowcut", cuts[index]), value ("delay_tone", tones[index]) });
-            history.endTransaction();
-        };
         auto& change = s.make<FooterSelector> (p.parameter ("delay_change"), history, "Time Change");
         auto& stereo = s.make<FooterSelector> (p.parameter ("delay_mode"), history, "");
         auto& start = s.make<FooterSelector> (p.parameter ("delay_start"), history, "Start");
@@ -764,7 +750,7 @@ double sidechainLevel (int tick)
     return std::max (-90.0, -5.0 - ((tick + 8) % 15) * 8.0);
 }
 
-std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delayDials (PageContext& page, Specimen& s, int width, int height,
+std::pair<staple::SlideOutPanel&, staple::ParameterRing&> delayDials (PageContext& page, Specimen& s, int width, int height,
                                    staple::IconButton& tap, staple::IconButton& sync,
                                    plugkit::ui::DelayVisualizer& view, preview::StereoOutput& levels)
 {
@@ -918,7 +904,7 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
     view.setCoveredBottom (staple::ControlStrip::coveredDisplay (refined::wheelCompact));
     studyMeter (s, width, strip.getY(), levels, page.processor.wetListen);
     if (page.state == State::hover) s.setOnShown ([&tab] { tab.setOpen (true); });
-    return { panel, time, duck };
+    return { panel, duck };
 }
 
 staple::IconButton& freezeButton (PageContext& page, Specimen& s, const char* id, juce::Rectangle<int> bounds, const char* help)
@@ -998,7 +984,7 @@ void delayPage (PageContext& page)
         constexpr int width = 1000, height = 510;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
                             page.hasLiveEditor ? "In Dual, select Left or Right to edit that side with Time or the first echo. Drag BPM to simulate host tempo. Frequency shows four filter passes. Echoes are generated."
-                            : "Style dots on Time also set Low Cut and Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (width), shellHeight (height));
+                            : "Try the Style dots on Time without changing Low Cut or Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (width), shellHeight (height));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
         page.processor.set ("delay_tone", 20000);
@@ -1073,18 +1059,10 @@ void delayPage (PageContext& page)
         if (page.state == State::hover)
             view.setView (DelayVisualizer::View::field);
         s.setHoverTarget (view.timeControl());
-        auto [panel, time, duck] = delayDials (page, s, width, height, tap, sync, view, audio.output);
+        auto [panel, duck] = delayDials (page, s, width, height, tap, sync, view, audio.output);
         feed.duckRing = &duck;
-        auto* frame = page.hasLiveEditor ? nullptr : &mountStudy (page, s, "delay1", &audio.output, time.choiceDots());
+        auto* frame = page.hasLiveEditor ? nullptr : &mountStudy (page, s, "delay1", &audio.output);
         auto& edits = frame ? frame->session.editHistory() : studyEdits (page, s);
-        if (page.liveEditor)
-        {
-            // Use the real Style action so changes to voicings cannot drift from the product.
-            auto* dots = descendant<staple::WheelDots> (*page.liveEditor);
-            jassert (dots && time.choiceDots());
-            if (dots && time.choiceDots())
-                time.choiceDots()->onPick = [dots] (int index) { dots->pick (index); };
-        }
         auto& power = s.make<staple::IconButton> ("Gate", Icon::power);
         bindWetGate (page, s, panel, power, edits, "delay_");
         panel.threshold().readLevel = [&feed] { return feed.keyDb; };

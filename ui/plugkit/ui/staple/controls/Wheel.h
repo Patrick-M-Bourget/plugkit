@@ -44,8 +44,6 @@ public:
     float position() const { return stepless ? at : static_cast<float> (choice); }
     bool hasStops() const { return stepless; }
     // Picks a choice, or jumps to a stop, as a click on its dot does.
-    // A product choice can update several parameters in one transaction, like its menu.
-    std::function<void (int)> onPick;
     void pick (int index);
     // With stops: the value a point on the arc stands for, from the nearest point on the line through the dots.
     float positionAt (juce::Point<float> point) const;

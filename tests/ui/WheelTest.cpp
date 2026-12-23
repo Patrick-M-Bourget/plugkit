@@ -245,14 +245,11 @@ TEST_CASE ("Wheel dots take a press up to half their hit size from a centre, and
     host.set (TestProcessor::placementId, 2.0f);
     host.settle();
     CHECK (dots.chosen() == 2);
-    int applications = 0;
-    dots.onPick = [&] (int) { ++applications; };
     dots.pick (2);
     dots.mouseDown (harness::mouseEvent (dots, dots.centreOf (1), juce::ModifierKeys::rightButtonModifier));
-    CHECK (applications == 0);
+    CHECK (dots.chosen() == 2);
     dots.pick (3);
-    CHECK (applications == 1);
-    dots.onPick = {};
+    CHECK (juce::roundToInt (host.value (TestProcessor::placementId)) == 3);
     // A press exactly half a hit-size from a dot's centre takes it; one beyond takes nothing.
     dots.mouseDown (harness::mouseEvent (dots, { 17.0f, 10.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (dots.chosen() == 0);

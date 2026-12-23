@@ -175,6 +175,8 @@ public:
             {
                 g.setFont (staple::readoutLabelFont());
                 g.drawText (shownName (reading), juce::Rectangle<float> { 0.0f, bar.getCentreY() - 9.0f, 76.0f, 18.0f }, juce::Justification::centredLeft, false);
+                // The selected reading already has the large value beside the bars.
+                if (reading == panel.shownReading) continue;
                 g.setFont (staple::readoutValueFont());
                 g.setColour (colour::text1);
                 const auto value = std::isfinite (lufs) ? valueText::lufs (lufs) : juce::String::charToString (0x2014);
@@ -674,6 +676,9 @@ void LoudnessPanel::paintSummary (juce::Graphics& g) const
     g.setFont (staple::readoutLabelFont());
     if (wrapProposal() || row.getWidth() > 290)
         g.drawText ("Target", row.removeFromRight (44), juce::Justification::centredRight, false);
+    // The tabs already identify a listening hold. Keep recovery instructions
+    // available on Target, Match and the accessible description of the meters.
+    if (monitoring() && (monitor == Monitor::unity || monitor == Monitor::delta || monitor == Monitor::both)) return;
     if (wrapProposal())
         row = getLocalBounds().removeFromBottom (60).removeFromTop (30).withLeft (bars->getX());
     g.drawText (matchPreview(), row, juce::Justification::centred, false);

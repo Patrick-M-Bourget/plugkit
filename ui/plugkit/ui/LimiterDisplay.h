@@ -47,7 +47,7 @@ public:
     void showVu (bool enabled) { select (enabled ? 1 : 0); }
     void showLoudness (bool enabled) { select (enabled ? 2 : 0); }
     std::function<void (int)> onViewChanged;
-    // Programme readings occupy the spare space to the left of Ceiling, outside the dB plot.
+    // Keep readings accessible on Level. Only a measurement hold needs visible status beside the tabs.
     void setLoudness (double shortTerm, double integrated, bool held);
     juce::String stateText() const { return state; }
     static juce::String stateTextFor (double gainReductionDb);
@@ -75,8 +75,7 @@ private:
     void updateMonitorHelp();
     juce::Rectangle<int> topBar() const;
     juce::Rectangle<int> loudnessBounds() const;
-    bool wrapReadings = false;
-    void paintLoudness (juce::Graphics&) const;
+    void paintHold (juce::Graphics&) const;
 
     void select (int view);
     Monitor monitor;
@@ -92,7 +91,7 @@ private:
     int rangeIndex = 0;
     juce::String state;
     bool limiting = false;
-    juce::String shortTermText, integratedText, holdText;
+    juce::String holdText;
 };
 
 } // namespace plugkit::ui

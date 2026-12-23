@@ -437,15 +437,27 @@ TEST_CASE ("Limiter display separates loudness from peak scale and indicates hel
     plugkit::ui::LimiterDisplay display (graph, host.processor.parameterOf (TestProcessor::thresholdId),
                                          { [] { return false; }, [] { return false; }, [] { return true; }, [] (bool) {}, [] (bool) {} });
     display.setSize (680, 310);
+    const auto statusVisible = [&] {
+        const auto bounds = display.views().getBounds().withX (display.views().getRight() + 16).withWidth (110);
+        const auto image = display.createComponentSnapshot (bounds);
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt (x, y).getAlpha() > 0) return true;
+        return false;
+    };
     display.setLoudness (-13.2, -14.2, true);
     CHECK_FALSE (graph.hasLoudnessLine());
     CHECK (graph.getDescription().contains ("13.2 LUFS"));
     CHECK (graph.getDescription().contains ("14.2 LUFS"));
     CHECK (graph.getDescription().contains ("Held"));
+    CHECK (statusVisible());
     display.setLoudness (-13.2, -std::numeric_limits<double>::infinity(), false);
     CHECK_FALSE (graph.getDescription().contains ("14.2 LUFS"));
     CHECK_FALSE (graph.getDescription().contains ("inf"));
     CHECK_FALSE (graph.getDescription().contains ("Held"));
+    CHECK_FALSE (statusVisible());
+    display.setView (1);
+    CHECK_FALSE (statusVisible());
 }
 
 TEST_CASE ("A combined Ceiling Line is one line, up louder")

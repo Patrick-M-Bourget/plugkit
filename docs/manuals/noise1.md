@@ -99,7 +99,7 @@ Finish tuning before you press Learn. A Hum change during capture cancels that m
 
 [Learning a profile](images/noise1-learn.png) · [Learned profile](images/noise1-profile.png)
 
-The centre wheel always displays **Amount**. Click the power symbol above the percentage to toggle Denoise. While it’s on, adjust Amount, Sensitivity, Floor and the footer **Algorithm** even before learning. These settings apply to the sound once a compatible profile is active in Monitor or Studio.
+The centre wheel always displays **Amount**. Click the power symbol above the percentage to toggle Denoise. While it’s on, adjust Amount, Sensitivity, Floor and the footer **Algorithm** even before learning. These settings apply to the sound once a compatible profile is active in Monitor or Studio. Live skips Denoise, so you can choose an algorithm in advance without changing what you hear. While a Quality change is pending, the Algorithm helper describes the mode still running. Turning off Denoise dims Algorithm and keeps your selection.
 
 Watch the prompt above the graph. In Live, choose Monitor or Studio to use Learn. If a Quality change is pending, wait for the host to apply it. You can learn with Denoise off and switch it on later. Clearing the profile leaves your settings in place.
 

@@ -149,7 +149,7 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
         return active && std::isfinite (lufs) ? valueText::lufs (lufs) : juce::String::charToString (0x2014) + " LUFS";
     };
     const auto nextShort = reading (shortTerm), nextIntegrated = reading (integrated);
-    juce::String nextHold;
+    juce::String status, audibleMode;
     if (held)
     {
         using Mode = LoudnessPanel::Monitor;
@@ -163,58 +163,32 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
         if (programme) programme->setMonitor (mode);
         if (active && mode != Mode::bypass)
         {
+            status = unityOn || deltaOn || (programme && programme->monitoring()) ? "LUFS held" : "LUFS paused";
             if (unityOn || deltaOn)
-                nextHold = (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta") + juce::String::fromUTF8 (" · LUFS held");
-            else
-                nextHold = programme && programme->monitoring() ? "LUFS held" : "LUFS paused";
+                audibleMode = (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta") + juce::String::fromUTF8 (" · ");
         }
     }
-    if (holdText == nextHold && shortTermText == nextShort && integratedText == nextIntegrated) return;
-    shortTermText = nextShort;
-    integratedText = nextIntegrated;
-    const bool holdChanged = holdText != nextHold;
-    holdText = nextHold;
-    if (holdChanged) tabs.setDescription (holdText);
-    const auto readings = "Short Term " + shortTermText + ", Integrated " + integratedText;
-    peaks.setDescription (holdText.isEmpty() ? readings : "Held readings. " + readings + ". " + holdText);
-    if (holdChanged && tabs.chosen() == 2) repaint (loudnessBounds());
-    if (tabs.chosen() != 2)
-        repaint (wrapReadings ? peaks.getBounds().withY (ceiling.getY() + ceilingRoom).withHeight (ceilingRoom)
-                              : loudnessBounds());
+    const auto detail = audibleMode + status;
+    if (tabs.getDescription() != detail) tabs.setDescription (detail);
+    if (holdText != status)
+    {
+        holdText = status;
+        repaint (loudnessBounds());
+    }
+    // Preserve the numerical readings for screen readers without animating
+    // a second set of meters between the tabs and the editable Ceiling.
+    const auto readings = "Short Term " + nextShort + ", Integrated " + nextIntegrated;
+    const auto description = holdText.isEmpty() ? readings : "Held readings. " + readings + ". " + detail;
+    if (peaks.getDescription() != description) peaks.setDescription (description);
 }
 
-void LimiterDisplay::paintLoudness (juce::Graphics& g) const
+void LimiterDisplay::paintHold (juce::Graphics& g) const
 {
-    auto row = loudnessBounds();
-    if (shortTermText.isEmpty()) return;
-    const bool detailed = tabs.chosen() == 2;
-    if (wrapReadings && ! detailed)
-        row = { tabs.getX(), ceiling.getY() + ceilingRoom, getWidth() - tabs.getX(), static_cast<int> (CeilingLine::pillHeight) };
-    if (holdText.isNotEmpty())
-    {
-        // Keep the audible mode in the same position on every tab. When space
-        // is tight, drop the hold explanation before dropping the mode.
-        const auto font = staple::readoutLabelFont();
-        const auto mode = holdText.upToFirstOccurrenceOf (juce::String::fromUTF8 (" · "), false, false);
-        const auto label = staple::textWidth (font, holdText) + 12 <= row.getWidth() ? holdText : mode;
-        g.setFont (font);
-        g.setColour (mode == holdText ? colour::text2 : colour::text1);
-        g.drawText (label, row.removeFromLeft (staple::textWidth (font, label) + 12), juce::Justification::centredLeft, false);
-    }
-    if (detailed) return;
-    const bool narrow = row.getWidth() < 310;
-    const auto draw = [&] (const juce::String& label, const juce::String& value) {
-        if (row.getWidth() < (narrow ? 98 : 148)) return;
-        g.setFont (staple::readoutLabelFont());
-        g.setColour (colour::text2);
-        g.drawText (label, row.removeFromLeft (narrow ? 14 : 64), juce::Justification::centredLeft, false);
-        g.setFont (staple::readoutValueFont());
-        g.setColour (colour::text1);
-        g.drawText (value, row.removeFromLeft (84), juce::Justification::centredLeft, false);
-        row.removeFromLeft (narrow ? 4 : 12);
-    };
-    draw (narrow ? "S" : "Short Term", shortTermText);
-    draw (narrow ? "I" : "Integrated", integratedText);
+    if (holdText.isEmpty()) return;
+    // The two latching footer buttons already identify the audible signal.
+    g.setFont (staple::readoutLabelFont());
+    g.setColour (colour::text2);
+    g.drawText (holdText, loudnessBounds(), juce::Justification::centredLeft, false);
 }
 
 void LimiterDisplay::updateDisplayLabel()
@@ -327,13 +301,7 @@ void LimiterDisplay::resized()
     tabs.setBounds (juce::roundToInt (PeakHistoryGraph::labelsLeft), rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
     if (programme) programme->setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (16, 4));
     ceiling.setBounds (getLocalBounds().withTrimmedTop (rowY));
-    // Keep the Ceiling entry on the tab row. Reserve another row when two
-    // abbreviated readings (98 + 4 + 98 px) and the longest hold reason cannot fit.
-    const int holdWidth = staple::textWidth (staple::readoutLabelFont(), juce::String::fromUTF8 ("Unity + Delta · LUFS held")) + 12;
-    wrapReadings = loudnessBounds().getWidth() < 200 + holdWidth;
-    const int offset = wrapReadings ? 2 * ceilingRoom : ceilingRoom;
-    ceiling.setGraphTop (static_cast<float> (offset));
-    peaks.setBounds (getLocalBounds().withTrimmedTop (offset + rowY));
+    peaks.setBounds (getLocalBounds().withTrimmedTop (ceilingRoom + rowY));
     vu.setBounds (peaks.getBounds().reduced (6, 0));
     if (unity.getParentComponent() != this) return;
 
@@ -353,7 +321,7 @@ void LimiterDisplay::resized()
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)
 {
-    EditorShell::paintSignal (*this, g, [&] { paintLoudness (g); });
+    EditorShell::paintSignal (*this, g, [&] { paintHold (g); });
     // The assembled editor has a dedicated GR meter and peak readout.
     if (unity.getParentComponent() != this || EditorShell::signalActivity (*this) <= 0) return;
     const auto bar = topBar().reduced (topBarSide, 0).toFloat();

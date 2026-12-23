@@ -7,7 +7,7 @@
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/Help.h"
 #include "GalleryProcessor.h"
-#include <array>
+#include "plugkit/ui/LoudnessTargetText.h"
 
 namespace gallery::preview
 {
@@ -18,10 +18,11 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
     {
         meter.prepare (48000, 2);
     }
-    // Same ordering as limiter1 Settings.h. Off has no finite target.
-    static constexpr std::array<double, 6> levels { -14, -16, -16, -23, -9, plugkit::loudness::silence };
-    static constexpr std::array<const char*, 6> names { "Strm", "Apple", "Pod", "Bcast", "Loud", "" };
-    juce::String shortName() const { return names.at (static_cast<size_t> (target.getIndex())); }
+    const plugkit::loudness::TargetInfo& targetInfo() const
+    {
+        return plugkit::loudness::targets.at (static_cast<std::size_t> (target.getIndex()));
+    }
+    juce::String shortName() const { return targetInfo().shortName; }
     juce::AudioParameterChoice& target;
     juce::RangedAudioParameter &gain, &mix, &autoGain;
     double loudest = plugkit::loudness::silence;
@@ -38,7 +39,7 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
         meter.resetIntegrated();
         loudest = plugkit::loudness::silence;
     }
-    double loudnessTargetLufs() const override { return levels.at (static_cast<size_t> (target.getIndex())); }
+    double loudnessTargetLufs() const override { return targetInfo().lufs; }
     plugkit::ui::MatchPlan plan() const
     {
         if (monitoring) return { plugkit::ui::MatchPlan::State::monitoring };
@@ -70,25 +71,8 @@ private:
 // Wiring only. The production LoudnessPanel owns the layout in both orientations.
 struct LoudnessBindings
 {
-    static staple::ChoiceChip::Config labels (LoudnessFeed& feed)
-    {
-        staple::ChoiceChip::Config config;
-        config.text = [] (int index) {
-            const auto i = static_cast<size_t> (index);
-            const auto db = LoudnessFeed::levels.at (i);
-            if (! std::isfinite (db)) return juce::String ("Off");
-            return juce::String::fromUTF8 ("−") + juce::String (-db, 0) + " (" + LoudnessFeed::names.at (i) + ")";
-        };
-        config.item = [&feed] (int index) {
-            const auto db = LoudnessFeed::levels.at (static_cast<size_t> (index));
-            if (! std::isfinite (db)) return juce::String ("Off");
-            return feed.target.choices[index] + juce::String::fromUTF8 (" −") + juce::String (-db, 0);
-        };
-        return config;
-    }
-
     LoudnessBindings (plugkit::ui::LoudnessPanel& panel, LoudnessFeed& feed, plugkit::ui::EditHistory& history)
-        : target (feed.target, history, labels (feed)),
+        : target (feed.target, history, plugkit::ui::loudnessTargetLabels()),
           source (feed), display (panel), follow (feed.target, [this] (float) { refresh(); })
     {
         match.setCompact (std::nullopt);
