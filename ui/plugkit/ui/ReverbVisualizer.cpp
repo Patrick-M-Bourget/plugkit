@@ -55,7 +55,6 @@ constexpr std::size_t mostReadings = 3200;
 // At the bottom right while Freeze holds, kept short so it stays clear of the time axis's labels.
 const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE TAIL HOLDS");
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
-const juce::String upDownArrow = juce::String::fromUTF8 ("\xe2\x86\x95");
 // Tail's margins around its plot: the switch row above, the L and R labels at its left, the time labels below.
 constexpr float marginTop = 46.0f, marginLeft = 34.0f, marginRight = 18.0f, marginBottom = 24.0f;
 // How far the input's picture, and a tail that runs the whole span, take to fade out at the span's end.
@@ -290,7 +289,6 @@ ReverbVisualizer::ReverbVisualizer (Parameters p, bool withFrequency)
         };
         h->onLetGo = [this] {
             nodeNames.towards (1.0f);
-            readoutSide.reset();
             heldSpan.reset();
             layOut();
             repaint();
@@ -328,7 +326,6 @@ void ReverbVisualizer::setView (View next)
 {
     if (next != view())
     {
-        readoutSide.reset();
         nodeNames.jump (1.0f);
     }
     if ((decayHandle.dragAxis() == Handle::Axis::vertical) != (next == View::field))
@@ -1132,7 +1129,6 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
     using Box = juce::Rectangle<float>;
     const auto safe = controlArea().reduced (2.0f);
     const auto labelFont = staple::readoutLabelFont();
-    const auto valueFont = staple::readoutValueFont();
     const auto tint = accent();
     const bool field = view() == View::field;
     // One pass over the existing handles. Both Width arrows share a parameter
@@ -1140,13 +1136,9 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
     const auto isWidth = [this] (const Handle* h) { return h == &widthLeft || h == &widthRight; };
     std::array<Box, 2 * nodeCount + 3> occupied {};
     std::size_t used = 0;
-    const auto fits = [&] (Box box)
-    {
-        return safe.contains (box) && std::none_of (occupied.begin(), occupied.begin() + used,
-                                                    [box] (Box other) { return box.intersects (other); });
-    };
+    const auto space = [&] { return LabelSpace { safe, { occupied.data(), used } }; };
+    const auto* active = readoutHandle();
     const Node* selected = nullptr;
-    int priority = 0;
     for (const auto& node : nodes)
     {
         auto* h = node.handle;
@@ -1154,18 +1146,12 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
             continue;
         occupied[used++] = isWidth (h) ? floor.widthGrab (h == &widthRight)
                                        : Box (2 * hitRadius, 2 * hitRadius).withCentre (h->centre());
-        const int rank = h->isDragged() ? 3 : h->isHovered() ? 2 : h->hasKeyboardFocus (false) ? 1 : 0;
-        if (rank > priority)
-        {
-            selected = &node;
-            priority = rank;
-        }
+        if (h == active) selected = &node;
     }
-    auto* active = selected ? selected->handle : nullptr;
     const auto opacity = hintAlpha() * nodeNames.value() * (active ? 0.48f : 1.0f);
     if (field)
     {
-        floor.paintWidth (g, {}, active == &widthLeft, active == &widthRight, tint, hintAlpha());
+        floor.paintWidth (g, active == &widthLeft, active == &widthRight, tint, hintAlpha());
         occupied[used++] = Box (80, 18).withCentre (floor.inputPoint().translated (
             0, FieldFloor::inputRadius (history.shownInputDb()) + 9));
     }
@@ -1194,80 +1180,21 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
     if (view() == View::room)
         occupied[used++] = Box (26, 26).withCentre (soundPoint());
 
-    // Prefer the same side throughout a gesture. A label can yield to a neighbouring
-    // node, but the live value always gets first choice of the available space.
-    const auto position = [&] (Handle& h, float w, float height, bool live)
+    const auto preferred = [this] (const Handle* h)
     {
-        const auto p = h.centre();
-        const auto box = Box (std::min (w, safe.getWidth()), height).withCentre (p).constrainedWithin (safe);
-        std::array candidates { box.withY (p.y - 15 - height), box.withY (p.y + 15),
-                                box.withX (p.x + 15), box.withX (p.x - 15 - box.getWidth()) };
-        // Keep the names outside the envelope and off the dotted Pre-delay line.
-        if (&h == &lowDecayHandle || &h == &highDecayHandle)
-        {
-            std::swap (candidates[0], candidates[1]);
-            if (! live)
-            {
-                // High Decay sits inside the low band. Clear its outer silhouette too.
-                const auto edge = contourPoint (std::max (0.0, timeAtX (box.getX()) - preDelaySeconds()));
-                const float below = 2 * plotArea().getCentreY() - edge.y + 5;
-                candidates[0].setY (std::max (candidates[0].getY(), below));
-            }
-        }
-        if (isWidth (&h))
-        {
-            const bool left = &h == &widthLeft;
-            candidates[0].setX (left ? p.x - 18 : p.x + 18 - box.getWidth());
-        }
-        if (&h == &preDelayHandle || &h == &distanceHandle || &h == &swirlHandle || &h == &sizeHandle)
-            std::swap (candidates[0], candidates[2]);
-        if (live && readoutSide && fits (candidates[*readoutSide]))
-            return candidates[*readoutSide];
-        for (std::size_t i = 0; i < candidates.size(); ++i)
-            if (fits (candidates[i]))
-            {
-                if (live && h.isDragged())
-                    readoutSide = i;
-                return candidates[i];
-            }
-        // Crowded short tails can leave a gap just beyond an adjacent node.
-        if (live)
-            for (float shift = 8; shift < std::max (safe.getWidth(), safe.getHeight()); shift += 8)
-                for (auto candidate : { box.translated (0, -shift), box.translated (0, shift),
-                                        box.translated (shift, 0), box.translated (-shift, 0) })
-                    if (fits (candidate))
-                        return candidate;
-        return Box {};
+        if (h == &lowDecayHandle || h == &highDecayHandle) return Placement::below;
+        if (h == &widthLeft) return Placement::leftArrow;
+        if (h == &widthRight) return Placement::rightArrow;
+        if (h == &preDelayHandle || h == &distanceHandle || h == &swirlHandle || h == &sizeHandle)
+            return Placement::right;
+        return Placement::above;
     };
 
     Box liveArea;
-    if (active != nullptr)
+    if (selected)
     {
-        const auto text = (this->*selected->readout)();
-        const auto label = text.upToFirstOccurrenceOf (middleDot, false, false);
-        const auto value = text.fromFirstOccurrenceOf (middleDot, false, false);
-        const float nameWidth = static_cast<float> (staple::textWidth (labelFont, label));
-        const auto bubble = position (*active, nameWidth + static_cast<float> (staple::textWidth (valueFont, value)) + 44.0f, pillHeight, true);
-        if (! bubble.isEmpty())
-        {
-            liveArea = bubble.expanded (4);
-            g.setColour (staple::LookAndFeel::surface (*this, colour::menu));
-            g.fillRoundedRectangle (bubble, 7);
-            g.setColour (tint.withAlpha (0.38f));
-            g.drawRoundedRectangle (bubble.reduced (0.5f), 7, 1);
-            auto row = bubble.reduced (9, 0);
-            g.setColour (tint);
-            g.setFont (valueFont);
-            g.drawText (active->dragAxis() == Handle::Axis::vertical ? upDownArrow : juce::String::charToString (0x2194),
-                        row.removeFromLeft (13), juce::Justification::centred);
-            row.removeFromLeft (6);
-            g.setColour (colour::text2);
-            g.setFont (labelFont);
-            g.drawText (label, row.removeFromLeft (nameWidth), juce::Justification::centredLeft, false);
-            g.setColour (colour::text1);
-            g.setFont (valueFont);
-            g.drawText (value, row, juce::Justification::centredRight, false);
-        }
+        liveArea = paintReadout (g, active->centre(), (this->*selected->readout)(), space(), preferred (active), active);
+        if (! liveArea.isEmpty()) liveArea = liveArea.expanded (4);
     }
 
     if (const auto closes = gateClosesAt(); view() == View::tail && closes)
@@ -1279,7 +1206,7 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
         for (float left : { x + 8, x - w - 8, right })
         {
             const Box label (left, safe.getY(), w, 16);
-            if (! fits (label) || liveArea.intersects (label))
+            if (! space().fits (label) || liveArea.intersects (label))
                 continue;
             drawLegible (g, text, label, juce::Justification::centred, labelFont, colour::dynRange);
             occupied[used++] = label.expanded (3);
@@ -1297,7 +1224,16 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
         if (! h->isVisible() || (isWidth (h) && isWidth (active)))
             continue;
         const auto text = h->getTitle();
-        const auto box = position (*h, static_cast<float> (staple::textWidth (labelFont, text)) + 4, 14, false);
+        const auto w = static_cast<float> (staple::textWidth (labelFont, text)) + 4;
+        float below = 0;
+        if (h == &lowDecayHandle || h == &highDecayHandle)
+        {
+            // Keep both names below the outer low-band silhouette.
+            const float x = Box (std::min (w, safe.getWidth()), 14).withCentre (h->centre()).constrainedWithin (safe).getX();
+            const auto edge = contourPoint (std::max (0.0, timeAtX (x) - preDelaySeconds()));
+            below = 2 * plotArea().getCentreY() - edge.y + 5;
+        }
+        const auto box = space().place (h->centre(), w, 14, preferred (h), below);
         if (! box.isEmpty())
         {
             if (h != active && ! liveArea.intersects (box))
@@ -1309,7 +1245,7 @@ void ReverbVisualizer::paintControls (juce::Graphics& g)
     {
         const auto offset = settings.space == Space::plate ? juce::Point<float> (-60, 0) : juce::Point<float> (0, -37);
         const auto label = Box (76, 18).withCentre (soundPoint() + offset);
-        if (fits (label) && ! liveArea.intersects (label))
+        if (space().fits (label) && ! liveArea.intersects (label))
             drawLegible (g, "your sound", label, juce::Justification::centred, labelFont, colour::text2, opacity);
     }
 }

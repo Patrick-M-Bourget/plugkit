@@ -307,9 +307,9 @@ TEST_CASE_METHOD (Controls, "Shared limiter monitor follows speed, ceiling edits
         display.setSize (670, 260);
         CHECK (graph.layout() == PeakHistoryGraph::Layout::combined);
         CHECK (graph.mono());
-        display.speedSelector().chip().pick (3);
+        display.setHistorySpeed (PeakHistoryGraph::Speed::off);
         CHECK (graph.speed() == PeakHistoryGraph::Speed::off);
-        display.speedSelector().chip().pick (0);
+        display.setHistorySpeed (PeakHistoryGraph::Speed::fast);
         CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
         display.ceilingLine().setValue (-4.0, juce::sendNotificationSync);
         CHECK (juce::roundToInt (p ("ceiling").convertFrom0to1 (p ("ceiling").getValue())) == -4);

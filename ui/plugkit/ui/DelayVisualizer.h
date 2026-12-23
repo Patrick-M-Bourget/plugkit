@@ -156,7 +156,6 @@ private:
     void paintTrail (juce::Graphics& g);
     void paintField (juce::Graphics& g);
     void paintTrailHandles (juce::Graphics& g);
-    void paintFieldHandles (juce::Graphics& g);
     void paintEcho (juce::Graphics& g, juce::Rectangle<float> shape, juce::Colour colour, int number, bool round);
     juce::Colour echoColour (const Echo& echo) const;
 

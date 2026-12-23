@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/Overlay.h"
+#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 #include "plugkit/ui/staple/controls/Tween.h"
 
@@ -629,6 +630,16 @@ int renderAll (GalleryProcessor& processor, const juce::File& folder, float scal
             settle (150);
             page.applyState();
             settle (350);
+            // Other windows can cover a headless render, so the pointer watchdog may
+            // have dismissed the real card. Replay the hover in the capture turn and
+            // finish its fade without overriding the desktop pointer or painting a copy.
+            if (state == State::hover && info.slug == "tooltips")
+            {
+                page.applyState();
+                for (auto* child : page.getChildren())
+                    if (auto* tip = dynamic_cast<staple::KnobTooltip*> (child); tip && tip->isVisible())
+                        juce::Desktop::getInstance().getAnimator().cancelAnimation (tip, true);
+            }
             const auto image = page.createComponentSnapshot (page.getLocalBounds(), true, scale);
             const auto name = info.slug + (state == State::rest ? juce::String() : juce::String ("-") + nameOf (state));
             const auto file = folder.getChildFile (name + ".png");

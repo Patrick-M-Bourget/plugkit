@@ -11,7 +11,6 @@
 #include "DelayPreview.h"
 #include "plugkit/ui/SetTogether.h"
 #include "EqPreview.h"
-#include "plugkit/GateSource.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "CompressorPreview.h"
 #include "plugkit/ui/staple/controls/PowerToggle.h"
@@ -34,7 +33,6 @@
 #include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 #include "plugkit/ui/staple/controls/Overlay.h"
 #include "plugkit/ui/PluginFooter.h"
-#include "plugkit/ui/staple/controls/KnobTooltip.h"
 #include "plugkit/ui/TransferCurveGraph.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/LimiterDisplay.h"
@@ -188,10 +186,10 @@ void tokensPage (PageContext& page)
               { { "meter1", colour::meter1 }, { "meter2", colour::meter2 }, { "meter3", colour::meter3 }, { "meterClip", colour::meterClip },
                 { "placeStereo", colour::placeStereo }, { "placeLeft", colour::placeLeft }, { "placeRight", colour::placeRight }, { "placeMid", colour::placeMid },
                 { "placeSide", colour::placeSide } });
-    swatches (page, "Refined look", "Knob::Look::refined (Pro-R 2 proportions): navy structure, light readout, paler ring value.",
+    swatches (page, "Refined look", "The face and readout share a surface. Change the accent for the rim and the ink for the value.",
               { { "structure", colour::structure }, { "structureLit", colour::structureLit }, { "structureLine", colour::structureLine },
                 { "refinedFaceTop", colour::refinedFaceTop }, { "refinedLabel", colour::refinedLabel }, { "refinedRing", colour::refinedRing },
-                { "readoutLight", colour::readoutLight }, { "readoutLightValue", colour::readoutLightValue } });
+                { "refinedFaceMid", colour::refinedFaceMid }, { "refinedFaceEdge", colour::refinedFaceEdge } });
 
     {
         auto& s = page.add ("Type", "ui/plugkit/ui/staple/Fonts.h  staple::font, tokens::size::fs1..fs5",
@@ -684,10 +682,9 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     {
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.", keyConfig());
         auto& history = frame.session.editHistory();
-        auto& setup = s.make<FooterSelector> (p.parameter ("gate_source"), history, gate::setupLabel, FooterSelector::presetChoice());
         auto& mode = s.make<FooterSelector> (p.parameter ("gate_mode"), history, "");
         auto& ahead = s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead"));
-        gate::mountSettings (footer, ahead, setup, s.make<gate::Character> (p.parameter ("gate_character")), mode);
+        gate::mountSettings (footer, ahead, mode);
     }
     if (name == "delay1" || name == "reverb1")
     {
@@ -1457,13 +1454,13 @@ void footerPage (PageContext& page)
     };
     {
         auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
-                            "Change the history speed below with the menu or arrow keys. Noise1 Quality and Gate1 Setup use this same selector.", 290, 56);
-        auto& graph = s.keep (frame).editor.graph;
-        auto& speed = s.make<FooterSelector> ("Scroll", PeakHistoryGraph::speedNames(),
-            [&graph] { return static_cast<int> (graph.speed()); },
-            [&graph] (int index) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (index)); }, nullptr, "Display Speed");
-        place (s, speed, speed.getIdealWidth());
-        s.setHoverTarget (speed.chip());
+                            "Choose a limiter Style here or in the editor below. Each Style sets Attack and Release together.", 290, 56);
+        auto& history = s.keep (frame).session.editHistory();
+        auto& style = s.make<FooterSelector> (page.parameter ("limiter_style"), history, "",
+            FooterSelector::presetChoice ({ .choose = preview::chooseStyle (preview::parameters (page.processor), history) }));
+        limiterFooter::configureStyle (style);
+        place (s, style, style.getIdealWidth());
+        s.setHoverTarget (style.chip());
     }
     {
         auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
@@ -1602,16 +1599,15 @@ void limiterPage (PageContext& page)
         QualityPopover::Parameters p { parameter ("true_peak"), parameter ("oversampling"), parameter ("dither"),
                                        parameter ("shaping"), parameter ("dc_filter"), &parameter ("lookahead"), rate };
         auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
-        button.setButtonText (qualityText (p));
         s.place (button, { 80, 216, 202, 28 });
         auto& popup = s.make<QualityPopover> (p, history);
-        popup.attachTo (button, s.stage());
+        limiterFooter::attachQuality (button, popup, s.stage());
         s.setOnShown ([&button] { if (! button.isOpen()) button.onClick(); });
         auto& undo = s.make<staple::PillButton> ("Undo");
         s.place (undo, { 8, 218, 66, 24 });
         staple::setHelp (undo, "Undo the last edit in the limiter preview or its studies.", "Undo");
         undo.onClick = [&history] { history.undo(); };
-        for (auto* param : { &p.peak, &p.oversampling, &p.depth, &p.dc })
+        for (auto* param : { &p.peak, &p.oversampling, &p.depth })
             s.make<juce::ParameterAttachment> (*param, [p, &button] (float) { button.setButtonText (qualityText (p)); });
     }
     {
@@ -1956,7 +1952,7 @@ void reverbPage (PageContext& page)
             floor.paintGrid (g);
             floor.paintDepthMarks (g, { { 1.0, "500 ms" }, { 2.0, "1 s" }, { 4.0, "2 s" }, { 8.0, "4 s" } });
             floor.paintInput (g, -12.0);
-            floor.paintWidth (g, {}, false, false, staple::LookAndFeel::accent (s, colour::curveMain));
+            floor.paintWidth (g, false, false, staple::LookAndFeel::accent (s, colour::curveMain));
         });
         s.place (view, s.stageBounds());
         s.setFixed (true);
@@ -2168,30 +2164,6 @@ plugkit::ui::gate::MainControls gateRow (PageContext& page, Specimen& s, plugkit
     return row;
 }
 
-// The studies bind absolute times. Show the departure from the selected source's
-// untrimmed envelope and reset each dial to that same time on double-click.
-void gateTimes (PageContext& page, Specimen& s, staple::LabelledKnob& attack, staple::LabelledKnob& release,
-                staple::ParameterRing& hold)
-{
-    const auto update = [&attack, &release, &hold, &processor = page.processor] (float) {
-        const auto read = [&processor] (const char* id) {
-            auto& parameter = processor.parameter (id);
-            return parameter.convertFrom0to1 (parameter.getValue());
-        };
-        using namespace plugkit::gateSource;
-        const auto base = timingAt (static_cast<Source> (juce::roundToInt (read ("gate_source"))), read ("gate_character"));
-        attack.knob().setArcOrigin (base.attackMs);
-        attack.knob().setDoubleClickReturnValue (true, base.attackMs);
-        hold.setDoubleClickReturnValue (true, base.holdMs);
-        release.knob().setArcOrigin (base.releaseMs);
-        release.knob().setDoubleClickReturnValue (true, base.releaseMs);
-    };
-    hold.textFromValueFunction = plugkit::ui::gate::timeText;
-    hold.spokenValue = hold.textFromValueFunction;
-    s.make<juce::ParameterAttachment> (page.parameter ("gate_source"), update);
-    s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), update).sendInitialUpdate();
-}
-
 void gatePanel (PageContext& page, Specimen& s, staple::ControlStrip& slab, plugkit::ui::gate::MainControls heroes, juce::Rectangle<int> area)
 {
     using namespace plugkit::ui;
@@ -2200,15 +2172,14 @@ void gatePanel (PageContext& page, Specimen& s, staple::ControlStrip& slab, plug
     s.place (heroes.threshold, {});
     s.place (heroes.depth, {});
     auto place = [&s] (auto& item) -> auto& { s.place (item, {}); return item; };
-    auto dial = [&] (const char* id, const char* label, const char* hint, staple::LabelledKnob::Reading format) -> auto& {
-        return place (s.make<staple::LabelledKnob> (page.parameter (id), label, gate::sideDiameter, format, hint));
+    auto dial = [&] (const char* id, const char* label) -> auto& {
+        return place (s.make<staple::LabelledKnob> (page.parameter (id), label, gate::sideDiameter, gate::timeText));
     };
-    auto& attack = dial ("attack", "Attack", "Set how quickly the gate opens.", gate::timeText);
-    auto& release = dial ("release", "Release", "Set how quickly the gate closes. Drag the ring for Hold.", gate::timeText);
+    auto& attack = dial ("attack", "Attack");
+    auto& release = dial ("release", "Release");
     auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("hold"));
     gate::PanelControls group { slab, heroes, attack, release, hold };
     gate::configurePanel (group);
-    gateTimes (page, s, attack, release, hold);
     gate::layOutPanel (group, area);
     s.setHoverTarget (heroes.threshold.knob());
 }
@@ -2221,7 +2192,7 @@ void gatePage (PageContext& page)
         const bool linked = page.hasLiveEditor;
         auto& s = page.add (linked ? "gate1   /   Trigger and timing" : "gate1   /   Gate and Duck study", "LevelGraph + ThresholdLine + DepthLine + CloseLine + EnvelopeInset",
                             linked ? "Linked controls with generated levels. Drag the three guides or shape timing in the inset. In Detector, move a cut to enable it. The live editor above shows the key spectrum."
-                                   : "Drag the threshold, closing offset or depth in the graph. Adjust timing in the inset or drag Character in the footer to adjust the envelope. Gate attenuates gaps and Duck attenuates bursts. Choose a starting response in Setup. Key selects the trigger signal. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
+                                   : "Drag the threshold, closing offset or depth in the graph. Adjust Attack, Hold and Release in the inset. Gate attenuates gaps and Duck attenuates bursts. Key selects the trigger signal. Hold the headphones to audition the key. The Detector study shows the filter curve. The live editor adds the key spectrum.", gate::windowWidth, gate::windowHeight);
         auto& threshold = page.parameter ("threshold");
         auto& depth = s.make<DepthLine> (page.parameter ("range"), threshold);
         auto& close = s.make<CloseLine> (page.parameter ("hysteresis"), threshold, "Hysteresis");
@@ -2296,14 +2267,6 @@ void gatePage (PageContext& page)
         gatePanel (page, s, slab, heroes, s.stageBounds());
         if (page.hasLiveEditor)
             fitLinkedStudy (s, s.stageBounds().getWidth(), s.stageBounds().getHeight());
-#if defined (PLUGKIT_GALLERY_EDITORS)
-        if (! findProduct ("gate1"))
-#endif
-        {
-            auto& timing = s.make<preview::GateTiming> (page.processor);
-            s.make<juce::ParameterAttachment> (page.parameter ("gate_source"), [&timing] (float) { timing.update (true); });
-            s.make<juce::ParameterAttachment> (page.parameter ("gate_character"), [&timing] (float) { timing.update (false); }).sendInitialUpdate();
-        }
     }
     {
         auto& s = page.add ("EnvelopeInset", controls + "EnvelopeInset.h",
@@ -2314,22 +2277,18 @@ void gatePage (PageContext& page)
     }
     {
         auto& s = page.add ("Timing controls", controls + "LabelledKnob.h + ParameterRing.h",
-                            "Adjust Hold on the Release ring. Double-click to restore the time set by Character.", 260, 130);
+                            "Adjust Hold on the Release ring. Double-click an individual control to restore its default time.", 260, 130);
         auto timingDial = [&] (const char* id, const char* name, int x) -> staple::LabelledKnob& {
             auto& dial = s.make<staple::LabelledKnob> (page.parameter (id), name, plugkit::ui::gate::sideDiameter,
                                                        plugkit::ui::gate::timeText);
-            dial.setLook (staple::Knob::Look::refined);
-            dial.knob().setNumericFace (plugkit::ui::gate::timeText);
             s.place (dial, { x, 6, 110, dial.idealHeight() });
             return dial;
         };
         auto& attack = timingDial ("attack", "Attack", 10);
         auto& release = timingDial ("release", "Release", 140);
         auto& hold = s.make<staple::ParameterRing> (release.knob(), page.parameter ("hold"));
-        hold.setStyle (staple::ParameterRing::Style::hairline);
-        release.addAndMakeVisible (hold);
+        plugkit::ui::gate::configureTiming (attack, release, hold);
         hold.setBounds (release.knob().getBounds());
-        gateTimes (page, s, attack, release, hold);
     }
 }
 
@@ -2349,13 +2308,9 @@ void tooltipsPage (PageContext& page)
             dial.setLook (staple::Knob::Look::refined, icon);
             dial.setHint (hint);
             s.place (dial, { x, 18, 100, dial.idealHeight() });
-            if (x == 64) bar.showHelpOf (&dial.knob());
-            if (x == 64 && page.state == State::hover)
+            if (x == 64)
             {
-                auto& preview = s.make<staple::KnobTooltip> (dial.knob());
-                s.stage().addAndMakeVisible (preview);
-                preview.setInterceptsMouseClicks (false, false);
-                s.setOnShown ([&preview] { preview.refresh(); });
+                bar.showHelpOf (&dial.knob());
                 s.setHoverTarget (dial.knob());
             }
             x += 150;

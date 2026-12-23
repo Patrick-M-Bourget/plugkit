@@ -110,8 +110,7 @@ void FieldFloor::paintInput (juce::Graphics& g, double inputDb, float hints) con
     g.drawText ("your input", juce::Rectangle<float> (front.x - 50.0f, front.y + radius + 2.0f, 100.0f, 14.0f), juce::Justification::centred, false);
 }
 
-void FieldFloor::paintWidth (juce::Graphics& g, const juce::String& readout, bool leftLit, bool rightLit, juce::Colour accent,
-                             float hints) const
+void FieldFloor::paintWidth (juce::Graphics& g, bool leftLit, bool rightLit, juce::Colour accent, float hints) const
 {
     // An arrow at each edge of the floor, pointing outwards.
     for (const bool right : { false, true })
@@ -120,14 +119,6 @@ void FieldFloor::paintWidth (juce::Graphics& g, const juce::String& readout, boo
         const bool lit = right ? rightLit : leftLit;
         g.setColour (lit ? accent : accent.withAlpha (0.8f * hints));
         g.drawArrow (juce::Line<float> (at.x + (right ? -16.0f : 16.0f), at.y, at.x + (right ? 16.0f : -16.0f), at.y), lit ? 2.5f : 1.8f, 9.0f, 9.0f);
-    }
-    if (readout.isNotEmpty())
-    {
-        // The readout shows whole while either arrow is lit (hovered or dragged), as a value pill does.
-        g.setColour (colour::text2.withMultipliedAlpha (leftLit || rightLit ? 1.0f : hints));
-        g.setFont (staple::font (size::fs3));
-        const auto left = widthArrow (false);
-        g.drawText (readout, juce::Rectangle<float> (left.x - 60.0f, left.y - 30.0f, 120.0f, 16.0f), juce::Justification::centred, false);
     }
     // The L and R corners.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));

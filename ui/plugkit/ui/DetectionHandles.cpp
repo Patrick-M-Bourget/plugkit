@@ -158,7 +158,7 @@ std::optional<DetectionHandles::Readout> DetectionHandles::readout() const
 void DetectionHandles::paintOverChildren (juce::Graphics& g)
 {
     if (const auto card = readout())
-        staple::handles::paintReadout (g, centreOf (card->at), radius, static_cast<float> (getWidth()), card->title, card->value);
+        staple::handles::paintReadout (g, centreOf (card->at), radius, static_cast<float> (getWidth()), card->title, card->value, this);
 }
 
 void DetectionHandles::beginEdit()

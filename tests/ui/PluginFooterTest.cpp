@@ -200,3 +200,24 @@ TEST_CASE ("Footer keeps manual trim stable as compensation changes and clears h
     CHECK (out.getDescription().isEmpty());
     CHECK_FALSE (staple::helpTextOf (out).contains ("Auto Gain"));
 }
+
+TEST_CASE ("Footer pressure spends whitespace before using an explicit compact value")
+{
+    Host host;
+    plugkit::ui::PluginFooter panel (host.processor, host.processor.parameterState(), host.processor.sessionState(), host.config (false, false));
+    plugkit::ui::FooterReadout value ("Timing", "Timing", "");
+    value.setButtonText ("Timing 125 ms");
+    value.makeDraggable ("Timing", "");
+    juce::Component summary;
+    panel.addLeft (value);
+    panel.addRight (summary, [] { return 150; }, [] { return 90; });
+    panel.setSize (500, 40);
+    const int exact = panel.getWidth() - (summary.getX() - value.getRight() - footer::gap);
+    for (const int reduction : { 1, 50, 0 })
+    {
+        panel.setSize (exact - reduction, 40);
+        CHECK_FALSE (value.isShrunk());
+        CHECK (summary.getWidth() == (reduction == 50 ? 90 : 150));
+        CHECK (summary.getX() >= value.getRight() + 4);
+    }
+}

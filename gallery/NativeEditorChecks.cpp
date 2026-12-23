@@ -608,45 +608,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 checkFit ("restored fit");
             }
             save ("");
-            if (info.slug == "reverb1" && pass == 0)
-            {
-                auto* view = first<ReverbVisualizer> (*editor);
-                if (! view) return false;
-                const auto pointer = view->pointerOnScreen;
-                view->pointerOnScreen = [view] { return view->getScreenBounds().getCentre(); };
-                const auto inspect = [&] (juce::Point<float> pt, const char* name, const char* suffix)
-                {
-                    auto* node = view->handleAt (pt);
-                    check (node && node->getTitle() == name, name);
-                    if (! node) return;
-                    const auto hover = pointerAt (*node, node->getLocalPoint (view, pt), {});
-                    node->mouseEnter (hover);
-                    pump (180);
-                    save (suffix);
-                    node->mouseExit (hover);
-                };
-                pump (240);
-                save ("-tail-names");
-                const auto gate = studies.parameterState().getRawParameterValue ("reverb_gate")->load();
-                studies.set ("reverb_gate", 1);
-                pump (800);
-                check (view->tonePoint().getDistanceFrom (view->onsetPoint()) >= 26, "separate gated Tail handles");
-                inspect (view->tonePoint(), "Brightness", "-tail-gated");
-                studies.set ("reverb_gate", gate);
-                pump (600);
-                view->viewSwitch().segment (1).onClick();
-                pump (300);
-                save ("-room-names");
-                inspect (view->listenerPoint(), "Distance", "-room-distance");
-                view->viewSwitch().segment (2).onClick();
-                pump (300);
-                save ("-field-names");
-                inspect (view->widthArrow (true), "Width", "-field-width");
-                view->pointerOnScreen = pointer;
-                view->viewSwitch().segment (0).onClick();
-                pump (300);
-            }
-            auto savePalette = [&] {
+            auto savePalette = [&] (const juce::String& suffix = "-palette") {
                 if (pass != 0) return;
                 const auto oldFill = look.findColour (Look::fillId);
                 const auto oldAccent = look.findColour (Look::accentId);
@@ -656,12 +618,80 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 look.setColour (Look::accentId, palette.accent);
                 look.setColour (Look::inkId, palette.ink);
                 page.sendLookAndFeelChange();
-                save ("-palette");
+                save (suffix);
                 look.setColour (Look::fillId, oldFill);
                 look.setColour (Look::accentId, oldAccent);
                 look.setColour (Look::inkId, oldInk);
                 page.sendLookAndFeelChange();
             };
+            if ((info.slug == "reverb1" || info.slug == "delay1") && pass == 0)
+            {
+                auto* view = first<TimeEffectView> (*editor, {}, true);
+                if (! view) return false;
+                const auto pointer = view->pointerOnScreen;
+                view->pointerOnScreen = [view] { return view->getScreenBounds().getCentre(); };
+                auto& history = product->session (*editor->getAudioProcessor()).editHistory();
+                const auto steps = history.undoSteps();
+                const auto inspect = [&] (juce::Point<float> pt, const char* name, const char* suffix)
+                {
+                    auto* node = view->handleAt (pt);
+                    check (node && node->getTitle() == name, suffix);
+                    if (! node) return;
+                    const auto centre = node->getLocalPoint (view, pt);
+                    const auto hover = pointerAt (*node, centre, {});
+                    node->mouseEnter (hover);
+                    pump (180);
+                    check (node->isHovered(), "time effect hover");
+                    save (suffix);
+                    if (juce::String (suffix) == "-field-width") savePalette ("-field-width-palette");
+                    if (node->alsoDragged())
+                    {
+                        node->mouseDown (pointerAt (*node, centre, juce::ModifierKeys::leftButtonModifier, 1));
+                        pump (100);
+                        check (node->isDragged() && node->alsoDragged()->isDragged(), "Time and Feedback share a press");
+                        save ("-trail-pair");
+                        node->mouseUp (pointerAt (*node, centre, {}, 1));
+                    }
+                    node->mouseExit (hover);
+                    check (! node->isHovered() && ! node->isDragged(), "release time effect handle");
+                };
+                pump (240);
+                if (auto* tail = dynamic_cast<ReverbVisualizer*> (view))
+                {
+                    save ("-tail-names");
+                    const auto gate = studies.parameterState().getRawParameterValue ("reverb_gate")->load();
+                    studies.set ("reverb_gate", 1);
+                    pump (800);
+                    check (tail->tonePoint().getDistanceFrom (tail->onsetPoint()) >= 26, "separate gated Tail handles");
+                    inspect (tail->tonePoint(), "Brightness", "-tail-gated");
+                    studies.set ("reverb_gate", gate);
+                    pump (600);
+                    view->viewSwitch().segment (1).onClick();
+                    pump (300);
+                    save ("-room-names");
+                    inspect (tail->listenerPoint(), "Distance", "-room-distance");
+                    view->viewSwitch().segment (2).onClick();
+                    pump (300);
+                    save ("-field-names");
+                    inspect (tail->widthArrow (true), "Width", "-field-width");
+                }
+                else if (auto* trail = dynamic_cast<DelayVisualizer*> (view))
+                {
+                    inspect (trail->firstEchoHandle(), "Time", "-trail-time");
+                    inspect (trail->tailHandle(), "Feedback", "-trail-feedback");
+                    view->viewSwitch().segment (1).onClick();
+                    pump (300);
+                    inspect (trail->widthArrow (true), "Width", "-field-width");
+                    inspect (trail->widthArrow (false), "Width", "-field-width-left");
+                    inspect (trail->firstEchoHandle(), "Time", "-field-time");
+                    inspect (trail->tailHandle(), "Feedback", "-field-feedback");
+                }
+                else return false;
+                view->pointerOnScreen = pointer;
+                view->viewSwitch().segment (0).onClick();
+                pump (300);
+                if (info.slug == "delay1") check (history.undoSteps() == steps, "inspecting readouts preserves Undo");
+            }
             if (info.slug != "eq1" && info.slug != "noise1") savePalette();
             auto checkChoice = [&] (const juce::String& title) {
                 auto* control = first<staple::ChoiceChip> (*editor, title);
@@ -2437,44 +2467,30 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             if (info.slug == "gate1")
             {
                 auto* ratio = parameter ("gate_ratio");
-                auto* source = parameter ("gate_source");
-                auto* trim = parameter ("gate_release_trim");
-                if (! ratio || ! source || ! trim) return false;
-                auto* setup = first<FooterSelector> (*editor, "Setup", true);
-                if (! setup) return false;
-                const auto initialSource = staple::choiceOf (*source);
-                const auto priorTrim = trim->getValue();
-                trim->setValueNotifyingHost (0.35f);
-                pump (120);
-                reselect ([&] { setup->chip().pick (initialSource); });
-                editor->helpStrip().showHelpOf (&setup->chip());
-                save ("-setup-choice");
-                editor->helpStrip().showHelpOf (nullptr);
-                trim->setValueNotifyingHost (priorTrim);
-                groupedChoice ([&] { setup->chip().pick (1); });
-                pump (90);
-                check (juce::roundToInt (source->convertFrom0to1 (source->getValue())) == 1, "Setup");
+                auto* release = parameter ("gate_release");
+                if (! ratio || ! release) return false;
+                check (! first<FooterSelector> (*editor, "Setup"), "no secondary setup menu");
                 studies.set ("gate_strength", 1);
                 check (std::isinf (ratio->convertFrom0to1 (ratio->getValue())), "infinite ratio");
                 ratio->setValueNotifyingHost (0.4f);
                 pump (90);
                 check (juce::approximatelyEqual (studies.parameter ("gate_strength").getValue(), 0.4f), "ratio travel");
-                const auto previousTrim = trim->getValue();
-                const int trimSteps = history.undoSteps();
+                const auto previousRelease = release->getValue();
+                const int releaseSteps = history.undoSteps();
                 studies.parameter ("release").beginChangeGesture();
                 studies.set ("release", 4000);
                 studies.parameter ("release").endChangeGesture();
                 pump (90);
-                check (trim->getValue() > 0.999f, "maximum release trim");
-                check (history.undoSteps() == trimSteps + 1, "one trim edit");
+                check (release->getValue() > 0.999f, "maximum release time");
+                check (history.undoSteps() == releaseSteps + 1, "one release edit");
                 history.undo();
-                check (juce::approximatelyEqual (trim->getValue(), previousTrim), "undo trim in native units");
+                check (juce::approximatelyEqual (release->getValue(), previousRelease), "undo release in native units");
                 history.redo();
                 pump (90);
                 const auto high = studies.parameter ("release").getValue();
-                trim->setValueNotifyingHost (0);
+                release->setValueNotifyingHost (0);
                 pump (90);
-                check (studies.parameter ("release").getValue() < high && trim->getValue() < 0.001f, "minimum release trim");
+                check (studies.parameter ("release").getValue() < high && release->getValue() < 0.001f, "minimum release time");
             }
             if (info.slug == "limiter1")
             {
@@ -2667,8 +2683,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         item.onClick();
                         pump (200);
                     };
-                    check (display->graph().isShowing() && display->speedSelector().isShowing()
-                           && display->rangeSelector().isShowing(), "Compact keeps Level and its footer");
+                    check (display->graph().isShowing() && display->displayButton().isShowing(), "Compact keeps Level and its footer");
                     choose (1);
                     check (display->vuMeter().isShowing() && ! display->graph().isShowing(), "Compact VU");
                     save ("-compact-vu");
@@ -2677,7 +2692,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     unity.setToggleState (true, juce::sendNotificationSync);
                     delta.setToggleState (true, juce::sendNotificationSync);
                     pump (200);
-                    check (display->rangeSelector().getWidth() >= display->rangeSelector().getIdealWidth(), "Compact Meter value fits");
+                    check (display->displayButton().getWidth() >= display->displayButton().getIdealWidth(), "Compact Display fits");
                     save ("-compact-held");
                     delta.setToggleState (false, juce::sendNotificationSync);
                     unity.setToggleState (false, juce::sendNotificationSync);
@@ -2688,8 +2703,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     check (loudness->reading().seconds >= 3.0 && display->getLocalBounds().contains (loudness->getBounds())
                            && loudness->barsArea().getWidth() > 0, "Compact keeps the ongoing measurement");
                     save ("-compact-loudness");
-                    auto& range = display->rangeSelector().chip();
-                    range.pick (2);
+                    display->setOutputScale (2);
                     check (out->config().lowDb == -16.0, "Compact OUT zoom");
                     check (snapshot() == originalParameters, "Compact navigation preserves audio settings");
                 }
@@ -2732,10 +2746,10 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (limiter && display)
                 {
                     check (limiter->timingButton().isShowing() && display->views().chosen() == 2
-                           && first<LoudnessPanel> (*editor, {}, true) && display->rangeSelector().chip().choiceConfig().shown() == 2,
+                           && first<LoudnessPanel> (*editor, {}, true) && display->outputScale() == 2,
                            "Full restores processing controls and retains the Compact tab and OUT range");
                     check (snapshot() == originalParameters, "Full round trip preserves audio settings");
-                    display->rangeSelector().chip().pick (0);
+                    display->setOutputScale (0);
                     display->views().segment (0).onClick();
                     pump (100);
                 }
@@ -2764,7 +2778,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             {
                 auto* character = first<FooterReadout> (*editor, "Gate Character", true);
                 auto* views = first<staple::SegmentedSwitch> (*editor, "Display", true);
-                if (first<FooterAdvanced> (*editor) || ! character || ! character->isDraggable() || ! views) return false;
+                if (first<FooterAdvanced> (*editor) || character || ! views) return false;
                 studies.set ("gate_mode", 0);
                 studies.set ("gate_knee", 12);
                 pump (300);
@@ -2783,18 +2797,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 pump (150);
                 auto* slope = first<staple::SegmentedSwitch> (*editor, "Key Filter Slope", true);
                 auto* ahead = first<FooterReadout> (*editor, "Gate Lookahead", true);
-                check (slope && ! slope->isEnabled() && ahead && ! ahead->isEnabled(), "unused detector slope and lookahead are inactive");
+                check (slope && ! slope->isEnabled() && ahead && ahead->isEnabled() && ahead->getButtonText() == "Lookahead Off", "lookahead remains accessible while off");
                 save ("-detector-off");
                 if (! checkAudition ("Key Listen")) return false;
                 for (const char* id : { "gate_hp_on", "gate_lp_on", "gate_ahead_on" }) studies.set (id, 1);
                 pump (150);
                 check (slope && slope->isEnabled() && ahead && ahead->isEnabled(), "detector controls restored");
                 check (ratio->isEnabled() && knee->isEnabled(), "Gate restores Ratio and Knee");
-                for (const char* name : { "Gate Lookahead On" })
-                {
-                    auto* button = first<juce::Button> (*editor, name, true);
-                    check (button && button->isEnabled() && button->getToggleState(), name);
-                }
+                if (! ahead) return false;
+                ahead->onClick();
+                pump (120);
+                auto* power = first<juce::Button> (*editor, "Gate Lookahead On", true);
+                check (power && power->isEnabled() && power->getToggleState(), "Lookahead power in popover");
+                save ("-lookahead");
+                ahead->onClick();
                 check (first<eq::EqDisplay> (*editor, "EQ Display", true) != nullptr, "shared detector EQ");
                 auto* graph = first<eq::EqDisplay> (*editor, {}, true);
                 auto* low = graph ? first<juce::Component> (*graph, "Band 1", true) : nullptr;

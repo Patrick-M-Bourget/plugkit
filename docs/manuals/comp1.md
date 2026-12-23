@@ -107,7 +107,7 @@ In both views, choose the detector **Key** beside **In**. On the right, work fro
 
 - **In** trims the input before the internal detector and the dry/wet split. On stereo tracks its ring balances the channels. The external key retains its own level.
 - **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead. Click the [mode readout](images/comp1-processing-mode.png) to check the delay reported to your host in samples and milliseconds. In narrow windows, Zero Lat. and HQ with the active oversampling factor are the same controls.
-- **Out** contains gain, polarity, Auto Gain and Mix. On stereo tracks L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
+- **Out** contains gain, polarity, Auto Gain and Mix. Hover over Out or Tab to it to see any active Auto Gain correction in the helper strip. The footer value stays at your manual trim. On stereo tracks L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
 
 ## Workflows
 

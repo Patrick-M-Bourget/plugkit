@@ -65,8 +65,7 @@ private:
     std::unique_ptr<juce::ButtonParameterAttachment> dcFilterAttachment;
 };
 
-// The Quality readout's text: what the popover holds, as it plays ("TP · 4x · 16 bit · DC"; "TP" while True Peak
-// Limiting is on, the Oversampling, "No OS" without it, Dither's depth while on, "DC" while the DC Filter is on).
+// Show the peak mode, oversampling and active dither depth. DC stays in the popover.
 juce::String qualityText (const QualityPopover::Parameters& settings);
 
 } // namespace plugkit::ui

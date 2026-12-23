@@ -109,6 +109,31 @@ TEST_CASE ("A hairline ring takes the refined lane, defaults to refinedRing, and
     CHECK (dial.getIdealSize() <= laneSize);
 }
 
+TEST_CASE ("Themed handle cards use the same surface and border as knob readouts")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component owner;
+    const juce::Colour surface { 0xff182e26 };
+    owner.setColour (staple::LookAndFeel::fillId, surface);
+    owner.setColour (staple::LookAndFeel::accentId, colour::greenAccent);
+    const auto paint = [&] (bool handle, juce::Colour accent = {}) {
+        return harness::paintImage (150, 70, [&] (juce::Graphics& g) {
+            g.fillAll (colour::bg0);
+            const juce::Rectangle<float> box { 10, 10, 125, 43 };
+            if (handle)
+                staple::drawReadoutCard (g, box, "Threshold", "-18 dB", false, &owner);
+            else
+                staple::drawReadoutCardBackground (g, box, owner, accent);
+        });
+    };
+    const auto handle = paint (true);
+    const auto knob = paint (false);
+    const auto frozen = paint (false, colour::freeze);
+    CHECK (distance (handle.getPixelAt (16, 30), surface) < 2);
+    CHECK (distance (handle.getPixelAt (10, 30), knob.getPixelAt (10, 30)) < 2);
+    CHECK (distance (frozen.getPixelAt (10, 30), knob.getPixelAt (10, 30)) > 5);
+}
+
 TEST_CASE ("The light Knob Readout is a light chip with dark text; the standard one stays dark")
 {
     const auto card = [] (bool light) {

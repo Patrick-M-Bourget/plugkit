@@ -52,7 +52,7 @@ To clear up a muddy vocal, start with the **Low Cut** ring around 150 Hz. If the
 
 ### Editing the display
 
-All four views edit the same sound. Switch views without changing the preset. In Tail, Room and Field, move the pointer over the display to reveal the names. Hover over a node or Tab to it to see its value and drag direction. The other names fade while you drag.
+All four views edit the same sound. Switch views without changing the preset. In Tail, Room and Field, move the pointer over the display to reveal the names. Hover over a node or Tab to it to see its value and drag direction in a dark card. In Field, Width follows the arrow you use. The other names fade while you drag.
 
 | View | Gestures |
 | --- | --- |

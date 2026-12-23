@@ -773,7 +773,7 @@ void EqDisplay::paint (juce::Graphics& g)
     analyzerLabelImages.paint (g, origin, display::analyzerScaleLabels (shape, analyzer));
     if (shownGhost)
         paintGhostMarker (g, shape, *shownGhost, ghostFade);
-    paintHandles (g, shape, frame, handleShadows, origin);
+    paintHandles (g, shape, frame, handleShadows, origin, this);
 }
 
 void EqDisplay::mouseDown (const juce::MouseEvent& e)

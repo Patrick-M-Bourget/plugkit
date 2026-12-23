@@ -10,7 +10,7 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
-#include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/FooterReadout.h"
 #include "VuMeter.h"
 #include "PeakMeter.h"
 #include "staple/controls/SegmentedSwitch.h"
@@ -57,9 +57,11 @@ public:
     staple::PillButton& unityButton() { return unity; }
     staple::PillButton& deltaButton() { return delta; }
     void attachFooter (PluginFooter&, PeakMeter& output);
-    FooterSelector& rangeSelector() { return range; }
-    // Display speed: Fast, Medium, Slow or Off, the editor's own choice.
-    FooterSelector& speedSelector() { return speed; }
+    FooterReadout& displayButton() { return preferences; }
+    juce::PopupMenu displayMenu();
+    void setOutputScale (int index);
+    int outputScale() const { return rangeIndex; }
+    void setHistorySpeed (PeakHistoryGraph::Speed);
 
     // The top bar's height, the gap under it and the room the Ceiling Line's pill takes over the graph.
     static constexpr int topBarTop = 10, topBarSide = 14, pillGap = 8;
@@ -84,10 +86,10 @@ private:
     PeakHistoryGraph& peaks;
     plugkit::ui::CeilingLine ceiling;
     staple::PillButton unity { "Unity" }, delta { "Delta", staple::tokens::colour::dynRange };
-    FooterSelector speed;
+    void updateDisplayLabel();
+    FooterReadout preferences { "Display", "Display", "Set history speed in Level or zoom the OUT meter. K-14 puts zero at −14 dBFS." };
     juce::Component::SafePointer<PeakMeter> out;
     int rangeIndex = 0;
-    FooterSelector range;
     juce::String state;
     bool limiting = false;
     juce::String shortTermText, integratedText, holdText;

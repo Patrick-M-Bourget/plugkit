@@ -71,18 +71,20 @@ Readout dragReadout (int slot, const BandSettings& band)
 
 namespace
 {
-void paintReadout (juce::Graphics& g, const DisplayGeometry& geometry, juce::Point<float> handleCentre, const Readout& readout)
+void paintReadout (juce::Graphics& g, const DisplayGeometry& geometry, juce::Point<float> handleCentre, const Readout& readout,
+                   const juce::Component* owner)
 {
     constexpr auto height = static_cast<float> (staple::readoutCard::height);
     const auto box = juce::Rectangle<float> (staple::readoutCardWidth (readout.title, readout.value), height)
                          .withPosition (handleCentre.x + readoutOffset, handleCentre.y - readoutOffset - height)
                          .constrainedWithin (geometry.bounds());
-    staple::drawReadoutCard (g, box, readout.title, readout.value);
+    staple::drawReadoutCard (g, box, readout.title, readout.value, false, owner);
 }
 
 } // namespace
 
-void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows, juce::Point<float> origin)
+void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows,
+                   juce::Point<float> origin, const juce::Component* owner)
 {
     for (const auto& dynamicRangeHandle : dynamicRangeHandles (geometry, frame))
         staple::handles::paintRangeHandle (g, dynamicRangeHandle.centre, bandColour (dynamicRangeHandle.slot), dynamicRangeHandle.alpha);
@@ -122,7 +124,7 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
                 if (const auto& mapping = frame.parameters->gainMapping (slot); mapping.format)
                     readout.value << "  " << mapping.format (mapping.fromDb (band.gain));
             }
-            paintReadout (g, geometry, handleOf (geometry, band, frame.band (slot).mappedHeight), readout);
+            paintReadout (g, geometry, handleOf (geometry, band, frame.band (slot).mappedHeight), readout, owner);
         }
 
     if (frame.marquee)
