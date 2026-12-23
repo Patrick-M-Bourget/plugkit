@@ -58,7 +58,7 @@ Return to **Full** to edit Lookahead, Timing, Link, Inflate or Clip. Their setti
 
 - **Gain** increases level before limiting. Alt/Option-drag Gain to move Ceiling the opposite way. Use this to audition more limiting with less change in listening level, then recheck the final ceiling.
 - **Ceiling** is in dBTP with True Peak on and dBFS with it off. Lower it to leave more headroom. It does not set a loudness target.
-- **Style** chooses the response and loads its Attack and Release together. Choose the style before fine-tuning. Changing only the Style parameter through host automation leaves the two manual timing parameters alone.
+- **Style** changes the response and replaces both Attack and Release. Open the menu with a click, Space or Return and choose a different style to load its timing. Picking the checked style keeps your edits. Undo restores the previous style and both times in one step. Auto Release stays as set. Automating Style alone leaves your manual times unchanged.
 
 | Style | Attack | Release | Starting point |
 |---|---:|---:|---|
@@ -70,7 +70,7 @@ Return to **Full** to edit Lookahead, Timing, Link, Inflate or Clip. Their setti
 
 ### Timing and stereo
 
-![Timing open to the left of Lookahead, with Attack and Release in the main row](images/limiter1-timing.png)
+![Timing open with Attack and Release to the left of Lookahead](images/limiter1-timing.png)
 
 In **Full**, click the double chevron **«** at the upper left of **Lookahead**. Attack and Release slide out to the left. The **A** at the upper right of Release toggles Auto Release. Leave the drawer open while you adjust Gain or Link and watch the meters. [The drawer also fits the smallest Full window](images/limiter1-timing-narrow.png).
 

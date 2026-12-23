@@ -78,7 +78,7 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
     wheel.setSatellite (feedback, "Feedback", [] (double value) { return valueText::percent (value); },
                         "At zero the first echo still plays. Above 100% or with strong Resonance, repeats can sustain.");
     staple::useUnitEntry (*wheel.satellite(), "%");
-    wheel.setChoiceDots (style, "Choosing a style replaces Low Cut and Tone. Undo restores all three settings.");
+    wheel.setChoiceDots (style, "Changing Style replaces Low Cut and Tone. Picking the active dot keeps your edits. Undo restores all three settings.");
     tap.setTitle ("Tap tempo");
     staple::setHelp (tap, tapHelp, "Tap tempo");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);

@@ -147,7 +147,7 @@ Place IN to the left of the analyzer and OUT on the right. Noise1 changes OUT to
 
 [TimeEffectActions.h](../ui/plugkit/ui/TimeEffectActions.h) aligns seven controls around the central wheel. [DelayControls.h](../ui/plugkit/ui/DelayControls.h) places Pitch, Diffuse and Feel left of Time. Tone, Drive with Wow, and Width with Duck sit to the right. In [ReverbControls.h](../ui/plugkit/ui/ReverbControls.h) the same positions hold Pre-delay, Shimmer with Pitch, Distance, Decay, Tone, Character and Width with Duck. Both Tone rings control Low Cut.
 
-- `delay::configureWheel` adds the Feedback satellite, Style dots and lower corner actions. Bind `WheelDots::onPick` to the processor’s Style action so selecting a dot also sets Low Cut and Tone in one undo step.
+- `delay::configureWheel` adds the Feedback satellite, Style dots and lower corner actions. Bind `WheelDots::onPick` to the processor’s Style action so changing dots sets Low Cut and Tone in one undo step. Pressing the selected dot again leaves both filters alone. For continuous Space stops, the initial press and drag form one gesture. A click snaps a blend to the exact stop.
 - `delay::attachTime` connects the active channel’s milliseconds or note value. `delay::selectRing` gives Time a Spread ring in Single and a Cross ring in Ping-Pong. Dual disables the ring and shows the channel switch above Feel.
 - `delay::layOut` positions the strip, wheel, controls and tab, then returns the display bounds with room for the output meter.
 
@@ -389,6 +389,8 @@ Every product and the starter template use the same footer. Drag **In** at the f
 | Output and window controls | `OutputReadout`, optional `ViewSwitch`, `UiScaleMenu` | `PluginFooter` places these in order on the right. Enable the view switch for editors with Full and Compact layouts. |
 
 Keep the label separate from the selected value. The same selector shows Scroll and Meter in Limiter1, Setup in Gate1, Stereo Placement and Character in Comp1, Time Change in Delay1, and Quality in Noise1. Comp1 uses value-only footer selectors for Character and Stereo Placement. Both retain accessible names. Reserve the placement glyph with `reserveIcon` so narrow layouts keep its padding. For standalone choices inside a display, use the underlying `staple::ChoiceChip` directly, as in Limiter1’s Loudness scale.
+
+Before applying a grouped choice, compare the requested index with the current parameter value. A menu can stay open across automation or Undo. Reselecting Gate1 Setup, Limiter1 Style or Delay1 Style must preserve custom settings, Undo and Redo. Explain what changes in the existing helper. For Noise1 Quality, disable the selector during Learn and check capture state again when the menu action arrives.
 
 Gate1 and its standalone Gallery fallback call `gate::mountSettings` after placing Key beside In. The right group holds Lookahead power and time, Setup, Character and a value-only Gate/Duck selector with the accessible name Gate Mode. Use `FooterSelector::presetChoice` for Setup so arrow keys cannot recall several settings while navigating. Lookahead always needs an explicit power toggle because its fixed 10 ms of host latency applies even at 0 ms.
 

@@ -27,7 +27,11 @@ In the Gallery, use [Trigger and timing](images/gate1-linked.png) to compare the
 
 ### Setup, Character and timing
 
-Choosing **Setup** in the footer loads a starting response. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies. Choose it before fine tuning. It resets Character to the midpoint, clears timing trims and sets Ratio, Knee, Hysteresis and key filters. It sets the shared slope to 12 dB/oct and turns Lookahead off without changing its time. Key, Gate/Duck, Threshold and Depth stay where you put them. Undo restores the previous setup in one step.
+Choose **Setup** in the footer before fine-tuning. Drums is fast, Vocals uses gentle expansion, Guitar rejects low-frequency triggers and Bass filters out higher frequencies.
+
+Changing Setup centres Character, clears the timing trims, sets Ratio, Knee, Hysteresis and the key filters, and restores the 12 dB/oct slope. It turns Lookahead off but keeps its time. Key, Gate/Duck, Threshold and Depth stay where you put them.
+
+Selecting the current setup again leaves your edits intact. To compare another starting point, choose it and use Undo once to restore all your previous settings.
 
 In your DAW, **Gate Source** selects the timing curve. Automating that parameter alone leaves the other settings untouched.
 

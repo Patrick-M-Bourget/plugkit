@@ -97,13 +97,14 @@ bool checkStudies (const LiveStudies& live)
     return ok;
 }
 
-juce::MouseEvent pointerAt (juce::Component& target, juce::Point<float> point, juce::ModifierKeys mods, int clicks = 0)
+juce::MouseEvent pointerAt (juce::Component& target, juce::Point<float> point, juce::ModifierKeys mods, int clicks = 0,
+                            std::optional<juce::Point<float>> downAt = std::nullopt)
 {
     using Source = juce::MouseInputSource;
     const auto now = juce::Time::getCurrentTime();
     return { juce::Desktop::getInstance().getMainMouseSource(), point, mods,
              Source::defaultPressure, Source::defaultOrientation, Source::defaultRotation, Source::defaultTiltX,
-             Source::defaultTiltY, &target, &target, now, point, now, clicks, false };
+             Source::defaultTiltY, &target, &target, now, downAt.value_or (point), now, clicks, downAt.has_value() && *downAt != point };
 }
 
 void wheelStep (juce::Component& target, juce::Point<float> point, bool fine, bool down = false)
@@ -876,6 +877,16 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     learn->onClick();
                     pump (1100);
                     check (plot->isCapturing() && ! clear->isVisible(), "Learn in progress");
+                    check (! quality->isEnabled() && ! studyQuality->isEnabled() && algorithm->isEnabled(),
+                           "both Quality selectors wait during capture");
+                    quality->pick (2);
+                    studyQuality->pick (2);
+                    pump (100);
+                    check (plot->isCapturing() && processor.getLatencySamples() == 1024
+                           && quality->getButtonText() == "Monitor" && learn->isEnabled(), "late menu picks cannot cancel Learn");
+                    editor->helpStrip().showHelpOf (quality);
+                    save ("-quality-capture");
+                    editor->helpStrip().showHelpOf (nullptr);
                     save ("-learn");
                     check (waitFor ([&] { return processor.display().activated && ! plot->isCapturing(); }, 150)
                            && plot->hasOverlay(), "Learn accepts generated noise");
@@ -888,6 +899,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     learn->onClick();
                     pump (180);
                     check (plot->hasOverlay() && ! plot->isCapturing(), "cancel retains profile");
+                    check (quality->isEnabled() && studyQuality->isEnabled(), "cancel restores Quality on both surfaces");
                     auto* caption = first<MeterLabel> (*editor, "OUT", true);
                     auto* inputCaption = first<MeterLabel> (*editor, "IN", true);
                     if (! caption || ! inputCaption) return false;
@@ -1145,6 +1157,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (snapshot() == after, "Redo restores every parameter");
             };
             const auto wheelSteps = history.undoSteps();
+            const auto reselect = [&] (auto pick) {
+                const auto before = snapshot();
+                const auto count = history.undoSteps();
+                const bool redo = history.canRedo();
+                pick();
+                pump (100);
+                check (snapshot() == before && history.undoSteps() == count && history.canRedo() == redo,
+                       "current choice preserves custom settings and history");
+            };
             const auto centre = gain->getFaceCentre();
             const auto outer = centre.translated (0, -gain->getFaceRadius() - 5);
             const auto linkedPan = [&] { return studies.parameterState().getRawParameterValue ("output_pan")->load(); };
@@ -1290,6 +1311,33 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             pump (160);
             if (info.slug == "reverb1" && pass == 0)
             {
+                auto* liveDots = first<staple::WheelDots> (*editor, {}, true);
+                auto* linkedDots = first<staple::WheelDots> (*linkedStudy);
+                if (! liveDots || ! linkedDots) return false;
+                const auto initialSpace = studies.parameter ("reverb_space").getValue();
+                studies.set ("reverb_space", 0.25f);
+                pump (120);
+                for (auto* dots : { liveDots, linkedDots })
+                {
+                    const auto hall = dots->centreOf (2);
+                    const auto blend = hall + (dots->centreOf (3) - hall) * 0.6f;
+                    groupedChoice ([&] {
+                        const auto press = pointerAt (*dots, hall, juce::ModifierKeys::leftButtonModifier, 1);
+                        dots->mouseDown (press);
+                        dots->mouseDrag (pointerAt (*dots, blend, juce::ModifierKeys::leftButtonModifier, 1, hall));
+                        dots->mouseUp (pointerAt (*dots, blend, {}, 1, hall));
+                    });
+                    check (std::abs (liveDots->position() - 2.6f) < 0.01f && linkedDots->currentName() == liveDots->currentName()
+                           && liveDots->currentName().contains ("60%"), "Space blend matches across wheel and study");
+                    editor->helpStrip().showHelpOf (liveDots);
+                    save ("-space-blend");
+                    editor->helpStrip().showHelpOf (nullptr);
+                    history.undo();
+                    pump (120);
+                    check (std::abs (liveDots->position() - 0.25f) < 0.01f, "one undo restores fractional starting space");
+                }
+                studies.parameter ("reverb_space").setValueNotifyingHost (initialSpace);
+                pump (100);
                 auto* tone = first<staple::LabelledKnob> (*editor, "Tone");
                 if (! tone) return false;
                 auto& face = tone->knob();
@@ -1677,6 +1725,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const int targetStyle = originalStyle == 1 ? 0 : 1;
                 auto* studyDots = first<staple::WheelDots> (*linkedStudy);
                 if (! studyDots) return false;
+                const auto originalTone = studies.parameter ("delay_tone").getValue();
+                const auto originalCut = studies.parameter ("lowcut").getValue();
+                studies.set ("delay_tone", 8750);
+                studies.set ("lowcut", 155);
+                pump (100);
+                reselect ([&] { dots->pick (originalStyle); studyDots->pick (originalStyle); });
+                editor->helpStrip().showHelpOf (dots);
+                save ("-style-choice");
+                editor->helpStrip().showHelpOf (nullptr);
                 groupedChoice ([&] { (pass == 0 ? dots : studyDots)->pick (targetStyle); });
                 pump (160);
                 const auto voice = studies.delayBindings().read();
@@ -1687,6 +1744,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (history.undoSteps() > beforeStyle) history.undo();
                 pump (160);
                 check (dots->chosen() == originalStyle && static_cast<int> (studies.delayBindings().read().style) == originalStyle, "undo restores Style");
+                reselect ([&] { studyDots->pick (originalStyle); });
+                studies.parameter ("delay_tone").setValueNotifyingHost (originalTone);
+                studies.parameter ("lowcut").setValueNotifyingHost (originalCut);
                 const auto activeRing = [&] (const char* name, bool enabled) {
                     auto* ring = first<staple::ParameterRing> (*time, name, true);
                     return ring && ring->isEnabled() == enabled;
@@ -2050,6 +2110,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto start = history.undoSteps();
                 const auto threshold = read ("comp_threshold"), ratio = read ("ratio");
                 edit ("comp_character", 2);
+                auto* characterChip = first<staple::ChoiceChip> (*editor, "Character", true);
+                if (! characterChip) return false;
+                reselect ([&] { characterChip->pick (2); });
+                editor->helpStrip().showHelpOf (characterChip);
+                save ("-character-choice");
+                editor->helpStrip().showHelpOf (nullptr);
                 check (parameter ("character")->getCurrentValueAsText() == "FET"
                        && juce::approximatelyEqual (read ("comp_threshold"), threshold)
                        && juce::approximatelyEqual (read ("ratio"), ratio), "Character preserves settings");
@@ -2137,6 +2203,15 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 if (! ratio || ! source || ! trim) return false;
                 auto* setup = first<FooterSelector> (*editor, "Setup", true);
                 if (! setup) return false;
+                const auto initialSource = staple::choiceOf (*source);
+                const auto priorTrim = trim->getValue();
+                trim->setValueNotifyingHost (0.35f);
+                pump (120);
+                reselect ([&] { setup->chip().pick (initialSource); });
+                editor->helpStrip().showHelpOf (&setup->chip());
+                save ("-setup-choice");
+                editor->helpStrip().showHelpOf (nullptr);
+                trim->setValueNotifyingHost (priorTrim);
                 groupedChoice ([&] { setup->chip().pick (1); });
                 pump (90);
                 check (juce::roundToInt (source->convertFrom0to1 (source->getValue())) == 1, "Setup");
@@ -2207,9 +2282,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 card->close();
                 pump (150);
                 const int target = parameter ("style")->getValue() == 0 ? 1 : 0;
+                const auto original = staple::choiceOf (*parameter ("style"));
+                auto* attackParam = parameter ("attack");
+                const float attackBefore = attackParam->getValue();
+                attackParam->setValueNotifyingHost (0.36f);
+                pump (100);
+                reselect ([&] { style->chip().pick (original); });
+                editor->helpStrip().showHelpOf (&style->chip());
+                save ("-style-choice");
+                editor->helpStrip().showHelpOf (nullptr);
                 groupedChoice ([&] { style->chip().pick (target); });
                 history.undo();
                 pump (160);
+                reselect ([&] { style->chip().pick (original); });
+                attackParam->setValueNotifyingHost (attackBefore);
 
                 auto* display = first<LimiterDisplay> (*editor);
                 if (! display) return false;

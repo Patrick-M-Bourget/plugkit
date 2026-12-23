@@ -8,6 +8,7 @@
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/InputStage.h"
+#include "plugkit/ui/ReverbSpaceText.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
@@ -19,6 +20,12 @@
 
 namespace gallery
 {
+
+inline const juce::StringArray& reverbSpaceNames()
+{
+    static const juce::StringArray names { "Room", "Chamber", "Hall", "Plate" };
+    return names;
+}
 
 class GalleryProcessor final : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
@@ -324,7 +331,11 @@ private:
         l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
                number ("reverb_lowcut", "Low Cut", plugkit::ui::parameterTable::logarithmic (20, 1000), 80, 0, "Hz"),
                number ("reverb_tone", "Brightness", plugkit::ui::parameterTable::logarithmic (1000, 20000), 7000, 0, "Hz"),
-               number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
+               std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "reverb_space", 1 }, "Space",
+                   juce::NormalisableRange<float> { 0, 3 }, 2.0f,
+                   juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float value, int) {
+                       return plugkit::ui::reverbSpaceText (value, reverbSpaceNames());
+                   })),
                number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
                                                             juce::StringArray { "-12", "+7", "+12", "+19", "+24" }, 2),

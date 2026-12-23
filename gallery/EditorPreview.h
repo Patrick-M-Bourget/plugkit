@@ -49,6 +49,7 @@ inline LimiterStrip::Parameters parameters (GalleryProcessor& page)
 inline std::function<void (int)> chooseStyle (LimiterStrip::Parameters params, EditHistory& history)
 {
     return [params, &history] (int index) {
+        if (params.style.getIndex() == index) return;
         const auto& timing = plugkit::dynamics::settingsOf (static_cast<plugkit::dynamics::LimiterStyle> (index));
         const auto value = [] (juce::RangedAudioParameter& p, double plain) {
             return NewValue { &p, p.convertTo0to1 (static_cast<float> (plain)) };
@@ -326,6 +327,7 @@ public:
         qualityCard.attachTo (quality, footer);
         quality.setButtonText (qualityText (qualityParameters));
         footer.addRight (quality);
+        staple::setHelp (style.chip(), "Changing Style replaces Attack and Release together. Choosing the current style keeps your timing.", "Style");
         footer.addRight (style);
         for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth, &qualityParameters.dc })
             readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {

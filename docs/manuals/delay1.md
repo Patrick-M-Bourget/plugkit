@@ -33,7 +33,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 - **Time** sets the main delay. With Sync on, choose a straight, dotted or triplet note at the host tempo. With Sync off, enter a time such as `120 ms` or `0.4 s`. The two modes keep separate settings. Hover over Time or focus it with Tab to see the selected note’s duration at the current tempo, before Feel and Spread. In Dual, the helper follows the selected channel. If the note exceeds 8 seconds, the helper shows its requested duration and the 8-second limit. Choose a shorter note or turn off Sync.
 - **Tap tempo**, at the lower left of the wheel, sets the interval from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% the repeats can grow. Strong Resonance can sustain an echo even below 100%. Reduce monitoring level before trying extreme values.
-- Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
+- Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. Changing Style recalls its Low Cut and Tone. Choose the style first, then fine-tune the filters. Selecting the active dot again keeps your edits. Undo restores the previous style and both filters together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
 
 In the Gallery’s **Stereo** mode, the [Visualizer study](images/delay1-linked.png) shares edits with the live editor. Use the live footer to choose routing. Select **2 bars dotted** with Sync on. Drag the **BPM** readout in the Visualizer study to 60. The [Time helper](images/delay1-tempo60.png) shows that the note lasts 12 seconds and the delay plays at 8 seconds. Double-click the tempo to return to 120 BPM. The same note now plays at 6 seconds.
@@ -131,7 +131,7 @@ Use a stereo track. Choose Ping-Pong, Start Left and Cross 100%. Set a dotted ei
 | Extra hits with Feedback at zero | Turn Taps off. The first main echo and enabled taps play even without feedback. |
 | Repeats never stop | Release Freeze. Reduce Feedback and Resonance together. Bypass lets existing tails play. |
 | Echoes disappear under the source | Set Duck to zero and turn off Gate, then check the selected key and Mix. |
-| My filter settings changed | Selecting Style recalls its Low Cut and Tone. Undo or reapply your filter edits. |
+| My filter settings changed | Switching to a different Style recalls its Low Cut and Tone. Undo restores your previous settings. |
 
 ## Reference
 
