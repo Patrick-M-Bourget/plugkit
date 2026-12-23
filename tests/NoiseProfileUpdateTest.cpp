@@ -5,6 +5,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <atomic>
+#include <initializer_list>
+#include <stdexcept>
 #include <tuple>
 #include <numbers>
 #include <thread>
@@ -390,5 +392,136 @@ TEST_CASE ("Profile updates restore compatible stereo data synchronously across 
     };
     const auto single = run (32769);
     CHECK (single == run (127));
+}
+
+void expectBytes (const NoiseProfileCodec::Bytes& bytes, std::size_t offset, std::initializer_list<std::uint8_t> expected)
+{
+    REQUIRE (offset + expected.size() <= bytes.size());
+    for (std::size_t i = 0; i < expected.size(); ++i)
+        CHECK (bytes[offset + i] == *(expected.begin() + i));
+}
+
+TEST_CASE ("Noise profile codec pins the V1 bytes and a standard CRC-32 and the format limits")
+{
+    const std::uint8_t ascii[] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
+    CHECK (NoiseProfileCodec::checksum (std::span (ascii)) == 0xCBF43926u);
+    CHECK (NoiseProfileCodec::checksum (std::span<const std::uint8_t> {}) == 0u);
+
+    auto p = measurement (1024, 0x0102030405060708ULL);
+    auto bytes = NoiseProfileCodec::encode (p);
+    REQUIRE (bytes.size() == 2112);
+    expectBytes (bytes, 0, { 'P', 'K', 'P', 'F' });
+    expectBytes (bytes, 4, { 0x01, 0x00, 0x00, 0x00 });
+    expectBytes (bytes, 8, { 0x01 });
+    expectBytes (bytes, 12, { 0x00, 0x04, 0x00, 0x00 });
+    expectBytes (bytes, 16, { 0x00, 0x02, 0x00, 0x00 });
+    expectBytes (bytes, 20, { 0x01 });
+    expectBytes (bytes, 24, { 0x01 });
+    expectBytes (bytes, 28, { 0x01, 0x02, 0x00, 0x00 });
+    expectBytes (bytes, 32, { 0x18, 0x01, 0x00, 0x00 });
+    expectBytes (bytes, 36, { 0x80, 0x32, 0x02, 0x00 });
+    expectBytes (bytes, 40, { 0x00, 0x00, 0x00, 0x00, 0x00, 0x70, 0xE7, 0x40 });
+    expectBytes (bytes, 48, { 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01 });
+    expectBytes (bytes, 56, { 0x00, 0x00, 0x40, 0xC1 });
+    const auto expectedCrc = NoiseProfileCodec::checksum (std::span (bytes).first (bytes.size() - 4));
+    std::uint32_t tail = 0;
+    for (int i = 0; i < 4; ++i)
+        tail |= static_cast<std::uint32_t> (bytes[bytes.size() - 4 + i]) << (8 * i);
+    CHECK (tail == expectedCrc);
+
+    CHECK (NoiseProfileCodec::validFormat (44100.0, 1, 1024));
+    CHECK (NoiseProfileCodec::validFormat (192000.0, 2, 4096));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (44099.0, 1, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (192001.0, 1, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (std::numeric_limits<double>::quiet_NaN(), 1, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (std::numeric_limits<double>::infinity(), 1, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (48000.0, 0, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (48000.0, 3, 1024));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (48000.0, 1, 512));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (48000.0, 1, 2048));
+    CHECK_FALSE (NoiseProfileCodec::validFormat (48000.0, 1, 8192));
+
+    {
+        auto q = measurement (1024, 1);
+        q.version = 2;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.hopSize = 256;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    // A hop that also satisfies the frame-count rule is only rejected by the hop rule.
+    {
+        auto q = measurement (1024, 1);
+        q.hopSize = 256;
+        q.frameCount = 559;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.captureSamples = 143999;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.frameCount = 279;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.frameCount = 281;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.profileDb[0] = 0.0f;
+        q.profileDb[1] = -160.0f;
+        CHECK (! NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.profileDb[513] = std::numeric_limits<float>::quiet_NaN();
+        CHECK (! NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.profileDb[2] = -160.0001f;
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+    {
+        auto q = measurement (1024, 1);
+        q.profileDb[2] = std::numeric_limits<float>::quiet_NaN();
+        CHECK (NoiseProfileCodec::encode (q).empty());
+    }
+}
+
+TEST_CASE ("Noise profile mailbox hands over only the newest value and an exchange refuses unsupported formats")
+{
+    profileDetail::NoiseProfileMailbox<int> box;
+    CHECK (box.take() == nullptr);
+    box.publish (1);
+    const auto* taken = box.take();
+    REQUIRE (taken != nullptr);
+    CHECK (*taken == 1);
+    CHECK (box.take() == nullptr);
+    CHECK (box.current() == 1);
+    box.publish (2);
+    box.publish (3);
+    const auto* newest = box.take();
+    REQUIRE (newest != nullptr);
+    CHECK (*newest == 3);
+    CHECK (box.take() == nullptr);
+    box.publish (4);
+    box.publish (5);
+    box.publish (6);
+    const auto* latest = box.take();
+    REQUIRE (latest != nullptr);
+    CHECK (*latest == 6);
+
+    CHECK_THROWS_AS (NoiseProfileExchange (48000, 3, 1024), std::invalid_argument);
+    CHECK_THROWS_AS (NoiseProfileExchange (32000, 1, 1024), std::invalid_argument);
+    CHECK_THROWS_AS (NoiseProfileExchange (48000, 1, 2048), std::invalid_argument);
+    CHECK_NOTHROW (NoiseProfileExchange (44100, 2, 4096));
 }
 }
