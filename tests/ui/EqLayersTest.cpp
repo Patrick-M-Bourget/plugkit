@@ -103,6 +103,154 @@ TEST_CASE ("Frequency labels within 46 px of the ghost's readout fade to 12 %")
     }
 }
 
+TEST_CASE ("EQ frame helpers: Shapes with Gain, a Dynamic Band, a silent Band, colours past 24")
+{
+    // Bell, Low Shelf, High Shelf, Tilt Shelf and Flat Tilt have a Gain; the rest do not.
+    static const std::array<plugkit::Shape, 10> shapes { plugkit::Shape::Bell, plugkit::Shape::LowShelf,
+        plugkit::Shape::LowCut, plugkit::Shape::HighShelf, plugkit::Shape::HighCut, plugkit::Shape::Notch,
+        plugkit::Shape::BandPass, plugkit::Shape::TiltShelf, plugkit::Shape::FlatTilt, plugkit::Shape::AllPass };
+    const std::array<bool, 10> withGain { true, true, false, true, false, false, false, true, true, false };
+    for (size_t i = 0; i < shapes.size(); ++i)
+    {
+        CAPTURE (i);
+        CHECK (plugkit::hasGain (shapes[i]) == withGain[i]);
+        CHECK (plugkit::hasDynamics (shapes[i]) == withGain[i]);
+    }
+
+    // A Dynamic Band: one with Gain and a non-zero Dynamic Range.
+    eq::DisplayBand band {};
+    band.eq.shape = plugkit::Shape::Bell;
+    band.dynamicRange = 6.0;
+    CHECK (eq::isDynamic (band));
+    band.dynamicRange = -3.0;
+    CHECK (eq::isDynamic (band));
+    band.dynamicRange = 0.0;
+    CHECK_FALSE (eq::isDynamic (band));
+    band.eq.shape = plugkit::Shape::LowCut;
+    band.dynamicRange = 6.0;
+    CHECK_FALSE (eq::isDynamic (band));
+    band.eq.shape = plugkit::Shape::FlatTilt;
+    CHECK (eq::isDynamic (band));
+
+    // Silent: Bypassed, or a Side Band on mono.
+    Frame f (3);
+    f.band (1).eq.bypass = true;
+    CHECK (f.frame.silent (1));
+    f.band (1).eq.bypass = false;
+    CHECK_FALSE (f.frame.silent (1)); // out of use, not Bypassed
+    f.band (2).eq.placement = plugkit::StereoPlacement::Side;
+    CHECK_FALSE (f.frame.silent (2));
+    f.frame.mono = true;
+    CHECK (f.frame.silent (2));
+    f.band (3).eq.placement = plugkit::StereoPlacement::Mid;
+    CHECK_FALSE (f.frame.silent (3));
+    CHECK (f.frame.slots() == 3);
+
+    // Colours by Band Slot, wrapping past the palette's 24 entries.
+    const std::array<int, 4> slots { 1, 24, 25, 30 };
+    const std::array<int, 4> paletteIndexes { 0, 23, 0, 5 };
+    for (size_t i = 0; i < slots.size(); ++i)
+    {
+        CAPTURE (slots[i]);
+        CHECK (eq::bandColour (slots[i]) == staple::tokens::band[paletteIndexes[i]]);
+        CHECK (eq::bandBypassedColour (slots[i]) == staple::tokens::bandBypassed[paletteIndexes[i]]);
+    }
+}
+
+TEST_CASE ("EQ frame helpers: a handle's place and a Band's response")
+{
+    const DisplayGeometry geometry { .width = 1000, .height = 500, .rangeDb = 12 };
+    REQUIRE (geometry.yOf (0.0) == 250.0f);
+    REQUIRE (geometry.yOf (6.0) == 129.5f);
+    REQUIRE (geometry.yOf (12.0) == 9.0f);
+    REQUIRE (geometry.yOf (-12.0) == 491.0f);
+
+    // A Gain held to the Display Range; a Shape without Gain on the 0 dB line.
+    plugkit::BandSettings bell;
+    bell.shape = plugkit::Shape::Bell;
+    bell.frequency = 1000.0;
+    bell.gain = 6.0;
+    const auto handle = eq::handleOf (geometry, bell);
+    CHECK (handle.x == geometry.xOf (1000.0));
+    CHECK (handle.y == 129.5f);
+    bell.gain = 20.0;
+    CHECK (eq::handleOf (geometry, bell).y == 9.0f);
+    bell.gain = -20.0;
+    CHECK (eq::handleOf (geometry, bell).y == 491.0f);
+    bell.shape = plugkit::Shape::LowCut;
+    bell.gain = 6.0;
+    CHECK (eq::handleOf (geometry, bell).y == 250.0f);
+    bell.shape = plugkit::Shape::Notch;
+    bell.gain = -9.0;
+    CHECK (eq::handleOf (geometry, bell).y == 250.0f);
+    const DisplayGeometry wider { .width = 1000, .height = 500, .rangeDb = 24 };
+    bell.shape = plugkit::Shape::Bell;
+    bell.gain = 20.0;
+    CHECK (eq::handleOf (wider, bell).y == wider.yOf (20.0));
+
+    // The array form of the response equals the single form at each Frequency.
+    const std::array<double, 5> frequencies { 20.0, 100.0, 1000.0, 5000.0, 20000.0 };
+    plugkit::BandSettings bellResponse;
+    bellResponse.shape = plugkit::Shape::Bell;
+    bellResponse.frequency = 1000.0;
+    bellResponse.gain = 6.0;
+    bellResponse.q = 1.0;
+    double dbs[5];
+    plugkit::bandResponseDb (bellResponse, frequencies.data(), dbs, 5, 48000.0);
+    for (size_t i = 0; i < frequencies.size(); ++i)
+        CHECK (dbs[i] == plugkit::bandResponseDb (bellResponse, frequencies[i], 48000.0));
+
+    // A Cut and a Notch do not read their Gain.
+    plugkit::BandSettings lowCut;
+    lowCut.shape = plugkit::Shape::LowCut;
+    lowCut.frequency = 1000.0;
+    lowCut.gain = 12.0;
+    const auto lowCutGain12 = plugkit::bandResponseDb (lowCut, 1000.0, 48000.0);
+    lowCut.gain = 0.0;
+    CHECK (lowCutGain12 == plugkit::bandResponseDb (lowCut, 1000.0, 48000.0));
+    plugkit::BandSettings notch;
+    notch.shape = plugkit::Shape::Notch;
+    notch.frequency = 1000.0;
+    notch.gain = 12.0;
+    const auto notchGain12 = plugkit::bandResponseDb (notch, 1000.0, 48000.0);
+    notch.gain = 0.0;
+    CHECK (notchGain12 == plugkit::bandResponseDb (notch, 1000.0, 48000.0));
+
+    // A Bell's Live Gain is held to +/- 30 dB.
+    plugkit::BandSettings gain30;
+    gain30.shape = plugkit::Shape::Bell;
+    gain30.frequency = 1000.0;
+    gain30.gain = 40.0;
+    const auto as40 = plugkit::bandResponseDb (gain30, 1000.0, 48000.0);
+    gain30.gain = 30.0;
+    CHECK (as40 == plugkit::bandResponseDb (gain30, 1000.0, 48000.0));
+    gain30.gain = -40.0;
+    const auto neg40 = plugkit::bandResponseDb (gain30, 1000.0, 48000.0);
+    gain30.gain = -30.0;
+    CHECK (neg40 == plugkit::bandResponseDb (gain30, 1000.0, 48000.0));
+
+    // In use and Bypassed read the same: the response has no opinion of either.
+    plugkit::BandSettings inUseFalse;
+    inUseFalse.shape = plugkit::Shape::Bell;
+    inUseFalse.frequency = 1000.0;
+    inUseFalse.gain = 6.0;
+    inUseFalse.q = 1.0;
+    inUseFalse.inUse = false;
+    inUseFalse.bypass = true;
+    const auto asBypassed = plugkit::bandResponseDb (inUseFalse, 1000.0, 48000.0);
+    inUseFalse.inUse = true;
+    inUseFalse.bypass = false;
+    CHECK (asBypassed == plugkit::bandResponseDb (inUseFalse, 1000.0, 48000.0));
+
+    // A Bell at its Frequency reads its Gain there.
+    plugkit::BandSettings gain6;
+    gain6.shape = plugkit::Shape::Bell;
+    gain6.frequency = 1000.0;
+    gain6.gain = 6.0;
+    gain6.q = 1.0;
+    CHECK_THAT (plugkit::bandResponseDb (gain6, 1000.0, 48000.0), WithinAbs (6.0, 0.05));
+}
+
 TEST_CASE ("A Band's curve takes its colour from the 24-slot palette by Band Slot, the bypassed palette when Bypassed")
 {
     using eq::bandCurveStyle;
