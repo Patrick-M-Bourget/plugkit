@@ -20,7 +20,7 @@ For a constant buzz, leave Hum in **Static** and move **Frequency** or **Depth**
 
 1. In **Monitor** or **Studio**, set Amount to 35% for a gentle starting point. Find three uninterrupted seconds of room tone without words, breaths, instruments, fades or loop boundaries.
 2. Start playback and press the **Learn** sparkle at the beginning of the noise alone. Let the full three seconds play. If speech enters the capture, press **Cancel** and try again.
-3. **Profile ready** appears briefly. The Profile trace stays on the graph. If Denoise is off, click power above the percentage to start processing.
+3. When the **Capture** line becomes **Profile**, the measurement is ready. If Denoise is off, click power above the percentage to start processing.
 4. Play a phrase and click the headphones above the graph to hear **Listen Removed**. If you recognise words or cymbals, reduce Sensitivity or Amount. Click the lit headphones again to return to the mix.
 
 ### Noise in pauses
@@ -53,7 +53,7 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 
 Find **Quality**, the active delay and **Algorithm** together beside **Out**. Quality shows your requested mode. While the host switches, the delay readout names the mode you still hear. For example, **Using Live 0.0 ms** means the audio still runs in Live. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
-The graph compares Input with the profile. During Learn the capture trace is provisional. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
+The graph compares Input with the profile. During Learn the **Capture** trace is provisional. **Stored** identifies a saved measurement that is pending or no longer matches the current settings. You can restore the original setup without recording again. The harmonic markers identify the running Hum bank. Confidence refers to Adaptive tracking. **IN** on the left shows the input peak in dBFS. On the right, **OUT** shows the output peak and changes to **REMOVED** during audition.
 
 - **Learn** replaces the stored measurement only after a successful capture. **Cancel** keeps the previous measurement. Bypassing or changing the hum configuration can cancel capture.
 - **Dismiss** appears after a failed first capture. It closes the error without changing your sound. Press **Learn** to retry.
@@ -82,7 +82,7 @@ You can adjust and automate **Frequency**, **Q**, **Depth**, **Harmonics**, **Ga
 
 [Retuning Hum during Listen Removed](images/noise1-live-hum.png) · [First edit at 50 Hz](images/noise1-hum-edit.png)
 
-Finish tuning before you press Learn. A Hum change during capture cancels that measurement and keeps the previous profile. If you see **Hum changed. Relearn**, restore the Hum settings used for that profile or learn again once the controls have settled.
+Finish tuning before you press Learn. A Hum change during capture cancels that measurement and keeps the previous profile. If you see **Hum changed. Restore or relearn**, restore the Hum settings used for that profile or learn again once the controls have settled.
 
 ### Denoise
 
@@ -146,9 +146,10 @@ Try **Guitar Hum** in Live. Match Frequency to the recording and watch the marke
 | Too quiet, clipped or incomplete | Use three continuous seconds of audible, unclipped background. Avoid silence, seeks and loop boundaries. |
 | Denoise controls are dim | Click power above the percentage on Amount to switch Denoise on. |
 | Amount moves but the hiss stays | Use Monitor or Studio, learn a profile and check that Mix is above 0%. |
-| Profile ready. Turn on Denoise | The profile exists. Switch Denoise on and check Amount. |
-| Hum changed. Relearn | The previous profile can still be active. Restore the original Hum settings or learn the background again. |
-| Sample rate, channel or window mismatch | Restore the original configuration or learn again. An incompatible profile stays stored but cannot process the current signal. |
+| Turn on Denoise at Amount | The profile exists. Switch Denoise on and check Amount. |
+| Hum changed. Restore or relearn | The previous profile can still be active. Restore the original Hum settings or learn the background again. |
+| Return to Monitor or Studio | Use the suggested Quality setting to restore the measurement, or learn a new one in the current mode. |
+| Rate or channels changed | Restore the original sample rate and channel layout or learn again. An incompatible profile stays stored but cannot process the current signal. |
 | The whole mix sounds strange | Exit Listen Removed. Check Output, compare each stage alone, then restore Mix. |
 
 ## Reference

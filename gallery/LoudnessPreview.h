@@ -47,12 +47,15 @@ struct LoudnessFeed final : plugkit::ui::LoudnessSource
         const auto& range = gain.getNormalisableRange();
         return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, gain.convertFrom0to1 (gain.getValue()), range.start, range.end);
     }
-    void match (plugkit::ui::EditHistory& history)
+    bool match (plugkit::ui::EditHistory& history)
     {
         const auto next = plan();
-        if (next.state != plugkit::ui::MatchPlan::State::ready) return;
-        history.setAsOneEdit ({ { &gain, gain.convertTo0to1 (static_cast<float> (next.gainDb)) } });
+        if (next.state != plugkit::ui::MatchPlan::State::ready) return false;
+        const float nextGain = gain.convertTo0to1 (static_cast<float> (next.gainDb));
+        if (juce::exactlyEqual (gain.getValue(), nextGain)) return false;
+        history.setAsOneEdit ({ { &gain, nextGain } });
         restartLoudness();
+        return true;
     }
     void setMonitoring (bool monitor) { monitoring = monitor; }
     bool canPauseLoudness() const override { return true; }
@@ -89,7 +92,7 @@ struct LoudnessBindings
           source (feed), display (panel), follow (feed.target, [this] (float) { refresh(); })
     {
         match.setCompact (std::nullopt);
-        match.onClick = [&feed, &history] { feed.match (history); };
+        match.onClick = [&feed, &history, &panel] { if (feed.match (history)) panel.matchApplied(); };
         panel.setTargetChip (&target);
         panel.setAccessory (&match);
         follow.sendInitialUpdate();
@@ -100,23 +103,11 @@ struct LoudnessBindings
         void tick (double) override { bindings.refresh(); }
         LoudnessBindings& bindings;
     };
-    void refresh()
-    {
-        const auto next = source.plan();
-        if (last == next) return;
-        last = next;
-        display.setMatchPlan (next);
-        display.pauseButton().setEnabled (next.state != plugkit::ui::MatchPlan::State::monitoring);
-        match.setEnabled (next.state == plugkit::ui::MatchPlan::State::ready);
-        const auto help = plugkit::ui::matchHelp (next);
-        staple::setHelp (match, help, "Match");
-        staple::setHelp (target, match.isEnabled() ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
-    }
+    void refresh() { display.setMatchPlan (source.plan()); }
     staple::ChoiceChip target;
     staple::PillButton match { "Match" };
     LoudnessFeed& source;
     plugkit::ui::LoudnessPanel& display;
-    std::optional<plugkit::ui::MatchPlan> last;
     juce::ParameterAttachment follow;
     Refresh poll { *this };
 };

@@ -238,7 +238,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             auto save = [&] (const juce::String& suffix, juce::Component* container = nullptr) {
                 if (pass != 0 && suffix != "-fit" && suffix != "-compact-narrow" && suffix != "-controls-narrow" && suffix != "-loudness-narrow") return;
                 auto* target = container ? container : editor;
-                const auto image = target->createComponentSnapshot (target->getLocalBounds());
+                const auto image = dynamic_cast<Specimen*> (target)
+                    ? page.createComponentSnapshot (page.getLocalArea (target, target->getLocalBounds()))
+                    : target->createComponentSnapshot (target->getLocalBounds());
                 juce::MemoryOutputStream png;
                 check (juce::PNGImageFormat().writeImageToStream (image, png)
                        && folder.getChildFile (info.slug + suffix + ".png").replaceWithData (png.getData(), png.getDataSize()), "snapshot");
@@ -254,6 +256,22 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                        && viewport->getWidth() - actual.getWidth() <= 1 && viewport->getHeight() - actual.getHeight() <= 1, label);
             };
             checkFit ("initial fit");
+            Specimen* linkedStudy = nullptr;
+            if (info.slug == "delay1" || info.slug == "reverb1" || info.slug == "gate1")
+            {
+                int shells = 0;
+                for (auto* card : page.getChildren())
+                    if (first<EditorShell> (*card)) ++shells;
+                    else if (! linkedStudy) linkedStudy = dynamic_cast<Specimen*> (card);
+                check (shells == 1 && linkedStudy, "one live shell and a separate linked exercise");
+                if (! linkedStudy) return false;
+                auto& stage = linkedStudy->stage();
+                auto* frame = stage.getChildComponent (0);
+                auto* content = frame ? frame->getChildComponent (0) : nullptr;
+                check (content && stage.getLocalBounds().contains (content->getBoundsInParent())
+                       && stage.getWidth() - content->getBoundsInParent().getWidth() <= 1, "linked study fits");
+                save ("-linked", linkedStudy);
+            }
             // Compare actual editor coordinates, including scaled or nested displays.
             const auto liesLeftOf = [editor] (juce::Component* meter, juce::Component* display) {
                 return meter && display && editor->getLocalArea (meter, meter->getLocalBounds()).getRight()
@@ -503,9 +521,27 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     const auto prior = studies.parameter ("limiter_target").getValue();
                     studies.set ("limiter_target", 4);
                     pump (240);
-                    check (panel->matchPreview().contains ("Gain") && panel->matchPreview().contains ("LUFS"),
+                    check (panel->matchPreview().contains ("Max short term") && panel->matchPreview().contains ("Gain") && panel->matchPreview().contains ("LUFS"),
                            "Match previews loudest window and gain");
                     save ("-loudness");
+                    if (! menusOnly)
+                    {
+                        auto* match = first<juce::Button> (*editor, "Match", true);
+                        if (! match || ! match->isEnabled()) return false;
+                        auto& edits = product->session (*editor->getAudioProcessor()).editHistory();
+                        const int steps = edits.undoSteps();
+                        const auto gainBefore = studies.parameter ("limiter_gain").getValue();
+                        match->onClick();
+                        pump (350);
+                        check (edits.undoSteps() == steps + 1 && ! match->isEnabled()
+                               && panel->matchPreview().contains ("full pass"), "Match restarts and requests a full pass");
+                        save ("-matched");
+                        if (edits.undoSteps() > steps) edits.undo();
+                        pump (120);
+                        check (juce::approximatelyEqual (studies.parameter ("limiter_gain").getValue(), gainBefore),
+                               "Match undoes in one step");
+                        check (hasShortTermWindow (*panel), "measurement recovers after Match");
+                    }
                     studies.set ("limiter_target", studies.parameter ("limiter_target").convertFrom0to1 (prior));
                     pump (160);
                 }
@@ -758,6 +794,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                             && d.status == noise1::ProfileStatus::staleHum && std::abs (plot->fundamentalHz() - 50) < 0.01;
                     }) && processor.listeningRemoved() && processor.getLatencySamples() == 1024,
                            "live Hum changes keep audition, profile and latency");
+                    auto* body = first<noise1::Body> (*editor);
+                    check (body && waitFor ([&] { return body->statusText().contains ("Restore or relearn"); }), "recovery after retuning Hum");
                     save ("-live-hum");
                     tune (originalHum);
                     check (waitFor ([&] { return processor.display().status == noise1::ProfileStatus::ready
@@ -1497,7 +1535,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto beforeStyle = history.undoSteps();
                 const int originalStyle = dots->chosen();
                 const int targetStyle = originalStyle == 1 ? 0 : 1;
-                groupedChoice ([&] { dots->pick (targetStyle); });
+                auto* studyDots = first<staple::WheelDots> (*linkedStudy);
+                if (! studyDots) return false;
+                groupedChoice ([&] { (pass == 0 ? dots : studyDots)->pick (targetStyle); });
                 pump (160);
                 const auto voice = studies.delayBindings().read();
                 check (dots->chosen() == targetStyle && static_cast<int> (voice.style) == targetStyle

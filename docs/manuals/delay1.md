@@ -36,7 +36,7 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 - Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. A choice also changes Low Cut and Tone. Choose the style first, then fine-tune the filters. Undo restores the previous choice and filter settings together.
 - **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
 
-In the Gallery, select **2 bars dotted** with Sync on. Drag the **BPM** readout in the Visualizer study to 60. The [Time helper](images/delay1-tempo60.png) shows that the note lasts 12 seconds and the delay plays at 8 seconds. Double-click the tempo to return to 120 BPM. The same note now plays at 6 seconds.
+In the Gallery, the [Visualizer study](images/delay1-linked.png) shares edits with the live editor. Use the live footer to choose routing. Select **2 bars dotted** with Sync on. Drag the **BPM** readout in the Visualizer study to 60. The [Time helper](images/delay1-tempo60.png) shows that the note lasts 12 seconds and the delay plays at 8 seconds. Double-click the tempo to return to 120 BPM. The same note now plays at 6 seconds.
 
 ### Stereo and the Time ring
 

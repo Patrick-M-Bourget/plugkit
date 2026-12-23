@@ -112,6 +112,18 @@ void Specimen::fitWindow (int available, juce::Component& editor, juce::Componen
     if (auto* parent = editor.getParentComponent()) parent->childBoundsChanged (&editor);
 }
 
+void Specimen::fitControls (juce::Component& child, int width, std::function<int()> height)
+{
+    auto& frame = make<juce::Component>();
+    place (frame, stageBounds());
+    frame.addAndMakeVisible (child);
+    if (hoverTarget == &frame) setHoverTarget (child);
+    onFit = [this, &frame, &child, width, height = std::move (height)] (int available) {
+        child.setSize (width, height());
+        fitWindow (available, child, frame, width, child.getHeight());
+    };
+}
+
 void Specimen::fitStage()
 {
     auto used = stageArea.getLocalBounds();

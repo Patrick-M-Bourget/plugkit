@@ -75,6 +75,8 @@ public:
     // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
     void fitStage();
     // Refit a large editor inside its viewport without recreating its controls.
+    // Fit a linked group without a second editor. Height may include an open drawer.
+    void fitControls (juce::Component& child, int width, std::function<int()> height);
     void fitWindow (int available, juce::Component& editor, juce::Component& frame, int width, int height);
     std::function<void (int)> onFit;
     std::function<void()> onPalette;

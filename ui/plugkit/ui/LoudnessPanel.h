@@ -73,7 +73,10 @@ public:
     // The plugin's Target chip and accessory, laid out by the panel and owned by the plugin; nullptr for none.
     void setTargetChip (juce::Component* chip);
     void setAccessory (juce::Component* accessory);
+    // With a plan supplied the accessory is Match. Share enablement and help
+    // between the production editor and the isolated meter study.
     void setMatchPlan (MatchPlan plan);
+    void matchApplied();
     // The same Match lock can outlast a listening switch until audio runs again.
     enum class Monitor { settling, unity, delta, both, bypass };
     void setMonitor (Monitor mode);
@@ -130,11 +133,13 @@ private:
     juce::String scaleText (Scale mode) const;
     void follow();
     void followPause();
+    void updateMatchControls();
     Monitor monitor = Monitor::settling;
     bool spacious() const { return lying() && getWidth() >= 468 && getHeight() >= 144; }
     // Place the proposal above the controls when its text would compete with Target.
-    bool wrapProposal() const { return spacious() && getWidth() < 670 && getHeight() >= 184; }
+    bool wrapProposal() const { return spacious() && getWidth() < 720; }
     void paintSummary (juce::Graphics&) const;
+    bool matchLinked = false, awaitingPass = false;
     MatchPlan proposal { MatchPlan::State::noReading };
 
     LoudnessSource& source;
