@@ -464,3 +464,64 @@ TEST_CASE ("Page scrolling over a selected EQ band preserves Q and the undo hist
     viewport.setViewedComponent (nullptr, false);
     host.ed().addAndMakeVisible (graph);
 }
+
+TEST_CASE ("Hover Card place: above its handle past 100 px from the display's top, else below, and 6 px inside its sides")
+{
+    Host host;
+    eq::HoverCard card (host.ed(), host.ed().editing);
+    const auto display = juce::Rectangle<int> (50, 40, 600, 300);
+
+    card.show (2, { 350.0f, 141.0f }, display);
+    CHECK (card.body() == juce::Rectangle<int> (264, 53, 172, 70));
+    CHECK (card.getBounds() == juce::Rectangle<int> (232, 21, 236, 134));
+
+    card.show (2, { 350.0f, 140.0f }, display);
+    CHECK (card.body() == juce::Rectangle<int> (264, 158, 172, 70));
+
+    card.show (2, { 350.6f, 141.0f }, display);
+    CHECK (card.body() == juce::Rectangle<int> (265, 53, 172, 70));
+
+    card.show (2, { 60.0f, 200.0f }, display);
+    CHECK (card.body() == juce::Rectangle<int> (56, 112, 172, 70));
+
+    card.show (2, { 640.0f, 200.0f }, display);
+    CHECK (card.body() == juce::Rectangle<int> (472, 112, 172, 70));
+
+    card.show (2, { 100.0f, 200.0f }, juce::Rectangle<int> (50, 40, 100, 300));
+    CHECK (card.body() == juce::Rectangle<int> (56, 112, 172, 70));
+
+    card.show (3, { 350.0f, 141.0f }, display);
+    CHECK (card.shownSlot() == 3);
+    CHECK (card.isVisible());
+    card.hide();
+    CHECK (card.shownSlot() == 0);
+    CHECK_FALSE (card.isVisible());
+}
+
+TEST_CASE ("Hover Card place: a value's text, Q's decimals at 1, and read-only text only while disabled")
+{
+    eq::HoverCard::Value q (eq::HoverCard::Value::Kind::q);
+    q.setRange (0.025, 40.0);
+    q.setValue (0.999);
+    CHECK (q.text() == "Q 0.999");
+    q.setValue (1.0);
+    CHECK (q.text() == "Q 1.00");
+    q.readOnlyText = "Q 0.70";
+    CHECK (q.text() == "Q 1.00");
+    q.setEnabled (false);
+    CHECK (q.text() == "Q 0.70");
+    q.readOnlyText = {};
+    CHECK (q.text() == "Q 1.00");
+
+    eq::HoverCard::Value gain (eq::HoverCard::Value::Kind::gain);
+    gain.setRange (-30.0, 30.0);
+    gain.setValue (3.0);
+    CHECK (gain.text() == "+3.00 dB");
+
+    eq::HoverCard::Value frequency (eq::HoverCard::Value::Kind::frequency);
+    frequency.setRange (10.0, 30000.0);
+    frequency.setValue (85.0);
+    CHECK (frequency.text() == "85.0 Hz");
+    frequency.setValue (1000.0);
+    CHECK (frequency.text() == "1.00 kHz");
+}
