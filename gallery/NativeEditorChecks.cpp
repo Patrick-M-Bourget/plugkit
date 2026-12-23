@@ -653,10 +653,22 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     set ("denoise_amount", 50);
                     studyQuality->pick (0);
                     check (waitFor ([&] { return processor.getLatencySamples() == 0 && ! learn->isEnabled(); }), "Live preparation");
-                    set ("hum_enabled", 1);
-                    set ("hum_frequency", 50);
+                    auto* frequency = first<staple::Knob> (*panelStudy, "Frequency");
+                    auto* depth = first<staple::Knob> (*editor, "Depth", true);
+                    if (! frequency || ! depth) return false;
+                    auto& edits = processor.session().editHistory();
+                    const int beforeHum = edits.undoSteps();
+                    check (! depth->isPowerOn() && frequency->commitTypedText ("50"), "edit Hum from the powered-off study");
+                    check (waitFor ([&] { return depth->isPowerOn() && edits.undoSteps() == beforeHum + 1; }),
+                           "first Hum edit enables both panels in one step");
+                    edits.undo();
+                    check (waitFor ([&] { return ! depth->isPowerOn() && std::abs (frequency->getValue() - 60) < 0.01; }),
+                           "Undo restores Hum power and frequency");
+                    edits.redo();
                     check (waitFor ([&] { return std::abs (plot->fundamentalHz() - 50) < 0.01; })
                            && processor.getLatencySamples() == 0, "Live tunes Hum at zero latency");
+                    pump (220);
+                    save ("-hum-edit");
                     studyQuality->pick (1);
                     set ("denoise_enabled", 1);
                     set ("expand_enabled", 1);
@@ -1515,6 +1527,20 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (colour->isPowerOn() != wasOn && history.undoSteps() == initial + 1
                        && (studies.parameter ("comp_colour_enabled").getValue() > 0.5f) != wasOn, "Colour power and Undo");
                 save ("-colour-off");
+                if (! colour->isPowerOn())
+                {
+                    const auto original = colour->getValue();
+                    const auto previousSteps = history.undoSteps();
+                    check (colour->commitTypedText ("36"), "edit Colour from off");
+                    pump (160);
+                    check (colour->isPowerOn() && std::abs (colour->getValue() - 36) < 0.01
+                           && history.undoSteps() == previousSteps + 1
+                           && studies.parameter ("comp_colour_enabled").getValue() > 0.5f, "first Colour edit activates and links");
+                    save ("-colour-edit");
+                    history.undo();
+                    pump (100);
+                    check (! colour->isPowerOn() && std::abs (colour->getValue() - original) < 0.01, "Undo restores Colour power and value");
+                }
                 history.undo();
                 pump (100);
                 check (colour->isPowerOn() == wasOn, "Colour restored");
@@ -1752,6 +1778,19 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     for (int n = history.undoSteps() - steps; n > 0; --n) history.undo();
                     pump (180);
                     check (before == snapshot(), "undo restores pre-Auto settings");
+                }
+                auto* modeReadout = first<FooterReadout> (*footer, "Processing Mode", true);
+                check (modeReadout && first<staple::ChoiceChip> (*footer, "Character", true)
+                       && first<staple::ChoiceChip> (*footer, "Stereo Placement", true), "processing controls in the footer");
+                if (modeReadout && modeReadout->onClick)
+                {
+                    modeReadout->onClick();
+                    pump (200);
+                    auto* latency = first<juce::Label> (*editor, "Host latency", true);
+                    check (latency && latency->getText().contains ("samples"), "reported host latency");
+                    save ("-processing-mode");
+                    modeReadout->onClick();
+                    pump (180);
                 }
                 auto* ratioDial = first<staple::Knob> (*editor, "Ratio", true);
                 check (ratioDial && ratioDial->paintFaceContent && first<staple::ParameterRing> (*editor, "Knee", true)

@@ -34,10 +34,11 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--strict-size", action="store_true", help="Fail when page dimensions change")
     args = parser.parse_args()
-    products = ["eq1", "gate1", "limiter1", "reverb1", "delay1", "comp1"]
-    required = set(products + ["editor", "footer", "icons", "knobs", "meters", "switches", "tokens", "tooltips"])
+    products = ["eq1", "gate1", "limiter1", "reverb1", "delay1", "comp1", "noise1"]
+    required = set(products + ["footer", "icons", "knobs", "meters", "switches", "tokens", "tooltips"])
     for directory in [args.before, args.after]:
         required.update(f.stem.removesuffix("-hover").removesuffix("-disabled") for f in directory.glob("*.png"))
+    required.discard("editor")  # Consolidated into footer.
     pages = products + sorted(required.difference(products))
     options = []
     panels = []

@@ -78,6 +78,22 @@ TEST_CASE ("A plugin footer lays out the left items from the left, and the UI Sc
     CHECK (footer.rightItem.getWidth() == footer.rightItem.getIdealWidth());
 }
 
+TEST_CASE ("Mode changes can reveal either footer group without a window resize")
+{
+    Host host;
+    Footer footer (host, true, true);
+    footer.leftItem.setVisible (false);
+    footer.rightItem.setVisible (false);
+    footer.setSize (900, 40);
+    footer.leftItem.setVisible (true);
+    footer.refresh();
+    CHECK (footer.leftItem.getWidth() == footer.leftItem.getIdealWidth());
+    footer.rightItem.setVisible (true);
+    footer.refresh();
+    CHECK (footer.rightItem.getWidth() == footer.rightItem.getIdealWidth());
+    CHECK (footer.rightItem.getRight() == footer.outputReadout().getX() - footer::gap);
+}
+
 TEST_CASE ("A plugin footer's Tab order runs left to right: left items, right items, Output, view switch, UI Scale")
 {
     Host host;

@@ -1125,6 +1125,8 @@ struct Swell final : plugkit::ui::LevelReading
     }
 };
 
+void faderStudy (PageContext&);
+
 void metersPage (PageContext& page)
 {
     {
@@ -1196,6 +1198,7 @@ void metersPage (PageContext& page)
         s.setFixed (true);
     }
 
+    faderStudy (page);
 }
 
 // Views and painters -----------------------------------------------------------------------------------------------
@@ -1330,13 +1333,13 @@ void dynamicPage (PageContext& page)
     fitStudy (s, frame, width, height);
 }
 
-std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = false, std::shared_ptr<preview::Frame> frame = {})
+std::shared_ptr<preview::Frame> editorPage (PageContext& page, std::shared_ptr<preview::Frame> frame = {})
 {
     constexpr int width = preview::Editor::width, height = preview::Editor::height;
     const bool footer = frame != nullptr;
     auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
                                 "Open the quality summary for processing options. Drag In or Out for level. Click for pan. The last two icons switch views and set UI scale.", width, height)
-                     : page.add (withStudy ? "limiter1   /   Metering study" : "Limiter editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
+                     : page.add ("limiter1   /   Simulated editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
                         "Switch to Compact to focus on Gain and Ceiling. Level, VU and Loudness stay available in both layouts. This study uses a simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
@@ -1345,7 +1348,7 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, bool withStudy = 
     s.setHoverTarget (editor.editor.strip.gain().knob());
     if (page.state == State::hover)
         s.setOnShown ([&editor] { editor.editor.helpStrip().showHelpOf (&editor.editor.strip.gain().knob()); });
-    if (! withStudy) editor.editor.history.tick (0);
+    editor.editor.history.tick (0);
     return frame;
 }
 
@@ -1400,76 +1403,105 @@ void footerPage (PageContext& page)
         s.place (view, row.removeFromLeft (side));
         s.place (scale, row.removeFromRight (side));
     }
-    editorPage (page, false, frame);
+    editorPage (page, frame);
 }
 
-using preview::PreviewPeak;
+void faderStudy (PageContext& page)
+{
+    using namespace plugkit::ui;
+    using preview::PreviewPeak;
+    auto& s = page.add ("Faders and loudness meters", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
+                        "Independent stereo test signal. Set Gain and Ceiling, then open LUFS to compare horizontal and vertical readings.", 846, 326);
+    auto& session = s.make<Session> (page.processor, page.processor.parameterState(), preview::Editor::configForGallery (page.processor));
+    auto& feed = s.make<preview::LoudnessFeed> (page.processor);
+    auto& source = s.make<preview::PreviewHistory> (page.processor);
+    source.loudness = &feed;
+    auto& history = s.make<LevelHistory<PreviewPeak>> (s.stage(), source);
+    auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::rightOutput,
+                                            &PreviewPeak::input, &PreviewPeak::rightInput, page.processor, source.bypass, &PreviewPeak::reduction);
+    auto& display = s.make<LimiterDisplay> (graph, page.parameter ("ceiling"), LimiterDisplay::Monitor {
+        [&source] { return source.unity; }, [&source] { return source.delta; }, [] { return false; },
+        [&source] (bool on) { source.unity = on; }, [&source] (bool on) { source.delta = on; } });
+    const juce::Rectangle<int> plot { 106, 0, 515, 284 };
+    s.place (display, plot);
+    auto& gain = s.make<staple::FaderColumn> ("Gain", "Drive the limiter", 0, 24);
+    auto& ceiling = s.make<staple::FaderColumn> ("Ceiling", "Limit the output peak", -12, 0);
+    for (auto* column : { &gain, &ceiling })
+    {
+        auto& parameter = page.parameter (column == &gain ? "limiter_gain" : "ceiling");
+        column->fader().describe (parameter);
+        column->fader().setDoubleClickReturnValue (true, parameter.convertFrom0to1 (parameter.getDefaultValue()));
+        s.make<juce::ParameterAttachment> (parameter, [column] (float) { column->repaint(); });
+        s.make<staple::ThresholdAttachment> (column->fader(), parameter, nullptr, nullptr);
+    }
+    gain.setValueRides (true);
+    ceiling.setTray ("LUFS");
+    s.place (gain, { 0, 0, 106, 284 });
+    s.place (ceiling, { 631, 0, 84, 320 });
+    auto& standing = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .targetShortName = [&feed] { return feed.shortName(); } });
+    auto& lying = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .orientation = LoudnessPanel::Orientation::lying,
+                                                                                           .targetShortName = [&feed] { return feed.shortName(); } });
+    for (auto* panel : { &standing, &lying })
+        s.make<preview::LoudnessBindings> (*panel, feed, session.editHistory());
+    s.place (standing, { 733, 0, LoudnessPanel::standingWidth, 320 });
+    auto& tray = s.make<staple::DisplayTray> ("Horizontal loudness");
+    s.place (tray, plot);
+    tray.setContent (&lying, { 452, LoudnessPanel::lyingHeight });
+    tray.onToggled = [&ceiling] (bool open) { ceiling.setTrayOpen (open); };
+    ceiling.onTrayToggled = [&tray] (bool open) { tray.setOpen (open, true); };
+    const bool open = page.state == State::hover;
+    tray.setOpen (open, false);
+    ceiling.setTrayOpen (open);
+    s.setHoverTarget (*ceiling.trayButton());
+    source.display = &display;
+    history.tick (0);
+}
+
+template <typename T>
+T* descendant (juce::Component& root)
+{
+    if (auto* result = dynamic_cast<T*> (&root)) return result;
+    for (auto* child : root.getChildren())
+        if (auto* found = descendant<T> (*child)) return found;
+    return nullptr;
+}
 
 void limiterPage (PageContext& page)
 {
-    auto frame = editorPage (page, true);
-    choiceStudy (page, frame->editor.programme.readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
-                 "Choose the main loudness reading. Momentary covers 400 ms, Short Term covers 3 seconds and Integrated measures since reset.");
-    choiceStudy (page, frame->editor.programme.scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
-                 "Choose +9 or +18 for headroom above the target. Absolute uses a fixed scale. Changing the scale leaves the target alone.");
     using namespace plugkit::ui;
-
-    {
-        auto& s = page.add ("limiter1   /   Fader and meter study", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
-                            "These alternative faders share Gain and Ceiling with the editor. Open LUFS to compare horizontal and vertical meters. The editor uses the Loudness tab in both layouts.", 846, 326);
-        auto& editor = s.keep (frame).editor;
-        auto& feed = *editor.feed;
-        auto& source = editor.source;
-        auto& history = editor.history;
-        auto& graph = s.make<PeakHistoryGraph> (history, &PreviewPeak::output, &PreviewPeak::rightOutput,
-                                                &PreviewPeak::input, &PreviewPeak::rightInput, page.processor, source.bypass, &PreviewPeak::reduction);
-        auto& display = s.make<LimiterDisplay> (graph, page.parameter ("ceiling"), LimiterDisplay::Monitor {
-            [&source] { return source.unity; }, [&source] { return source.delta; }, [] { return false; },
-            [&source] (bool on) { source.unity = on; }, [&source] (bool on) { source.delta = on; } });
-        const juce::Rectangle<int> plot { 106, 0, 515, 284 };
-        s.place (display, plot);
-        auto& gain = s.make<staple::FaderColumn> ("Gain", "Drive the limiter", 0, 24);
-        auto& ceiling = s.make<staple::FaderColumn> ("Ceiling", "Limit the output peak", -12, 0);
-        for (auto* column : { &gain, &ceiling })
-        {
-            auto& parameter = page.parameter (column == &gain ? "limiter_gain" : "ceiling");
-            column->fader().describe (parameter);
-            column->fader().setDoubleClickReturnValue (true, parameter.convertFrom0to1 (parameter.getDefaultValue()));
-            s.make<juce::ParameterAttachment> (parameter, [column] (float) { column->repaint(); });
-            s.make<staple::ThresholdAttachment> (column->fader(), parameter, nullptr, nullptr);
-        }
-        gain.setValueRides (true);
-        ceiling.setTray ("LUFS");
-        s.place (gain, { 0, 0, 106, 284 });
-        s.place (ceiling, { 631, 0, 84, 320 });
-        auto& standing = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .targetShortName = [&feed] { return feed.shortName(); } });
-        auto& lying = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .orientation = LoudnessPanel::Orientation::lying,
-                                                                                               .targetShortName = [&feed] { return feed.shortName(); } });
-        for (auto* panel : { &standing, &lying })
-            s.make<preview::LoudnessBindings> (*panel, feed, editor.sessionRef.editHistory());
-        s.place (standing, { 733, 0, LoudnessPanel::standingWidth, 320 });
-        auto& tray = s.make<staple::DisplayTray> ("Horizontal loudness");
-        s.place (tray, plot);
-        tray.setContent (&lying, { 452, LoudnessPanel::lyingHeight });
-        tray.onToggled = [&ceiling] (bool open) { ceiling.setTrayOpen (open); };
-        ceiling.onTrayToggled = [&tray] (bool open) { tray.setOpen (open, true); };
-        const bool open = page.state == State::hover;
-        tray.setOpen (open, false);
-        ceiling.setTrayOpen (open);
-        s.setHoverTarget (*ceiling.trayButton());
-        auto& bypass = s.make<staple::PillButton> ("Bypass");
-        bypass.setClickingTogglesState (true);
-        s.make<juce::ButtonParameterAttachment> (page.parameter ("bypass"), bypass);
-        s.place (bypass, { 116, 296, bypass.idealWidth(), 24 });
-        source.study = &display;
-        history.tick (0);
-    }
+    // With a product open, use its actual display, parameter objects and edit history.
+    // No second limiter, meter history or hidden processing session.
+    auto frame = page.liveEditor ? std::shared_ptr<preview::Frame>() : editorPage (page);
+    auto* programme = frame ? &frame->editor.programme : descendant<LoudnessPanel> (*page.liveEditor);
+    auto* display = frame ? &frame->editor.display : descendant<LimiterDisplay> (*page.liveEditor);
+    if (! programme || ! display) { jassertfalse; return; }
+    choiceStudy (page, programme->readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
+                 "Choose the main loudness reading. Momentary covers 400 ms, Short Term covers 3 seconds and Integrated measures since reset.");
+    choiceStudy (page, programme->scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
+                 "Choose +9 or +18 for headroom above the target. Absolute uses a fixed scale. Changing the scale leaves the target alone.");
     {
         auto& s = page.add ("limiter1   /   Quality", "ui/plugkit/ui/QualityPopover.h",
                             "Check latency at 48 kHz as you change True Peak, oversampling or Lookahead. Dither and shaping undo together.", 292, 256);
-        QualityPopover::Parameters p { page.parameter ("true_peak"), page.parameter ("oversampling"), page.parameter ("dither"),
-                                       page.parameter ("shaping"), page.parameter ("dc_filter"), &page.parameter ("lookahead"), [] { return 48000.0; } };
-        auto& history = s.keep (frame).session.editHistory();
+        const auto parameter = [&page] (const char* id) -> juce::RangedAudioParameter& {
+#if defined (PLUGKIT_GALLERY_EDITORS)
+            if (page.liveStudies) return page.liveStudies->bindings.at (id).product;
+#endif
+            return page.parameter (id);
+        };
+        auto* session = frame ? &frame->session : nullptr;
+        std::function<double()> rate = [] { return 48000.0; };
+#if defined (PLUGKIT_GALLERY_EDITORS)
+        if (auto* live = page.liveStudies)
+        {
+            auto* processor = live->instance.processor.get();
+            session = &live->factory.session (*processor);
+            rate = [processor] { return processor->getSampleRate(); };
+        }
+#endif
+        jassert (session != nullptr);
+        auto& history = session->editHistory();
+        QualityPopover::Parameters p { parameter ("true_peak"), parameter ("oversampling"), parameter ("dither"),
+                                       parameter ("shaping"), parameter ("dc_filter"), &parameter ("lookahead"), rate };
         auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
         button.setButtonText (qualityText (p));
         s.place (button, { 80, 216, 202, 28 });
@@ -1490,7 +1522,7 @@ void limiterPage (PageContext& page)
                             "Use the double chevron beside Lookahead to show or hide Attack and Release. A toggles Auto Release. Option-drag Gain to lower Ceiling as Gain rises.",
                             width, height + 2);
         const auto params = preview::parameters (page.processor);
-        auto& strip = s.make<LimiterStrip> (params, s.keep (frame).editor.display.ceilingLine());
+        auto& strip = s.make<LimiterStrip> (params, display->ceilingLine());
         auto& holder = s.make<juce::Component>();
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
@@ -2229,7 +2261,9 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s)
     ratio.addRing (knee);
     row.add (ratio);
     auto& colour = heroDial (page, s, "comp_colour", "Colour", staple::Icon::power, compressor::plainDiameter);
-    s.make<staple::PowerToggleAttachment> (colour.knob(), page.parameter ("comp_colour_enabled"));
+    auto& power = s.make<staple::PowerToggleAttachment> (colour.knob(), page.parameter ("comp_colour_enabled"));
+    staple::useUnitEntry (colour.knob(), "%");
+    power.activateOnEdit (colour.knob());
     row.add (colour);
     return row;
 }
@@ -2237,7 +2271,7 @@ staple::HeroRow& compressorRow (PageContext& page, Specimen& s)
 void compressorStudy (PageContext& page)
 {
     auto& s = page.add ("comp1   /   Main controls", "comp1 / MainPanel.h",
-                        page.hasLiveEditor ? "Lower Threshold for more compression. Hold surrounds Release and Knee surrounds Ratio. Click Colour to compare, drag to adjust."
+                        page.hasLiveEditor ? "Lower Threshold for more compression. Hold surrounds Release and Knee surrounds Ratio. Click Colour to compare. Dragging the amount turns it back on."
                                            : "Standalone controls. Build with Comp1 for the live engine, metering, Learn and Auto Threshold.", 860, 222);
    #if defined (PLUGKIT_GALLERY_COMP1)
     if (page.liveEditor)
@@ -2346,8 +2380,7 @@ const std::vector<PageInfo>& pages()
 #if defined (PLUGKIT_GALLERY_NOISE1)
         { "noise1", "noise1", "Learn a noise profile, reduce hum and hiss, then inspect the removed signal.", [] (PageContext&) {}, true },
 #endif
-        { "Complete editor", "editor", "A working plugin window with simulated audio levels and a separate Gallery session.", [] (PageContext& page) { editorPage (page); } },
-        { "Plugin footer", "footer", "Selectors, readouts and toggles with the complete editor below.", footerPage },
+        { "Plugin footer", "footer", "Linked controls and one simulated editor. For production behaviour, open the plugin page.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Compare editable hover values with the explanation in the help strip.", tooltipsPage },
         { "Meters", "meters", "Stereo VU, peak, RMS and gain reduction. Find the In and Out trays under Plugin footer.", metersPage },

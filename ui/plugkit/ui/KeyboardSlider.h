@@ -55,6 +55,12 @@ public:
     // What a type-in field starts with for a value shown as shown: shown without the value suffix.
     juce::String textToType (const juce::String& shown) const;
 
+    // Opt-in stage power. Fired inside the user gesture after a real, snapped value
+    // change. Host updates, programmatic writes and resets never call this.
+    std::function<void()> activateOnChange;
+    virtual void cancelUserEdit();
+    void setValueFromUser (double value);
+
     // Forwarded from a knob, its outer lane or a draggable footer value.
     // False leaves the event to the enclosing viewport.
     bool applyWheelStep (const juce::MouseEvent&, const juce::MouseWheelDetails&);

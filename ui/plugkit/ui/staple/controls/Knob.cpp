@@ -525,6 +525,13 @@ void Knob::mouseExit (const juce::MouseEvent& e)
         hideTooltipUnlessHovered (e.getScreenPosition());
 }
 
+void Knob::cancelUserEdit()
+{
+    KeyboardSlider::cancelUserEdit();
+    powerPress.reset();
+    hideTooltip();
+}
+
 void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     if (isScrollWheelEnabled() && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
@@ -532,7 +539,7 @@ void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDeta
         const bool outer = isInRingLane (e.position.roundToInt().toFloat()) || (ring && e.mods.isAltDown());
         auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
         // Never let a disabled, hidden or meter-only ring adjust the face.
-        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled() && isPowerOn()) && target->applyWheelStep (e, wheel))
+        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled() && canEditFace()) && target->applyWheelStep (e, wheel))
         {
             showKeyFeedback (outer ? KeyFeedback::ring : KeyFeedback::face);
             return;
@@ -569,7 +576,7 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         if (e.getNumberOfClicks() == 1)
             powerPress = e.position;
     }
-    else if (isPowerOn())
+    else if (canEditFace())
         startMouseDrag (e);
     showTooltip();
     litChanged();
@@ -587,11 +594,11 @@ void Knob::mouseDrag (const juce::MouseEvent& e)
         // Moved past the slop: a drag of the amount, not a click on the power toggle.
         if (e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
             return;
-        if (isPowerOn())
+        if (canEditFace())
             startMouseDrag (e.withNewPosition (*powerPress));
         powerPress.reset();
     }
-    if (isPowerOn())
+    if (canEditFace())
         continueMouseDrag (e);
 }
 
@@ -639,7 +646,7 @@ bool Knob::keyPressed (const juce::KeyPress& key)
         togglePower();
         return true;
     }
-    if (! isPowerOn()) return false;
+    if (! canEditFace()) return false;
     if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
         return editFromKeyboard (false);
     if (! plugkit::ui::KeyboardSlider::keyPressed (key)) return false;

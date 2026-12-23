@@ -388,6 +388,7 @@ void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()
 {
     const juce::String product (live.factory.name);
     page.hasLiveEditor = true;
+    page.liveStudies = &live;
     auto playback = std::make_shared<Playback> (live);
     auto& editor = *playback->editor;
     page.liveEditor = &editor;

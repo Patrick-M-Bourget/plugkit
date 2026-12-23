@@ -4,6 +4,8 @@
 
 ## Interaction rule
 
+Comp1 Colour and Noise1 Hum opt into activation on the first edit. Use `PowerToggleAttachment::activateOnEdit` for each linked dial or ring. Keep these controls available while dimmed. A user change and power form one undo step. Hover, cancelled entry, unchanged values, automation and preset recall do not implicitly enable the stage. Explicit power switches still preserve the amount.
+
 Switch off the controls that no longer affect sound. Determine that separately for a knob face, its outer ring, an attached switch and the corresponding graph gestures. Keep the power target and any control needed to enable processing available. Keep stored values and parameter attachments live so automation and preset changes are reflected when the stage returns.
 
 - Use the existing disabled face, dimmed title and quiet arc. Suppress hover glow, resize cursors, numeric entry and scroll edits for inactive values. Keep the power icon legible. Use the help strip to name the reason and the action, for example “Turn on Saturation to adjust Drive.”
@@ -16,13 +18,13 @@ Switch off the controls that no longer affect sound. Determine that separately f
 
 | Product | Local power or dependency | Controls that remain available |
 | --- | --- | --- |
-| [Comp1](manuals/comp1.md) | Click the Colour symbol to bypass harmonics and lock the stored amount. Drag a detector node to activate it. Use the card’s power icon to switch it off. | Space or Return restores Colour. Auto Release uses the Release time. |
+| [Comp1](manuals/comp1.md) | Click Colour to bypass harmonics. Changing its amount turns it back on. Drag a detector node to activate it. Use the card’s power icon to switch it off. | Space or Return restores Colour. Auto Release uses the Release time. |
 | [Gate1](manuals/gate1.md) | Lookahead controls its time. Detector slope needs at least one filter. Duck removes Ratio and Knee. | Moving a filter node enables it. Power lives on its card. Hold the headphones or hold Space with the button focused to listen. |
 | [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
 | [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
-| [Noise1](manuals/noise1.md) | Depth switches Hum, Amount switches Denoise and Threshold switches Expand. Each power symbol stays reachable when the associated values, rings and drawers are inactive. | With Denoise on, set Amount, Sensitivity, Floor and Algorithm before learning. Learn works with Denoise off in Monitor and Studio. A compatible profile is needed to hear spectral reduction. |
+| [Noise1](manuals/noise1.md) | Depth switches Hum, Amount switches Denoise and Threshold switches Expand. Hum mode, Frequency, Depth, Q and Harmonics stay editable while dimmed. Changing any of them enables Hum. | With Denoise on, set Amount, Sensitivity, Floor and Algorithm before learning. Learn works with Denoise off in Monitor and Studio. A compatible profile is needed to hear spectral reduction. |
 
 ## Regression checks
 

@@ -58,6 +58,10 @@ public:
     FooterReadout (const juce::String& title, const juce::String& label, const juce::String& tooltip);
 
     // The width it needs to show its label: the least a footer gives it.
+    void setShortLabel (const juce::String& text)
+    {
+        if (label != text) { label = text; repaint(); }
+    }
     int getShrunkWidth() const { return idealWidthFor (label); }
     // Whether it has less than its full width, so shows only its label.
     bool isShrunk() const { return getWidth() < getIdealWidth(); }

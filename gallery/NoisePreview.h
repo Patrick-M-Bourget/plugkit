@@ -15,7 +15,7 @@ struct NoisePreview
     void mount (PageContext& page, const std::function<void()>& reflow)
     {
         auto& panel = page.add ("noise1   /   Hum, Denoise and Expand", "noise1/plugin/Body.h   Controls",
-                                "Click power on Depth for Hum, Amount for Denoise or Threshold for Expand. Drag the faces for values and the outer rings for Q, Harmonics, Hysteresis and Range.", 1080, noise1::Controls::stripHeight);
+                                "Move Frequency or Depth to start Hum. Their rings set Q and Harmonics. Use the power symbols on Depth, Amount and Threshold to compare the three stages.", 1080, noise1::Controls::stripHeight);
         controls = &panel.make<noise1::Controls> (owner);
         controls->relayout = reflow;
         fit (panel, *controls, 1080, [c = controls] {

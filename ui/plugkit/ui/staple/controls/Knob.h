@@ -138,6 +138,8 @@ public:
     // Empty callbacks detach the toggle.
     void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn, juce::String stage = {});
     bool hasPowerToggle() const { return powerIsOn != nullptr && powerSetOn != nullptr; }
+    bool canEditFace() const { return isPowerOn() || activateOnChange != nullptr; }
+    void cancelUserEdit() override;
     bool isPowerOn() const { return ! hasPowerToggle() || powerIsOn(); }
     // Turns it on or off as a click does; nothing without a power toggle.
     void togglePower();

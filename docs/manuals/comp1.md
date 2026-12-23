@@ -54,13 +54,15 @@ Input trim and pan feed the internal detector and the dry/wet split. An external
 
 ### Character and Colour
 
-**Character** changes the compressor response without replacing the rest of the setup. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
+In the footer, **Character** changes the compressor response without replacing the rest of the setup. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
 
-[Colour on](images/comp1-colour.png) · [Colour bypassed](images/comp1-colour-off.png)
+[Colour on](images/comp1-colour.png) · [Colour bypassed](images/comp1-colour-off.png) · [First edit at 36%](images/comp1-colour-edit.png)
 
 In Full, drag **Colour** up from zero. It works with all four characters, even without gain reduction. It also responds to how hard the compressor works. The detector hears the signal before Colour. Start small and compare sustained vowels, cymbals or bass notes at matched level.
 
-Click the centre power symbol to bypass or restore Colour. While bypassed, its amount stays fixed. With the knob focused, Space or Return switches power and F2 edits the amount. Double-click the active readout for precise entry or double-click the rim to reset to zero.
+Click the centre power symbol to compare with Colour off. Your amount stays stored. Drag the knob, scroll or type a different amount to turn Colour back on at the new value. One Undo restores the previous amount and switches Colour back off.
+
+With Colour focused, press Space or Return to toggle power. Press F2 or double-click the readout to type a percentage. Double-click the rim or press Home to reset to zero without turning Colour on.
 
 ### Level, Curve and Detector
 
@@ -80,7 +82,7 @@ In Full and Compact, choose **Key** beside **In** in the footer. Internal follow
 
 ### Which channels should I compress?
 
-On a stereo track, open **Stereo** beside Character above the graph in Full or Compact. The choice applies to compression and Colour.
+On a stereo track, open **Stereo** between Character and Out in the footer in Full or Compact. The choice applies to compression and Colour.
 
 - **Stereo** keeps the stereo image steady. Both channels follow whichever needs more gain reduction. Start here for a mix or drum bus.
 - [Mid](images/comp1-mid.png) compresses the centre. Try it when a centred vocal jumps forward.
@@ -91,8 +93,10 @@ On mono tracks the selector disappears. Comp1 keeps your choice for when you ret
 
 ### Footer
 
+In both views, choose the detector **Key** beside **In**. On the right, work from Processing Mode to Character, then Stereo Placement and **Out**. Mono tracks skip Stereo Placement.
+
 - **In** trims and pans the input before the internal detector and the dry/wet split. The external key retains its own level.
-- **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead.
+- **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead. Click the [mode readout](images/comp1-processing-mode.png) to check the delay reported to your host in samples and milliseconds. In narrow windows, Zero Lat. and HQ with the active oversampling factor are the same controls.
 - **Out** contains gain, pan, pan mode, polarity, Auto Gain and Mix. L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
 
 ## Workflows
