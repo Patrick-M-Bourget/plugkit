@@ -1304,9 +1304,17 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             const auto checkAudition = [&] (const char* name) {
                 auto* listen = first<staple::IconButton> (*editor, name, true);
                 if (! listen || ! listen->isEnabled()) return false;
+                const bool dynamics = info.slug == "comp1" || info.slug == "gate1";
+                auto* out = dynamics ? first<MeterLabel> (*editor, "OUT", true) : nullptr;
+                if (dynamics && ! out) return false;
                 const bool accepted = listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
                 pump (100);
                 check (accepted && listen->isLit(), "audition on while Space held");
+                if (out)
+                {
+                    check (out->getName() == "KEY", "output identifies the held key");
+                    save ("-listening");
+                }
                 if (info.slug == "gate1")
                     check (studies.parameter ("gate_listen").getValue() > 0.5f, "Key Listen reaches study");
                 const bool wetKey = info.slug == "delay1" || info.slug == "reverb1";
@@ -1318,6 +1326,7 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 listen->keyStateChanged (false);
                 pump (100);
                 check (! listen->isLit(), "audition off on release");
+                if (out) check (out->getName() == "OUT", "output caption recovers on release");
                 if (wetKey) check (! studies.wetListen.get(), "wet Key Listen ends on release");
                 if (info.slug == "gate1")
                     check (studies.parameter ("gate_listen").getValue() < 0.5f, "Key Listen ends in study");
@@ -1583,6 +1592,44 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 check (! start->isShowing(), "Dual hides Ping-Pong start");
                 check (activeRing ("Spread", false), "Dual disables Spread on Time");
                 save ("-dual");
+                auto* liveChannel = first<staple::SegmentedSwitch> (*editor, "Time Channel", true);
+                auto* studyChannel = first<staple::SegmentedSwitch> (*linkedStudy, "Time Channel", true);
+                auto* trail = first<DelayVisualizer> (*editor);
+                auto* studyTrail = first<DelayVisualizer> (*linkedStudy);
+                if (! liveChannel || ! studyChannel || ! trail || ! studyTrail) return false;
+                const int beforeChannel = history.undoSteps();
+                clickReadout (liveChannel->segment (1), 1);
+                pump (160);
+                const bool synced = studies.delayBindings().read().sync;
+                check (studyChannel->chosen() == 1 && trail->timeReadout().startsWith ("R ")
+                       && studyTrail->timeReadout() == trail->timeReadout()
+                       && &studyTrail->timeControl().parameter() == &studies.parameter (synced ? "echo_right" : "echo_right_ms"),
+                       "Dual Right links the wheel and Trail in both views");
+                auto& handle = trail->timeControl();
+                const auto hover = pointerAt (handle, handle.getLocalBounds().toFloat().getCentre(), {});
+                handle.mouseEnter (hover);
+                pump (100);
+                save ("-dual-right");
+                handle.mouseExit (hover);
+                const auto& left = studies.parameter (synced ? "echo_note" : "echo_ms");
+                const float originalLeft = left.getValue();
+                const float originalRight = handle.parameter().getValue();
+                auto& studyHandle = studyTrail->timeControl();
+                studyHandle.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+                studyHandle.keyStateChanged (false);
+                pump (100);
+                check (juce::approximatelyEqual (left.getValue(), originalLeft)
+                       && ! juce::approximatelyEqual (handle.parameter().getValue(), originalRight)
+                       && history.undoSteps() == beforeChannel + 1, "study edit changes only Right in one gesture");
+                if (history.undoSteps() > beforeChannel) history.undo();
+                pump (120);
+                check (juce::approximatelyEqual (handle.parameter().getValue(), originalRight)
+                       && studyTrail->timeReadout() == trail->timeReadout(), "Undo restores Dual Right in the study");
+                clickReadout (studyChannel->segment (0), 1);
+                pump (160);
+                check (liveChannel->chosen() == 0 && trail->timeReadout().startsWith ("L ")
+                       && studyTrail->timeReadout() == trail->timeReadout() && history.undoSteps() == beforeChannel,
+                       "study returns both views to Dual Left without editing sound");
                 history.undo();
                 pump (140);
             }
@@ -2347,6 +2394,26 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     if (! checkSlideOut (staple::Icon::attack, staple::Icon::release)) return false;
                     checkPanelRing();
                     if (! checkAudition ("Detection Audition")) return false;
+                    // Reuse the first slot after an external, free-range band. A new
+                    // correction must listen to the mix, even without a key bus.
+                    auto* source = parameter ("band1_detection_source");
+                    auto* range = parameter ("band1_detection_range");
+                    if (! source || ! range) return false;
+                    source->setValueNotifyingHost (1);
+                    range->setValueNotifyingHost (1);
+                    display->selectBand (1);
+                    pump (120);
+                    check (display->keyPressed (juce::KeyPress (juce::KeyPress::deleteKey)), "delete external-key band");
+                    pump (120);
+                    display->mouseDoubleClick (pointerAt (*display, { 0.32f * float (display->getWidth()), 0.23f * float (display->getHeight()) }, {}, 2));
+                    pump (300);
+                    check (display->selection() == std::set<int> { 1 } && source->getValue() < 0.5f && range->getValue() < 0.5f,
+                           "fresh band in recycled slot uses Internal and Band");
+                    history.undo();
+                    pump (100);
+                    history.undo();
+                    pump (140);
+                    check (source->getValue() > 0.5f && range->getValue() > 0.5f, "Undo restores original external detector");
                 }
             }
             if (pass == 1)
@@ -2388,11 +2455,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
         listen->setState (juce::Button::buttonDown);
         pump (80);
         if (! listen->getToggleState()) return false;
+        auto* learn = slug == "comp1" ? first<staple::IconButton> (*editor, "Learn Threshold", true) : nullptr;
+        if (slug == "comp1" && (! learn || ! learn->isEnabled())) return false;
         const auto width = key->getWidth();
         key->chip().pick (1);
         pump (180);
         if (key->chip().getButtonText() != "No bus" || key->getWidth() != width
-            || listen->isEnabled() || listen->getToggleState())
+            || listen->isEnabled() || listen->getToggleState() || (learn && learn->isEnabled()))
         {
             std::cerr << slug << " failed unavailable sidechain indication" << std::endl;
             ok = false;
@@ -2402,7 +2471,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             || ! folder.getChildFile (slug + "-no-bus.png").replaceWithData (png.getData(), png.getDataSize())) return false;
         key->chip().pick (0);
         pump (120);
-        if (key->chip().getButtonText() != "Internal" || ! listen->isEnabled() || listen->getToggleState()) return false;
+        if (key->chip().getButtonText() != "Internal" || ! listen->isEnabled() || listen->getToggleState()
+            || (learn && ! learn->isEnabled())) return false;
         root.removeChildComponent (&page);
     }
     // Return after visiting every other editor. Recreate the UI at a new

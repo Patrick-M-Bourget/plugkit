@@ -19,7 +19,7 @@ Use Gate1 to turn down spill between drum hits, soften room tone between phrases
 
 The key comes from the main input or an external sidechain. Low Cut and High Cut shape the key. The louder detected channel controls a common gain change across the main channels, preserving the stereo image. The main audio passes through the lookahead delay when enabled, then gain reduction and output processing.
 
-Hold the headphones button to hear the filtered key. With the button focused, hold **Space**. Release to hear the mix again. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
+Hold the headphones button to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/gate1-listening.png) while you listen. Release to return to the mix and restore OUT. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
 
 ## Controls
 

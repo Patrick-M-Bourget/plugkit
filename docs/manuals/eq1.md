@@ -58,6 +58,8 @@ Switch a band off with the power icon at the left of its panel to compare the re
 
 [Band controls with dynamics open](images/eq1-slide.png)
 
+A new band starts with **Internal** and **Band**, so its detector follows the selected frequencies in the main input. To recover a deleted band with its original sidechain and trigger range, use **Undo**.
+
 1. Select a gain-capable shape. Drag the **Gain outer ring** or the smaller handle below a selected static node to set **Dynamic Range**. Negative values cut and positive values boost. A starting gain of +2 dB with a range of −5 dB can reach −3 dB at 100% Gain Scale.
 2. Once the range is nonzero, the chevron above Gain shows or hides the dynamics drawer. The ring sets the maximum change. Watch the moving arc for the actual correction.
 3. Leave **Threshold** on Auto for adaptive triggering. Drag down from the top step for a fixed threshold. Compare the incoming detection level with the thumb. Double-click the fader to return to Auto.

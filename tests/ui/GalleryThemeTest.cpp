@@ -1212,6 +1212,30 @@ TEST_CASE ("Gallery limiter recovery follows Release and bypass returns the dela
     CHECK (recovery (800) > fast + 100);
 }
 
+TEST_CASE ("Gallery EQ preserves the seeded example and uses EQ1 defaults for new and cleared detectors")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    gallery::preview::LiveEq live;
+    const auto checkDefaults = [&] (int slot) {
+        CAPTURE (slot);
+        const auto get = [&] (const char* id) { return live.parameters.value (slot, id, -1000); };
+        CHECK (std::abs (get ("threshold") + 30.0) < 0.01);
+        CHECK (get ("threshold_auto") > 0.5);
+        CHECK (std::abs (get ("attack") - 50.0) < 0.01);
+        CHECK (std::abs (get ("release") - 50.0) < 0.01);
+        CHECK (std::abs (get ("detection_source")) < 0.01);
+        CHECK (std::abs (get ("detection_range")) < 0.01);
+        CHECK (std::abs (get ("detection_low") - 20.0) < 0.01);
+        CHECK (std::abs (get ("detection_high") - 20000.0) < 0.1);
+    };
+    REQUIRE (live.editing.add (900, 0) == 2);
+    checkDefaults (2);
+    CHECK (live.parameters.value (3, "detection_range", 0) > 0.5);
+    CHECK (std::abs (live.parameters.value (3, "threshold", 0) + 24.0) < 0.01);
+    live.editing.clearDynamics ({ 3 });
+    checkDefaults (3);
+}
+
 TEST_CASE ("Gallery EQ post spectrum follows each band at the frequency it processes")
 {
     juce::ScopedJuceInitialiser_GUI gui;

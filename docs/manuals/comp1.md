@@ -43,7 +43,9 @@ Input trim and pan feed the internal detector and the dry/wet split. An external
 
 [Learn in Full](images/comp1-learning.png) · [Learn in Compact](images/comp1-compact-learning.png)
 
-**Learn** measures three seconds of active detector signal through the selected Key and detector EQ. Silence pauses progress. Click the sparkle again to cancel. If there is too little signal within 15 seconds, the existing settings remain. Changing processing settings or closing the editor stops capture. Success leaves Ratio alone, turns off Auto Threshold and sets a fixed threshold. Undo restores the previous settings.
+**Learn** measures three seconds of active detector signal through the selected Key and detector EQ. Silence on a connected key pauses progress. Click the sparkle again to cancel. If there is too little signal within 15 seconds, the existing settings remain. Changing processing settings or closing the editor stops capture. Success leaves Ratio alone, turns off Auto Threshold and sets a fixed threshold. Undo restores the previous settings.
+
+If **Key** reads **No bus**, Learn is unavailable. Losing the sidechain during Learn cancels the measurement and keeps your threshold. Enable the sidechain in your DAW or select Internal, then click the sparkle again.
 
 [Auto in Full](images/comp1-auto.png) · [Auto in Compact](images/comp1-compact-auto.png)
 
@@ -80,7 +82,9 @@ Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and
 
 Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. From a focused node, Return or F2 opens the card. Press Escape to return to the node. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
 
-In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold Space. Release to return to the mix. [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
+In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
+
+[No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin. Hold the headphones again when the key is available.
 
 ### Which channels should I compress?
 
@@ -119,7 +123,8 @@ Insert Comp1 on bass and send the kick to its sidechain. Choose **Bass – Duck 
 
 | Symptom | Check |
 | --- | --- |
-| Learn stalls or GR stays at zero | Check bypass, playback, Key, Ratio above 1:1 and the detector filters. |
+| Learn is dim | For No bus, enable the sidechain or select Internal. Start Learn again. |
+| Learn stalls or GR stays at zero | Check playback, bypass, Ratio above 1:1 and the detector filters. For External, make sure the send carries audio. |
 | Threshold moves by itself | Check Auto Threshold and host automation. |
 | Colour seems inactive | Check its power symbol, amount, Mix and the selected stereo component. |
 | The output clips | Lower Out or disable Auto Gain and compare. Use [Limiter1](limiter1.md) after Comp1 when a peak ceiling is needed. |

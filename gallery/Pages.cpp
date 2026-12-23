@@ -603,11 +603,12 @@ constexpr int shellHeight (int height)
 }
 
 template <typename T>
-T* descendant (juce::Component& root)
+T* descendant (juce::Component& root, const juce::String& title = {})
 {
-    if (auto* result = dynamic_cast<T*> (&root)) return result;
+    if (auto* result = dynamic_cast<T*> (&root); result && (title.isEmpty() || root.getTitle() == title))
+        return result;
     for (auto* child : root.getChildren())
-        if (auto* found = descendant<T> (*child)) return found;
+        if (auto* found = descendant<T> (*child, title)) return found;
     return nullptr;
 }
 
@@ -866,7 +867,39 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
     };
     for (auto id : { "delay_tempo", "echo_note", "echo_right" })
         s.make<juce::ParameterAttachment> (page.parameter (id), timeHint);
-    auto update = [&p = page.processor, &time, &spread, &cross, &channels, timeHint] (float) {
+    // Time Channel belongs to the editor, outside the host parameter list.
+    // Mirror a user's choice through the opposite switch's existing action.
+    // Calling the action directly avoids generating a second button event.
+    if (page.liveEditor)
+    {
+        using Switch = staple::SegmentedSwitch;
+        struct ChannelLink final : juce::Button::Listener
+        {
+            ChannelLink (Switch& editor, Switch& study) : switches { &editor, &study }
+            {
+                for (auto& source : switches)
+                    for (int i : { 0, 1 }) source->segment (i).addListener (this);
+                if (editor.chosen() != study.chosen()) study.segment (editor.chosen()).onClick();
+            }
+            ~ChannelLink() override
+            {
+                for (auto& source : switches)
+                    if (source) for (int i : { 0, 1 }) source->segment (i).removeListener (this);
+            }
+            void buttonClicked (juce::Button* button) override
+            {
+                for (int from : { 0, 1 })
+                    if (auto* target = switches[1 - from].getComponent();
+                        target && button->getParentComponent() == switches[from].getComponent())
+                        target->segment (button == &switches[from]->segment (1) ? 1 : 0).onClick();
+            }
+            juce::Component::SafePointer<Switch> switches[2];
+        };
+        auto* source = descendant<Switch> (*page.liveEditor, "Time Channel");
+        jassert (source);
+        if (source) s.make<ChannelLink> (*source, channels);
+    }
+    auto update = [&p = page.processor, &time, &spread, &cross, &channels, &view, timeHint] (float) {
         const bool synced = p.parameter ("delay_sync").getValue() > 0.5f;
         const int mode = staple::choiceOf (p.parameter ("delay_mode"));
         const bool right = mode == 1 && staple::choiceOf (p.parameter ("delay_channel")) == 1;
@@ -874,6 +907,7 @@ std::tuple<staple::SlideOutPanel&, staple::Wheel&, staple::ParameterRing&> delay
         auto& param = p.parameter (id);
         controls::attachTime (time, param, synced);
         timeHint (0);
+        view.setTimeChannel (right ? 1 : 0);
         channels.setVisible (mode == 1);
         controls::selectRing (time, spread, cross, mode == 0, mode == 2);
     };
@@ -950,7 +984,7 @@ void delayPage (PageContext& page)
         using namespace plugkit::ui;
         constexpr int width = 1000, height = 510;
         auto& s = page.add ("delay1   /   Visualizer study", "ui/plugkit/ui/DelayVisualizer.h + DelayControls.h",
-                            page.hasLiveEditor ? "Linked controls with generated echoes. Drag BPM to simulate host tempo. Use Frequency to inspect four passes through the filters. Routing and Mix are in the live editor above."
+                            page.hasLiveEditor ? "In Dual, select Left or Right to edit that side with Time or the first echo. Drag BPM to simulate host tempo. Frequency shows four filter passes. Echoes are generated."
                             : "Style dots on Time also set Low Cut and Tone. Drag the first echo for time and the tail for feedback. In Frequency, lower Tone and drag it vertically for Resonance. Time Change and Ping-Pong Start are in the footer.", shellWidth (width), shellHeight (height));
         page.processor.set ("feedback", 72);
         page.processor.set ("lowcut", 20);
@@ -1304,20 +1338,10 @@ plugkit::ui::PluginFooter& eqFooter (PageContext& page, Specimen& s, LiveEq& liv
 
 // Display preferences live on the editor, outside APVTS. Reuse each menu's own callbacks so that
 // selecting here updates the actual display, including its target labels and automatic range changes.
-staple::ChoiceChip* displayChoice (juce::Component& parent, const juce::String& title)
-{
-    if (auto* chip = dynamic_cast<staple::ChoiceChip*> (&parent); chip && chip->getTitle() == title)
-        return chip;
-    for (auto* child : parent.getChildren())
-        if (auto* found = displayChoice (*child, title))
-            return found;
-    return nullptr;
-}
-
 void choiceStudy (PageContext& page, staple::ChoiceChip& fallback, const juce::String& title,
                   const juce::String& header, const juce::String& note)
 {
-    auto* source = page.liveEditor ? displayChoice (*page.liveEditor, fallback.getTitle()) : &fallback;
+    auto* source = page.liveEditor ? descendant<staple::ChoiceChip> (*page.liveEditor, fallback.getTitle()) : &fallback;
     if (! source) source = &fallback;
     auto& s = page.add (title, header, note, 292, 52);
     auto& chip = s.make<staple::ChoiceChip> (source->getTitle(), source->choiceNames(), source->choiceConfig());

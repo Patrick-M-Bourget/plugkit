@@ -186,13 +186,14 @@ struct LiveEq final : plugkit::ui::eq::EqHost
 
     EqBandsProcessor processor;
     plugkit::ui::EditHistory history { processor };
+    // New bands and Clear Dynamics use EQ1 defaults. The initial examples are seeded in GalleryProcessor.
     plugkit::ui::eq::BandParameters parameters { processor.state, 6, [] (int slot, const juce::String& name) -> juce::String {
                                                     if (slot == 1)
                                                         return name == plugkit::ui::eq::field::frequency ? "low_cut" : "";
                                                     return "band" + juce::String (slot) + "_" + name;
-                                                }, { { "threshold", -24 }, { "threshold_auto", 0 }, { "attack", 35 }, { "release", 65 },
+                                                }, { { "threshold", -30 }, { "threshold_auto", 1 }, { "attack", 50 }, { "release", 50 },
                                                      { "detection_source", 0 }, { "detection_range", 0 },
-                                                     { "detection_low", 100 }, { "detection_high", 2000 } } };
+                                                     { "detection_low", 20 }, { "detection_high", 20000 } } };
     int auditionSlot = 0;
     plugkit::ui::eq::BandEditing editing { parameters, history };
 };

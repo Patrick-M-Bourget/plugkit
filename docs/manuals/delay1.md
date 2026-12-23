@@ -45,8 +45,10 @@ In the footer, open **Single** beside **Time Change**. The menu shows the curren
 | Stereo setting | What plays | What to adjust |
 | --- | --- | --- |
 | Single | Both sides use the left time. | Turn the outer ring for Spread. It adds time to the left and subtracts the same amount from the right. |
-| Dual | Each side repeats at its own interval. | Select Left or Right and turn Time for each. Hover or focus Time to check which side will change. The Spread ring is disabled. |
+| Dual | Each side repeats at its own interval. | [Select Left or Right](images/delay1-dual-right.png) to edit that side with Time or the first echo in Trail and Field. Hover or focus the handle to check **L** or **R**. The Spread ring is disabled. |
 | Ping-Pong | The input is summed to mono and the first repeat goes to the Start side. | Pick **Start** in the footer. The Time ring becomes Cross. At 100% each repeat crosses sides. Lower values keep some energy on its original side. |
+
+On a **mono track**, only the left interval plays. Use Left in Dual. The editor still shows both sides of the pattern. To hear Spread, Width or alternating Ping-Pong repeats, use a stereo track.
 
 **Feel** offsets the timing in milliseconds. Negative values play early and positive values play late. **Width**, at the far right, adjusts the stereo image of the wet signal. At zero the repeats meet in the centre. Check stereo effects on a stereo output.
 
@@ -63,11 +65,11 @@ In the footer, open **Single** beside **Time Change**. The menu shows the curren
 
 ### Working in the display
 
-- **Trail** shows the rhythm. Drag the first echo horizontally for Time or vertically for Feedback, or move diagonally to change both. Drag the tail up or down for Feedback. Double-click the tail to reset Feedback.
+- **Trail** shows the rhythm. Drag the first echo horizontally for Time or vertically for Feedback, or move diagonally to change both. A straight vertical drag preserves the selected note even at the 8-second limit. Drag the tail up or down for Feedback. Double-click the tail to reset Feedback.
 - **Field** shows stereo position and time. Move the first echo farther away for a longer delay. Drag the farthest echo to change Feedback and the edge arrows for Width.
 - **Frequency** shows how the filters shape four successive passes. Drag [Low Cut](images/delay1-lowcut-card.png) or [Tone](images/delay1-tone-card.png) sideways to set the cutoff. Drag Tone vertically to adjust Resonance in percent. Pause over either node and move onto its card to make a fine adjustment. Drag a value or double-click it to type. Both filters have a fixed slope. Tab to a node and press **Enter** or **F2** to reach its card. Press **Escape** to return to the node.
 
-**Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
+**Edit taps** beside Freeze switches on a lane in Trail. These are extra echoes placed at fractions of the left delay time, even when you edit Right in Dual. They follow timing changes and repeat with the pattern without adding energy back into the loop. Double-click an empty position to add a tap or a tap to remove it. Drag sideways for timing, up or down for level, and Option-drag on Mac or Alt-drag on Windows for pan. Right-click for Even, Ramp or Random. **Tap tempo** sets the interval. **Edit taps** changes the pattern.
 
 ### Make room for the source
 
