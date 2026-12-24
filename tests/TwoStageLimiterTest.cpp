@@ -448,6 +448,161 @@ TEST_CASE ("The catch reports its Gain Reduction, and a take starts from nothing
     CHECK (second.catchDb == 0.0);
 }
 
+TEST_CASE ("Two-stage monitoring is on with Unity or Delta and through their glide back")
+{
+    const double sampleRate = 48000.0;
+    TwoStageSettings settings;
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    // a. Nothing on: no monitoring.
+    CHECK (! limiter.monitoring());
+    // b. Unity on with snap: monitoring at once. Unity off with snap: off at once.
+    settings.unity = true;
+    limiter.set (settings, true);
+    CHECK (limiter.monitoring());
+    settings.unity = false;
+    limiter.set (settings, true);
+    CHECK (! limiter.monitoring());
+    // c. Delta on with snap, then off without snap: on at once, and through the glide back.
+    settings.delta = true;
+    limiter.set (settings, true);
+    CHECK (limiter.monitoring());
+    settings.delta = false;
+    limiter.set (settings, false);
+    CHECK (limiter.monitoring());
+    auto audio = test::pinkNoise (2, 64, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, audio);
+    CHECK (limiter.monitoring());
+    audio = test::pinkNoise (2, 24000, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, audio);
+    CHECK (! limiter.monitoring());
+    // d. The same as c for Unity.
+    settings.unity = true;
+    limiter.set (settings, true);
+    CHECK (limiter.monitoring());
+    settings.unity = false;
+    limiter.set (settings, false);
+    CHECK (limiter.monitoring());
+    audio = test::pinkNoise (2, 64, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, audio);
+    CHECK (limiter.monitoring());
+    audio = test::pinkNoise (2, 24000, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, audio);
+    CHECK (! limiter.monitoring());
+}
+
+TEST_CASE ("Two-stage monitoring left out of the output still moves its glides and Unity's offset")
+{
+    const double sampleRate = 48000.0;
+    const auto input = loudMaterial (sampleRate);
+    const auto reference = limited (input, sampleRate, loudSettings());
+    // a. Delta on (from prepare): the output with monitoring off is the Delta-off output, bit for bit.
+    auto deltaSettings = loudSettings();
+    deltaSettings.delta = true;
+    TwoStageLimiter deltaLimiter;
+    deltaLimiter.prepare (sampleRate, 2, 512, deltaSettings);
+    auto deltaAudio = input;
+    test::processInBlocks ([&] (float* const* c, int n, int s) { deltaLimiter.process ({ c, n, s }, nullptr, false); }, deltaAudio);
+    bool sameDelta = true;
+    for (std::size_t ch = 0; ch < deltaAudio.size(); ++ch)
+        for (std::size_t i = 0; i < deltaAudio[ch].size(); ++i)
+            sameDelta = sameDelta && deltaAudio[ch][i] == reference[ch][i];
+    CHECK (sameDelta);
+    CHECK (deltaLimiter.monitoring());
+    // b. The same with Unity on instead of Delta.
+    auto unitySettings = loudSettings();
+    unitySettings.unity = true;
+    TwoStageLimiter unityLimiter;
+    unityLimiter.prepare (sampleRate, 2, 512, unitySettings);
+    auto unityAudio = input;
+    test::processInBlocks ([&] (float* const* c, int n, int s) { unityLimiter.process ({ c, n, s }, nullptr, false); }, unityAudio);
+    bool sameUnity = true;
+    for (std::size_t ch = 0; ch < unityAudio.size(); ++ch)
+        for (std::size_t i = 0; i < unityAudio[ch].size(); ++i)
+            sameUnity = sameUnity && unityAudio[ch][i] == reference[ch][i];
+    CHECK (sameUnity);
+    CHECK (unityLimiter.monitoring());
+    // c. Prepared with Delta on, then Delta off without snap: monitoring settles while the output stays dry.
+    auto settleSettings = loudSettings();
+    settleSettings.delta = true;
+    TwoStageLimiter settleLimiter;
+    settleLimiter.prepare (sampleRate, 2, 512, settleSettings);
+    settleSettings.delta = false;
+    settleLimiter.set (settleSettings, false);
+    auto quietAudio = test::pinkNoise (2, 24000, -40.0, 1);
+    test::processInBlocks ([&] (float* const* c, int n, int s) { settleLimiter.process ({ c, n, s }, nullptr, false); }, quietAudio);
+    CHECK (! settleLimiter.monitoring());
+    // d. Unity on: the same input, one limiter with monitoring allowed and one without.
+    TwoStageLimiter trueLimiter, falseLimiter;
+    trueLimiter.prepare (sampleRate, 2, 512, unitySettings);
+    falseLimiter.prepare (sampleRate, 2, 512, unitySettings);
+    auto trueAudio = input;
+    auto falseAudio = input;
+    std::vector<double> trueOffsets, falseOffsets;
+    test::processInBlocks ([&] (float* const* c, int n, int s) {
+        trueLimiter.process ({ c, n, s });
+        trueOffsets.push_back (trueLimiter.unityOffsetDb());
+    }, trueAudio);
+    test::processInBlocks ([&] (float* const* c, int n, int s) {
+        falseLimiter.process ({ c, n, s }, nullptr, false);
+        falseOffsets.push_back (falseLimiter.unityOffsetDb());
+    }, falseAudio);
+    CHECK (trueOffsets.size() == falseOffsets.size());
+    bool offsetsEqual = true;
+    for (std::size_t i = 0; i < trueOffsets.size(); ++i)
+        offsetsEqual = offsetsEqual && trueOffsets[i] == falseOffsets[i];
+    CHECK (offsetsEqual);
+    CHECK (trueOffsets.back() < -3.0);
+}
+
+TEST_CASE ("Two-stage total reduction lies between the largest stage and the sum of all three")
+{
+    const double sampleRate = 48000.0;
+    const int setup = GENERATE (0, 1);
+    CAPTURE (setup);
+    auto settings = loudSettings();
+    if (setup == 1)
+    {
+        settings.oversampling = Oversampling::x1;
+        settings.lookaheadMs = 0.0;
+        settings.truePeak = true;
+    }
+    TwoStageLimiter limiter;
+    limiter.prepare (sampleRate, 2, 512, settings);
+    auto audio = loudMaterial (sampleRate);
+    double largest = 0.0;
+    test::processInBlocks (
+        [&] (float* const* c, int n, int s) {
+            limiter.process ({ c, n, s });
+            const auto r = limiter.takeReduction();
+            CHECK (std::max (r.transientDb, std::max (r.releaseDb, r.catchDb)) <= r.totalDb + 1.0e-12);
+            CHECK (r.totalDb <= r.transientDb + r.releaseDb + r.catchDb + 1.0e-12);
+            largest = std::max (largest, r.totalDb);
+        },
+        audio);
+    INFO ("largest totalDb = " << largest);
+    CHECK (largest > 0.5);
+    const auto afterRun = limiter.takeReduction();
+    CHECK (afterRun.totalDb == 0.0);
+    // Quiet, once released, exactly nothing.
+    settings.gainDb = 0.0;
+    settings.releaseMs = 10.0;
+    settings.autoRelease = false;
+    limiter.set (settings, true);
+    auto quiet = test::pinkNoise (2, 48000, -40.0, 1);
+    // The catch releases over 200 ms and only snaps to 0 under 1e-7 dB, so a 1 s quiet pass
+    // leaves a sliver of catchDb behind; 7 s lets it reach exactly 0.
+    for (int i = 0; i < 7; ++i)
+        test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, quiet);
+    limiter.takeReduction();
+    test::processInBlocks ([&] (float* const* c, int n, int s) { limiter.process ({ c, n, s }); }, quiet);
+    const auto after = limiter.takeReduction();
+    CHECK (after.transientDb == 0.0);
+    CHECK (after.releaseDb == 0.0);
+    INFO ("after : catchDb = " << after.catchDb << " dB, totalDb = " << after.totalDb << " dB");
+    CHECK (after.totalDb == 0.0);
+}
+
 TEST_CASE ("Unity's offset is never above 0, and moves with Unity off")
 {
     const double sampleRate = 48000.0;
