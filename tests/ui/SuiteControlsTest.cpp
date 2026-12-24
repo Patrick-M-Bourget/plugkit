@@ -5,6 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
@@ -19,6 +20,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <vector>
 
 using plugkit::test::TestProcessor;
 
@@ -454,4 +456,116 @@ TEST_CASE ("A control slab's bell rises only at its centre, a flat slab's top is
     bell.setDividers ({});
     const auto cleared = paint (bell);
     CHECK (cleared.getPixelAt (100, 60) == before.getPixelAt (100, 60));
+}
+
+TEST_CASE ("Time actions Key Listen follows the processor and clears its request when unavailable")
+{
+    // A processor of the shape updateKeyListen reads: it takes its Key Listen request and reports
+    // whether the sidechain is connected.
+    struct Host
+    {
+        bool connected = false, listening = false;
+        int cleared = 0;
+        bool sidechainConnected() const { return connected; }
+        void setKeyListen (bool on) { listening = on; if (! on) ++cleared; }
+        bool keyListen() const { return listening; }
+    };
+
+    Editor host;
+    auto& b = host.add (std::make_unique<staple::IconButton> ("x", staple::Icon::freeze), { 10, 10, 26, 26 });
+    plugkit::ui::timeEffect::bindKeyListen (b, [] (bool) {});
+
+    Host p;
+    p.connected = false; p.listening = true;
+    REQUIRE (plugkit::ui::timeEffect::updateKeyListen (b, p, false, false));
+    CHECK (b.getToggleState());
+    CHECK (b.isEnabled());
+    CHECK (p.cleared == 0);
+    CHECK (b.getName() == "Key Listen");
+
+    p.connected = false; p.listening = true;
+    CHECK_FALSE (plugkit::ui::timeEffect::updateKeyListen (b, p, false, true));
+    CHECK_FALSE (b.getToggleState());
+    CHECK_FALSE (b.isEnabled());
+    CHECK (p.cleared == 1);
+    CHECK_FALSE (p.listening);
+    CHECK (staple::helpTextOf (b) == "Enable the sidechain in your DAW or select Internal to listen.");
+
+    p.connected = true; p.listening = true;
+    CHECK_FALSE (plugkit::ui::timeEffect::updateKeyListen (b, p, true, true));
+    CHECK (p.cleared == 2);
+    CHECK (staple::helpTextOf (b) == "Turn off Global Bypass to listen.");
+
+    p.connected = true; p.listening = false;
+    CHECK_FALSE (plugkit::ui::timeEffect::updateKeyListen (b, p, false, true));
+    CHECK_FALSE (b.getToggleState());
+    CHECK (b.isEnabled());
+    CHECK (p.cleared == 2);
+    CHECK (staple::helpTextOf (b).startsWith ("Hold to hear the selected Duck and Gate key."));
+}
+
+TEST_CASE ("Time actions Sync is titled and explained for its target and writes its parameter")
+{
+    Editor host;
+    const std::vector<std::pair<plugkit::ui::timeEffect::Target, std::pair<juce::String, juce::String>>> targets {
+        { plugkit::ui::timeEffect::Target::delay, { "Sync", "Locks Time to the beat. Switch off to return to milliseconds." } },
+        { plugkit::ui::timeEffect::Target::preDelay, { "Pre-delay Sync", "Switch Pre-delay between milliseconds and note lengths at the host tempo." } },
+        { plugkit::ui::timeEffect::Target::gateHold, { "Gate Hold Sync", "Switch Hold between milliseconds and note lengths." } },
+    };
+
+    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> attachments;
+    std::vector<staple::IconButton*> buttons;
+    for (const auto& entry : targets)
+    {
+        auto& button = host.add (std::make_unique<staple::IconButton> ("Sync", staple::Icon::note), { 10, 10, 26, 26 });
+        attachments.push_back (plugkit::ui::timeEffect::bindSync (button, host.parameter (TestProcessor::invertId), entry.first));
+        buttons.push_back (&button);
+        CHECK (button.getTitle() == entry.second.first);
+        CHECK (staple::helpTextOf (button) == entry.second.second);
+        CHECK (button.getClickingTogglesState());
+    }
+
+    auto& button = *buttons.front();
+    host.set (TestProcessor::invertId, 1.0f);
+    REQUIRE (host.settleUntil ([&] { return button.getToggleState(); }));
+    button.setToggleState (false, juce::sendNotificationSync);
+    CHECK (host.value (TestProcessor::invertId) == 0.0f);
+}
+
+TEST_CASE ("Time actions Time reads milliseconds or the note and Freeze shows without clicking")
+{
+    Editor host;
+    staple::Knob dial { staple::tokens::knob::small, "x" };
+    plugkit::ui::timeEffect::configureTime (dial, host.parameter (TestProcessor::gainId), false, false);
+    CHECK (dial.getName() == "Gain");
+    CHECK (dial.getTitle() == "Gain");
+    CHECK (dial.textFromValueFunction (375.0) == "375 ms");
+    const auto typed = dial.parseTypedValue ("0.5 s");
+    REQUIRE (typed.has_value());
+    CHECK (*typed == 500.0);
+
+    plugkit::ui::timeEffect::configureTime (dial, host.parameter (TestProcessor::shapeId), true, false);
+    CHECK (dial.getName() == "Shape");
+    CHECK (dial.textFromValueFunction (2.0) == "Low Cut");
+    CHECK (dial.typedValueHint() == "Try 1/8 or 1/4t");
+
+    auto& b = host.add (std::make_unique<staple::IconButton> ("x", staple::Icon::freeze), { 10, 10, 26, 26 });
+    int clicks = 0;
+    b.onClick = [&clicks] { ++clicks; };
+    plugkit::ui::timeEffect::showFreeze (b, true);
+    CHECK (b.getToggleState());
+    CHECK (clicks == 0);
+    plugkit::ui::timeEffect::showFreeze (b, false);
+    CHECK_FALSE (b.getToggleState());
+    CHECK (clicks == 0);
+
+    bool written = false;
+    int writeCount = 0;
+    auto& f = host.add (std::make_unique<staple::IconButton> ("x", staple::Icon::freeze), { 10, 40, 26, 26 });
+    plugkit::ui::timeEffect::bindFreeze (f, "Hold the tail.", true, [&] (bool v) { written = v; ++writeCount; });
+    CHECK (f.getToggleState());
+    CHECK (writeCount == 0);
+    f.setToggleState (false, juce::sendNotificationSync);
+    CHECK (writeCount == 1);
+    CHECK_FALSE (written);
 }
