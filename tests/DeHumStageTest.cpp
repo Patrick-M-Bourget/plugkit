@@ -189,3 +189,62 @@ TEST_CASE ("DeHum: restoring depth after zero never replays old samples")
         for (float value : samples) CHECK (value == 0.0f);
     }
 }
+
+TEST_CASE ("DeHum: switching the bank off without depth zero never replays old samples on")
+{
+    DeHumStage bank;
+    bank.prepare (48000, 1);
+    DeHumSettings settings { true, 50, 8, 30, 12 };
+    bank.retune (settings);
+    float samples[runSamples] {};
+    float* channel = samples;
+    samples[runSamples - 1] = 0.5f;
+    bank.startRun();
+    bank.process ({ &channel, 1, runSamples });
+    samples[runSamples - 1] = 0.0f;
+
+    SECTION ("disabled, gliding to zero")
+    {
+        settings.enabled = false;
+        bank.setSettings (settings, false);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 0);
+        settings.enabled = true;
+        bank.setSettings (settings, true);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 8);
+        for (float value : samples) CHECK (value == 0.0f);
+    }
+
+    SECTION ("harmonicCount 0")
+    {
+        settings.harmonicCount = 0;
+        bank.setSettings (settings, false);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 0);
+        settings.harmonicCount = 8;
+        bank.setSettings (settings, false);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 8);
+        for (float value : samples) CHECK (value == 0.0f);
+    }
+
+    SECTION ("fundamental above 90 % of Nyquist")
+    {
+        settings.fundamentalHz = 22000;
+        bank.setSettings (settings, false);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 0);
+        settings.fundamentalHz = 50;
+        bank.setSettings (settings, false);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        CHECK (bank.slotCount() == 8);
+        for (float value : samples) CHECK (value == 0.0f);
+    }
+}
