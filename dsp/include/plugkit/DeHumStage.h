@@ -93,22 +93,24 @@ public:
         if (! depthSmoother_.isSettled())
             depthSmoother_.skip (plugkit::runSamples);
         const double depth = depthSmoother_.value();
-        // At zero depth process() skips the filters. Retire their history once
+        // A run that designs no slot leaves process() skipping the filters. Retire their history once
         // so a later depth increase cannot replay an old tail.
-        if (slotCount_ > 0 && depth <= 0.0)
-            std::fill (state_.begin(), state_.end(), BiquadState{});
+        const int slotsLastRun = slotCount_;
         slotCount_ = 0;
-        if (! prepared_ || ! settings_.enabled || depth <= 0.0 || settings_.harmonicCount < 1)
-            return;
-        const double nyquist = sampleRate_ * 0.5;
-        for (int harmonic = 1; harmonic <= settings_.harmonicCount && slotCount_ < maxDeHumSlots; ++harmonic)
+        if (prepared_ && settings_.enabled && depth > 0.0 && settings_.harmonicCount >= 1)
         {
-            const double frequency = settings_.fundamentalHz * harmonic;
-            if (frequency <= 0.0 || frequency >= nyquist * 0.9)
-                continue;
-            coefficients_[static_cast<std::size_t> (slotCount_)] = designSlot (frequency, depth, settings_.q);
-            ++slotCount_;
+            const double nyquist = sampleRate_ * 0.5;
+            for (int harmonic = 1; harmonic <= settings_.harmonicCount && slotCount_ < maxDeHumSlots; ++harmonic)
+            {
+                const double frequency = settings_.fundamentalHz * harmonic;
+                if (frequency <= 0.0 || frequency >= nyquist * 0.9)
+                    continue;
+                coefficients_[static_cast<std::size_t> (slotCount_)] = designSlot (frequency, depth, settings_.q);
+                ++slotCount_;
+            }
         }
+        if (slotsLastRun > 0 && slotCount_ == 0)
+            std::fill (state_.begin(), state_.end(), BiquadState{});
     }
 
     // Processes main in place through the bank, or returns at once (nothing filtered) when the bank is off or
