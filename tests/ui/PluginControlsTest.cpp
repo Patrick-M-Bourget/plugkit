@@ -326,4 +326,129 @@ TEST_CASE_METHOD (Controls, "Shared limiter monitor follows speed, ceiling edits
     }
     CHECK (graph.getParentComponent() == nullptr);
 }
+TEST_CASE_METHOD (Controls, "Quality popover names each Dither code, lists the menu in order, and writes the readout and latency")
+{
+    const auto times = juce::String::charToString (0xd7);
+    const auto dot = juce::String (" ") + juce::String::charToString (0xb7) + juce::String (" ");
+
+    QualityPopover::Parameters params { p ("true_peak"), p ("oversampling"), p ("dither"), p ("shaping"), p ("dc_filter") };
+
+    SECTION ("ditherCode names every (depth, shaping)")
+    {
+        for (int shaping : { 0, 1, 2 })
+            CHECK (QualityPopover::ditherCode (0, shaping) == 0);
+        CHECK (QualityPopover::ditherCode (1, 0) == 3);
+        CHECK (QualityPopover::ditherCode (1, 1) == 4);
+        CHECK (QualityPopover::ditherCode (1, 2) == 1);
+        CHECK (QualityPopover::ditherCode (2, 0) == 5);
+        CHECK (QualityPopover::ditherCode (2, 1) == 6);
+        CHECK (QualityPopover::ditherCode (2, 2) == 2);
+    }
+
+    SECTION ("ditherText names each code, clamped to 0..6")
+    {
+        CHECK (QualityPopover::ditherText (0) == "Off");
+        CHECK (QualityPopover::ditherText (1) == "16 bit (Strong)");
+        CHECK (QualityPopover::ditherText (2) == "24 bit (Strong)");
+        CHECK (QualityPopover::ditherText (3) == "16 bit (Flat)");
+        CHECK (QualityPopover::ditherText (4) == "16 bit (Light)");
+        CHECK (QualityPopover::ditherText (5) == "24 bit (Flat)");
+        CHECK (QualityPopover::ditherText (6) == "24 bit (Light)");
+        CHECK (QualityPopover::ditherText (-1) == "Off");
+        CHECK (QualityPopover::ditherText (7) == "24 bit (Light)");
+    }
+
+    SECTION ("the menu lists every code in order")
+    {
+        QualityPopover panel (params, history);
+        auto menu = panel.ditherSelector().chip().menu();
+        std::vector<juce::String> texts;
+        juce::PopupMenu::MenuItemIterator iter (menu);
+        while (iter.next())
+            texts.push_back (iter.getItem().text);
+        CHECK (texts == std::vector<juce::String> ({ "Off", "16 bit (Flat)", "16 bit (Light)", "16 bit (Strong)",
+                                                    "24 bit (Flat)", "24 bit (Light)", "24 bit (Strong)" }));
+    }
+
+    SECTION ("qualityText shows the peak mode, the oversampling and the dither depth when it is on")
+    {
+        CHECK (qualityText (params) == "TP" + dot + "4" + times);
+        processor.set ("true_peak", 0);
+        processor.set ("oversampling", 0);
+        processor.set ("dither", 1);
+        CHECK (qualityText (params) == "Sample Peak" + dot + "No OS" + dot + "16 bit");
+        processor.set ("oversampling", 3);
+        processor.set ("dither", 2);
+        processor.set ("shaping", 0);
+        CHECK (qualityText (params) == "Sample Peak" + dot + "8" + times + dot + "24 bit");
+    }
+
+    SECTION ("updateReadout sets the button text and the description, and only when the text changes")
+    {
+        QualityPopover panel (params, history);
+        FooterReadout readout ("Quality", "Q", "tip");
+        CHECK (panel.updateReadout (readout));
+        CHECK (readout.getButtonText() == panel.summary());
+        CHECK (readout.getDescription() == "True Peak on, oversampling 4 times, dither off");
+        CHECK_FALSE (panel.updateReadout (readout));
+        processor.set ("shaping", 0);
+        CHECK_FALSE (panel.updateReadout (readout));
+        processor.set ("dc_filter", 0);
+        CHECK_FALSE (panel.updateReadout (readout));
+        processor.set ("true_peak", 0);
+        processor.set ("oversampling", 0);
+        processor.set ("dither", 1);
+        CHECK (panel.updateReadout (readout));
+        CHECK (readout.getDescription() == "True Peak off, oversampling off, dither 16 bit");
+    }
+
+    SECTION ("the latency line")
+    {
+        double rate = 48000.0;
+        auto paramsWithLookahead = [&]
+        {
+            return QualityPopover::Parameters { p ("true_peak"), p ("oversampling"), p ("dither"), p ("shaping"), p ("dc_filter"),
+                                                &p ("lookahead"), [&rate] { return rate; } };
+        };
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText() == "2.83 ms  (136 samples)");
+            CHECK (panel.getDescription() == "Latency " + panel.latencyText());
+        }
+        processor.set ("oversampling", 0);
+        processor.set ("true_peak", 0);
+        processor.set ("lookahead", 1);
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText() == "1.00 ms  (48 samples)");
+        }
+        processor.set ("lookahead", 0.02f);
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText() == "0.02 ms  (1 sample)");
+        }
+        processor.set ("lookahead", 0);
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText().endsWith (" ms  (0 samples)"));
+        }
+        rate = 96000.0;
+        processor.set ("oversampling", 3);
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText() == "0.42 ms  (40 samples)");
+        }
+        rate = 0.0;
+        {
+            QualityPopover panel (paramsWithLookahead(), history);
+            CHECK (panel.latencyText().isEmpty());
+            CHECK (panel.getDescription().isEmpty());
+        }
+        {
+            QualityPopover panel (params, history);
+            CHECK (panel.latencyText().isEmpty());
+            CHECK (panel.getDescription().isEmpty());
+        }
+    }
+}
 } // namespace
