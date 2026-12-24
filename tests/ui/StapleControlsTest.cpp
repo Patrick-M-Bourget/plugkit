@@ -1450,3 +1450,117 @@ TEST_CASE ("A Tooltip stays inside the area it is given: above a control with no
     CHECK (t.tips.getBounds().getRight() == 150);
     CHECK_THAT (t.tips.getBounds().getCentre().getY(), WithinAbs (100.0f, 1.0f));
 }
+
+TEST_CASE ("Audition helpers sync lights only a shown available held button")
+{
+    Kit kit;
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; }, "Hold to hear the key.");
+
+    CHECK (plugkit::ui::detector::syncAudition (listen, false, false, true));
+    CHECK (listen.isLit());
+    CHECK (presses == 0);
+    CHECK (releases == 0);
+
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (listen, false, false, false));
+    CHECK_FALSE (listen.getToggleState());
+    CHECK (presses == 0);
+    CHECK (releases == 0);
+
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (listen, true, false, true));
+    CHECK_FALSE (listen.isEnabled());
+    CHECK_FALSE (listen.getToggleState());
+
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (listen, false, true, true));
+    CHECK_FALSE (listen.isEnabled());
+    CHECK_FALSE (listen.getToggleState());
+
+    // A button not in any window never shows, so a sync cannot light it whatever the caller holds.
+    staple::IconButton hidden ("Key Listen", staple::Icon::headphones);
+    int hiddenPresses = 0, hiddenReleases = 0;
+    plugkit::ui::detector::configureAudition (hidden, [&] (bool down) { down ? ++hiddenPresses : ++hiddenReleases; }, "Hold to hear the key.");
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (hidden, false, false, true));
+    CHECK_FALSE (hidden.getToggleState());
+    CHECK (hiddenPresses == 0);
+    CHECK (hiddenReleases == 0);
+
+    CHECK (plugkit::ui::detector::syncAudition (listen, false, false, true));
+    CHECK (listen.isLit());
+    listen.setVisible (false);
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (listen, false, false, true));
+    CHECK_FALSE (listen.getToggleState());
+}
+
+TEST_CASE ("Audition helpers sync ends a held press when the processor stops listening")
+{
+    Kit kit;
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; }, "Hold to hear the key.");
+
+    Kit::press (listen);
+    CHECK (listen.isLit());
+    CHECK (presses == 1);
+    CHECK (releases == 0);
+
+    CHECK_FALSE (plugkit::ui::detector::syncAudition (listen, false, false, false));
+    CHECK_FALSE (listen.isDown());
+    CHECK_FALSE (listen.getToggleState());
+    CHECK (releases == 1);
+
+    Kit::release (listen);
+    CHECK (presses == 1);
+    CHECK (releases == 1);
+
+    // An audition with no hold behind it is a plain toggle highlight: no press or release.
+    plugkit::ui::detector::showAudition (listen, true);
+    CHECK (listen.isLit());
+    CHECK (presses == 1);
+    CHECK (releases == 1);
+}
+
+TEST_CASE ("Audition helpers name the reason a listen is unavailable")
+{
+    Kit kit;
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; }, "Hold to hear the key.");
+    using plugkit::ui::detector::updateAuditionAvailability;
+
+    CHECK_FALSE (updateAuditionAvailability (listen, false, true));
+    CHECK (staple::helpTextOf (listen) == "Enable the sidechain in your DAW or select Internal to listen.");
+    CHECK (staple::helpAt (&listen).title == "Key Listen");
+
+    CHECK_FALSE (updateAuditionAvailability (listen, true, false));
+    CHECK (staple::helpTextOf (listen) == "Turn off Global Bypass to listen.");
+    CHECK (staple::helpAt (&listen).title == "Key Listen");
+
+    CHECK_FALSE (updateAuditionAvailability (listen, true, true));
+    CHECK (staple::helpTextOf (listen) == "Enable the sidechain in your DAW or select Internal to listen.");
+    CHECK (staple::helpAt (&listen).title == "Key Listen");
+
+    CHECK (updateAuditionAvailability (listen, false, false));
+    CHECK (staple::helpTextOf (listen) == "Hold to hear the key.");
+    CHECK (staple::helpAt (&listen).title == "Key Listen");
+
+    staple::IconButton power ("Gate Power", staple::Icon::power);
+    plugkit::ui::detector::configureSwitch (power, true);
+    kit.add (power, { 40, 10, 24, 24 });
+    CHECK (power.getTitle() == "Gate Power");
+    CHECK (power.getClickingTogglesState());
+    CHECK (power.getWantsKeyboardFocus());
+    Kit::click (power);
+    CHECK (power.getToggleState());
+    Kit::click (power);
+    CHECK_FALSE (power.getToggleState());
+
+    staple::IconButton gate ("Drive Power", staple::Icon::power);
+    plugkit::ui::detector::configureSwitch (gate, false);
+    kit.add (gate, { 70, 10, 24, 24 });
+    Kit::click (gate);
+    CHECK_FALSE (gate.getToggleState());
+}
