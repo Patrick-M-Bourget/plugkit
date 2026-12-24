@@ -60,7 +60,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 ### plugkit::test_support (`test-support/include/plugkit/test/`)
 
-- `AllocationGuard.h` (counts a thread's heap allocations, for realtime-safety tests), `Signals.h` (seeded noise, tones, impulses, steps, bursts), `Measure.h` (block cuts, impulse and step responses, magnitude and phase, peaks, clicks), `Spectrum.h` (an FFT, aliasing and THD), `Render.h` (render checks against stored renders), `Modulation.h` (pitch and amplitude over time, a modulation's rate and depth), `Decay.h` (energy decay and RT60, echo density, silence after a tail, a CPU scene with a tail), `EditorHarness.h` (the editor test harness, namespace `harness`; see "Linking plugkit-ui").
+- `AllocationGuard.h` (counts a thread's heap allocations, for realtime-safety tests), `Signals.h` (seeded noise, tones, impulses, steps, bursts), `Measure.h` (block cuts, impulse and step responses, magnitude and phase, peaks, clicks), `Spectrum.h` (an FFT, aliasing and THD), `Render.h` (render checks against stored renders), `Modulation.h` (pitch and amplitude over time, a modulation's rate and depth), `Decay.h` (energy decay and RT60, echo density, silence after a tail, a CPU scene with a tail), `OfflineAudition.h` (checks that switching to offline rendering immediately silences external key monitoring), `EditorHarness.h` (the editor test harness, namespace `harness`; see "Linking plugkit-ui").
 
 ### plugkit-ui (`ui/plugkit/ui/`, namespace `plugkit::ui`)
 
