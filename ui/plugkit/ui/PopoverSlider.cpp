@@ -5,6 +5,7 @@
 
 #include "staple/Fonts.h"
 #include "staple/Light.h"
+#include "staple/controls/TypeIn.h"
 #include "staple/Painting.h"
 #include "staple/Tokens.h"
 
@@ -71,9 +72,45 @@ void PopoverSlider::paint (juce::Graphics& g)
     g.drawText (texts.right, line, juce::Justification::centredRight, false);
 }
 
+PopoverSlider::~PopoverSlider() { staple::closeTypeInField (field); }
+
+void PopoverSlider::beginEntry()
+{
+    if (field || ! isEnabled()) return;
+    field = staple::makeTypeInField (getTitle(), textToType (readoutNow().right),
+                                     [this] { finishEntry (true); }, [this] { finishEntry (false); });
+    addAndMakeVisible (*field);
+    field->setAccessible (true);
+    field->setBounds (readoutArea().withSizeKeepingCentre (getWidth(), trackHeight + readoutGap));
+    staple::focusTypeInField (*field);
+}
+
+void PopoverSlider::finishEntry (bool apply)
+{
+    if (! field) return;
+    const bool restore = field->hasKeyboardFocus (true);
+    if (apply && ! commitTypedText (field->getText()))
+    {
+        field->selectAll();
+        return;
+    }
+    staple::closeTypeInField (field);
+    if (restore && isShowing()) grabKeyboardFocus();
+}
+
+bool PopoverSlider::keyPressed (const juce::KeyPress& key)
+{
+    if (editable && key == juce::KeyPress::returnKey)
+    {
+        beginEntry();
+        return true;
+    }
+    return KeyboardSlider::keyPressed (key);
+}
+
 bool PopoverSlider::hitTest (int, int y)
 {
-    return y < trackHeight;
+    return y < trackHeight || (editable && y >= readoutArea().getY());
 }
 
 double PopoverSlider::landed (double value) const
@@ -97,6 +134,8 @@ double PopoverSlider::valueDraggedBy (double from, float pixels, bool)
 
 void PopoverSlider::mouseDown (const juce::MouseEvent& e)
 {
+    if (editable && readoutArea().contains (e.getPosition()) && e.mods.isLeftButtonDown())
+        return beginEntry();
     if (isEnabled() && e.mods.isLeftButtonDown())
         startMouseDrag (e, DragAxis::horizontal, valueAt (e.position.x));
 }

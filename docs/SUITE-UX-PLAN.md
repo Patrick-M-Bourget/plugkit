@@ -1,5 +1,7 @@
 # Seven plugins, one workflow
 
+**Gallery 467 footer revision** · [Footer and dropdown implementation plan](FOOTER-HARMONIZATION.md) supersedes earlier footer layouts and rollout order in this document. Gallery 466 is the reference before implementation.
+
 **Implementation update** · [Gallery 455 verification, product tasks and remaining release checks](SUITE-UX-VERIFICATION.md). The proposal below records the Gallery 407 baseline. Use the [current manuals](manuals/README.md) for operating instructions.
 
 **Revision 2 · Review proposal · Gallery 407**
@@ -34,8 +36,8 @@ The biggest remaining problems are hidden relationships, conflicting meanings an
 | Icon only | Power, close, undo/redo, previous/next, polarity, tap, note Sync, Freeze, momentary Key Listen, pause/restart, drawer chevrons, View and Scale. Learn uses the shared sparkle on Comp1 Threshold. Keep each attached to its owner. |
 | Symbol or value with context | A belongs to the local automatic function. L/R and M/S name the active balance domain. Stereo placement shows its glyph and value. Use the selected shape icon in EQ1 with readable shape names in its menu. Keep a small visible label for an unfamiliar knob glyph. |
 | Value alone where obvious | Comp1 Clean, VCA, FET or Opto. Gate or Duck in Gate1 makes “Mode” redundant. Try “Single”, “Dual” or “Ping-Pong” without a Stereo prefix in Delay1. Keep Key and Start where “Internal” or “Left” alone could mean several things. |
-| Keep words | Preset names, Copy, graph views, Post EQ and Decay EQ, Quality where context is weak, Match, Clear Profile, Unity and Delta. Keep Noise1 Learn beside its instructions. A sparkle there alone could look like automatic cleanup. |
-| Never rely on a bare symbol | A latched difference signal, missing bus, pending host change, stale profile or destructive action. Retain REMOVED, Delta On, Unity On and comparable explicit feedback. Do not reuse the headphones alone for both hold and latch. |
+| Keep words | Preset names, Copy, graph views, Post EQ and Decay EQ, Quality where context is weak, and Clear Profile. Keep Noise1 Learn beside its instructions. A sparkle there alone could look like automatic cleanup. |
+| Never rely on a bare symbol | A latched difference signal, missing bus, pending host change, stale profile or destructive action. Keep REMOVED and name active monitoring modes in the Loudness hold status. Do not reuse the headphones alone for both hold and latch. |
 
 **Two icon collisions to fix.** Use the musical note everywhere for tempo sync and retire the metronome from the recommended examples. Keep the Shimmer motif inside its labelled knob and the Learn sparkle as a command. An A on Release means Auto Release, an A on Threshold means Auto Threshold and an A inside Out means Auto Gain. Give each its full spoken name, state and one-line help. If a person has to open help to distinguish two neighbouring icons, restore the shorter word.
 
@@ -56,7 +58,7 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 | Delay1 | Pitch · Diffuse · Feel · **Time** (Feedback satellite, style dots, Tap, Sync, mode-dependent ring) · Tone (Low Cut) · Drive (Wow) · Width (Duck). |
 | Reverb1 | Pre-delay (Sync) · Shimmer (Pitch) · Distance · **Decay** (Size satellite, Space dots) · Tone (Low Cut) · Character · Width (Duck). |
 | EQ1 | Frequency · **Gain** (Dynamic Range plus live change) · Q. Keep shape, placement, slope and dynamics local to the selected band. Preserve graph-first editing. |
-| Limiter1 | Lookahead (Timing drawer) · Link (Release Link) · **Gain** · Inflate (Curve) · Clip. Ceiling remains a draggable line and value. Compact keeps Gain beside the graph and Ceiling available. |
+| Limiter1 | Link (Release Link) · Attack · **Gain** (Clip) · Release (Auto) · Inflate (Curve). Compact keeps Gain and Clip. Set Ceiling at OUT in every display. |
 | Noise1 | Frequency (Q) · Depth (Harmonics, Hum power) · Sensitivity · **Amount** (Denoise power) · Floor · Threshold (Hysteresis, Expand power) · Ratio (Range). |
 
 **Do not repurpose the same control mid-gesture.** Finish or cancel the gesture on its original parameter before a mode, preset, channel or band changes. In particular, switching Delay1 to Ping-Pong must never transfer an in-progress Spread drag to Cross.
@@ -83,13 +85,13 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 | Make a first edit | Activate only on a real changed user value. Group activation and value in one Undo. | Hum, Colour and detector nodes. Do not generalize to every dim control. Keep deliberately bypassed EQ bands protected. |
 | Set a value to zero | Avoid another switch where zero already removes the effect. | Clip, Inflate, Duck, Shimmer amount. Preserve stored secondary settings at zero. Feedback at zero still produces the first repeat. |
 | Set up an unavailable action | Keep the prerequisite visible and the way back reachable. | Learn in Live, Ratio in Duck, gated timing in Auto, external key without a bus. Do not silently switch a host mode or a learned profile. |
-| Refine one local process | Use existing horizontal expansion where the row has space. Use the established anchored drawer for a compact group. Keep the opener visible. | EQ1 dynamics and Limiter1 Timing expand sideways. Noise1 Detection/Timing and the time-effect Gate drawers stay with their parent groups. |
+| Refine one local process | Use existing horizontal expansion where the row has space. Use the established anchored drawer for a compact group. Keep the opener visible. | EQ1 dynamics expands sideways. Noise1 Detection/Timing and the time-effect Gate drawers stay with their parent groups. |
 
 **Drawer acceptance.** A chevron opens or closes only its panel. Opening a drawer must never power the process or change the sound. One local drawer per group. Avoid covering the edited handle, meter scale or live value. In a disabled panel the power action retains full contrast. Close with Escape or the opener and return focus. Closing a panel preserves values. Delay1 and Reverb1 must keep Gate power, Auto, threshold, Hold sync and Release in the same order. Preserve Reverb1’s Restore path for older sessions.
 
 ![Delay1 automatic Gate with Hold available](manuals/images/delay1-slide-auto.png)
 
-![Limiter1 Timing attached to Lookahead](manuals/images/limiter1-timing.png)
+![Limiter1 Lookahead and latency in Quality](manuals/images/limiter1-quality.png)
 
 
 ## 4. Meters and visualizers
@@ -140,20 +142,11 @@ A face is the value someone will reach for repeatedly. The ring is an optional r
 
 ![Comp1 Compact](manuals/images/comp1-compact.png)
 
-**Proposed reading order in both views**
+**Approved reading order in both views**
 
-`In +0.0 dB  ·  Key Internal ⌄       Zero Latency ⌄  ·  Clean ⌄  ·  Stereo ⌄  ·  Out +0.0 dB  ·  View  ·  Scale`
+`In +0.0 dB ⌄   Key Internal ⌄       Style Clean ⌄   Mode Stereo ⌄   Quality Zero Latency ⌄   Out +0.0 dB ⌄   View   Scale`
 
-The dots indicate groups for this document. Use spacing in the actual interface. Keep the existing icons for View and Scale.
-
-1. Move the two existing FooterSelector instances from Display to Footer. Keep each bound to the same parameter, session history and keyboard commands. Remove the old targets and their tab stops. No second copy in Compact.
-2. Leave Level, Curve, Detector and held Key Listen near the display. In Compact, keep Key Listen and let Level use the freed width. Leave the meter scale and Threshold handle fixed. A graph switch must never resize the editor.
-3. **Zero Latency** names the processing mode. Keep Lookahead and Oversampling in its existing popover. Show actual reported latency there in ms and samples, including the fixed delay at zero Lookahead in High Quality. Show the effective oversampling factor when capped. Never imply the knob time equals host delay.
-4. **Clean, VCA, FET, Opto** are the compression styles. Show just the current value. Use “Character” consistently in help and the manual to match the existing control name. Explain that Colour adds harmonics separately. A character change must preserve the tuned values.
-5. **Stereo, Dual Mono, Mid, Side** choose what gets processed. Retain the placement glyph. Keep pan and L/R or M/S balance in Out. Hide the processing choice on mono and reclaim its space.
-6. Start at Full 1100 × 700 and Compact 760 × 584. Test the minimum Compact 680 × 560 with External, signed trims, High Quality, Dual Mono and Auto Gain active. The reference Compact capture has about 190 px between Key and the mode. Losing 80 px makes a straight transplant risky.
-
-**Shared dependency.** PluginFooter currently reserves the right items at ideal width before it compresses the left. Measure both groups before placement. Reserve In, Out, View and Scale, shorten mode text first (“HQ 4×” or “Zero Lat.”), then tighten selector insets within existing limits. Retain full accessible names and menu text. Restore padding on expansion. If still too wide, revisit wording before adding another menu. Reject clipping, tiny fonts, a second row or hidden processing state.
+Use the [footer plan](FOOTER-HARMONIZATION.md) for responsive metrics and tests. Style controls Character, Mode selects processing channels and Quality opens Processing Mode. Keep these distinct from Colour and Output balance. In Compact test real widths down to 680 px. Keep host parameter names stable.
 
 **Acceptance.** Tune a vocal with Learn, compare two styles at the same Ratio, process the Mid, trim Out and switch views. The graph, audio, keyboard focus, undo history and current selections must follow the same instance. Verify that processing a Mid does not change the output pan mode.
 
@@ -169,17 +162,7 @@ The dots indicate groups for this document. Use spacing in the actual interface.
 | Footer right | Processing setup, then Out, optional View and Scale | Keep Output Gain, Pan ring, Pan mode, polarity, Auto Gain and Mix in the shared tray where supported. No duplicate Mix knob. |
 | Help | One quiet line explaining the current target or how to recover | Hover and keyboard focus agree. Keep popups for values and editing. Closing help must never hide essential signal or routing state. |
 
-**Footer destinations** are listed between In and Out. Keep the two groups visually separated by flexible space. Reuse the established controls and popovers. Any genuinely new component or variant needs separate approval.
-
-| Plugin | Left after In | Right before Out | Deliberate exception or reduction |
-|---|---|---|---|
-| Comp1 | Key | Processing mode · Character · Stereo | Keep continuous Auto and one-shot Learn on Threshold. |
-| Gate1 | Key | Lookahead · Gate/Duck | Keep the power switch, advance time and host delay together in the Lookahead popover. |
-| Delay1 | Key | Time Change · Stereo · Start when Ping-Pong | Keep Start adjacent to Stereo. Style stays on Time. Sync stays with the time it changes. |
-| Reverb1 | Key | Leave clear | Keep Space on Decay. Keep Post/Decay inside Frequency. |
-| EQ1 | Analyzer | Gain Scale | Identify the ambiguous 100% as Scale in the readout or its existing label. Keep the graph range on the axis. |
-| Limiter1 | Unity · Delta · Display | Quality · Style | Display groups history speed in Level with OUT scale across all views. |
-| Noise1 | No global Key | Quality with effective delay · Algorithm | Keep latency visible when it matters to recording. Explain Live limitations at Learn. Do not make selecting a quality silently clear a profile. |
+**Footer destinations** follow the [approved seven-editor map](FOOTER-HARMONIZATION.md). Use the same control names and order in the production editor, Gallery comparison, isolated studies and manuals.
 
 **No new toolbar.** The minimum useful move is to remove a decision from the wrong place. A setting moves only if its new owner is clear and frequent tasks take no extra steps.
 
@@ -267,9 +250,9 @@ Run each starting from the default state, then repeat from a saved session with 
 
 ![Limiter1](manuals/images/limiter1.png)
 
-- **Path** — Gain first. Set Ceiling on the line or readout. Watch GR and OUT, compare with Unity, clear monitoring and measure a full pass. Keep Timing local. Do not require touching Attack or Release.
+- **Path** — Gain first. Set Ceiling on the line or readout. Watch GR and OUT, compare with Unity, clear monitoring and measure a full pass. Keep Lookahead in Quality. Do not require touching Attack or Release.
 - **Simplify** — Preserve DRIVE on the left. It includes Gain before limiting. Keep GR and OUT right. Keep the distinction between sample peaks, true peaks, VU and integrated loudness. Style changes Attack and Release together. State that before selection.
-- **Prove** — Switch Level/VU/Loudness and Compact during a measurement. Verify reset, pause, Match eligibility and the displayed ceiling unit. Confirm OUT scale and history speed do not affect sound. Compare rendered output with a reference meter after positive output trim, partial Mix and monitor changes.
+- **Prove** — Switch Level/VU/Loudness and Compact during a measurement. Verify reset, pause, Target selection and the displayed ceiling unit. Confirm OUT scale and history speed do not affect sound. Compare rendered output with a reference meter after positive output trim, partial Mix and monitor changes.
 
 ### Noise1 · Remove noise without removing words
 

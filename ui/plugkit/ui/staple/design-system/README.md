@@ -31,7 +31,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 **Lines.** `line-1` hairlines inside groups, `line-2` for menu and popover edges, `line-3` for a stronger edge. Section titles sit over a 1 px divider in `line-1`.
 
-**Radii.** `r-1` (4 px) for chips and icon buttons, `r-2` (6 px) for buttons and tooltips, `r-3` (10 px) for panels, menus and the window.
+**Radii.** `r-1` (4 px) for chips, `r-2` (6 px) for icon buttons, text buttons and tooltips, `r-3` (10 px) for panels, menus and the window.
 
 **Elevation.** `shadow-1` for menus, popovers, tooltips and raised panels; `shadow-2` for modals. Knobs carry their own soft drop shadow, with no outer black ring.
 
@@ -81,7 +81,7 @@ Staple was designed for eq1 (`eq1/docs/staple-handoff`: `tokens.json`, `tokens.c
 
 **Detector EQ.** Gate1 uses `eq::EqDisplay` with two fixed cuts and the live key spectrum. Place the view selector and listen icon at the left, with the shared slope and Low Cut and High Cut `SectionTab` toggles at the right. The Gallery and editor both use `gate::DetectorControls`.
 
-**State.** An off or bypassed control turns its power icon `state-off` on a `state-off-bg` fill. When on, the icon sits neutral in `text-3`.
+**State.** Global bypass uses `state-off` on `state-off-bg` when bypassed. Local power follows the plugin accent while active and goes neutral when disabled.
 
 ## Iconography
 

@@ -14,19 +14,21 @@
 
 [Open the Input tray in Gate1](images/gate1-input.png) · [Open the Output tray in Limiter1](images/limiter1-output.png)
 
+The footer reads from **In** to **Out**. Click the setting name, its value or the down arrow to open the same menu or panel. The arrow always points down, even when the choices appear above it. Tab visits each setting once. Press Return to open and Escape to dismiss. A value without an arrow may be directly adjustable, like EQ1’s Gain Scale, or informational, like Noise1’s delay.
+
 1. Drag **In** at the far left of the footer to set the level feeding the effect. Turning it up can trigger more compression or open a gate sooner. An external sidechain keeps its own level.
 2. Click **In** for the gain knob and its stereo balance ring. Input Gain covers ±24 dB. Input adjustments affect both the dry and processed signal.
 3. Click **Out** or focus it and press **Return**. Set **Mix** to blend the processed signal with the original. In Delay1 and Reverb1, the rightmost knob controls Width and its outer ring controls Duck. In mono, Delay1 puts Duck directly on the face. Limiter1 still protects peaks at 0% Mix during normal playback.
-4. Use **A** for automatic gain compensation. Listen again, then drag **Out** to match levels by ear. The method used by each effect is described in its guide.
+4. Use **A** for automatic gain compensation where available. In Limiter1, [choose **=** to monitor at a similar level](images/limiter1-unity.png). Listen again, then drag **Out** to match levels by ear. The method used by each effect is described in its guide.
 5. The Output ring balances left and right in **L/R**, or centre and sides in **M/S**. Click the mode to switch. **Ø** flips polarity. On a [mono signal path](images/gate1-mono-output.png), both balance rings and Pan Mode disappear. Their values return in stereo. [Reverb1 expands mono input to stereo](images/reverb1-mono-input.png) before applying balance, so both rings remain available.
 
 **For a dedicated effects return**, open [Out](images/gate1-help.png) and set [Mix to 100% wet](images/delay1-wet.png). With the keyboard, Tab to **Out** and press Return. Tab to **Mix**, press Return, type **100%** and press Return again. Press Escape to close the tray. The original track supplies the dry sound. Use the send to control how much goes to the effect.
 
-**Out** shows the manual trim, just like the Output knob. Hover over Out or focus it with Tab to see any Auto Gain adjustment in the helper strip. For example, with +1 dB of trim and +3 dB of compensation, Out still reads +1 dB. Watch the output meter for the signal level. [See the trim and Auto Gain together in Limiter1](images/limiter1-auto-trim.png).
+**Out** shows the manual trim, just like the Output knob. Hover over Out or focus it with Tab to see any Auto Gain adjustment in the helper strip. For example, with +1 dB of trim and +3 dB of compensation, Out still reads +1 dB. Watch the output meter for the signal level. In Limiter1, open Out and use **=** (Unity) for a listening comparison. An **=** beside Out means Unity is still active.
 
 Double-click a gain face or footer value for 0 dB. Pressing Home on **In** or **Out** also resets that trim. Resetting Out leaves Auto Gain on if it was enabled. Double-click a ring to centre it. Press Return on a focused knob or ring to enter a value. Press Escape to dismiss the tray.
 
-**Preset changes** recall Mix and Auto Gain. Check Mix after changing presets on an effects return. Both trims, both pans, Pan Mode and polarity stay in place. A/B comparison and saved DAW sessions include these settings.
+**Preset changes** recall Mix and, where available, Auto Gain. Unity is a temporary listening choice. Check Mix after changing presets on an effects return. Both trims, both pans, Pan Mode and polarity stay in place. A/B comparison and saved DAW sessions include these settings.
 
 ## Try a different sound and switch back
 
@@ -36,8 +38,8 @@ Choosing the current **Delay1 Style** or **Limiter1 Style** again keeps your edi
 
 | Choice | What to listen for |
 | --- | --- |
-| Comp1 Stereo Placement | Choose Stereo, Mid, Side or Dual Mono beside Character in the footer. Output Pan Mode adjusts the final balance independently. |
-| [Comp1 Character](images/comp1-character-choice.png) | Changes the response while keeping Threshold, Ratio, timing and Colour. Use the preset browser for complete starting points. |
+| Comp1 Stereo Placement | Choose Stereo, Mid, Side or Dual Mono under **Mode** beside **Style** in the footer. Output Pan Mode adjusts the final balance independently. |
+| [Comp1 Style (Character)](images/comp1-character-choice.png) | Changes the response while keeping Threshold, Ratio, timing and Colour. Use the preset browser for complete starting points. |
 | [Delay1 Style](images/delay1-style-choice.png) | Choose a dot around Time to change the delay response. Low Cut and Tone stay where you set them. Use a header preset for a complete sound. |
 | [Limiter1 Style](images/limiter1-style-choice.png) | Changing Style sets Attack and Release together. Check transients and recovery. |
 | [Reverb1 Space](images/reverb1-space-blend.png) | Drag from a dot to blend spaces. One Undo restores the starting blend, even if you began on a different dot. Clicking a dot selects that exact space. |
@@ -45,6 +47,8 @@ Choosing the current **Delay1 Style** or **Limiter1 Style** again keeps your edi
 In Noise1, [finish Learn or press Cancel](images/noise1-quality-capture.png) before changing Quality. Changing quality can cause the host to restart processing and interrupt a recording.
 
 ## Adjust a control
+
+A small outlined button holds a setting. Its accent colour means it is on. Hover or Tab to a symbol for its name and instructions in the helper strip. Actions such as Undo show their button surface on hover. Hold a detector headphone control to audition and release to return. Limiter1’s **Δ** stays on until switched off or reset by a preset or session load.
 
 | Action | How |
 | --- | --- |

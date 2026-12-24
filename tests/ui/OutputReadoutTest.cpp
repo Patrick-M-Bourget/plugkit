@@ -421,7 +421,7 @@ TEST_CASE ("The output popover follows the processor only while it is open, and 
     CHECK_FALSE (toggle.getToggleState());
 }
 
-TEST_CASE ("An output toggle toggles on a click, filled with fill2 while on, its icon or letter in text1, else text3")
+TEST_CASE ("Output icons and letters share a subtle rest surface and a stronger active tint")
 {
     Footer host;
     plugkit::ui::OutputToggle icon ("Phase Invert", staple::Icon::phaseInvert), letter ("Auto Gain", std::nullopt, "A");
@@ -441,13 +441,12 @@ TEST_CASE ("An output toggle toggles on a click, filled with fill2 while on, its
         CAPTURE (toggle->getTitle());
         CHECK_FALSE (toggle->getToggleState());
         auto off = paint (*toggle);
-        CHECK (behindText (off).getAlpha() == 0);
+        CHECK (behindText (off).getAlpha() > 0);
         const int offInk = inkAlpha (off);
         CHECK (toggle->getClickingTogglesState());
         toggle->setToggleState (true, juce::dontSendNotification);
         const auto on = paint (*toggle);
-        CHECK (behindText (on) == staple::tokens::colour::fill2);
-        // text3 is dimmer than text1.
+        CHECK (behindText (on).getAlpha() > behindText (off).getAlpha());
         CHECK (inkAlpha (on) > offInk);
         CHECK (offInk > 0);
     }

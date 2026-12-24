@@ -2,9 +2,7 @@
 
 #include "plugkit/ui/AnalyzerSettings.h"
 #include "plugkit/ui/staple/controls/CyclingRow.h"
-#include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/staple/controls/Popover.h"
-#include "plugkit/ui/staple/controls/TextChip.h"
+#include "plugkit/ui/FooterPopoverFrame.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -17,20 +15,19 @@ namespace plugkit::ui
 
 class PluginFooter;
 
-// What the footer's Analyzer button reads: the sources it shows of Pre and Post, "Pre + Post", "Pre",
-// "Post" or "Off".
+// Summarize the enabled spectrum sources, including the external sidechain.
 juce::String analyzerButtonText (const AnalyzerSettings& settings);
 
 // Analyzer Tilt after a click on its row: the next of Off, 3, 4.5 and 6 dB/oct above tilt, wrapping
 // from 6 to Off.
 double nextAnalyzerTilt (double tilt);
 
-// The footer's Analyzer button: a filled chip 28 tall reading analyzerButtonText,
-// with a down chevron, at least 92 px wide. A click opens and closes the Analyzer popover.
-class AnalyzerButton final : public staple::TextChip
+// One labelled trigger sized for every source combination.
+class AnalyzerButton final : public FooterReadout
 {
 public:
     AnalyzerButton();
+    bool updateSources (const AnalyzerSettings&); // True when the footer needs layout.
 
     int getIdealWidth() const;
 };
@@ -39,7 +36,7 @@ public:
 // and Sidechain as a segmented group, the Range, Resolution, Speed and Analyzer Tilt rows, then Peak
 // Hold. Every change goes to the supplied writer, never to the undo history; while open
 // it follows settings restored with the session on the editor's tick (EditorTick).
-class AnalyzerPopover final : public staple::Popover, private EditorTick::Client
+class AnalyzerPopover final : public FooterPopoverFrame
 {
 public:
     using Read = std::function<AnalyzerSettings()>;
@@ -47,11 +44,8 @@ public:
     AnalyzerPopover (Read read, Write write);
     ~AnalyzerPopover() override;
 
-    // The footer owns layout. Its caller keeps the label, button and popover alive.
-    void attachTo (PluginFooter&, AnalyzerButton&, juce::Label&);
-
-    // Opens above button, its left edge at alignTo's (the footer's "Analyzer" label).
-    void openFrom (juce::Component& button, juce::Component& alignTo);
+    // The footer owns layout. Keep the button alive for the lifetime of the popover.
+    void attachTo (PluginFooter&, AnalyzerButton&);
 
     // After one of its controls changes a setting.
     std::function<void()> onSettingsChanged;
@@ -65,8 +59,7 @@ private:
     class TiltRow;
 
     // Shows the settings the processor holds.
-    void show();
-    void tick (double seconds) override;
+    void followProcessor() override;
     void store();
     juce::Rectangle<int> sourcesArea() const;
 

@@ -50,6 +50,9 @@ public:
     // Shows the default chevron, the Display Range chip's, or none.
     void setChevron (bool shown);
     void setChevron (Chevron look);
+    // Paint a setting name within the button. A shared column aligns vertical forms.
+    void setInlineLabel (juce::String label, int column = 0);
+    const juce::String& getInlineLabel() const { return inlineLabel; }
     // The space either side of its text (by default 8 px filled, 6 px plain).
     void setPadding (float left, float right);
     // Where its text sits between its padding: centred by default, or to the left with a chevron.
@@ -71,6 +74,7 @@ public:
 
 protected:
     void setMenuOpen (bool open);
+    bool isExpanded() const { return chevron && (chevron->expanded || menuOpen); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     juce::Font textFont() const;
     // The width it needs to show this text, with its padding and chevron.
@@ -80,6 +84,11 @@ protected:
 
 private:
 
+    juce::String inlineLabel;
+    int labelSpace = 0;
+    // Keep the spaces inside an item smaller than the space between items.
+    float innerGap (float normal) const { return paddingRight <= 2.0f ? std::min (normal, 4.0f) : normal; }
+    float labelExtent() const { return labelSpace > 0 ? static_cast<float> (labelSpace) + innerGap (tokens::footer::labelGap) : 0.0f; }
     Look look;
     float fontSize;
     Weight weight;

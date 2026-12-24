@@ -5,19 +5,13 @@
 #include "FooterPopoverFrame.h"
 
 #include "staple/Fonts.h"
-#include "staple/Light.h"
-#include "staple/LookAndFeel.h"
-#include "staple/Painting.h"
 #include "staple/Tokens.h"
-
-#include <algorithm>
 
 namespace plugkit::ui
 {
 
 namespace
 {
-namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 } // namespace
 
@@ -33,15 +27,8 @@ OutputToggle::OutputToggle (const juce::String& title, std::optional<staple::Ico
 
 void OutputToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const bool on = getToggleState();
     const auto bounds = getLocalBounds().toFloat();
-    if (on)
-    {
-        g.setColour (staple::lit (colour::fill2, highlighted, down));
-        g.fillRoundedRectangle (bounds, size::r2);
-    }
-    const auto active = staple::LookAndFeel::accent (*this, colour::curveMain);
-    const auto ink = (on ? active : (highlighted || down ? colour::text1 : colour::text3)).withMultipliedAlpha (staple::enabledAlpha (*this));
+    const auto ink = surface.paint (g, highlighted, down, true, getToggleState());
     if (icon)
         staple::drawIcon (g, *icon, bounds.withSizeKeepingCentre (15.0f, 15.0f), ink);
     else
@@ -65,23 +52,18 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
 
 void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
 {
-    // Only a readout with a panel gets a chevron. Match Advanced in both states.
-    const auto showState = [&readout] (bool open) {
-        readout.setChevron (staple::TextChip::footerChevron (8.0f, open));
-        readout.setOpen (open);
-    };
-    showState (false);
-    readout.onClick = [this, &readout, showState] {
+    readout.setOpen (false);
+    readout.onClick = [this, &readout] {
         if (isOpen())
             close();
         else
         {
             openFrom (readout);
-            showState (isOpen());
+            readout.setOpen (isOpen());
         }
     };
-    onClose = [this, &footer, showState] {
-        showState (false);
+    onClose = [this, &footer, &readout] {
+        readout.setOpen (false);
         footer.addChildComponent (*this);
     };
     footer.addChildComponent (*this);

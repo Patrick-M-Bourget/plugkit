@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's loudness meter, targets and Match: loudness after ITU-R BS.1770-4 and EBU R128,
+// Loudness after ITU-R BS.1770-4 and EBU R128,
 // measured on the audio thread.
 //
 // - K-weighting: BS.1770's two stages, a high shelf (+4 dB above about 1.7 kHz) and a high-pass (the RLB curve, about
@@ -24,6 +24,7 @@
 #include "plugkit/TruePeak.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -195,6 +196,35 @@ private:
     double totalSum = 0.0;
 };
 
+// The last 30 s of measured audio, oldest step first. The meter owns the ring so
+// slow readers and closed editors cannot drop steps. A snapshot travels with the
+// reading through the tap's existing lock-free handoff.
+class History
+{
+public:
+    static constexpr int capacity = static_cast<int> (30.0 / stepSeconds);
+    struct Point { double shortTerm, momentary; };
+
+    int size() const { return count; }
+    void clear() { next = count = 0; }
+
+    Point operator[] (int index) const
+    {
+        return points[static_cast<std::size_t> ((next + capacity - count + index) % capacity)];
+    }
+
+    void push (double shortTerm, double momentary)
+    {
+        points[static_cast<std::size_t> (next)] = { shortTerm, momentary };
+        next = (next + 1) % capacity;
+        count = std::min (count + 1, capacity);
+    }
+
+private:
+    std::array<Point, capacity> points {};
+    int next = 0, count = 0;
+};
+
 // What the meter reads, each in LUFS (or LU for the range, dB true peak linear for the peak); silence where a window
 // heard nothing.
 struct Reading
@@ -205,12 +235,14 @@ struct Reading
     double range = 0.0;
     double truePeak = 0.0;  // linear, the loudest since the meter started
     double seconds = 0.0;   // how long the meter has measured since it started
-    double loudestShortTerm = silence; // loudest complete three-second window since restart, in LUFS
     bool rangeReady = false; // two or more short-term windows survived both gates
+
+    History history;
 
     void clearProgramme()
     {
-        integrated = loudestShortTerm = silence;
+        history.clear();
+        integrated = silence;
         range = truePeak = seconds = 0.0;
         rangeReady = false;
     }
@@ -322,8 +354,10 @@ private:
         latest.momentary = lufsOf (momentary);
         latest.shortTerm = lufsOf (shortTerm);
         latest.integrated = integrated.gatedLufs (integratedRelativeGateLu);
-        if (stepsMeasured >= stepsPerShortTerm)
-            latest.loudestShortTerm = std::max (latest.loudestShortTerm, latest.shortTerm);
+        // Keep the rolling meter live through Restart, but only draw complete
+        // windows from the new pass. A missing point still occupies 100 ms.
+        latest.history.push (stepsMeasured >= stepsPerShortTerm ? latest.shortTerm : silence,
+                             stepsMeasured >= stepsPerMomentary ? latest.momentary : silence);
         latest.range = shortTerms.range (&latest.rangeReady);
         latest.seconds = static_cast<double> (measured) / rate;
     }

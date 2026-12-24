@@ -40,13 +40,10 @@ public:
     int getIdealWidth() const;
     // Align adjacent rows in a popover before measuring its width.
     void alignLabelsWith (FooterSelector& other);
-    // Preserve the space for a leading glyph even when the footer tightens the text insets.
-    void reserveIcon (float width) { iconWidth = width; setFooterPadding (0); }
     void setFooterPadding (int reduction);
     staple::ChoiceChip& chip() { return box; }
     const juce::String& getLabel() const { return label; }
 
-    void paint (juce::Graphics& g) override;
     void resized() override;
     void enablementChanged() override { repaint(); }
 
@@ -54,8 +51,6 @@ private:
     void initialise();
     int labelWidth() const;
 
-    float iconWidth = 0;
-    int labelColumn = 0;
     const juce::String label;
     staple::ChoiceChip box;
 };

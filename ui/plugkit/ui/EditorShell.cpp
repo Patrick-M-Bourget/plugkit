@@ -208,7 +208,7 @@ void EditorShell::paintOverChildren (juce::Graphics& g)
 void EditorShell::tick (double seconds)
 {
     if (lookAndFeel.takeKeyboardHelpRequest())
-        if (auto* focused = getCurrentlyFocusedComponent(); contentComponent.isParentOf (focused))
+        if (auto* focused = getCurrentlyFocusedComponent(); staple::overlayLayerFor (help).isParentOf (focused))
             help.showHelpOf (focused);
 
     const auto next = GlobalBypassFade::after (bypassAmount, headerBar.globalBypass().isBypassed(), seconds);

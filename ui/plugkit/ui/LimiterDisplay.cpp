@@ -19,7 +19,7 @@ namespace plugkit::ui
 
 namespace colour = staple::tokens::colour;
 
-using staple::PillButton;
+static constexpr int monitorSide = staple::tokens::footer::itemHeight;
 
 LimiterDisplay::~LimiterDisplay() { removeChildComponent (&peaks); }
 
@@ -45,20 +45,19 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
     staple::setHelp (tabs.segment (0), "Follow the output and gain reduction. Hover over a hit to inspect it.", "Level");
     staple::setHelp (tabs.segment (1), "Compare average output levels. Choose a reference below the needles.", "VU");
     if (programme)
-        staple::setHelp (tabs.segment (2), "Measure loudness and preview Gain before matching the target.", "Loudness");
+        staple::setHelp (tabs.segment (2), "Compare Integrated loudness with a target and inspect the last 30 seconds.", "Loudness");
     addAndMakeVisible (ceiling);
     staple::setHelp (ceiling, "Drag the line or value to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
-    // One graph for both channels with a permanent, editable Ceiling readout above it.
+    // Standalone displays keep the readout above the graph until the editor attaches OUT.
     peaks.setLayout (plugkit::ui::PeakHistoryGraph::Layout::combined);
     ceiling.setCombined (true);
 
-    for (auto* pill : { &unity, &delta })
-    {
-        pill->setCompact (std::nullopt);
-        pill->setClickingTogglesState (true);
-        addAndMakeVisible (*pill);
-    }
+    delta.setTitle ("Delta");
+    delta.setIconSize (14.0f);
+    delta.setClickingTogglesState (true);
+    addAndMakeVisible (unity);
+    addAndMakeVisible (delta);
     unity.setToggleState (monitor.unityOn(), juce::dontSendNotification);
     delta.setToggleState (monitor.deltaOn(), juce::dontSendNotification);
     peaks.setDelta (delta.getToggleState());
@@ -73,14 +72,16 @@ LimiterDisplay::LimiterDisplay (PeakHistoryGraph& plot, juce::RangedAudioParamet
         updateMonitorHelp();
     };
 
-    preferences.setChevron (staple::TextChip::footerChevron (10.0f));
+    preferences.setButtonText ("Display");
+    preferences.setTextIsValue (false);
+    preferences.setOpen (false);
     preferences.onClick = [this] {
         preferences.setOpen (true);
         showMenu (displayMenu(), preferences, juce::PopupMenu::Options().withTargetComponent (&preferences),
                   [safe = SafePointer<LimiterDisplay> (this)] (int) { if (safe) safe->preferences.setOpen (false); });
     };
     addAndMakeVisible (preferences);
-    updateDisplayLabel();
+    updateHistoryHelp();
 
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
     int order = 0;
@@ -117,9 +118,6 @@ void LimiterDisplay::setView (int view)
     vu.setVisible (view == 1);
     if (programme) programme->setVisible (view == 2);
     ceiling.showLine (view == 0);
-    updateDisplayLabel();
-    staple::setHelp (ceiling, view == 0 ? "Drag the line or value to set the peak limit. Shift for fine adjustment. Click the value or press Return to type."
-                                       : "Drag the value to set the peak limit. Shift for fine adjustment. Click or press Return to type.", "Ceiling");
     repaint();
 }
 
@@ -134,15 +132,28 @@ void LimiterDisplay::setGainReduction (double db)
     repaint (topBar());
 }
 
-juce::Rectangle<int> LimiterDisplay::loudnessBounds() const
+bool LimiterDisplay::sharesTargetRow() const
 {
-    const auto plot = peaks.plot().toNearestInt();
-    const int end = juce::roundToInt (ceiling.pillBounds().getX()) - pillGap;
-    const int start = std::max (tabs.getRight() + 16, plot.getX());
-    return { start, ceiling.getY(), std::max (0, end - start), static_cast<int> (CeilingLine::pillHeight) };
+    return programme && out && getWidth() - tabs.getRight() >= LoudnessPanel::targetWidth + 32;
 }
 
-void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held)
+juce::Rectangle<int> LimiterDisplay::loudnessBounds() const
+{
+    const int start = tabs.getRight() + 16;
+    const bool target = tabs.chosen() == 2 && sharesTargetRow();
+    const int end = target ? programme->getRight() - LoudnessPanel::targetWidth - pillGap
+                  : out ? getWidth() : juce::roundToInt (ceiling.pillBounds().getX()) - pillGap;
+    // In Compact the whole tab row is spoken for. Keep the hold indication
+    // on the free right end of the Integrated row without moving the plot.
+    if (target && end - start < 100)
+    {
+        const auto number = programme->numberArea();
+        return { programme->getRight() - 220, programme->getY() + number.getY(), 220, number.getHeight() };
+    }
+    return { start, tabs.getY(), std::max (0, end - start), tabs.getHeight() };
+}
+
+void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held, bool monitoring)
 {
     const bool active = EditorShell::signalActivity (*this) > 0.0f;
     const auto reading = [active] (double lufs) {
@@ -150,50 +161,58 @@ void LimiterDisplay::setLoudness (double shortTerm, double integrated, bool held
     };
     const auto nextShort = reading (shortTerm), nextIntegrated = reading (integrated);
     juce::String status, audibleMode;
+    using Mode = LoudnessPanel::Monitor;
+    if (! held && programme) programme->setMonitor (Mode::none);
     if (held)
     {
-        using Mode = LoudnessPanel::Monitor;
         // Unity and Delta can change independently while the readings stay frozen.
         // Use the actual power switch, not the animation, to identify a bypass hold.
         auto* shell = findParentComponentOfClass<EditorShell>();
         const bool unityOn = monitor.unityOn(), deltaOn = monitor.deltaOn();
         const auto mode = shell && shell->header().globalBypass().isBypassed() ? Mode::bypass
                         : unityOn && deltaOn ? Mode::both
-                        : unityOn ? Mode::unity : deltaOn ? Mode::delta : Mode::settling;
+                        : unityOn ? Mode::unity : deltaOn ? Mode::delta : monitoring ? Mode::settling : Mode::none;
         if (programme) programme->setMonitor (mode);
         if (active && mode != Mode::bypass)
         {
-            status = unityOn || deltaOn || (programme && programme->monitoring()) ? "LUFS held" : "LUFS paused";
+            status = mode != Mode::none ? "LUFS held" : "LUFS paused";
             if (unityOn || deltaOn)
                 audibleMode = (unityOn && deltaOn ? "Unity + Delta" : unityOn ? "Unity" : "Delta") + juce::String::fromUTF8 (" · ");
         }
     }
     const auto detail = audibleMode + status;
-    if (tabs.getDescription() != detail) tabs.setDescription (detail);
-    if (holdText != status)
+    if (tabs.getDescription() != detail || holdText != status)
     {
+        tabs.setDescription (detail);
         holdText = status;
         repaint (loudnessBounds());
     }
     // Preserve the numerical readings for screen readers without animating
     // a second set of meters between the tabs and the editable Ceiling.
     const auto readings = "Short Term " + nextShort + ", Integrated " + nextIntegrated;
-    const auto description = holdText.isEmpty() ? readings : "Held readings. " + readings + ". " + detail;
+    const auto description = (peaks.speed() == PeakHistoryGraph::Speed::off ? juce::String ("History speed is Off. ") : juce::String())
+                           + (held ? "Held readings. " + readings : readings) + (detail.isEmpty() ? juce::String() : ". " + detail);
     if (peaks.getDescription() != description) peaks.setDescription (description);
 }
 
 void LimiterDisplay::paintHold (juce::Graphics& g) const
 {
     if (holdText.isEmpty()) return;
-    // The two latching footer buttons already identify the audible signal.
     g.setFont (staple::readoutLabelFont());
     g.setColour (colour::text2);
-    g.drawText (holdText, loudnessBounds(), juce::Justification::centredLeft, false);
+    const auto details = tabs.getDescription();
+    const auto caption = tabs.chosen() == 2 && staple::textWidth (staple::readoutLabelFont(), details) <= loudnessBounds().getWidth()
+                       ? details : holdText;
+    const auto bounds = loudnessBounds();
+    g.drawText (caption, bounds, bounds.getY() == tabs.getY() ? juce::Justification::centredLeft : juce::Justification::centredRight, false);
 }
 
-void LimiterDisplay::updateDisplayLabel()
+void LimiterDisplay::updateHistoryHelp()
 {
-    preferences.setButtonText (tabs.chosen() == 0 && peaks.speed() == PeakHistoryGraph::Speed::off ? "Scroll Off" : "Display");
+    const bool stopped = peaks.speed() == PeakHistoryGraph::Speed::off;
+    staple::setHelp (peaks, stopped ? "History speed is Off. Choose a speed in Display to resume scrolling."
+                                    : "Hover over a hit to inspect its peaks and reduction. Choose the history speed in Display.", "Level");
+    preferences.setDescription (stopped ? "Level history speed is Off" : "");
 }
 
 void LimiterDisplay::setHistorySpeed (PeakHistoryGraph::Speed speed)
@@ -201,7 +220,7 @@ void LimiterDisplay::setHistorySpeed (PeakHistoryGraph::Speed speed)
     // An asynchronous menu action can arrive after a session restored another tab.
     if (tabs.chosen() != 0) return;
     peaks.setSpeed (speed);
-    updateDisplayLabel();
+    updateHistoryHelp();
 }
 
 void LimiterDisplay::setOutputScale (int index)
@@ -228,6 +247,11 @@ juce::PopupMenu LimiterDisplay::displayMenu()
             menu.addItem (names[i], true, speed == peaks.speed(), [safe, speed] { if (safe) safe->setHistorySpeed (speed); });
         }
     }
+    if (tabs.chosen() == 2 && programme)
+        menu.addItem ("Show Momentary", true, programme->showsMomentary(), [safe] {
+            if (safe && safe->tabs.chosen() == 2 && safe->programme)
+                safe->programme->setShowMomentary (! safe->programme->showsMomentary());
+        });
     menu.addSectionHeader ("OUT scale");
     const auto scales = PeakMeter::standardScales();
     for (size_t i = 0; i < scales.size(); ++i)
@@ -241,8 +265,8 @@ juce::PopupMenu LimiterDisplay::displayMenu()
 
 void LimiterDisplay::updateMonitorHelp()
 {
-    unity.setButtonText (unity.getToggleState() ? "Unity On" : "Unity");
-    delta.setButtonText (delta.getToggleState() ? "Delta On" : "Delta");
+    if (auto* footer = delta.findParentComponentOfClass<PluginFooter>())
+        footer->outputReadout().setMonitorActive (unity.getToggleState());
     staple::setHelp (unity, unity.getToggleState() ? "Level compensation stays on after closing. Click again to turn it off before export."
                                                   : "Reduce louder output for comparison. Allow three seconds to settle. This holds LUFS readings.", "Unity");
     staple::setHelp (delta, delta.getToggleState() ? "Difference signal stays on after closing. Lower the volume and click again before export."
@@ -267,31 +291,18 @@ void LimiterDisplay::tick (double)
 
 juce::Rectangle<int> LimiterDisplay::topBar() const
 {
-    return { 0, topBarTop, getWidth(), PillButton::compactHeight };
-}
-
-// Reserve the active label so the next control stays under the pointer in both layouts.
-static int monitorWidth (const PillButton& button)
-{
-    if (button.getToggleState()) return button.idealWidth();
-    const auto font = staple::labelFont();
-    return button.idealWidth() + staple::textWidth (font, button.getButtonText() + " On")
-                               - staple::textWidth (font, button.getButtonText());
+    return { 0, topBarTop, getWidth(), monitorSide };
 }
 
 void LimiterDisplay::attachFooter (PluginFooter& footer, PeakMeter& output)
 {
     out = &output;
+    staple::setHelp (ceiling, "Drag the OUT marker, value or Level line to set the peak limit. Shift for fine adjustment. Click the value or press Return to type.", "Ceiling");
     setOutputScale (rangeIndex);
-    // Inline footer toggles have no pill border. Reserve the active text
-    // plus the footer inset.
-    const auto inlineWidth = [] (const PillButton& button) {
-        const auto full = button.getButtonText() + (button.getToggleState() ? "" : " On");
-        return staple::textWidth (staple::labelFont(), full) + staple::tokens::footer::inset;
-    };
-    footer.addLeft (unity, [this, inlineWidth] { return inlineWidth (unity); });
-    footer.addLeft (delta, [this, inlineWidth] { return inlineWidth (delta); });
-    footer.addLeft (preferences, [this] { return preferences.widestIdealWidth ({ "Display", "Scroll Off" }); });
+    footer.outputPopover().setMonitorToggle (unity);
+    footer.outputReadout().setMonitorActive (unity.getToggleState());
+    footer.addLeft (delta, [] { return monitorSide; });
+    footer.addLeft (preferences, [this] { return preferences.getIdealWidth(); });
     resized();
 }
 
@@ -299,24 +310,26 @@ void LimiterDisplay::resized()
 {
     const int rowY = unity.getParentComponent() != this ? topBarTop : topBar().getBottom() + 6;
     tabs.setBounds (juce::roundToInt (PeakHistoryGraph::labelsLeft), rowY, tabs.idealWidth(), staple::SegmentedSwitch::height);
-    if (programme) programme->setBounds (getLocalBounds().withTrimmedTop (rowY + ceilingRoom).reduced (16, 4));
-    ceiling.setBounds (getLocalBounds().withTrimmedTop (rowY));
+    if (programme)
+    {
+        const bool share = sharesTargetRow();
+        programme->setTargetHeaderHeight (share ? tabs.getHeight() : 0);
+        programme->setBounds (getLocalBounds().withTrimmedTop (share ? rowY : rowY + ceilingRoom + 4).withTrimmedBottom (4).reduced (16, 0));
+    }
+    if (ceiling.getParentComponent() == this) ceiling.setBounds (getLocalBounds().withTrimmedTop (rowY));
     peaks.setBounds (getLocalBounds().withTrimmedTop (ceilingRoom + rowY));
     vu.setBounds (peaks.getBounds().reduced (6, 0));
     if (unity.getParentComponent() != this) return;
 
     const auto bar = topBar().reduced (topBarSide, 0);
-    // The pills after the State Light, its gap after the longest word it can show ("24.0 dB"), so they stay put as it
+    // The controls after the State Light, its gap after the longest word it can show ("24.0 dB"), so they stay put as it
     // changes.
     const int word = std::max (staple::textWidth (staple::capsLabelFont(), "CLEAR"), staple::textWidth (staple::readoutValueFont(), "24.0 dB"));
     int x = bar.getX() + staple::stateLightWordInset + word + pillGap * 2;
-    for (auto* pill : { &unity, &delta })
-    {
-        pill->setBounds (x, bar.getY(), monitorWidth (*pill), PillButton::compactHeight);
-        x += monitorWidth (*pill) + pillGap;
-    }
-    const int width = preferences.widestIdealWidth ({ "Display", "Scroll Off" });
-    preferences.setBounds (bar.getRight() - width, bar.getY(), width, PillButton::compactHeight);
+    unity.setBounds (x, bar.getY(), monitorSide, monitorSide);
+    delta.setBounds (unity.getRight() + pillGap, bar.getY(), monitorSide, monitorSide);
+    const int width = preferences.getIdealWidth();
+    preferences.setBounds (bar.getRight() - width, bar.getY(), width, monitorSide);
 }
 
 void LimiterDisplay::paintOverChildren (juce::Graphics& g)

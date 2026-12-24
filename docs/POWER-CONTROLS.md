@@ -23,7 +23,7 @@ Switch off the controls that no longer affect sound. Determine that separately f
 | [EQ1](manuals/eq1.md) | Band bypass prevents edits in the graph, card, menu and panel. Dynamics bypass disables the range and detector. | Select, navigate, solo, copy, delete or restore a band. Static EQ stays editable with only dynamics bypassed. |
 | [Delay1](manuals/delay1.md) | Gate controls threshold and release. | Duck and key routing can work independently. |
 | [Reverb1](manuals/reverb1.md) | Gate controls gating. Section bypass disables the entire Duck & Gate card and Duck ring. | Mix and section power remain available. With the section active, Auto can take over Release while Hold stays adjustable. |
-| [Limiter1](manuals/limiter1.md) | Target Off disables Match. | Target and metering remain available. Auto Release uses the knob as its timing reference. |
+| [Limiter1](manuals/limiter1.md) | Target Off hides the reference and difference. | Measurement continues. Auto Release uses the knob as its timing reference. |
 | [Noise1](manuals/noise1.md) | Depth switches Hum, Amount switches Denoise and Threshold switches Expand. Hum mode, Frequency, Depth, Q and Harmonics stay editable while dimmed. Changing any of them enables Hum. | With Denoise on, set Amount, Sensitivity, Floor and Algorithm before learning. Learn works with Denoise off in Monitor and Studio. A compatible profile is needed to hear spectral reduction. |
 
 ## Regression checks

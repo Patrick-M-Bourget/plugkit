@@ -87,7 +87,7 @@ With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. A
 
 The display range menu offers ±6, ±12 and ±30 dB. The graph zooms out when an edited gain exceeds the current view. It stays there until you choose a smaller range. Dynamic movement alone does not change the zoom.
 
-Open **Analyzer** in the footer. Pre shows the input, Post the result and Sidechain the external feed. Peak Hold retains peaks. Range changes visible depth, Resolution changes spectral detail, Speed changes responsiveness and Tilt changes the visual weighting of highs. These settings affect the display only.
+Click **Analyzer** or its current value in the footer to open the same panel. Pre shows the input, Post the result and Sidechain the external feed. The footer shows [Sidechain on its own](images/eq1-analyzer-sidechain.png), **SC** beside Pre or Post, **All** for all three sources and **Off** when none are selected. Peak Hold retains peaks. Range changes visible depth, Resolution changes spectral detail, Speed changes responsiveness and Tilt changes the visual weighting of highs. These settings affect the display only.
 
 For a clearer view of the result, turn off Pre and leave [Post selected](images/eq1-analyzer-linked.png). In the Gallery, the Analyzer example and the live footer share this setting. Changing the display leaves your last EQ edit available to Undo.
 

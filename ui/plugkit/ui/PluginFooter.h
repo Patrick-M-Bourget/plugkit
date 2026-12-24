@@ -79,6 +79,7 @@ public:
     // Reads the plugin now, as the tick does.
     void refresh() { tick (0.0); }
 
+    bool isNarrow() const;
     void resized() override;
 
     bool hasInput() const { return inputPanel != nullptr; }

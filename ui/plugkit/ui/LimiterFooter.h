@@ -23,22 +23,17 @@ inline void chooseStyle (EditHistory& history, juce::RangedAudioParameter& style
 
 inline void configureStyle (FooterSelector& style)
 {
-    style.setName ("Style");
     staple::setHelp (style.chip(), "Changing Style replaces Attack and Release together. Choosing the current style keeps your timing.", "Style");
 }
 
-inline void attachQuality (FooterReadout& quality, QualityPopover& card, juce::Component& parent)
+inline void mountSettings (PluginFooter& footer, QualityPopover& card, FooterSelector& style)
 {
-    card.updateReadout (quality);
-    card.attachTo (quality, parent);
-}
-
-inline void mountSettings (PluginFooter& footer, FooterReadout& quality, QualityPopover& card, FooterSelector& style)
-{
-    attachQuality (quality, card, footer);
+    card.attachTo (card.readout(), footer);
     configureStyle (style);
-    footer.addRight (quality);
     footer.addRight (style);
+    footer.addRight (card.readout(), [&card] {
+        return card.readout().widestIdealWidth ({ juce::String::fromUTF8 ("Sample Peak · No OS · 24 bit") });
+    });
 }
 
 } // namespace plugkit::ui::limiterFooter

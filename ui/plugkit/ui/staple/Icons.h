@@ -28,7 +28,7 @@ enum class Icon
     // A padlock for a protected setting.
     lock,
     // A meter's pause and restart: plugkit's own, for the Loudness Panel (limiter1, after FabFilter Pro-L 2)
-    pause, restart,
+    pause, play, restart,
     // Toggles above a main knob (Pat, 2026-12-14: buttons on the panel are icons, above the knobs): plugkit's own, for
     // a time effect's Sync (a metronome) and Tap (a tap's ripple), and an Auto (an A) such as limiter1's Auto Release
     sync, tap, automatic,
@@ -41,10 +41,10 @@ enum class Icon
     // (Release); and a music note (a tempo Sync, Pat's choice over the metronome for reverb1)
     predelay, character, shimmer, distance, tone, width, mix, duck, release, note,
     lookahead, attack, transients, inflate, clip,
-    compactView, fullView, learn
+    compactView, fullView, learn, delta
 };
 
-inline constexpr int numIcons = static_cast<int> (Icon::learn) + 1;
+inline constexpr int numIcons = static_cast<int> (Icon::delta) + 1;
 
 // Its name in the prototype's terms, for tests and debugging.
 const char* nameOf (Icon icon);

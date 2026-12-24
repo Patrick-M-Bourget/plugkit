@@ -3,6 +3,7 @@
 // Copied from eq1's plugin/staple/controls/IconButton.h (eq1 at dbb1127); listed in eq1#231.
 
 #include "ButtonHold.h"
+#include "Tween.h"
 #include "../Icons.h"
 #include "../Tokens.h"
 
@@ -13,11 +14,25 @@
 namespace staple
 {
 
-// Staple's icon button (HANDOFF.md §1.2): one of the kit's icons, centred in a square of 22, 24, 28 or
-// 32 px. Hover lights the icon from text3 to text1 (a lit icon, and Off's tint, light up as
-// staple::lit does), with no outline. Lit, the icon takes a caller-set colour (a Band's, or text1). A
-// local power button uses the accent when active and a neutral ink when inactive. HeaderBypass
-// supplies explicit red off colours. Disabled buttons dim to 35 %.
+// Shared paint and motion for an icon or a short symbol inside a button.
+// The owner keeps its normal JUCE focus outline, accessibility and input handling.
+class IconSurface final
+{
+public:
+    explicit IconSurface (juce::Button& owner);
+    void stateChanged();
+    // Paint the surface, returning the glyph ink with disabled alpha applied.
+    juce::Colour paint (juce::Graphics&, bool highlighted, bool down, bool toggle, bool active,
+                        juce::Colour rest = tokens::colour::text2, juce::Colour accent = tokens::colour::curveMain);
+
+private:
+    juce::Button& button;
+    Tween hover { tokens::motion::dur1Ms, 0.0f };
+};
+
+// Actions reveal their surface on hover. Toggles keep a faint footprint at
+// rest and tint it when active. Red is reserved for global bypass.
+//
 //
 // As a toggle it works with ButtonAttachment (setClickingTogglesState). Momentary, it is lit only
 // while held, and reports the press and the release (Solo, Detection Audition).
@@ -70,6 +85,8 @@ public:
     void enablementChanged() override;
 
 private:
+    void buttonStateChanged() override { surface.stateChanged(); }
+    IconSurface surface { *this };
     void setHeld (bool nowHeld);
     void cancelPress();
     struct HoldVisibility;
@@ -79,7 +96,7 @@ private:
 
     ButtonHold hold;
     Icon icon;
-    juce::Colour litColour = tokens::colour::text1, restColour = tokens::colour::text3;
+    juce::Colour litColour = tokens::colour::curveMain, restColour = tokens::colour::text3;
     float iconSize = 0.0f, iconRotation = 0.0f;
     bool offLook = false, momentary = false, held = false;
 };

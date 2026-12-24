@@ -48,6 +48,8 @@ public:
         TextChip::Look look = TextChip::Look::plain;
         int menuWidth = 0, rowHeight = 0;
         bool anchorRight = false;
+        // Reserve values that may become available while the editor stays open.
+        juce::StringArray reserveValues {};
     };
 
     ChoiceChip (juce::RangedAudioParameter& parameter, plugkit::ui::EditHistory& history, Config config);

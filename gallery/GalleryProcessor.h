@@ -387,6 +387,7 @@ private:
                number ("comp_band_q", "Detection Free Band Q", plugkit::ui::parameterTable::logarithmic (0.025, 40), 1, 3, ""));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
                    plugkit::ui::loudnessTargetNames(), 0),
+               plugkit::ui::makeCustomTargetParameter ({ "limiter_custom_target", 1 }),
                number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 0.0f, 1, "dB"),
                number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 2, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),

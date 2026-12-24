@@ -184,6 +184,7 @@ public:
 
     void buttonStateChanged() override
     {
+        surface.stateChanged();
         const bool midSide = getToggleState();
         setButtonText (midSide ? "M/S" : "L/R");
         setTooltip (midSide ? "Pan Mode M/S: Output Pan balances Mid against Side. Click for L/R"
@@ -192,18 +193,13 @@ public:
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
     {
-        const float alpha = staple::enabledAlpha (*this);
-        if (highlighted || down || getToggleState())
-        {
-            g.setColour (staple::lit (colour::fill2, highlighted, down).withMultipliedAlpha (alpha));
-            g.fillRoundedRectangle (getLocalBounds().toFloat(), size::r1);
-        }
         g.setFont (textFont());
-        const auto ink = getToggleState() ? staple::LookAndFeel::accent (*this, colour::curveMain)
-                                          : (highlighted || down ? colour::text1 : colour::text2);
-        g.setColour (ink.withMultipliedAlpha (alpha));
+        g.setColour (surface.paint (g, highlighted, down, true, getToggleState()));
         g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred, false);
     }
+
+private:
+    staple::IconSurface surface { *this };
 };
 
 OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValueTreeState& state, Options o)
@@ -346,6 +342,17 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     sizeForControls();
 }
 
+void OutputPopover::setMonitorToggle (OutputToggle& button)
+{
+    jassert (! hasAutoGainToggle());
+    if (hasAutoGainToggle()) return;
+    if (monitor) removeChildComponent (monitor.getComponent());
+    monitor = &button;
+    button.setExplicitFocusOrder (phaseInvert.getExplicitFocusOrder() + 1);
+    addAndMakeVisible (button);
+    resized();
+}
+
 void OutputPopover::sizeForControls()
 {
     const int width = knobCount() == 1 ? cardWidth : 2 * (edge + paddingSide) + knobCount() * knobPitch;
@@ -472,6 +479,8 @@ void OutputPopover::resized()
     toggles.push_back (&phaseInvert);
     if (hasAutoGainToggle())
         toggles.push_back (&autoGain);
+    else if (monitor)
+        toggles.push_back (monitor.getComponent());
     if (showLimiter)
         toggles.push_back (limiter.get());
     auto row = area.removeFromTop (toggleHeight);

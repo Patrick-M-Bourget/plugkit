@@ -473,6 +473,37 @@ TEST_CASE ("Space holds only audition buttons and releases on key up, focus loss
     CHECK_FALSE (listen.keyPressed (space));
 }
 
+TEST_CASE ("Detector toolbars keep Key Listen beside the tabs and reclaim their space in Compact")
+{
+    Kit kit;
+    staple::SegmentedSwitch views ("Display", { "Level", "Detector" }, [] (int) {});
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (views, {});
+    kit.add (listen, {});
+    const juce::Rectangle<int> row { 12, 8, 360, 28 };
+    for (bool visible : { true, false, true })
+    {
+        views.setVisible (visible);
+        const auto remaining = plugkit::ui::detector::layOutToolbar (row, views, listen);
+        CHECK (listen.getX() == (visible ? views.getRight() + 8 : row.getX()));
+        CHECK (listen.getWidth() == 24);
+        CHECK (listen.getRight() == remaining.getX());
+        CHECK (remaining.getRight() == row.getRight());
+    }
+}
+
+TEST_CASE ("Detector analysis shows only the filtered key when a source is connected")
+{
+    for (bool connected : { false, true })
+    {
+        const auto settings = plugkit::ui::detector::filteredKey (connected);
+        CHECK (settings.showPostEq == connected);
+        CHECK_FALSE (settings.showPreEq);
+        CHECK_FALSE (settings.showSidechain);
+        CHECK_FALSE (settings.peakHold);
+    }
+}
+
 TEST_CASE ("A held audition ignores hover, other buttons and clicks from the other input")
 {
     Kit kit;
@@ -588,7 +619,7 @@ TEST_CASE ("An IconButton attached as a toggle is lit while on, or shows Off for
     CHECK_FALSE (bypass.isLit());
 }
 
-TEST_CASE ("A Band's Off button lights its translucent tint while hovered, more while pressed")
+TEST_CASE ("Actions reveal a surface on hover, toggles keep a footprint and disabled buttons ignore pointer state")
 {
     Kit kit;
     staple::IconButton bypass ("Bypass", staple::Icon::power);
@@ -597,15 +628,23 @@ TEST_CASE ("A Band's Off button lights its translucent tint while hovered, more 
     bypass.setToggleState (true, juce::dontSendNotification);
     kit.add (bypass, { 10, 10, 24, 24 });
     REQUIRE (bypass.isOff());
-    // The tint alone, on nothing, at the square's top middle, clear of the icon.
-    const auto tint = [&bypass] (bool highlighted, bool down) {
-        const auto image = harness::paintImage (24, 24, [&] (juce::Graphics& g) { bypass.paintButton (g, highlighted, down); });
-        return static_cast<int> (image.getPixelAt (12, 2).getAlpha());
+    staple::IconButton action ("Restart", staple::Icon::restart);
+    kit.add (action, { 40, 10, 24, 24 });
+    // Sample the surface above the icon and inside its border.
+    const auto tint = [] (staple::IconButton& button, bool highlighted, bool down = false) {
+        const auto image = harness::paintImage (24, 24, [&] (juce::Graphics& g) { button.paintButton (g, highlighted, down); });
+        return static_cast<int> (image.getPixelAt (12, 3).getAlpha());
     };
-    const auto rest = tint (false, false), hovered = tint (true, false), pressed = tint (false, true);
+    CHECK (tint (action, false) == 0);
+    CHECK (tint (action, true) > 0);
+    const int rest = tint (bypass, false);
     CHECK (rest > 0);
-    CHECK (hovered > rest);
-    CHECK (pressed > hovered);
+    CHECK (tint (bypass, true) > rest);
+    CHECK (tint (bypass, true, true) < tint (bypass, true));
+    bypass.setToggleState (false, juce::dontSendNotification);
+    CHECK (tint (bypass, false) > rest);
+    bypass.setEnabled (false);
+    CHECK (tint (bypass, true, true) == tint (bypass, false));
 }
 
 namespace

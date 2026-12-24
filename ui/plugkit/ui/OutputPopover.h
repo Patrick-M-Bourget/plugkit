@@ -89,6 +89,9 @@ public:
     OutputPopover (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Options options = {});
     ~OutputPopover() override;
 
+    // A processor-owned listening mode can occupy the Auto Gain slot without a parameter attachment.
+    void setMonitorToggle (OutputToggle&);
+    OutputToggle* monitorToggle() const { return monitor.getComponent(); }
     bool hasAutoGainToggle() const { return options.ids.hasAutoGain(); }
     // The optional pieces, where the plugin has them (OutputExtras).
     staple::Knob* ceilingKnob() { return ceiling.get(); }
@@ -126,6 +129,7 @@ private:
     std::unique_ptr<PanModeChip> panMode;
     PopoverSlider outputPan { PopoverSlider::Fill::fromCentre, "Output Pan" };
     OutputToggle phaseInvert, autoGain;
+    juce::Component::SafePointer<OutputToggle> monitor;
 
     // The optional pieces (OutputExtras).
     std::unique_ptr<staple::Knob> ceiling;

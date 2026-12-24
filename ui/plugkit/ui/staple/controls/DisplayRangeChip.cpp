@@ -46,6 +46,7 @@ juce::String DisplayRangeChip::rangeText (int rangeDb)
 DisplayRangeChip::DisplayRangeChip (std::function<int()> get, std::function<void (int)> set)
     : ChoiceChip ("Display Range", rangeNames(), rangeChoices (std::move (get), std::move (set)))
 {
+    setChevron (footerChevron (8.0f));
 }
 
 } // namespace staple

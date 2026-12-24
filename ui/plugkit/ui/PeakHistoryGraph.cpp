@@ -2,6 +2,7 @@
 
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
+#include "plugkit/ui/PeakMeter.h"
 
 #include "plugkit/OutputLevel.h"
 #include "plugkit/RunGrid.h"
@@ -698,7 +699,7 @@ void CeilingLine::beginEntry()
     field = staple::makeTypeInField ("Ceiling value", initialText, [this] { finishEntry (true); }, [this] { finishEntry (false); });
     addAndMakeVisible (*field);
     field->setAccessible (true);
-    field->setBounds (pillBounds().withTrimmedLeft (labelWidth + 4.0f).toNearestInt());
+    field->setBounds (pillBounds().withTrimmedLeft (labelWidth() + 4.0f).toNearestInt());
     staple::focusTypeInField (*field);
     repaint();
 }
@@ -726,7 +727,7 @@ void CeilingLine::finishEntry (bool apply)
 void CeilingLine::resized()
 {
     KeyboardSlider::resized();
-    if (field) field->setBounds (pillBounds().withTrimmedLeft (labelWidth + 4.0f).toNearestInt());
+    if (field) field->setBounds (pillBounds().withTrimmedLeft (labelWidth() + 4.0f).toNearestInt());
 }
 
 bool CeilingLine::keyPressed (const juce::KeyPress& key)
@@ -766,7 +767,8 @@ void CeilingLine::setCombined (bool c)
 
 juce::Rectangle<float> CeilingLine::plot() const
 {
-    return PeakHistoryGraph::plotIn (getLocalBounds().toFloat().withTrimmedTop (graphTop));
+    const auto graph = output ? getLocalBounds().withWidth (graphWidth) : getLocalBounds();
+    return PeakHistoryGraph::plotIn (graph.toFloat().withTrimmedTop (graphTop));
 }
 
 std::optional<float> CeilingLine::lineY (PeakHistoryGraph::Half half) const
@@ -783,8 +785,37 @@ juce::Point<float> CeilingLine::handleCentre() const
     return { plot().getRight() - handleInset, lineY (PeakHistoryGraph::Half::left).value_or (plot().getCentreY()) };
 }
 
+void CeilingLine::placeOnMeter (PeakMeter& meter, juce::Rectangle<int> graph, juce::Rectangle<int> readout)
+{
+    // The slider spans most of the window. Highlight its value and handles
+    // on Tab instead of putting a focus outline around the entire plot.
+    setHasFocusOutline (false);
+    output = &meter;
+    graphWidth = graph.getWidth();
+    meterReadout = (readout - graph.getPosition()).toFloat();
+    setBounds (graph.getUnion (readout));
+}
+
+juce::Point<float> CeilingLine::meterHandleCentre() const
+{
+    if (! output) return {};
+    const auto bars = output->barsArea();
+    const auto y = bars.getBottom() - bars.getHeight() * static_cast<float> (output->position (getValue()));
+    return getLocalPoint (output.getComponent(), juce::Point<float> (static_cast<float> (output->getWidth()) - 6.0f, y));
+}
+
+bool CeilingLine::onMeterHandle (juce::Point<float> p) const
+{
+    if (! output) return false;
+    const auto bars = getLocalArea (output.getComponent(), output->barsArea());
+    const auto centre = meterHandleCentre();
+    return p.getDistanceFrom (centre) <= 6.0f
+        || (p.x >= bars.getX() - 2.0f && p.y >= bars.getY() - 2.0f && std::abs (p.y - centre.y) <= grabDistance + 2.0f);
+}
+
 juce::Rectangle<float> CeilingLine::pillBounds() const
 {
+    if (output) return meterReadout;
     // Keep the combined view's readout clear of the live graph. It stays put while the handle moves.
     if (combinedOn && graphTop >= pillHeight)
         return plot().withY (0).withHeight (pillHeight).removeFromRight (150.0f);
@@ -813,6 +844,13 @@ void CeilingLine::paint (juce::Graphics& g)
     const auto lineAt = [&] (float y) { g.fillRect (juce::Rectangle<float> (area.getX(), y - thickness / 2.0f, area.getWidth(), thickness)); };
     if (lineVisible) lineAt (*top);
     if (! combinedOn) lineAt (*bottom);
+    if (output)
+    {
+        const auto marker = meterHandleCentre();
+        const auto bars = getLocalArea (output.getComponent(), output->barsArea());
+        g.drawHorizontalLine (juce::roundToInt (marker.y), bars.getX() - 2.0f, marker.x);
+        staple::handles::paint (g, marker, { 3.5f, draggingMeter || hasKeyboardFocus (false), isMouseOver(), 1.0f, staple::LookAndFeel::accent (*this, colour::curveMain) });
+    }
     if (combinedOn)
     {
         auto pill = pillBounds();
@@ -821,7 +859,7 @@ void CeilingLine::paint (juce::Graphics& g)
             g.setColour (colour::fill2);
             g.fillRoundedRectangle (pill, 4.0f);
         }
-        const auto label = pill.removeFromLeft (labelWidth);
+        const auto label = pill.removeFromLeft (labelWidth());
         g.setColour (invalidEntry ? colour::dynRange : colour::text2);
         g.setFont (staple::readoutLabelFont());
         g.drawText (invalidEntry ? "Use " + unit() : juce::String ("Ceiling"), label, juce::Justification::centredRight, false);
@@ -851,6 +889,7 @@ bool CeilingLine::hitTest (int x, int y)
     if (! top || ! bottom)
         return false;
     const juce::Point<float> p { static_cast<float> (x), static_cast<float> (y) };
+    if (onMeterHandle (p)) return true;
     if (! lineVisible) return pillBounds().contains (p);
     const auto area = plot();
     const bool across = p.x >= area.getX() && p.x <= area.getRight();
@@ -864,6 +903,7 @@ void CeilingLine::mouseDown (const juce::MouseEvent& e)
     readoutPressed = combinedOn && isEnabled() && e.mods.isLeftButtonDown() && pillBounds().contains (e.position);
     if (readoutPressed) return;
     if (field) finishEntry (false);
+    draggingMeter = onMeterHandle (e.position);
     draggingRight = ! combinedOn && e.position.y > plot().getCentreY() && e.position.getDistanceFrom (handleCentre()) > hitRadius;
     if (isEnabled() && e.mods.isLeftButtonDown())
         startMouseDrag (e);
@@ -884,7 +924,7 @@ void CeilingLine::mouseDrag (const juce::MouseEvent& e)
 void CeilingLine::mouseUp (const juce::MouseEvent& e)
 {
     const bool type = readoutPressed && ! isMouseDragging() && ! e.mouseWasDraggedSinceMouseDown();
-    readoutPressed = false;
+    readoutPressed = draggingMeter = false;
     endMouseDrag();
     if (type) beginEntry();
     repaint();
@@ -893,6 +933,12 @@ void CeilingLine::mouseUp (const juce::MouseEvent& e)
 double CeilingLine::valueDraggedBy (double from, float pixels, bool fine)
 {
     if (readoutPressed) return staple::draggedAlongRange (*this, from, pixels, fine);
+    if (draggingMeter && output)
+    {
+        const auto& scale = output->config();
+        const auto perPixel = (scale.highDb - scale.lowDb) / std::max (1.0f, output->barsArea().getHeight());
+        return juce::jlimit (getMinimum(), getMaximum(), from + pixels * perPixel * (fine ? 0.25 : 1.0));
+    }
     // Outwards is louder, on the graph's own dB scale: up in the top half, down in the bottom half.
     const float span = combinedOn ? plot().getHeight() : plot().getHeight() / 2.0f;
     const double perPixel = (PeakHistoryGraph::topDb - PeakHistoryGraph::bottomDb) / std::max (1.0f, span) * (fine ? 0.25 : 1.0);

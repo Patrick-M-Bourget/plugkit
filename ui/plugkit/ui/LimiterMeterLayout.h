@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LimiterDisplay.h"
 #include "LimiterStrip.h"
 #include "MeterLabel.h"
 #include "PeakMeter.h"
@@ -59,9 +60,9 @@ inline PeakMeter::Config reductionConfig (PeakMeter::Orientation orientation)
 }
 
 // Keep the driven input and output readouts aligned with the GR rail.
-inline void layout (bool compact, juce::Rectangle<int> area, LimiterStrip& strip, juce::Component& display,
+inline void layout (bool compact, juce::Rectangle<int> area, LimiterStrip& strip, LimiterDisplay& display,
                   juce::Component& input, MeterLabel& inLabel, juce::Component& reduction, MeterLabel& grLabel,
-                  juce::Component& output, MeterLabel& outLabel)
+                  PeakMeter& output, MeterLabel& outLabel)
 {
     constexpr int margin = staple::tokens::layout::gap;
     strip.setCompact (compact);
@@ -72,17 +73,29 @@ inline void layout (bool compact, juce::Rectangle<int> area, LimiterStrip& strip
     {
         // The wheel owns a narrow column next to the driven signal. Use the same
         // display and meters in both layouts, including their holds and zoom.
-        strip.setBounds (area.removeFromLeft (184));
+        strip.setBounds (area.removeFromLeft (200));
     }
     else
         area.removeFromLeft (margin);
-    outLabel.place (output, area.removeFromRight (width));
+    auto rails = area.removeFromRight (grWidth + gap + width);
+    const auto readout = rails.removeFromBottom (static_cast<int> (CeilingLine::pillHeight));
+    rails.removeFromBottom (4);
+    outLabel.place (output, rails.removeFromRight (width));
     outLabel.setBounds (outLabel.getBounds().withTrimmedLeft (22));
-    area.removeFromRight (gap);
-    grLabel.place (reduction, area.removeFromRight (grWidth));
+    grLabel.place (reduction, rails.removeFromLeft (grWidth));
     grLabel.setBounds (grLabel.getBounds().withTrimmedLeft (22));
     area.removeFromRight (margin);
     display.setBounds (area);
+
+    // One slider spans the graph and the OUT rail. Only the line, marker
+    // and value accept gestures. The meter still owns its held-peak reset.
+    auto& ceiling = display.ceilingLine();
+    if (auto* parent = display.getParentComponent())
+    {
+        if (ceiling.getParentComponent() != parent) parent->addAndMakeVisible (ceiling);
+        ceiling.setExplicitFocusOrder (output.getExplicitFocusOrder() + 1);
+        ceiling.placeOnMeter (output, area.withTrimmedTop (display.views().getY()), readout);
+    }
 }
 
 } // namespace plugkit::ui::limiterMeters

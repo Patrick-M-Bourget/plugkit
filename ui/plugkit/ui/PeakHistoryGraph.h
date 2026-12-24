@@ -251,6 +251,8 @@ private:
     std::unique_ptr<FeedBase> feed; // last: it goes first, so nothing is handed records once the rest is going
 };
 
+class PeakMeter;
+
 // The Ceiling Line: the limiter's ceiling across both halves of a Peak History Graph, laid over the graph (at its bounds,
 // or taller with setGraphTop, so the readout pill has room above). Dragged up or down on its handle or on either line, it
 // sets the parameter in one undo step, a quarter as fast with Shift. Double-click returns the default.
@@ -278,6 +280,8 @@ public:
     std::optional<float> lineY (PeakHistoryGraph::Half half) const;
     juce::Point<float> handleCentre() const;
     juce::Rectangle<float> pillBounds() const;
+    void placeOnMeter (PeakMeter&, juce::Rectangle<int> graph, juce::Rectangle<int> readout);
+    juce::Point<float> meterHandleCentre() const;
     bool isLit() const;
 
     static juce::String pillText (double db);
@@ -298,7 +302,12 @@ private:
 
     void beginEntry();
     void finishEntry (bool apply);
-    static constexpr float labelWidth = 58.0f;
+    juce::Component::SafePointer<PeakMeter> output;
+    juce::Rectangle<float> meterReadout;
+    int graphWidth = 0;
+    bool draggingMeter = false;
+    float labelWidth() const { return meterReadout.isEmpty() ? 58.0f : 42.0f; }
+    bool onMeterHandle (juce::Point<float>) const;
     juce::String unit() const;
     juce::String valueWithUnit (double db) const;
     std::optional<bool> truePeak;

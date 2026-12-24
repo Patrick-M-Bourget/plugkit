@@ -29,6 +29,8 @@ juce::Component& overlayLayerFor (juce::Component& component)
 
 void markOverlayLayer (juce::Component& layer) { layer.getProperties().set (overlayLayerProperty, true); }
 
+void unmarkOverlayLayer (juce::Component& layer) { layer.getProperties().remove (overlayLayerProperty); }
+
 juce::Rectangle<int> placeCardBy (juce::Rectangle<int> control, juce::Point<int> size, juce::Rectangle<int> layer, std::optional<int> top)
 {
     constexpr int gap = 6;

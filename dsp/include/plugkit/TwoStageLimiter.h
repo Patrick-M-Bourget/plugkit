@@ -111,7 +111,6 @@ struct TwoStageSettings
     bool unity = false;
     bool delta = false;
     double mix = 1.0;
-    bool autoGain = false; // cancel drive on the Wet branch, before Mix and the peak catch
 };
 
 class TwoStageLimiter
@@ -219,7 +218,6 @@ public:
 
         const double glide = glideTimeConstantSeconds * sampleRate;
         mix.configure (glide, arrivalTolerance);
-        compensation.configure (glide, arrivalTolerance);
         gain.configure (glide, arrivalTolerance);
         ceilingDb.configure (glide, arrivalTolerance);
         unityShare.configure (glide, arrivalTolerance);
@@ -241,7 +239,6 @@ public:
         settings = newSettings;
         glideTo (gain, decibelsToGain (std::clamp (settings.gainDb, 0.0, mostGainDb)), snap);
         glideTo (mix, std::clamp (settings.mix, 0.0, 1.0), snap);
-        glideTo (compensation, settings.autoGain ? decibelsToGain (-std::clamp (settings.gainDb, 0.0, mostGainDb)) : 1.0, snap);
         glideTo (unityShare, settings.unity ? 1.0 : 0.0, snap);
         glideTo (deltaShare, settings.delta ? 1.0 : 0.0, snap);
         const double ceiling = std::clamp (settings.ceilingDb, mostCeilingCutDb, 0.0);
@@ -589,15 +586,14 @@ private:
         {
             const auto at = static_cast<std::size_t> (i);
             const double wet = mix.next();
-            const double trim = compensation.next();
             for (int ch = 0; ch < count; ++ch)
             {
                 const auto c = static_cast<std::size_t> (ch);
                 const double clean = dryDelay[c].push (dry ? dry[ch][start + i] : audio[ch][i]);
                 const double base = (1.0 - wet) * clean;
                 const double direct = host[c][at];
-                deltaInput[c][at] = deltaDelay[c].push (base + wet * trim * direct);
-                audio[ch][i] = static_cast<float> (base + wet * trim * (direct + up[c][at]));
+                deltaInput[c][at] = deltaDelay[c].push (base + wet * direct);
+                audio[ch][i] = static_cast<float> (base + wet * (direct + up[c][at]));
             }
         }
 
@@ -689,7 +685,7 @@ private:
     Ring meterFast, meterSlow, meterBoth;
     std::vector<double> stagePeaks;
 
-    Smoother gain, mix, compensation, ceilingDb, unityShare, deltaShare, unityDb;
+    Smoother gain, mix, ceilingDb, unityShare, deltaShare, unityDb;
     loudness::KWeighting weighting { 48000.0 };
     std::vector<loudness::KWeightingState> inputWeighting, outputWeighting;
     double inputPower = 0.0, outputPower = 0.0, powerPole = 0.0;

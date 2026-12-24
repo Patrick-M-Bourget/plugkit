@@ -65,12 +65,13 @@ void VuMeter::updateDescription()
 
 void VuMeter::resized()
 {
-    reference.setBounds (getLocalBounds().removeFromBottom (26).withSizeKeepingCentre (reference.getIdealWidth(), 24));
+    constexpr int height = staple::tokens::footer::itemHeight;
+    reference.setBounds (getLocalBounds().removeFromBottom (height).withSizeKeepingCentre (reference.getIdealWidth(), height));
 }
 
 void VuMeter::paint (juce::Graphics& g)
 {
-    auto face = getLocalBounds().toFloat().withTrimmedBottom (28);
+    auto face = getLocalBounds().toFloat().withTrimmedBottom (staple::tokens::footer::itemHeight);
     if (face.isEmpty()) return;
     if (! mono) paintDial (g, face.removeFromLeft (face.getWidth() / 2), 0);
     paintDial (g, face, mono ? 0 : 1);
