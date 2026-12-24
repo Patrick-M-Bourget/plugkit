@@ -19,7 +19,7 @@ In the Gallery the real compressor receives generated phrases that change level 
 
 Start at **Threshold** in the centre. Turn **Ratio** on its left to control how firmly peaks are held back. Turn **Release** on its right to set how fast the level recovers. Drag the [ring on Ratio](images/comp1-ratio-knee.png) for Knee or the [ring on Release](images/comp1-processing-ring.png) for Hold.
 
-The view icon between Out and UI Scale switches layouts. Compact keeps those three knobs in the same order, along with the Level graph, meters, Key, Stereo Placement and Character. The two layouts remember separate sizes. Switching views preserves your sound and any Learn measurement. Return to Full for Attack, Colour, Curve and Detector.
+The view icon between Out and UI Scale switches layouts. Compact keeps those three knobs in the same order, along with the Level graph, meters, Key, Style, Mode and Quality. The two layouts remember separate sizes. Switching views preserves your sound and any Learn measurement. Return to Full for Attack, Colour, Curve and Detector.
 
 ![Compact with three controls](images/comp1-compact.png)
 
@@ -58,9 +58,9 @@ If **Key** reads **No bus**, Learn is unavailable. Losing the sidechain during L
 - The host stores the Auto switch and starting threshold. Turning Auto off through host automation returns to the stored threshold. To capture the live value, turn it off in the editor.
 - Auto Release changes recovery. Auto Gain in Out estimates level compensation. Both work independently of Auto Threshold.
 
-### Character and Colour
+### Style and Colour
 
-Change **Character** in the footer to compare responses with the same Threshold, Ratio, timing, detector and Colour settings. In Full or Compact, Undo restores the previous Character in one step. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
+Change **Style** (called Character in the host) in the footer to compare responses with the same Threshold, Ratio, timing, detector and Colour settings. In Full or Compact, Undo restores the previous Style in one step. Compare Clean for direct peak control, VCA for an averaged level response, FET for feedback compression and Opto for recovery that depends on recent levels. Presets load a complete starting point.
 
 [Colour on](images/comp1-colour.png) · [Colour bypassed](images/comp1-colour-off.png) · [First edit at 36%](images/comp1-colour-edit.png)
 
@@ -84,7 +84,7 @@ Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and
 
 Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. From a focused node, Return or F2 opens the card. Press Escape to return to the node. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
 
-In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Hold **Key Listen** (headphones) to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
+In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Find the headphones beside the view tabs, or at the top left of the graph in Compact. Hold **Key Listen** to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
 
 [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Changing display tabs or switching between Full and Compact also ends Key Listen. Hold the headphones again to resume listening.
 
@@ -92,21 +92,21 @@ In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** 
 
 ### Which channels should I compress?
 
-On a stereo track, open **Stereo** between Character and Out in the footer in Full or Compact. The choice applies to compression and Colour.
+On a stereo track, open **Mode** between Style and Quality in the footer in Full or Compact. The choice applies to compression and Colour.
 
 - **Stereo** keeps the stereo image steady. Both channels follow whichever needs more gain reduction. Start here for a mix or drum bus.
 - [Mid](images/comp1-mid.png) compresses the centre. Try it when a centred vocal jumps forward.
 - **Side** compresses the difference between the channels. Try it when wide ambience swells around a steady centre.
 - [Dual Mono](images/comp1-dual-mono.png) lets left and right respond independently. A peak on the left can pass without pulling down the right. Listen for shifts in the stereo image.
 
-On a [mono track](images/comp1-mono.png), Comp1 processes the single channel and hides Stereo Placement. The [mono output tray](images/comp1-mono-output.png) keeps Gain, Mix, polarity and Auto Gain. Both pan rings and Pan Mode return with your saved settings when the track is stereo again. The sidechain can still be stereo. Key Listen plays its two channels averaged together on the single output.
+On a [mono track](images/comp1-mono.png), Comp1 processes the single channel and hides Mode. The [mono output tray](images/comp1-mono-output.png) keeps Gain, Mix, polarity and Auto Gain. Both pan rings and Pan Mode return with your saved settings when the track is stereo again. The sidechain can still be stereo. Key Listen plays its two channels averaged together on the single output.
 
 ### Footer
 
-In both views, choose the detector **Key** beside **In**. On the right, work from Processing Mode to Character, then Stereo Placement and **Out**. Mono tracks skip Stereo Placement.
+In both views, choose the detector **Key** beside **In**. On the right, choose **Style**, **Mode** and **Quality** before **Out**. The host calls Mode Stereo Placement. Mono tracks skip it.
 
 - **In** trims the input before the internal detector and the dry/wet split. On stereo tracks its ring balances the channels. The external key retains its own level.
-- **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead. Click the [mode readout](images/comp1-processing-mode.png) to check the delay reported to your host in samples and milliseconds. In narrow windows, Zero Lat. and HQ with the active oversampling factor are the same controls.
+- Open **Quality** for Processing Mode. **Zero Latency** suits tracking. Select High Quality for Lookahead and Oversampling. Lookahead anticipates peaks. Oversampling reduces aliasing from Colour. High Quality reserves a fixed delay even at zero Lookahead. Click the [Quality readout](images/comp1-processing-mode.png) to check the delay reported to your host in samples and milliseconds. In narrow windows, Zero Lat. or Zero means Zero Latency. HQ shows the active oversampling factor. Dual means Dual Mono.
 - **Out** contains gain, polarity, Auto Gain and Mix. Hover over Out or Tab to it to see any active Auto Gain correction in the helper strip. The footer value stays at your manual trim. On stereo tracks L/R and M/S choose what the output ring balances. They leave the compressor’s channel selection unchanged. At 0% Mix the input and output adjustments still apply.
 
 ## Workflows
@@ -141,7 +141,7 @@ Initial settings apply to a fresh instance. Host automation calls Low Cut Detect
 
 | Parameter | Range | Initial |
 | --- | --- | --- |
-| Character | Clean, VCA, FET, Opto | Clean |
+| Style (Character) | Clean, VCA, FET, Opto | Clean |
 | Threshold / Ratio | −60 to 0 dB / 1:1 to ∞:1 | −18 dB / 4:1 |
 | Knee | 0–72 dB | 6 dB |
 | Attack / Hold / Release | 0.005–250 / 0–500 / 5–5000 ms | 10 / 0 / 100 ms |
@@ -149,5 +149,5 @@ Initial settings apply to a fresh instance. Host automation calls Low Cut Detect
 | Auto Threshold / Auto Release / Auto Gain | On or off | Off |
 | Input Gain / Pan | ±24 dB / left to right | 0 dB / centre |
 | Mix | 0–100% | 100% |
-| Stereo Placement | Stereo, Mid, Side, Dual Mono | Stereo |
+| Mode (Stereo Placement) | Stereo, Mid, Side, Dual Mono | Stereo |
 | Lookahead | 0–5 ms | Zero Latency, 0 ms stored |

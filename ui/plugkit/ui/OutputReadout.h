@@ -27,22 +27,22 @@ class OutputReadout final : public FooterReadout
 {
 public:
     explicit OutputReadout (bool input = false);
-    void showDirection() { prefix = isInput ? "In  " : "Out  "; }
+    void showDirection() { setInlineLabel (isInput ? "In" : "Out"); }
 
     // Allow two signed digits and the silent bottom without moving neighbouring controls.
     int preferredWidth() const;
+    void setMonitorActive (bool active);
+    bool hasMonitorSlot() const { return monitorSlot; }
+    bool monitorActive() const { return monitoring; }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
     // Draggable as Output Gain, with a tooltip saying so (FooterReadout::makeDraggable).
     void makeDraggable();
     KeyboardSlider& outputGain() { return setting(); }
 
 private:
-    bool isInput;
-    juce::String prefix;
-    juce::String shownText() const override
-    {
-        return getWidth() >= idealWidthFor (prefix + getButtonText()) ? prefix + getButtonText() : FooterReadout::shownText();
-    }
+    bool isInput, monitoring = false, monitorSlot = false;
+
 };
 
 } // namespace plugkit::ui

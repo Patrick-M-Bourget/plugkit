@@ -18,6 +18,8 @@ For a quick comparison across plugins, try [entering a value or editing a ring](
 
 ## Using these guides in PlugKit Gallery
 
+Open **Shared components → Plugin footer** to compare the seven production footers. Try changing Out, then visit that plugin and undo the change. Changes follow the plugin in both directions. The comparison runs with playback idle. Use the plugin page to see live meters. The separate limiter examples below the rows use simulated settings.
+
 Scroll through a page to compare the editor and its studies. To edit a knob or EQ node while the page can scroll, hold Shift and scroll over the control.
 
 Select a plugin in the sidebar and press **F1** to open its guide. On a component page, F1 opens this index. On a Mac with media keys you may need **Fn+F1**. Screenshots show the production editors using Gallery input. The graphs and preset state on your machine will vary.

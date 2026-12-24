@@ -19,7 +19,7 @@ Use Gate1 to turn down spill between drum hits, soften room tone between phrases
 
 The key comes from the main input or an external sidechain. Low Cut and High Cut shape the key. The louder detected channel controls a common gain change across the main channels, preserving the stereo image. The main audio passes through the lookahead delay when enabled, then gain reduction and output processing.
 
-Hold the headphones button to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/gate1-listening.png) while you listen. Release to return to the mix and restore OUT. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
+Hold **Key Listen** (headphones beside the Level and Detector tabs) to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/gate1-listening.png) while you listen. Release to return to the mix and restore OUT. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
 
 ## Controls
 
@@ -45,7 +45,7 @@ Enter a time in ms or s. Double-click a timing control to restore its initial va
 - **Hysteresis** on the Threshold ring separates the opening and closing points. At −40 dB with 6 dB hysteresis, the gate opens at −40 dB and begins counting Hold below −46 dB. A return above the lower boundary restarts Hold. Drag the lower guide to adjust this gap.
 - **Ratio** controls how quickly sounds falling below the gate boundary are attenuated. Use a low ratio for expansion and infinity for a hard gate. Type `2.5` or `2.5:1` for the same setting, or `inf` for a hard gate. **Knee** on the outer ring smooths the transition.
 - **Depth** shows the maximum cut in dB. Drag the depth guide down for deeper gaps. Type `12` or `-12 dB` to set −12.0 dB. Host automation calls this **Gate Range** and stores the amount as a positive number. Zero leaves the level unchanged.
-- Choose **Gate** or **Duck** beside Out in the footer. Duck applies the selected Depth while triggered. Ratio and Knee are inactive in Duck and their values are retained.
+- Use **Mode** beside Lookahead in the footer to choose **Gate** or **Duck**. Duck applies the selected Depth while triggered. Ratio and Knee are inactive in Duck and their values are retained.
 
 ### Detector and output
 

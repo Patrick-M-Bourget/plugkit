@@ -1,71 +1,38 @@
-// New in plugkit: see LoudnessPanel.h.
-
-#include "plugkit/ui/EditorShell.h"
 #include "LoudnessPanel.h"
 
 #include "Accessibility.h"
 #include "LoudnessMeter.h"
 #include "MeterNumber.h"
+#include "plugkit/LoudnessTargets.h"
+#include "ValueText.h"
 #include "staple/Fonts.h"
 #include "staple/Help.h"
-#include "staple/Tokens.h"
+#include "staple/LookAndFeel.h"
+#include "staple/controls/HandlePainting.h"
 
 #include <algorithm>
 #include <cmath>
 
 namespace plugkit::ui
 {
-
 namespace
 {
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
+constexpr int sideLayoutWidth = 660;
+constexpr float handleRadius = 4.0f;
+const auto dash = juce::String::charToString (0x2014);
 
-using Shown = LoudnessPanel::Shown;
-using Scale = LoudnessPanel::Scale;
-
-constexpr float corner = 1.0f;
-constexpr int chipHeight = 20, buttonSide = 22, rowGap = 4, letterHeight = 12, scaleWidth = 22, lyingNameWidth = 14, lyingEndRoom = 10, standingTopRoom = 6, chipGap = 4;
-// Lying: the number's width, the side's least width, and a Target chip's width when it is no TextChip.
-constexpr int lyingNumberWidth = 84, lyingSideWidth = 150, lyingTargetWidth = 76;
-constexpr float wideBar = 14.0f, narrowBar = 6.0f, barGap = 4.0f;
-constexpr int menuRowHeight = 26;
-
-bool sameTenth (double a, double b)
+juce::String elapsed (int seconds)
 {
-    if (! std::isfinite (a) || ! std::isfinite (b))
-        return juce::exactlyEqual (a, b);
-    return std::lround (a * 10.0) == std::lround (b * 10.0);
+    const auto two = [] (int n) { return juce::String (n).paddedLeft ('0', 2); };
+    return (seconds >= 3600 ? juce::String (seconds / 3600) + ":" : juce::String())
+         + two ((seconds / 60) % 60) + ":" + two (seconds % 60);
 }
-
-bool drawsSame (const loudness::Reading& a, const loudness::Reading& b)
-{
-    return static_cast<int> (a.seconds) == static_cast<int> (b.seconds) && a.rangeReady == b.rangeReady
-           && sameTenth (a.loudestShortTerm, b.loudestShortTerm)
-           && sameTenth (juce::Decibels::gainToDecibels (a.truePeak), juce::Decibels::gainToDecibels (b.truePeak))
-           && sameTenth (a.momentary, b.momentary) && sameTenth (a.shortTerm, b.shortTerm) && sameTenth (a.integrated, b.integrated)
-           && sameTenth (a.range, b.range);
-}
-
-double valueOf (const loudness::Reading& r, Shown shown)
-{
-    switch (shown)
-    {
-        case Shown::momentary:
-            return r.momentary;
-        case Shown::integrated:
-            return r.integrated;
-        case Shown::shortTerm:
-            break;
-    }
-    return r.shortTerm;
-}
-
-const juce::String minus = juce::String::charToString (0x2212);
 } // namespace
 
-// ---- The bars ----------------------------------------------------------------------------------------------------
-
+// A single accessible image for the measurement. Keyboard target editing uses
+// the same selector and numeric field as pointer entry.
 class LoudnessPanel::Bars final : public juce::Component
 {
 public:
@@ -76,142 +43,15 @@ public:
         setInterceptsMouseClicks (false, false);
     }
 
-    // The bars' band, inside the scale and the letters.
-    juce::Rectangle<float> rail() const
-    {
-        auto area = getLocalBounds().toFloat();
-        if (panel.lying())
-        {
-            area.removeFromTop (static_cast<float> (letterHeight) + 2.0f);
-            area.removeFromLeft (panel.spacious() ? 78.0f : static_cast<float> (lyingNameWidth));
-            if (panel.spacious()) area.removeFromRight (84.0f);
-            // Room for the top label, centred on the rail's right end ("-5" was cut in half there).
-            area.removeFromRight (static_cast<float> (lyingEndRoom));
-            return area;
-        }
-        area.removeFromBottom (static_cast<float> (letterHeight) + 2.0f);
-        area.removeFromLeft (static_cast<float> (scaleWidth));
-        // Room for the top label, centred on the rail's top ("-5" was cut in half there).
-        area.removeFromTop (static_cast<float> (standingTopRoom));
-        return area;
-    }
-
-    juce::Rectangle<float> barOf (Shown reading) const
-    {
-        const auto area = rail();
-        const int index = static_cast<int> (reading);
-        if (panel.lying())
-        {
-            if (panel.spacious())
-            {
-                const float h = reading == panel.shownReading ? 10.0f : 6.0f;
-                const float y = area.getY() + (static_cast<float> (index) + 0.5f) * area.getHeight() / 3.0f;
-                return { area.getX(), std::floor (y - h / 2), area.getWidth(), h };
-            }
-            const float rows[] = { wideBar - 4.0f, narrowBar, narrowBar };
-            float y = area.getY();
-            for (int i = 0; i < index; ++i)
-                y += rows[i] + barGap;
-            return { area.getX(), y, area.getWidth(), rows[index] };
-        }
-        const float across = wideBar + 2.0f * (narrowBar + barGap);
-        float x = std::floor (area.getCentreX() - across / 2.0f);
-        const float widths[] = { wideBar, narrowBar, narrowBar };
-        for (int i = 0; i < index; ++i)
-            x += widths[i] + barGap;
-        return { x, area.getY(), widths[index], area.getHeight() };
-    }
-
-    float along (double lufs) const
-    {
-        const auto area = rail();
-        const auto p = static_cast<float> (panel.position (lufs));
-        return panel.lying() ? area.getX() + p * area.getWidth() : area.getBottom() - p * area.getHeight();
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        const auto area = rail();
-        if (area.isEmpty())
-            return;
-        // The scale every 6 LU from the top, a hairline across the rail at each, the top labelled from the Target.
-        g.setFont (staple::font (size::fs1));
-        const double top = panel.topLufs(), bottom = panel.bottomLufs();
-        for (double lufs = top; lufs >= bottom - 1.0e-6; lufs -= (top - bottom) > 30.0 ? 9.0 : 6.0)
-        {
-            const float at = std::floor (along (lufs));
-            g.setColour (colour::gridMajor);
-            if (panel.lying())
-                g.fillRect (juce::Rectangle<float> (at, area.getY(), 1.0f, area.getHeight()));
-            else
-                g.fillRect (juce::Rectangle<float> (area.getX(), at, area.getWidth(), 1.0f));
-            g.setColour (colour::text3);
-            const auto text = LoudnessPanel::scaleLabelText (lufs);
-            if (panel.lying())
-                g.drawText (text, juce::Rectangle<float> (at - 16.0f, 0.0f, 32.0f, static_cast<float> (letterHeight)), juce::Justification::centred, false);
-            else
-                g.drawText (text, juce::Rectangle<float> (0.0f, at - 6.0f, static_cast<float> (scaleWidth) - 4.0f, 12.0f), juce::Justification::centredRight, false);
-        }
-
-        for (const auto reading : { Shown::shortTerm, Shown::momentary, Shown::integrated })
-        {
-            const auto bar = barOf (reading);
-            g.setColour (colour::meterTrack);
-            g.fillRoundedRectangle (bar, corner);
-            const double lufs = valueOf (panel.latest, reading);
-            if (panel.position (lufs) > 0.0)
-            {
-                const float edge = along (lufs);
-                const auto filled = panel.lying() ? bar.withRight (edge) : bar.withTop (edge);
-                const auto ink = panel.colourOf (lufs);
-                g.setGradientFill (panel.lying() ? juce::ColourGradient (ink.withAlpha (0.35f), bar.getX(), 0.0f, ink, edge, 0.0f, false)
-                                                 : juce::ColourGradient (ink.withAlpha (0.35f), 0.0f, bar.getBottom(), ink, 0.0f, edge, false));
-                g.fillRect (filled);
-            }
-            // The letter naming the bar: under it standing, at its left lying.
-            g.setColour (reading == panel.shownReading ? colour::text1 : colour::text3);
-            const juce::String letter = reading == Shown::shortTerm ? "S" : reading == Shown::momentary ? "M" : "I";
-            if (panel.spacious())
-            {
-                g.setFont (staple::readoutLabelFont());
-                g.drawText (shownName (reading), juce::Rectangle<float> { 0.0f, bar.getCentreY() - 9.0f, 76.0f, 18.0f }, juce::Justification::centredLeft, false);
-                // The selected reading already has the large value beside the bars.
-                if (reading == panel.shownReading) continue;
-                g.setFont (staple::readoutValueFont());
-                g.setColour (colour::text1);
-                const auto value = std::isfinite (lufs) ? valueText::lufs (lufs) : juce::String::charToString (0x2014);
-                g.drawText (value, juce::Rectangle<float> { area.getRight() + 10.0f, bar.getCentreY() - 9.0f, 84.0f, 18.0f }, juce::Justification::centredRight, false);
-                g.setFont (staple::font (size::fs1));
-            }
-            else if (panel.lying())
-                g.drawText (letter, juce::Rectangle<float> (area.getX() - static_cast<float> (lyingNameWidth), bar.getY() - 3.0f, 10.0f, bar.getHeight() + 6.0f),
-                            juce::Justification::centredLeft, false);
-            else
-                g.drawText (letter, juce::Rectangle<float> (bar.getCentreX() - 8.0f, area.getBottom() + 2.0f, 16.0f, static_cast<float> (letterHeight)),
-                            juce::Justification::centred, false);
-        }
-
-        // The Target across all three, a little past them.
-        if (std::isfinite (panel.targetLufs) && panel.position (panel.targetLufs) > 0.0)
-        {
-            const float at = std::floor (along (panel.targetLufs));
-            const auto first = barOf (Shown::shortTerm), last = barOf (Shown::integrated);
-            g.setColour (colour::text1);
-            if (panel.lying())
-                g.fillRect (juce::Rectangle<float> (at, first.getY() - 2.0f, 1.0f, last.getBottom() - first.getY() + 4.0f));
-            else
-                g.fillRect (juce::Rectangle<float> (first.getX() - 3.0f, at, last.getRight() - first.getX() + 6.0f, 1.0f));
-        }
-    }
-
 private:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
     {
         return accessibility::handler (*this, juce::AccessibilityRole::image, [this] {
             auto text = LoudnessMeter::describe (panel.latest, false);
-            if (panel.monitoring()) text += " Programme measurement held.";
-            else if (panel.source.loudnessPaused()) text += " Programme measurement paused.";
-            if (panel.spacious()) text += " Measured " + juce::String (static_cast<int> (panel.latest.seconds)) + " seconds. " + panel.matchPreview();
+            text += " Measured " + juce::String (static_cast<int> (panel.latest.seconds)) + " seconds. ";
+            if (std::isfinite (panel.target())) text += "Target " + valueText::lufs (panel.target()) + ". " + panel.differenceText();
+            if (panel.monitoring()) text += " Measurement held.";
+            else if (panel.paused) text += " Measurement paused.";
             return text;
         });
     }
@@ -219,43 +59,14 @@ private:
     LoudnessPanel& panel;
 };
 
-// ---- The panel ---------------------------------------------------------------------------------------------------
-
-LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
-    : EditorTick::Client (static_cast<juce::Component&> (*this)), source (s), settings (std::move (config))
+LoudnessPanel::LoudnessPanel (LoudnessSource& s)
+    : EditorTick::Client (static_cast<juce::Component&> (*this)), source (s), bars (std::make_unique<Bars> (*this))
 {
     setName ("Loudness Panel");
     setTitle ("Loudness");
     setFocusContainerType (FocusContainerType::focusContainer);
-    bars = std::make_unique<Bars> (*this);
+    getProperties().set ("plugkitLiveHelp", true);
     addAndMakeVisible (*bars);
-
-    staple::ChoiceChip::Config readings;
-    readings.rowHeight = menuRowHeight;
-    readings.shown = [this] { return static_cast<int> (shownReading); };
-    readings.choose = [this] (int index) {
-        const auto reading = static_cast<Shown> (index);
-        setShown (reading);
-        if (onShownChosen) onShownChosen (reading);
-    };
-    readingButton = std::make_unique<staple::ChoiceChip> ("Loudness Reading",
-        juce::StringArray { shownName (Shown::shortTerm), shownName (Shown::momentary), shownName (Shown::integrated) }, readings);
-    staple::ChoiceChip::Config scales;
-    scales.rowHeight = menuRowHeight;
-    scales.shown = [this] { return static_cast<int> (scaleMode); };
-    scales.choose = [this] (int index) {
-        const auto mode = static_cast<Scale> (index);
-        setScale (mode);
-        if (onScaleChosen) onScaleChosen (mode);
-    };
-    scales.text = [this] (int index) { return scaleText (static_cast<Scale> (index)); };
-    scaleButton = std::make_unique<staple::ChoiceChip> ("Loudness Scale",
-        juce::StringArray { "Target +9", "Target +18", "Absolute" }, scales);
-    staple::setHelp (*readingButton, "Choose Short Term (3 seconds), Momentary (0.4 seconds) or Integrated (since Restart).", "Loudness reading");
-    staple::setHelp (*scaleButton, "Use a scale around the target or a fixed scale from −36 to 0 LUFS.");
-    addAndMakeVisible (*readingButton);
-    addAndMakeVisible (*scaleButton);
-
     pause.getProperties().set ("plugkitLiveHelp", true);
     pause.setClickingTogglesState (true);
     pause.onClick = [this] {
@@ -265,438 +76,429 @@ LoudnessPanel::LoudnessPanel (LoudnessSource& s, Config config)
     };
     restart.onClick = [this] {
         source.restartLoudness();
-        if (awaitingPass)
-        {
-            awaitingPass = false;
-            updateMatchControls();
-            repaint();
-        }
         wake();
     };
-    staple::setHelp (restart, "Start a new measurement for Integrated, Range, Max true peak and Match.");
-    addAndMakeVisible (pause);
+    staple::setHelp (restart, "Start a fresh pass for Integrated, Range, Max true peak and loudness history.", "Restart");
+    addChildComponent (pause);
+    pause.setVisible (source.canPauseLoudness());
     addAndMakeVisible (restart);
-    follow();
+    tick (0.0);
 }
 
 LoudnessPanel::~LoudnessPanel() = default;
 
-juce::String LoudnessPanel::shownName (Shown reading)
-{
-    switch (reading)
-    {
-        case Shown::momentary:
-            return "Momentary";
-        case Shown::integrated:
-            return "Integrated";
-        case Shown::shortTerm:
-            break;
-    }
-    return "Short Term";
-}
-
 void LoudnessPanel::setTargetChip (juce::Component* chip)
 {
-    if (targetChip != nullptr)
-        removeChildComponent (targetChip);
+    if (targetChip) removeChildComponent (targetChip.getComponent());
     targetChip = chip;
-    if (targetChip != nullptr)
-    {
-        addAndMakeVisible (targetChip);
-        targetChip->getProperties().set ("plugkitLiveHelp", true);
-    }
-    updateMatchControls();
+    if (targetChip) addAndMakeVisible (chip);
     resized();
 }
 
-void LoudnessPanel::setAccessory (juce::Component* a)
+void LoudnessPanel::setAccessory (juce::Component* editor)
 {
-    if (accessory != nullptr)
-        removeChildComponent (accessory);
-    accessory = a;
-    if (accessory != nullptr)
-    {
-        addAndMakeVisible (accessory);
-        accessory->getProperties().set ("plugkitLiveHelp", true);
-    }
-    updateMatchControls();
+    if (accessory) removeChildComponent (accessory.getComponent());
+    accessory = editor;
+    if (accessory) addChildComponent (editor);
     resized();
-}
-
-void LoudnessPanel::setShown (Shown reading)
-{
-    shownReading = reading;
-    follow();
-    repaint();
-}
-
-void LoudnessPanel::setScale (Scale mode)
-{
-    scaleMode = mode;
-    follow();
-    repaint();
-}
-
-double LoudnessPanel::shownLufs() const { return valueOf (latest, shownReading); }
-
-juce::String LoudnessPanel::numberText() const { return meterNumberText (shownLufs()); }
-
-juce::Colour LoudnessPanel::colourOf (double lufs) const
-{
-    if (! std::isfinite (targetLufs) || ! std::isfinite (lufs))
-        return std::isfinite (lufs) ? colour::text1 : colour::text3;
-    if (lufs > targetLufs + 1.0)
-        return colour::meterClip;
-    if (lufs >= targetLufs - 1.0)
-        return colour::meter3;
-    return colour::meter1;
-}
-
-double LoudnessPanel::bottomLufs() const
-{
-    if (scaleMode == Scale::absolute || ! std::isfinite (targetLufs))
-        return LoudnessMeter::bottomLufs;
-    return targetLufs - (scaleMode == Scale::plus9 ? 18.0 : 27.0);
-}
-
-double LoudnessPanel::topLufs() const
-{
-    if (scaleMode == Scale::absolute || ! std::isfinite (targetLufs))
-        return LoudnessMeter::topLufs;
-    return targetLufs + (scaleMode == Scale::plus9 ? 9.0 : 18.0);
-}
-
-double LoudnessPanel::position (double lufs) const
-{
-    if (! std::isfinite (lufs))
-        return 0.0;
-    return std::clamp ((lufs - bottomLufs()) / (topLufs() - bottomLufs()), 0.0, 1.0);
-}
-
-juce::String LoudnessPanel::scaleText() const { return scaleText (scaleMode); }
-
-juce::String LoudnessPanel::scaleText (Scale mode) const
-{
-    if (mode == Scale::absolute)
-        return "Abs";
-    const auto step = juce::String (mode == Scale::plus9 ? "+9" : "+18");
-    const auto name = settings.targetShortName ? settings.targetShortName() : juce::String();
-    return name.isEmpty() ? step : name + " " + step;
-}
-
-void LoudnessPanel::follow()
-{
-    readingButton->refresh();
-    scaleButton->refresh();
-    followPause();
-    pause.setVisible (source.canPauseLoudness());
-    resized();
-}
-
-void LoudnessPanel::followPause()
-{
-    const bool paused = source.loudnessPaused();
-    pause.setToggleState (paused, juce::dontSendNotification);
-    const juce::String action = monitoring() ? "Measurement held" : paused ? "Resume" : "Pause";
-    if (pause.getTitle() == action && staple::helpTextOf (pause).isNotEmpty()) return;
-    pause.setTitle (action);
-    staple::setHelp (pause, monitoring() ? "Measurement is held while monitoring."
-                           : paused ? "Continue measuring from the held readings."
-                                    : "Hold the programme readings while audio continues.");
-    updateMatchControls();
-    repaint();
-}
-
-void LoudnessPanel::tick (double)
-{
-    // A second orientation can pause the same source while its samples stay unchanged.
-    followPause();
-    auto reading = source.readLoudness();
-    if (EditorShell::signalActivity (*this) <= 0) reading = {};
-    const double newTarget = source.loudnessTargetLufs();
-    const bool targetMoved = ! juce::exactlyEqual (newTarget, targetLufs);
-    moving = ! drawsSame (reading, latest) || targetMoved;
-    latest = reading;
-    if (! moving)
-        return;
-    targetLufs = newTarget;
-    if (targetMoved)
-        follow();
-    if (auto* handler = bars->getAccessibilityHandler())
-        handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
-    repaint();
-}
-
-juce::String LoudnessPanel::scaleLabelText (double lufs)
-{
-    // Whole LU, a true minus: the scale's steps are whole, and "−5.0" in the 22 px standing scale was cut to "−5.".
-    const auto whole = static_cast<int> (std::lround (lufs));
-    return whole < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") + juce::String (-whole) : juce::String (whole);
-}
-
-staple::ChoiceChip& LoudnessPanel::readingChip() { return *readingButton; }
-staple::ChoiceChip& LoudnessPanel::scaleChip() { return *scaleButton; }
-
-juce::Rectangle<int> LoudnessPanel::barsArea() const { return bars->getBounds(); }
-
-juce::Rectangle<float> LoudnessPanel::barArea (Shown reading) const { return bars->barOf (reading) + bars->getPosition().toFloat(); }
-
-void LoudnessPanel::resized()
-{
-    auto area = getLocalBounds();
-    const auto chipWidth = [] (staple::TextChip& chip, int most) { return std::min (most, chip.getIdealWidth()); };
-    const int numberHeight = static_cast<int> (numberSize) + 4;
-    if (spacious())
-    {
-        // Leave the same controls in reach at the minimum editor height.
-        auto bottom = area.removeFromBottom (30).withSizeKeepingCentre (area.getWidth(), 24);
-        if (pause.isVisible()) pause.setBounds (bottom.removeFromLeft (24));
-        restart.setBounds (bottom.removeFromLeft (24));
-        bottom.removeFromLeft (6);
-        scaleButton->setBounds (bottom.removeFromLeft (scaleButton->getIdealWidth()));
-        if (accessory) accessory->setBounds (bottom.removeFromRight (76));
-        bottom.removeFromRight (8);
-        if (targetChip) targetChip->setBounds (bottom.removeFromRight (100));
-        area.removeFromTop (30);
-        // At minimum height the reading needs the full column. Wrap the proposal
-        // under the bars alone so it never competes with the reading menu.
-        const int sideWidth = getWidth() > 660 ? 144 : 108;
-        auto side = area.removeFromLeft (sideWidth);
-        if (wrapProposal()) area.removeFromBottom (30);
-        auto middle = area.withSizeKeepingCentre (area.getWidth(), std::min (area.getHeight(), 126));
-        if (area.getHeight() >= 84) side.setCentre (side.getCentreX(), middle.getCentreY());
-        numberBox = side.withSizeKeepingCentre (side.getWidth(), numberHeight).translated (0, -12);
-        readingButton->setBounds (side.withSizeKeepingCentre (chipWidth (*readingButton, side.getWidth()), 24).translated (0, 16));
-        middle.removeFromLeft (16);
-        bars->setBounds (middle);
-        return;
-    }
-    if (! lying())
-    {
-        numberBox = area.removeFromTop (numberHeight);
-        readingButton->setBounds (area.removeFromTop (chipHeight).withSizeKeepingCentre (chipWidth (*readingButton, area.getWidth()), chipHeight));
-        area.removeFromTop (rowGap * 2);
-        if (targetChip != nullptr)
-        {
-            const auto row = area.removeFromBottom (chipHeight);
-            targetChip->setBounds (row);
-            area.removeFromBottom (rowGap);
-        }
-        if (accessory != nullptr)
-        {
-            accessory->setBounds (area.removeFromBottom (chipHeight).reduced (4, 0));
-            area.removeFromBottom (rowGap);
-        }
-        auto controls = area.removeFromBottom (buttonSide);
-        area.removeFromBottom (rowGap * 2);
-        if (pause.isVisible())
-            pause.setBounds (controls.removeFromLeft (buttonSide));
-        restart.setBounds (controls.removeFromLeft (buttonSide));
-        // The scale chip beside pause and restart when its whole text fits there; else on a row of its own over them, as
-        // wide as the panel ("Strm +9" was cut to "Strm ..." in the 104 px meter column).
-        if (scaleButton->getIdealWidth() <= controls.getWidth())
-        {
-            const int scaleWidth = scaleButton->getIdealWidth();
-            scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
-        }
-        else
-        {
-            const auto row = area.removeFromBottom (chipHeight);
-            area.removeFromBottom (rowGap);
-            const int scaleWidth = chipWidth (*scaleButton, row.getWidth());
-            scaleButton->setBounds (row.withSizeKeepingCentre (scaleWidth, chipHeight));
-        }
-        bars->setBounds (area);
-        return;
-    }
-    // Lying: the number and its controls at the right, the bars across the rest. The side is as wide as its widest row
-    // (the number and the reading chip; pause, restart, the Target chip and the scale chip), so no chip is cut short, and
-    // never more than half the panel.
-    const auto idealOf = [] (juce::Component* chip, int otherwise)
-    {
-        auto* text = dynamic_cast<staple::TextChip*> (chip);
-        return text != nullptr ? text->getIdealWidth() : otherwise;
-    };
-    const int buttons = (pause.isVisible() ? 2 : 1) * buttonSide + chipGap;
-    const int targetWidth = targetChip != nullptr ? idealOf (targetChip, lyingTargetWidth) : 0;
-    const int topRow = lyingNumberWidth + readingButton->getIdealWidth();
-    const int controlsRow = buttons + (targetChip != nullptr ? targetWidth + chipGap : 0) + scaleButton->getIdealWidth();
-    auto side = area.removeFromRight (std::min (area.getWidth() / 2, std::max ({ lyingSideWidth, topRow, controlsRow })));
-    area.removeFromRight (12);
-    bars->setBounds (area);
-    auto top = side.removeFromTop (numberHeight);
-    numberBox = top.removeFromLeft (lyingNumberWidth);
-    readingButton->setBounds (top.withSizeKeepingCentre (chipWidth (*readingButton, top.getWidth()), chipHeight));
-    side.removeFromTop (rowGap);
-    auto controls = side.removeFromTop (buttonSide);
-    if (pause.isVisible())
-        pause.setBounds (controls.removeFromLeft (buttonSide));
-    restart.setBounds (controls.removeFromLeft (buttonSide));
-    controls.removeFromLeft (chipGap);
-    // Measured before the row gives the Target chip its room (as standing): after, the scale chip could get none.
-    const int scaleWidth = chipWidth (*scaleButton, controls.getWidth());
-    if (targetChip != nullptr)
-    {
-        const int width = std::max (0, std::min (targetWidth, controls.getWidth() - scaleWidth - chipGap));
-        targetChip->setBounds (controls.removeFromLeft (width).withSizeKeepingCentre (width, chipHeight));
-        controls.removeFromLeft (chipGap);
-    }
-    scaleButton->setBounds (controls.removeFromRight (scaleWidth).withSizeKeepingCentre (scaleWidth, chipHeight));
-    if (accessory != nullptr)
-    {
-        side.removeFromTop (rowGap);
-        accessory->setBounds (side.removeFromTop (chipHeight).withWidth (std::min (side.getWidth(), 76)));
-    }
-}
-
-void LoudnessPanel::setMatchPlan (MatchPlan next)
-{
-    if (matchLinked && proposal == next) return;
-    matchLinked = true;
-    proposal = next;
-    if (next.state != MatchPlan::State::noReading && ! monitoring()) awaitingPass = false;
-    followPause();
-    updateMatchControls();
-    repaint();
-}
-
-void LoudnessPanel::matchApplied()
-{
-    awaitingPass = true;
-    setMatchPlan ({ MatchPlan::State::noReading });
-}
-
-void LoudnessPanel::updateMatchControls()
-{
-    if (! matchLinked) return;
-    using State = MatchPlan::State;
-    const bool ready = proposal.state == State::ready;
-    const bool paused = source.loudnessPaused();
-    auto help = matchHelp (proposal);
-    if (monitoring()) help = matchPreview() + ".";
-    else if (proposal.state == State::noReading)
-    {
-        if (awaitingPass)
-            help = paused ? "Gain changed. Resume and play the full programme to check Integrated."
-                          : "Gain changed. Play the full programme to check Integrated.";
-        else if (paused)
-            help = "Resume measurement and play at least 3 seconds of a loud passage.";
-        else
-            help = "Play a loud passage for at least 3 seconds to measure short-term loudness.";
-    }
-
-    // Disabled controls drop out of Tab order. Keep their reason on Target.
-    auto* fallback = targetChip && targetChip->isShowing() ? targetChip : nullptr;
-    if (fallback && ((! ready && accessory && accessory->hasKeyboardFocus (true))
-                     || (monitoring() && pause.hasKeyboardFocus (true))))
-        fallback->grabKeyboardFocus();
-    pause.setEnabled (! monitoring());
-    if (accessory)
-    {
-        accessory->setEnabled (ready);
-        staple::setHelp (*accessory, help, "Match");
-    }
-    if (targetChip)
-        staple::setHelp (*targetChip, ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
 }
 
 void LoudnessPanel::setMonitor (Monitor mode)
 {
     if (monitor == mode) return;
     monitor = mode;
-    if (monitoring())
-    {
-        updateMatchControls();
-        repaint();
-    }
+    followPause();
 }
 
-juce::String LoudnessPanel::matchPreview() const
+void LoudnessPanel::setShowMomentary (bool show)
 {
-    using State = MatchPlan::State;
-    switch (proposal.state)
-    {
-        case State::noTarget: return "Choose a target";
-        case State::noReading:
-            if (awaitingPass) return source.loudnessPaused() ? "Gain changed. Resume for a full pass" : "Gain changed. Play a full pass";
-            return source.loudnessPaused() ? "Resume to measure" : "Play 3 seconds to match";
-        case State::monitoring:
-            switch (monitor)
-            {
-                case Monitor::unity: return "Turn off Unity to match";
-                case Monitor::delta: return "Turn off Delta to match";
-                case Monitor::both: return "Turn off Unity and Delta to match";
-                case Monitor::bypass: return "Enable limiter to match";
-                case Monitor::settling: return "Play audio to resume";
-            }
-            break;
-        case State::compensated: return "Turn off Auto Gain";
-        case State::parallel: return "Set Mix to 100%";
-        case State::aligned: return "On target";
-        case State::atMinimum:
-        case State::atMaximum:
-        {
-            const juce::String limit = proposal.state == State::atMinimum ? "Gain at minimum" : "Gain at maximum";
-            return std::isfinite (latest.loudestShortTerm)
-                ? "Max short term " + valueText::lufs (latest.loudestShortTerm) + "    " + limit : limit;
-        }
-        case State::ready:
-        {
-            auto text = valueText::signedDb (proposal.gainDb);
-            if (proposal.limited) text += " (limit)";
-            const auto peak = valueText::lufs (proposal.loudest);
-            return "Max short term " + peak + "   " + juce::String::charToString (0x2192) + "   Gain " + text;
-        }
-    }
-    return {};
+    if (momentary == show) return;
+    momentary = show;
+    repaint();
+    if (onMomentaryChanged) onMomentaryChanged (show);
 }
 
-void LoudnessPanel::paintSummary (juce::Graphics& g) const
+void LoudnessPanel::followPause()
 {
-    const auto dash = juce::String::charToString (0x2014);
-    auto top = getLocalBounds().removeFromTop (30);
-    // The maximum peak has the longest label and unit. Give it extra width at narrow sizes.
-    const int width = std::min (top.getWidth() / 3, (top.getWidth() - 180) / 2);
-    auto pair = [&] (juce::Rectangle<int> row, const juce::String& label, const juce::String& value) {
-        g.setFont (staple::readoutLabelFont());
-        g.setColour (colour::text3);
-        g.drawText (label, row.removeFromLeft (staple::textWidth (staple::readoutLabelFont(), label) + 10), juce::Justification::centredLeft, false);
-        g.setColour (colour::text1);
-        g.setFont (staple::readoutValueFont());
-        g.drawText (value, row, juce::Justification::centredLeft, false);
-    };
-    const auto time = static_cast<int> (latest.seconds);
-    const auto elapsed = juce::String (time / 60).paddedLeft ('0', 2) + ":" + juce::String (time % 60).paddedLeft ('0', 2);
-    pair (top.removeFromLeft (width), "Measured", elapsed);
-    pair (top.removeFromLeft (width), "Range", latest.rangeReady ? juce::String (latest.range, 1) + " LU" : dash);
-    pair (top, "Max true peak", latest.truePeak > 0 ? juce::String (juce::Decibels::gainToDecibels (latest.truePeak), 1) + " dBTP" : dash);
-    if (! targetChip || ! accessory) return;
-    auto row = getLocalBounds().removeFromBottom (30).withLeft (scaleButton->getRight() + 8).withRight (targetChip->getX() - 8);
-    g.setColour (colour::text2);
-    g.setFont (staple::readoutLabelFont());
-    if (wrapProposal() || row.getWidth() > 290)
-        g.drawText ("Target", row.removeFromRight (44), juce::Justification::centredRight, false);
-    // The tabs already identify a listening hold. Keep recovery instructions
-    // available on Target, Match and the accessible description of the meters.
-    if (monitoring() && (monitor == Monitor::unity || monitor == Monitor::delta || monitor == Monitor::both)) return;
-    if (wrapProposal())
-        row = getLocalBounds().removeFromBottom (60).removeFromTop (30).withLeft (bars->getX());
-    g.drawText (matchPreview(), row, juce::Justification::centred, false);
+    paused = source.loudnessPaused();
+    const juce::String action = monitoring() ? "Measurement held" : paused ? "Resume" : "Pause";
+    if (pause.getTitle() == action && staple::helpTextOf (pause).isNotEmpty()) return;
+    pause.setEnabled (! monitoring());
+    pause.setToggleState (paused && ! monitoring(), juce::dontSendNotification);
+    pause.setIcon (paused && ! monitoring() ? staple::Icon::play : staple::Icon::pause);
+    pause.setTitle (action);
+    staple::setHelp (pause, monitoring() ? "Measurement is held while monitoring."
+                          : paused ? "Continue measuring from the held readings."
+                                   : "Hold the programme readings while audio continues.", action);
+    repaint();
+}
+
+void LoudnessPanel::updateHelp()
+{
+    using Gain = LoudnessSource::GainState;
+    const auto advice = [&]() -> const char* {
+        if (monitoring()) return "Measurement held. Turn off listening modes and bypass, then play audio to continue.";
+        if (source.settingsChangedDuringPass())
+            return "This pass includes different processing settings. Restart and play the track from the beginning to check the result.";
+        if (! std::isfinite (shownLufs())) return paused ? "Resume and play audio to start measuring." : "Play the track from the start to measure Integrated loudness.";
+        if (std::isfinite (target()))
+        {
+            const double delta = differenceLu();
+            const auto gain = source.loudnessGainState();
+            if (delta > 0 && gain == Gain::minimum)
+                return "Above target with Gain at zero. Lower In if needed, then restart and measure the whole track.";
+            if (delta < 0 && gain == Gain::maximum)
+                return "Below target with Gain at maximum. Check the input level and listen for excessive limiting.";
+            if (gain != Gain::unavailable && std::abs (delta) > 0)
+                return delta > 0 ? "Above target. Try lowering Gain and measure a fresh pass."
+                                              : "Below target. Raise Gain by ear while watching GR, then measure a fresh pass.";
+        }
+        return "Integrated covers the measured pass. Hover to inspect Short Term. Drag the target line to change the reference only.";
+    }();
+    if (staple::helpTextOf (*this) != advice) staple::setHelp (*this, advice, "Loudness");
+}
+
+void LoudnessPanel::tick (double)
+{
+    followPause();
+    const auto next = source.readLoudness();
+    const double reference = source.loudnessTargetLufs();
+    const bool referenceChanged = ! juce::exactlyEqual (reference, targetLufs);
+    const bool useEditor = customTarget && customTarget();
+    if (referenceChanged) cancelDrag();
+    // Each completed history step advances seconds. Peak updates may arrive between steps.
+    moving = referenceChanged || useEditor != custom || ! juce::exactlyEqual (next.seconds, latest.seconds)
+        || ! juce::exactlyEqual (next.truePeak, latest.truePeak) || ! juce::exactlyEqual (next.integrated, latest.integrated)
+        || ! juce::exactlyEqual (next.shortTerm, latest.shortTerm) || ! juce::exactlyEqual (next.momentary, latest.momentary)
+        || ! juce::exactlyEqual (next.range, latest.range) || next.rangeReady != latest.rangeReady;
+    if (moving)
+    {
+        latest = next;
+        targetLufs = reference;
+    }
+    updateHelp();
+    if (! moving) return;
+    if (useEditor != custom) resized();
+    if (auto* handler = bars->getAccessibilityHandler())
+        handler->notifyAccessibilityEvent (juce::AccessibilityEvent::valueChanged);
+    repaint();
+}
+
+juce::String LoudnessPanel::numberText() const
+{
+    return std::isfinite (shownLufs()) ? meterNumberText (shownLufs()) : dash;
+}
+
+double LoudnessPanel::differenceLu() const
+{
+    // Compare the numbers the user sees, including the last 0.1 LU.
+    return (std::round (shownLufs() * 10.0) - std::round (target() * 10.0)) / 10.0;
+}
+
+juce::String LoudnessPanel::differenceText() const
+{
+    if (! std::isfinite (shownLufs())) return "Waiting for audio";
+    if (! std::isfinite (target())) return {};
+    const double difference = differenceLu();
+    if (std::abs (difference) < 0.05) return "On target";
+    return valueText::lu (std::abs (difference)) + (difference > 0.0 ? " above" : " below");
+}
+
+// Stable intervals. Only choosing a different target can move the scale.
+// During a gesture the original scale remains fixed until release.
+double LoudnessPanel::topLufs() const
+{
+    return 0.0;
+}
+
+double LoudnessPanel::bottomLufs() const
+{
+    if (! std::isfinite (targetLufs)) return -36.0;
+    return std::min (-24.0, std::floor ((targetLufs - 6.0) / 6.0) * 6.0);
+}
+
+double LoudnessPanel::position (double lufs) const
+{
+    if (! std::isfinite (lufs)) return 0.0;
+    return std::clamp ((lufs - bottomLufs()) / (topLufs() - bottomLufs()), 0.0, 1.0);
+}
+
+float LoudnessPanel::yAt (double lufs) const
+{
+    return static_cast<float> (plot.getBottom() - position (lufs) * plot.getHeight());
+}
+
+void LoudnessPanel::setTargetHeaderHeight (int height)
+{
+    if (headerHeight == height) return;
+    headerHeight = height;
+    resized();
+}
+
+void LoudnessPanel::resized()
+{
+    const bool wide = getWidth() >= sideLayoutWidth;
+    auto body = getLocalBounds();
+    auto controls = body.removeFromTop (headerHeight);
+    if (headerHeight > 0) body.removeFromTop (6);
+    auto lead = wide ? body.removeFromLeft (getWidth() / 4) : body.removeFromTop (54);
+    if (wide) body.removeFromLeft (8);
+    if (headerHeight == 0)
+        controls = wide ? body.removeFromTop (30) : lead.removeFromRight (targetWidth).withSizeKeepingCentre (targetWidth, 28);
+    custom = customTarget && customTarget();
+    if (accessory)
+    {
+        if (! custom && accessory->hasKeyboardFocus (true) && targetChip && targetChip->isShowing()) targetChip->grabKeyboardFocus();
+        accessory->setVisible (custom);
+        if (custom)
+        {
+            accessory->setBounds (controls.removeFromRight (92));
+            controls.removeFromRight (4);
+        }
+    }
+    if (targetChip)
+        targetChip->setBounds (controls.removeFromRight (custom ? targetWidth - 96 : targetWidth));
+
+    statistics = body.removeFromBottom (42);
+    auto clock = wide ? lead.removeFromBottom (42) : statistics.removeFromLeft (112);
+    auto buttons = clock.withSizeKeepingCentre (pause.isVisible() ? 112 : 88, 24);
+    if (pause.isVisible()) pause.setBounds (buttons.removeFromLeft (24));
+    restart.setBounds (buttons.removeFromLeft (24));
+    timeBox = buttons;
+    if (wide)
+    {
+        numberBox = lead.withSizeKeepingCentre (lead.getWidth(), 42);
+        comparison = numberBox.withY (numberBox.getBottom() + 4).withHeight (18);
+    }
+    else
+    {
+        numberBox = lead.removeFromLeft (getWidth() >= 460 ? 118 : 106).removeFromBottom (34);
+        comparison = lead.removeFromBottom (34);
+    }
+    plot = body.withTrimmedRight (34).withTrimmedBottom (20).withTrimmedTop (7);
+    bars->setBounds (plot);
+    repaint();
 }
 
 void LoudnessPanel::paint (juce::Graphics& g)
 {
-    if (spacious())
+    const bool wide = getWidth() >= sideLayoutWidth;
+    const auto alignment = wide ? juce::Justification::centred : juce::Justification::centredLeft;
+    g.setFont (staple::capsLabelFont());
+    g.setColour (colour::text2);
+    g.drawText ("INTEGRATED", numberBox.withY (numberBox.getY() - 18).withHeight (16), alignment, false);
+    g.setFont (staple::font (wide ? size::loudnessValue * 1.4f : size::loudnessValue, staple::Weight::semiBold));
+    g.setColour (colour::text1);
+    g.drawText (numberText(), numberBox, alignment, false);
+    const int digits = staple::textWidth (g.getCurrentFont(), numberText());
+    g.setFont (staple::labelFont());
+    g.setColour (colour::text2);
+    const int unitsX = (wide ? numberBox.getCentreX() + digits / 2 : numberBox.getX() + digits) + 5;
+    g.drawText ("LUFS", unitsX, numberBox.getCentreY() - 2, 34, 14, juce::Justification::centredLeft, false);
+    g.drawText (differenceText(), comparison, alignment, false);
+    g.setFont (staple::readoutValueFont());
+    g.drawText (elapsed (static_cast<int> (latest.seconds)), timeBox, juce::Justification::centred, false);
+
+    const auto metric = [&] (int i, const juce::String& name, const juce::String& value) {
+        auto area = statistics.withX (statistics.getX() + i * statistics.getWidth() / 3).withWidth (statistics.getWidth() / 3);
+        g.setFont (staple::readoutLabelFont());
+        g.setColour (colour::text2);
+        g.drawText (name, area.removeFromTop (18), juce::Justification::centred, false);
+        g.setFont (staple::readoutValueFont());
+        g.setColour (colour::text1);
+        g.drawText (value, area.removeFromTop (18), juce::Justification::centred, false);
+    };
+    metric (0, "Short term", std::isfinite (latest.shortTerm) ? valueText::lufs (latest.shortTerm) : dash);
+    metric (1, "Range", latest.rangeReady ? valueText::lu (latest.range) : dash);
+    metric (2, "Max true peak", latest.truePeak > 0.0 ? valueText::ceiling (juce::Decibels::gainToDecibels (latest.truePeak), true) : dash);
+    if (! plot.isEmpty()) paintHistory (g);
+}
+
+void LoudnessPanel::paintHistory (juce::Graphics& g)
+{
+    const auto accent = staple::LookAndFeel::accent (*this, colour::curveMain);
+    const auto area = plot.toFloat();
+    const auto x = area.getX(), end = area.getRight(), baseline = area.getBottom();
+    const auto ink = colour::text1.withAlpha (0.075f);
+    const bool hasTarget = std::isfinite (target());
+    const auto line = yAt (target());
+    g.setFont (staple::font (size::fs1));
+    const int interval = plot.getHeight() < 100 ? 12 : 6;
+    for (int level = static_cast<int> (topLufs()); level >= static_cast<int> (bottomLufs()); level -= interval)
     {
-        paintSummary (g);
-        g.setFont (staple::capsLabelFont());
+        const auto y = yAt (level);
+        if (hasTarget && std::abs (line - y) < 14.0f) continue;
+        g.setColour (ink);
+        g.drawHorizontalLine (juce::roundToInt (y), x, end);
         g.setColour (colour::text3);
-        g.drawText ("LUFS", numberBox.translated (0, -24), juce::Justification::centred, false);
+        g.drawText (juce::String (level), plot.getRight() + 5, juce::roundToInt (y) - 7, 29, 14, juce::Justification::centredLeft, false);
     }
-    // The number: the chosen reading, coloured against the Target.
-    g.setFont (staple::font (numberSize, staple::Weight::semiBold));
-    g.setColour (colourOf (shownLufs()));
-    g.drawText (numberText(), numberBox, lying() && ! spacious() ? juce::Justification::centredLeft : juce::Justification::centred, false);
+    for (int i = 0; i < 3; ++i)
+    {
+        const int at = plot.getX() + i * plot.getWidth() / 3;
+        g.setColour (ink);
+        g.drawVerticalLine (at, area.getY(), baseline);
+        g.setColour (colour::text3);
+        g.drawText (juce::String (10 * i - 30) + " s", at - (i == 0 ? 0 : 16), plot.getBottom() + 2, 36, 14,
+                    i == 0 ? juce::Justification::centredLeft : juce::Justification::centred, false);
+    }
+
+    const auto& history = latest.history;
+    const float step = area.getWidth() / static_cast<float> (loudness::History::capacity - 1);
+    const auto xAt = [&] (int index) { return end - static_cast<float> (history.size() - 1 - index) * step; };
+    const auto trace = [&] (bool fast) {
+        juce::Path stroke, fill;
+        bool active = false;
+        for (int i = 0; i < history.size(); ++i)
+        {
+            const auto point = history[i];
+            const auto value = fast ? point.momentary : point.shortTerm;
+            if (! std::isfinite (value))
+            {
+                active = false;
+                continue;
+            }
+            const float at = xAt (i), y = yAt (value);
+            if (! active)
+            {
+                stroke.startNewSubPath (at, y);
+                fill.startNewSubPath (at, baseline);
+            }
+            else stroke.lineTo (at, y);
+            fill.lineTo (at, y);
+            active = true;
+            if (! fast && (i + 1 == history.size() || ! std::isfinite (history[i + 1].shortTerm)))
+            {
+                fill.lineTo (at, baseline);
+                fill.closeSubPath();
+            }
+        }
+        if (! fast)
+        {
+            g.setGradientFill (juce::ColourGradient (accent.withAlpha (0.23f), x, area.getY(),
+                                                     accent.withAlpha (0.015f), x, baseline, false));
+            g.fillPath (fill);
+        }
+        g.setColour (fast ? colour::text3 : accent);
+        g.strokePath (stroke, juce::PathStrokeType (fast ? 1.0f : 1.55f, juce::PathStrokeType::curved));
+    };
+    if (momentary) trace (true);
+    trace (false);
+    fades.paint (g, *this, plot);
+
+    const bool hot = dragValue || nearTarget (pointer);
+    if (hasTarget)
+    {
+        g.setColour (hot ? colour::text1 : colour::text2);
+        constexpr float dashes[] { 4.0f, 4.0f };
+        g.drawDashedLine ({ x, line, end, line }, dashes, 2);
+        g.drawText (meterNumberText (target()), plot.getRight() + 2, juce::roundToInt (line) - 7,
+                    32, 14, juce::Justification::centredLeft, false);
+        if (onTargetDrag)
+            staple::handles::paint (g, { end - 12.0f, line }, { handleRadius, dragValue.has_value(), hot, 1.0f, colour::text1 });
+    }
+    // Even on target, keep the trace readable. Reserve the handle itself
+    // and an active drag for target feedback.
+    if (dragValue || (hot && pointer.x > end - 22.0f))
+    {
+        staple::handles::paintReadout (g, { std::clamp (pointer.x, x, end), line }, handleRadius, static_cast<float> (getWidth()),
+                                       "Target", valueText::lufs (target()), this);
+    }
+    else if (area.contains (pointer))
+    {
+        const int ago = juce::roundToInt ((end - pointer.x) / step);
+        const int index = history.size() - 1 - ago;
+        if (index < 0) return;
+        const auto point = history[index];
+        const bool useMomentary = momentary && std::isfinite (point.momentary)
+            && (! std::isfinite (point.shortTerm) || std::abs (pointer.y - yAt (point.momentary)) < std::abs (pointer.y - yAt (point.shortTerm)));
+        const double value = useMomentary ? point.momentary : point.shortTerm;
+        if (! std::isfinite (value)) return;
+        const float at = xAt (index), y = yAt (value);
+        g.setColour (colour::text3);
+        g.drawVerticalLine (juce::roundToInt (at), area.getY(), baseline);
+        g.setColour (useMomentary ? colour::text1 : accent);
+        g.fillEllipse (at - 3.0f, y - 3.0f, 6.0f, 6.0f);
+        const auto title = juce::String (useMomentary ? "Momentary  " : "Short term  ") + juce::String (ago * loudness::stepSeconds, 1) + " s ago";
+        staple::handles::paintReadout (g, { at, y }, handleRadius, static_cast<float> (getWidth()), title, valueText::lufs (value), this);
+    }
+}
+
+bool LoudnessPanel::nearTarget (juce::Point<float> point) const
+{
+    return onTargetDrag && std::isfinite (target()) && plot.toFloat().expanded (0.0f, 7.0f).contains (point)
+        && std::abs (point.y - yAt (target())) <= 7.0f;
+}
+
+void LoudnessPanel::mouseMove (const juce::MouseEvent& event)
+{
+    pointer = event.position;
+    setMouseCursor (nearTarget (pointer) ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void LoudnessPanel::mouseExit (const juce::MouseEvent&)
+{
+    if (! dragValue) pointer = { -1, -1 };
+    repaint();
+}
+
+void LoudnessPanel::mouseDown (const juce::MouseEvent& event)
+{
+    if (event.mods.isLeftButtonDown() && nearTarget (event.position))
+    {
+        pointer = event.position;
+        dragValue = targetLufs;
+        repaint();
+    }
+}
+
+void LoudnessPanel::mouseDrag (const juce::MouseEvent& event)
+{
+    if (! dragValue || plot.isEmpty()) return;
+    pointer = event.position;
+    const double distance = event.position.y - event.getMouseDownPosition().toFloat().y;
+    const auto change = distance * (topLufs() - bottomLufs()) / plot.getHeight();
+    const double step = loudness::customLufsStep;
+    const auto value = targetLufs - change * (event.mods.isShiftDown() ? 0.1 : 1.0);
+    dragValue = std::clamp (std::round (value / step) * step, static_cast<double> (loudness::minCustomLufs),
+                            static_cast<double> (loudness::maxCustomLufs));
+    repaint();
+}
+
+void LoudnessPanel::mouseUp (const juce::MouseEvent& event)
+{
+    if (! dragValue) return;
+    const auto value = *dragValue;
+    cancelDrag();
+    if (onTargetDrag && std::abs (value - targetLufs) > 0.05 && juce::exactlyEqual (source.loudnessTargetLufs(), targetLufs))
+    {
+        onTargetDrag (value);
+        tick (0.0);
+    }
+    mouseMove (event);
+}
+
+void LoudnessPanel::cancelDrag()
+{
+    dragValue.reset();
+    pointer = { -1, -1 };
+    repaint();
+}
+
+bool LoudnessPanel::keyPressed (const juce::KeyPress& key)
+{
+    if (dragValue && key == juce::KeyPress::escapeKey)
+    {
+        cancelDrag();
+        return true;
+    }
+    return false;
+}
+
+void LoudnessPanel::visibilityChanged()
+{
+    if (! isVisible()) cancelDrag();
 }
 
 } // namespace plugkit::ui

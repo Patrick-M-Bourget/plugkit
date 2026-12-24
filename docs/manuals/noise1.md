@@ -10,7 +10,7 @@ Click the power symbol on **Depth** for Hum, **Amount** for Denoise or **Thresho
 
 ## Quick start
 
-Choose the problem you hear. **Hum** and **Expand** work without a profile in all three Quality modes. For zero latency, choose **Live** in the footer. If you also need Denoise, finish adjusting Hum first. Changing Hum later can invalidate the profile.
+Choose the problem you hear. **Hum** and **Expand** work without a profile in all three Quality modes. For zero latency, set **Quality** to **Live** in the footer. If you also need Denoise, finish adjusting Hum first. Changing Hum later can invalidate the profile.
 
 ### Pitched buzz
 
@@ -55,7 +55,7 @@ Learn measures the signal **after Hum**, before Denoise and Expand. Changing Hum
 | Monitor (default) | All stages, shorter analysis window | 1,024 samples / 21.3 ms |
 | Studio | All stages, longer analysis window | 4,096 samples / 85.3 ms |
 
-Find **Quality**, the active delay and **Algorithm** together beside **Out**. Quality shows your requested mode. While the host switches, the delay readout names the mode you still hear. For example, **Using Live 0.0 ms** means the audio still runs in Live. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
+Find **Algorithm** followed by **Quality** and the active delay beside **Out**. The delay is a readout only. Quality shows your requested mode. While the host switches, the delay readout names the mode you still hear. For example, **Using Live 0.0 ms** means the audio still runs in Live. Wait for the host to prepare audio again before judging the change or starting Learn. If the change remains pending, stop playback and restart the host audio engine. Changing the window can require a new profile. A profile is a measurement of the background, separate from the effect settings.
 
 **Quality** dims during Learn because restarting the audio engine would interrupt recording. Wait for Learn to finish or press **Cancel** to keep the previous profile and change Quality. With Denoise on, you can still switch **Algorithm** without interrupting Learn or replacing the measurement.
 

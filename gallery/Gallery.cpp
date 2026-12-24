@@ -207,6 +207,7 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
                              return specimen;
                          } };
 #if defined (PLUGKIT_GALLERY_EDITORS)
+    if (info.slug == "footer") addNativeFooters (context, sessions, [this] { layOut (layoutWidth); });
     if (live) addNativeEditor (context, *live, [this] { layOut (layoutWidth); });
     if (live)
     {
@@ -232,6 +233,8 @@ Page::Page (const PageInfo& i, GalleryProcessor& fallback, State s, int width, L
     }
 #else
     juce::ignoreUnused (sessions);
+    if (info.slug == "footer")
+        context.add ("Production footers unavailable", "Build the Gallery with the product checkouts to compare all seven plugins.", {}, 525, 1);
 #endif
     // Linked component studies model stereo. In mono the production
     // editor is authoritative, including mono-to-stereo effects.
@@ -407,6 +410,12 @@ GalleryView::GalleryView (GalleryProcessor& p, juce::PropertySet* preferences) :
     addAndMakeVisible (*sizeSwitch);
 #if defined (PLUGKIT_GALLERY_EDITORS)
     sessions = std::make_unique<LiveSessions>();
+    sessions->paletteFor = [this] (const juce::String& slug) -> std::optional<PaletteChoices> {
+        if (perPlugin)
+            for (size_t i = 0; i < pages().size(); ++i)
+                if (pages()[i].slug == slug) return experiments[i];
+        return {};
+    };
     auto format = std::make_unique<staple::SegmentedSwitch> ("Input format", juce::StringArray { "Stereo", "Mono" },
         [this] (int picked) {
             if (sessions->monoInput == (picked == 1)) return;
@@ -470,6 +479,19 @@ PaletteChoices& GalleryView::currentChoices()
     return perPlugin && pages()[index].plugin ? experiments[index] : sharedChoices;
 }
 
+void applyGalleryPalette (juce::LookAndFeel& look, PaletteChoices choices)
+{
+    const auto [surface, accent, ink] = resolvePalette (choices);
+    using Look = staple::LookAndFeel;
+    look.setColour (Look::fillId, surface);
+    look.setColour (Look::accentId, accent);
+    look.setColour (Look::inkId, ink);
+    look.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
+    look.setColour (juce::ComboBox::arrowColourId, accent);
+    look.setColour (juce::TooltipWindow::backgroundColourId, surface);
+    look.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
+}
+
 void GalleryView::refreshPalette()
 {
     const auto choices = currentChoices();
@@ -479,15 +501,7 @@ void GalleryView::refreshPalette()
     fillChoice.setItemEnabled (pluginPalette, ! perPlugin);
     fillChoice.setItemEnabled (sharedPalette, perPlugin);
     fillChoice.setItemEnabled (resetPlugin, perPlugin && pages()[static_cast<size_t> (current)].plugin);
-    const auto [surface, accent, ink] = resolvePalette (choices);
-    using Look = staple::LookAndFeel;
-    lookAndFeel.setColour (Look::fillId, surface);
-    lookAndFeel.setColour (Look::accentId, accent);
-    lookAndFeel.setColour (Look::inkId, ink);
-    lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.13f));
-    lookAndFeel.setColour (juce::ComboBox::arrowColourId, accent);
-    lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, surface);
-    lookAndFeel.setColour (juce::TooltipWindow::outlineColourId, accent.withAlpha (0.28f));
+    applyGalleryPalette (lookAndFeel, choices);
     if (page != nullptr) page->sendLookAndFeelChange();
     repaint();
 }
@@ -513,7 +527,7 @@ void GalleryView::show (int pageIndex, State newState)
     LiveSessions* live = nullptr;
 #if defined (PLUGKIT_GALLERY_EDITORS)
     const auto& info = pages()[static_cast<size_t> (current)];
-    inputFormat->setVisible (info.plugin && findProduct (info.slug) != nullptr);
+    inputFormat->setVisible (info.slug == "footer" || (info.plugin && findProduct (info.slug) != nullptr));
     resized();
     repaint();
     live = sessions.get();

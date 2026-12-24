@@ -27,10 +27,6 @@ constexpr int sourceHeight = 28, sourcePadding = 2, sourceGap = 4, rowHeight = 2
 constexpr int numRows = 4;
 constexpr int cardHeight = edge + padding + sourceHeight + 2 * sourcePadding + gap + numRows * rowHeight + gap + 1 + gap + peakHoldHeight + padding + edge;
 constexpr float dotSize = 5.0f, dotGap = 7.0f;
-constexpr int buttonMinimumWidth = 92;
-// The button's padding either side of its text is the suite's footer selector's (plugkit's tokens::footer, from eq1's).
-constexpr float buttonPaddingLeft = staple::tokens::footer::selectorPaddingLeft, buttonPaddingRight = staple::tokens::footer::selectorPaddingRight;
-
 // Analyzer Tilt's listed values, which a click cycles through; the arrow keys step it by tiltStep.
 constexpr std::array<double, 4> listedTilts { 0.0, 3.0, 4.5, 6.0 };
 constexpr double tiltStep = 0.5, maximumTilt = 6.0;
@@ -46,6 +42,12 @@ juce::String tiltText (double tilt)
 
 juce::String analyzerButtonText (const AnalyzerSettings& settings)
 {
+    if (settings.showSidechain)
+    {
+        if (settings.showPreEq && settings.showPostEq) return "All";
+        if (settings.showPreEq) return "Pre + SC";
+        return settings.showPostEq ? "Post + SC" : "Sidechain";
+    }
     if (settings.showPreEq && settings.showPostEq)
         return "Pre + Post";
     if (settings.showPreEq)
@@ -61,37 +63,32 @@ double nextAnalyzerTilt (double tilt)
     return listedTilts.front();
 }
 
-void AnalyzerPopover::attachTo (PluginFooter& footer, AnalyzerButton& button, juce::Label& label)
+void AnalyzerPopover::attachTo (PluginFooter& footer, AnalyzerButton& button)
 {
-    label.setText ("Analyzer", juce::dontSendNotification);
-    label.setFont (staple::font (size::fs3));
-    label.setColour (juce::Label::textColourId, colour::text2);
-    label.setBorderSize ({});
-    label.setInterceptsMouseClicks (false, false);
-    label.setAccessible (false);
-    footer.addLeft (label, [&label] { return staple::textWidth (label.getFont(), label.getText()); });
+    FooterPopoverFrame::attachTo (button, footer);
     footer.addLeft (button);
-    button.onClick = [this, &button, &label] {
-        if (isOpen()) close();
-        else openFrom (button, label);
-    };
-    onClose = [owner = juce::Component::SafePointer<PluginFooter> (&footer), this] {
-        if (owner != nullptr) owner->addChildComponent (*this);
-    };
-    footer.addChildComponent (*this);
 }
 
-AnalyzerButton::AnalyzerButton() : staple::TextChip (analyzerButtonText ({}), Look::filled)
+AnalyzerButton::AnalyzerButton() : FooterReadout ("Analyzer", {}, {})
 {
-    setName ("Analyzer");
-    setTitle ("Analyzer");
-    setTextIsValue (true);
-    staple::setHelp (*this, "What the spectrum behind the curves shows; click for its settings");
-    setChevron (footerChevron (10.0f));
-    setPadding (buttonPaddingLeft, buttonPaddingRight);
+    staple::setHelp (*this, "Choose the spectrum sources and display settings.", "Analyzer");
+    setInlineLabel ("Analyzer");
+    setChevron (footerChevron (8.0f));
+    updateSources ({});
 }
 
-int AnalyzerButton::getIdealWidth() const { return std::max (buttonMinimumWidth, staple::TextChip::getIdealWidth()); }
+bool AnalyzerButton::updateSources (const AnalyzerSettings& settings)
+{
+    const auto text = analyzerButtonText (settings);
+    if (getButtonText() == text) return false;
+    setButtonText (text);
+    return true;
+}
+
+int AnalyzerButton::getIdealWidth() const
+{
+    return widestIdealWidth ({ "Pre + Post", "Post + SC", "Sidechain" });
+}
 
 // Analyzer Tilt's row: its items run from 6 dB/oct down to Off in 0.5 dB/oct steps, so the up key raises
 // it, as on every row, and a click goes to the next listed value above.
@@ -186,7 +183,7 @@ public:
 };
 
 AnalyzerPopover::AnalyzerPopover (Read read, Write write)
-    : EditorTick::Client (static_cast<juce::Component&> (*this)), readSettings (std::move (read)), writeSettings (std::move (write)),
+    : FooterPopoverFrame (false), readSettings (std::move (read)), writeSettings (std::move (write)),
        showPreEq (std::make_unique<SourceButton> ("Pre", "Analyzer Pre-EQ")),
       showPostEq (std::make_unique<SourceButton> ("Post", "Analyzer Post-EQ")),
       showSidechain (std::make_unique<SourceButton> ("Sidechain", "Analyzer Sidechain")), range ("Analyzer Range", "Range"),
@@ -229,29 +226,12 @@ AnalyzerPopover::AnalyzerPopover (Read read, Write write)
     addAndMakeVisible (*peakHold);
 
     setCardSize (cardWidth, cardHeight);
-    show();
+    followProcessor();
 }
 
 AnalyzerPopover::~AnalyzerPopover() = default;
 
-void AnalyzerPopover::openFrom (juce::Component& button, juce::Component& alignTo)
-{
-    show();
-    open (button, Placement::above);
-    if (auto* layer = getParentComponent(); layer != nullptr && isOpen())
-    {
-        const int left = layer->getLocalArea (&alignTo, alignTo.getLocalBounds()).getX();
-        setTopLeftPosition (left - getCardBounds().getX(), getY());
-    }
-}
-
-void AnalyzerPopover::tick (double)
-{
-    if (isOpen())
-        show();
-}
-
-void AnalyzerPopover::show()
+void AnalyzerPopover::followProcessor()
 {
     const auto settings = readSettings();
     showPreEq->setToggleState (settings.showPreEq, juce::dontSendNotification);

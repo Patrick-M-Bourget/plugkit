@@ -6,8 +6,7 @@
 
 namespace plugkit::loudness
 {
-// The loudness Target the Integrated reading is shown against, and Match aims Gain at. In this order, which never
-// changes, so a session stores it. The Engine doesn't read it.
+// The reference affects display only. Existing session indices must stay in order.
 enum class Target
 {
     streaming,
@@ -16,26 +15,33 @@ enum class Target
     broadcast,
     loudMaster,
     off,
+    custom,
 };
+
+inline constexpr float minCustomLufs = -36.0f, maxCustomLufs = -5.0f, customLufsStep = 0.1f, defaultCustomLufs = -14.0f;
 
 struct TargetInfo
 {
     Target id;
     const char* name;
-    const char* shortName;
     double lufs;
 };
 
-// Host choice order is persisted. Apple Music and Podcast share a level but keep distinct identities.
-inline constexpr std::array<TargetInfo, 6> targets { {
-    { Target::streaming, "Streaming", "Strm", -14.0 },
-    { Target::appleMusic, "Apple Music", "Apple", -16.0 },
-    { Target::podcast, "Podcast", "Pod", -16.0 },
-    { Target::broadcast, "Broadcast", "Bcast", -23.0 },
-    { Target::loudMaster, "Loud master", "Loud", -9.0 },
-    { Target::off, "Off", "", -std::numeric_limits<double>::infinity() },
+inline constexpr std::array<TargetInfo, 7> targets { {
+    { Target::streaming, "Streaming", -14.0 },
+    { Target::appleMusic, "Apple Music", -16.0 },
+    { Target::podcast, "Podcast", -16.0 },
+    { Target::broadcast, "Broadcast", -23.0 },
+    { Target::loudMaster, "Loud master", -9.0 },
+    { Target::off, "Off", -std::numeric_limits<double>::infinity() },
+    { Target::custom, "Custom", defaultCustomLufs },
 } };
 
 inline const TargetInfo& infoOf (Target target) { return targets[static_cast<std::size_t> (target)]; }
+
+inline double targetLufs (Target target, double customLufs)
+{
+    return target == Target::custom ? customLufs : infoOf (target).lufs;
+}
 
 } // namespace plugkit::loudness

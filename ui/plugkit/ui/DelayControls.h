@@ -15,16 +15,23 @@
 
 namespace plugkit::ui::delay
 {
+// The editor calls the host's By Style choice Auto. Keep its automation index.
+inline staple::ChoiceChip::Config timeChangeLabels()
+{
+    const auto name = [] (int i) -> juce::String { return i == 0 ? "Auto" : i == 1 ? "Glide" : "Jump"; };
+    return { .text = name, .item = name };
+}
+
 inline void mountRouting (PluginFooter& footer, FooterSelector& change, FooterSelector& stereo, FooterSelector& start)
 {
-    stereo.setName ("Stereo");
     stereo.chip().setTitle ("Delay Mode");
-    staple::setHelp (change, "Glide to a new time, jump immediately or follow the selected style.", "Time Change");
+    staple::setHelp (change, "Auto follows Style. Tape and Analog glide. Clean and Lo-Fi jump.", "Time Change");
     staple::setHelp (stereo, "Single: one delay. Dual: a Time per side. Ping-Pong: echoes bounce left and right.", "Delay Mode");
     staple::setHelp (start, "Choose which side plays the first Ping-Pong repeat.", "Start Side");
-    footer.addRight (change);
-    footer.addRight (stereo);
+    // Start expands into the free space so a Ping-Pong pick never moves Mode.
     footer.addRight (start);
+    footer.addRight (stereo);
+    footer.addRight (change);
 }
 
 inline void showStartSide (FooterSelector& stereo, FooterSelector& start, bool pingPong)
@@ -78,7 +85,7 @@ inline void configureWheel (staple::Wheel& wheel, juce::RangedAudioParameter& fe
     wheel.setSatellite (feedback, "Feedback", [] (double value) { return valueText::percent (value); },
                         "At zero the first echo still plays. Above 100% or with strong Resonance, repeats can sustain.");
     staple::useUnitEntry (*wheel.satellite(), "%");
-    wheel.setChoiceDots (style, "Style changes saturation, Wow and the By Style time transition. Low Cut and Tone stay where you set them.");
+    wheel.setChoiceDots (style, "Style changes saturation, Wow and the Auto time transition. Low Cut and Tone stay where you set them.");
     tap.setTitle ("Tap tempo");
     staple::setHelp (tap, tapHelp, "Tap tempo");
     wheel.setCornerIcon (staple::Wheel::Corner::lowerLeft, &tap);

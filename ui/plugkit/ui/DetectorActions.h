@@ -1,12 +1,45 @@
 #pragma once
 
-#include "eq/BandParameters.h"
+#include "eq/EqDisplay.h"
+#include "staple/controls/SegmentedSwitch.h"
 #include "plugkit/ShapeDesign.h"
 #include "staple/Help.h"
 #include "staple/controls/IconButton.h"
 
 namespace plugkit::ui::detector
 {
+// Compact compressors keep the same audition target without the view switch.
+// Return the remaining space for controls specific to the selected view.
+inline juce::Rectangle<int> layOutToolbar (juce::Rectangle<int> row, staple::SegmentedSwitch& views,
+                                            staple::IconButton& listen)
+{
+    if (views.isVisible())
+    {
+        const int width = views.idealWidth();
+        views.setBounds (row.removeFromLeft (width).withSizeKeepingCentre (width, views.height));
+        row.removeFromLeft (8);
+    }
+    listen.setBounds (row.removeFromLeft (24));
+    return row;
+}
+
+inline void configureDisplay (eq::EqDisplay& display)
+{
+    display.cardDuringDrag = true;
+    display.setHasFocusOutline (true);
+    display.setDisplayHelp ("Drag a node to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
+}
+
+// Only the filtered key belongs behind the detector curve. A control study
+// without an analysis source should still expose the same editable nodes.
+inline AnalyzerSettings filteredKey (bool hasSource = true)
+{
+    AnalyzerSettings settings;
+    settings.showPreEq = settings.showSidechain = settings.peakHold = false;
+    settings.showPostEq = hasSource;
+    return settings;
+}
+
 // Keep the real compressor and its isolated Gallery study on the same fixed filters.
 inline void configureCompressorBands (eq::BandParameters& bands, juce::RangedAudioParameter& low,
                                       juce::RangedAudioParameter& middle, juce::RangedAudioParameter& high,

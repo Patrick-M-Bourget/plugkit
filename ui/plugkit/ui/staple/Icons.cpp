@@ -71,6 +71,7 @@ const Definition definitions[numIcons] = {
     // pause and restart are plugkit's own, on the same grid and stroke: two bars, and a circle open at the top right
     // with its arrowhead.
     { "pause", 16, 16, "M5.5 3.5 V12.5 M10.5 3.5 V12.5" },
+    { "play", 16, 16, "M5 3 L13 8 L5 13 Z" },
     { "restart", 16, 16, "M13 8 a5 5 0 1 1 -1.46 -3.54 M12 1.75 V4.75 H9" },
     // sync, tap and auto are plugkit's own, on the same grid and stroke, for the toggles above a main knob (Pat,
     // 2026-12-14: buttons on the panel are icons, above the knobs): a metronome with its arm swung right, a tap's
@@ -102,7 +103,8 @@ const Definition definitions[numIcons] = {
     { "compactView", 16, 16, "M2 3 H14 M4 8 H12 V13 H4 Z" },
     { "fullView", 16, 16, "M2 2.5 H14 V13.5 H2 Z M2 6 H14" },
     // Learn uses a four-point glint and a smaller companion. Keep Search and Shimmer distinct.
-    { "learn", 16, 16, "M6.25 3.5 Q6.95 8.3 11.75 9 Q6.95 9.7 6.25 14.5 Q5.55 9.7 0.75 9 Q5.55 8.3 6.25 3.5 Z M12.5 1 V5.5 M10.25 3.25 H14.75" }
+    { "learn", 16, 16, "M6.25 3.5 Q6.95 8.3 11.75 9 Q6.95 9.7 6.25 14.5 Q5.55 9.7 0.75 9 Q5.55 8.3 6.25 3.5 Z M12.5 1 V5.5 M10.25 3.25 H14.75" },
+    { "delta", 16, 16, "M8 1.75 L14.5 14 H1.5 Z" }
 };
 
 const Definition& definitionOf (Icon icon)

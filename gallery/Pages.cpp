@@ -71,6 +71,7 @@
 #include "plugkit/ui/staple/controls/EnvelopeInset.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
+#include "plugkit/ui/DetectorActions.h"
 #include "plugkit/ui/staple/controls/Knob.h"
 #include "plugkit/ui/staple/controls/KnobSideButtons.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
@@ -302,21 +303,40 @@ void iconsPage (PageContext& page)
     s.place (painted, s.stageBounds());
     s.setFixed (true);
 
-    auto& buttons = page.add ("IconButton", controls + "IconButton.h",
-                              "Click to toggle an icon. Hold the snowflake to freeze only while pressed.", 330, 44);
-    int x = 0;
-    for (auto [icon, lit, off] : { std::tuple { staple::Icon::headphones, false, false }, std::tuple { staple::Icon::note, true, false },
-                                   std::tuple { staple::Icon::tap, false, false }, std::tuple { staple::Icon::automatic, true, false },
-                                   std::tuple { staple::Icon::freeze, false, false }, std::tuple { staple::Icon::power, false, true },
-                                   std::tuple { staple::Icon::mirror, false, false } })
+    auto& buttons = page.add ("Icon button states", controls + "IconButton.h",
+                              "Hover or Tab to compare states. Hold the headphones with the mouse or Space. Restart resets the row. This is a silent study.", 480, 60);
+    using staple::Icon;
+    constexpr int cell = 80, side = 24;
+    auto& labels = buttons.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
+        g.setColour (colour::text3);
+        g.setFont (staple::font (t::size::fs1));
+        for (const auto* name : { "Delta", "Sync", "Hold", "Restart", "Power", "Disabled" })
+            g.drawText (name, bounds.removeFromLeft (cell), juce::Justification::centred);
+    });
+    buttons.place (labels, buttons.stageBounds().removeFromBottom (20));
+    const auto reset = [&buttons] {
+        for (auto* component : buttons.stage().getChildren())
+            if (auto* item = dynamic_cast<staple::IconButton*> (component))
+                item->setToggleState (item->getIcon() == Icon::note || item->getIcon() == Icon::power, juce::dontSendNotification);
+    };
+    int x = (cell - side) / 2;
+    for (auto icon : { Icon::delta, Icon::note, Icon::headphones, Icon::restart, Icon::power, Icon::freeze })
     {
-        auto& b = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
-        configureIconExample (b, icon);
-        b.setOffLook (off);
-        b.setToggleState (lit || off, juce::dontSendNotification);
-        buttons.place (b, { x, 9, 26, 26 });
-        x += 44;
+        auto& button = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
+        button.setTitle (button.getName());
+        if (icon == Icon::headphones)
+            plugkit::ui::detector::configureAudition (button, [] (bool) {}, "Hold with the mouse or Space to preview the listening state.");
+        else if (icon == Icon::restart)
+            button.onClick = reset;
+        else
+            configureIconExample (button, icon);
+        button.setOffLook (icon == Icon::power);
+        button.setEnabled (icon != Icon::freeze);
+        buttons.place (button, { x, 8, side, side });
+        if (icon == Icon::delta) buttons.setHoverTarget (button);
+        x += cell;
     }
+    reset();
 }
 
 // Knobs ------------------------------------------------------------------------------------------------------------
@@ -680,7 +700,7 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     {
         choice ("gate_key", "Key", "Trigger from this track or a simulated external sidechain.", keyConfig());
         auto& history = frame.session.editHistory();
-        auto& mode = s.make<FooterSelector> (p.parameter ("gate_mode"), history, "");
+        auto& mode = s.make<FooterSelector> (p.parameter ("gate_mode"), history, "Mode");
         auto& ahead = s.make<gate::Lookahead> (p.parameter ("gate_ahead_on"), p.parameter ("gate_ahead"));
         gate::mountSettings (footer, ahead, mode);
     }
@@ -692,8 +712,8 @@ StudyFrame& mountStudy (PageContext& page, Specimen& s, const juce::String& name
     if (name == "delay1")
     {
         auto& history = frame.session.editHistory();
-        auto& change = s.make<FooterSelector> (p.parameter ("delay_change"), history, "Time Change");
-        auto& stereo = s.make<FooterSelector> (p.parameter ("delay_mode"), history, "");
+        auto& change = s.make<FooterSelector> (p.parameter ("delay_change"), history, "Time Change", delay::timeChangeLabels());
+        auto& stereo = s.make<FooterSelector> (p.parameter ("delay_mode"), history, "Mode");
         auto& start = s.make<FooterSelector> (p.parameter ("delay_start"), history, "Start");
         delay::mountRouting (footer, change, stereo, start);
         s.make<juce::ParameterAttachment> (p.parameter ("delay_mode"), [&stereo, &start] (float mode) {
@@ -821,7 +841,6 @@ std::pair<staple::SlideOutPanel&, staple::ParameterRing&> delayDials (PageContex
     s.place (duck, {});
     s.place (channels, {});
     auto& panel = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "RELEASE", "", "");
-    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     s.stage().addChildComponent (panel);
     auto& tab = s.make<staple::SectionTab> ("Gate");
     tab.isOn = [&p = page.processor] { return p.parameter ("gate_on").getValue() > 0.5f; };
@@ -952,16 +971,13 @@ plugkit::ui::WetGateBinding& bindWetGate (PageContext& page, Specimen& s, staple
 {
     using namespace plugkit::ui;
     auto& p = page.processor;
-    auto& hold = s.make<staple::ParameterRing> (card.firstKnob(), p.parameter (prefix + "hold"));
-    auto& beats = s.make<staple::ParameterRing> (card.firstKnob(), p.parameter (prefix + "hold_note"));
-    auto& sync = s.make<staple::IconButton> ("Gate Hold Sync", staple::Icon::note);
     const bool delay = prefix == "delay_";
     WetGateBinding::Parameters params { p.parameter (delay ? "gate_on" : "reverb_gate"),
                                        p.parameter (delay ? "delay_gate_threshold" : "reverb_threshold"),
-                                       p.parameter (prefix + "release"), nullptr, &p.parameter (prefix + "gate_auto") };
-    auto& binding = s.make<WetGateBinding> (card, power, params, edits);
-    binding.bindHold (hold, beats, sync, p.parameter (prefix + "hold_sync"), p.parameter (prefix + "hold_note"));
-    return binding;
+                                       p.parameter (prefix + "release"), p.parameter (prefix + "gate_auto"),
+                                       p.parameter (prefix + "hold"), p.parameter (prefix + "hold_note"),
+                                       p.parameter (prefix + "hold_sync") };
+    return s.make<WetGateBinding> (card, power, params, edits);
 }
 
 // Each live session retains its own simulated playhead. This never edits a plugin parameter.
@@ -1279,11 +1295,7 @@ void analyzerControl (Specimen& s, GalleryProcessor& processor, preview::EqOutpu
     auto& button = s.make<AnalyzerButton>();
     if (! footer) button.setName ("Analyzer study");
     auto refresh = [source = juce::Component::SafePointer<AnalyzerButton> (&button), &processor, footer] {
-        if (! source) return;
-        const auto text = analyzerButtonText (processor.analyzer);
-        if (source->getButtonText() == text) return;
-        source->setButtonText (text);
-        if (footer) footer->resized();
+        if (source && source->updateSources (processor.analyzer) && footer) footer->resized();
     };
     refresh();
     output.refreshAnalyzer.push_back (refresh);
@@ -1294,15 +1306,12 @@ void analyzerControl (Specimen& s, GalleryProcessor& processor, preview::EqOutpu
     });
     if (! footer) popover.setName ("Analyzer study settings");
     if (footer)
-        popover.attachTo (*footer, button, s.make<juce::Label>());
+        popover.attachTo (*footer, button);
     else
     {
-        s.place (button, bounds);
-        s.setOnShown ([&button, &popover] { popover.openFrom (button, button); });
-        button.onClick = [&button, &popover] {
-            if (popover.isOpen()) popover.close();
-            else popover.openFrom (button, button);
-        };
+        popover.FooterPopoverFrame::attachTo (button, s.stage());
+        s.place (button, bounds.withWidth (button.getIdealWidth()));
+        s.setOnShown ([&button] { if (! button.isOpen()) button.onClick(); });
     }
 }
 
@@ -1405,10 +1414,10 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, std::shared_ptr<p
 {
     constexpr int width = preview::Editor::width, height = preview::Editor::height;
     const bool footer = frame != nullptr;
-    auto& s = footer ? page.add ("Plugin footer in context", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
-                                "Open the quality summary for processing options. Drag In or Out for level. Click Out for pan, Mix and Auto Gain. The last two icons switch views and set UI scale.", width, height)
+    auto& s = footer ? page.add ("Plugin footer   /   Simulated limiter", "PluginFooter.h  +  OutputReadout.h  +  ViewSwitch.h  +  UiScaleMenu.h",
+                                "Open the quality summary for processing options. Drag In or Out for level. Click Out for pan, Mix and Unity. The last two icons switch views and set UI scale.", width, height)
                      : page.add ("limiter1   /   Simulated editor", "EditorShell + HeaderBar + LimiterDisplay + LimiterStrip + PluginFooter",
-                        "Switch to Compact to focus on Gain and Ceiling. Level, VU and Loudness stay available in both layouts. This study uses a simulated stereo loop.", width, height);
+                        "Adjust Clip on Gain and drag Ceiling on OUT in either layout. Level, VU and Loudness share the same simulated stereo loop.", width, height);
     if (! frame) frame = std::make_shared<preview::Frame> (page.processor, 1.0f);
     auto& editor = s.keep (frame);
     s.place (editor, { 0, 0, width, height });
@@ -1420,6 +1429,23 @@ std::shared_ptr<preview::Frame> editorPage (PageContext& page, std::shared_ptr<p
         s.setOnShown ([&editor, &target] { editor.editor.helpStrip().showHelpOf (&target); });
     editor.editor.history.tick (0);
     return frame;
+}
+
+// Both studies drive the same transient monitor controls as the assembled editor.
+// The controls live in different specimens, so guard the return path during teardown.
+void mirrorMonitor (juce::Button& study, juce::Button& editor)
+{
+    const auto sync = [copy = juce::Component::SafePointer<juce::Button> (&study), &editor] {
+        if (! copy) return;
+        copy->setToggleState (editor.getToggleState(), juce::dontSendNotification);
+        staple::setHelp (*copy, staple::helpTextOf (editor), editor.getTitle());
+    };
+    sync();
+    editor.onClick = [commit = std::move (editor.onClick), sync] {
+        commit();
+        sync();
+    };
+    study.onClick = [&study, &editor] { editor.setToggleState (study.getToggleState(), juce::sendNotificationSync); };
 }
 
 void footerPage (PageContext& page)
@@ -1434,7 +1460,7 @@ void footerPage (PageContext& page)
         auto& s = page.add ("Footer selector", "FooterSelector.h  +  ChoiceChip.h",
                             "Choose a limiter Style here or in the editor below. Each Style sets Attack and Release together.", 290, 56);
         auto& history = s.keep (frame).session.editHistory();
-        auto& style = s.make<FooterSelector> (page.parameter ("limiter_style"), history, "",
+        auto& style = s.make<FooterSelector> (page.parameter ("limiter_style"), history, "Style",
             FooterSelector::presetChoice ({ .choose = preview::chooseStyle (preview::parameters (page.processor), history) }));
         limiterFooter::configureStyle (style);
         place (s, style, style.getIdealWidth());
@@ -1442,35 +1468,27 @@ void footerPage (PageContext& page)
     }
     {
         auto& s = page.add ("Input and Output", "PluginFooter.h  +  OutputPopover.h",
-                            "Click In for trim and balance or Out for gain, pan, Mix and Auto Gain. Drag a readout to adjust level. Double-click to reset it.", 460, 284);
+                            "Open Out for gain, pan and Mix. The equals sign toggles Unity on Limiter1. Close Out to see its indicator.", 460, 284);
         auto& strip = s.make<PluginFooter> (page.processor, page.processor.parameterState(), s.keep (frame).session, preview::Editor::limiterFooter (page.processor));
+        auto& unity = s.make<OutputToggle> ("Unity", std::nullopt, "=");
+        strip.outputPopover().setMonitorToggle (unity);
+        mirrorMonitor (unity, frame->editor.display.unityButton());
+        strip.refresh();
         strip.viewSwitch().onPicked = [&editor = frame->editor] { editor.applyUiScale(); };
         strip.uiScaleMenu().onPicked = [&editor = frame->editor] (int) { editor.applyUiScale(); };
         s.place (strip, s.stageBounds().removeFromBottom (t::layout::footerHeight));
         s.setOnShown ([&strip] { if (! strip.outputReadout().isOpen()) strip.outputReadout().onClick(); });
     }
     {
-        auto& s = page.add ("Inline toggle", "PillButton.h  /  setCompact",
-                            "Switch Unity on in the editor below for a level comparison. Delta uses the same control.", 290, 56);
+        auto& s = page.add ("Delta", controls + "IconButton.h",
+                            "Click the triangle to hear what limiting removes. Click again to stop. The editor below follows this switch.", 290, 56);
         auto& editor = s.keep (frame).editor;
-        auto& unity = editor.display.unityButton();
-        auto& button = s.make<staple::PillButton> ("Unity On");
-        button.setCompact (std::nullopt);
+        auto& button = s.make<staple::IconButton> ("Delta", staple::Icon::delta);
+        button.setTitle ("Delta");
         button.setClickingTogglesState (true);
-        place (s, button, button.idealWidth());
-        // Follow the editor after it has committed both the state and the caption.
-        // A shared Value alone can coalesce two rapid clicks before the label updates.
-        auto mirror = [study = juce::Component::SafePointer<staple::PillButton> (&button), &unity] {
-            if (! study) return;
-            study->setToggleState (unity.getToggleState(), juce::dontSendNotification);
-            study->setButtonText (unity.getButtonText());
-        };
-        mirror();
-        unity.onClick = [commit = std::move (unity.onClick), mirror] {
-            commit();
-            mirror();
-        };
-        button.onClick = [&button, &unity] { unity.setToggleState (button.getToggleState(), juce::sendNotificationSync); };
+        button.setIconSize (editor.display.deltaButton().getIconSide());
+        place (s, button, editor.display.deltaButton().getWidth());
+        mirrorMonitor (button, editor.display.deltaButton());
         s.setHoverTarget (button);
     }
     {
@@ -1494,7 +1512,7 @@ void faderStudy (PageContext& page)
     using namespace plugkit::ui;
     using preview::PreviewPeak;
     auto& s = page.add ("Faders and loudness meters", "LimiterDisplay + FaderColumn + DisplayTray + LoudnessPanel",
-                        "Independent stereo test signal. Set Gain and Ceiling, then open LUFS to compare horizontal and vertical readings.", 846, 326);
+                        "Independent stereo test signal. Set Gain and Ceiling, then open LUFS to inspect measured loudness.", 716, 326);
     auto& session = s.make<Session> (page.processor, page.processor.parameterState(), preview::Editor::configForGallery (page.processor));
     auto& feed = s.make<preview::LoudnessFeed> (page.processor);
     auto& source = s.make<preview::PreviewHistory> (page.processor);
@@ -1521,15 +1539,11 @@ void faderStudy (PageContext& page)
     ceiling.setTray ("LUFS");
     s.place (gain, { 0, 0, 106, 284 });
     s.place (ceiling, { 631, 0, 84, 320 });
-    auto& standing = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .targetShortName = [&feed] { return feed.shortName(); } });
-    auto& lying = s.make<LoudnessPanel> (feed, LoudnessPanel::Config { .orientation = LoudnessPanel::Orientation::lying,
-                                                                                           .targetShortName = [&feed] { return feed.shortName(); } });
-    for (auto* panel : { &standing, &lying })
-        s.make<preview::LoudnessBindings> (*panel, feed, session.editHistory());
-    s.place (standing, { 733, 0, LoudnessPanel::standingWidth, 320 });
-    auto& tray = s.make<staple::DisplayTray> ("Horizontal loudness");
+    auto& lying = s.make<LoudnessPanel> (feed);
+    s.make<LoudnessTargetBinding> (lying, feed.target, feed.custom, session.editHistory());
+    auto& tray = s.make<staple::DisplayTray> ("Loudness");
     s.place (tray, plot);
-    tray.setContent (&lying, { 452, LoudnessPanel::lyingHeight });
+    tray.setContent (&lying, { 494, 240 });
     tray.onToggled = [&ceiling] (bool open) { ceiling.setTrayOpen (open); };
     ceiling.onTrayToggled = [&tray] (bool open) { tray.setOpen (open, true); };
     const bool open = page.state == State::hover;
@@ -1549,13 +1563,9 @@ void limiterPage (PageContext& page)
     auto* programme = frame ? &frame->editor.programme : descendant<LoudnessPanel> (*page.liveEditor);
     auto* display = frame ? &frame->editor.display : descendant<LimiterDisplay> (*page.liveEditor);
     if (! programme || ! display) { jassertfalse; return; }
-    choiceStudy (page, programme->readingChip(), "limiter1   /   Loudness reading", "LoudnessPanel.h  +  ChoiceChip.h",
-                 "Choose the main loudness reading. Momentary covers 400 ms, Short Term covers 3 seconds and Integrated measures since reset.");
-    choiceStudy (page, programme->scaleChip(), "limiter1   /   Loudness scale", "LoudnessPanel.h  +  ChoiceChip.h",
-                 "Choose +9 or +18 for headroom above the target. Absolute uses a fixed scale. Changing the scale leaves the target alone.");
     {
         auto& s = page.add ("limiter1   /   Quality", "ui/plugkit/ui/QualityPopover.h",
-                            "Check latency at 48 kHz as you change True Peak, oversampling or Lookahead. Dither and shaping undo together.", 292, 256);
+                            "Check latency at 48 kHz as you adjust Lookahead and oversampling. Dither and shaping undo together.", 292, 298);
         const auto parameter = [&page] (const char* id) -> juce::RangedAudioParameter& {
 #if defined (PLUGKIT_GALLERY_EDITORS)
             if (page.liveStudies) return page.liveStudies->bindings.at (id).product;
@@ -1574,25 +1584,40 @@ void limiterPage (PageContext& page)
 #endif
         jassert (session != nullptr);
         auto& history = session->editHistory();
+        auto& study = page.add ("limiter1   /   Loudness", "LoudnessPanel.h",
+                                "Integrated measures the pass. Inspect Short Term history or drag the target line to change the reference without changing Gain.", 780, 272);
+        auto& loud = study.make<LoudnessPanel> (programme->loudnessSource());
+        loud.setName ("Loudness study");
+        study.make<LoudnessTargetBinding> (loud, parameter ("limiter_target"), parameter ("limiter_custom_target"), history);
+        study.place (loud, study.stageBounds());
+        struct FollowLoudness : EditorTick::Client
+        {
+            FollowLoudness (LoudnessPanel& from, LoudnessPanel& to) : Client (static_cast<juce::Component&> (to)), original (from), copy (to) {}
+            void tick (double) override
+            {
+                copy.setMonitor (original.getMonitor());
+                copy.setShowMomentary (original.showsMomentary());
+            }
+            LoudnessPanel &original, &copy;
+        };
+        study.make<FollowLoudness> (*programme, loud);
         QualityPopover::Parameters p { parameter ("true_peak"), parameter ("oversampling"), parameter ("dither"),
                                        parameter ("shaping"), parameter ("dc_filter"), &parameter ("lookahead"), rate };
-        auto& button = s.make<FooterReadout> ("Quality", "Quality", "Open limiter quality settings");
-        s.place (button, { 80, 216, 202, 28 });
         auto& popup = s.make<QualityPopover> (p, history);
-        limiterFooter::attachQuality (button, popup, s.stage());
+        auto& button = popup.readout();
+        s.place (button, { 80, 258, 202, 28 });
+        popup.attachTo (button, s.stage());
         s.setOnShown ([&button] { if (! button.isOpen()) button.onClick(); });
         auto& undo = s.make<staple::PillButton> ("Undo");
-        s.place (undo, { 8, 218, 66, 24 });
+        s.place (undo, { 8, 260, 66, 24 });
         staple::setHelp (undo, "Undo the last edit in the limiter preview or its studies.", "Undo");
         undo.onClick = [&history] { history.undo(); };
-        for (auto* param : { &p.peak, &p.oversampling, &p.depth })
-            s.make<juce::ParameterAttachment> (*param, [&popup, &button] (float) { popup.updateReadout (button); });
     }
     {
         const int width = t::layout::editorMediumWidth;
         const int height = 232;
         auto& s = page.add ("limiter1   /   Gain and processing controls", "ui/plugkit/ui/LimiterStrip.h",
-                            "Use the double chevron beside Lookahead to show or hide Attack and Release. A toggles Auto Release. Option-drag Gain to lower Ceiling as Gain rises.",
+                            "Adjust Clip on the small dial attached to Gain. The A beside Release toggles Auto. Alt/Option-drag Gain to lower Ceiling as Gain rises.",
                             width, height + 2);
         const auto params = preview::parameters (page.processor);
         auto& strip = s.make<LimiterStrip> (params, display->ceilingLine());
@@ -1600,7 +1625,6 @@ void limiterPage (PageContext& page)
         s.place (holder, s.stageBounds());
         holder.addAndMakeVisible (strip);
         strip.setSize (width, strip.idealHeight());
-        strip.setTimingOpen (true);
         s.onFit = [&s, &strip, &holder, width, height] (int available) {
             const int shown = std::min (width, available);
             const float scale = static_cast<float> (shown) / static_cast<float> (width);
@@ -1882,7 +1906,6 @@ void reverbPage (PageContext& page)
             s.make<juce::ParameterAttachment> (page.parameter (id), update);
         update (0);
         auto& card = s.make<staple::SlideOutPanel> (-60, 0, "Gate Release", "RELEASE", "", "");
-        card.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
         auto& gate = s.make<staple::IconButton> ("Gate", Icon::power);
         s.stage().addChildComponent (card);
         auto& tab = s.make<staple::SectionTab> ("Gate");
@@ -1904,7 +1927,7 @@ void reverbPage (PageContext& page)
             s.setOnShown ([&tab] { tab.setOpen (true); });
         }
         auto& binding = bindWetGate (page, s, card, gate, edits, "reverb_");
-        binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck, page.parameter ("reverb_duck"));
+        binding.bindSectionBypass (page.parameter ("reverb_gate_bypass"), duck);
         if (frame) fitStudy (s, *frame, width, height);
         else fitLinkedStudy (s, width, height);
     }
@@ -2003,7 +2026,7 @@ void eqPage (PageContext& page)
     {
         auto& s = page.add ("eq1   /   Analyzer", "ui/plugkit/ui/AnalyzerPopover.h",
                             "Change Pre, Post or Tilt here or in the EQ footer. Both displays follow the same settings.", 286, 310);
-        analyzerControl (s, page.processor, output, { 13, 270, 132, 28 });
+        analyzerControl (s, page.processor, output, { 13, 270, 0, 28 });
     }
     // Share one six-band exercise across the three editable examples. The
     // production EQ and the signed-range demonstration keep their own bands.
@@ -2320,9 +2343,7 @@ void compressorDetection (PageContext& page, const CompressorState& model)
     staple::markOverlayLayer (s.stage());
     auto& edit = s.make<eq::BandEditing> (model->bands, model->history);
     auto& display = s.make<eq::EqDisplay> (*model, edit);
-    display.cardDuringDrag = true;
-    display.setHasFocusOutline (true);
-    display.setDisplayHelp ("Drag a node to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
+    plugkit::ui::detector::configureDisplay (display);
     s.place (display, s.stageBounds());
 
 }
@@ -2469,7 +2490,7 @@ const std::vector<PageInfo>& pages()
 #if defined (PLUGKIT_GALLERY_NOISE1)
         { "noise1", "noise1", "Learn a noise profile, reduce hum and hiss, then inspect the removed signal.", [] (PageContext&) {}, true },
 #endif
-        { "Plugin footer", "footer", "Linked controls and one simulated editor. For production behaviour, open the plugin page.", footerPage },
+        { "Plugin footer", "footer", "Compare production footers. The separate studies below use a simulated limiter.", footerPage },
         { "Switches and tabs", "switches", "Section tabs, the view selector, switches, pills, chips and section icons.", switchesPage },
         { "Tooltips", "tooltips", "Compare editable hover values with the explanation in the help strip.", tooltipsPage },
         { "Meters", "meters", "Stereo VU, peak, RMS and gain reduction. Find the In and Out trays under Plugin footer.", metersPage },

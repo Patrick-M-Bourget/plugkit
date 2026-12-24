@@ -39,8 +39,11 @@ TEST_CASE ("A footer selector is its label, then its choice, the label gap apart
 {
     Footer f;
     auto& box = f.selector.chip();
-    CHECK (f.selector.getIdealWidth() == labelWidth() + tokens::footer::labelGap + box.widestIdealWidth());
-    CHECK (box.getBounds() == juce::Rectangle<int> (labelWidth() + tokens::footer::labelGap, 0, box.widestIdealWidth(), tokens::footer::itemHeight));
+    CHECK (f.selector.getIdealWidth() == box.widestIdealWidth());
+    CHECK (box.getBounds() == f.selector.getLocalBounds());
+    CHECK (box.getInlineLabel() == "Placement");
+    for (int x : { 14, labelWidth() + 20, box.getWidth() - 16 })
+        CHECK (f.selector.getComponentAt (x, box.getHeight() / 2) == &box);
     CHECK (box.getButtonText() == "Stereo");
     CHECK (box.getTitle() == f.parameter (TestProcessor::placementId).getName (100));
     // The box carries the name; the label is drawn and takes no focus.
@@ -112,7 +115,7 @@ TEST_CASE ("A selector keeps its padding, value and down chevron on a transparen
     CHECK (f.selector.getName() == "Placement");
 
     const float text = juce::GlyphArrangement::getStringWidth (staple::font (tokens::size::fs3, staple::Weight::medium), "Stereo");
-    CHECK (box.getIdealWidth() == static_cast<int> (std::ceil (text + 12.0f + 10.0f + 10.0f + 10.0f)));
+    CHECK (box.getIdealWidth() == static_cast<int> (std::ceil (text + static_cast<float> (labelWidth() + tokens::footer::labelGap) + 12.0f + 10.0f + 8.0f + 10.0f)));
 
     auto* handler = box.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
@@ -138,7 +141,9 @@ TEST_CASE ("A selector keeps its padding, value and down chevron on a transparen
     const auto hovered = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, true, false); });
     CHECK (resting.getPixelAt (3, h / 2).isTransparent());
     CHECK (hovered.getPixelAt (3, h / 2) == tokens::colour::fill1);
+    CHECK (plainBox.getAccessibilityHandler()->getCurrentState().isCollapsed());
     plainBox.openMenu();
+    CHECK (plainBox.getAccessibilityHandler()->getCurrentState().isExpanded());
     REQUIRE (host.settleUntil ([] { return harness::openMenu() != nullptr; }));
     const auto opened = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
     CHECK (opened.getPixelAt (3, h / 2).getAlpha() > hovered.getPixelAt (3, h / 2).getAlpha());
@@ -149,6 +154,7 @@ TEST_CASE ("A selector keeps its padding, value and down chevron on a transparen
         const auto closed = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, false, false); });
         return closed.getPixelAt (3, h / 2).isTransparent();
     }));
+    CHECK (plainBox.getAccessibilityHandler()->getCurrentState().isCollapsed());
     plainBox.setEnabled (false);
     const auto disabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { plainBox.paintButton (g, true, false); });
     CHECK (disabled.getPixelAt (3, h / 2).isTransparent());
@@ -167,11 +173,11 @@ TEST_CASE ("A footer selector's label dims with its box")
                 strongest = std::max (strongest, static_cast<int> (image.getPixelAt (x, y).getAlpha()));
         return strongest;
     };
-    const auto enabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.paint (g); });
+    const auto enabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.chip().paintButton (g, false, false); });
     CHECK (strongestInLabel (enabled) > 0x90);
 
     f.selector.setEnabled (false);
     CHECK (f.selector.chip().isEnabled() == false);
-    const auto disabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.paint (g); });
+    const auto disabled = harness::paintImage (w, h, [&] (juce::Graphics& g) { f.selector.chip().paintButton (g, false, false); });
     CHECK (strongestInLabel (disabled) < 0x50);
 }

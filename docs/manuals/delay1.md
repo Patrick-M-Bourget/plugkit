@@ -9,7 +9,7 @@ See [Shared controls](shared.md) for preset handling, editing values, comparison
 ## Quick start
 
 1. Insert Delay1 on a vocal or guitar. Loop a short phrase with a gap at the end so you can hear each repeat.
-2. Choose **Tape** with the dots on the Time wheel. On a stereo track, choose **Single** in the footer. Click **Out** to set the blend for your routing.
+2. Choose **Tape** with the dots on the Time wheel. On a stereo track, set **Mode** to **Single** in the footer. Click **Out** to set the blend for your routing.
 
     - **Insert** — start with **Mix** near 20%.
     - **Effects return** — set Mix to 100% and adjust the send level. Recheck Mix after loading a preset.
@@ -34,13 +34,13 @@ The seven controls run from Pitch, Diffuse and Feel through the Time wheel to To
 - **Tap tempo**, at the lower left of the wheel, sets the interval from repeated clicks. With Sync on, it picks the closest available note. Pause for more than two seconds to start a new count. Tapping also updates the other side in Dual.
 - **Feedback**, the upper-right satellite, controls recirculation. At zero you still hear the first echo. Near 100% the tail can be very long. Above 100% the repeats can grow. Strong Resonance can sustain an echo even below 100%. Reduce monitoring level before trying extreme values.
 - Use the **Style dots** on the Time wheel or focus them and use the arrow keys to choose Clean, Tape, Analog or Lo-Fi. Style changes saturation and how Wow moves. Switch styles to compare them with the same Low Cut and Tone settings. Loading a factory preset recalls its own filters.
-- **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. By Style uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
+- **Time Change** sets what you hear when the time moves. Glide bends pitch. Jump crossfades to the new rhythm. **Auto** (By Style in the host) uses Glide for Tape and Analog, Jump for Clean and Lo-Fi.
 
 In the Gallery’s **Stereo** mode, the [Visualizer study](images/delay1-linked.png) shares edits with the live editor. Use the live footer to choose routing. Select **2 bars dotted** with Sync on. Drag the **BPM** readout in the Visualizer study to 60. The [Time helper](images/delay1-tempo60.png) shows that the note lasts 12 seconds and the delay plays at 8 seconds. Double-click the tempo to return to 120 BPM. The same note now plays at 6 seconds.
 
 ### Stereo and the Time ring
 
-On a stereo track, open **Single** beside **Time Change** in the footer. The menu shows the current routing. In Ping-Pong, **Start** appears next to it. **Key** stays beside Input at the left.
+On a stereo track, open **Mode** beside **Time Change** in the footer. The menu shows the current routing. In Ping-Pong, **Start** appears immediately to its left. **Key** stays beside Input at the left.
 
 | Stereo setting | What plays | What to adjust |
 | --- | --- | --- |
@@ -91,7 +91,7 @@ In the Gallery, choose **External** in the plugin footer. Set the Gallery’s **
 
 Open **Gate** above the last knob and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
 
-- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats.
+- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats. Each remembers its last setting. With the ring focused, press F2 and enter `250 ms` in free time or `1/8` in Sync.
 - **Auto**. Click **A** to follow the key automatically. Hold sets the duration and determines the release time. Threshold and the Release face dim. The Hold ring and note icon remain active. Turn off A to return to your saved manual settings.
 
 For a quarter-note delay, try a dotted quarter-note Hold to let the first repeat through after a short phrase. At 120 BPM this keeps the gate open for 750 ms. Synced Hold stays within 10–1,000 ms. If the end sounds abrupt, switch off Auto and lengthen Release. Older sessions start in Manual with a 10 ms Hold.
@@ -141,7 +141,7 @@ These are initial settings for a new instance. Presets may change them.
 
 | Parameter | Range or choices | Initial setting |
 | --- | --- | --- |
-| Style / Stereo / Time Change | Four styles / three routings / three transitions | Tape / Single / By Style |
+| Style / Mode / Time Change | Four styles / three routings / three transitions | Tape / Single / Auto |
 | Time per side | 1–4,000 ms or 1/64 to 2 bars with straight, dotted and triplet variants | Sync on, dotted eighth, 375 ms stored |
 | Feedback / Mix | 0–200% / 0–100% | 40% / 30% |
 | Feel / Spread | −20 to +20 ms / 0–25 ms | 0 / 0 ms |

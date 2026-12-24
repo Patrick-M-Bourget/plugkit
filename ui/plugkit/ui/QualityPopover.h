@@ -2,12 +2,14 @@
 
 #include "plugkit/ui/FooterPopoverFrame.h"
 #include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/PopoverSlider.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace plugkit::ui
 {
@@ -39,8 +41,10 @@ public:
     plugkit::ui::FooterSelector& ditherSelector() { return dither; }
     staple::PillButton& dcFilterButton() { return dcFilter; }
 
+    PopoverSlider& lookaheadSlider() { return lookahead; }
+
     juce::String summary() const;
-    bool updateReadout (FooterReadout&) const;
+    FooterReadout& readout() { return trigger; }
     const juce::String& latencyText() const { return latency; }
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -54,6 +58,9 @@ public:
 
 private:
     void followProcessor() override;
+    void updateReadout();
+
+    FooterReadout trigger { "Quality", "Quality", "Set Lookahead, True Peak, oversampling, dither and DC filtering. Check latency here." };
 
     Parameters parameters;
     juce::String latency;
@@ -64,6 +71,9 @@ private:
     plugkit::ui::FooterSelector oversampling, dither;
     staple::PillButton dcFilter { "DC Filter" };
     std::unique_ptr<juce::ButtonParameterAttachment> dcFilterAttachment;
+    PopoverSlider lookahead { PopoverSlider::Fill::fromLeft, "Lookahead" };
+    std::unique_ptr<juce::SliderParameterAttachment> lookaheadAttachment;
+    std::vector<std::unique_ptr<juce::ParameterAttachment>> readings;
 };
 
 // Show the peak mode, oversampling and active dither depth. DC stays in the popover.

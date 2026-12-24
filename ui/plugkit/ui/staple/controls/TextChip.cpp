@@ -43,6 +43,13 @@ void TextChip::setChevron (Chevron newLook)
     repaint();
 }
 
+void TextChip::setInlineLabel (juce::String label, int column)
+{
+    inlineLabel = std::move (label);
+    labelSpace = std::max (column, textWidth (font (fontSize), inlineLabel));
+    repaint();
+}
+
 void TextChip::setPadding (float left, float right)
 {
     paddingLeft = left;
@@ -76,9 +83,9 @@ int TextChip::widestIdealWidth (const juce::StringArray& texts) const
 
 int TextChip::idealWidthFor (const juce::String& text) const
 {
-    float width = juce::GlyphArrangement::getStringWidth (textFont(), text) + paddingLeft + paddingRight;
+    float width = juce::GlyphArrangement::getStringWidth (textFont(), text) + labelExtent() + paddingLeft + paddingRight;
     if (chevron)
-        width += chevron->gap + chevron->size;
+        width += innerGap (chevron->gap) + chevron->size;
     return static_cast<int> (std::ceil (width));
 }
 
@@ -100,7 +107,7 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const float alpha = enabledAlpha (*this);
     const auto bounds = getLocalBounds().toFloat();
-    const bool expanded = chevron && (chevron->expanded || menuOpen);
+    const bool expanded = isExpanded();
     if (chevron)
     {
         // Expanded footer trays draw their own continuous fill behind the readout.
@@ -123,24 +130,37 @@ void TextChip::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.fillRoundedRectangle (bounds, tokens::size::r2);
     }
 
-    const auto ink = fixedInk.value_or (look == Look::filled || highlighted || down || expanded || getToggleState() ? colour::text1 : colour::text2)
+    const auto ink = fixedInk.value_or (inlineLabel.isNotEmpty() || look == Look::filled || highlighted || down || expanded || getToggleState() ? colour::text1 : colour::text2)
                          .withMultipliedAlpha (alpha);
     auto area = bounds.withTrimmedLeft (paddingLeft).withTrimmedRight (paddingRight);
+    if (labelSpace > 0)
+    {
+        g.setFont (font (fontSize));
+        g.setColour (colour::text2.withMultipliedAlpha (alpha));
+        g.drawText (inlineLabel, area.removeFromLeft (labelExtent()), juce::Justification::centredLeft, false);
+    }
+    const auto value = shownText();
     if (chevron)
     {
+        const auto content = std::ceil (juce::GlyphArrangement::getStringWidth (textFont(), value)) + innerGap (chevron->gap) + chevron->size;
+        area.setWidth (std::min (area.getWidth(), content));
         const auto arrow = (expanded || down) && isEnabled() ? staple::LookAndFeel::accent (*this, ink).withMultipliedAlpha (alpha) : ink;
         drawIcon (g, chevron->icon, area.removeFromRight (chevron->size).withSizeKeepingCentre (chevron->size, chevron->size),
                   arrow.withMultipliedAlpha ((expanded || highlighted || down) && isEnabled() ? 0.95f : chevron->alpha));
-        area.removeFromRight (chevron->gap);
+        area.removeFromRight (innerGap (chevron->gap));
     }
     g.setFont (textFont());
     g.setColour (ink);
-    g.drawText (shownText(), area,
+    g.drawText (value, area,
                 justification.value_or (chevron ? juce::Justification::centredLeft : juce::Justification::centred), true);
 }
 
 std::unique_ptr<juce::AccessibilityHandler> TextChip::createAccessibilityHandler()
 {
+    if (chevron)
+        return accessibility::handler (*this, juce::AccessibilityRole::button,
+                                       [this] { return textIsValue ? getButtonText() : juce::String(); },
+                                       [this] { triggerClick(); }, [this] { return isExpanded(); });
     if (! textIsValue)
         return juce::Button::createAccessibilityHandler();
     return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return getButtonText(); }, [this] { triggerClick(); });

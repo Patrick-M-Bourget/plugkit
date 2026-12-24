@@ -39,6 +39,8 @@ TEST_CASE_METHOD (Controls, "Shared quality menu keeps shaping on Off and undoes
     QualityPopover::Parameters params { p ("true_peak"), p ("oversampling"), p ("dither"), p ("shaping"), p ("dc_filter") };
     QualityPopover panel (params, history);
     auto& chip = panel.ditherSelector().chip();
+    auto& readout = panel.readout();
+    CHECK (readout.getButtonText() == panel.summary());
     CHECK (chip.getWantsKeyboardFocus());
     CHECK (chip.menu().getNumItems() == 7);
     chip.pick (2);
@@ -46,6 +48,8 @@ TEST_CASE_METHOD (Controls, "Shared quality menu keeps shaping on Off and undoes
     CHECK (staple::choiceOf (params.depth) == 2);
     CHECK (staple::choiceOf (params.shaping) == 2);
     CHECK (qualityText (params).contains ("24 bit"));
+    CHECK (readout.getButtonText() == panel.summary());
+    CHECK (readout.getDescription().contains ("dither 24 bit"));
     chip.pick (0);
     CHECK (history.undoSteps() == 2);
     CHECK (staple::choiceOf (params.depth) == 0);
@@ -55,6 +59,8 @@ TEST_CASE_METHOD (Controls, "Shared quality menu keeps shaping on Off and undoes
     history.undo();
     CHECK (staple::choiceOf (params.depth) == 0);
     CHECK (staple::choiceOf (params.shaping) == 1);
+    CHECK (readout.getButtonText() == panel.summary());
+    CHECK (readout.getDescription().contains ("dither off"));
 }
 
 TEST_CASE_METHOD (Controls, "Reverb Tail keeps each visible node individually reachable")
@@ -196,94 +202,86 @@ TEST_CASE_METHOD (Controls, "Shared reverb views follow onset, decay, width, hit
 
 TEST_CASE_METHOD (Controls, "The shared limiter strip keeps the same Gain wheel when Compact hides fine tuning")
 {
-    LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("lookahead"), p ("limiter_attack"),
+    LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("limiter_attack"),
         p ("limiter_release"), p ("transient_link"), p ("release_link"), p ("inflate_effect"), p ("inflate_curve"),
-        p ("clip"), p ("auto_release"), p ("true_peak"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
+        p ("clip"), p ("auto_release"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
     CeilingLine ceiling (params.ceiling);
     LimiterStrip strip (params, ceiling);
+    strip.setVisible (true);
+    auto* clip = strip.gain().satellite();
+    REQUIRE (clip != nullptr);
+    CHECK (clip->getGlyph() == staple::Icon::clip);
+    CHECK (clip->parseTypedValue ("Off") == 0.0);
+    CHECK (clip->parseTypedValue ("1.5 dB") == 1.5);
+    CHECK_FALSE (clip->parseTypedValue ("1.5 ms").has_value());
+    CHECK (strip.knob ("clip") == nullptr);
+    CHECK (strip.knob ("lookahead") == nullptr);
     processor.set ("inflate_effect", 35);
     processor.set ("clip", 1.5f);
     auto* gain = &strip.gain().knob();
     for (bool compact : { false, true, false })
     {
         strip.setCompact (compact);
-        strip.setSize (compact ? 184 : 1100, compact ? 340 : strip.idealHeight());
+        strip.setSize (compact ? strip.gain().idealWidth() : 1100, compact ? 340 : strip.idealHeight());
         CHECK (strip.gain().getBounds().getCentreX() == strip.getWidth() / 2);
         CHECK (strip.gain().isVisible());
-        CHECK (strip.timingButton().isVisible() == ! compact);
+        CHECK (strip.gain().satellite() == clip);
+        CHECK (strip.gain().satelliteValueText() == "1.5 dB");
+        CHECK (strip.getComponentAt (strip.getLocalPoint (clip, clip->getLocalBounds().getCentre())) == clip);
+        CHECK (strip.autoReleaseButton().isVisible() == ! compact);
         CHECK (strip.releaseLinkRing().isVisible() == ! compact);
         CHECK (strip.curveRing().isVisible() == ! compact);
-        CHECK (strip.knob ("lookahead")->isVisible() == ! compact);
+        CHECK (strip.knob ("limiter_attack")->isVisible() == ! compact);
         CHECK (strip.getLocalBounds().contains (strip.gain().getBounds()));
         if (compact)
         {
             CHECK (strip.getDescription().contains ("Inflate 35%"));
-            CHECK (strip.getDescription().contains ("Clip 1.5 dB"));
-            REQUIRE (strip.tabOrder().size() == 1);
+            CHECK_FALSE (strip.getDescription().contains ("Clip"));
+            REQUIRE (strip.tabOrder().size() == 2);
+            CHECK (strip.tabOrder().back() == clip);
             CHECK (strip.tabOrder().front() == gain);
         }
         else
         {
             CHECK (strip.getDescription().isEmpty());
-            CHECK (strip.knob ("lookahead")->getRight() < strip.gain().getX());
+            CHECK (strip.knob ("limiter_attack")->getRight() < strip.gain().getX());
             CHECK_FALSE (strip.releaseLinkRing().getBounds().intersects (strip.curveRing().getBounds()));
         }
     }
 }
 
-TEST_CASE_METHOD (Controls, "Limiter Timing stays anchored to Lookahead and describes the editable base release")
+TEST_CASE_METHOD (Controls, "Limiter Attack and Release flank Gain with Auto beside the editable base release")
 {
-    LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("lookahead"), p ("limiter_attack"),
+    LimiterStrip::Parameters params { p ("limiter_gain"), p ("ceiling"), p ("limiter_attack"),
         p ("limiter_release"), p ("transient_link"), p ("release_link"), p ("inflate_effect"), p ("inflate_curve"),
-        p ("clip"), p ("auto_release"), p ("true_peak"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
+        p ("clip"), p ("auto_release"), dynamic_cast<juce::AudioParameterChoice&> (p ("limiter_style")) };
     CeilingLine ceiling (params.ceiling);
     juce::Component root;
     root.setSize (960, 640);
     LimiterStrip strip (params, ceiling);
     root.addAndMakeVisible (strip);
     strip.setBounds (0, 340, 960, strip.idealHeight());
-    auto& timing = strip.timingButton();
-    const auto anchor = strip.knob ("lookahead")->getBounds();
-    CHECK (timing.getBounds().getCentreX() < anchor.getCentreX());
-    CHECK (timing.getBounds().getCentreY() < anchor.getCentreY());
-    CHECK (timing.getWantsKeyboardFocus());
-    CHECK (timing.getIcon() == staple::Icon::dynamicsOpen);
-    const auto wheel = strip.gain().getBounds();
-    timing.onClick();
+    auto& automatic = strip.autoReleaseButton();
+    auto& attack = *strip.knob ("limiter_attack");
     auto& release = *strip.knob ("limiter_release");
-    auto* panel = dynamic_cast<staple::SlideOutPanel*> (release.getParentComponent());
-    REQUIRE (panel != nullptr);
-    REQUIRE (strip.timingOpen());
-    CHECK (panel->isVisible());
-    CHECK_FALSE (panel->hasThreshold());
-    CHECK (panel->getNumChildComponents() == 3);
-    CHECK (&panel->firstKnob() == &strip.knob ("limiter_attack")->knob());
-    CHECK (&panel->secondKnob() == &release.knob());
-    CHECK (strip.getLocalBounds().contains (panel->getBounds()));
-    CHECK (panel->getRight() <= anchor.getX());
-    CHECK (strip.knob ("lookahead")->getBounds() == anchor);
-    CHECK (strip.gain().getBounds() == wheel);
-    CHECK (strip.getLocalPoint (&release, juce::Point<int> (0, release.labelTop())).y == strip.gain().getY() + strip.gain().labelTop());
-    strip.setSize (1100, strip.idealHeight());
-    CHECK (strip.timingOpen());
-    CHECK (panel->getRight() < strip.knob ("lookahead")->getX());
+    REQUIRE (release.getParentComponent() == &strip);
+    for (int width : { 960, 1100 })
+    {
+        strip.setSize (width, strip.idealHeight());
+        CHECK (attack.getRight() <= strip.gain().getX());
+        CHECK (release.getX() >= strip.gain().getRight());
+        CHECK (release.getY() + release.labelTop() == strip.gain().getY() + strip.gain().labelTop());
+        CHECK (automatic.getBounds() == staple::Wheel::cornerBounds (release.knob(), strip, staple::Wheel::Corner::upperRight));
+        CHECK (strip.getComponentAt (automatic.getBounds().getCentre()) == &automatic);
+    }
     release.knob().setValue (175.0, juce::sendNotificationSync);
     for (const bool active : { false, true })
     {
         processor.set ("auto_release", active ? 1.0f : 0.0f);
         CHECK (release.knob().isEnabled());
         CHECK (release.hintText().contains ("base time") == active);
-        const auto help = staple::helpAt (&timing).text;
-        CHECK (help == timing.getDescription());
-        CHECK (help.contains ("175 ms"));
-        CHECK (help.contains (active ? "Auto Release on" : "Auto Release off"));
+        CHECK (staple::helpAt (&automatic).text.startsWith (active ? "On." : "Off."));
     }
-    CHECK (strip.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
-    CHECK_FALSE (strip.timingOpen());
-    CHECK_FALSE (panel->isVisible());
-    strip.setCompact (true);
-    strip.setTimingOpen (true);
-    CHECK_FALSE (strip.timingOpen());
 }
 
 TEST_CASE_METHOD (Controls, "Shared limiter monitor follows speed, ceiling edits and monitor states")
@@ -313,7 +311,7 @@ TEST_CASE_METHOD (Controls, "Shared limiter monitor follows speed, ceiling edits
         CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
         display.ceilingLine().setValue (-4.0, juce::sendNotificationSync);
         CHECK (juce::roundToInt (p ("ceiling").convertFrom0to1 (p ("ceiling").getValue())) == -4);
-        for (auto* button : { &display.unityButton(), &display.deltaButton() })
+        for (auto* button : std::initializer_list<juce::Button*> { &display.unityButton(), &display.deltaButton() })
         {
             button->setToggleState (true, juce::dontSendNotification);
             button->onClick();

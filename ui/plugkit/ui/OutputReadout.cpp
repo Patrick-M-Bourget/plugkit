@@ -4,6 +4,8 @@
 #include "OutputReadout.h"
 
 #include "ValueText.h"
+#include "staple/Fonts.h"
+#include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
 
 #include <algorithm>
@@ -29,8 +31,30 @@ OutputReadout::OutputReadout (bool input)
 
 int OutputReadout::preferredWidth() const
 {
-    return std::max ({ staple::tokens::footer::outputWidth, idealWidthFor (prefix + getButtonText()),
-                       widestIdealWidth ({ prefix + outputReadoutText (-99.9), prefix + outputReadoutText (99.9), prefix + outputReadoutText (-std::numeric_limits<double>::infinity()) }) });
+    return std::max ({ staple::tokens::footer::outputWidth, idealWidthFor (getButtonText()),
+                       widestIdealWidth ({ outputReadoutText (-99.9), outputReadoutText (99.9), outputReadoutText (-std::numeric_limits<double>::infinity()) }) });
+}
+
+void OutputReadout::setMonitorActive (bool active)
+{
+    if (! monitorSlot)
+    {
+        monitorSlot = true;
+        setPadding (20.0f, 6.0f);
+        if (auto* parent = getParentComponent()) parent->resized();
+    }
+    if (monitoring == active) return;
+    monitoring = active;
+    repaint();
+}
+
+void OutputReadout::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    FooterReadout::paintButton (g, highlighted, down);
+    if (! monitoring) return;
+    g.setColour (staple::LookAndFeel::accent (*this, staple::tokens::colour::curveMain));
+    g.setFont (staple::font (staple::tokens::size::fs4, staple::Weight::semiBold));
+    g.drawText ("=", getLocalBounds().removeFromLeft (20), juce::Justification::centred);
 }
 
 void OutputReadout::makeDraggable()

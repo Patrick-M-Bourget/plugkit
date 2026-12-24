@@ -15,6 +15,45 @@ namespace
 namespace colour = tokens::colour;
 } // namespace
 
+IconSurface::IconSurface (juce::Button& owner) : button (owner)
+{
+    hover.apply = [this] (float) { button.repaint(); };
+}
+
+void IconSurface::stateChanged()
+{
+    const float target = button.isEnabled() && button.isOver() ? 1.0f : 0.0f;
+    if (button.isShowing()) hover.towards (target);
+    else hover.jump (target);
+}
+
+juce::Colour IconSurface::paint (juce::Graphics& g, bool highlighted, bool down, bool toggle, bool active,
+                                juce::Colour rest, juce::Colour accent)
+{
+    const float alpha = enabledAlpha (button);
+    const bool enabled = button.isEnabled();
+    down = enabled && down;
+    // A static preview may request an explicit state without pointer events.
+    const float target = highlighted ? 1.0f : 0.0f;
+    const float over = ! enabled ? 0.0f : down ? 1.0f : juce::exactlyEqual (target, hover.target()) ? hover.value() : target;
+    if (accent == colour::curveMain) accent = LookAndFeel::accent (button, accent);
+    const auto tint = active ? accent : colour::surface1;
+    const float fill = active ? 0.12f : toggle ? colour::surface1.getFloatAlpha() : 0.0f;
+    const float line = active ? 0.26f : toggle ? colour::line1.getFloatAlpha() : 0.0f;
+    if (toggle || active || over > 0.0f)
+    {
+        const auto bounds = button.getLocalBounds().toFloat().reduced (down ? 1.5f : 0.5f);
+        g.setColour (tint.withAlpha (alpha * (fill + over * (down ? 0.04f : 0.08f))));
+        g.fillRoundedRectangle (bounds, tokens::size::r2);
+        g.setColour (tint.withAlpha (alpha * (line + over * 0.13f)));
+        g.drawRoundedRectangle (bounds, tokens::size::r2, 1.0f);
+    }
+    if (rest == colour::curveMain) rest = LookAndFeel::accent (button, rest);
+    const auto ink = active ? accent.interpolatedWith (colour::text1, over * 0.18f)
+                            : rest.interpolatedWith (colour::text1, over);
+    return ink.withMultipliedAlpha (alpha);
+}
+
 IconButton::IconButton (const juce::String& name, Icon i) : juce::Button (name), icon (i)
 {
     setHasFocusOutline (true);
@@ -76,25 +115,29 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const float iconSide = getIconSide();
     const auto iconArea = square.withSizeKeepingCentre (iconSide, iconSide);
 
+    const bool power = icon == Icon::power;
+    const bool global = power && isColourSpecified (juce::TextButton::textColourOnId);
+    const bool disclosure = icon == Icon::dynamicsOpen || icon == Icon::dropdown || icon == Icon::chevronUp;
+    const bool toggle = ! disclosure && (power || getClickingTogglesState() || momentary || auditionVisibility || hold.enabled);
     juce::Colour ink;
-    const bool localPower = icon == Icon::power && ! isColourSpecified (juce::TextButton::textColourOnId);
-    if (isOff())
+    if (global && isOff())
     {
-        const auto tint = localPower ? colour::fill1 : findColour (juce::TextButton::buttonOnColourId);
-        g.setColour (lit (tint, highlighted, down).withMultipliedAlpha (alpha));
+        // The global bypass keeps its fixed alert colours, independent of theme.
+        g.setColour (lit (findColour (juce::TextButton::buttonOnColourId), highlighted && isEnabled(), down && isEnabled())
+                         .withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (square, tokens::size::r2);
-        ink = lit (localPower ? colour::text3 : findColour (juce::TextButton::textColourOnId), highlighted, down);
+        ink = findColour (juce::TextButton::textColourOnId).withMultipliedAlpha (alpha);
     }
-    else if (localPower && (offLook || isLit()))
-        ink = lit (staple::LookAndFeel::accent (*this, colour::curveMain), highlighted, down);
-    else if (isLit())
-        ink = lit (litColour == colour::curveMain ? staple::LookAndFeel::accent (*this, litColour) : litColour, highlighted, down);
     else
-        ink = highlighted || down ? colour::text1 : restColour;
+    {
+        const bool active = isLit() || (power && ! global && offLook && ! isOff());
+        ink = surface.paint (g, highlighted, down, toggle, active && ! disclosure,
+                             disclosure && active ? litColour : restColour, litColour);
+    }
     const juce::Graphics::ScopedSaveState saved (g);
     if (iconRotation != 0.0f)
         g.addTransform (juce::AffineTransform::rotation (iconRotation, iconArea.getCentreX(), iconArea.getCentreY()));
-    drawIcon (g, icon, iconArea, ink.withMultipliedAlpha (alpha));
+    drawIcon (g, icon, iconArea, ink);
 }
 
 // An audition belongs to the input that started it. JUCE's ordinary click

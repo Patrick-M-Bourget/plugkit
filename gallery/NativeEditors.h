@@ -2,6 +2,7 @@
 
 #include "Gallery.h"
 #include <map>
+#include <optional>
 #include "plugkit/ui/Session.h"
 
 namespace staple { class HeroControl; class SlideOutPanel; }
@@ -34,6 +35,7 @@ struct LiveSessions
             if (scratch != juce::File()) scratch.deleteRecursively();
         }
     };
+    std::function<std::optional<PaletteChoices> (const juce::String&)> paletteFor;
     bool monoInput = false;
     std::map<juce::String, Instance> products;
 };
@@ -83,5 +85,6 @@ struct LiveStudies
     std::unique_ptr<GalleryProcessor> studies;
 };
 std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String&, LiveSessions*);
+void addNativeFooters (PageContext&, LiveSessions*, std::function<void()> reflow);
 void addNativeEditor (PageContext&, LiveStudies&, std::function<void()> reflow);
 }

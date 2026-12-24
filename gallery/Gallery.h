@@ -30,6 +30,7 @@ enum class State
     disabled
 };
 const char* nameOf (State state);
+void applyGalleryPalette (juce::LookAndFeel& look, PaletteChoices choices);
 
 // One piece on a page: a card with the piece's name, its header and a line on what it is for, over a stage where the
 // piece lives. The page's builder makes the piece with make (the specimen owns it), puts it on the stage with place, and

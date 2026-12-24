@@ -1,5 +1,7 @@
 # Seven plugins, one set of habits
 
+**Approved footer revision** · [Footer and dropdown implementation plan](FOOTER-HARMONIZATION.md) supersedes earlier footer layouts and rollout order in this document. Gallery 466 is the reference before implementation.
+
 **Implementation update** · [Gallery 455 verification, product tasks and remaining release checks](SUITE-UX-VERIFICATION.md). The proposal below records the Gallery 407 baseline. Use the [current manuals](manuals/README.md) for operating instructions.
 
 **Final consolidation proposal · PlugKit and the seven production editors · Gallery 407 baseline**
@@ -17,7 +19,7 @@ A musician should be able to get a useful result from the first large control, h
 | Delay1 | Know which time the ring edits. Find Duck without help. Understand what a style change resets. | Time wheel, satellite, dots, Trail, taps and feedback behaviour. | Shared time controls |
 | Reverb1 | Distinguish filtering from frequency-dependent decay. Find Duck in the same place as Delay1. | Space blending, Decay, Size, Tail, Room and Field. | Shared time controls and layer clarity |
 | EQ1 | Distinguish local band edits, dynamic activity and total Gain Scale. Keep the card accessible at the edges. | Graph-first opening, precise band work, individual band colour and per-band key. | Protect the reference |
-| Limiter1 | Follow Gain to GR to delivered peak. Recognize monitoring and the basis for Match before committing. | Gain-first operation, Ceiling line, Level, VU and Loudness, Full and Compact. | High consequence, little rearrangement |
+| Limiter1 | Follow Gain to GR to delivered peak. Check monitoring and compare Integrated with Target. | Gain-first operation, Ceiling line, Level, VU and Loudness, Full and Compact. | High consequence, little rearrangement |
 | Noise1 | Choose hum, room noise or spill quickly. Know whether a profile is valid, requested or actually processing. | Three independent stages, seven knobs, two local drawers. | Workflow and recovery |
 | PlugKit | Learn the same gestures, placement and state rules once. Review each product in one authoritative window. | Native shared controls, actual processors, isolated examples, theme experiments. | Largest engineering leverage |
 
@@ -43,27 +45,15 @@ A musician should be able to get a useful result from the first large control, h
 | Footer | In and routing at left. Processing setup near Out. View when available, then UI Scale. | Secondary navigation bars and permanent explanatory copy. |
 | Helper | One quiet line for the focused or hovered target, including why a setting is unavailable. | Duplicate floating explanations. Essential signal warnings stay visible with help closed. |
 
-### Final footer map
+### Approved footer map
 
-Read each row left to right. All rows start with **In** and end with **Out**, the optional Full/Compact icon and **Scale**. The space between the two groups is intentional. The table uses representative settings. Do not force every value to carry its category name.
-
-| Product | After In | Before Out, left to right | Responsive rule |
-|---|---|---|---|
-| Comp1 | Key Internal | Zero Latency · Clean · Stereo | Retain placement glyph. On mono remove Stereo and remember the choice. |
-| Gate1 | Key Internal | Lookahead Off · Gate | Keep power physically paired with Lookahead. Remove “Mode” before Gate/Duck. |
-| Delay1 | Key Internal | Time Change · Single | Ping-Pong adds Start directly after routing. Dual puts Left/Right by the time control. |
-| Reverb1 | Key Internal | Leave open | Space is chosen on the wheel. No second style menu. |
-| EQ1 | Analyzer Pre + Post | Gain Scale 100% | Keep ±dB on its graph axis. No global Key. |
-| Limiter1 | Unity · Delta · Display | Quality summary · Style | Display includes OUT scale in every view and history speed only in Level. |
-| Noise1 | Leave open | Quality Monitor · active delay · Algorithm | Tie delay to effective quality and reserve space for the pending state. |
-
-**Fit before moving controls.** Reserve edge controls and listening states, tighten selector padding and gaps, then use explicit value-preserving summaries only as needed. Keep accessible names and keyboard order stable.
+Use the [seven product rows and fit rules](FOOTER-HARMONIZATION.md) as the single implementation reference. Integrate the label, value and chevron into one target. Keep In and Out anchored, with optional View and UI Scale on the right. Compare all seven live rows on the Gallery footer page.
 
 **Latency has three meanings.** A processing mode is selectable, lookahead is an editable time and host delay is a measured consequence. Keep them distinct. Comp1 shows mode in the footer and actual delay in its existing processing popover. Gate1 shows enabled Lookahead and its setting, with the fixed host cost in help. Limiter1 reports effective latency in Quality. Noise1 keeps active delay visible because recording versus spectral cleanup is a primary decision. No permanent zero-delay badge in the other three.
 
 ### In, Out and comparison
 
-Use the existing matched small knobs in both trays. Drag the readout to trim, click to open, double-click or Home to reset that trim. Opening the other tray closes the first. Retain Input balance on its ring. Out contains gain, balance ring, L/R or M/S, polarity, Auto Gain and the single Mix knob. Reserve the Output readout for manual trim. Use the current Auto indication and helper to show the compensation separately.
+Use the existing matched small knobs in both trays. Drag the readout to trim, click to open, double-click or Home to reset that trim. Opening the other tray closes the first. Retain Input balance on its ring. Out contains gain, balance ring, L/R or M/S, polarity, Auto Gain (Unity in Limiter1) and the single Mix knob. Reserve the Output readout for manual trim. Use the current Auto indication and helper to show the compensation separately.
 
 Make **Mix** discoverable without adding a second knob. On Delay1 and Reverb1 use the existing output readout label **Out / Mix** at normal width. Keep the number explicitly in dB. Use “Out” at constrained widths, with “Output and Mix” as the accessible name and first help phrase across the suite. Compare the label against plain Out on a 100% wet return task. Revert if users read the dB number as a mix value.
 
@@ -97,7 +87,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 - **Icons alone** — power, Undo, Redo, arrows, close, audition while held, Freeze, note Sync, Tap, polarity, pause, restart, View, Scale and drawer chevrons. Keep a usable target larger than the artwork and a visible focus treatment.
 - **Icons attached to an owner** — A beside Threshold, Release or Out. Learn sparkle on Comp1 Threshold. Shimmer artwork remains inside its named knob. Use the musical note for sync throughout. Retire the metronome from recommended examples.
 - **Values with context** — Clean, VCA, FET, Opto, Gate, Duck, Single, Dual and Ping-Pong. Preserve a short category when “Internal”, “Left” or “100%” could mean several things. L/R and M/S convey the active balance domain better than a generic stereo symbol.
-- **Words worth keeping** — view names, Copy, preset names, Noise1 Learn and Clear Profile, Match, Unity and Delta. Two persistent monitor switches must be distinguishable without hovering. A headphone alone cannot explain whether a signal will keep playing.
+- **Words worth keeping** — view names, Copy, preset names, Noise1 Learn and and Clear Profile. Two persistent monitor switches must be distinguishable without hovering. A headphone alone cannot explain whether a signal will keep playing.
 - **Menus and drawers** — rounded shared menus with a down marker even if they open upward. Sideways chevrons for inline expansion. A tab opens a local card where the row has no room. Opening any drawer is silent. Escape returns focus. No drawer covers its own opener, current value or critical meter.
 - **Keyboard** — Tab and Shift+Tab follow visible order. Arrows adjust, Shift refines, F2 enters a number, Escape cancels, Home resets where supported. Space toggles power or holds audition according to the target. Keep Return’s established action and describe it. All icons announce owner, state and action.
 
@@ -110,7 +100,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 | Held Key Listen, band Solo or detector audition | Which signal is being heard and which control owns it. | Release, loss of capture, keyboard focus loss, bypass or closing the editor ends the audition as applicable. Retest overlap and precedence. |
 | External key | Distinguish disabled bus from an enabled but silent send. | Choose Internal or reconnect. A disabled bus gives Comp1 and EQ1 no trigger. Gate1 and the time effects leave the gate open and Duck inactive. A silent enabled key can close a gate. |
 | Latched Noise1 Listen Removed | The right meter reads REMOVED. Mix and Auto Gain are suspended for this audition. | Click the same control again. Verify OUT and the expected mix return. |
-| Limiter1 Unity and Delta | Either or both can remain active after closing the editor. Show both active names even with help hidden. | Turn each active mode off. Confirm measurement resumes. Verify the actual rendered audio. |
+| Limiter1 Unity and Delta | Either or both can remain active after closing the editor. Show = beside Out and highlight Δ even with help hidden. | Turn each active mode off. Confirm measurement resumes. Verify the actual rendered audio. |
 | Freeze and Infinite | Freeze holds existing material. Reverb1 Infinite accepts new sound. | Release a held action or unlatch it. Leave Infinite before a finite bounce. Test tails in the target host. |
 | Auto Gain | A persistent processing setting. The method varies by engine. | Toggle A in Out. Resetting manual trim must not disable it. Compare at matched level. |
 
@@ -129,7 +119,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 
 **Compact** — Ratio · **Threshold** · Release. Keep Level, Key Listen, IN, GR and OUT. Make the same footer available. Do not change the host window when selecting a graph.
 
-1. **Clear the graph first.** Move Character and Stereo Placement from Display into Footer, reusing the existing selectors and removing their old focus targets. Order the right group by processing cost, character, affected channels and output. Show “Clean” rather than a second Style label. Keep the placement glyph so Mid/Side processing is distinct from output balance. The choice affects compression and Colour.
+1. **Keep processing setup together.** Use Style, Mode and Quality in that order. Mode affects compression and Colour. Output balance stays in Out. Keep full parameter names in help and remove the closed placement glyph.
 2. **Adopt the central trio.** Current Full puts Release before Threshold and Ratio after it. Move Ratio left and Release right. This matches Compact and Gate1’s first three positions. Test this separately from the footer. Retain the existing order if users make more timing errors without gaining speed finding Ratio.
 3. **Make the main decision simple.** Drag the line or wheel for a fixed threshold. The sparkle learns once from three seconds of active detector signal. Silence pauses it. Timeout or cancellation retains the prior setup. Success preserves Ratio and leaves a fixed threshold. A tracks changing material. No persistent “Manual” text. Keep Auto Release and Auto Gain attached to their own controls.
 4. **Make takeover predictable.** An intentional Threshold move takes over, a Ratio change leaves tracking active. Turning Auto off in the editor captures the current value. Host automation turning it off returns to the stored value. Explain this in the manual and test both paths.
@@ -214,13 +204,13 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 
 ![Current Limiter1](manuals/images/limiter1.png)
 
-**Proposed row** — Lookahead (Timing) · Link (Release Link) · **Gain** · Inflate (Curve) · Clip
+**Proposed row** — Link (Release Link) · Attack · **Gain** (Clip) · Release (Auto) · Inflate (Curve)
 
-1. **Keep Gain primary.** Set Ceiling via its readout in every view or the line in Level. Leave Timing behind Lookahead’s existing chevron with Attack, Release and Auto Release. Keep Style near Quality and announce its Attack/Release changes. No separate Ceiling knob or parallel fader layout.
+1. **Keep Gain primary.** Set Ceiling at OUT or on the Level line. Put Lookahead with latency in Quality. Keep Style near Quality and announce its Attack/Release changes. No separate Ceiling knob or parallel fader layout.
 2. **Preserve DRIVE.** It measures after input trim, optional DC filtering and Gain. Show GR falling from zero and OUT in its delivered units. Keep one deepest reduction tag. Keep scales stationary across Level, VU and Loudness. Switching view must never clear ongoing measurement. VU reference changes display calibration only.
-3. **Protect comparisons.** Keep Unity and Delta visible with explicit On text. OUT follows the heard signal. Measurement can be held for monitoring or paused deliberately. Keep those reasons distinct. Auto Gain offsets Gain on the processed path. Unity is for comparison. Neither is Match.
-4. **Make Match honest.** Retain the command and proposed Gain. Name its basis “Max short term” immediately beside the preview. After three seconds of valid material it uses the loudest short-term reading, not Integrated. Present the reason when unavailable without adding a disabled popup. A real Gain change restarts measurement. Prompt for a fresh full pass.
-5. **Preserve Compact.** Retain Gain, Ceiling, stationary meters, all three measurement views and the active processing summary. No second set of tuning controls. Full remains one icon away. Keep history speed inside Display in Level only. Verify the OUT scale remains accessible in every view and the footer stays stationary.
+3. **Protect comparisons.** Show active Unity beside Out and highlight Delta beside In. OUT follows the heard signal. Measurement can be held for monitoring or paused deliberately. Keep those reasons distinct. Unity is for comparison.
+4. **Keep measurement independent.** Compare Integrated to Target. Changing Target leaves Gain and elapsed time untouched. Restart after a change in processing for a fresh measurement.
+5. **Preserve Compact.** Retain Gain with Clip, Ceiling, stationary meters, all three measurement views and the active processing summary. No second set of tuning controls. Full remains one icon away. Keep history speed inside Display in Level only. Verify the OUT scale remains accessible in every view and the footer stays stationary.
 
 **Review task** — Raise Gain by 4 dB and compare DRIVE with OUT. Set −1 dBTP. Check held peaks, independent resets, True Peak off and on, VU calibration and positive output trim. Test the final catch at 0% Mix. Compare with Unity and Delta, close and reopen, return to normal, restart and measure Integrated through the entire piece. Verify the exported audio separately.
 
@@ -251,7 +241,7 @@ Presets may change Mix and Auto Gain. Preserve input/output trims, pans, balance
 
 | Gallery area | Final disposition | What must survive |
 |---|---|---|
-| Complete editor and Plugin footer | Merge the generic editor demonstration into Plugin footer. Keep the former route working. | One working shell with linked controls, helper beneath footer, In, Out, selector, inline toggle, View and Scale. |
+| Complete editor and Plugin footer | Keep the previous route and extend Plugin footer with the seven linked production rows. | Compare at actual size, keep isolated controls below, and test state round trips with each product. |
 | Limiter1 | Remove the extra complete simulation when the production editor is available. Move the alternative fader tray out of the product page. | Real Level/VU/Loudness, compact mode, measured controls, Quality and Timing studies. Keep one isolated fader example only if coverage would be lost. |
 | Comp1 and Gate1 | Keep linked control rows and detector studies. Reduce the second complete Gate1 window to the unique timing or trigger exercise. | Production timing values, comparison of fixed and automatic behaviour, inactive node activation, Curve, shared detector interactions. Flag independent timing diagrams. |
 | Delay1 and Reverb1 | Strip duplicate whole-editor framing from visualizer studies. Retire the static loop painter demonstration if the editable view proves all its behaviour. | Controllable simulated tempo, short and long tails, style/space, satellites, taps, EQ layers, routing, Freeze and Gate edge cases. |

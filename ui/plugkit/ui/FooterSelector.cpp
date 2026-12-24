@@ -46,13 +46,15 @@ staple::ChoiceChip::Config FooterSelector::sidechainKey (const juce::AudioProces
         return full ? "External (no sidechain bus)" : "No bus";
     };
     return { .text = [name] (int index) { return name (index, false); },
-             .item = [name] (int index) { return name (index, true); } };
+             .item = [name] (int index) { return name (index, true); },
+             .reserveValues = { "External" } };
 }
 
 void FooterSelector::initialise()
 {
     setName (label);
-    box.setChevron (staple::TextChip::footerChevron (10.0f));
+    box.setInlineLabel (label);
+    box.setChevron (staple::TextChip::footerChevron (8.0f));
     setFooterPadding (0);
     box.setTextIsValue (true);
     addAndMakeVisible (box);
@@ -61,40 +63,21 @@ void FooterSelector::initialise()
 void FooterSelector::setFooterPadding (int reduction)
 {
     const float delta = static_cast<float> (reduction) * 0.5f;
-    box.setPadding (iconWidth + juce::jmax (4.0f, tokens::footer::selectorPaddingLeft - delta),
-                    juce::jmax (4.0f, tokens::footer::selectorPaddingRight - delta));
+    box.setPadding (juce::jmax (2.0f, tokens::footer::selectorPaddingLeft - delta),
+                    juce::jmax (2.0f, tokens::footer::selectorPaddingRight - delta));
 }
 
-int FooterSelector::labelWidth() const { return juce::jmax (labelColumn, staple::textWidth (labelFont(), label)); }
+int FooterSelector::labelWidth() const { return staple::textWidth (labelFont(), label); }
 
 void FooterSelector::alignLabelsWith (FooterSelector& other)
 {
-    labelColumn = other.labelColumn = juce::jmax (labelWidth(), other.labelWidth());
-    resized();
-    other.resized();
+    const int column = std::max (labelWidth(), other.labelWidth());
+    box.setInlineLabel (label, column);
+    other.box.setInlineLabel (other.label, column);
 }
 
-int FooterSelector::getIdealWidth() const
-{
-    // A DAW can enable the external bus with the editor already open.
-    // Leave room for External even if the selector initially says No bus.
-    const int width = label == "Key" ? juce::jmax (box.widestIdealWidth(), box.widestIdealWidth ({ "External" }))
-                                     : box.widestIdealWidth();
-    return labelWidth() + (labelWidth() > 0 ? tokens::footer::labelGap : 0) + width;
-}
+int FooterSelector::getIdealWidth() const { return box.widestIdealWidth(); }
 
-void FooterSelector::paint (juce::Graphics& g)
-{
-    g.setColour (tokens::colour::text2.withMultipliedAlpha (box.isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
-    g.setFont (labelFont());
-    g.drawText (label, getLocalBounds().withWidth (labelWidth()), juce::Justification::centredLeft, false);
-}
-
-void FooterSelector::resized()
-{
-    auto area = getLocalBounds();
-    area.removeFromLeft (labelWidth() + (labelWidth() > 0 ? tokens::footer::labelGap : 0));
-    box.setBounds (area);
-}
+void FooterSelector::resized() { box.setBounds (getLocalBounds()); }
 
 } // namespace plugkit::ui

@@ -19,7 +19,7 @@ namespace
 {
 namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
-constexpr int gainScaleWidth = 54, readoutPadding = 10, gainScaleGap = 8;
+constexpr int gainScaleWidth = 54, readoutPadding = 10, gainScaleGap = staple::tokens::footer::labelGap;
 
 juce::Font readoutFont() { return staple::font (size::fs3); }
 } // namespace
@@ -44,13 +44,15 @@ juce::String GainScaleReadout::text() const { return valueText::percent (getValu
 
 void GainScaleReadout::paint (juce::Graphics& g)
 {
+    staple::paintSelectorSurface (g, *this, getLocalBounds().toFloat(), isMouseOverOrDragging(), isMouseButtonDown());
     auto area = getLocalBounds().reduced (readoutPadding, 0);
     g.setFont (readoutFont());
     g.setColour (colour::text2.withMultipliedAlpha (staple::enabledAlpha (*this)));
     g.drawText (getName(), area.removeFromLeft (staple::textWidth (readoutFont(), getName())), juce::Justification::centredLeft, false);
     area.removeFromLeft (gainScaleGap);
     g.setColour ((notApplied ? colour::text4 : colour::text1).withMultipliedAlpha (staple::enabledAlpha (*this)));
-    g.drawText (text(), area, juce::Justification::centred, false);
+    g.setFont (staple::font (size::fs3, staple::Weight::medium));
+    g.drawText (text(), area, juce::Justification::centredLeft, false);
 }
 
 void GainScaleReadout::mouseDown (const juce::MouseEvent& e)
@@ -100,7 +102,7 @@ void FooterReadout::setNotApplied (bool n)
 void FooterReadout::setOpen (bool o)
 {
     open = o;
-    repaint();
+    setChevron (footerChevron (8.0f, open));
 }
 
 void FooterReadout::makeDraggable (const juce::String& settingName, const juce::String& tooltip)

@@ -40,10 +40,10 @@ inline LimiterStrip::Parameters parameters (GalleryProcessor& page)
 {
     auto& style = dynamic_cast<juce::AudioParameterChoice&> (page.parameter ("limiter_style"));
     return {
-        page.parameter ("limiter_gain"), page.parameter ("ceiling"), page.parameter ("lookahead"),
+        page.parameter ("limiter_gain"), page.parameter ("ceiling"),
         page.parameter ("limiter_attack"), page.parameter ("limiter_release"), page.parameter ("transient_link"),
         page.parameter ("release_link"), page.parameter ("inflate_effect"), page.parameter ("inflate_curve"),
-        page.parameter ("clip"), page.parameter ("auto_release"), page.parameter ("true_peak"), style };
+        page.parameter ("clip"), page.parameter ("auto_release"), style };
 }
 
 inline std::function<void (int)> chooseStyle (LimiterStrip::Parameters params, EditHistory& history)
@@ -62,7 +62,7 @@ struct PreviewPeak
 // source in limiter1's 16-sample runs, without opening an audio device.
 struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
 {
-    explicit PreviewHistory (GalleryProcessor& p) : processor (p), output (p.parameterState())
+    explicit PreviewHistory (GalleryProcessor& p) : processor (p), output (p.parameterState(), OutputParameterIds::withoutAutoGain())
     {
         input.prepare (48000, 2);
         vu.prepare (48000);
@@ -91,7 +91,7 @@ struct PreviewHistory final : plugkit::ui::LevelHistorySource<PreviewPeak>
                  .oversampling = static_cast<plugkit::Oversampling> (static_cast<int> (plain ("oversampling"))),
                  .lookaheadMs = plain ("lookahead"), .inflateEffect = plain ("inflate_effect") / 100.0,
                  .inflateCurve = plain ("inflate_curve") / 50.0, .clipDb = plain ("clip"),
-                 .unity = unity, .delta = delta, .mix = plain ("mix") / 100.0, .autoGain = output.autoGain() };
+                 .unity = unity, .delta = delta, .mix = plain ("mix") / 100.0 };
     }
     int readLevels (PreviewPeak* dest, int capacity) override
     {
@@ -289,14 +289,13 @@ public:
     static PluginFooter::Config limiterFooter (GalleryProcessor& p)
     {
         OutputPopover::Options options;
-        options.autoGainTooltip = "Compensate the processed path before Mix and the peak catch.";
-        const auto* drive = p.parameterState().getRawParameterValue ("limiter_gain");
-        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options, [drive] { return -drive->load(); });
+        options.ids = OutputParameterIds::withoutAutoGain();
+        return PluginFooter::Config::standardOutput (p.parameterState(), "bypass", options);
     }
     Editor (GalleryProcessor& p, Session& session)
         : PreviewShell (p, session, { "limiter1", "bypass" }), feed (std::make_shared<LoudnessFeed> (p)), source (p), history (*this, source),
           graph (history, &PreviewPeak::output, &PreviewPeak::rightOutput, &PreviewPeak::input, &PreviewPeak::rightInput, p, source.bypass, &PreviewPeak::reduction),
-          programme (*feed, { .orientation = LoudnessPanel::Orientation::lying, .targetShortName = [this] { return feed->shortName(); } }),
+          programme (*feed),
           display (graph, p.parameter ("ceiling"), {
               [this] { return source.unity; }, [this] { return source.delta; }, [] { return false; },
               [this] (bool on) { source.unity = on; }, [this] (bool on) { source.delta = on; } }, &programme),
@@ -308,21 +307,17 @@ public:
               [this] (int channel) { return source.outputPeaks[static_cast<size_t> (channel)]; },
               [this] { return source.truePeak; })),
           strip (parameters (p), display.ceilingLine()),
-          style (p.parameter ("limiter_style"), session.editHistory(), "",
+          style (p.parameter ("limiter_style"), session.editHistory(), "Style",
                  FooterSelector::presetChoice ({ .choose = chooseStyle (parameters (p), session.editHistory()) })),
           sessionRef (session),
-          targets (programme, *feed, session.editHistory()),
+          targets (programme, feed->target, feed->custom, session.editHistory()),
           footer (p, p.parameterState(), session, limiterFooter (p)),
-          qualityParameters { p.parameter ("true_peak"), p.parameter ("oversampling"), p.parameter ("dither"),
-                              p.parameter ("shaping"), p.parameter ("dc_filter"), &p.parameter ("lookahead"), [] { return 48000.0; } },
-          qualityCard (qualityParameters, session.editHistory()),
+          qualityCard ({ p.parameter ("true_peak"), p.parameter ("oversampling"), p.parameter ("dither"),
+                         p.parameter ("shaping"), p.parameter ("dc_filter"), &p.parameter ("lookahead"), [] { return 48000.0; } },
+                       session.editHistory()),
           followBypass (p.parameter ("bypass"), [this] (float value) { source.bypass.store (value); })
     {
-        plugkit::ui::limiterFooter::mountSettings (footer, quality, qualityCard, style);
-        for (auto* parameter : { &qualityParameters.peak, &qualityParameters.oversampling, &qualityParameters.depth })
-            readings.push_back (std::make_unique<juce::ParameterAttachment> (*parameter, [this] (float) {
-                if (qualityCard.updateReadout (quality)) footer.resized();
-            }));
+        plugkit::ui::limiterFooter::mountSettings (footer, qualityCard, style);
         followBypass.sendInitialUpdate();
         source.display = &display;
         source.loudness = feed.get();
@@ -356,12 +351,9 @@ public:
     LimiterStrip strip;
     FooterSelector style;
     Session& sessionRef;
-    LoudnessBindings targets;
+    plugkit::ui::LoudnessTargetBinding targets;
     PluginFooter footer;
-    QualityPopover::Parameters qualityParameters;
-    FooterReadout quality { "Quality", "Quality", "Set True Peak, oversampling, dither and DC filtering." };
     QualityPopover qualityCard;
-    std::vector<std::unique_ptr<juce::ParameterAttachment>> readings;
     juce::ParameterAttachment followBypass;
 };
 

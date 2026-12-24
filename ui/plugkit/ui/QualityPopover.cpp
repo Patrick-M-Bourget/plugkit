@@ -1,5 +1,7 @@
 #include "QualityPopover.h"
 #include "FooterReadout.h"
+#include "ValueText.h"
+#include "staple/controls/ParseValue.h"
 #include "plugkit/TwoStageLimiter.h"
 #include "plugkit/ui/staple/Fonts.h"
 
@@ -93,6 +95,11 @@ QualityPopover::QualityPopover (Parameters p, EditHistory& history)
       dither (p.depth, history, "Dither", ditherChip (p, history))
 {
     setTitle ("Quality");
+    trigger.setInlineLabel ("Quality");
+    // Keep the compact summary and its accessible description current even while closed.
+    for (auto* param : { &p.peak, &p.oversampling, &p.depth })
+        readings.push_back (std::make_unique<juce::ParameterAttachment> (*param, [this] (float) { updateReadout(); }));
+    updateReadout();
     for (auto* pill : { &truePeak, &dcFilter })
     {
         pill->setClickingTogglesState (true);
@@ -110,10 +117,23 @@ QualityPopover::QualityPopover (Parameters p, EditHistory& history)
         addAndMakeVisible (*c);
         c->setExplicitFocusOrder (++order);
     }
+    if (p.lookahead)
+    {
+        lookaheadAttachment = std::make_unique<juce::SliderParameterAttachment> (*p.lookahead, lookahead);
+        lookahead.describe (*p.lookahead);
+        lookahead.setArrowSteps (0.1, 0.01);
+        lookahead.setEditableReadout (true);
+        lookahead.textFromValueFunction = [] (double ms) { return valueText::time (ms, { .belowTenMs = 2 }); };
+        staple::useUnitEntry (lookahead, "ms");
+        staple::setHelp (lookahead, "Drag the track or click the value to enter 0–5 ms. Longer times add latency.", "Lookahead");
+        addAndMakeVisible (lookahead);
+        lookahead.setExplicitFocusOrder (++order);
+    }
     oversampling.alignLabelsWith (dither);
     const int width = std::max ({ 210, truePeak.idealWidth() + rowGap + dcFilter.idealWidth(),
                                   oversampling.getIdealWidth(), dither.getIdealWidth() });
     const int rows = staple::PillButton::height + staple::tokens::footer::itemHeight * 2 + rowGap * 2
+                   + (p.lookahead ? PopoverSlider::height + rowGap : 0)
                    + (p.lookahead && p.sampleRate ? latencyHeight + rowGap : 0);
     constexpr int edge = staple::tokens::popover::edge;
     setCardSize (width + 2 * (padding + edge), rows + 2 * (padding + edge));
@@ -133,6 +153,8 @@ void QualityPopover::resized()
     oversampling.setBounds (area.removeFromTop (staple::tokens::footer::itemHeight));
     area.removeFromTop (rowGap);
     dither.setBounds (area.removeFromTop (staple::tokens::footer::itemHeight));
+    if (parameters.lookahead)
+        lookahead.setBounds (area.withTrimmedTop (rowGap).removeFromTop (PopoverSlider::height));
 }
 
 void QualityPopover::followProcessor()
@@ -169,18 +191,17 @@ void QualityPopover::paint (juce::Graphics& g)
 
 juce::String QualityPopover::summary() const { return qualityText (parameters); }
 
-bool QualityPopover::updateReadout (FooterReadout& readout) const
+void QualityPopover::updateReadout()
 {
     const auto text = summary();
-    if (text == readout.getButtonText()) return false;
+    if (text == trigger.getButtonText()) return;
 
     const auto oversamplingText = staple::choiceOf (parameters.oversampling) == 0
                                     ? juce::String ("off") : parameters.oversampling.getCurrentValueAsText().replace ("x", " times");
     const auto ditherText = staple::choiceOf (parameters.depth) == 0 ? juce::String ("off") : parameters.depth.getCurrentValueAsText();
-    readout.setDescription (juce::String (parameters.peak.getValue() >= 0.5f ? "True Peak on" : "True Peak off")
+    trigger.setDescription (juce::String (parameters.peak.getValue() >= 0.5f ? "True Peak on" : "True Peak off")
                             + ", oversampling " + oversamplingText + ", dither " + ditherText);
-    readout.setButtonText (text);
-    return true;
+    trigger.setButtonText (text);
 }
 
 juce::String qualityText (const QualityPopover::Parameters& p)

@@ -149,6 +149,11 @@ void PluginFooter::tick (double)
     if (popover)
     {
         juce::StringArray details;
+        if (auto* monitor = popover->monitorToggle())
+        {
+            output.setMonitorActive (monitor->getToggleState());
+            details.add (monitor->getTitle() + (output.monitorActive() ? " monitoring on. Open Out to switch it off" : " available in Out"));
+        }
         if (reading.parallel)
             details.add ("Parallel compression on: Dry is mixed in");
         if (! reading.notApplied && std::isfinite (reading.correctionDb) && std::abs (reading.correctionDb) >= 0.05)
@@ -171,12 +176,20 @@ void PluginFooter::tick (double)
     output.setNotApplied (reading.notApplied);
 }
 
+bool PluginFooter::isNarrow() const
+{
+    // Below 784 logical pixels the four-choice Compact row needs smaller insets.
+    return getWidth() < 784;
+}
+
 void PluginFooter::resized()
 {
     namespace footer = staple::tokens::footer;
-    // At the smallest Compact sizes reclaim only outside whitespace and the
-    // space between the two view icons. Input and output retain full precision.
-    const bool narrow = getWidth() < staple::tokens::layout::editorSmallWidth * 3 / 4;
+    // Compress whitespace at small logical sizes. Both trims retain full precision.
+    const bool narrow = isNarrow();
+    const float inset = narrow ? 2.0f : 6.0f;
+    input.setPadding (inset, inset);
+    output.setPadding (inset + (output.hasMonitorSlot() ? 14.0f : 0.0f), inset);
     const int edgeGap = narrow ? 4 : footer::gap;
     auto row = getLocalBounds().reduced (narrow ? 4 : footer::inset, 0);
     row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
@@ -192,7 +205,7 @@ void PluginFooter::resized()
     if (inputPanel)
     {
         input.setBounds (row.removeFromLeft (input.preferredWidth()));
-        row.removeFromLeft (footer::gap);
+        row.removeFromLeft (edgeGap);
     }
     layoutItems (row);
 }
@@ -216,6 +229,11 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
                 ++selectors;
                 selector->setFooterPadding (0);
             }
+            else if (auto* readout = dynamic_cast<FooterReadout*> (item.component))
+            {
+                const float inset = isNarrow() ? 2.0f : 6.0f;
+                readout->setPadding (inset, inset);
+            }
             item.width = item.idealWidth();
             total += item.width;
         }
@@ -223,7 +241,7 @@ void PluginFooter::layoutItems (juce::Rectangle<int> row)
 
     // Spend whitespace before shortening a value. Measure again after padding
     // changes because selectors clamp their insets to keep glyphs legible.
-    const int deficit = total + count * footer::gap - available;
+    const int deficit = total + count * minimumGap - available;
     if (deficit > 0 && selectors > 0)
     {
         const int trim = (deficit + selectors - 1) / selectors;

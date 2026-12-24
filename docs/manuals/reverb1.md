@@ -95,7 +95,7 @@ If the reverb is boomy from the first reflection, raise Low Cut or use Tone & EQ
 
 Turn the outer ring of **Width** to raise **Duck**. When the key plays, the reverb recedes. Listen for the sound coming back between phrases. The dot marks the amount you set and the brighter arc shows the current reduction. At 100%, a strong key can reduce the wet level by 24 dB. Double-click the ring for zero. Duck works even with Gate off.
 
-Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/reverb1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
+Click **Key** or its value beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/reverb1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
 Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. The right meter changes from **OUT** to **KEY** while you listen. If it reads KEY but stays empty, check the send level and routing in your DAW. Release Space or move focus with Tab to hear the mix again and restore **OUT**. The effect keeps running while you listen. Loading a preset or restoring a session ends Key Listen and Freeze, even during a hold. Release and press again to start a new hold.
 
@@ -107,7 +107,7 @@ In the Gallery, choose **External** in the plugin footer. Set the Gallery’s **
 
 Open **Gate** above Width and click the power icon. Watch the key level behind the threshold fader. The gate passes the wet sound while the key is strong and closes when it falls below the threshold. Gate power leaves Duck, Width and Mix unchanged.
 
-- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats.
+- **Manual**. With **A** off, drag the fader to set Threshold. The outer ring of **Release** sets Hold, the time the gate stays open before the fade. The face sets how quickly it fades. Use the note icon to switch Hold between milliseconds and beats. Each remembers its last setting. With the ring focused, press F2 and enter `250 ms` in free time or `1/8` in Sync.
 - **Auto**. Click **A** to follow the key automatically. Hold sets the duration and determines the release time. Threshold and the Release face dim. The Hold ring and note icon remain active. Turn off A to return to your saved manual settings.
 - **Older sessions**. If the drawer says **Restore**, the saved Duck and Gate section is bypassed. Click power once to restore both saved settings. If the host automates this bypass it can switch them off again.
 

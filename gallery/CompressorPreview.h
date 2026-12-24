@@ -58,10 +58,7 @@ struct Compressor final : plugkit::ui::eq::EqHost
     std::array<double, bins + 1> levels {};
     plugkit::ui::AnalyzerSettings analyzerSettings() const override
     {
-        plugkit::ui::AnalyzerSettings settings;
-        settings.showPreEq = settings.showSidechain = settings.peakHold = false;
-        settings.showPostEq = true;
-        return settings;
+        return plugkit::ui::detector::filteredKey();
     }
     int analysisCapacity() const override { return 800; }
     int readAnalysis (plugkit::ui::eq::Tap tap, float* data, int count) override

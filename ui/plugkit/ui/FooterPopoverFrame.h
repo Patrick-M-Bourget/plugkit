@@ -2,7 +2,7 @@
 
 #include "EditorTick.h"
 #include "FooterReadout.h"
-#include "staple/Icons.h"
+#include "staple/controls/IconButton.h"
 #include "staple/controls/Popover.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -13,7 +13,7 @@ namespace plugkit::ui
 {
 
 // One of a footer popover's toggles (eq1's Phase Invert and Auto Gain): an icon, or a letter (Auto
-// Gain's "A"), on fill2 in the accent while on, else in text3. A click toggles it; it never takes focus from a click.
+// Gain's "A"), sharing the icon toggle surface. A click toggles it; it never takes focus from a click.
 class OutputToggle final : public juce::Button
 {
 public:
@@ -21,6 +21,8 @@ public:
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
 
 private:
+    void buttonStateChanged() override { surface.stateChanged(); }
+    staple::IconSurface surface { *this };
     std::optional<staple::Icon> icon;
 };
 

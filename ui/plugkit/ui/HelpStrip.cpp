@@ -1,5 +1,7 @@
 // New in plugkit.
 #include "HelpStrip.h"
+#include "EditorShell.h"
+#include "staple/controls/Overlay.h"
 #include "OutputMeter.h"
 #include "OutputReadout.h"
 #include "PeakMeter.h"
@@ -72,10 +74,23 @@ void HelpStrip::showState()
     repaint();
 }
 
+namespace
+{
+// A cropped editor can host its trays on a surrounding overlay. Standalone
+// strips still watch only the component supplied by their caller.
+juce::Component& helpScope (HelpStrip& strip, juce::Component& watched)
+{
+    if (strip.getParentComponent() == &watched && dynamic_cast<EditorShell*> (watched.getParentComponent()))
+        return staple::overlayLayerFor (strip);
+    return watched;
+}
+} // namespace
+
 void HelpStrip::showHelpOf (const juce::Component* component)
 {
-    auto shownNow = component != nullptr && (component == &watched || watched.isParentOf (component)) ? staple::helpAt (component, &watched)
-                                                                                                      : staple::Help {};
+    auto& scope = helpScope (*this, watched);
+    auto shownNow = component != nullptr && (component == &scope || scope.isParentOf (component)) ? staple::helpAt (component, &scope)
+                                                                                               : staple::Help {};
     // Read the displayed levels, never the audio source. Keep the action in
     // the same place as the figures change and leave the meter scale alone.
     juce::String reading;
@@ -131,7 +146,8 @@ void HelpStrip::timerCallback()
 void HelpStrip::follow (const juce::MouseEvent& e)
 {
     // A pointer over another window (another plugin's, the host's) leaves what this one last showed alone.
-    if (e.eventComponent == nullptr || ! (e.eventComponent == &watched || watched.isParentOf (e.eventComponent)))
+    auto& scope = helpScope (*this, watched);
+    if (e.eventComponent == nullptr || ! (e.eventComponent == &scope || scope.isParentOf (e.eventComponent)))
         return;
     if (auto* knob = dynamic_cast<const staple::Knob*> (e.eventComponent))
         showHelpOf (knob->pointerHelpTarget());

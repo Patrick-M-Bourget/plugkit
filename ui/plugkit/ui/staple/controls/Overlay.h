@@ -15,6 +15,8 @@ namespace staple
 // top-level component.
 juce::Component& overlayLayerFor (juce::Component& component);
 void markOverlayLayer (juce::Component& layer);
+// Let an embedded editor use its enclosing overlay when shown in a clipped viewport.
+void unmarkOverlayLayer (juce::Component& layer);
 
 // Where a Tooltip or a Knob Readout of size goes by control, both in layer's coordinates: centred on
 // control, its top at top (over the control's label), or 6 px under control without one, or 6 px above

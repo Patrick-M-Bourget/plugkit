@@ -483,7 +483,7 @@ TEST_CASE ("Programme restart starts a fresh step even partway through a block o
     REQUIRE (before.rangeReady);
     meter.resetIntegrated();
     CHECK (meter.reading().shortTerm == before.shortTerm);
-    CHECK (meter.reading().loudestShortTerm == loudness::silence);
+    CHECK (meter.reading().history.size() == 0);
     CHECK_FALSE (meter.reading().rangeReady);
     const auto partial = measure (meter, tones ({ { -42, 0.35 } }, rate));
     CHECK (partial.integrated == loudness::silence);
@@ -491,23 +491,56 @@ TEST_CASE ("Programme restart starts a fresh step even partway through a block o
     const auto first = measure (meter, tones ({ { -42, 0.05 } }, rate));
     CHECK (first.integrated == Catch::Approx (-42).margin (0.1));
     const auto three = measure (meter, tones ({ { -42, 2.60 } }, rate), 8192);
-    CHECK (three.loudestShortTerm == Catch::Approx (-42).margin (0.1));
+    REQUIRE (three.history.size() == 30);
+    CHECK (three.history[29].shortTerm == Catch::Approx (-42).margin (0.1));
     CHECK_FALSE (three.rangeReady);
     const auto ready = measure (meter, tones ({ { -42, 0.1 } }, rate));
     CHECK (ready.rangeReady);
     CHECK (ready.range < 0.1);
 }
 
-TEST_CASE ("The loudest short-term window is independent of host block boundaries")
+TEST_CASE ("Loudness history preserves every complete window across host block boundaries")
 {
     const auto signal = tones ({ { -6, 3.0 }, { -42, 1.0 } }, 48000);
     for (const int block : { 128, 16384, 192000 })
     {
         const auto reading = measure (signal, 48000, block);
-        CHECK (reading.loudestShortTerm == Catch::Approx (-6.0).margin (0.1));
-        CHECK (reading.shortTerm < reading.loudestShortTerm - 1.5);
+        REQUIRE (reading.history.size() == 40);
+        CHECK (reading.history[2].momentary == loudness::silence);
+        CHECK (reading.history[3].momentary == Catch::Approx (-6).margin (0.1));
+        CHECK (reading.history[28].shortTerm == loudness::silence);
+        CHECK (reading.history[29].shortTerm == Catch::Approx (-6).margin (0.1));
+        CHECK (reading.history[39].shortTerm == reading.shortTerm);
+        CHECK (reading.history[39].momentary == reading.momentary);
+        CHECK (reading.shortTerm < reading.history[29].shortTerm - 1.5);
     }
     CHECK_FALSE (measure (tones ({ { -100, 4.0 } }, 48000), 48000).rangeReady);
+}
+
+TEST_CASE ("Loudness history retains the newest 30 seconds when an editor skips publications")
+{
+    loudness::Tap tap;
+    tap.prepare (48000, 2);
+    const auto signal = tones ({ { -6, 4 }, { -40, 27 }, { -23, 3 } }, 48000);
+    // Leave the reader disconnected until the history has wrapped.
+    for (int second = 0; second < 34; ++second)
+    {
+        const float* channels[] { signal[0].data() + second * 48000, signal[1].data() + second * 48000 };
+        tap.process (channels, 2, 48000);
+    }
+    const auto* latest = tap.takeLatest();
+    REQUIRE (latest != nullptr);
+    REQUIRE (latest->history.size() == 300);
+    CHECK (latest->history[0].shortTerm > -7.0);
+    CHECK (latest->history[29].shortTerm == Catch::Approx (-40).margin (0.1));
+    CHECK (latest->history[269].momentary == Catch::Approx (-40).margin (0.1));
+    CHECK (latest->history[299].shortTerm == Catch::Approx (-23).margin (0.1));
+    tap.askReset();
+    tap.setPaused (true);
+    tap.process (nullptr, 0, 0);
+    const auto* restart = tap.takeLatest();
+    REQUIRE (restart != nullptr);
+    CHECK (restart->history.size() == 0);
 }
 
 TEST_CASE ("A last-sample peak reaches the programme readout before a transport pause")

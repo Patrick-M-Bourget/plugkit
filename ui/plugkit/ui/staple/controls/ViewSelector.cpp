@@ -21,29 +21,6 @@ ViewSelector::ViewSelector (const juce::String& title) : juce::Button (title)
     setTriggeredOnMouseDown (true);
 }
 
-namespace
-{
-class ViewArrow final : public juce::Button
-{
-public:
-    ViewArrow (const juce::String& title, Icon symbol) : juce::Button (title), icon (symbol) { setTitle (title); }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
-        const auto area = getLocalBounds().toFloat();
-        if (over || down || hasKeyboardFocus (false))
-        {
-            g.setColour (tint.withAlpha (down ? 0.22f : 0.12f));
-            g.fillRoundedRectangle (area.reduced (3), 5);
-        }
-        drawIcon (g, icon, area.withSizeKeepingCentre (13, 13),
-                  tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
-    }
-private:
-    Icon icon;
-};
-}
-
 void ViewSelector::step (int direction)
 {
     const int count = choices.size();
@@ -57,8 +34,15 @@ void ViewSelector::setNavigationEnabled (bool enabled)
         return;
     if (enabled)
     {
-        previous = std::make_unique<ViewArrow> ("Previous view", Icon::previous);
-        next = std::make_unique<ViewArrow> ("Next view", Icon::next);
+        auto arrow = [] (const juce::String& title, Icon symbol) {
+            auto button = std::make_unique<IconButton> (title, symbol);
+            button->setTitle (title);
+            button->setIconSize (13.0f);
+            button->setRestColour (colour::curveMain);
+            return button;
+        };
+        previous = arrow ("Previous view", Icon::previous);
+        next = arrow ("Next view", Icon::next);
         previous->onClick = [this] { step (-1); };
         next->onClick = [this] { step (1); };
         addAndMakeVisible (*previous);

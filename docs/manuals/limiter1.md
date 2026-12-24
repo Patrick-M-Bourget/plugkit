@@ -11,7 +11,7 @@ See [Shared controls](shared.md) for presets, undo, A/B, global bypass and scali
 1. Insert Limiter1 on the bus you want to control. Loop a loud passage with a clear attack and sustained bass.
 2. Choose **Transparent** from Style in the footer. Start with True Peak on, Ceiling at −1 dBTP and Gain at 0 dB.
 3. Turn the large **Gain** wheel until the strongest hits show a little gain reduction. Listen for a softening of the attack, distortion in the low end or a dip after each hit.
-4. Switch on **Unity** for a closer level comparison. Compare with bypass. Try **Delta** briefly to hear what changes. Turn both off when judging final level.
+4. Open **Out** and select **=** (Unity) for a closer level comparison. Compare with bypass. Try **Delta** briefly to hear what changes. Turn both off when judging final level.
 5. Open **Loudness** beside Level and VU. Restart measurement and play the whole programme. Check Integrated loudness and the output peak before export.
 
 ## Signal flow
@@ -30,13 +30,13 @@ Mix blends the time-aligned input and processed signal. Output gain, pan and pol
 - **GR** shows the gain reduction applied across the limiting stages. The bar falls from zero as the limiter works harder. The number above it holds the deepest reduction.
 - **OUT** measures the final output, including monitoring changes. True Peak mode shows estimated peaks in dBTP. With True Peak off it shows sample peaks in dBFS. Changing modes clears the previous peak.
 
-Click a meter or focus it and press Space to clear its held maximum. Reset OUT after comparing in Unity or Delta, then check the programme again with both off.
+Click a meter away from the Ceiling handle or focus it and press Space to clear its held maximum. Reset OUT after comparing in Unity or Delta, then check the programme again with both off.
 
-Use **Level** for peaks and reduction, **VU** for average level and **Loudness** for LUFS. Short Term and Integrated keep measuring as you switch views. Ceiling stays editable at the top right.
+Use **Level** for peaks and reduction, **VU** for average level and **Loudness** for LUFS. Short Term and Integrated keep measuring as you switch views. The peak above OUT is measured. The **Ceiling** value below GR and OUT is the limit you set.
 
 **Level** shows the louder channel's output envelope. Red hanging from the top shows the measured reduction. A single GR tag marks the deepest reduction in the visible history. [Hover over the history](images/limiter1-inspect.png) to follow a hit as it scrolls. The reading shows the sample peak in dBFS and GR for that slice of time. In Delta, only GR appears. Move away to see the deepest reduction again.
 
-Drag the **Ceiling** value up or down in any display. In Level you can also drag the white line or its handle. Hold Shift for finer moves. With Ceiling focused, the arrow keys adjust by 0.1 dB, or 0.01 dB with Shift.
+Drag the marker on **OUT** or move the **Ceiling** value below the meters up or down in any display. In Level you can also drag the white line or its handle. Hold Shift for finer moves. With Ceiling focused, the arrow keys adjust by 0.1 dB, or 0.01 dB with Shift.
 
 Click the number or press Return to type. Enter a number such as `-1.25`, or include dB or the displayed unit. If the unit is wrong, the text stays selected and the label shows the expected unit. Replace the selection and press Return, or press Escape to cancel.
 
@@ -54,7 +54,7 @@ Use **VU** to judge how steadily a passage sits and whether one channel consiste
 
 Use the view icon between **Output** and **UI Scale** to switch to **Compact** at 960 × 520. Turn **Gain** beside DRIVE and watch GR and OUT on the right. Choose **Level**, [VU](images/limiter1-compact-vu.png) or [Loudness](images/limiter1-compact-loudness.png) just as in Full. Switching layouts keeps the selected display, held peaks, OUT zoom and measurement in progress. Your session remembers the layout, display and 0 VU reference.
 
-Return to **Full** to edit Lookahead, Timing, Link, Inflate or Clip. Their settings remain active in Compact. If Inflate or Clip is above zero, its value appears below Gain.
+Use the small **Clip** dial on Gain in either layout. Open **Quality** to change Lookahead. Return to **Full** for Link, Attack, Release and Inflate. They keep working in Compact. Active Inflate appears below Gain.
 
 ### Gain, Ceiling and Style
 
@@ -72,13 +72,9 @@ Return to **Full** to edit Lookahead, Timing, Link, Inflate or Clip. Their setti
 
 ### Timing and stereo
 
-![Timing open with Attack and Release to the left of Lookahead](images/limiter1-timing.png)
+In **Full**, Attack sits to the left of Gain and Release to the right. Use the **A** in the upper corner of Release to switch Auto Release on or off.
 
-In **Full**, click the double chevron **«** at the upper left of **Lookahead**. Attack and Release slide out to the left. The **A** at the upper right of Release toggles Auto Release. Leave the drawer open while you adjust Gain or Link and watch the meters. [The drawer also fits the smallest Full window](images/limiter1-timing-narrow.png).
-
-Hover over the chevron or Tab to it to check both times and the Auto setting in the helper. Press Return to open, then Tab through Attack, Release and Auto Release. Click **»** or press Escape with focus in the drawer to close it. Switching to Compact closes the drawer and keeps your settings.
-
-**Lookahead** gives the limiter advance notice of a peak at the cost of latency. **Attack** controls how quickly the slower stage takes over. A longer attack leaves more work to the fast stage. **Release** sets recovery time. With **Auto Release** on, the knob sets the base time. Sustained limiting can lengthen the recovery. Turn Auto off to use a fixed time.
+**Attack** controls how quickly the slower stage takes over. A longer attack leaves more work to the fast stage. **Release** sets recovery time. With **Auto Release** on, the knob sets the base time. Sustained limiting can lengthen the recovery. Turn Auto off to use a fixed time.
 
 On a [mono track](images/limiter1-mono.png), Link and its ring are dimmed. DRIVE and OUT each show one bar. The balance rings and Pan Mode are hidden. Switch back to stereo to use the saved settings.
 
@@ -86,63 +82,64 @@ On a [mono track](images/limiter1-mono.png), Link and its ring are dimmed. DRIVE
 
 ### Inflate and Clip
 
-**Inflate** increases fullness before limiting. Its **Curve** ring changes which levels are emphasized. The ring can be set in advance and has no audible influence at zero Inflate. **Clip** trims peaks before the limiter. Zero turns clipping off. Start with both processors off and introduce one at a time. A reduction in GR after adding Clip may mean clipping is doing more work.
+**Inflate** increases fullness before limiting. Its **Curve** ring changes which levels are emphasized. The ring can be set in advance and has no audible influence at zero Inflate.
+
+**Clip** is the small dial at the upper right of Gain. Turn it independently to trim peaks before limiting. Drag to adjust or type a value from 0 to 6 dB. At zero the dial shows only the Clip icon. Double-click to return to zero. Start with both processors off and introduce one at a time. A reduction in GR after adding Clip may mean clipping is doing more work.
 
 ### Footer and monitoring
 
-After **In**, use **Unity** and **Delta** for listening. Open **Display** to change the view settings. On the right, the quality summary and current style sit beside **Out**. Click the style name, such as **Transparent**, to choose another response.
+Use **Δ** (Delta) beside **In** to isolate the difference. Open **Out** and choose **=** (Unity) to compare at a similar level. Open **Display** to change the view settings. On the right, the quality summary and current style sit beside **Out**. Click the style name, such as **Transparent**, to choose another response.
 
 | Control | Behaviour |
 |---|---|
-| Unity | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |
-| Delta | Plays the difference between the gain-adjusted reference and the processed result. Inflate and Clip can contribute to what you hear. Lower monitoring level before switching back. |
-| Display → History speed | In Level, choose Fast, Medium, Slow or Off. Off freezes the picture while processing and metering continue. The footer reads **Scroll Off**. In VU and Loudness, the menu omits this setting. |
+| Out → = (Unity) | Reduces louder output for comparison. It never boosts a quieter result. Allow about three seconds to settle. With both switches on, this correction also applies to Delta. |
+| Δ (Delta) | Plays the difference between the gain-adjusted reference and the processed result. Inflate and Clip can contribute to what you hear. Lower monitoring level before switching back. |
+| Display → History speed | In Level, choose Fast, Medium, Slow or Off. Off freezes the picture while processing and metering continue. Open **Display** again to see the check beside Off or resume scrolling. Loudness offers Show Momentary. VU omits history settings. |
 | Display → OUT scale | Zoom the output meter to −48, −32 or −16 dB, or choose K-14 to put the scale zero at −14 dBFS. The held peak keeps its absolute units. Zoom leaves GR, Gain and Ceiling unchanged. |
 | Quality summary | Click the abbreviated readout, such as TP · 4×, to open the quality settings. |
 | In | Drag vertically to trim the source by up to ±24 dB. Click for the Input knob and left/right pan ring. The central Gain wheel still sets limiter drive. |
-| Out | Drag for final trim. Click for Output Gain, the pan ring, L/R or M/S balance, polarity, Auto Gain and Mix. Mix starts fully processed at 100%. |
-| Auto Gain | **A** offsets the Gain wheel by the same dB amount on the processed path before Mix. Hover over Out to check the offset. The footer value stays at your manual trim. This changes the rendered sound. Leave it off for louder masters and use Unity for listening comparisons. |
+| Out | Drag for final trim. Click for Output Gain, the pan ring, L/R or M/S balance, polarity, Unity and Mix. Mix starts fully processed at 100%. |
 
-Presets recall Mix and Auto Gain while keeping your input and output trims, pan settings and polarity. A/B and session recall restore the full parameter state.
+[**Compare at a similar level.**](images/limiter1-unity.png) If you add 6 dB of Gain and the result measures 3 dB louder, Unity gradually lowers playback by about 3 dB. Your Output trim stays unchanged. An **=** beside **Out** reminds you that Unity is on.
 
-Click **Unity** or **Delta** in the footer to switch it on. The active labels read **Unity On** and **Delta On**, even in Compact with help collapsed. Click again to turn each one off. Closing the editor or temporarily bypassing the plugin leaves the switches as you set them. Loading a preset or session resets them.
+Presets recall Mix while keeping your input and output trims, pan settings and polarity. A/B and session recall restore the full parameter state.
+
+The **Δ** button stays highlighted while Delta is active. Click either active control again to turn it off. Closing the editor or temporarily bypassing the plugin leaves the switches as you set them. Loading a preset or session resets them.
+
+**Opening an earlier session.** The former Auto Gain setting is discarded. If it was on, the session may play louder. Lower your listening level before playback and recheck Gain and OUT.
 
 **Before exporting**, switch Unity and Delta off and reset the held OUT peak. When the host signals an offline render, the limiter omits both listening modes from the first sample and preserves your live selections. Real-time recording and unflagged bounces can still capture the quieter Unity signal or the Delta signal, which can exceed Ceiling. Check both buttons again when playback resumes.
 
-### Loudness and Match
+### Loudness
 
-![Loudness showing the loudest three-second window and the proposed Gain](images/limiter1-loudness.png)
+![Integrated loudness, target and short-term history](images/limiter1-loudness.png)
 
-Choose **Loudness** beside Level and VU. Start playback at the beginning of the material you want to measure and press **Restart**. Watch **Integrated** to judge the entire pass. The white line marks the selected target. An occasional excursion beyond that line can be normal.
+**How loud is the whole track?** Open **Loudness**, return to the start of the track, press **Restart** and play through the end. The large **Integrated** number covers the audio measured since Restart. A partial pass or repeated loop describes only what you played. The timer counts measured audio. Switching views and closing the editor leave measurement running while the processor receives audio.
 
-- **Measured** counts audio included since Restart. It stops during Pause and monitoring holds.
-- **Range** shows the spread in loudness, in LU. A dash means too few qualifying windows. A steady passage can give a valid 0.0 LU.
-- **Max true peak** shows the highest estimated programme peak since Restart in dBTP, even if True Peak limiting is off. The OUT meter has its own reset and follows what you hear during comparisons.
+**How far am I from my target?** Compare Integrated with the reference above the graph. At −13.2 LUFS against −14 LUFS the track is 0.8 LU above target. Short passages can cross the line without the entire track being above target. Adjust **Gain** by ear, watch GR and repeat the pass after changes. If Gain is at zero and the track is still too loud, lower **In**. Setting a reference never changes the sound. Point at the graph for guidance in the helper strip. Gain stays under your control.
 
-Use the menu below the large number to choose a reading. The highlighted bar follows that number. The other two values sit beside their bars. **Momentary** covers the last 0.4 seconds, **Short Term** the last 3 seconds and **Integrated** the programme measured since restart. Pause holds the readings without stopping audio. Restart clears elapsed time, Integrated, Range, Max true peak and the reading used by Match. Momentary and Short Term continue to roll. The scale menu changes how the bars are displayed, with two target-relative scales and a fixed −36 to 0 LUFS scale.
+**When should I restart?** Audio measured before and after a processing change contributes to the same result. Undo restores the control but keeps the audio already measured. Once you’re happy with the sound, press **Restart** and play the track from the beginning. Changing only the target, view or graph options keeps the pass valid.
 
-**Target** is a reference. Its built-in starting points are Streaming −14, Apple Music −16, Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are plugin presets. Check the actual delivery brief. [Off disables Match](images/limiter1-target-off.png).
+- **Target** offers Streaming −14, Apple Music / Podcast −16, Broadcast −23 and Loud master −9 LUFS. These are starting points. Check your delivery brief.
+- Drag the horizontal line to set a [Custom reference](images/limiter1-custom-target.png). For precise entry, select **Custom**, click its value or focus it and press Return. Enter −36 to −5 LUFS in 0.1 LU steps. Return applies the edit, Escape cancels and Undo restores the previous reference.
+- Select [Off](images/limiter1-target-off.png) to hide the reference and difference. Measurement continues.
 
-**LUFS held** means measurement is suspended. In Level, VU and Loudness, check the footer for [Unity, Delta or both](images/limiter1-compact-held.png). These modes change what you hear. In [Loudness](images/limiter1-monitoring.png), focus Target to find out why Match is unavailable. Turn off Unity and Delta, enable the limiter and let audio play to resume.
+**Which passages stand out?** The graph keeps the latest 30 measured seconds. Hover to inspect past values. **Short Term** covers three seconds. In the footer, choose **Display → Show Momentary** to compare faster changes over 400 ms. Your session remembers Show Momentary. The graph scale stays steady until you change the target.
 
-**LUFS paused** means you pressed Pause. A valid reading is still available for Match. Press Resume to keep measuring from where you stopped.
-
-**Match uses the loudest three-second window.** Integrated measures the whole programme. Choosing a different reading for the large number leaves Match unchanged.
-
-1. Set a Target, leave **Mix** at 100% and switch **Auto Gain** off. Press **Restart** and play at least three seconds of a representative loud passage.
-2. Check **Max short term** and the proposed Gain beside Match. In Compact, look above the controls. Pause to hold a reading while you decide. If Match is unavailable, focus **Target** for the reason. A manual pause survives Unity and Delta. Press **Resume** to continue measuring after the comparison.
-3. Click **Match** once. A Gain change restarts measurement and [prompts a full pass](images/limiter1-matched.png). If you used the keyboard, focus moves back to Target. Press **Resume** if paused. Play the programme from the beginning and check **Integrated** and **Max true peak** before export. One Undo reverses the Gain edit.
-
-For example, with Gain at +3 dB, Max short term at −17 LUFS and a target of −14 LUFS, Match adds 3 dB and sets Gain to +6 dB. Limiting can change the result. **(limit)** means the proposal reached the 0–24 dB Gain range boundary. If Gain cannot move or the target is already met, Match stays dim and preserves the reading.
+- **Range** shows the spread of loudness in LU. A dash means there are too few qualifying windows. A steady passage can give a valid 0.0 LU.
+- **Max true peak** shows the highest estimated peak since Restart in dBTP, even with True Peak limiting off. OUT has its own reset and follows the signal you hear.
+- **Pause** freezes the measurement while playback continues. **Resume** continues the same pass. **Restart** clears the history, Integrated, duration, Range and Max true peak. The live short windows keep rolling. Loading a preset starts a fresh measurement.
+- [Unity and Delta](images/limiter1-monitoring.png) hold the measurement automatically, as does bypass. Turn off both listening modes, enable the limiter and play audio to continue. If you paused manually, press Resume.
 
 ### Quality and export
 
-Click the footer summary next to Style, such as **TP · 4×**, to open [Quality](images/limiter1-quality.png). **TP** means True Peak is on. **Sample Peak** means it is off. Open Quality to check the DC Filter. **No OS** means oversampling is off. If dither is enabled, its bit depth appears in the summary.
+Click **Quality** or its summary, such as **TP · 4×**, to open [Quality](images/limiter1-quality.png). **TP** means True Peak is on. **Sample Peak** means it is off. Open Quality to check the DC Filter. **No OS** means oversampling is off. If dither is enabled, its bit depth appears in the summary. The summary follows Undo and host automation even when Quality is closed. A screen reader announces the peak mode, oversampling rate and dither depth.
 
 - **True Peak** catches estimated peaks between samples. **Oversampling** offers Off, 2x, 4x and 8x. Higher settings cost more CPU and can reduce aliasing.
 - **DC Filter** removes offset that can use up headroom.
 - **Dither** offers Off, 16 bit and 24 bit with Flat, Light or Strong noise shaping. Use it once, at the final reduction to the delivery bit depth. Leave it off if another export stage applies dither.
-- **Latency** shows the processing delay in milliseconds and samples at the current sample rate. Compare the readout as you change Oversampling or True Peak. Lookahead also contributes. These three settings are excluded from host automation. Set them before a pass and let the host update its compensation.
+- **Lookahead** lets the limiter anticipate peaks. Drag the track, click the value or focus the slider and press Return to enter 0–5 ms. A longer lead adds latency.
+- **Latency** shows the processing delay in milliseconds and samples at the current sample rate. Watch it as you change Lookahead, Oversampling or True Peak. These three settings are excluded from host automation. Set them before a pass and let the host update its compensation.
 
 ## Workflows
 
@@ -154,10 +151,10 @@ Click the footer summary next to Style, such as **TP · 4×**, to open [Quality]
 
 ## Troubleshooting
 
-- **Match is dim.** Turn off Unity, Delta, Auto Gain and global bypass. Set Mix to 100%. Choose Target and play a loud passage with measurement running. A paused reading remains usable. Gain may already be at its limit. To reduce a hot input further, lower the upstream level.
+- **Waiting for audio.** Play the track with the limiter enabled. Check Pause, Unity and Delta if the timer stays still.
 - **The mix sounds thin or unexpectedly quiet.** Check Delta, Unity and global bypass. Confirm the output trim and pan.
 - **Peaks change after export.** Check True Peak, downstream processing and conversion. Measure the delivered file and leave additional headroom if necessary.
-- **The graph is missing.** Select Level, click **Scroll Off** and choose a history speed.
+- **The graph is missing.** In Level, open **Display** and choose a history speed other than Off.
 
 ## Reference
 
@@ -170,5 +167,5 @@ Click the footer summary next to Style, such as **TP · 4×**, to open [Quality]
 | Link / Release Link | 0–100% each | 100% each |
 | Inflate / Curve | 0–100% / −50 to +50 | 0% / 0 |
 | Clip | 0–6 dB | Off |
-| Target | Five references or Off | Streaming, −14 LUFS |
+| Target | Four references, Custom or Off | Streaming, −14 LUFS |
 | Quality | True Peak, Oversampling, DC Filter, Dither | On, 4x, on, off |

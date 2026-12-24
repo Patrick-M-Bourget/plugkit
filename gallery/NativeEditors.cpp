@@ -1,5 +1,6 @@
 #include "NativeEditors.h"
 #include "EditorPreview.h"
+#include "plugkit/ui/staple/controls/Overlay.h"
 #if defined (PLUGKIT_GALLERY_NOISE1)
 #include "NoisePreview.h"
 #endif
@@ -221,7 +222,12 @@ private:
         {
             // Six-second phrases keep the rhythm identical across a 12 dB recording-level change.
             const double phraseGain = compressor && (samples / (6 * static_cast<int> (rate))) % 2 != 0 ? 0.25 : 1.0;
-            const double level = limiting ? (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1) : phraseGain;
+            // Give the three-second loudness window quieter and louder passages.
+            // Preserve alternating accents for inspecting individual hits in Level.
+            constexpr double phrases[] { 1.0, 0.50, 0.78, 1.0, 0.38, 0.65, 0.90, 0.55 };
+            const auto phrase = static_cast<std::size_t> (samples / (4 * static_cast<int> (rate))) % std::size (phrases);
+            const double level = limiting ? phrases[phrase] * (samples / (static_cast<int> (rate) / 2) % 2 == 0 ? 1.9 : 1.1)
+                                          : phraseGain;
             buffer.clear();
 #if defined (PLUGKIT_GALLERY_NOISE1)
             if (noise)
@@ -321,8 +327,9 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
         jassertfalse;
     };
     link ("global_bypass", "bypass");
-    for (const auto* id : { "input_gain", "input_pan", "output_gain", "output_pan", "pan_mode", "phase_invert", "auto_gain", "mix" })
+    for (const auto* id : { "input_gain", "input_pan", "output_gain", "output_pan", "pan_mode", "phase_invert", "mix" })
         link (id, id);
+    if (name != "limiter1") link ("auto_gain", "auto_gain");
     if (name == "delay1")
     {
         for (const auto* id : { "delay_mode", "feedback", "width", "tap_count" }) link (id, id);
@@ -385,7 +392,7 @@ LiveStudies::LiveStudies (const Product& product, LiveSessions* sessions)
     }
     else if (name == "limiter1")
     {
-        for (const auto* id : { "gain", "style", "target", "attack", "release" })
+        for (const auto* id : { "gain", "style", "target", "custom_target", "attack", "release" })
             link (id, juce::String ("limiter_") + id);
         for (const auto* id : { "ceiling", "auto_release", "transient_link", "release_link", "lookahead",
                                 "inflate_effect", "inflate_curve", "clip", "true_peak", "dc_filter", "dither", "oversampling" })
@@ -442,6 +449,192 @@ std::unique_ptr<LiveStudies> makeLiveStudies (const juce::String& name, LiveSess
     if (const auto* product = findProduct (name))
         return std::make_unique<LiveStudies> (*product, sessions);
     return {};
+}
+
+namespace
+{
+// Crop only the presentation. Keep each footer, its help watcher and keyboard
+// handlers inside the production editor. Its popovers need the entire stack.
+struct FooterRow final : private juce::ComponentListener, private juce::KeyListener
+{
+    explicit FooterRow (const juce::String& slug, LiveSessions* sessions, std::function<void()> layout)
+        : live (makeLiveStudies (slug, sessions)), reflow (std::move (layout))
+    {
+        layer.setName (slug + " footer comparison");
+        layer.setInterceptsMouseClicks (false, true);
+        layer.addAndMakeVisible (label);
+        label.setInterceptsMouseClicks (false, false);
+        label.setFont (staple::font (staple::tokens::size::fs4, staple::Weight::semiBold));
+        label.setText (slug + (live ? "" : "   /   Production editor unavailable"), juce::dontSendNotification);
+        if (! live) return;
+
+        // Playback prepares the real processor. Do not start its signal timer.
+        playback = std::make_unique<Playback> (*live);
+        auto& editor = static_cast<plugkit::ui::EditorShell&> (*playback->editor);
+        auto& help = editor.helpStrip();
+        auto& content = *help.getParentComponent();
+        for (auto* c : content.getChildren())
+            if (auto* bar = dynamic_cast<plugkit::ui::PluginFooter*> (c)) footer = bar;
+            else if (c != &help) c->setEnabled (false); // Keep clipped controls out of Tab order.
+        jassert (footer != nullptr);
+        staple::unmarkOverlayLayer (content);
+        staple::markOverlayLayer (layer);
+        layer.setLookAndFeel (&editor.getLookAndFeel());
+        layer.addAndMakeVisible (crop);
+        crop.addAndMakeVisible (editor);
+        layer.addComponentListener (this);
+        layer.addKeyListener (this);
+        help.addComponentListener (this);
+        editor.addComponentListener (this);
+    }
+
+    ~FooterRow() override
+    {
+        if (! playback) return;
+        if (tray) tray->removeComponentListener (this);
+        layer.removeComponentListener (this);
+        layer.removeKeyListener (this);
+        auto& editor = static_cast<plugkit::ui::EditorShell&> (*playback->editor);
+        editor.removeComponentListener (this);
+        editor.helpStrip().removeComponentListener (this);
+        layer.setLookAndFeel (nullptr);
+    }
+
+    void componentMovedOrResized (juce::Component& component, bool, bool resized) override
+    {
+        if (resized && &component != tray.getComponent()) reflow();
+    }
+
+    void componentChildrenChanged (juce::Component&) override
+    {
+        for (int i = layer.getNumChildComponents(); --i >= 0;)
+            if (auto* panel = dynamic_cast<staple::Popover*> (layer.getChildComponent (i)); panel && panel->isOpen())
+            {
+                if (tray.getComponent() == panel) return;
+                if (tray) tray->removeComponentListener (this);
+                tray = panel;
+                panel->addComponentListener (this);
+                layer.toFront (false);
+                onOpen (*panel);
+                return;
+            }
+    }
+
+    void componentVisibilityChanged (juce::Component& component) override
+    {
+        // Popover hides before detaching, so JUCE skips the parent's removal notification.
+        if (tray.getComponent() != &component || component.isVisible()) return;
+        component.removeComponentListener (this);
+        tray = nullptr;
+        static_cast<plugkit::ui::EditorShell&> (*playback->editor).helpStrip().showHelpOf (nullptr);
+    }
+
+    bool keyPressed (const juce::KeyPress& key, juce::Component* origin) override
+    {
+        return ! crop.isParentOf (origin) && key.getModifiers().isCommandDown()
+            && playback->editor->keyPressed (key);
+    }
+
+    int place (int width, int y)
+    {
+        const auto left = playback ? (width - playback->editor->getWidth()) / 2 : 0;
+        label.setBounds (left, y, width - left, 24);
+        y += label.getHeight();
+        if (footer)
+        {
+            auto& editor = *playback->editor;
+            auto& content = *footer->getParentComponent();
+            for (auto* child : editor.getChildren())
+                if (child != &content && dynamic_cast<juce::ResizableCornerComponent*> (child))
+                    child->setVisible (false);
+            const auto top = editor.getLocalArea (footer, footer->getLocalBounds()).getY();
+            crop.setBounds (left, y, editor.getWidth(), editor.getHeight() - top);
+            editor.setTopLeftPosition (0, -top);
+            y = crop.getBottom();
+        }
+        return y + 10;
+    }
+
+    std::unique_ptr<LiveStudies> live;
+    std::unique_ptr<Playback> playback;
+    plugkit::ui::PluginFooter* footer = nullptr;
+    juce::Component layer, crop;
+    juce::Label label;
+    std::function<void()> reflow;
+    std::function<void (staple::Popover&)> onOpen;
+    juce::Component::SafePointer<staple::Popover> tray;
+};
+
+struct FooterComparison final
+{
+    explicit FooterComparison (std::function<void()> layout) : reflow (std::move (layout)) {}
+    ~FooterComparison()
+    {
+        if (active) active->close();
+    }
+
+    void add (const juce::String& slug, LiveSessions* sessions)
+    {
+        auto& row = *rows.emplace_back (std::make_unique<FooterRow> (slug, sessions, reflow));
+        row.layer.setExplicitFocusOrder (static_cast<int> (rows.size()));
+        row.onOpen = [this] (staple::Popover& next) {
+            if (active && active.getComponent() != &next && active->isOpen()) active->close();
+            active = &next;
+        };
+        stack.addAndMakeVisible (row.layer);
+    }
+
+    void fit (Specimen& card, juce::Component& frame, int available)
+    {
+        int width = staple::tokens::layout::editorLargeWidth;
+        for (auto& row : rows)
+            if (row->playback) width = std::max (width, row->playback->editor->getWidth());
+        int height = 0;
+        for (auto& row : rows) height = row->place (width, height);
+        stack.setSize (width, height);
+        for (auto& row : rows) row->layer.setBounds (stack.getLocalBounds());
+        card.fitWindow (available, stack, frame, width, height);
+    }
+
+    juce::Component stack;
+    std::vector<std::unique_ptr<FooterRow>> rows;
+    juce::Component::SafePointer<staple::Popover> active;
+    std::function<void()> reflow;
+};
+} // namespace
+
+void addNativeFooters (PageContext& page, LiveSessions* sessions, std::function<void()> reflow)
+{
+    auto& card = page.add ("Production footers", "Settings follow each plugin. Audio is idle here. Open a plugin page for live metering.",
+                           "Try dragging In or Out. The studies below share their own simulated limiter.", 1200, 1);
+    auto& comparison = card.make<FooterComparison> (std::move (reflow));
+    auto& frame = card.make<juce::Component>();
+    frame.addAndMakeVisible (comparison.stack);
+    card.place (frame, card.stageBounds());
+    for (auto* slug : { "comp1", "gate1", "delay1", "reverb1", "eq1", "limiter1", "noise1" })
+        comparison.add (slug, sessions);
+    for (auto& row : comparison.rows)
+        if (row->footer)
+        {
+            card.setHoverTarget (row->footer->outputReadout());
+            break;
+        }
+    card.onFit = [&card, &comparison, &frame] (int available) { comparison.fit (card, frame, available); };
+    card.onPalette = [&card, &comparison, sessions] {
+        for (auto& row : comparison.rows)
+        {
+            if (! row->playback) continue;
+            auto& editor = *row->playback->editor;
+            if (sessions && sessions->paletteFor)
+                if (auto palette = sessions->paletteFor (row->live->factory.name))
+                {
+                    applyGalleryPalette (editor.getLookAndFeel(), *palette);
+                    row->layer.sendLookAndFeelChange();
+                    continue;
+                }
+            preview::PreviewShell::applyPalette (editor, card.getLookAndFeel());
+        }
+    };
 }
 
 void addNativeEditor (PageContext& page, LiveStudies& live, std::function<void()> reflow)

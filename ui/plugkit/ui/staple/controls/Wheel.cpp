@@ -329,11 +329,24 @@ void Wheel::setSatellite (juce::RangedAudioParameter& p, const juce::String& sho
     {
         satelliteDial->setLook (Knob::Look::refined);
         satelliteDial->setGlyph (satelliteGlyph);
+        if (satelliteGlyph.has_value())
+        {
+            // The lower half of a refined satellite holds the live reading.
+            satelliteDial->paintFaceContent = [this, glyph = *satelliteGlyph] (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
+                const float side = knobTokens::refined::satellite * knobTokens::refined::glyph;
+                if (satelliteValueText().isNotEmpty())
+                    face = face.withHeight (face.getHeight() * 0.5f);
+                drawIcon (g, glyph, face.withSizeKeepingCentre (side, side), ink);
+            };
+        }
         satelliteDial->onLitChange = [this] { repaint(); };
     }
     satelliteDial->setTitle (p.getName (64));
     satelliteDial->setArcColour (accent);
-    satelliteDial->spokenValue = [this] (double) { return satelliteValueText(); };
+    satelliteDial->spokenValue = [this] (double) {
+        const auto text = satelliteValueText();
+        return text.isEmpty() ? satelliteParameter->getCurrentValueAsText() : text;
+    };
     satelliteAttachment = std::make_unique<juce::SliderParameterAttachment> (p, *satelliteDial);
     setHelp (*satelliteDial, hint, p.getName (64));
     addAndMakeVisible (*satelliteDial);

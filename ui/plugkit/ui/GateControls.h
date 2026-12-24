@@ -131,6 +131,7 @@ struct Lookahead final : FooterPopoverFrame
     Lookahead (juce::RangedAudioParameter& on, juce::RangedAudioParameter& ms)
     {
         setTitle ("Lookahead");
+        readout.setInlineLabel ("Lookahead");
         detector::configureSwitch (power, true);
         power.setIconSize (13);
         time.setArrowSteps (0.5, 0.1);
@@ -176,7 +177,7 @@ private:
     void followProcessor() override
     {
         const bool active = power.getToggleState();
-        const auto label = "Lookahead " + (active ? timeText (time.getValue()) : juce::String ("Off"));
+        const auto label = active ? timeText (time.getValue()) : juce::String ("Off");
         if (label == readout.getButtonText()) return;
         readout.setButtonText (label);
         time.setEnabled (active);
@@ -190,10 +191,10 @@ inline void mountSettings (PluginFooter& footer, Lookahead& ahead, FooterSelecto
     mode.chip().setTitle ("Gate Mode");
     staple::setHelp (mode, "Gate cuts the gaps. Duck turns the sound down while the key plays.", "Gate Mode");
     ahead.attachTo (ahead.readout, footer);
-    footer.addRight (ahead.readout, [&ahead] {
-        return ahead.readout.widestIdealWidth ({ "Lookahead Off", "Lookahead 0.88 ms", "Lookahead 10 ms" });
-    });
     footer.addRight (mode);
+    footer.addRight (ahead.readout, [&ahead] {
+        return ahead.readout.widestIdealWidth ({ "Off", "0.88 ms", "10 ms" });
+    });
 }
 
 // The same fixed-band EQ surface as Delay and Reverb. The detector has two
@@ -233,8 +234,7 @@ struct DetectorControls final : eq::EqHost
         views.setChosen (0);
         slope.setRefined (true);
         detector::configureAudition (listen, [this] (bool held) { if (onListen) onListen (held); });
-        display.cardDuringDrag = true;
-        display.setHasFocusOutline (true);
+        detector::configureDisplay (display);
         bands.setFixedName (1, "Low Cut");
         bands.setFixedName (2, "High Cut");
         const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
@@ -258,7 +258,6 @@ struct DetectorControls final : eq::EqHost
         refresh (0);
         bands.setDetector (1, lowOn);
         bands.setDetector (2, highOn);
-        display.setDisplayHelp ("Drag a cut to activate and adjust it. Hover for controls or focus a node and press Return.", "Detector");
         unit.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
         unit.setBorderSize ({});
         unit.setColour (juce::Label::textColourId, staple::tokens::colour::text2);
@@ -282,12 +281,7 @@ struct DetectorControls final : eq::EqHost
     const std::atomic<float>* globalBypass() const override { return &bypass; }
     AnalyzerSettings analyzerSettings() const override
     {
-        AnalyzerSettings settings;
-        settings.showPreEq = false;
-        settings.showPostEq = bool (read);
-        settings.peakHold = false;
-        settings.showSidechain = false;
-        return settings;
+        return detector::filteredKey (bool (read));
     }
     int analysisCapacity() const override { return capacity; }
     int readAnalysis (eq::Tap tap, float* out, int n) override { return tap == eq::Tap::postEq && read ? read (out, n) : 0; }
@@ -301,9 +295,7 @@ struct DetectorControls final : eq::EqHost
     void layout (juce::Rectangle<int> plot, staple::EnvelopeInset& inset)
     {
         auto top = plot.reduced (12, 0).removeFromTop (36).withTrimmedTop (8);
-        views.setBounds (top.removeFromLeft (views.idealWidth()).withSizeKeepingCentre (views.idealWidth(), views.height));
-        top.removeFromLeft (8);
-        listen.setBounds (top.removeFromLeft (24));
+        top = detector::layOutToolbar (top, views, listen);
         top.removeFromRight (12);
         unit.setBounds (top.removeFromRight (40));
         top.removeFromRight (6);

@@ -98,7 +98,8 @@ juce::String ChoiceChip::itemOf (int choice) const { return config.item != nullp
 
 std::unique_ptr<juce::AccessibilityHandler> ChoiceChip::createAccessibilityHandler()
 {
-    return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return itemOf (shownChoice()); }, [this] { triggerClick(); });
+    return accessibility::handler (*this, juce::AccessibilityRole::button, [this] { return itemOf (shownChoice()); }, [this] { triggerClick(); },
+                                   [this] { return isExpanded(); });
 }
 
 juce::PopupMenu ChoiceChip::menu()
@@ -169,7 +170,7 @@ void ChoiceChip::endStep()
 
 int ChoiceChip::widestIdealWidth() const
 {
-    juce::StringArray texts;
+    auto texts = config.reserveValues;
     for (int choice = 0; choice < choices.size(); ++choice)
         texts.add (textOf (choice));
     return widestIdealWidth (texts);
