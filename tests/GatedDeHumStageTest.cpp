@@ -265,3 +265,96 @@ TEST_CASE ("Hum detector holds both histories at the floor across sample rates")
                 CHECK ((open ? ratio > 0.94 : ratio < 0.1));
             }
 }
+
+TEST_CASE ("GatedDeHum: slots turned back on never replay old samples")
+{
+    const double sampleRate = 48000.0;
+    const int numSamples = runSamples;
+    const auto zeros = [numSamples] { return std::vector<float> (static_cast<std::size_t> (numSamples), 0.0f); };
+
+    auto runZeros = [&] (GatedDeHumStage& stage, Channels& audio) {
+        stage.startRun();
+        std::vector<float*> channels;
+        for (auto& channel : audio) channels.push_back (channel.data());
+        AudioBlock block { channels.data(), static_cast<int> (channels.size()), numSamples };
+        stage.process (block);
+    };
+
+    // One run whose last sample is 0.5 on every channel, then backs that sample out again, so the
+    // filter history behind it is what a later run of zeros must not replay.
+    auto prime = [&] (GatedDeHumStage& stage, Channels& audio, const GatedDeHumSettings& settings) {
+        stage.prepare (sampleRate, static_cast<int> (audio.size()));
+        stage.retune (settings);
+        for (auto& channel : audio)
+        {
+            channel.assign (static_cast<std::size_t> (numSamples), 0.0f);
+            channel.back() = 0.5f;
+        }
+        stage.startRun();
+        std::vector<float*> channels;
+        for (auto& channel : audio) channels.push_back (channel.data());
+        AudioBlock block { channels.data(), static_cast<int> (channels.size()), numSamples };
+        stage.process (block);
+        for (auto& channel : audio)
+            channel.back() = 0.0f;
+    };
+
+    auto profile8 = profile (50.0, 8, 30.0, 12.0, 0.0, 3.0);
+    auto profile4 = profile (50.0, 4, 30.0, 12.0, 0.0, 3.0);
+
+    // a. off, then on
+    {
+        GatedDeHumStage stage;
+        Channels audio { zeros(), zeros() };
+        prime (stage, audio, profile8);
+
+        auto off = profile8;
+        off.enabled = false;
+        stage.setSettings (off, false);
+        runZeros (stage, audio);
+        CHECK (stage.slotCount() == 0);
+
+        stage.setSettings (profile8, false);
+        runZeros (stage, audio);
+        CHECK (stage.slotCount() == 8);
+        CHECK (audio[0] == zeros());
+        CHECK (audio[1] == zeros());
+    }
+
+    // b. every harmonic above 0.9 Nyquist, then back
+    {
+        GatedDeHumStage stage;
+        Channels audio { zeros(), zeros() };
+        prime (stage, audio, profile8);
+
+        stage.setSettings (profile (22000.0, 8, 30.0, 12.0, 0.0, 3.0), false);
+        runZeros (stage, audio);
+        CHECK (stage.slotCount() == 0);
+
+        stage.setSettings (profile8, false);
+        runZeros (stage, audio);
+        CHECK (stage.slotCount() == 8);
+        CHECK (audio[0] == zeros());
+        CHECK (audio[1] == zeros());
+    }
+
+    // c. fewer harmonics, then more: compare with a twin that never saw the dropped slots
+    {
+        GatedDeHumStage bankA, bankB;
+        Channels audioA { zeros() }, audioB { zeros() };
+        prime (bankA, audioA, profile8);
+        prime (bankB, audioB, profile4);
+
+        bankA.setSettings (profile4, false);
+        runZeros (bankA, audioA);
+        bankB.setSettings (profile4, false);
+        runZeros (bankB, audioB);
+
+        bankA.setSettings (profile8, true);
+        runZeros (bankA, audioA);
+        bankB.setSettings (profile8, true);
+        runZeros (bankB, audioB);
+
+        CHECK (audioA[0] == audioB[0]);
+    }
+}
