@@ -130,6 +130,7 @@ namespace size
     constexpr float dialValue = 15.0f;
     constexpr float galleryTitle = 20.0f;
     constexpr float loudnessValue = 24.0f;
+    constexpr float loudnessValueWide = 33.6f;
     // Uppercase text's letter-spacing, 0.08 em (design-system/tokens.json, the "section" style's letterSpacing), as a
     // juce::Font extra kerning factor. Mixed-case text has none.
     constexpr float capsTracking = 0.08f;

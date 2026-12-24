@@ -287,7 +287,7 @@ void LoudnessPanel::paint (juce::Graphics& g)
     g.setFont (staple::capsLabelFont());
     g.setColour (colour::text2);
     g.drawText ("INTEGRATED", numberBox.withY (numberBox.getY() - 18).withHeight (16), alignment, false);
-    g.setFont (staple::font (wide ? size::loudnessValue * 1.4f : size::loudnessValue, staple::Weight::semiBold));
+    g.setFont (staple::font (wide ? size::loudnessValueWide : size::loudnessValue, staple::Weight::semiBold));
     g.setColour (colour::text1);
     g.drawText (numberText(), numberBox, alignment, false);
     const int digits = staple::textWidth (g.getCurrentFont(), numberText());
