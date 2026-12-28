@@ -251,7 +251,7 @@ plugkit::ui::PluginFooter footer (processor, apvts, session, config);
 
 Apply InputStage to the main signal before the split. Align the dry path to the processed path, blend using Mix and apply OutputStage. The processor owns compensation, metering and bypass. See the starter template for the complete wiring.
 
-**A plugin with a Ceiling (limiter1)** runs its Output section inside the limiter, not after it, so nothing passes the Ceiling, not even +36 dB of Output Gain: `TwoStageLimiter::setOutput (outputParameters.read(), 0.0, false)` once a block plays the OutputStage just before the catch, and Delta goes through it too. A cut still turns the output down; a boost is caught at the Ceiling.
+**A plugin with a Ceiling (limiter1)** calls `TwoStageLimiter::setOutput (outputParameters.read(), 0.0, false)` once a block. The Output stage precedes the final catch, so it also catches boosts from Output Gain. Delta follows the same Output settings. True Peak reserves detector headroom for intersample peaks. See the [test procedure and tolerance](docs/TRUE-PEAK.md).
 
 **Compatibility**. Comp1 uses `OutputExtras` with `legacyExtras` enabled so old patches retain their limiter and independent Dry and Wet levels. Fresh sessions show the standard controls.
 

@@ -93,6 +93,31 @@ TEST_CASE ("The Ceiling is never passed: the sample peak with True Peak off, at 
     CHECK (dbOf (test::samplePeak (out)) <= settings.ceilingDb + 1.0e-4);
 }
 
+TEST_CASE ("The true-peak catch holds stereo sign bursts against the independent 16x reference", "[true-peak]")
+{
+    const double rate = GENERATE (44100.0, 48000.0, 96000.0);
+    auto settings = loudSettings();
+    settings.oversampling = GENERATE (Oversampling::x1, Oversampling::x4);
+    CAPTURE (rate, settings.oversampling);
+
+    // Abrupt polarity reversals can put the highest peak between the detector's phases.
+    // Silence around each burst leaves room for the path delay and the reference kernel.
+    test::Channels audio (2, std::vector<float> (200 * 1024));
+    unsigned state = 144u;
+    for (std::size_t start = 128; start < audio.front().size(); start += 1024)
+        for (std::size_t i = 0; i < 480; ++i)
+            for (auto& channel : audio)
+            {
+                state = 1664525u * state + 1013904223u;
+                channel[start + i] = (state >> 31) != 0u ? 0.98f : -0.98f;
+            }
+
+    const auto output = limited (audio, rate, settings);
+    const double peakDb = dbOf (test::truePeak (output));
+    CHECK (peakDb <= settings.ceilingDb + 0.05);
+    CHECK (peakDb > settings.ceilingDb - 0.5);
+}
+
 TEST_CASE ("With True Peak on, the true peak stays at the Ceiling, by a 16x reference")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);
