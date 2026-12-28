@@ -127,21 +127,42 @@ public:
     // polyphase pair. Delayed by (length - 1) / 2 samples at the input rate.
     void down (const double* in, int count, double* out)
     {
+        // An unchanged limiter sends an exactly silent residual. Only skip
+        // after the entire FIR history has drained, including the last tail.
         const double* u = take (in, count);
-        const int centre = (length - 1) / 2;
-        const auto& h = *taps;
-        for (int k = 0; k < count / 2; ++k)
+        if (std::all_of (buffer.cbegin(), buffer.cbegin() + length - 1 + count, [] (double v) { return v == 0.0; }))
         {
-            const double* newest = u + 2 * k; // input 2k; newest[-i] is input 2k - i
-            double sum = 0.0;
-            for (int j = 0; j <= centre; ++j)
-                sum += h[static_cast<std::size_t> (2 * j)] * newest[-2 * j];
-            out[k] = sum + 0.5 * newest[-centre];
+            std::fill_n (out, count / 2, 0.0);
+            return;
         }
+
+        constexpr int batch = 8;
+        int k = 0;
+        for (; k <= count / 2 - batch; k += batch)
+            downBatch<batch> (u + 2 * k, out + k);
+        for (; k < count / 2; ++k)
+            downBatch<1> (u + 2 * k, out + k);
         keep (count);
     }
 
 private:
+    // Independent output accumulators let the compiler vectorise across
+    // samples without rearranging the sum of the taps for any one sample.
+    template <int width>
+    void downBatch (const double* newest, double* out) const
+    {
+        const int centre = (length - 1) / 2;
+        std::array<double, width> sums {};
+        for (int j = 0; j <= centre; ++j)
+        {
+            const double tap = (*taps)[static_cast<std::size_t> (2 * j)];
+            for (int i = 0; i < width; ++i)
+                sums[static_cast<std::size_t> (i)] += tap * newest[2 * (i - j)];
+        }
+        for (int i = 0; i < width; ++i)
+            out[i] = sums[static_cast<std::size_t> (i)] + 0.5 * newest[2 * i - centre];
+    }
+
     // Appends count samples of in after the history, and returns where the first of them is.
     const double* take (const double* in, int count)
     {

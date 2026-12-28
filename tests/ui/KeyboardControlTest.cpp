@@ -238,10 +238,7 @@ TEST_CASE ("Every control Tab reaches has a focus ring, which Tab shows")
 TEST_CASE ("Help strip follows keyboard navigation until the pointer takes over")
 {
     EveryControl host;
-    // A native peer opening under the desktop pointer can send an initial
-    // mouse-enter after Tab or showHelpOf. Keep this test window clear of it.
-    host.editor->setTopLeftPosition (juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt().translated (24, 24));
-    host.settle();
+    host.prepareStationaryHover();
     auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
     REQUIRE (strip != nullptr);
     auto& gain = gainKnob (host);

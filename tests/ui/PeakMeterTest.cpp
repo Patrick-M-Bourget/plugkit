@@ -187,6 +187,7 @@ TEST_CASE ("Peak meter help distinguishes levels from reduction and tracks reset
 {
     juce::ScopedJuceInitialiser_GUI juce;
     Host host;
+    host.prepareStationaryHover();
     auto& editor = editorOf (host);
     plugkit::ui::HelpStrip help (editor);
     host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0, .reductionDb = 4.0 }, 8);

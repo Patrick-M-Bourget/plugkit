@@ -120,8 +120,9 @@ _plugkit_ui_module(display
 target_link_libraries(plugkit-ui-display INTERFACE plugkit::ui_core)
 
 _plugkit_ui_module(spectrum
-    AnalyzerSpectrum.cpp)
-target_link_libraries(plugkit-ui-spectrum INTERFACE plugkit::ui_core)
+    AnalyzerSpectrum.cpp
+    display/CachedGradientFill.cpp)
+target_link_libraries(plugkit-ui-spectrum INTERFACE plugkit::ui_display)
 
 _plugkit_ui_module(frequency
     display/AnalyzerLayer.cpp
@@ -141,7 +142,7 @@ _plugkit_ui_module(frequency
     staple/controls/EdgeSelector.cpp
     staple/controls/RangeBar.cpp
     staple/controls/RangeRing.cpp)
-target_link_libraries(plugkit-ui-frequency INTERFACE plugkit::ui_display plugkit::ui_spectrum)
+target_link_libraries(plugkit-ui-frequency INTERFACE plugkit::ui_spectrum)
 
 _plugkit_ui_module(eq
     AnalyzerPopover.cpp
@@ -156,7 +157,6 @@ _plugkit_ui_module(dynamics
     LevelGraph.cpp
     ThresholdLine.cpp
     TransferCurveGraph.cpp
-    display/CachedGradientFill.cpp
     staple/controls/EnvelopeInset.cpp
     staple/controls/HeroControl.cpp
     staple/controls/HeroRow.cpp)

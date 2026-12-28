@@ -6,6 +6,8 @@
 #include "AnalyzerSpectrum.h"
 #include "GlobalBypassFade.h"
 #include "ValueText.h"
+#include "display/CachedGradientFill.h"
+#include "display/DisplayFades.h"
 #include "display/GridLayer.h"
 #include "staple/Fonts.h"
 #include "staple/LookAndFeel.h"
@@ -65,6 +67,11 @@ public:
     // so no pointer into the processor survives the call.
     void setProfile (std::span<const float> bins, double sampleRate)
     {
+        // A retained measurement can be sent on every tick. Its own copy is
+        // already validated. Leaving capture or rolling mode still changes the layer.
+        if (! rolling && ! profile.empty() && juce::exactlyEqual (sampleRate, profileRate)
+            && std::equal (bins.begin(), bins.end(), profile.begin(), profile.end()))
+            return;
         if (bins.size() < 2 || bins.size() > 32769 || ! std::isfinite (sampleRate) || sampleRate < 8000
             || ! std::all_of (bins.begin(), bins.end(), [] (float x) { return std::isfinite (x); }))
             return clearProfile();
@@ -112,12 +119,16 @@ public:
 
     void setHum (double hz, int count, double certainty = -1)
     {
+        const auto previousHz = fundamental;
+        const auto previousCount = markers;
+        const auto previousConfidence = confidenceValue;
         fundamental = std::isfinite (hz) && hz >= display::majorFrequencies.front() && hz <= display::majorFrequencies.back() ? hz : 0;
         markers = fundamental > 0 ? std::clamp (count, 0, std::min (128, int (display::majorFrequencies.back() / fundamental))) : 0;
         confidenceValue.reset();
         if (markers && certainty >= 0 && certainty <= 1)
             confidenceValue = certainty;
-        repaint();
+        if (previousCount != markers || ! juce::exactlyEqual (previousHz, fundamental) || previousConfidence != confidenceValue)
+            repaint();
     }
 
     std::optional<double> confidence() const { return confidenceValue; }
@@ -199,12 +210,14 @@ public:
         g.drawText ("Hz", left + width, height + 10, 42, 20, juce::Justification::centredRight);
         // A stored profile is a reference. Only the live traces and
         // confidence reading follow the same bypass fade as the meters.
+        const auto origin = display::DisplayFades::originInWindow (*this);
         const auto activity = GlobalBypassFade::signalActivity (*this);
         for (int layer = 0; layer < (hasOverlay() ? 2 : 1); ++layer)
         {
             const float opacity = layer && ! capturing && ! rolling ? 1.0f : activity;
             if (opacity <= 0) continue;
             juce::Path path;
+            path.preallocateSpace (3 * (width + 3) + 1);
             for (int i = 0; i <= width; ++i)
             {
                 const double hz = axis.frequencyAt (float (i));
@@ -218,9 +231,8 @@ public:
             fill.lineTo (float (left + width), bottom);
             fill.lineTo (float (left), bottom);
             fill.closeSubPath();
-            g.setGradientFill ({ (layer ? ink.withAlpha (0.23f) : anFillTop).withMultipliedAlpha (opacity), 0, bottom * 0.45f,
-                                 ink.withAlpha (0.01f * opacity), 0, bottom, false });
-            g.fillPath (fill);
+            gradients[static_cast<size_t> (layer)].fill (g, fill, (layer ? ink.withAlpha (0.23f) : anFillTop).withMultipliedAlpha (opacity),
+                                                        ink.withAlpha (0.01f * opacity), bottom, origin, bottom * 0.45f);
             g.setColour ((layer ? ink : ink.withAlpha (0.78f)).withMultipliedAlpha (opacity));
             g.strokePath (path, juce::PathStrokeType (layer ? 1.45f : 1.15f, juce::PathStrokeType::curved));
         }
@@ -253,6 +265,7 @@ public:
     }
 
 private:
+    std::array<display::CachedGradientFill, 2> gradients;
     AnalyzerSpectrum input, average, provisional;
     std::vector<float> scratch, profile;
     double rate = 48000, profileRate = 48000, fundamental = 0;
