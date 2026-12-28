@@ -23,8 +23,8 @@
 // - The plugin's Output section (OutputStage: Output Gain, Output Pan, Phase Invert), set with setOutput(), plays
 //   before the catch rather than after the limiter, so the Ceiling is the last word even with Output Gain over 0 dB.
 //   At its identity, where it starts, it does nothing.
-// - The catch is plugkit's Limiter at the host's rate: with True Peak on, its High Quality path aims the true peak at
-//   the Ceiling over its 1 ms reserve (the main stages hold the oversampled samples; the catch holds what passes
+// - The catch is plugkit's Limiter at the host's rate: with True Peak on, its High Quality path aims truePeakHeadroomDb
+//   below the Ceiling over its 1 ms reserve (the main stages hold the oversampled samples; the catch holds what passes
 //   between them and the filters' ringing); off, its Zero Latency path holds the sample peak with no delay.
 // - Unity lowers what is heard by the loudness the limiter adds: a K-weighted power average of the input and of the
 //   output over 3 s, their difference applied as a gain. Delta plays what the limiter takes away instead: the input,
@@ -121,9 +121,8 @@ public:
     static constexpr double unitySeconds = 3.0;
     static constexpr double mostCeilingCutDb = -12.0;
     // Oversampled, the stages aim this far under the Ceiling: going back down, the filters ring a little over the
-    // samples they were given (up to about 0.3 dB on loud pink noise with drums at 48 kHz, measured). With it, the
-    // catch's Zero Latency path, whose instant attack shapes the wave, never acts there, and its High Quality path
-    // takes off at most about 0.2 dB, smoothly, for the true peak between the samples.
+    // samples they were given (up to about 0.3 dB on loud pink noise with drums at 48 kHz, measured). This margin reduces
+    // downsampling overshoot before the host-rate catch measures the reconstructed signal.
     static constexpr double oversampledMarginDb = 0.3;
     // Once nothing is over the Ceiling, a stage under this much Gain Reduction rests: exactly none, a step too small to
     // hear (a hundred-thousandth of the level), so audio under the Ceiling comes out as it went in, without waiting for
@@ -243,7 +242,8 @@ public:
         glideTo (deltaShare, settings.delta ? 1.0 : 0.0, snap);
         const double ceiling = std::clamp (settings.ceilingDb, mostCeilingCutDb, 0.0);
         glideTo (ceilingDb, ceiling, snap);
-        catchStage.setCeiling (ceiling + (settings.truePeak ? Limiter::truePeakHeadroomDb : 0.0), snap);
+        // High Quality needs its own headroom for peaks between detector phases, including after Output Gain.
+        catchStage.setCeiling (ceiling, snap);
         for (auto& inflate : inflates)
             inflate.set (settings.inflateEffect, settings.inflateCurve, snap);
         for (auto& clipper : clippers)
