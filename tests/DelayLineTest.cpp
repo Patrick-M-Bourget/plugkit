@@ -763,3 +763,24 @@ TEST_CASE ("Delay Line: nothing allocates once prepared, reading before writing 
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Delay Line: whole and allpass reference taps match separate reads through wraparound")
+{
+    DelayLine line;
+    line.prepare (2, 8);
+    AllpassState state[2], reference[2];
+    for (int n = 0; n < 40; ++n)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const int delay = 1 + n % 8;
+            CHECK (line.readWhole (ch, delay) == line.read (ch, delay, Interpolation::linear));
+            const double moving = 1.5 + (n % 27) * 0.25;
+            const auto tap = line.readAllpass (ch, moving, state[ch]);
+            CHECK (tap.output == line.read (ch, moving, reference[ch]));
+            CHECK (tap.nearer == line.read (ch, std::floor (moving - 1.5) + 1.0, Interpolation::linear));
+            line.write (ch, static_cast<float> (n + ch * 100));
+        }
+        line.advance();
+    }
+}

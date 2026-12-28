@@ -124,6 +124,12 @@ double AnalyzerSpectrum::levelDb (double frequency, double tiltDbPerOctave) cons
     return levelDbOf (power, frequency, tiltDbPerOctave);
 }
 
+bool AnalyzerSpectrum::hasLevelAbove (double floorDb) const
+{
+    const auto floorPower = std::pow (10.0, floorDb / 10.0);
+    return std::any_of (power.begin(), power.end(), [floorPower] (double p) { return p > floorPower; });
+}
+
 double AnalyzerSpectrum::heldLevelDb (double frequency, double tiltDbPerOctave) const
 {
     return levelDbOf (held, frequency, tiltDbPerOctave);

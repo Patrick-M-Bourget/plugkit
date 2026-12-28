@@ -138,10 +138,19 @@ public:
     bool isCapturing() const { return capturing; }
 
     // At most one ringful and one display transform per visible trace.
-    void advance (TapRing<float, 1>& live, double seconds, TapRing<float, 1>* capture = nullptr)
+    // Returns whether this tick requested a repaint. The editor shell repaints
+    // its children independently while Global Bypass fades.
+    bool advance (TapRing<float, 1>& live, double seconds, TapRing<float, 1>* capture = nullptr)
     {
         if (! input.isPrepared())
-            return;
+            return false;
+        // Check both sides of the update so the last frame reaching the floor
+        // still draws. A stored profile never moves and capture has its own tap.
+        const auto visibleTrace = [&] {
+            return input.hasLevelAbove (floorDb) || (rolling && ! capturing && average.hasLevelAbove (floorDb));
+        };
+        const bool wasVisible = visibleTrace();
+        bool captureUpdated = false;
         const auto read = [&] (TapRing<float, 1>& ring) {
             return ring.pop (scratch.data(), static_cast<int> (scratch.size()));
         };
@@ -153,6 +162,7 @@ public:
             const int received = read (*capture);
             if (received > 0)
             {
+                captureUpdated = true;
                 provisional.push (scratch.data(), received);
                 provisional.update (seconds, AnalyzerSpeed::medium);
             }
@@ -162,7 +172,10 @@ public:
             average.push (scratch.data(), n);
             average.update (seconds, AnalyzerSpeed::verySlow);
         }
+        if (! wasVisible && ! captureUpdated && ! visibleTrace())
+            return false;
         repaint();
+        return true;
     }
 
     double inputDb (double hz) const { return input.isPrepared() && hz > 0 && std::isfinite (hz) ? input.levelDb (hz, 0) : -160; }
@@ -186,9 +199,9 @@ public:
         if (width < 1 || height < 1) return;
         const auto axis = frequencyAxis (width);
         auto x = [&axis] (double hz) { return float (left) + axis.xOf (hz); };
-        auto y = [=] (double db) { return float (height * std::clamp (-db / 90, 0.0, 1.0)); };
+        auto y = [=] (double db) { return float (height * std::clamp (db / floorDb, 0.0, 1.0)); };
         g.setFont (staple::captionFont());
-        for (int db = 0; db >= -90; db -= 15)
+        for (int db = 0; db >= floorDb; db -= 15)
         {
             const int row = int (y (db)) + 10;
             g.setColour (gridMajor);
@@ -265,6 +278,7 @@ public:
     }
 
 private:
+    static constexpr int floorDb = -90;
     std::array<display::CachedGradientFill, 2> gradients;
     AnalyzerSpectrum input, average, provisional;
     std::vector<float> scratch, profile;

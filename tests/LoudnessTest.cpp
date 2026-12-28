@@ -3,6 +3,7 @@
 // 3342's (Loudness Range, cases 1 to 4), played as their stereo 1 kHz sines; the K-weighting at 48 kHz is BS.1770-4's
 // printed coefficients. The true peak is read against the 16x reference in test-support's Measure.h.
 
+#include "plugkit/Bessel.h"
 #include "plugkit/Loudness.h"
 #include "plugkit/TruePeak.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -13,10 +14,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -327,6 +330,42 @@ TEST_CASE ("The true-peak meter holds the loudest until taken")
     CHECK (meter.peak() == Catch::Approx (0.5).margin (1.0e-6));
     CHECK (meter.take() == Catch::Approx (0.5).margin (1.0e-6));
     CHECK (meter.peak() == 0.0);
+}
+
+TEST_CASE ("The true-peak estimator agrees with a scalar interpolation at every winning phase")
+{
+    // Reference each point separately, normalising after its dot product. This
+    // avoids relying on the estimator's coefficient layout or phase indexing.
+    using E = truepeak::Estimator;
+    const auto audio = test::noise (1, E::taps + 512, 37);
+    std::array<bool, E::factor> won {};
+    for (int start = 0; start < 512; ++start)
+    {
+        std::array<double, E::taps> window {};
+        std::copy_n (audio[0].begin() + start, E::taps, window.begin());
+        std::array<double, E::factor> levels {};
+        levels[0] = std::abs (window[E::delay - 1]);
+        for (std::size_t phase = 1; phase < levels.size(); ++phase)
+        {
+            const double position = E::delay - 1 + static_cast<double> (phase) / E::factor;
+            double sum = 0.0, weight = 0.0;
+            for (std::size_t j = 0; j < window.size(); ++j)
+            {
+                const double distance = position - static_cast<double> (j);
+                const double u = distance / E::delay;
+                const double angle = std::numbers::pi * distance;
+                const double tap = std::sin (angle) / angle * besselI0 (truepeak::estimatorBeta * std::sqrt (1.0 - u * u));
+                sum += tap * window[j];
+                weight += tap;
+            }
+            levels[phase] = std::abs (sum / weight);
+        }
+        const auto peak = std::max_element (levels.begin(), levels.end());
+        won[static_cast<std::size_t> (peak - levels.begin())] = true;
+        CAPTURE (start);
+        CHECK (truepeak::estimator().peak (window.data(), 0.0) == Catch::Approx (*peak).margin (1.0e-12));
+    }
+    CHECK (std::all_of (won.begin(), won.end(), [] (bool value) { return value; }));
 }
 
 TEST_CASE ("The true-peak estimator reads a constant as itself, under a floor the most it could, and its history oldest first")
