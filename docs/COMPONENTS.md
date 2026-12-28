@@ -285,7 +285,7 @@ plugkit::ui::WetGateBinding::attachTab (tab, panel, picture);
 | `ControlGroups` | `staple/controls/ControlGroups.h` | Captioned groups with hairlines, for a tray or Compact strip; keep cells about 64 px. |
 | `DisplayTray` | `staple/controls/DisplayTray.h` | A « tab at the bottom left of **Meters → Faders and loudness meters** reveals a card of controls. |
 | `FaderColumn` | `staple/controls/FaderColumn.h` | Edge fader at a display's left; `setValueRides` puts the value on a tag beside the thumb. |
-| `EnvelopeInset` | `staple/controls/EnvelopeInset.h` | An envelope's rise/hold/fall in a display corner with a handle per part (gate1's Timing inset). |
+| `EnvelopeInset` | `staple/controls/EnvelopeInset.h` | An envelope's rise/hold/fall in a display corner with a handle per part. Set `riseAt` for an optional normalised first rise without changing handle travel. |
 | `Layout.h` | `staple/Layout.h` | A control row's groups spread evenly. |
 
 ## Display handles and lines

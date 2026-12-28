@@ -1004,7 +1004,7 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
                                      .kneeDb = run % 384 == 0 ? 12.0 : 0.0,
                                      .levelHoldMs = run % 512 == 0 ? 50.0 : 1.0,
                                      .lookaheadOn = run % 384 != 0,
-                                     .lookaheadMs = run % 256 == 0 ? 10.0 : 2.5 };
+                                     .lookaheadMs = run % 256 == 0 ? 10.0 : 2.5, .style = static_cast<GateStyle> ((run / 128) % 6) };
             stage.setSettings (gate, run % 3 == 0 ? DetectionSource::External : DetectionSource::Internal, {}, false);
         }
         audio = input;
@@ -1015,4 +1015,84 @@ TEST_CASE ("The Gate never allocates once prepared, whatever it hears and howeve
         noted += stage.detectionSignal().channelFollowedBy (1)[runSamples - 1] + stage.detectionLeadSamples();
     }
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("Drums follows a cubic opening on an external hit and retains the close curve")
+{
+    const int rate = GENERATE (48000, 96000, 192000);
+    const auto hit = static_cast<std::size_t> (rate / 2);
+    Channels key { std::vector<float> (2 * hit, 0.0001f) };
+    std::fill_n (key[0].begin() + static_cast<std::ptrdiff_t> (hit), rate / 10, 0.25f);
+    Channels track { std::vector<float> (2 * hit, 0.2f), std::vector<float> (2 * hit, -0.1f) };
+    const auto play = [&] (GateStyle style) {
+        return gated (on ({ .rangeDb = 40.0, .attackMs = 1.0, .releaseMs = 20.0, .style = style }),
+                      rate, track, &key, DetectionSource::External);
+    };
+    const auto fast = play (GateStyle::Drums);
+    const auto classic = play (GateStyle::Classic);
+    const auto n = static_cast<std::size_t> (rate / 1000);
+    CHECK (std::abs (gainToDecibels (fast.gains[hit + n / 2 - 1]) + 5.0) < 0.001);
+    CHECK (fast.gains[hit + n - 1] > 0.9999);
+    CHECK (classic.gains[hit + n - 1] < 0.2);
+    CHECK (std::equal (fast.gains.begin(), fast.gains.begin() + rate / 2, classic.gains.begin()));
+    CHECK (std::equal (fast.gains.begin() + rate * 3 / 5, fast.gains.end(), classic.gains.begin() + rate * 3 / 5));
+    for (auto i = hit; i < hit + n; ++i)
+    {
+        REQUIRE (fast.gains[i] >= fast.gains[i - 1]);
+        REQUIRE (std::abs (fast.audio[0][i] + 2 * fast.audio[1][i]) < 1.0e-7f);
+    }
+}
+
+TEST_CASE ("Gate styles use the selected opening and peak memory and never colour Duck or Auto")
+{
+    const auto style = GENERATE (GateStyle::Classic, GateStyle::Clean, GateStyle::Drums, GateStyle::Vocal, GateStyle::Guitar, GateStyle::Bass);
+    Channels input { std::vector<float> (48000, 0.00001f) };
+    std::fill_n (input[0].begin() + 12000, 4800, 0.25f);
+    const auto run = [&] (GateStyle response, GateMode mode, bool automatic) {
+        return gated (on ({ .automatic = automatic, .mode = mode, .rangeDb = 40.0, .releaseMs = 5.0,
+                            .holdMs = 0.0, .style = response }), 48000, input, nullptr, DetectionSource::Internal, {}, maxStyleHoldMs).gains;
+    };
+    const auto curve = run (style, GateMode::Gate, false);
+    const double half = style == GateStyle::Clean ? 20.0 : style == GateStyle::Drums ? 5.0 :
+                        style == GateStyle::Vocal || style == GateStyle::Guitar ? 10.0 : 40.0 * std::exp (-0.5);
+    CHECK (std::abs (gainToDecibels (curve[12023]) + half) < 0.001);
+    const int ms = style == GateStyle::Bass ? 25 : style == GateStyle::Clean ? 18 : style == GateStyle::Vocal ? 35 : 10;
+    const auto close = static_cast<std::size_t> (16800 + 48 * ms);
+    CHECK (curve[close - 1] > 0.99999);
+    CHECK (curve[close] < 0.999);
+    CHECK (run (style, GateMode::Duck, false) == run (GateStyle::Classic, GateMode::Duck, false));
+    CHECK (run (style, GateMode::Gate, true) == run (GateStyle::Classic, GateMode::Gate, true));
+}
+
+TEST_CASE ("Changing Gate Style mid-hit keeps the envelope continuous across run boundaries")
+{
+    GateStage stage;
+    stage.prepare (48000, 1, maxStyleHoldMs);
+    GateSettings gate { .on = true, .rangeDb = 40.0, .attackMs = 10.0, .releaseMs = 10.0 };
+    stage.setSettings (gate, DetectionSource::Internal, {}, true);
+    std::vector<float> audio (runSamples);
+    float* channel = audio.data();
+    float previous = 0.01f;
+    for (int run = 0; run < 1800; ++run)
+    {
+        const bool hit = run >= 1500;
+        const float amplitude = hit ? 0.25f : 0.0001f;
+        if (hit)
+        {
+            gate.style = static_cast<GateStyle> (((run - 1500) / 5) % 6);
+            stage.setSettings (gate, DetectionSource::Internal, {}, false);
+        }
+        std::fill (audio.begin(), audio.end(), amplitude);
+        stage.startRun();
+        stage.process ({ &channel, 1, runSamples }, nullptr);
+        if (hit)
+            for (const auto sample : audio)
+            {
+                const float gain = sample / amplitude;
+                REQUIRE (gain >= previous - 1.0e-6f);
+                REQUIRE (gain - previous < 0.01f);
+                previous = gain;
+            }
+    }
+    CHECK (previous > 0.999f);
 }

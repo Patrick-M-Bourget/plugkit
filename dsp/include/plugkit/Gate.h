@@ -121,6 +121,40 @@ inline constexpr double autoGateReleaseMinMs = 10.0, autoGateReleaseMaxMs = 300.
 // Auto Gate's Gate Release for a Gate Hold, both in ms.
 inline double autoGateReleaseMs (double holdMs) { return std::clamp (holdMs / 3.0, autoGateReleaseMinMs, autoGateReleaseMaxMs); }
 
+enum class GateStyle { Classic, Clean, Drums, Vocal, Guitar, Bass };
+
+// Minimum peak memory. Reserve this maximum at prepare() when offering all styles.
+inline constexpr double maxStyleHoldMs = 35.0;
+inline constexpr double styleHoldMs (GateStyle style)
+{
+    switch (style)
+    {
+        case GateStyle::Bass: return 25.0; // one half cycle at 20 Hz
+        case GateStyle::Clean: return 18.0;
+        case GateStyle::Vocal: return maxStyleHoldMs; // bridge short syllable gaps
+        default: return 0.0;
+    }
+}
+
+// Fraction of the initial dB cut left with r of the full opening still to go.
+// Classic and Bass keep the original one-pole attack. Duck and Auto always use Classic.
+inline constexpr bool finiteOpening (GateStyle style)
+{
+    return style != GateStyle::Classic && style != GateStyle::Bass;
+}
+
+inline constexpr double openingResidual (GateStyle style, double r)
+{
+    switch (style)
+    {
+        case GateStyle::Drums: return r * r * r;
+        case GateStyle::Clean: return r * r * (3.0 - 2.0 * r); // zero slope at both ends
+        case GateStyle::Vocal:
+        case GateStyle::Guitar: return r * r;
+        default: return r;
+    }
+}
+
 struct GateSettings
 {
     bool on = false;
@@ -139,6 +173,7 @@ struct GateSettings
     double hysteresisDb = 6.0; // how far under Gate Threshold the held level falls before the Gate closes
     bool lookaheadOn = false;  // Gate Lookahead switched on: the audio delayed by the Lookahead budget
     double lookaheadMs = 0.0;  // how early the Gate hears the audio: 0 up to the Lookahead budget given at prepare()
+    GateStyle style = GateStyle::Classic;
 
 #if defined(__GNUC__)
     #pragma GCC diagnostic push
@@ -248,6 +283,7 @@ public:
             setting.configure (plugkit::glideTimeConstantSeconds * sampleRate, arrivalTolerance);
         share.configure (plugkit::glideTimeConstantSeconds * sampleRate, 1.0e-6);
         share.reset (0.0);
+        remaining = 1.0;
         gainReductionDb = 0.0;
         open = true;
         reached = false;
@@ -264,7 +300,11 @@ public:
         listensTo = source;
         gateOn = gate.on;
         mode = gate.mode;
-        levelHold.setHoldSamples (samplesOf (gate.levelHoldMs));
+        const auto next = gate.automatic || mode == GateMode::Duck ? GateStyle::Classic : gate.style;
+        if (next != style)
+            remaining = 1.0;
+        style = next;
+        levelHold.setHoldSamples (samplesOf (std::max (gate.levelHoldMs, styleHoldMs (style))));
         hysteresisDb = std::max (gate.hysteresisDb, 0.0);
         if (budget > 0)
         {
@@ -451,7 +491,17 @@ private:
         }
         // Gate Attack's pole as the Gate opens (its Gain Reduction falls), or as Duck starts ducking (it rises).
         const bool attacking = mode == GateMode::Duck ? wanted > gainReductionDb : wanted < gainReductionDb;
-        const double k = attacking ? timing.attackPole : timing.releasePole;
+        double k = attacking ? timing.attackPole : timing.releasePole;
+        // On a full opening, follow the selected dB curve. Step from the current
+        // reduction so a retrigger or a moving Attack never jumps to a new start.
+        if (finiteOpening (style) && attacking && wanted <= 0.0 && remaining > 0.0)
+        {
+            const double after = std::max (0.0, remaining - advance);
+            k = openingResidual (style, after) / openingResidual (style, remaining);
+            remaining = after;
+        }
+        else
+            remaining = 1.0;
         gainReductionDb = k * gainReductionDb + (1.0 - k) * wanted;
         if (gainReductionDb < settledDb)
             gainReductionDb = 0.0;
@@ -464,7 +514,9 @@ private:
                   .inverseRatio = glides[inverseRatio].value(),
                   .kneeDb = glides[knee].value(),
                   .rangeDb = glides[range].value() };
-        timing = dynamics::timing (std::exp (glides[logAttack].value()), std::exp (glides[logRelease].value()), glides[hold].value(), sampleRate);
+        const double attackMs = std::exp (glides[logAttack].value());
+        advance = 1.0 / std::max (1.0, sampleRate * attackMs / 1000.0);
+        timing = dynamics::timing (attackMs, std::exp (glides[logRelease].value()), glides[hold].value(), sampleRate);
     }
 
     enum Glide : std::size_t { threshold, range, inverseRatio, knee, hold, logAttack, logRelease, count };
@@ -484,6 +536,8 @@ private:
     plugkit::Smoother share; // 0 off, 1 on: the share of the Gain Reduction applied
     bool gateOn = false;
     GateMode mode = GateMode::Gate;
+    GateStyle style = GateStyle::Classic;
+    double remaining = 1.0, advance = 0.0;
     GateCurve curve;
     double hysteresisDb = 6.0;
     Timing timing; // Gate Attack's pole for opening, Gate Release's for closing, and Gate Hold
