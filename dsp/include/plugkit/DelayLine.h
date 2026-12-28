@@ -242,17 +242,17 @@ public:
     void write (ConstAudioBlock block)
     {
         assert (block.numChannels <= static_cast<int> (buffers.size()));
-        for (int ch = 0; ch < block.numChannels; ++ch)
+        int offset = 0;
+        while (offset < block.numSamples)
         {
-            float* buffer = buffers[static_cast<std::size_t> (ch)].data();
-            int write = position;
-            for (int i = 0; i < block.numSamples; ++i)
-            {
-                buffer[write] = block.channels[ch][i];
-                write = write + 1 == size ? 0 : write + 1;
-            }
+            const int n = std::min (size - position, block.numSamples - offset);
+            for (int ch = 0; ch < block.numChannels; ++ch)
+                std::copy_n (block.channels[ch] + offset, n, buffers[static_cast<std::size_t> (ch)].data() + position);
+            position += n;
+            if (position == size)
+                position = 0;
+            offset += n;
         }
-        advance (block.numSamples);
     }
 
 private:

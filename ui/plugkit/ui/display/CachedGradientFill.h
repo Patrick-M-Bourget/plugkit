@@ -24,9 +24,12 @@ public:
     void fill (juce::Graphics& g, const juce::Path& path, juce::Colour top, juce::Colour bottom, float height, juce::Point<float> origin,
                float startY = 0.0f);
 
+    // A vertical fill with additional colour stops, ending at the bottom of the layer.
+    void fill (juce::Graphics& g, const juce::Path& path, const juce::ColourGradient& gradient, juce::Point<float> origin);
+
 private:
-    juce::Colour tileTop, tileBottom;
-    float tileStartY = 0.0f, tileHeight = 0.0f, tileScale = 0.0f;
+    juce::ColourGradient tileGradient;
+    float tileScale = 0.0f;
     bool tileSoftware = false;
     juce::Image tile;
 };
