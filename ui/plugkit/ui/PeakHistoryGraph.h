@@ -18,6 +18,7 @@
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/GlobalBypassFade.h"
+#include "plugkit/ui/display/CachedGradientFill.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/KeyboardSlider.h"
 #include "plugkit/ui/LevelHistory.h"
@@ -233,7 +234,7 @@ private:
     void paintInspection (juce::Graphics&, juce::Rectangle<float>) const;
     const Held& heldAgo (int runsAgo) const;
     void paintHalf (juce::Graphics& g, juce::Rectangle<float> plotArea, Half half, int columns, int width) const;
-    void paintCombined (juce::Graphics& g, juce::Rectangle<float> plotArea, int columns, int width) const;
+    void paintCombined (juce::Graphics& g, juce::Rectangle<float> plotArea, int columns, int width);
     float xOfRunsAgo (int runsAgo, juce::Rectangle<float> plotArea) const;
 
     const juce::AudioProcessor& processor;
@@ -248,6 +249,7 @@ private:
     GlobalBypassFade bypassFade;
     display::DisplayFades fades { edgeFades };
     display::CachedLabels labels;
+    display::CachedGradientFill outputFill;
     std::unique_ptr<FeedBase> feed; // last: it goes first, so nothing is handed records once the rest is going
 };
 
