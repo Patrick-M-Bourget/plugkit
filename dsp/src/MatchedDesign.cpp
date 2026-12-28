@@ -2,6 +2,7 @@
 
 #include "plugkit/MatchedDesign.h"
 
+#include "plugkit/Smoothstep.h"
 #include "plugkit/SquaredMagnitude.h"
 
 #include <algorithm>
@@ -105,6 +106,67 @@ double analogSquared (const AnalogSection& a, double normalisedFrequency)
 {
     const std::complex<double> s { 0.0, normalisedFrequency };
     return std::norm ((a.n2 * s * s + a.n1 * s + a.n0) / (a.d2 * s * s + a.d1 * s + a.d0));
+}
+
+BiquadCoefficients matchBellBoost (double frequency, double sampleRate, double a, double q)
+{
+    const double r = 2.0 * frequency / sampleRate;
+    // Keep the matched poles at low frequencies and where the reference folds at Nyquist.
+    // Blend powers before factorisation so phase differences cannot move the centre gain.
+    const double weight = smoothstep (std::min ((r - 0.10) / 0.25, (0.98 - r) / 0.07));
+    BiquadCoefficients matched;
+    if (weight < 1.0)
+    {
+        matched = matchSection ({ 1.0, a / q, 1.0, 1.0, 1.0 / (a * q), 1.0 }, frequency, sampleRate);
+        if (weight == 0.0)
+            return matched;
+    }
+
+    // With x = sin²(w/2) and c = x at Frequency, use the same (x-c)² in both powers.
+    // Their ratio then turns exactly at c. Match the analog skirt at Nyquist and
+    // at u times Frequency, moving the latter point closer for a narrow Bell.
+    const double c = Phi::sineSquaredHalf (std::numbers::pi * r);
+    const double u = 1.0 - 0.5 / (1.0 + q);
+    const double h = Phi::sineSquaredHalf (std::numbers::pi * r * u);
+    const double end = (1.0 - c) * r / (1.0 - r * r);
+    const double skirt = (c - h) * u / (1.0 - u * u);
+    const double b = end * end;
+    const double d = (skirt * skirt - b * h * h) / (h * (1.0 - h));
+
+    // (x-c)² + k² x (d (1-x) + b x) in the three Phi basis functions.
+    const auto power = [=] (double k) {
+        SquaredMagnitude m;
+        m.p0 = c * c;
+        m.p1 = (1.0 - c) * (1.0 - c) + k * k * b;
+        m.p2 = (k * k * (d - b) - 1.0) / 4.0;
+        return m;
+    };
+    auto numerator = power (a / q);
+    auto denominator = power (1.0 / (a * q));
+    if (weight < 1.0)
+    {
+        // Put both sections on the same DC scale. A positive sum preserves the
+        // ratios they share at DC, Frequency and Nyquist and has no unit-circle zeros.
+        const SquaredMagnitude oldDen (1.0, matched.a1, matched.a2);
+        const double scale = (1.0 - weight) * denominator.p0 / oldDen.p0;
+        const auto blend = [scale, weight] (SquaredMagnitude& m, const SquaredMagnitude& old) {
+            m.p0 = scale * old.p0 + weight * m.p0;
+            m.p1 = scale * old.p1 + weight * m.p1;
+            m.p2 = scale * old.p2 + weight * m.p2;
+        };
+        blend (numerator, SquaredMagnitude (matched.b0, matched.b1, matched.b2));
+        blend (denominator, oldDen);
+    }
+    BiquadCoefficients bell;
+    double a0 = 0.0;
+    factor (numerator, bell.b0, bell.b1, bell.b2);
+    factor (denominator, a0, bell.a1, bell.a2);
+    bell.b0 /= a0;
+    bell.b1 /= a0;
+    bell.b2 /= a0;
+    bell.a1 /= a0;
+    bell.a2 /= a0;
+    return bell;
 }
 
 BiquadCoefficients matchSection (const AnalogSection& section, double referenceFrequency, double sampleRate)
