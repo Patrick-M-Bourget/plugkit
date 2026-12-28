@@ -27,6 +27,20 @@ In the Gallery, use [Trigger and timing](images/gate1-linked.png) to compare the
 
 From left to right, the row holds **Ratio**, **Attack**, **Threshold**, **Release** and **Depth**. Attack and Release sit on either side of Threshold. Turn the outer rings on Ratio for Knee, Threshold for Hysteresis and Release for Hold.
 
+### Choosing a gate response
+
+Choose **Style** in the footer to change how the gate opens and how long the detector remembers peaks. Your timing knobs stay where you set them. Style adds no latency. Duck keeps your selection and makes Style available again when you return to Gate.
+
+| If you hear… | Try |
+|---|---|
+| A softened snare hit | **Drums** for a fast opening |
+| Low notes fluttering | **Bass** for steadier detection |
+| Words breaking up | **Vocal** to bridge short pauses |
+| A missing pick attack | **Guitar** to let the initial pluck through |
+| An abrupt opening | **Clean** for a smoother rise |
+
+Choose **Classic** to return to the original response. For a starting point that also changes the control settings, load a preset such as **Drums – Fast Opening**.
+
 ### Timing
 
 Start with a preset such as **Drums – Snare** or **Vocals – Expander**. Check Key, Gate/Duck and Lookahead after loading a preset. For individual changes, drag the handles in Level or use the controls below. Each time is independent and stays the same when you switch Key or change between Gate and Duck.
@@ -105,6 +119,7 @@ Initial settings refer to a fresh instance. Loading a preset can change them.
 | Parameter | Range | Initial |
 |---|---|---|
 | Gate/Duck / Key | Gate or Duck / Internal or External | Gate / Internal |
+| Style | Classic, Clean, Drums, Vocal, Guitar, Bass | Classic |
 | Threshold / Depth | −80 to 0 dB / 0 to −90 dB | −40 / −40 dB |
 | Ratio / Knee | 1.5:1 to ∞:1 / 0–24 dB | ∞:1 / 0 dB |
 | Hysteresis | 0–12 dB | 6 dB |

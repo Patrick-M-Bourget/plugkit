@@ -414,6 +414,23 @@ TEST_CASE ("Every Style holds the Ceiling, and the faster ones are louder")
     CHECK (loud > transparent + 0.5);
 }
 
+TEST_CASE ("Independent limiter reductions follow their channel when the louder side changes")
+{
+    TwoStageSettings settings;
+    settings.transientLink = 0.0;
+    settings.releaseLink = 0.0;
+    settings.gainDb = 12.0;
+    auto input = test::noise (2, 8192, 17);
+    for (std::size_t i = 0; i < input[0].size(); ++i)
+        input[i < 4096 ? 0 : 1][i] *= 0.01f;
+
+    const auto output = limited (input, 48000.0, settings);
+    std::swap (input[0], input[1]);
+    const auto reversed = limited (input, 48000.0, settings, { 37, 128 });
+    CHECK (output[0] == reversed[1]);
+    CHECK (output[1] == reversed[0]);
+}
+
 TEST_CASE ("The stages report their Gain Reduction")
 {
     const double sampleRate = 48000.0;

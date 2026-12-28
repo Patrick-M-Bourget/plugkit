@@ -355,6 +355,13 @@ private:
         }
         double push (double x)
         {
+            // A level or rising input replaces the queue's only candidate.
+            if (count == 1 && values[static_cast<std::size_t> (front)] <= x)
+            {
+                values[static_cast<std::size_t> (front)] = x;
+                stamps[static_cast<std::size_t> (front)] = now++;
+                return x;
+            }
             const int size = static_cast<int> (values.size());
             while (count > 0 && values[static_cast<std::size_t> (back())] <= x)
                 --count;
@@ -532,6 +539,7 @@ private:
             }
             autoRelease.hear (loudest > 0.0);
             const double release = autoRelease.release (releasePole);
+            double previousDb = 0.0, previousGain = 1.0;
             double fastPeak = 0.0, slowPeak = 0.0, bothPeak = 0.0;
             for (int ch = 0; ch < count; ++ch)
             {
@@ -557,7 +565,14 @@ private:
                 bothPeak = std::max (bothPeak, totalDb);
                 const double s = shapedDelay[c].push (shaped[c][at]);
                 const double u = upDelay[c].push (up[c][at]);
-                const double y = totalDb > 0.0 ? s * decibelsToGain (-totalDb) : s;
+                // Linked channels often have identical gain reduction. Keep each
+                // detector running for unlinking but reuse the exponential.
+                if (totalDb != previousDb)
+                {
+                    previousGain = totalDb > 0.0 ? decibelsToGain (-totalDb) : 1.0;
+                    previousDb = totalDb;
+                }
+                const double y = s * previousGain;
                 up[c][at] = y - u;
             }
             reduction.transientDb = std::max (reduction.transientDb, meterFast.push (fastPeak));
