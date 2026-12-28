@@ -3263,8 +3263,17 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
             host.set ("gate_mode", 0);
             // Wait out the earlier depth before capturing the new meter reading.
             for (int n = 0; n < 100 && std::abs (gr->shownDb() - 24.0) > 0.5; ++n) pump (50);
-            pump (260);
-            verify (std::abs (gr->shownDb() - 24.0) <= 0.5, "silent key closes the gate to the selected depth");
+            // The Gallery sends audio at 30 Hz while the meter can tick at 60 Hz.
+            // Between sends it falls at 20 dB/s. Measure a fresh peak after
+            // settling, so checking between two sends cannot hide the depth.
+            pump (200);
+            double depth = 0.0;
+            for (int n = 0; n < 6; ++n)
+            {
+                pump (10);
+                depth = std::max (depth, gr->shownDb());
+            }
+            verify (std::abs (depth - 24.0) <= 0.5, "silent key closes the gate to the selected depth");
             if (! capture ("-silent-gate.png")) return false;
             host.set ("gate_mode", 1);
             for (int n = 0; n < 100 && gr->shownDb() > 1; ++n) pump (50);

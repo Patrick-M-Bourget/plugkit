@@ -87,6 +87,8 @@ private:
     std::unique_ptr<juce::dsp::FFT> fft;
     std::vector<float> window, history, transform;
     size_t historyWrite = 0;
+    size_t trailingZeros = 0;
+    bool transformDirty = false;
     double secondsSilent = 0.0; // since samples were last pushed
     double windowGain = 1.0;
     std::vector<double> power; // per bin, smoothed

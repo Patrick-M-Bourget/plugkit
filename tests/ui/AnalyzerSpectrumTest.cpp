@@ -310,3 +310,30 @@ TEST_CASE ("The Analyzer holds the last audio for exactly a quarter second, and 
     spectrum2.update (0.25, AnalyzerSpeed::veryFast);
     CHECK (spectrum2.levelDb (1000.0, 0.0) > -3.0);
 }
+
+TEST_CASE ("The Analyzer retains the last partial window through zero blocks and wakes from digital silence")
+{
+    AnalyzerSpectrum spectrum;
+    spectrum.prepare (sampleRate, AnalyzerResolution::low);
+    const auto size = AnalyzerSpectrum::fftSize (sampleRate, AnalyzerResolution::low);
+    std::vector<float> block (static_cast<size_t> (size + 1), 0.0f);
+    block.back() = 1.0f;
+    spectrum.push (block.data(), size + 1);
+    block.back() = 0.0f;
+    spectrum.push (block.data(), size / 2 - 1);
+    spectrum.update (0.01, AnalyzerSpeed::fast);
+    const auto initial = spectrum.levelDb (1500.0, 0.0);
+    REQUIRE (initial > -100.0);
+    spectrum.update (0.01, AnalyzerSpeed::fast);
+    CHECK (spectrum.levelDb (1500.0, 0.0) > initial);
+
+    // Clear the smoothed levels but leave the cached estimate in place.
+    spectrum.forgetShown();
+    spectrum.push (block.data(), size / 2 + 1);
+    spectrum.update (0.01, AnalyzerSpeed::fast);
+    CHECK (spectrum.heldLevelDb (1500.0, 0.0) < -190.0);
+    block[0] = 1.0f;
+    spectrum.push (block.data(), size / 2);
+    spectrum.update (0.01, AnalyzerSpeed::fast);
+    CHECK_THAT (spectrum.levelDb (1500.0, 0.0), WithinAbs (initial, 1.0e-9));
+}
