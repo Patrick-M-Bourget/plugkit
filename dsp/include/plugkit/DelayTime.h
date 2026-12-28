@@ -114,7 +114,13 @@ public:
     double fadingFrom() const { return from; }
     double newShare() const { return fading ? shareNow : 1.0; }
     // Whether the time is at its target, with nothing gliding or crossfading.
-    bool isSettled() const { return ! fading && now == target; }
+    bool isSettled() const
+    {
+        // Retargeting a glide to its current delay leaves the first stage moving.
+        // Only crossfade mode can ignore that state when deciding to skip next().
+        return ! fading && now == target
+               && (mode == DelayTimeMode::crossfade || (glide.value() == now && glide.isSettled()));
+    }
 
     // Channel channel's output this sample from line, read before the sample is written: the read at delay(), or the
     // crossfade of the read at fadingFrom() into it.
