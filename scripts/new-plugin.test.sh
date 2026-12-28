@@ -61,7 +61,7 @@ named=$(cd "$repo" && find . -path ./.git -prune -o -name '*__NAME__*' -print)
 suffixed=$(cd "$repo" && find . -path ./.git -prune -o -name '*.template' -print)
 [ -z "$suffixed" ] || fail ".template suffixes left: $suffixed"
 for file in engine/include/demo7/Engine.h engine/include/demo7/Settings.h presets/factory/Default.demo7preset \
-    plugin/PluginProcessor.cpp tests/host/LayoutCheck.cpp .github/workflows/ci.yml .gitignore README.md GLOSSARY.md; do
+    plugin/PluginProcessor.cpp plugin/Sources.cmake tests/host/LayoutCheck.cpp .github/workflows/ci.yml .gitignore README.md GLOSSARY.md; do
     [ -f "$repo/$file" ] || fail "no $file"
 done
 cmp -s "$here/../CODING_STANDARDS.md" "$repo/CODING_STANDARDS.md" || fail "CODING_STANDARDS.md isn't plugkit's"

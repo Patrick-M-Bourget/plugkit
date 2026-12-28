@@ -52,7 +52,14 @@ if(PLUGKIT_GALLERY_PLUGIN_ROOT)
         set(shims "${CMAKE_CURRENT_BINARY_DIR}/${product}-include")
         file(CONFIGURE OUTPUT "${shims}/FactoryPresets.h"
             CONTENT "#pragma once\n#include \"@product@Presets.h\"\nnamespace FactoryPresets = @product@Presets;\n" @ONLY)
-        file(GLOB sources CONFIGURE_DEPENDS "${root}/plugin/*.cpp")
+        # Consume the same explicit list as the shipping editor. Older sibling
+        # checkouts predate Sources.cmake and still require discovery.
+        if(EXISTS "${root}/plugin/Sources.cmake")
+            include("${root}/plugin/Sources.cmake")
+            list(TRANSFORM plugin_sources PREPEND "${root}/plugin/" OUTPUT_VARIABLE sources)
+        else()
+            file(GLOB sources CONFIGURE_DEPENDS "${root}/plugin/*.cpp")
+        endif()
         string(APPEND registry "GALLERY_PRODUCT(${product})\n")
         if(product STREQUAL "gate1" OR product STREQUAL "comp1")
             list(APPEND sources "${CMAKE_CURRENT_SOURCE_DIR}/${product}Factory.cpp")
@@ -85,18 +92,25 @@ else()
     set(manual_destination "$<TARGET_FILE_DIR:plugkit_gallery>/manuals")
 endif()
 file(GLOB_RECURSE manual_files CONFIGURE_DEPENDS "${manual_source}/*.md" "${manual_source}/*.png")
-set_property(TARGET plugkit_gallery APPEND PROPERTY LINK_DEPENDS "${manual_files}")
-add_custom_command(TARGET plugkit_gallery POST_BUILD
-    # Incremental builds must drop retired screenshots from the generated bundle.
-    COMMAND ${CMAKE_COMMAND} -E rm -rf "${manual_destination}/images"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${manual_source}" "${manual_destination}"
-    VERBATIM)
-# The plain guides are always bundled. Add linked HTML when Python-Markdown is available.
+# Rebuild the resource set independently of the executable. Recording the input
+# list also invalidates the stamp when a guide or screenshot has been removed.
 find_package(Python3 3.8 QUIET COMPONENTS Interpreter)
+set(manual_script "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/manuals.py")
+set(manual_manifest "${CMAKE_CURRENT_BINARY_DIR}/manual-inputs.txt")
+file(CONFIGURE OUTPUT "${manual_manifest}" CONTENT "@manual_files@\n@Python3_EXECUTABLE@\n" @ONLY)
+set(manual_stamp "${CMAKE_CURRENT_BINARY_DIR}/manuals-$<CONFIG>.stamp")
+set(render_guides)
 if(Python3_Interpreter_FOUND)
-    set(manual_script "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/manuals.py")
-    set_property(TARGET plugkit_gallery APPEND PROPERTY LINK_DEPENDS "${manual_script}")
-    add_custom_command(TARGET plugkit_gallery POST_BUILD
-        COMMAND "${Python3_EXECUTABLE}" "${manual_script}" --output "${manual_destination}" --optional
-        VERBATIM)
+    list(APPEND render_guides COMMAND "${Python3_EXECUTABLE}" "${manual_script}"
+        --output "${manual_destination}" --optional --html-only)
 endif()
+add_custom_command(OUTPUT "${manual_stamp}"
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${manual_destination}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${manual_source}" "${manual_destination}"
+    ${render_guides}
+    COMMAND ${CMAKE_COMMAND} -E touch "${manual_stamp}"
+    DEPENDS ${manual_files} "${manual_manifest}" "${manual_script}"
+    COMMENT "Bundling Gallery manuals"
+    VERBATIM)
+add_custom_target(plugkit_gallery_manuals DEPENDS "${manual_stamp}")
+add_dependencies(plugkit_gallery plugkit_gallery_manuals)

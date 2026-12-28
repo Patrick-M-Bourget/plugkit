@@ -6,6 +6,12 @@
 
 include_guard(GLOBAL)
 
+# An empty STRIP value selects the configuration default. Preserve it when
+# cmake_parse_arguments supports explicit empty values (CMake 3.31 and up).
+if(POLICY CMP0174)
+    cmake_policy(SET CMP0174 NEW)
+endif()
+
 # plugkit_fetch_clap_juce_extensions(): fetches clap-juce-extensions, which defines clap_juce_extensions_plugin(). CLAP
 # comes from it until JUCE ships native CLAP, pinned to a main commit: no release supports JUCE 9 yet (0.26.0 does
 # not). Two patches: one asks the host to rescan parameter values after a state load (upstream PR

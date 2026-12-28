@@ -40,6 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--optional", action="store_true")
+    parser.add_argument("--html-only", action="store_true", help="Images are already staged by the Gallery build")
     args = parser.parse_args()
     pages = read_guides()
     print(f"Checked {len(pages)} guides")
@@ -53,7 +54,8 @@ def main():
             return
         raise SystemExit("Install Markdown 3.9 to render the HTML edition")
     args.output.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(ROOT / "images", args.output / "images", dirs_exist_ok=True)
+    if not args.html_only:
+        shutil.copytree(ROOT / "images", args.output / "images", dirs_exist_ok=True)
     nav = "".join(f'<a href="{slug}.html">{escape(text.splitlines()[0][2:])}</a>' for slug, text in pages.items())
     for slug, text in pages.items():
         title = escape(text.splitlines()[0][2:])
