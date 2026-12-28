@@ -576,3 +576,32 @@ TEST_CASE ("A reverb tank takes settings beyond their ranges as the nearest end"
     CHECK (floored == below);
     CHECK (below.front() == 53.0);
 }
+
+TEST_CASE ("Reverb tank: settled feedback gains follow a change in decay or size")
+{
+    constexpr double rate = 48000.0;
+    for (const bool resize : { false, true })
+    {
+        CAPTURE (resize);
+        ReverbTank warmed, fresh;
+        warmed.prepare (rate, 2);
+        fresh.prepare (rate, 2);
+        test::Channels warmup (2, std::vector<float> (512));
+        run (warmed, warmup);
+        for (auto* tank : { &warmed, &fresh })
+        {
+            if (resize)
+                tank->setSize (0.72);
+            else
+                tank->setDecay (0.65);
+        }
+        // Allow even the slow Size glide to settle before comparing to snap.
+        test::Channels silence (2, std::vector<float> (4 * 48000));
+        run (warmed, silence);
+        warmed.reset();
+        fresh.snap();
+        const auto response = impulseResponse (warmed, rate, 0.25);
+        const auto expected = impulseResponse (fresh, rate, 0.25);
+        CHECK (std::equal (response.begin(), response.end(), expected.begin()));
+    }
+}

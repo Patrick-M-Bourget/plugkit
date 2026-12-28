@@ -784,3 +784,25 @@ TEST_CASE ("Delay Line: whole and allpass reference taps match separate reads th
         line.advance();
     }
 }
+
+TEST_CASE ("Delay Line: history writes match individual samples across multiple wraps")
+{
+    DelayLine bulk, single;
+    bulk.prepare (2, 7);
+    single.prepare (2, 7);
+    auto audio = test::noise (2, 240);
+    for (const int count : { 0, 1, 10, 29, 128, 17 })
+    {
+        const float* pointers[] { audio[0].data(), audio[1].data() };
+        bulk.write ({ pointers, 2, count });
+        for (int i = 0; i < count; ++i)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                single.write (ch, pointers[ch][i]);
+            single.advance();
+        }
+        for (int ch = 0; ch < 2; ++ch)
+            for (int delay = 1; delay <= 7; ++delay)
+                CHECK (bulk.readWhole (ch, delay) == single.readWhole (ch, delay));
+    }
+}

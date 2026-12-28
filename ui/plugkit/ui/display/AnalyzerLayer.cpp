@@ -2,6 +2,7 @@
 // made public, and the Sidechain drawn only when the frame has one; listed in eq1#231.
 
 #include "AnalyzerLayer.h"
+#include "CachedGradientFill.h"
 
 #include "../staple/Tokens.h"
 
@@ -16,10 +17,22 @@ float spectrumYAt (const DisplayGeometry& geometry, const AnalyzerSettings& sett
     return static_cast<float> (juce::jlimit (0.0, 1.0, -level / settings.rangeDb) * geometry.height);
 }
 
+namespace
+{
+juce::Path emptyLine (float width)
+{
+    juce::Path line;
+    // One command and two coordinates per sample.
+    if (width > 0.0f)
+        line.preallocateSpace (3 * (1 + static_cast<int> (width / DisplayGeometry::pixelStep)));
+    return line;
+}
+} // namespace
+
 juce::Path spectrumLine (const DisplayGeometry& geometry, const AnalyzerSettings& settings, const AnalyzerSpectrum& spectrum)
 {
     const auto width = static_cast<float> (geometry.width);
-    juce::Path line;
+    auto line = emptyLine (width);
     for (float x = 0.0f; x <= width; x += DisplayGeometry::pixelStep)
     {
         const juce::Point<float> point { x, spectrumYAt (geometry, settings, spectrum, x) };
@@ -31,7 +44,8 @@ juce::Path spectrumLine (const DisplayGeometry& geometry, const AnalyzerSettings
     return line;
 }
 
-void paintAnalyzer (juce::Graphics& g, const DisplayGeometry& geometry, const AnalyzerFrame& frame)
+void paintAnalyzer (juce::Graphics& g, const DisplayGeometry& geometry, const AnalyzerFrame& frame,
+                    CachedGradientFill* fill, juce::Point<float> origin)
 {
     const auto& analyzer = frame.settings;
     const auto width = static_cast<float> (geometry.width), height = static_cast<float> (geometry.height);
@@ -45,7 +59,7 @@ void paintAnalyzer (juce::Graphics& g, const DisplayGeometry& geometry, const An
     // Analyzer's range, so silence leaves no flat line.
     if (frame.held != nullptr)
     {
-        juce::Path line;
+        auto line = emptyLine (width);
         bool drawing = false;
         for (float x = 0.0f; x <= width; x += DisplayGeometry::pixelStep)
         {
@@ -73,8 +87,14 @@ void paintAnalyzer (juce::Graphics& g, const DisplayGeometry& geometry, const An
         const auto line = spectrumLine (geometry, analyzer, *main);
         juce::ColourGradient gradient (colour::anFillTop, 0.0f, 0.0f, colour::anFillMid.withAlpha (0.0f), 0.0f, height, false);
         gradient.addColour (0.6, colour::anFillMid);
-        g.setGradientFill (gradient);
-        g.fillPath (areaUnder (line));
+        const auto area = areaUnder (line);
+        if (fill != nullptr)
+            fill->fill (g, area, gradient, origin);
+        else
+        {
+            g.setGradientFill (gradient);
+            g.fillPath (area);
+        }
         if (analyzer.showPostEq && analyzer.showPreEq)
         {
             g.setColour (colour::anPre);

@@ -5,6 +5,7 @@
 // plugin beyond eq1: paintUnder and paintOver draw its own curves under the Bands' and over them (reverb1's decay per
 // Frequency), and fixed Bands (BandParameters::setFixed) show its own controls as Bands.
 
+#include "plugkit/ui/display/CachedGradientFill.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/display/GridLayer.h"
 #include "plugkit/ui/eq/BandEditing.h"
@@ -28,6 +29,7 @@
 #include <vector>
 
 namespace staple { class DisplayRangeChip; }
+namespace plugkit::ui::display { struct AnalyzerFrame; }
 
 namespace plugkit::ui::eq
 {
@@ -78,6 +80,10 @@ public:
     // A plugin's own curves, in the display's coordinates: under the Bands' curves (over the Analyzer) and over them
     // (under the handles). Each is called on every paint; call repaint() when what it draws changes.
     std::function<void (juce::Graphics&, const DisplayGeometry&)> paintUnder, paintOver;
+
+    // The built-in Analyzer or a spectrum supplied by another layer in paintUnder,
+    // sharing this display's fill cache and device-pixel alignment.
+    void paintAnalyzer (juce::Graphics&, const DisplayGeometry&, const display::AnalyzerFrame&);
 
     // Opt-in: the help strip's line for the display itself, over empty space and once the pointer leaves (eq1's
     // "Double-click to add a Band..."), and its title. Without one the strip asks for a pointer on a control there.
@@ -300,6 +306,7 @@ private:
     // The labels, each drawn once into an image and from it on every frame until it changes
     // (display::CachedLabels): the grid's, and the Analyzer's dB scale.
     display::CachedLabels gridLabelImages, analyzerLabelImages;
+    display::CachedGradientFill analyzerFill;
     // The handles' shadows, each drawn once per size, scale and place within a pixel.
     staple::SoftShadowCache handleShadows;
     // Moves every fade on by seconds, the tick's (EditorTick::Client::tick: at most 0.25 s after a

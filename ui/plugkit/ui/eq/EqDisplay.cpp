@@ -754,6 +754,11 @@ int EqDisplay::areaUnderPointer() const
     return pointerArea->slot;
 }
 
+void EqDisplay::paintAnalyzer (juce::Graphics& g, const DisplayGeometry& shape, const display::AnalyzerFrame& spectra)
+{
+    display::paintAnalyzer (g, shape, spectra, &analyzerFill, display::DisplayFades::originInWindow (*this));
+}
+
 void EqDisplay::paint (juce::Graphics& g)
 {
     const auto shape = geometry();
@@ -762,7 +767,7 @@ void EqDisplay::paint (juce::Graphics& g)
     // the display's size over it (eq1's performance notes, "Paint time").
     display::paintGrid (g, shape);
     plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
-        display::paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
+        paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
     });
     if (paintUnder)
         paintUnder (g, shape);
