@@ -104,6 +104,7 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 - **JUCE is the plugin's.** Each plugin pins JUCE, and fetches it before plugkit: `plugkit-ui` links the `juce::` targets that already exist, and never fetches JUCE itself when they do. It links `juce_gui_basics`, `juce_audio_processors` and `juce_dsp` (the Analyzer's FFT), which a plugin that fetched JUCE has, and `plugkit::dsp`. Fetched by a project without them (an Engine-only build), plugkit defines no `plugkit::ui` and says so. plugkit's own build fetches JUCE 9.0.3, the version every plugin in the suite pins, to build and test it.
 - **One target compiles it.** `plugkit::ui` is an interface library, as JUCE's modules are: its sources compile into the target that links it, with that target's JUCE settings. The plugin links it from its plugin target (`target_link_libraries(<name> PRIVATE plugkit::ui)`), and only there, or the executable that links that target gets plugkit-ui twice.
+- **Choose the smallest UI module.** Use `plugkit::ui_dynamics` for Comp1 and Gate1, `plugkit::ui_delay` for Delay1, `plugkit::ui_reverb` for Reverb1, `plugkit::ui_eq` for EQ1, `plugkit::ui_limiter` for Limiter1 and `plugkit::ui_spectrum` for Noise1. Each includes its own dependencies. The Gallery and component tests use the complete `plugkit::ui` target. The module source lists live in `ui/CMakeLists.txt`. Add product implementation files to `plugin/Sources.cmake` so the plugin and the live Gallery editor compile the same sources.
 - **The editor harness:** a test executable links `plugkit::editor_harness`, which brings the harness and plugkit-ui's headers, not its sources, and defines `PLUGKIT_HARNESS_VAR_PREFIX` as the plugin's `VAR_PREFIX`, so `check.sh screens` reaches `harness::writeSnapshot` through `<prefix>SCREENS`:
 
   ```cmake
@@ -246,6 +247,17 @@ Apply InputStage to the main signal before the split. Align the dry path to the 
 ## The check harness
 
 `scripts/check.sh` runs a plugin's checks one stage at a time, as eq1's does: the same stages, checks and exit codes. Its header lists every stage. The git hooks in `.githooks/`, the Claude Code worktree hook in `.claude/hooks/`, and the helper scripts in `scripts/` come with it.
+
+### Measuring build changes
+
+`scripts/build-metrics.py` reads configured single-configuration Ninja builds without touching sources or triggering compilation. Supply one or more plugin build directories or the Gallery build. From PlugKit, run the first command before the change. Reconfigure and rebuild the same targets, then run the second command.
+
+```sh
+python3 scripts/build-metrics.py ../eq1/build-shared build-gallery > before.json
+python3 scripts/build-metrics.py --before before.json ../eq1/build-shared build-gallery > after.json
+```
+
+The JSON report counts objects reachable from each plugin's shared code target or the Gallery. `change` gives signed differences and lists UI sources added or removed. Header counts use valid Ninja dependency records. Only compare sizes from equivalent, complete builds. Object bytes describe intermediates, and `scripts/check.sh size` measures shipping code. Summed UI job durations come from the latest log entry per object and can span several builds running jobs in parallel. Time a clean build separately for elapsed time.
 
 ### How a plugin runs it
 

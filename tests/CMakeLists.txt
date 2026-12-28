@@ -92,6 +92,13 @@ add_test(NAME dsp_has_no_juce
         "-DLINKS=$<TARGET_PROPERTY:plugkit-dsp,LINK_LIBRARIES>;$<TARGET_PROPERTY:plugkit-dsp,INTERFACE_LINK_LIBRARIES>"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/NoJuce.cmake)
 
+# Check all STRIP modes, including an empty value, without a CMP0174 warning.
+add_test(NAME finish_plugin_configures
+    COMMAND ${CMAKE_COMMAND} -G "${CMAKE_GENERATOR}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/cmake/FinishPlugin"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/FinishPlugin")
+set_tests_properties(finish_plugin_configures PROPERTIES FAIL_REGULAR_EXPRESSION "CMP0174")
+
 # plugkit-ui's tests, in a plain executable compiling JUCE and plugkit-ui as a plugin's tests do. One source per line,
 # as above.
 add_executable(plugkit_plugin_tests
@@ -187,6 +194,14 @@ target_link_libraries(plugkit_plugin_tests PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 catch_discover_tests(plugkit_plugin_tests)
+
+# The complete target must still expose every component after a module split.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ui-sources-$<CONFIG>.txt"
+    CONTENT "$<JOIN:$<TARGET_PROPERTY:plugkit_plugin_tests,SOURCES>,\n>")
+add_test(NAME ui_catalogue_complete
+    COMMAND ${CMAKE_COMMAND} "-DROOT=${PROJECT_SOURCE_DIR}/ui/plugkit/ui"
+        "-DLISTING=${CMAKE_CURRENT_BINARY_DIR}/ui-sources-$<CONFIG>.txt"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Catalogue.cmake")
 
 # Under RealtimeSanitizer only (scripts/check.sh rtsan): a realtime AllocationGuard reports each call that isn't
 # realtime-safe on its thread, and leaves alone what its thread does once its counts are read and a footprint guard.
