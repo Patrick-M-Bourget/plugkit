@@ -19,7 +19,7 @@ Use Gate1 to turn down spill between drum hits, soften room tone between phrases
 
 The key comes from the main input or an external sidechain. Low Cut and High Cut shape the key. The louder detected channel controls a common gain change across the main channels, preserving the stereo image. The main audio passes through the lookahead delay when enabled, then gain reduction and output processing.
 
-Hold **Key Listen** (headphones beside the Level and Detector tabs) to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/gate1-listening.png) while you listen. Release to return to the mix and restore OUT. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
+Hold **Key Listen** (headphones beside the Level and Detector tabs) to hear the filtered key. With the button focused, hold **Space**. Press **Escape** to cancel, then let go of Space before starting another hold. The right meter changes from OUT to [**KEY**](images/gate1-listening.png) while you listen. Release to return to the mix and restore OUT. Key Listen is temporary and is not saved with a preset. Global bypass returns the dry signal with latency compensation intact.
 
 ## Controls
 
@@ -53,7 +53,7 @@ Enter a time in ms or s. Double-click a timing control to restore its initial va
 
 Choose **Key** beside **In** in the footer. Internal follows this track. For External, send a second track to Gate1’s sidechain in the host. [**No bus**](images/gate1-no-bus.png) means External is selected but the host has disabled the sidechain input. Gate stays open and Duck applies no reduction. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Switching between Level and Detector also ends Key Listen. Hold the headphones again to resume listening.
 
-Hold **Key Listen** (headphones) to hear the filtered key, or hold **Space** with the button focused. Release to return to the mix.
+Tab from the view tabs to **Key Listen**. Hold the headphones or hold **Space** to hear the filtered key. Release to return to the mix. In Detector, Tab continues through the available filter controls, then the output meter and the main controls. Inactive controls are skipped.
 
 In the Gallery, set **Key** to External in the plugin footer. Set **Sidechain** above the editor to **Silent** and [hold Key Listen](images/gate1-sidechain.png). The right meter reads KEY and the footer still reads External. Release the headphones to see OUT again. Set Depth to −24 dB and Ratio to ∞:1. Let the GR meter settle. A silent key gives 24 dB of gain reduction in [Gate](images/gate1-silent-gate.png) and 0 dB in [Duck](images/gate1-silent-duck.png). Choose **Offbeat**. Each pulse opens Gate or turns the audio down in Duck. Choose **No bus** and GR settles at 0 dB in both modes.
 

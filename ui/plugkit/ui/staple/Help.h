@@ -22,6 +22,8 @@ struct Help
 // Gives component a line saying what it does; an empty text takes it away. The help strip names the component by title
 // where given, else by its own title, else its name.
 void setHelp (juce::Component& component, const juce::String& text, const juce::String& title = {});
+// Refresh a changing description while focus or the pointer stays on the control.
+void setLiveHelp (juce::Component& component, const juce::String& text, const juce::String& title = {});
 juce::String helpTextOf (const juce::Component& component);
 // The help of component or of its nearest parent that has some, looking no further up than top (when given): what the
 // help strip shows while the pointer is over component. Empty when none of them has any.

@@ -72,7 +72,7 @@ A new band starts with **Internal** and **Band**, so its detector follows the se
 
 **Check the sidechain.** If the [external bus is unavailable](images/eq1-no-bus.png), External stays selected and the headphones dim. Losing the bus ends an active audition. Enable the sidechain in your DAW or switch Detection Source to Internal, then hold the headphones again. If you can audition External but hear silence, check the send level and routing in your DAW.
 
-**Listen temporarily.** Hold Space with **Solo** or **Detection Audition** focused. Release Space or move focus away to stop. Global Bypass or hiding the editor ends a held audition and cancels any pending node Solo. Press again to listen after returning. Detection Audition takes priority over Solo and is unavailable when the band, its dynamics or the plugin is bypassed. Neither listening mode is saved.
+**Listen temporarily.** Hold Space with **Solo** or **Detection Audition** focused. Release Space, press Escape or move focus away to stop. After Escape, release Space before listening again. The helper identifies the isolated band or detector source. Global Bypass or hiding the editor ends a held audition and cancels any pending node Solo. Press again to listen after returning. Detection Audition takes priority over Solo and is unavailable when the band, its dynamics or the plugin is bypassed. Neither listening mode is saved.
 
 With keyboard focus on the ring use arrows for 1 dB steps or Shift for 0.5 dB. Alt/Option plus arrows on Gain also adjusts the range.
 

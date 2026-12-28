@@ -72,7 +72,7 @@ With Colour focused, press Space or Return to toggle power. Press F2 or double-c
 
 ### Level, Curve and Detector
 
-**Level** shows the signal over time. The line sets Threshold. IN on the left shows input peaks. GR on the right shows compression in dB, increasing downward. OUT shows the final level.
+**Level** shows the signal over time. The line sets Threshold. IN on the left shows input peaks. Click the IN or KEY meter or focus it and press Space to reset its peak. GR on the right shows compression in dB, increasing downward. OUT shows the final level.
 
 [Curve](images/comp1-curve.png) shows the relationship between input and output. Drag the Threshold and Ratio handles, or adjust the Knee marks. Alt-drag the Threshold handle to change Knee. The timing graph shows Attack and Release, including the delay from Hold.
 
@@ -84,7 +84,7 @@ Drag the [Free Band](images/comp1-detection-narrow.png) across for frequency and
 
 Hover over a node to open its [card](images/comp1-detection-card.png). Drag a value or double-click to type. From a focused node, Return or F2 opens the card. Press Escape to return to the node. Changing a value activates that filter. Click the card’s power icon to compare with the filter off. Undo restores the previous value and power state together.
 
-In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Find the headphones beside the view tabs, or at the top left of the graph in Compact. Hold **Key Listen** to hear the filtered key. With the button focused, hold **Space**. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
+In Full and Compact, choose **Key** beside **In** in the footer. Internal follows the track. External follows the host sidechain. Find the headphones beside the view tabs, or at the top left of the graph in Compact. Hold **Key Listen** to hear the filtered key. With the button focused, hold **Space**. Press **Escape** to cancel, then let go of Space before starting another hold. The right meter changes from OUT to [**KEY**](images/comp1-listening.png) while you listen. Release to return to the mix and restore OUT.
 
 [No bus](images/comp1-no-bus.png) means External is selected and the host has disabled the sidechain input. Enable it or choose Internal. An enabled external input can still be silent if no track sends audio. Key Listen releases if the bus disappears or you bypass the plugin, even briefly in the host. Changing display tabs or switching between Full and Compact also ends Key Listen. Hold the headphones again to resume listening.
 

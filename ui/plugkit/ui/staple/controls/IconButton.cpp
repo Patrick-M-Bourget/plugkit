@@ -252,6 +252,12 @@ bool IconButton::keyPressed (const juce::KeyPress& key)
         return true;
     }
     if (! auditionVisibility) return juce::Button::keyPressed (key);
+    if (spaceHeld && key == juce::KeyPress::escapeKey)
+    {
+        // Keep ownership until key-up so auto-repeat cannot restart a cancelled listen.
+        setState (buttonNormal);
+        return true;
+    }
     if (key != juce::KeyPress::spaceKey || ! isEnabled() || ! isShowing())
         return false;
     if (! spaceHeld && ! isDown())

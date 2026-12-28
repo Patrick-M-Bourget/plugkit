@@ -53,6 +53,13 @@ void setHelp (juce::Component& component, const juce::String& text, const juce::
         properties.set (helpTitleProperty, title);
 }
 
+void setLiveHelp (juce::Component& component, const juce::String& text, const juce::String& title)
+{
+    component.getProperties().set ("plugkitLiveHelp", true);
+    setHelp (component, text, title);
+    if (component.getDescription() != text) component.setDescription (text);
+}
+
 juce::String helpTextOf (const juce::Component& component) { return component.getProperties()[helpProperty].toString(); }
 
 Help helpAt (const juce::Component* component, const juce::Component* top)

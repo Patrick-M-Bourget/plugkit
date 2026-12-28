@@ -88,7 +88,7 @@ On a [mono track](images/limiter1-mono.png), Link and its ring are dimmed. DRIVE
 
 ### Footer and monitoring
 
-Use **Δ** (Delta) beside **In** to isolate the difference. Open **Out** and choose **=** (Unity) to compare at a similar level. Open **Display** to change the view settings. On the right, the quality summary and current style sit beside **Out**. Click the style name, such as **Transparent**, to choose another response.
+Use **Δ** (Delta) beside **In** to isolate the difference. Open **Out** and choose **=** (Unity) to compare at a similar level. Click either listening button or focus it and press Return. Repeat to switch it off. Closing the editor leaves both settings unchanged. Open **Display** to change the view settings. On the right, the quality summary and current style sit beside **Out**. Click the style name, such as **Transparent**, to choose another response.
 
 | Control | Behaviour |
 |---|---|

@@ -32,7 +32,13 @@ void TimeEffectView::configureFreeze (staple::IconButton& button, const juce::St
     button.setLitColour (colour::freeze);
     button.setClickingTogglesState (true);
     button.setMomentaryHold (true);
-    staple::setHelp (button, help + " Click or tap Space to latch. Hold the button or Space to freeze until release.", "Freeze");
+    button.onStateChange = [&button, idle = help + " Click or tap Space to latch. Hold for a temporary freeze."] {
+        const auto text = ! button.getToggleState() ? idle
+                        : button.isHeldOn() ? juce::String ("Holding. Release after a long press to let new audio in. A quick tap latches Freeze.")
+                                            : juce::String ("Latched. Freeze continues to block new input. Click or tap Space again to release.");
+        staple::setLiveHelp (button, text, "Freeze");
+    };
+    button.onStateChange();
 }
 
 const char* TimeEffectView::missingSidechainText = "No sidechain connected. Send one from your DAW, or set Key to Internal.";

@@ -304,25 +304,27 @@ void iconsPage (PageContext& page)
     s.setFixed (true);
 
     auto& buttons = page.add ("Icon button states", controls + "IconButton.h",
-                              "Hover or Tab to compare states. Hold the headphones with the mouse or Space. Restart resets the row. This is a silent study.", 480, 60);
+                              "Click Delta to latch. Hold Key Listen with the mouse or Space. Tap Freeze to latch or hold for a temporary freeze. Restart resets the row. Silent study.", 480, 60);
     using staple::Icon;
     constexpr int cell = 80, side = 24;
     auto& labels = buttons.make<Painted> ([] (juce::Graphics& g, juce::Rectangle<int> bounds) {
         g.setColour (colour::text3);
         g.setFont (staple::font (t::size::fs1));
-        for (const auto* name : { "Delta", "Sync", "Hold", "Restart", "Power", "Disabled" })
+        for (const auto* name : { "Delta", "Key Listen", "Freeze", "Restart", "Power", "Disabled" })
             g.drawText (name, bounds.removeFromLeft (cell), juce::Justification::centred);
     });
     buttons.place (labels, buttons.stageBounds().removeFromBottom (20));
     const auto reset = [&buttons] {
         for (auto* component : buttons.stage().getChildren())
             if (auto* item = dynamic_cast<staple::IconButton*> (component))
-                item->setToggleState (item->getIcon() == Icon::note || item->getIcon() == Icon::power, juce::dontSendNotification);
+                item->setToggleState (item->getIcon() == Icon::power, juce::dontSendNotification);
     };
     int x = (cell - side) / 2;
-    for (auto icon : { Icon::delta, Icon::note, Icon::headphones, Icon::restart, Icon::power, Icon::freeze })
+    for (auto icon : { Icon::delta, Icon::headphones, Icon::freeze, Icon::restart, Icon::power, Icon::note })
     {
         auto& button = buttons.make<staple::IconButton> (staple::nameOf (icon), icon);
+        if (icon == Icon::headphones) button.setName ("Key Listen");
+        if (icon == Icon::note) button.setName ("Sync");
         button.setTitle (button.getName());
         if (icon == Icon::headphones)
             plugkit::ui::detector::configureAudition (button, [] (bool) {}, "Hold with the mouse or Space to preview the listening state.");
@@ -331,7 +333,7 @@ void iconsPage (PageContext& page)
         else
             configureIconExample (button, icon);
         button.setOffLook (icon == Icon::power);
-        button.setEnabled (icon != Icon::freeze);
+        button.setEnabled (icon != Icon::note);
         buttons.place (button, { x, 8, side, side });
         if (icon == Icon::delta) buttons.setHoverTarget (button);
         x += cell;
@@ -1481,7 +1483,7 @@ void footerPage (PageContext& page)
     }
     {
         auto& s = page.add ("Delta", controls + "IconButton.h",
-                            "Click the triangle to hear what limiting removes. Click again to stop. The editor below follows this switch.", 290, 56);
+                            "Click Delta or press Return to switch the simulated limiter below to the difference signal. Repeat to return to the mix.", 290, 56);
         auto& editor = s.keep (frame).editor;
         auto& button = s.make<staple::IconButton> ("Delta", staple::Icon::delta);
         button.setTitle ("Delta");

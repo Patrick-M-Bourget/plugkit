@@ -27,8 +27,7 @@ inline void showTimeHelp (staple::Knob& dial, const char* hint, bool limited, do
                                     + "Choose a shorter note or turn off Sync."
                               : syncedSeconds > 0.0 ? valueText::time (syncedSeconds * 1000.0) + " at this tempo. " + hint
                                                     : juce::String (hint);
-    dial.getProperties().set ("plugkitLiveHelp", true);
-    staple::setHelp (dial, text, dial.getName());
+    staple::setLiveHelp (dial, text, dial.getName());
 }
 
 inline void bindKeyListen (staple::IconButton& button, std::function<void (bool)> listen)
@@ -78,7 +77,11 @@ inline void showFreeze (staple::IconButton& button, bool frozen)
     if (! frozen && button.isHeldOn() && button.isDown())
         button.setState (juce::Button::buttonNormal);
     if (button.getToggleState() != frozen)
+    {
+        // Processor and linked-study updates must refresh help without sending a click back.
         button.setToggleState (frozen, juce::dontSendNotification);
+        if (button.onStateChange) button.onStateChange();
+    }
 }
 
 inline void bindFreeze (staple::IconButton& button, const juce::String& help, bool frozen, std::function<void (bool)> write)

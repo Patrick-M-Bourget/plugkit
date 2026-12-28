@@ -239,6 +239,9 @@ struct DetectorControls final : eq::EqHost
         bands.setFixedName (2, "High Cut");
         const auto refresh = [this, &lowOn, &highOn, &steepness] (float) {
             const bool active = lowOn.getValue() >= 0.5f || highOn.getValue() >= 0.5f;
+            if (active != slope.isEnabled() || staple::helpTextOf (slope).isEmpty())
+                staple::setHelp (slope, active ? "Set how steeply both cuts filter the key. The track audio stays unfiltered."
+                                                : "Enable a cut to set the slope shared by both filters.", "Slope");
             slope.setEnabled (active);
             unit.setAlpha (active ? 1.0f : staple::tokens::motion::disabledAlpha);
             const double db = 12.0 * std::exp2 (steepness.convertFrom0to1 (steepness.getValue()));
@@ -264,7 +267,6 @@ struct DetectorControls final : eq::EqHost
         unit.setAccessible (false);
         unit.setInterceptsMouseClicks (false, false);
         unit.setText ("dB/oct", juce::dontSendNotification);
-        staple::setHelp (slope, "Enable a cut to set the slope shared by both filters.", "Slope");
         staple::setHelp (views, "View level history or edit detector filters.", "Display");
     }
     ~DetectorControls() override
@@ -338,10 +340,9 @@ inline void configureTiming (staple::LabelledKnob& attack, staple::LabelledKnob&
     staple::setHelp (hold, "Keep the gate open before Release begins.", "Hold");
 }
 
-inline void configurePanel (PanelControls c)
+inline void configurePanel (PanelControls c, int order = 1)
 {
     configureTiming (c.attack, c.release, c.hold);
-    int order = 1;
     for (auto* cpt : std::initializer_list<juce::Component*> { &c.heroes.ratio, &c.attack, &c.heroes.threshold,
                                                                &c.release, &c.heroes.depth })
         cpt->setExplicitFocusOrder (order++);
