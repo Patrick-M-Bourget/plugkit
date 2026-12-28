@@ -66,17 +66,29 @@ inline void configureSwitch (staple::IconButton& button, bool latching)
                                                                     : staple::tokens::colour::curveMain);
 }
 
+inline void updateAuditionHelp (staple::IconButton& button)
+{
+    const auto& properties = button.getProperties();
+    const int status = properties["plugkitAuditionStatus"];
+    const auto text = status == 2 ? juce::String ("Enable the sidechain in your DAW or select Internal to listen.")
+                    : status == 1 ? juce::String ("Turn off Global Bypass to listen.")
+                    : button.getToggleState() ? juce::String ("Listening to the key. Release to return to the mix. Escape cancels a Space hold.")
+                                              : properties["plugkitAuditionHelp"].toString();
+    staple::setLiveHelp (button, text, button.getName());
+}
+
 inline void configureAudition (staple::IconButton& button, std::function<void (bool)> listen,
                                const juce::String& help = "Hold to hear the detector. Release to return to the mix. With focus, hold Space.")
 {
     configureSwitch (button, false);
     button.setSpaceHoldEnabled (true);
     button.getProperties().set ("plugkitAuditionHelp", help);
-    staple::setHelp (button, help, button.getName());
+    updateAuditionHelp (button);
     button.onStateChange = [&button, onListen = std::move (listen)] {
         const bool held = button.getState() == juce::Button::buttonDown;
         if (held == button.getToggleState()) return;
         button.setToggleState (held, juce::dontSendNotification);
+        updateAuditionHelp (button);
         onListen (held);
     };
 }
@@ -89,12 +101,7 @@ inline bool updateAuditionAvailability (staple::IconButton& button, bool bypasse
     const bool available = ! bypassed && ! missingKey;
     button.setEnabled (available);
     if (properties.set ("plugkitAuditionStatus", missingKey ? 2 : bypassed ? 1 : 0))
-    {
-        const auto help = missingKey ? juce::String ("Enable the sidechain in your DAW or select Internal to listen.")
-                        : bypassed ? juce::String ("Turn off Global Bypass to listen.")
-                                   : properties["plugkitAuditionHelp"].toString();
-        staple::setHelp (button, help, button.getName());
-    }
+        updateAuditionHelp (button);
     return available;
 }
 
@@ -111,7 +118,10 @@ inline void showAudition (staple::IconButton& button, bool listening)
 {
     if (! listening) releaseAudition (button);
     if (button.getToggleState() != listening)
+    {
         button.setToggleState (listening, juce::dontSendNotification);
+        updateAuditionHelp (button);
+    }
 }
 
 inline bool syncAudition (staple::IconButton& button, bool bypassed, bool missingKey, bool held)

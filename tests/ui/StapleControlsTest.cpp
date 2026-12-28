@@ -537,6 +537,30 @@ TEST_CASE ("A held audition ignores hover, other buttons and clicks from the oth
     CHECK (releases == 2);
 }
 
+TEST_CASE ("Escape releases a keyboard audition once and ignores Space repeats until release")
+{
+    Kit kit;
+    staple::IconButton button ("Key Listen", staple::Icon::headphones);
+    kit.add (button, { 10, 10, 24, 24 });
+    int edges = 0;
+    plugkit::ui::detector::configureAudition (button, [&] (bool) { ++edges; });
+    const juce::KeyPress space (juce::KeyPress::spaceKey), escape (juce::KeyPress::escapeKey);
+    const auto idle = button.getDescription();
+    CHECK_FALSE (button.keyPressed (escape));
+    REQUIRE (button.keyPressed (space));
+    CHECK (button.getDescription().contains ("Escape"));
+    CHECK (button.keyPressed (escape));
+    CHECK (button.keyPressed (space));
+    CHECK_FALSE (button.isLit());
+    CHECK (button.getDescription() == idle);
+    CHECK (button.keyStateChanged (false));
+    CHECK (edges == 2);
+    CHECK (button.keyPressed (space));
+    CHECK (button.isLit());
+    CHECK (button.keyStateChanged (false));
+    CHECK (edges == 4);
+}
+
 TEST_CASE ("Hiding a parent or withdrawing an audition releases it until a fresh press")
 {
     Kit kit;

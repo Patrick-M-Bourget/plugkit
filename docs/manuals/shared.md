@@ -72,7 +72,7 @@ In Comp1, Gate1, Delay1 and Reverb1, the **Key** menu beside **In** selects the 
 
 In Comp1 and Gate1, open **Detector** and drag a dimmed node to activate its filter. Hovering or selecting alone leaves it off. If you press the node and change your mind, press Escape before moving the pointer. Release and start a fresh drag when ready. Click again to cycle through overlapping nodes. Tab to a node and use the arrow keys to adjust it, Space to toggle power or Return or F2 to reach its card. Escape closes the card. In EQ1, bypassed bands stay off when you move the other bands.
 
-Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Press and hold the primary mouse button, or Tab to the headphones and hold Space. Release to return to the mix. Moving the pointer over the button while holding Space keeps the audition running. Moving keyboard focus away, hiding the control or losing the selected input ends the hold. Press again to listen. If your host uses Space for playback, use the mouse.
+Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and Reverb1 to hear the signal driving the effect. On Delay1 and Reverb1, the headphones beside Freeze monitor the key for Duck and Gate. Press and hold the primary mouse button, or Tab to the headphones and hold Space. Release to return to the mix. You can also press **Escape** while holding Space. Release Space before pressing it again to listen. The helper describes the current listening state while the pointer stays still. Moving the pointer over the button while holding Space keeps the audition running. Moving keyboard focus away, hiding the control or losing the selected input ends the hold. Press again to listen. If your host uses Space for playback, use the mouse.
 
 **No bus** in the Key selector means External is selected and your DAW has disabled the sidechain input. Key Listen releases and the headphones dim until you enable the input in your DAW or choose Internal. In EQ1, check the Detection Source helper. With the bus disabled, Comp1 and EQ1 have no external trigger. Gate1, Delay1 and Reverb1 leave Gate open and Duck inactive.
 
@@ -80,7 +80,9 @@ Hold **Detection Audition** in EQ1 or **Key Listen** in Comp1, Gate1, Delay1 and
 
 **Try it in the Gallery.** Select External in the plugin, then use [Sidechain above the editor](images/comp1-sidechain.png). **Offbeat** sends pulses. **Silent** keeps the bus connected and sends silence. Hold the headphones in either state and check the right meter in Comp1, Gate1, Delay1 or Reverb1. It reads **KEY** during the hold and **OUT** on release. **No bus** disconnects the input. Reconnect and press again to monitor. The Gallery shows the meter response without playing audio.
 
-**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click once to listen and again to return. Closing Noise1 ends Listen Removed. Closing Limiter1 leaves Unity and Delta as you set them.
+**Listen Removed** in Noise1 and **Delta** in Limiter1 let you hear the difference signal. Click or focus the button and press Return. Repeat to return to the mix. Closing Noise1 ends Listen Removed. Closing Limiter1 leaves Unity and Delta as you set them.
+
+**Compare the gestures in the Gallery.** Open **Icons** and find **Icon button states**. Try a click on Delta, a hold on Key Listen, then a tap and a longer hold on Freeze. Restart resets the examples. This study shows the button states silently.
 
 ### Before recording or exporting
 

@@ -47,6 +47,7 @@ public:
 private:
     void showChoices();
     void updateAudition();
+    void updateAuditionHelp();
 
     BandParameters& bands;
     EditHistory& history;

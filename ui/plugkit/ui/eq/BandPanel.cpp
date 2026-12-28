@@ -30,6 +30,14 @@ namespace tokens = staple::tokens;
 namespace colour = tokens::colour;
 namespace layout = tokens::bandPanel;
 
+void updateSoloHelp (staple::IconButton& solo)
+{
+    const auto text = ! solo.isEnabled() ? "Turn off global bypass to solo a band."
+                    : solo.getToggleState() ? "Hearing this band alone. Release to return. Escape cancels a Space hold."
+                    : "Hold here or hold Space to solo. On the graph, hold a node still, then drag to sweep.";
+    staple::setLiveHelp (solo, text, "Solo");
+}
+
 // The layout, in the panel's coordinates at 100 % (eq1's HANDOFF.md §4): the bell
 // rises bandPanelBell above the slab, whose content starts bandPanelPaddingTop below the slab's top.
 constexpr int bell = layout::bell;
@@ -265,6 +273,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         {
             host.holdSolo (slot, EqHost::SoloHolder::panel);
             solo.setToggleState (true, juce::dontSendNotification);
+            updateSoloHelp (solo);
         }
         else if (! solo.isDown())
         {
@@ -350,7 +359,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     // What each control does, for the help strip under the footer (plugkit's HelpStrip), named as on screen rather
     // than by its accessible title ("Band 4 Gain").
     staple::setHelp (bypass, "Switch the whole band off or on. Its EQ and dynamics settings are retained.", "Bypass");
-    staple::setHelp (solo, "Hold here or hold Space to solo. On the graph, hold a node still, then drag to sweep. Release to return.", "Solo");
+    updateSoloHelp (solo);
     staple::setHelp (previous, "Shows the next Band down in Frequency", "Previous Band");
     staple::setHelp (next, "Shows the next Band up in Frequency", "Next Band");
     staple::setHelp (deleteButton, "Delete this band, including its dynamic correction.", "Delete");
@@ -427,6 +436,7 @@ void BandPanel::releaseSolo()
     }
     solo.setToggleState (false, juce::dontSendNotification);
     host.releaseSolo (EqHost::SoloHolder::panel);
+    updateSoloHelp (solo);
 }
 
 juce::Colour BandPanel::bandColour() const
@@ -665,13 +675,17 @@ void BandPanel::tick (double)
         updateAvailability();
     if (slot != 0 && section && section->isVisible())
         section->refreshRouting();
+    const bool wasEnabled = solo.isEnabled();
     if (const auto* global = host.globalBypass())
         solo.setEnabled (host.hasSolo() && global->load() < 0.5f);
     // The Solo button lights while its Band is Soloed, whatever holds the Solo: the button itself or a
     // held handle on the display.
     const bool soloed = slot != 0 && host.soloSlot() == slot;
-    if (solo.getToggleState() != soloed)
+    if (solo.getToggleState() != soloed || wasEnabled != solo.isEnabled())
+    {
         solo.setToggleState (soloed, juce::dontSendNotification);
+        updateSoloHelp (solo);
+    }
 }
 
 //==============================================================================

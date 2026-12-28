@@ -2,6 +2,9 @@
 #include "ProductPalette.h"
 // Exercise the optional product build in the app, with the same page lifetime as navigation.
 #include "NativeEditors.h"
+#if JUCE_MAC
+#include <CoreFoundation/CoreFoundation.h>
+#endif
 #if defined (PLUGKIT_GALLERY_NOISE1)
 #include "noise1/plugin/Body.h"
 #include "noise1/plugin/PluginEditor.h"
@@ -176,6 +179,20 @@ void pump (int ms)
         juce::Timer::callPendingTimersSynchronously();
         juce::Thread::sleep (10);
     }
+}
+
+// Return posts a JUCE command. The timer-only pump above cannot deliver it.
+bool activateMonitor (juce::Button& button)
+{
+    if (! button.isShowing() || ! button.isEnabled()) return false;
+   #if JUCE_MAC
+    if (! static_cast<juce::Component&> (button).keyPressed (juce::KeyPress (juce::KeyPress::returnKey)))
+        return false;
+    CFRunLoopRunInMode (kCFRunLoopDefaultMode, 0.08, false);
+   #else
+    button.setToggleState (! button.getToggleState(), juce::sendNotificationSync);
+   #endif
+    return true;
 }
 
 // Wait for an actual short-term window, including on slower rendering machines.
@@ -1282,13 +1299,18 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* inputCaption = first<MeterLabel> (*editor, "IN", true);
                     if (! caption || ! inputCaption) return false;
                     const auto original = caption->getBounds();
-                    listen->setToggleState (true, juce::sendNotificationSync);
+                    check (activateMonitor (*listen), "Activate Listen Removed");
                     pump (240);
                     check (processor.listeningRemoved() && listen->isLit() && listen->getTitle() == "Stop Listening", "Listen Removed");
                     check (caption->getName() == "REMOVED" && caption->getBounds() == original
                            && caption->textWidth() <= caption->getWidth() && inputCaption->getRight() <= caption->getX(),
                            "audition caption stays aligned and fits");
+                    editor->helpStrip().showHelpOf (listen);
+                    pump (180);
+                    check (editor->helpStrip().shown().text == listen->getDescription()
+                           && listen->getDescription().contains ("Return"), "Listen Removed explains how to return");
                     save ("-removed");
+                    editor->helpStrip().showHelpOf (nullptr);
                     // A Gallery restart would clear the audition. Exercise a burst of
                     // edits and wait beyond the simulated host's Quality debounce.
                     const auto originalHum = processor.heldSettings().hum;
@@ -1865,9 +1887,14 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const bool keyListen = juce::String (name) == "Key Listen";
                 auto* out = keyListen ? first<MeterLabel> (*editor, "OUT", true) : nullptr;
                 if (keyListen && ! out) return false;
+                strip.showHelpOf (listen);
+                const auto idleHelp = strip.shown().text;
                 const bool accepted = listen->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
                 pump (100);
                 check (accepted && listen->isLit(), "audition on while Space held");
+                pump (240);
+                check (strip.shown().text != idleHelp && strip.shown().text == listen->getDescription(),
+                       "audition help follows the held control without pointer movement");
                 if (out)
                 {
                     check (out->getName() == "KEY", "output identifies the held key");
@@ -1884,6 +1911,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 listen->keyStateChanged (false);
                 pump (100);
                 check (! listen->isLit(), "audition off on release");
+                const juce::KeyPress space (juce::KeyPress::spaceKey);
+                check (listen->keyPressed (space) && listen->isLit(), "a fresh press starts another audition");
+                check (listen->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)), "Escape cancels a Space audition");
+                listen->keyPressed (space);
+                pump (310);
+                check (! listen->isLit() && strip.shown().text == idleHelp, "held Space cannot rearm a cancelled audition");
+                listen->keyStateChanged (false);
                 if (out) check (out->getName() == "OUT", "output caption recovers on release");
                 if (wetKey) check (! studies.wetListen.get(), "wet Key Listen ends on release");
                 if (info.slug == "gate1")
@@ -2568,6 +2602,9 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                     auto* button = first<staple::IconButton> (*editor, "Freeze");
                     check (button && button->getIcon() == staple::Icon::freeze && button->hasMomentaryHold()
                                && button->getTitle() == "Freeze" && button->isLit(), "active Freeze icon");
+                    strip.showHelpOf (button);
+                    pump (180);
+                    check (strip.shown().text.contains ("Latched"), "Freeze explains the active latch");
                     save ("-freeze");
                     if (button)
                     {
@@ -2577,6 +2614,8 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         const auto space = juce::KeyPress (juce::KeyPress::spaceKey);
                         check (button->keyPressed (space), "Space starts Freeze");
                         pump (380);
+                        check (strip.shown().text.contains ("Holding"), "Freeze help tracks a temporary hold");
+                        strip.showHelpOf (nullptr);
                         check (momentary.read() && button->isLit() && studies.parameter (id).getValue() > 0.5f, "held Freeze reaches both views");
                         button->keyStateChanged (false);
                         pump (120);
@@ -2751,8 +2790,13 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                 const auto steps = history.undoSteps();
                 for (bool active : { true, false })
                 {
-                    unity.setToggleState (active, juce::sendNotificationSync);
-                    delta.setToggleState (active, juce::sendNotificationSync);
+                    monitorFooter->outputReadout().onClick();
+                    pump (180);
+                    check (activateMonitor (unity),
+                           "Activate Unity inside Out");
+                    pump (180);
+                    monitorFooter->outputReadout().onClick();
+                    check (activateMonitor (delta), "Activate Delta in the footer");
                     pump (180);
                     check (unity.getToggleState() == active && delta.isLit() == active
                            && monitorFooter->outputReadout().monitorActive() == active
@@ -2766,7 +2810,12 @@ bool verifyNativeEditors (GalleryProcessor& fallback, const juce::File& folder)
                         check (! panel->pauseButton().isEnabled()
                                && juce::exactlyEqual (panel->reading().seconds, held), "monitoring holds measurements");
                         check (panel->getMonitor() == LoudnessPanel::Monitor::both, "Identifies both monitoring holds");
+                        strip.showHelpOf (&delta);
+                        pump (180);
+                        check (strip.shown().text == delta.getDescription() && delta.getDescription().contains ("Return")
+                               && unity.getDescription().contains ("Return"), "both monitors explain how to exit");
                         save ("-monitoring");
+                        strip.showHelpOf (nullptr);
                     }
                 }
                 display->views().segment (0).onClick();

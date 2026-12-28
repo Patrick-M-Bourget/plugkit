@@ -81,7 +81,7 @@ Raise **Duck** with the outer ring of **Width** on stereo tracks or the Duck kno
 
 Choose **Key** beside **In** in the footer. **Internal** follows this track. For **External**, first route another track to the sidechain in your DAW. Both Duck and Gate follow that signal. [**No bus**](images/delay1-no-bus.png) means External is selected but the host has disabled the sidechain input. Duck applies no reduction and Gate stays open. Key Listen releases and the headphones dim until a key is available. Enable the sidechain in your DAW or choose Internal. An enabled but silent send still reads **External** and can close the gate.
 
-Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. The right meter changes from **OUT** to **KEY** while you listen. If it reads KEY but stays empty, check the send level and routing in your DAW. Release Space or move focus with Tab to hear the mix again and restore **OUT**. The effect keeps running while you listen. Loading a preset or restoring a session ends Key Listen and Freeze, even during a hold. Release and press again to start a new hold.
+Hold the **Key Listen** headphones beside Freeze to hear what drives Duck and Gate. With the headphones focused, hold Space. Escape ends the audition early. Release Space before listening again. The right meter changes from **OUT** to **KEY** while you listen. If it reads KEY but stays empty, check the send level and routing in your DAW. Release Space or move focus with Tab to hear the mix again and restore **OUT**. The effect keeps running while you listen. Loading a preset or restoring a session ends Key Listen and Freeze, even during a hold. Release and press again to start a new hold.
 
 In the Gallery, choose **External** in the plugin footer. Set the Gallery’s **Sidechain** to **Offbeat** and hold Key Listen to see the pulses on **KEY**. Compare **Silent** (connected, no signal) with **No bus** (headphones unavailable). Choose **Internal** to use the track again.
 
@@ -100,7 +100,7 @@ For a quarter-note delay, try a dotted quarter-note Hold to let the first repeat
 
 ### Freeze and bypass
 
-Use **Freeze** while an echo is audible to hold the loop and stop new input entering it. Click the snowflake or focus it and tap Space to latch. Click or tap again to release. For a temporary freeze, hold the button or Space for at least 300 ms and release. Closing the plugin window ends a hold but leaves a latch active. [The graph reads **FROZEN**](images/delay1-freeze.png). Loading a preset or restoring a session clears Freeze. Global bypass brings back the full dry signal and stops feeding new sound into the loop. Existing repeats continue, including a frozen loop. Release Freeze and lower Feedback if you need the sound to die away.
+Use **Freeze** while an echo is audible to hold the loop and stop new input entering it. Click the snowflake or focus it and tap Space to latch. Click or tap again to release. The helper distinguishes a temporary hold from a latch and tells you how to release it. For a temporary freeze, hold the button or Space for at least 300 ms and release. Closing the plugin window ends a hold but leaves a latch active. [The graph reads **FROZEN**](images/delay1-freeze.png). Loading a preset or restoring a session clears Freeze. Global bypass brings back the full dry signal and stops feeding new sound into the loop. Existing repeats continue, including a frozen loop. Release Freeze and lower Feedback if you need the sound to die away.
 
 ### Output
 

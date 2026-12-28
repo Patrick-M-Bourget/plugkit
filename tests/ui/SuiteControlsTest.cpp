@@ -5,7 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
-#include "plugkit/ui/TimeEffectView.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
@@ -277,6 +277,20 @@ TEST_CASE ("Freeze uses the same click and hold gesture on a named toolbar icon"
     CHECK (button.getWidth() == 26);
     CHECK (button.getHeight() == 26);
 
+}
+
+TEST_CASE ("Linked Freeze updates describe the latch and release without writing back")
+{
+    Editor host;
+    auto& button = host.add (std::make_unique<staple::IconButton> ("Freeze", staple::Icon::freeze), { 10, 10, 26, 26 });
+    int writes = 0;
+    plugkit::ui::timeEffect::bindFreeze (button, "Hold the tail.", true, [&] (bool) { ++writes; });
+    CHECK (staple::helpTextOf (button).contains ("Latched"));
+    CHECK (button.getDescription() == staple::helpTextOf (button));
+    plugkit::ui::timeEffect::showFreeze (button, false);
+    CHECK (staple::helpTextOf (button).startsWith ("Hold the tail."));
+    CHECK (button.getDescription() == staple::helpTextOf (button));
+    CHECK (writes == 0);
 }
 
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")

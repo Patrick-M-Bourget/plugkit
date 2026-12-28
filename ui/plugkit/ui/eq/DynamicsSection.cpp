@@ -107,6 +107,7 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
             listening = true;
             detector.audition (slot);
             audition.setToggleState (true, juce::dontSendNotification);
+            updateAuditionHelp();
         }
         else if (! audition.isDown())
             releaseAudition();
@@ -118,8 +119,6 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     };
     // What each control does, for the help strip under the footer.
     staple::setHelp (threshold, "The level above which Gain starts to move; its top step is Auto", "Threshold");
-    detectionSource.getProperties().set ("plugkitLiveHelp", true);
-    audition.getProperties().set ("plugkitLiveHelp", true);
     refreshRouting();
     staple::setHelp (*detectionRange, "Listens around the Band itself, or Free, in a range you set on the display", "Detection Range");
     panel.firstKnob().setGlyph (staple::Icon::attack);
@@ -146,7 +145,10 @@ void DynamicsSection::releaseAudition()
     }
     audition.setToggleState (false, juce::dontSendNotification);
     if (std::exchange (listening, false))
+    {
         detector.audition (0);
+        updateAuditionHelp();
+    }
 }
 
 void DynamicsSection::setBandColour (juce::Colour colour)
@@ -214,6 +216,7 @@ void DynamicsSection::updateAudition()
     if (! available)
         releaseAudition();
     audition.setEnabled (available);
+    updateAuditionHelp();
 }
 
 void DynamicsSection::showChoices()
@@ -237,12 +240,19 @@ void DynamicsSection::refreshRouting()
     const juce::String source = route == Route::unavailable ? "External has no sidechain bus. Enable it in the host or choose Internal."
                               : route == Route::external ? "External uses the sidechain. Click to use the main input."
                                                          : "Internal uses the main input. Click to use the external sidechain.";
-    const juce::String listen = route == Route::unavailable ? source
-                              : "Hold here or hold Space to hear the detector. Release to return to the mix.";
-    staple::setHelp (detectionSource, source, "Detection Source");
-    staple::setHelp (audition, listen, "Detection Audition");
-    detectionSource.setDescription (source);
-    audition.setDescription (listen);
+    staple::setLiveHelp (detectionSource, source, "Detection Source");
+    if (! detectionSourceAttachment) updateAuditionHelp();
+}
+
+void DynamicsSection::updateAuditionHelp()
+{
+    const juce::String source = route == Route::external ? "External" : "Internal";
+    const juce::String text = route == Route::unavailable ? "No sidechain bus. Enable it in the host or switch Detection Source to Internal."
+                            : ! isEnabled() ? "Enable this band and its dynamics to hear the detector."
+                            : ! audition.isEnabled() ? "Turn off global bypass to hear the detector."
+                            : listening ? source + " detector only. Release to return. Escape cancels a Space hold."
+                            : "Hold here or hold Space to hear the " + source + " detector. Release to return.";
+    staple::setLiveHelp (audition, text, "Detection Audition");
 }
 
 void DynamicsSection::resized()

@@ -267,10 +267,12 @@ void LimiterDisplay::updateMonitorHelp()
 {
     if (auto* footer = delta.findParentComponentOfClass<PluginFooter>())
         footer->outputReadout().setMonitorActive (unity.getToggleState());
-    staple::setHelp (unity, unity.getToggleState() ? "Level compensation stays on after closing. Click again to turn it off before export."
-                                                  : "Reduce louder output for comparison. Allow three seconds to settle. This holds LUFS readings.", "Unity");
-    staple::setHelp (delta, delta.getToggleState() ? "Difference signal stays on after closing. Lower the volume and click again before export."
-                                                  : "Hear the difference made by limiting, Inflate and Clip. This holds LUFS readings.", "Delta");
+    staple::setLiveHelp (unity, unity.getToggleState()
+        ? "Level comparison stays on after closing. Click or press Return again to turn it off."
+        : "Reduce louder output for comparison. Allow three seconds to settle. This holds LUFS readings.", "Unity");
+    staple::setLiveHelp (delta, delta.getToggleState()
+        ? "Difference only. Click or press Return again for the mix. Closing the editor leaves Delta on."
+        : "Hear changes from limiting, Inflate and Clip. This holds LUFS readings.", "Delta");
 }
 
 void LimiterDisplay::tick (double)
