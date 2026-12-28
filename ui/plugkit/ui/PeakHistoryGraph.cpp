@@ -227,8 +227,10 @@ float PeakHistoryGraph::removedAlpha() const { return bypassFade.dim (removedFil
 
 const PeakHistoryGraph::Held& PeakHistoryGraph::heldAgo (int runsAgo) const
 {
-    const int size = static_cast<int> (peaks.size());
-    return peaks[static_cast<size_t> (((newest - runsAgo) % size + size) % size)];
+    // Every visible record is within one turn of the ring.
+    jassert (runsAgo >= 0 && runsAgo < held);
+    const int index = newest - runsAgo;
+    return peaks[static_cast<size_t> (index < 0 ? index + static_cast<int> (peaks.size()) : index)];
 }
 
 PeakHistoryGraph::Peaks PeakHistoryGraph::peaksAgo (int runsAgo) const
@@ -435,7 +437,7 @@ void PeakHistoryGraph::paintHalf (juce::Graphics& g, juce::Rectangle<float> area
     }
 }
 
-void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> area, int columns, int width) const
+void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> area, int columns, int width)
 {
     // Each column the louder channel's: its output peak, its peak before the limiter, and what was taken off.
     juce::Path output, input, removed, reductionEdge;
@@ -459,13 +461,18 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
         const auto [out, in, gone] = at (c);
         const float x = xOf (c);
         if (c == 0)
-        {
-            output.startNewSubPath (x, yOfCombined (out, area));
-            input.startNewSubPath (x, yOfCombined (in, area));
             removed.startNewSubPath (x, area.getY());
+        if (! deltaOn)
+        {
+            const auto outputY = yOfCombined (out, area), inputY = yOfCombined (in, area);
+            if (c == 0)
+            {
+                output.startNewSubPath (x, outputY);
+                input.startNewSubPath (x, inputY);
+            }
+            output.lineTo (x, outputY);
+            input.lineTo (x, inputY);
         }
-        output.lineTo (x, yOfCombined (out, area));
-        input.lineTo (x, yOfCombined (in, area));
         const auto y = gone < removedTraceDb ? area.getY() : reductionY (gone);
         removed.lineTo (x, y);
         if (measured)
@@ -478,21 +485,20 @@ void PeakHistoryGraph::paintCombined (juce::Graphics& g, juce::Rectangle<float> 
 
     if (! deltaOn)
     {
-        auto inputArea = input;
-        inputArea.lineTo (oldestX, area.getBottom());
-        inputArea.lineTo (newestX, area.getBottom());
-        inputArea.closeSubPath();
+        input.lineTo (oldestX, area.getBottom());
+        input.lineTo (newestX, area.getBottom());
+        input.closeSubPath();
         g.setColour (colour::text1.withAlpha (bypassFade.dim (inputFillAlpha)));
-        g.fillPath (inputArea);
+        g.fillPath (input);
 
         auto outputArea = output;
         outputArea.lineTo (oldestX, area.getBottom());
         outputArea.lineTo (newestX, area.getBottom());
         outputArea.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtZero), 0.0f, yOfCombined (0.0, area),
-                                                 staple::LookAndFeel::accent (*this, colour::curveMain).withAlpha (fillAlphaAtMiddle), 0.0f, area.getBottom(), false));
-        g.fillPath (outputArea);
-        g.setColour (staple::LookAndFeel::accent (*this, colour::curveMain));
+        const auto accent = staple::LookAndFeel::accent (*this, colour::curveMain);
+        outputFill.fill (g, outputArea, accent.withAlpha (fillAlphaAtZero), accent.withAlpha (fillAlphaAtMiddle),
+                         area.getBottom(), display::DisplayFades::originInWindow (*this), yOfCombined (0.0, area));
+        g.setColour (accent);
         g.strokePath (output, juce::PathStrokeType (edgeLineWidth));
     }
 

@@ -114,14 +114,14 @@ target_link_libraries(plugkit-ui-core INTERFACE
     juce::juce_dsp juce::juce_data_structures)
 
 _plugkit_ui_module(display
+    display/CachedGradientFill.cpp
     display/DisplayFades.cpp
     display/EdgeFadeLayer.cpp
     display/GridLayer.cpp)
 target_link_libraries(plugkit-ui-display INTERFACE plugkit::ui_core)
 
 _plugkit_ui_module(spectrum
-    AnalyzerSpectrum.cpp
-    display/CachedGradientFill.cpp)
+    AnalyzerSpectrum.cpp)
 target_link_libraries(plugkit-ui-spectrum INTERFACE plugkit::ui_display)
 
 _plugkit_ui_module(frequency
