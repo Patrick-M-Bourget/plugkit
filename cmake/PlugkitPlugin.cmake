@@ -146,3 +146,5 @@ function(plugkit_add_clap_text_test target)
     add_test(NAME "The CLAP reads back every parameter's text"
         COMMAND plugkit_clap_text_check "$<TARGET_FILE:${target}_CLAP>")
 endfunction()
+
+include("${CMAKE_CURRENT_LIST_DIR}/PlugkitEffect.cmake")

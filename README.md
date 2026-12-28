@@ -117,19 +117,30 @@ What plugkit offers, one line a header, so a plugin can find a piece before writ
 
 ## Building a plugin
 
-plugkit's root `CMakeLists.txt` includes `cmake/PlugkitPlugin.cmake`, whose three functions a plugin's CMake calls in place of the CMake every plugin repeated:
+Use `plugkit_add_effect` in the product's `plugin/CMakeLists.txt`. The effect declaration keeps the permanent IDs, optional host categories and UI module visible. PlugKit owns the format list, source manifest, factory resources, JUCE flags, CLAP registration and release steps. The default categories are a stereo and mono audio effect. Additional VST3 and CLAP categories extend these defaults. Use `DIRECT_DSP` when a plugin needs a direct JUCE DSP link.
+
+```cmake
+plugkit_add_effect(comp1
+    PRODUCT_NAME "comp1"
+    COMPANY_NAME "comp1"
+    BUNDLE_ID "com.pbourget.comp1"
+    PLUGIN_MANUFACTURER_CODE Pmbg
+    PLUGIN_CODE Cp01
+    UI_MODULE dynamics
+    VST3_CATEGORIES Dynamics
+    AAX_CATEGORY AAX_ePlugInCategory_Dynamics
+    CLAP_FEATURES compressor
+    LTO "${COMP1_LTO}"
+    STRIP "${COMP1_STRIP}")
+```
+
+The product must pin a revision containing `cmake/PlugkitEffect.cmake`. To validate an unpublished change across sibling checkouts, configure the product with `-DFETCHCONTENT_SOURCE_DIR_PLUGKIT=/absolute/path/to/plugkit`. Publish PlugKit first, then update the product pins before shipping. Engine-only builds bypass the effect declaration.
+
+The underlying helpers are available for custom plugin layouts. Standard effects call the fetch and finish helpers internally.
 
 - **`plugkit_fetch_clap_juce_extensions()`** fetches clap-juce-extensions at the commit plugkit pins, with plugkit's patches (`cmake/patches/`, applied by `cmake/ApplyPatch.cmake`), so a plugin can call `clap_juce_extensions_plugin()`. Call it after fetching JUCE. A local `FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS` override skips the patch step. Use a patched copy at the pinned revision or clear the override. Rebuild the CLAP and run the parameter text test below to verify values such as −6.0 dB and ∞.
 - **`plugkit_add_clap_text_test(<target>)`**, called from the plugin's `tests/CMakeLists.txt`, adds a test that loads the built CLAP as a host does and checks that every parameter reads back its own text (a value's text converts back to a value showing the same text), as clap-validator's param-conversions test does. Its host is `test-support/clap/ClapTextCheck.cpp`.
 - **`plugkit_finish_plugin(<target> STRIP <value>)`** links, strips and signs each format's binary of the `juce_add_plugin` target: dead-stripping, debug information kept beside the bundle (a .dSYM or a PDB), local symbols stripped, the binary and then the whole bundle signed ad hoc. `STRIP` is the plugin's `<prefix>STRIP` option: empty (every configuration but Debug), `ON` or `OFF`. Call it after `clap_juce_extensions_plugin()`.
-
-```cmake
-plugkit_fetch_clap_juce_extensions()
-juce_add_plugin(comp1 ...)
-# ... sources, binary data, definitions, link libraries, LTO
-clap_juce_extensions_plugin(TARGET comp1 CLAP_ID "com.pbourget.comp1" CLAP_FEATURES audio-effect compressor mono stereo)
-plugkit_finish_plugin(comp1 STRIP "${COMP1_STRIP}")
-```
 
 The new-plugin template calls all three (`plugin/CMakeLists.txt` the first and last, `tests/CMakeLists.txt` the CLAP text test), so plugkit's Template workflow builds and validates a plugin with them, on macOS and Windows, on every pull request; a plugin's pin bump checks them again in its own `validate`. A plugin calls them from a plugkit release that has them, the first after v0.14.0.
 
@@ -247,6 +258,17 @@ Apply InputStage to the main signal before the split. Align the dry path to the 
 ## The check harness
 
 `scripts/check.sh` runs a plugin's checks one stage at a time, as eq1's does: the same stages, checks and exit codes. Its header lists every stage. The git hooks in `.githooks/`, the Claude Code worktree hook in `.claude/hooks/`, and the helper scripts in `scripts/` come with it.
+
+### Profiling the production editors
+
+On macOS, use Python 3.9+ and matching Release Ninja builds of the product test targets. From PlugKit, run
+
+```sh
+python3 scripts/runtime-profile.py ../eq1/build-shared
+python3 scripts/runtime-profile.py --idle-only ../{comp1,delay1,eq1,gate1,limiter1,noise1,reverb1}/build-shared
+```
+
+The probe links the production libraries in a temporary directory and uses fresh settings. It feeds stereo noise at 48 kHz in 128-sample blocks without opening an audio device. Audio percentages are calling-thread CPU time over the block budget, averaged over 25-block windows. They exclude background workers. Paint times force full offscreen redraws at 2× and cannot predict a DAW frame rate. The idle probe samples the requested editor rate during playback and at four and twelve seconds after callbacks stop. Run on a quiet machine for timing comparisons.
 
 ### Measuring build changes
 

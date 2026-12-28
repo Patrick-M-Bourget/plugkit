@@ -4,7 +4,7 @@
 // Drive advance from EditorTick. The audio thread only writes TapRings.
 // The slow display average never modifies the saved measurement.
 #include "AnalyzerSpectrum.h"
-#include "EditorShell.h"
+#include "GlobalBypassFade.h"
 #include "ValueText.h"
 #include "display/GridLayer.h"
 #include "staple/Fonts.h"
@@ -199,7 +199,7 @@ public:
         g.drawText ("Hz", left + width, height + 10, 42, 20, juce::Justification::centredRight);
         // A stored profile is a reference. Only the live traces and
         // confidence reading follow the same bypass fade as the meters.
-        const auto activity = EditorShell::signalActivity (*this);
+        const auto activity = GlobalBypassFade::signalActivity (*this);
         for (int layer = 0; layer < (hasOverlay() ? 2 : 1); ++layer)
         {
             const float opacity = layer && ! capturing && ! rolling ? 1.0f : activity;

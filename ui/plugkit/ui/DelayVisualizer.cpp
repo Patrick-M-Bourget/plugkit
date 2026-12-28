@@ -1,4 +1,4 @@
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "DelayVisualizer.h"
 #include "plugkit/FeedbackLoop.h"
 #include "plugkit/InputStage.h"
@@ -244,7 +244,7 @@ void DelayVisualizer::setView (View v)
 
 void DelayVisualizer::update (const Levels& levels, double seconds)
 {
-    if (EditorShell::signalActivity (*this) <= 0)
+    if (GlobalBypassFade::signalActivity (*this) <= 0)
     {
         history.clear();
         echoBallistics.reset();
@@ -690,7 +690,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (plot.getX(), centreY - 0.5f, plot.getWidth(), 1.0f));
 
     // The echoes: each a bar as tall as its level, lit as they ring.
-    const double ringing = EditorShell::signalActivity (*this) * share60 (echoDb);
+    const double ringing = GlobalBypassFade::signalActivity (*this) * share60 (echoDb);
     const float barWidth = std::clamp (static_cast<float> (0.12 * (echoes.size() > 1 ? (echoes[1].seconds - echoes[0].seconds) : spanSeconds)
                                                             / spanSeconds * plot.getWidth()),
                                        3.0f, 8.0f);
@@ -801,7 +801,7 @@ void DelayVisualizer::paintField (juce::Graphics& g)
     }
 
     // The echoes, farthest first, each as big as it is loud and smaller as it recedes.
-    const double ringing = EditorShell::signalActivity (*this) * share60 (echoDb);
+    const double ringing = GlobalBypassFade::signalActivity (*this) * share60 (echoDb);
     for (auto it = inOrder.rbegin(); it != inOrder.rend(); ++it)
     {
         const auto& e = *it;

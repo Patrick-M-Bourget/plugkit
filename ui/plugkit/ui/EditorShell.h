@@ -6,6 +6,7 @@
 // Detection Range bar, Display Range, Output Meter and footer are a plugin's, which it lays out below the header.
 
 #include "EditorTick.h"
+#include "GlobalBypassFade.h"
 #include "HeaderBar.h"
 #include "HelpStrip.h"
 #include "KeyboardControl.h"
@@ -59,11 +60,7 @@ public:
     template <typename Paint>
     static void paintSignal (const juce::Component& child, juce::Graphics& g, Paint draw)
     {
-        const float alpha = signalActivity (child);
-        if (alpha <= 0.0f) return;
-        if (alpha < 1.0f) g.beginTransparencyLayer (alpha);
-        draw();
-        if (alpha < 1.0f) g.endTransparencyLayer();
+        GlobalBypassFade::paintSignal (child, g, draw);
     }
     void resized() override;
     // Cmd-Z undoes, Shift-Cmd-Z (or Cmd-Y) redoes and Cmd-B toggles Global Bypass; Ctrl on Windows.

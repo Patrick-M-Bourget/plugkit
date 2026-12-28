@@ -1,6 +1,6 @@
 // New in plugkit, lifted from delay1's plugin/Visualizer.cpp (delay1 at 81e7f1b): its Key Meter.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "KeyMeter.h"
 
 #include "staple/Fonts.h"
@@ -57,7 +57,7 @@ std::optional<float> KeyMeter::thresholdY() const
 void KeyMeter::update (double keyDb, double seconds)
 {
     const double raw = ballistics.update (keyDb, seconds);
-    const float activity = EditorShell::signalActivity (*this);
+    const float activity = GlobalBypassFade::signalActivity (*this);
     const double now = activity >= 1 ? raw : -scaleDb + activity * std::max (0.0, raw + scaleDb);
     const bool gate = thresholdY().has_value(), sidechain = keyOnSidechain();
     if ((std::abs (now - shown) > 0.05 && (now > -61.0 || shown > -61.0)) || gate != drawnGate || sidechain != drawnSidechain)

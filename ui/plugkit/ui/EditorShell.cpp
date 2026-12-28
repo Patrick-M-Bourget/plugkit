@@ -181,6 +181,11 @@ void EditorShell::toggleGlobalBypass()
             setTogether ({ { ranged, ranged->getValue() >= 0.5f ? 0.0f : 1.0f } });
 }
 
+float GlobalBypassFade::signalActivity (const juce::Component& child)
+{
+    return EditorShell::signalActivity (child);
+}
+
 float EditorShell::signalActivity (const juce::Component& child)
 {
     if (const auto* shell = child.findParentComponentOfClass<EditorShell>())

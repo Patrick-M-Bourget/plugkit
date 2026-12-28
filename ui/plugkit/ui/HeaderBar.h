@@ -8,13 +8,15 @@
 #include "CompareGroup.h"
 #include "HeaderBypass.h"
 #include "PresetSettings.h"
-#include "PresetBar.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+
+#include <memory>
 
 namespace plugkit::ui
 {
 
+class PresetBar;
 class Session;
 
 // The window's header (HANDOFF.md §4, §5.6, §9B): the wordmark, the plugin's own name, on the left; ‹, the Presets
@@ -25,13 +27,14 @@ class HeaderBar final : public juce::Component
 {
 public:
     HeaderBar (Session& session, juce::String wordmark, const juce::String& bypassId = globalBypassId);
+    ~HeaderBar() override;
     HeaderBypass& globalBypass() { return bypass; }
 
     void paint (juce::Graphics& g) override;
     void resized() override;
 
     // The Preset browser, for the editor to place over its whole content.
-    juce::Component& presetBrowser() { return presetBar.browserPanel(); }
+    juce::Component& presetBrowser();
     const juce::String& wordmark() const { return name; }
     juce::Rectangle<int> wordmarkArea() const { return wordmarkBounds; }
 
@@ -40,7 +43,7 @@ public:
 
 private:
     const juce::String name;
-    PresetBar presetBar;
+    std::unique_ptr<PresetBar> presetBar;
     CompareGroup compareGroup;
     HeaderBypass bypass;
     juce::Rectangle<int> wordmarkBounds;
