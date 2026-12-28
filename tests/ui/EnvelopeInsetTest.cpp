@@ -273,3 +273,18 @@ TEST_CASE ("The Envelope Inset takes the nearest handle, holds its times while o
     CHECK (EnvelopeInset::millisecondsText (999.0) == "999 ms");
     CHECK (EnvelopeInset::millisecondsText (1000.0) == "1.00 s");
 }
+
+TEST_CASE ("The optional envelope rise is painted without changing the handle position")
+{
+    Host host;
+    host.settle();
+    auto& inset = host.inset();
+    const auto centre = inset.handleCentre (0);
+    int calls = 0;
+    inset.riseAt = [&calls] (float t) { ++calls; return t * t; };
+    const auto image = inset.createComponentSnapshot (inset.getLocalBounds());
+    inset.riseAt = {};
+    CHECK (image.isValid());
+    CHECK (calls > 0);
+    CHECK (inset.handleCentre (0) == centre);
+}

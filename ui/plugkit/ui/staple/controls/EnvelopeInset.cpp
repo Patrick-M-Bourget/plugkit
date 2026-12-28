@@ -128,6 +128,15 @@ void EnvelopeInset::paint (juce::Graphics& g)
     // The envelope: from the floor at the left, through each handle in turn.
     juce::Path shape;
     shape.startNewSubPath (plot.getX(), plot.getBottom());
+    if (riseAt && ! parts.empty() && parts.front().kind == Part::Kind::rise)
+    {
+        const auto end = handleCentre (0);
+        for (int step = 1; step < 32; ++step)
+        {
+            const float t = static_cast<float> (step) / 32.0f;
+            shape.lineTo (juce::jmap (t, plot.getX(), end.x), juce::jmap (riseAt (t), plot.getBottom(), end.y));
+        }
+    }
     for (size_t i = 0; i < parts.size(); ++i)
         shape.lineTo (handleCentre (i));
     juce::Path filled (shape);

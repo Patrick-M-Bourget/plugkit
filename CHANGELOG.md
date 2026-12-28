@@ -10,6 +10,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ### Added
 
+- GateStage supports opt-in response styles and EnvelopeInset can draw a custom rise. Existing consumers keep the Classic response.
+
 - Added optional PresetData callbacks for non-parameter settings in user presets, A/B comparisons, undo, redo and host sessions.
 - Added NoiseView with live spectrum, independent saved and capture overlays, harmonic markers, optional confidence and a Gallery specimen.
 

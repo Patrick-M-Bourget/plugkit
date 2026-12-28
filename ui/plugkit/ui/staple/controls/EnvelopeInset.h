@@ -65,6 +65,9 @@ public:
         std::function<juce::String (double time)> text {};
     };
 
+    // Optional normalised rise for the first segment. Handles keep their time mapping.
+    std::function<float (float)> riseAt;
+
     explicit EnvelopeInset (std::vector<Part> parts);
     ~EnvelopeInset() override;
 

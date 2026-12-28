@@ -16,6 +16,8 @@ The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, 
 - `docs/HANDOFF.md`: how a session picks up an issue, branch and PR conventions, build commands, the suite's rules. `docs/adr/`: decisions every plugin shares.
 - `docs/noise-reduction.md`: the noise-reduction roadmap as plugkit capabilities (drum-bleed gating, de-hum, broadband spectral denoise and noise profile capture, persistence and prepared updates, impulse removal): what exists, what is new, how each is implemented, and what research is needed first.
 
+GateStage styles and the optional EnvelopeInset rise are described in `docs/GATE-STYLES.md`.
+
 ## Finding a piece
 
 1. UI control or layout: `docs/COMPONENTS.md` (purpose, header, opt-in flags, a snippet).
