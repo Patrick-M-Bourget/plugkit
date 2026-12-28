@@ -101,11 +101,11 @@ set_tests_properties(finish_plugin_configures PROPERTIES FAIL_REGULAR_EXPRESSION
 
 # plugkit-ui's tests, in a plain executable compiling JUCE and plugkit-ui as a plugin's tests do. One source per line,
 # as above.
+include(../gallery/Sources.cmake)
 add_executable(plugkit_plugin_tests
     ui/ABCompareTest.cpp
     ui/AccessibilityTest.cpp
-    ../gallery/Gallery.cpp
-    ../gallery/Pages.cpp
+    ${gallery_sources}
     ui/GalleryThemeTest.cpp
     ui/PluginControlsTest.cpp
     ui/DynamicsSectionTest.cpp

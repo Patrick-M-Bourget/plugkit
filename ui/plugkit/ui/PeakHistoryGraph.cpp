@@ -1,6 +1,6 @@
 // New in plugkit, for limiter1: see PeakHistoryGraph.h.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
 #include "plugkit/ui/PeakMeter.h"
 
@@ -217,7 +217,7 @@ void PeakHistoryGraph::take (const Held& record)
 
 void PeakHistoryGraph::tick (double seconds)
 {
-    if (EditorShell::signalActivity (*this) <= 0.0f) held = 0;
+    if (GlobalBypassFade::signalActivity (*this) <= 0.0f) held = 0;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     if (bypassFade.step (seconds) && isShowing())
         repaint();
@@ -591,7 +591,7 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (area.getX(), std::round (area.getCentreY()) - 0.5f, area.getWidth(), 1.0f));
     }
 
-    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+    plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
         // The columns holding records, from the right edge.
         const double perColumn = spanRecords() / width;
         const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));
@@ -612,7 +612,7 @@ void PeakHistoryGraph::paint (juce::Graphics& g)
     });
     fades.paint (g, *this, area.toNearestIntEdges());
     if (inspection)
-        EditorShell::paintSignal (*this, g, [&] { paintInspection (g, area); });
+        GlobalBypassFade::paintSignal (*this, g, [&] { paintInspection (g, area); });
 
     // The labels: dB at the right of the top half, L and R at the left, seconds along the bottom.
     std::vector<display::Label> text;

@@ -68,6 +68,7 @@ cmp -s "$here/../CODING_STANDARDS.md" "$repo/CODING_STANDARDS.md" || fail "CODIN
 # The check harness sources plugkit.conf: the product's space must survive.
 conf=$(cd "$repo" && bash -c 'source plugkit.conf && printf "%s|%s|%s|%s|%s" "$PLUGKIT_TAG" "$PLUGIN_NAME" "$PRODUCT_NAME" "$VAR_PREFIX" "$AU_ID"')
 [ "$conf" = "v1.2.3|demo7|Demo Seven|DEMO7_|aufx Dm07 Pmbg" ] || fail "plugkit.conf reads '$conf'"
+grep -q '^plugkit_add_effect(demo7$' "$repo/plugin/CMakeLists.txt" || fail "missing shared effect declaration"
 grep -q 'PLUGIN_CODE Dm07' "$repo/plugin/CMakeLists.txt" || fail "plugin/CMakeLists.txt doesn't set PLUGIN_CODE Dm07"
 grep -q 'BUNDLE_ID "com.pbourget.demo7"' "$repo/plugin/CMakeLists.txt" || fail "plugin/CMakeLists.txt doesn't default the bundle ID"
 [ "$(git -C "$repo" rev-list --count HEAD 2> /dev/null)" = 1 ] || fail "not one commit"

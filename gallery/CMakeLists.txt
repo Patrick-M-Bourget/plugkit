@@ -6,10 +6,8 @@ juce_add_gui_app(plugkit_gallery
     COMPANY_NAME "plugkit"
     BUNDLE_ID com.plugkit.gallery)
 
-target_sources(plugkit_gallery PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gallery.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Main.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Pages.cpp)
+include(Sources.cmake)
+target_sources(plugkit_gallery PRIVATE Main.cpp ${gallery_sources})
 
 target_compile_definitions(plugkit_gallery PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_APPLICATION_NAME_STRING="plugkit Gallery" JUCE_APPLICATION_VERSION_STRING="1.0")
@@ -37,7 +35,7 @@ if(PLUGKIT_GALLERY_PLUGIN_ROOT)
         endif()
         message(STATUS "Gallery live editor: ${product}")
         if(product STREQUAL "comp1")
-            set_property(SOURCE Pages.cpp APPEND PROPERTY COMPILE_DEFINITIONS PLUGKIT_GALLERY_COMP1=1)
+            set_property(SOURCE DynamicsPages.cpp APPEND PROPERTY COMPILE_DEFINITIONS PLUGKIT_GALLERY_COMP1=1)
         endif()
         if(product STREQUAL "noise1")
             set_property(SOURCE Pages.cpp NativeEditors.cpp NativeEditorChecks.cpp APPEND PROPERTY COMPILE_DEFINITIONS PLUGKIT_GALLERY_NOISE1=1)

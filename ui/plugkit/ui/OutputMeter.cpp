@@ -1,7 +1,7 @@
 // Copied from eq1's plugin/OutputMeter.cpp (eq1 at dbb1127), in namespace plugkit::ui, reading an OutputLevelSource
 // where eq1's reads its PluginProcessor.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "OutputMeter.h"
 #include "plugkit/Smoother.h"
 #include "staple/Help.h"
@@ -159,7 +159,7 @@ void OutputMeter::tick (double seconds)
         auto level = source.readOutputLevel (ch);
         auto& channel = channels[static_cast<size_t> (ch)];
         if (refresh) channel = {};
-        const float activity = EditorShell::signalActivity (*this);
+        const float activity = GlobalBypassFade::signalActivity (*this);
         if (activity < 1.0f)
         {
             // Drain the source without showing stale holds or changing its clip latch.
@@ -244,7 +244,7 @@ void OutputMeter::paint (juce::Graphics& g)
     for (int ch = 0; ch < numChannels; ++ch)
     {
         const auto column = columnOf (ch);
-        g.setColour (EditorShell::signalActivity (*this) > 0 && source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
+        g.setColour (GlobalBypassFade::signalActivity (*this) > 0 && source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
         g.fillRoundedRectangle ({ column.getStart(), numberRoom() + paddingTop, column.getLength(), clipLightHeight }, corner);
     }
 }

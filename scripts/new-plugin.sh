@@ -66,12 +66,12 @@ done
 prefix=$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')_
 
 if [ -z "$plugkit_tag" ]; then
-    # The generated editor and tests require HeaderBar::globalBypass().
+    # Use a kit that supplies the shared effect declaration and UI modules.
     if ! plugkit_tag=$(git -C "$plugkit" describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null) ||
-       ! git -C "$plugkit" cat-file -e "$plugkit_tag:ui/plugkit/ui/HeaderBypass.h" 2>/dev/null; then
+       ! git -C "$plugkit" cat-file -e "$plugkit_tag:cmake/PlugkitEffect.cmake" 2>/dev/null; then
         plugkit_tag=$(git -C "$plugkit" rev-parse --verify HEAD 2>/dev/null) ||
             die "no compatible release or checkout commit available: pass --plugkit-tag"
-        echo "new-plugin: pinning the checkout commit $plugkit_tag for header bypass" >&2
+        echo "new-plugin: pinning the checkout commit $plugkit_tag for plugkit_add_effect" >&2
     fi
 fi
 [[ $plugkit_tag =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]] ||

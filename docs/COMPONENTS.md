@@ -35,7 +35,17 @@ scripts/gallery.sh render          # rewrite the pictures below (docs/gallery/),
 scripts/gallery.sh render-all dir  # every page at rest, hovered and disabled, for a PR's screenshots
 ```
 
-**Adding a piece:** give it a specimen on its page in `gallery/Pages.cpp` in the same PR (a new page if it fits none), and run `scripts/gallery.sh render` so the picture here shows it. The pages are built as a plugin builds its editor, so a specimen doubles as the shortest working example. `check.sh build` compiles the app on every CI run, so a change that breaks a specimen fails CI.
+**Adding a piece** — Add a working specimen in the same PR and refresh the pictures with `scripts/gallery.sh render`. The Gallery and its UI tests share the source list in `gallery/Sources.cmake`. Register new pages in `gallery/Pages.cpp` and declare their builders in `gallery/PageBuilders.h`.
+
+| File under `gallery/` | Specimens |
+|---|---|
+| `ComponentPages.cpp` | Tokens, icons, knobs, rings, switches, tabs and tooltips |
+| `DynamicsPages.cpp` | Comp1 and Gate1 |
+| `FrequencyPages.cpp` | EQ1 and the Noise1 spectrum |
+| `MeterPages.cpp` | Meters, footer comparison and Limiter1 |
+| `TimeEffectPages.cpp` | Delay1 and Reverb1 |
+| `EditorStudies.cpp` | Shared session, layout and signal bindings for product studies |
+
 
 | Page | |
 |---|---|
@@ -143,7 +153,7 @@ Use `keyConfig` for the Key footer selector and `helpKey` on its chip. Internal 
 
 ### Importing a plugin composite
 
-1. Show the working combination on its plugin page in `gallery/Pages.cpp`. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
+1. Show the working combination in the plugin’s page builder listed above. Connect related controls to the same parameters. Mark new plugin pages with `PageInfo::plugin` so the palette test includes them. Keep reusable parts on their category pages.
 2. Resolve colours through `staple::LookAndFeel` at paint time or refresh them in `lookAndFeelChanged()`. Use `surface (*this, fallback)` for faces and panels, `accent` for rims, rings, handles, highlights and their fades, and `ink` for knob icons and values. Pass resolved colours to standalone painters. Check overlays as well as their openers.
 3. Preserve meaningful signal, warning and band identity tokens. Avoid hardcoded colours or using a default decorative token directly in a painter.
 4. Run `bash scripts/gallery-theme.test.sh` and `scripts/check.sh focus 'Gallery composites'`. The render test checks page-level palette changes and leftover default colours. Inspect the new control at rest, hovered and disabled for contrast and spacing. Include a targeted test for any special colour behaviour.

@@ -1,7 +1,7 @@
 // Copied from eq1's plugin/EqDisplay.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
 #include "plugkit/ui/WheelInput.h"
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/eq/EqDisplay.h"
 #include "plugkit/ui/eq/DetectionRangeBar.h"
 #include "plugkit/ui/staple/controls/DisplayRangeChip.h"
@@ -157,6 +157,7 @@ EqDisplay::EqDisplay (EqHost& h, BandEditing& e)
 
 bool EqDisplay::updateAnalyzer (double seconds)
 {
+    const auto previous = analyzer;
     analyzer = host.analyzerSettings();
     const double sampleRate = host.sampleRate();
 
@@ -168,7 +169,8 @@ bool EqDisplay::updateAnalyzer (double seconds)
     held = toHold;
 
     const std::pair<Tap, AnalyzerSpectrum*> taps[] = { { Tap::preEq, &preEq }, { Tap::postEq, &postEq }, { Tap::sidechain, &sidechain } };
-    const bool live = EditorShell::signalActivity (*this) > 0;
+    const bool live = isShowing() && GlobalBypassFade::signalActivity (*this) > 0;
+    bool received = false;
     const bool showing[] = { live && analyzer.showPreEq, live && analyzer.showPostEq, live && analyzer.showSidechain };
     for (size_t i = 0; i < std::size (taps); ++i)
     {
@@ -188,9 +190,13 @@ bool EqDisplay::updateAnalyzer (double seconds)
             spectrum->forgetShown();
         spectrumShown[i] = showing[i];
         if (showing[i])
+        {
+            received = received || count > 0;
             spectrum->update (seconds, analyzer.speed);
+        }
     }
-    return showing[0] || showing[1] || showing[2];
+    analyzerQuietSeconds = received ? 0.0 : analyzerQuietSeconds + seconds;
+    return previous != analyzer || showing[0] || showing[1] || showing[2];
 }
 
 const AnalyzerSpectrum& EqDisplay::spectrum (Tap tap) const
@@ -205,7 +211,7 @@ float EqDisplay::spectrumYAt (const AnalyzerSpectrum& spectrum, float x) const
 
 AnalyzerSpectrum* EqDisplay::spectrumToGrab()
 {
-    if (EditorShell::signalActivity (*this) <= 0) return nullptr;
+    if (GlobalBypassFade::signalActivity (*this) <= 0) return nullptr;
     return analyzer.showPostEq ? &postEq : analyzer.showPreEq ? &preEq : nullptr;
 }
 
@@ -419,7 +425,10 @@ void EqDisplay::tick (double seconds)
     }
     // What needs the next frame soon: a spectrum, a fade or a Live Gain moving, a wait on the pointer
     // (a held handle's Solo, the Hover Card's rest and hide) or the message's end.
-    wantsFrames = analyzing || fading || liveGainsMoved || heldSlot != 0 || restingSlot != 0 || card.shownSlot() != 0 || allInUseMessageUntil != 0;
+    // A visible trace still repaints at idle speed as the peak hold falls.
+    // An enabled tap alone must not keep the whole editor running at 60 Hz.
+    const bool liveSpectrum = analyzing && analyzerQuietSeconds < 1.0;
+    wantsFrames = liveSpectrum || fading || liveGainsMoved || heldSlot != 0 || restingSlot != 0 || card.shownSlot() != 0 || allInUseMessageUntil != 0;
 
     // The handles move, and their values are read out, only when the Bands or the range shown change:
     // an Analyzer frame, a fade or a Live Gain moves only what is painted.
@@ -679,7 +688,7 @@ juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return 
 double EqDisplay::drawnGain (int slot, const DisplayBand& band) const
 {
     if (! isDynamic (band) || ! band.eq.inUse || band.dynamicsBypass) return band.eq.gain;
-    return std::lerp (band.eq.gain, host.liveGainDb (slot), static_cast<double> (EditorShell::signalActivity (*this)));
+    return std::lerp (band.eq.gain, host.liveGainDb (slot), static_cast<double> (GlobalBypassFade::signalActivity (*this)));
 }
 
 int EqDisplay::slotAt (juce::Point<float> position) const
@@ -752,7 +761,7 @@ void EqDisplay::paint (juce::Graphics& g)
     // The grid stays drawn as lines: a few dozen rectangles, which cost less than drawing an image of
     // the display's size over it (eq1's performance notes, "Paint time").
     display::paintGrid (g, shape);
-    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+    plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
         display::paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
     });
     if (paintUnder)

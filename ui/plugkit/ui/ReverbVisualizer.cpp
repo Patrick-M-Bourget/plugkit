@@ -1,4 +1,4 @@
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/NoteValue.h"
 // Extracted from reverb1/plugin/Visualizer.cpp. Frequency EQ stays with the editor.
 #include "ReverbVisualizer.h"
@@ -337,7 +337,7 @@ void ReverbVisualizer::setView (View next)
 
 void ReverbVisualizer::update (const Levels& levels, double seconds)
 {
-    if (EditorShell::signalActivity (*this) <= 0)
+    if (GlobalBypassFade::signalActivity (*this) <= 0)
     {
         history.clear();
         tailBallistics.reset();
@@ -958,7 +958,7 @@ void ReverbVisualizer::paintTail (juce::Graphics& g)
     const auto tint = accent();
     const double pre = preDelaySeconds();
     const double decaySeconds = shownDecay();
-    const double ringing = EditorShell::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
+    const double ringing = GlobalBypassFade::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
 
     // The time grid: a line each step, labelled under the plot, "your input" at 0.
     const double step = shownSpan <= 1.0 ? 0.25 : shownSpan <= 2.0 ? 0.5 : shownSpan <= 5.0 ? 1.0 : shownSpan <= 10.0 ? 2.0 : 5.0;
@@ -1265,7 +1265,7 @@ void ReverbVisualizer::paintRoom (juce::Graphics& g)
         const auto to = top ? (right ? viewTR : viewTL) : (right ? viewBR : viewBL);
         return lerp (from, to, depth);
     };
-    const double ringing = EditorShell::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
+    const double ringing = GlobalBypassFade::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
     const float dim = hazeDim();
 
     // The haze filling the room: a glow from the back, and the tail's dust, more of it the longer the Space rings. The
@@ -1364,7 +1364,7 @@ void ReverbVisualizer::paintPlate (juce::Graphics& g)
     const float half = back.getWidth() / 2, halfHeight = back.getHeight() / 2;
     const juce::Point<float> tl { centre.x - half * 0.86f, centre.y - halfHeight * 0.95f }, tr = sizePoint(),
         br { centre.x + half * 0.98f, centre.y + halfHeight * 0.95f }, bl { centre.x - half, centre.y + halfHeight * 1.05f };
-    const double ringing = EditorShell::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
+    const double ringing = GlobalBypassFade::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
     const float dim = hazeDim();
 
     // A faint floor under it.
@@ -1446,7 +1446,7 @@ void ReverbVisualizer::paintField (juce::Graphics& g)
     const auto tint = accent();
     const double pre = preDelaySeconds();
     const double decaySeconds = shownDecay();
-    const double ringing = EditorShell::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
+    const double ringing = GlobalBypassFade::signalActivity (*this) * (settings.freeze ? 1.0 : share60 (tailLevelDb));
     const float dim = hazeDim();
     floor.paintGrid (g);
 

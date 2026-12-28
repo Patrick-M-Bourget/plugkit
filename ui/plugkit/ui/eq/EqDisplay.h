@@ -161,8 +161,10 @@ private:
     void tick (double seconds) override;
     bool isActive() const override { return wantsFrames; }
     bool wantsFrames = false; // as the last tick found it (isActive)
-    // Reads the analysis taps into the spectra, seconds after the last read; false when the Analyzer
-    // shows nothing.
+    // Keep the initial decay smooth across large host blocks, then let idle ticks
+    // finish the decay and check for resumed processing.
+    double analyzerQuietSeconds = 0.0;
+    // Drain even hidden taps. Returns whether the display needs repainting.
     bool updateAnalyzer (double seconds);
     // Where a spectrum is drawn at x, with Analyzer Tilt: the top of the display is 0 dB, the bottom
     // the Analyzer's range below.

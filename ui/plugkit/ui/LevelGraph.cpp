@@ -1,6 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/LevelGraph.cpp (comp1 at 754016a): see LevelGraph.h.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/LevelGraph.h"
 
@@ -76,7 +76,7 @@ void LevelGraph::take (const Held& record)
 
 void LevelGraph::tick (double seconds)
 {
-    if (EditorShell::signalActivity (*this) <= 0.0f) held = 0;
+    if (GlobalBypassFade::signalActivity (*this) <= 0.0f) held = 0;
     // The fade follows Global Bypass whether it shows or not, so it is right whenever it next shows.
     if (bypassFade.step (seconds) && isShowing())
         repaint();
@@ -155,7 +155,7 @@ void LevelGraph::paint (juce::Graphics& g)
     lines.zeroY = yOfLevel (0.0);
     display::paintGrid (g, lines, { width, height });
 
-    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+    plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
         // The columns holding records, from the right edge.
         const double perColumn = spanRecords() / width;
         const int columns = std::min (width, static_cast<int> (std::ceil (held / perColumn)));

@@ -5,6 +5,7 @@
 
 #include "HeaderBar.h"
 
+#include "PresetBar.h"
 #include "Session.h"
 #include "staple/Fonts.h"
 
@@ -22,19 +23,23 @@ juce::Font wordmarkFont() { return staple::font (size::fs5, staple::Weight::semi
 } // namespace
 
 HeaderBar::HeaderBar (Session& session, juce::String wordmark, const juce::String& bypassId)
-    : name (std::move (wordmark)), presetBar (session), compareGroup (session),
+    : name (std::move (wordmark)), presetBar (std::make_unique<PresetBar> (session)), compareGroup (session),
       bypass (session.parameterState(), bypassId)
 {
-    presetBar.onEdit = [this] { compareGroup.showUndoState(); };
-    presetBar.onIdealWidthChange = [this] { resized(); };
-    addAndMakeVisible (presetBar);
+    presetBar->onEdit = [this] { compareGroup.showUndoState(); };
+    presetBar->onIdealWidthChange = [this] { resized(); };
+    addAndMakeVisible (*presetBar);
     addAndMakeVisible (compareGroup);
     addAndMakeVisible (bypass);
     // Left to right.
     int order = 0;
-    for (juce::Component* child : std::initializer_list<juce::Component*> { &presetBar, &compareGroup, &bypass })
+    for (juce::Component* child : std::initializer_list<juce::Component*> { presetBar.get(), &compareGroup, &bypass })
         child->setExplicitFocusOrder (++order);
 }
+
+HeaderBar::~HeaderBar() = default;
+
+juce::Component& HeaderBar::presetBrowser() { return presetBar->browserPanel(); }
 
 void HeaderBar::paint (juce::Graphics& g)
 {
@@ -55,12 +60,12 @@ void HeaderBar::resized()
     // Narrow editors can borrow the space after the wordmark. Keep Undo and Redo full size.
     const int centred = available - 2 * rightGroupWidth;
     const int room = juce::jmax (0, available - nameWidth - rightGroupWidth);
-    const int centreWidth = juce::jmin (room, presetBar.getIdealWidth(), juce::jmax (centred, presetBar.getSmallestWidth()));
+    const int centreWidth = juce::jmin (room, presetBar->getIdealWidth(), juce::jmax (centred, presetBar->getSmallestWidth()));
     const int side = juce::jmax (0, juce::jmin ((available - centreWidth) / 2, available - centreWidth - rightGroupWidth));
     auto left = row.removeFromLeft (side);
     wordmarkBounds = left.withWidth (juce::jmin (left.getWidth(), nameWidth));
     row.removeFromLeft (groupGap);
-    presetBar.setBounds (row.removeFromLeft (centreWidth));
+    presetBar->setBounds (row.removeFromLeft (centreWidth));
     row.removeFromLeft (groupGap);
     // CompareGroup lays its buttons out from its right edge.
     bypass.setBounds (row.removeFromRight (powerWidth));

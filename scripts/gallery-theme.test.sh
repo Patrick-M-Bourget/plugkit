@@ -5,13 +5,13 @@ cd "$(dirname "$0")/.."
 # shellcheck source=theme-patterns.sh
 source scripts/theme-patterns.sh
 pattern="$raw_colour|$fixed_decoration|$local_style"
-# ProductPalette defines experimental swatches. Pages demonstrates raw tokens.
+# ProductPalette defines experimental swatches. ComponentPages demonstrates raw tokens.
 matches=$(
     {
         git grep -nE "$pattern" -- ui/plugkit/ui template/plugin 'gallery/*.h' 'gallery/*.cpp' \
-            ':!ui/plugkit/ui/staple/Tokens.h' ':!gallery/ProductPalette.h' ':!gallery/Pages.cpp' || test "$?" = 1
-        sed '/^\/\/ Tokens /,/^void iconsPage /s/.*//' gallery/Pages.cpp |
-            grep -nE "$pattern" | sed 's|^|gallery/Pages.cpp:|'
+            ':!ui/plugkit/ui/staple/Tokens.h' ':!gallery/ProductPalette.h' ':!gallery/ComponentPages.cpp' || test "$?" = 1
+        sed '/^\/\/ Tokens /,/^void iconsPage /s/.*//' gallery/ComponentPages.cpp |
+            grep -nE "$pattern" | sed 's|^|gallery/ComponentPages.cpp:|'
     } | grep -v 'Colours::transparentBlack' || true
 )
 if [ -n "$matches" ]; then

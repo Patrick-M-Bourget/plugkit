@@ -1,6 +1,6 @@
 // New in plugkit: see PeakMeter.h.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "PeakMeter.h"
 
 #include "Accessibility.h"
@@ -110,7 +110,7 @@ void PeakMeter::tick (double seconds)
     {
         const double peak = settings.peakDb ? settings.peakDb (static_cast<int> (i)) : readings[i]->next (seconds);
         const double raw = std::max ({ rest(), peak, shown[i] - LevelBallistics::fallDbPerSecond * seconds });
-        const auto activity = EditorShell::signalActivity (*this);
+        const auto activity = GlobalBypassFade::signalActivity (*this);
         const double level = activity >= 1 ? raw : rest() + activity * (std::max (rest(), raw) - rest());
         if (activity < 1)
         {
