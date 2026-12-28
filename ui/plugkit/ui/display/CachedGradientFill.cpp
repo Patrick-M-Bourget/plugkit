@@ -16,9 +16,10 @@ namespace
 constexpr int tileWidth = 256;
 } // namespace
 
-void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::Colour top, juce::Colour bottom, float height, juce::Point<float> origin)
+void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::Colour top, juce::Colour bottom, float height, juce::Point<float> origin,
+                               float startY)
 {
-    const auto gradient = juce::ColourGradient::vertical (top, 0.0f, bottom, height);
+    const auto gradient = juce::ColourGradient::vertical (top, startY, bottom, height);
     const auto scale = staple::imageScaleFor (g, origin);
     const int rows = scale ? static_cast<int> (std::ceil (height * *scale)) : 0;
     if (! scale || rows <= 0)
@@ -31,11 +32,12 @@ void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::
     // differently.
     const bool software = dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
     if (top != tileTop || bottom != tileBottom || ! juce::exactlyEqual (height, tileHeight) || ! juce::exactlyEqual (*scale, tileScale)
-        || software != tileSoftware || ! tile.isValid())
+        || ! juce::exactlyEqual (startY, tileStartY) || software != tileSoftware || ! tile.isValid())
     {
         tileTop = top;
         tileBottom = bottom;
         tileHeight = height;
+        tileStartY = startY;
         tileScale = *scale;
         tileSoftware = software;
         tile = software ? juce::Image (juce::Image::ARGB, tileWidth, rows, true, juce::SoftwareImageType())

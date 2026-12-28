@@ -213,3 +213,30 @@ TEST_CASE ("Up then down passes the passband delayed by the pair's delay, the sa
     CHECK (worst < 1.0e-4);
     CHECK (through ({ 1, 7, 16, 3 }) == whole);
 }
+
+TEST_CASE ("Downsampling drains a residual's tail through silent blocks and wakes without stale history")
+{
+    const auto& filters = GENERATE (from_range (labFilters()));
+    const int factor = factorOf (filters.oversampling);
+    CAPTURE (factor);
+    constexpr int samples = 512;
+    std::vector<double> input (static_cast<std::size_t> (samples * factor));
+    input[static_cast<std::size_t> (15 * factor)] = 1.0;
+    input[static_cast<std::size_t> (320 * factor)] = -1.0;
+
+    const auto render = [&] (int block) {
+        Oversampler sampler;
+        sampler.prepare (filters.oversampling, block);
+        sampler.setOversampling (filters.oversampling);
+        std::vector<double> output (samples, 99.0);
+        for (int at = 0; at < samples; at += block)
+            sampler.down (input.data() + at * factor, std::min (block, samples - at), output.data() + at);
+        return output;
+    };
+    const auto reference = render (samples);
+    REQUIRE (std::any_of (reference.begin() + 16, reference.begin() + 96, [] (double x) { return x != 0.0; }));
+    CHECK (std::all_of (reference.begin() + 96, reference.begin() + 320, [] (double x) { return x == 0.0; }));
+    CHECK (render (1) == reference);
+    CHECK (render (16) == reference);
+    CHECK (render (19) == reference);
+}
