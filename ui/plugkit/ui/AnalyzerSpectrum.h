@@ -54,6 +54,10 @@ public:
     // The shown level at frequency, plus Analyzer Tilt: tiltDbPerOctave times the octaves above 1 kHz.
     double levelDb (double frequency, double tiltDbPerOctave) const;
 
+    // A flat, untilted display can stop repainting once all the smoothed
+    // bins are at or below its floor. Interpolation cannot exceed either bin.
+    bool hasLevelAbove (double floorDb) const;
+
     // Peak Hold's level at frequency, plus Analyzer Tilt as for levelDb.
     double heldLevelDb (double frequency, double tiltDbPerOctave) const;
 

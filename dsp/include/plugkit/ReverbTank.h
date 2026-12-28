@@ -452,11 +452,12 @@ private:
     // out the energy that went in.
     double readBetween (std::size_t i, double delay)
     {
-        const double read = lines.read (static_cast<int> (i), delay, allpassStates[i]);
+        const auto tap = lines.readAllpass (static_cast<int> (i), delay, allpassStates[i]);
+        const double read = tap.output;
         if (! matching)
             return read;
         // The sample the allpass read starts from: the whole-sample read half a sample to a sample and a half nearer.
-        const double whole = lines.read (static_cast<int> (i), std::floor (delay - 1.5) + 1.0, Interpolation::linear);
+        const double whole = tap.nearer;
         wholeEnergy[i] += energyCoefficient * (whole * whole - wholeEnergy[i]);
         readEnergy[i] += energyCoefficient * (read * read - readEnergy[i]);
         return energyMatch[i] * read;

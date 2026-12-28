@@ -62,6 +62,46 @@ TEST_CASE ("NoiseView separates the input, rolling average, capture and accepted
     CHECK (view.inputDb (1500) < -45);
 }
 
+TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and wakes on either tap")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    plugkit::MeanTap input, capture;
+    input.prepare (48000);
+    capture.prepare (48000);
+    view.prepare (48000);
+    const auto tone = [] (plugkit::MeanTap& tap) {
+        for (int i = 0; i < 4096; ++i)
+            tap.push (float (std::sin (2 * std::numbers::pi * 1500 * i / 48000)));
+    };
+    const std::array<float, 2> profile { -30, -50 };
+    view.setProfile (profile, 48000);
+    CHECK_FALSE (view.advance (input, 1.0 / 60));
+    tone (input);
+    REQUIRE (view.advance (input, 1.0));
+    CHECK (view.inputDb (1500) > -1);
+    REQUIRE (view.advance (input, 1.0));
+    CHECK (view.inputDb (1500) < -90);
+    CHECK_FALSE (view.advance (input, 1.0 / 60));
+    for (int i = 0; i < 4096; ++i)
+        input.push (0.0f);
+    CHECK_FALSE (view.advance (input, 1.0 / 60));
+    CHECK (view.hasOverlay());
+    view.beginCapture();
+    tone (capture);
+    REQUIRE (view.advance (input, 1.0 / 60, &capture));
+    CHECK (view.overlayDb (1500) > -20);
+    CHECK_FALSE (view.advance (input, 1.0 / 60, &capture));
+    view.endCapture();
+    view.showRolling();
+    tone (input);
+    REQUIRE (view.advance (input, 1.0));
+    REQUIRE (view.advance (input, 1.0));
+    CHECK (view.inputDb (1500) < -90);
+    CHECK (view.overlayDb (1500) > -20);
+    CHECK (view.advance (input, 1.0 / 60));
+}
+
 TEST_CASE ("NoiseView hides missing confidence and invalid profile data and paints a calibrated display")
 {
     juce::ScopedJuceInitialiser_GUI gui;
