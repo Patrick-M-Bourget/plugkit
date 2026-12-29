@@ -64,3 +64,37 @@ TEST_CASE ("LevelLearner needs a valid clock and discards partial peaks on reset
     learner.push (-30, 144000);
     CHECK (learner.levelDb() == -30);
 }
+
+TEST_CASE ("LevelLearner reads the 90th percentile window from the seventh loudest up")
+{
+    LevelLearner learner;
+    learner.reset (48000);
+    for (int i = 0; i < 60; ++i)
+        learner.push (i < 7 ? -12 : -30, 2400);
+    CHECK (learner.ready());
+    CHECK (learner.levelDb() == -12);
+
+    learner.reset (48000);
+    for (int i = 0; i < 60; ++i)
+        learner.push (i < 6 ? -12 : -30, 2400);
+    CHECK (learner.ready());
+    CHECK (learner.levelDb() == -30);
+}
+
+TEST_CASE ("LevelLearner rounds its 50 ms window and keeps one sample at a very low rate")
+{
+    LevelLearner learner;
+    learner.reset (22050);
+    learner.push (-24, 66179);
+    CHECK_FALSE (learner.ready());
+    learner.push (-24, 1);
+    CHECK (learner.ready());
+    CHECK (learner.levelDb() == -24);
+
+    learner.reset (5);
+    learner.push (-24, 59);
+    CHECK_FALSE (learner.ready());
+    CHECK (learner.progress() == 59.0 / 60.0);
+    learner.push (-24, 1);
+    CHECK (learner.ready());
+}
