@@ -142,6 +142,7 @@ add_executable(plugkit_plugin_tests
     ui/FaderColumnTest.cpp
     ui/DisplayTrayTest.cpp
     ui/EqBandEditingTest.cpp
+    ui/EqBandGesturesTest.cpp
     ui/EqBandPanelTest.cpp
     ui/EqDisplayTest.cpp
     ui/HoverCardTest.cpp
