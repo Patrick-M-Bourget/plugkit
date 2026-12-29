@@ -210,29 +210,35 @@ public:
         n = 0;
     }
 
-    // The loudest level of the window, after one more sample at levelDb.
-    double next (double levelDb)
+    // The loudest level of the window, after one more sample at level.
+    double next (double level)
     {
         ++n;
-        while (count > 0 && at (count - 1).levelDb <= levelDb)
+        while (count > 0 && at (count - 1).level <= level)
             --count;
-        at (count++) = { n, levelDb };
+        at (count++) = { n, level };
         while (at (0).sample < n - holdSamples)
         {
-            first = (first + 1) % entries.size();
+            if (++first == entries.size())
+                first = 0;
             --count;
         }
-        return at (0).levelDb;
+        return at (0).level;
     }
 
 private:
     struct Entry
     {
         std::int64_t sample = 0;
-        double levelDb = 0.0;
+        double level = 0.0;
     };
 
-    Entry& at (std::size_t i) { return entries[(first + i) % entries.size()]; }
+    Entry& at (std::size_t i)
+    {
+        // At most one turn of the ring, including the incoming sample.
+        const auto index = first + i;
+        return entries[index < entries.size() ? index : index - entries.size()];
+    }
 
     int capacity = 0, holdSamples = 0;
     std::vector<Entry> entries;
@@ -376,7 +382,7 @@ public:
             double louder = 0.0;
             for (int ch = 0; ch < main.numChannels; ++ch)
                 louder = std::max (louder, std::abs (static_cast<double> (detected.channelFollowedBy (ch)[i])));
-            const double reductionDb = step (noSidechain, plugkit::gainToDecibels (louder));
+            const double reductionDb = step (noSidechain, louder);
             const double on = share.isSettled() ? share.value() : share.next();
             if (const double applied = on * reductionDb; applied > 0.0)
             {
@@ -439,9 +445,9 @@ private:
 
     int samplesOf (double ms) const { return static_cast<int> (std::lround (std::max (ms, 0.0) * sampleRate / 1000.0)); }
 
-    // One sample of the Gate, from its Detection Level in dB (or none, with no Sidechain to listen to): its Gain
+    // One sample of the Gate, from its linear detection peak (or none, with no Sidechain to listen to): its Gain
     // Reduction in dB.
-    double step (bool noSidechain, double levelDb)
+    double step (bool noSidechain, double peak)
     {
         double wanted = 0.0;
         if (noSidechain)
@@ -452,7 +458,13 @@ private:
         }
         else
         {
-            const double heldDb = levelHold.next (levelDb);
+            // Log is monotonic. Hold the linear peak so only a new maximum needs conversion.
+            const double level = levelHold.next (peak);
+            if (level != heldLevel)
+            {
+                heldLevel = level;
+                heldDb = plugkit::gainToDecibels (level);
+            }
             // Auto Gate: the threshold under the followed peak, which rises at once and falls at a fixed rate.
             GateCurve now = curve;
             if (automatic)
@@ -525,6 +537,7 @@ private:
     DetectionStage detection;
     DetectionSource listensTo = DetectionSource::Internal;
     LevelHold levelHold;
+    double heldLevel = -1.0, heldDb = 0.0;
     LookaheadStage lookahead;
     int budget = 0; // the Lookahead budget, in samples: the delay on the audio while Gate Lookahead is on
     DetectionSignal heard; // what the last process() listened to

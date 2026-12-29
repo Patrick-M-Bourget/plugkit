@@ -72,6 +72,22 @@ public:
     // start and misses a piece in the middle keeps gliding by position.
     void process (float* const* channels, int numChannels, std::uint64_t run, int position, int numSamples);
 
+    // A silent slot stays silent until its settings change. Advance only its grid
+    // clock so a subsequent activation in the middle of a run joins normally.
+    bool skipIfSilent (std::uint64_t run, int position, int numSamples)
+    {
+        if (! isSilent())
+            return false;
+        if (numSamples > 0)
+        {
+            const auto last = static_cast<std::uint64_t> (position) + static_cast<std::uint64_t> (numSamples - 1);
+            if (position == 0 || last >= runSamples)
+                startedRun = run + last / runSamples;
+            runPosition = static_cast<int> (last % runSamples) + 1;
+        }
+        return true;
+    }
+
     // How many sections' passes over a piece of a run the Band has skipped since prepare(), each one
     // exactly the identity with nothing in its state (Chain::run). Safe to call from any thread, for tests.
     std::uint64_t sectionsSkipped() const { return skipped.load (std::memory_order_relaxed); }

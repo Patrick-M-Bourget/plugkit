@@ -742,3 +742,37 @@ TEST_CASE ("DeHum: sustained control edits leave the gate and adaptive detector 
     CHECK (adaptive.bankReadout().confidence > 0.5);
     CHECK (adaptive.slotReadout (0).profileFloorDb > -50);
 }
+
+TEST_CASE ("AdaptiveDeHum: odd scan windows and split runs match single-sample detection")
+{
+    // At 44.1 kHz each scan ends after 3749 samples, part way through a run.
+    constexpr int rate = 44100;
+    constexpr int length = rate + 3;
+    const auto render = [=] (int piece) {
+        AdaptiveDeHumStage stage;
+        stage.prepare (rate, 2);
+        stage.setSettings (profile(), true);
+        Channels audio { test::sine (59.5, -22, rate, length), test::sine (119, -34, rate, length) };
+        for (int start = 0; start < length; start += runSamples)
+        {
+            stage.startRun();
+            const int end = std::min (start + runSamples, length);
+            for (int i = start; i < end; i += piece)
+            {
+                float* channels[] { audio[0].data() + i, audio[1].data() + i };
+                stage.process ({ channels, 2, std::min (piece, end - i) });
+            }
+        }
+        return std::pair { std::move (audio), stage.bankReadout() };
+    };
+    const auto reference = render (1);
+    REQUIRE (reference.second.confidence > 0.5);
+    for (int size : { 5, 6, 7, runSamples })
+    {
+        CAPTURE (size);
+        const auto result = render (size);
+        CHECK (result.first == reference.first);
+        CHECK (result.second.trackedFundamentalHz == reference.second.trackedFundamentalHz);
+        CHECK (result.second.confidence == reference.second.confidence);
+    }
+}

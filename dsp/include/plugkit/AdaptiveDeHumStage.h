@@ -326,6 +326,27 @@ public:
 
         if (settings_.enabled && slotCount_ > 0)
         {
+            // Batch independent scan bins over four samples so each coefficient and
+            // state pair is loaded once. Never carry pending samples across a scan
+            // boundary or out of process(). The slot detectors still run per sample.
+            const auto scan = [this] (const auto& inputs) {
+                for (int bin = 0; bin < scanBinCount_; ++bin)
+                {
+                    const auto k = static_cast<std::size_t> (bin);
+                    double first = scanFirst_[k];
+                    double second = scanSecond_[k];
+                    for (const double input : inputs)
+                    {
+                        const double next = input + scanRc_[k] * first - second;
+                        second = first;
+                        first = next;
+                    }
+                    scanFirst_[k] = first;
+                    scanSecond_[k] = second;
+                }
+            };
+            std::array<double, 4> pending;
+            std::size_t fill = 0;
             for (int i = 0; i < main.numSamples; ++i)
             {
                 double mix = 0.0;
@@ -342,13 +363,17 @@ public:
                     s1 = next;
                 }
 
-                for (int bin = 0; bin < scanBinCount_; ++bin)
+                pending[fill++] = mix;
+                if (fill == pending.size())
                 {
-                    double& s1 = scanFirst_[bin];
-                    double& s2 = scanSecond_[bin];
-                    const double next = mix + scanRc_[bin] * s1 - s2;
-                    s2 = s1;
-                    s1 = next;
+                    scan (pending);
+                    fill = 0;
+                }
+                else if (scanWindowCount_ + 1 >= scanWindowSamples_ || i + 1 == main.numSamples)
+                {
+                    for (std::size_t j = 0; j < fill; ++j)
+                        scan (std::array { pending[j] });
+                    fill = 0;
                 }
                 scanTotalPower_ += mix * mix;
                 ++scanWindowCount_;
@@ -367,22 +392,21 @@ public:
                     closeScan (windowSamples);
                 }
             }
-        }
 
-        if (settings_.enabled && slotCount_ > 0)
-        {
-            for (int i = 0; i < main.numSamples; ++i)
+            // Process the whole piece at each notch while its state is hot. Keep the
+            // float boundary between sections and each channel's own recursive state.
+            for (int channel = 0; channel < channels; ++channel)
             {
-                for (int channel = 0; channel < channels; ++channel)
+                auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
+                auto* samples = main.channels[channel];
+                for (int slot = 0; slot < slotCount_; ++slot)
                 {
-                    auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
-                    auto* samples = main.channels[channel];
-                    for (int slot = 0; slot < slotCount_; ++slot)
+                    const auto& coeff = coefficients_[slot];
+                    if (coeff.b0 <= 0.0)
+                        continue;
+                    auto& state = chs[static_cast<std::size_t> (slot)];
+                    for (int i = 0; i < main.numSamples; ++i)
                     {
-                        if (coefficients_[slot].b0 <= 0.0)
-                            continue;
-                        const auto& coeff = coefficients_[slot];
-                        auto& state = chs[static_cast<std::size_t> (slot)];
                         const auto x = static_cast<double> (samples[i]);
                         samples[i] = static_cast<float> (biquadStep (coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2, x, state.s1, state.s2));
                     }
