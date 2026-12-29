@@ -131,11 +131,19 @@ TEST_CASE ("NoiseView trims the unchanged fill below every displayed trace")
     }
     const auto full = view.liveTraceBounds();
     CHECK (full.getBottom() == view.getHeight());
-    juce::Image native (juce::Image::ARGB, 1062, 312, true, juce::NativeImageType());
-    juce::Graphics g (native);
-    view.paint (g);
+    const auto paint = [&] (const juce::ImageType& type)
+    {
+        bool software = false;
+        harness::paintImage (view.getWidth(), view.getHeight(), [&] (juce::Graphics& g)
+        {
+            software = dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
+            view.paint (g);
+        }, type);
+        return software;
+    };
+    const bool nativeUsesSoftware = paint (juce::NativeImageType());
     const auto live = view.liveTraceBounds();
-    if (dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr)
+    if (nativeUsesSoftware)
     {
         CHECK (live == full);
         return;
@@ -150,11 +158,10 @@ TEST_CASE ("NoiseView trims the unchanged fill below every displayed trace")
     view.endCapture();
     view.clearProfile();
     CHECK (view.liveTraceBounds() == live);
-    juce::Image software (juce::Image::ARGB, 1062, 312, true, juce::SoftwareImageType());
-    juce::Graphics fallback (software);
-    view.paint (fallback);
+    paint (juce::SoftwareImageType());
     CHECK (view.liveTraceBounds() == full);
-    view.paint (g);
+    paint (juce::NativeImageType());
+    CHECK (view.liveTraceBounds() == live);
     for (int i = 0; i < 4096; ++i)
         input.push (0.0f);
     REQUIRE (view.advance (input, 1.0));
