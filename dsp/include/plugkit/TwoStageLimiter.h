@@ -448,6 +448,7 @@ private:
         layout = currentLayout();
         factor = factorOf (layout.oversampling);
         window = layout.lookahead * factor;
+        detectorTail = 0;
         osRate = sampleRate * factor;
         marginGain = factor > 1 ? decibelsToGain (-oversampledMarginDb) : 1.0;
         const int direct = layout.lookahead + oversampling::pairDelaySamples (layout.oversampling);
@@ -541,39 +542,56 @@ private:
             const double release = autoRelease.release (releasePole);
             double previousDb = 0.0, previousGain = 1.0;
             double fastPeak = 0.0, slowPeak = 0.0, bothPeak = 0.0;
-            for (int ch = 0; ch < count; ++ch)
+            // Once both followers have rested for a full window every detector
+            // history contains only zeros. Keep the audio and meters advancing.
+            if (detectorTail == 0 && loudest == 0.0)
             {
-                const auto c = static_cast<std::size_t> (ch);
-                // The release stage follows the level over the Ceiling.
-                const double aimRelease = settings.releaseLink * loudest + (1.0 - settings.releaseLink) * overs[c];
-                double& slow = releaseLevel[c];
-                slow = aimRelease + (aimRelease > slow ? attackPole : release) * (slow - aimRelease);
-                if (aimRelease == 0.0 && slow < restDb)
-                    slow = 0.0;
-                // The transient stage takes what it leaves: held over the Lookahead, released, averaged over it.
-                const double aimTransient = settings.transientLink * loudest + (1.0 - settings.transientLink) * overs[c];
-                const double peak = held[c].push (std::max (aimTransient - slow, 0.0));
-                double& fast = transientLevel[c];
-                fast = peak >= fast ? peak : peak + transientPole * (fast - peak);
-                if (peak == 0.0 && fast < restDb)
-                    fast = 0.0;
-                const double transientDb = averaged[c].push (fast);
-                const double releaseDb = releaseDelay[c].push (slow);
-                const double totalDb = transientDb + releaseDb;
-                fastPeak = std::max (fastPeak, transientDb);
-                slowPeak = std::max (slowPeak, releaseDb);
-                bothPeak = std::max (bothPeak, totalDb);
-                const double s = shapedDelay[c].push (shaped[c][at]);
-                const double u = upDelay[c].push (up[c][at]);
-                // Linked channels often have identical gain reduction. Keep each
-                // detector running for unlinking but reuse the exponential.
-                if (totalDb != previousDb)
+                for (int ch = 0; ch < count; ++ch)
                 {
-                    previousGain = totalDb > 0.0 ? decibelsToGain (-totalDb) : 1.0;
-                    previousDb = totalDb;
+                    const auto c = static_cast<std::size_t> (ch);
+                    up[c][at] = shapedDelay[c].push (shaped[c][at]) - upDelay[c].push (up[c][at]);
                 }
-                const double y = s * previousGain;
-                up[c][at] = y - u;
+            }
+            else
+            {
+                // A missing channel may still have reduction waiting in its delay.
+                bool resting = count == numChannels && loudest == 0.0;
+                for (int ch = 0; ch < count; ++ch)
+                {
+                    const auto c = static_cast<std::size_t> (ch);
+                    // The release stage follows the level over the Ceiling.
+                    const double aimRelease = settings.releaseLink * loudest + (1.0 - settings.releaseLink) * overs[c];
+                    double& slow = releaseLevel[c];
+                    slow = aimRelease + (aimRelease > slow ? attackPole : release) * (slow - aimRelease);
+                    if (aimRelease == 0.0 && slow < restDb)
+                        slow = 0.0;
+                    // The transient stage takes what it leaves: held over the Lookahead, released, averaged over it.
+                    const double aimTransient = settings.transientLink * loudest + (1.0 - settings.transientLink) * overs[c];
+                    const double peak = held[c].push (std::max (aimTransient - slow, 0.0));
+                    double& fast = transientLevel[c];
+                    fast = peak >= fast ? peak : peak + transientPole * (fast - peak);
+                    if (peak == 0.0 && fast < restDb)
+                        fast = 0.0;
+                    resting = resting && fast == 0.0 && slow == 0.0;
+                    const double transientDb = averaged[c].push (fast);
+                    const double releaseDb = releaseDelay[c].push (slow);
+                    const double totalDb = transientDb + releaseDb;
+                    fastPeak = std::max (fastPeak, transientDb);
+                    slowPeak = std::max (slowPeak, releaseDb);
+                    bothPeak = std::max (bothPeak, totalDb);
+                    const double s = shapedDelay[c].push (shaped[c][at]);
+                    const double u = upDelay[c].push (up[c][at]);
+                    // Linked channels often have identical gain reduction. Keep each
+                    // detector running for unlinking but reuse the exponential.
+                    if (totalDb != previousDb)
+                    {
+                        previousGain = totalDb > 0.0 ? decibelsToGain (-totalDb) : 1.0;
+                        previousDb = totalDb;
+                    }
+                    const double y = s * previousGain;
+                    up[c][at] = y - u;
+                }
+                detectorTail = resting ? detectorTail - 1 : window + 1;
             }
             reduction.transientDb = std::max (reduction.transientDb, meterFast.push (fastPeak));
             reduction.releaseDb = std::max (reduction.releaseDb, meterSlow.push (slowPeak));
@@ -672,6 +690,7 @@ private:
 
     double sampleRate = 48000.0, osRate = 0.0;
     int numChannels = 0, maxBlock = 1, factor = 1, window = 0, runPosition = 0;
+    int detectorTail = 0;
     Oversampling largest = Oversampling::x1;
     Layout layout;
     TwoStageSettings settings;

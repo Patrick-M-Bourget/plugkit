@@ -213,3 +213,26 @@ TEST_CASE ("DryWet: a level change glides the same however the audio is cut, and
     CHECK (run (7) == whole);
     CHECK (run (64) == whole);
 }
+
+TEST_CASE ("DryWet with zero prepared latency mixes the current dry piece in either mode")
+{
+    DryWet mix;
+    mix.prepare (48000.0, 2, 16, 0);
+    mix.setLevels (-6.0, -3.0, true);
+    int start = 0;
+    for (const int count : { 1, 7, 16, 3 })
+    {
+        const Piece dry (rampChannels (start, count, 2), count);
+        auto wet = rampChannels (start + 17, count, 2);
+        auto expected = wet;
+        for (std::size_t ch = 0; ch < wet.size(); ++ch)
+            for (std::size_t i = 0; i < wet[ch].size(); ++i)
+                expected[ch][i] = static_cast<float> (decibelsToGain (-3.0) * wet[ch][i] + decibelsToGain (-6.0) * dry.slices[ch][i]);
+
+        float* output[] { wet[0].data(), wet[1].data() };
+        mix.split (dry.block, count % 2 == 0);
+        mix.sum ({ output, 2, count });
+        CHECK (wet == expected);
+        start += count;
+    }
+}
