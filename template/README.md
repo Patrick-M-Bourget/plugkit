@@ -7,7 +7,7 @@ An audio effect plugin (VST3, AU, AAX, CLAP and Standalone) built on [plugkit](h
 - `engine/` contains the JUCE-free DSP. Input gain and balance precede the split. The dry/wet blend and measured Auto Gain precede output trim, pan and polarity. Global Bypass returns both stages to unity.
 - `plugin/` contains the host parameters, processor and editor. Keep Global Bypass at the right of the header. Place product selectors between the Input and Output readouts. UI Scale stays on the far right of the footer.
 - `presets/factory/`: the Factory Presets, bundled into the plugin.
-- `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
+- `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU. The VST3 check opens the editor before and after state recall, then exercises routing with the editor closed.
 
 ## Adding the effect
 
