@@ -985,3 +985,62 @@ TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone w
         CHECK (host.popover.getCardBounds().getHeight() == plainHeight);
     }
 }
+
+TEST_CASE ("Typed gain reads -inf, the minus sign, units and a comma, clamps, and refuses the rest; Ceiling never types silence")
+{
+    const auto minus = juce::String::charToString (0x2212);
+    const auto infinity = juce::String::charToString (0x221e);
+    Footer host;
+    useChannels (host.processor, juce::AudioChannelSet::stereo());
+    host.openPopover();
+    harness::settle();
+    auto& gain = host.titled<staple::Knob> ("Output Gain");
+    CHECK (gain.commitTypedText ("-6"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-6.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("-inf"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-80.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("+3"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (3.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("-INF dB"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-80.0, 1.0e-3));
+    CHECK (gain.commitTypedText (minus + "4.5 dB"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-4.5, 1.0e-3));
+    CHECK (gain.commitTypedText (minus + infinity));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-80.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("1,5"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (1.5, 1.0e-3));
+    CHECK (gain.commitTypedText ("-6db"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-6.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("-200"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-80.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("100"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (36.0, 1.0e-3));
+    CHECK (gain.commitTypedText ("-6"));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-6.0, 1.0e-3));
+    const auto steps = host.undoSteps();
+    for (auto text : { "inf", "+inf", "- 6", "--6", "6 Hz", "6 dBFS", "1.2.3", "abc" })
+        CHECK_FALSE (gain.commitTypedText (text));
+    CHECK_THAT (host.value ("output_gain"), WithinAbs (-6.0, 1.0e-3));
+    CHECK (host.undoSteps() == steps);
+
+    Footer ceilingHost (comp1Extras());
+    useChannels (ceilingHost.processor, juce::AudioChannelSet::stereo());
+    ceilingHost.openPopover();
+    harness::settle();
+    auto& ceiling = *ceilingHost.popover.ceilingKnob();
+    CHECK (ceiling.commitTypedText ("-6 dB"));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-6.0, 1.0e-3));
+    CHECK (ceiling.commitTypedText ("-1 DB"));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-1.0, 1.0e-3));
+    CHECK (ceiling.commitTypedText (minus + "3"));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-3.0, 1.0e-3));
+    CHECK (ceiling.commitTypedText ("5"));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (0.0, 1.0e-3));
+    CHECK (ceiling.commitTypedText ("-3,5 dB"));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-3.5, 1.0e-3));
+    const auto ceilingSteps = ceilingHost.undoSteps();
+    for (auto text : { juce::String ("-inf"), juce::String ("-INF dB"), minus + infinity, juce::String ("-3 dBFS") })
+        CHECK_FALSE (ceiling.commitTypedText (text));
+    CHECK_THAT (ceilingHost.value (plugkit::test::TestProcessor::thresholdId), WithinAbs (-3.5, 1.0e-3));
+    CHECK (ceilingHost.undoSteps() == ceilingSteps);
+}
