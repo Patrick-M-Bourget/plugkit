@@ -5,11 +5,16 @@
 // meters have something to show. It processes no audio; the gallery never runs it in a host.
 
 #include "plugkit/ui/eq/BandParameters.h"
+#include "plugkit/ui/AnalyzerSettings.h"
 #include "plugkit/ui/DelayVisualizer.h"
 #include "plugkit/FeedbackLoop.h"
+#include "plugkit/InputStage.h"
+#include "plugkit/ui/ReverbSpaceText.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/OutputParameters.h"
+#include "plugkit/ui/ParameterTable.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -18,14 +23,24 @@
 namespace gallery
 {
 
+inline const juce::StringArray& reverbSpaceNames()
+{
+    static const juce::StringArray names { "Room", "Chamber", "Hall", "Plate" };
+    return names;
+}
+
 class GalleryProcessor final : public juce::AudioProcessor, public plugkit::ui::OutputLevelSource
 {
 public:
-    GalleryProcessor()
+    using Param = std::unique_ptr<juce::RangedAudioParameter>;
+    using Definition = std::function<Param (Param)>;
+
+    enum class Output { full, gainOnly, noise };
+    explicit GalleryProcessor (const Definition& definition = {}, Output output = Output::full)
         : AudioProcessor (BusesProperties()
                               .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                               .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-          state (*this, nullptr, "plugkit_gallery", layout())
+          state (*this, nullptr, "plugkit_gallery", layout (definition, output))
     {
         setRateAndBufferSizeDetails (48000.0, 512);
     }
@@ -37,6 +52,17 @@ public:
         auto& p = parameter (id);
         p.setValueNotifyingHost (p.convertTo0to1 (plain));
     }
+    // Display preferences are session state, never host automation.
+    plugkit::ui::AnalyzerSettings analyzer;
+    std::function<void (const plugkit::ui::AnalyzerSettings&)> applyAnalyzer;
+    // Simulated host routing, never attached to the product's parameter tree.
+    bool silentNoiseInput = false; // Set and read on the Gallery message thread only.
+    enum class Send { offbeat, silent, disconnected };
+    juce::AudioParameterChoice sidechain { juce::ParameterID { "gallery_send", 1 }, "Sidechain", { "Offbeat", "Silent", "No bus" }, 0 };
+    Send send() const { return static_cast<Send> (sidechain.getIndex()); }
+
+    juce::AudioParameterBool wetListen { juce::ParameterID { "wet_listen", 1 }, "Key Listen", false };
+
     plugkit::ui::DelayVisualizer::Bindings delayBindings()
     {
         using Display = plugkit::ui::DelayVisualizer;
@@ -59,6 +85,7 @@ public:
             s.taps = value ("delay_taps") > 0.5;
             s.gateOn = value ("gate_on") > 0.5;
             s.gateThresholdDb = value ("delay_gate_threshold");
+            s.gateAuto = value ("delay_gate_auto") > 0.5;
             s.wow = value ("delay_wow") / 100;
             s.duck = value ("delay_duck") / 100;
             s.tempo = value ("delay_tempo");
@@ -82,18 +109,19 @@ public:
         const auto gain = [value] (double hz) {
             constexpr double rate = 48000.0;
             const double low = value ("lowcut"), high = value ("delay_tone");
-            const double w = plugkit::prewarpedGain (hz, rate);
-            auto highPass = [w] (double corner) { return w / std::hypot (w, plugkit::prewarpedGain (corner, rate)); };
-            return highPass (plugkit::DcBlocker::defaultCorner) * (low <= 20 ? 1.0 : highPass (low))
+            return plugkit::LoopStage::lowCutMagnitude (hz, low <= 20 ? 0 : low, plugkit::DcBlocker::defaultCorner, rate)
                    * plugkit::LoopStage::highCutMagnitude (hz, high >= 20000 ? 0 : high, value ("delay_resonance") / 100, rate);
         };
         return { parameter ("echo_note"), parameter ("echo_ms"), parameter ("feedback"), parameter ("width"),
-                 parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain };
+                 parameter ("lowcut"), parameter ("delay_tone"), parameter ("tap_count"), taps, read, gain, state, delayHistory,
+                 parameter ("delay_resonance"), state.getRawParameterValue ("bypass"),
+                 nullptr, nullptr, &parameter ("echo_right"), &parameter ("echo_right_ms") };
     }
 
     // Every parameter back to its default: what a page starts from.
     void reset()
     {
+        wetListen = false;
         for (auto* p : getParameters())
             p->setValueNotifyingHost (p->getDefaultValue());
     }
@@ -126,7 +154,8 @@ public:
     void getStateInformation (juce::MemoryBlock&) override {}
     void setStateInformation (const void*, int) override {}
 
-    static void addBands (juce::AudioProcessorValueTreeState::ParameterLayout& l, int lastSlot, bool dynamic)
+    template <typename Layout>
+    static void addBands (Layout& l, int lastSlot, bool dynamic)
     {
         namespace eq = plugkit::ui::eq;
         const juce::NormalisableRange<float> frequency (10.0f, 30000.0f, 0.0f, 0.2f);
@@ -187,46 +216,45 @@ private:
         return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, range, initial, text (decimals, unit));
     }
 
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
+    // Resolve definitions before APVTS or a control attachment caches a range.
+    // Standalone pages and controls without a live binding keep their examples.
+    struct LayoutBuilder
     {
-        juce::AudioProcessorValueTreeState::ParameterLayout l;
+        const Definition& definition;
+        juce::AudioProcessorValueTreeState::ParameterLayout parameters;
+        template <typename... T>
+        void add (std::unique_ptr<T>... items)
+        {
+            (parameters.add (definition ? definition (std::move (items)) : Param (std::move (items))), ...);
+        }
+    };
+
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout (const Definition& definition, Output output)
+    {
+        LayoutBuilder l { definition, {} };
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_mode", 1 }, "Gate mode",
                                                             juce::StringArray { "Gate", "Duck" }, 0));
         addBands (l, 5, false);
-        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_follow", 1 }, "Follow", true),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_view", 1 }, "Compressor view",
-                   juce::StringArray { "Quick", "Detail" }, 0),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_source", 1 }, "Source",
-                   juce::StringArray { "Vocals", "Bass", "Guitar", "Drums", "Mix Bus" }, 0),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_style", 1 }, "Compressor style",
-                   juce::StringArray { "Clean", "VCA", "FET", "Opto", "Vocal", "Instrument", "Bus", "Drums" }, 0),
-               number ("comp_threshold", "Threshold", { -60, 0 }, -22, 1, "dB"),
-               number ("comp_range", "Range", { 0, 60 }, 60, 1, "dB"),
-               number ("comp_colour", "Colour", { 0, 100 }, 100, 0, "%"),
-               number ("comp_drive", "Drive", { 0, 24 }, 6, 1, "dB"),
-               number ("comp_link", "Stereo Link", { 0, 100 }, 100, 1, "%"),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_position", 1 }, "Saturation Position",
-                                                            juce::StringArray { "Before", "After" }, 1),
+        l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_character", 1 }, "Compressor character",
+                                                            juce::StringArray { "Clean", "VCA", "FET", "Opto" }, 0),
+               number ("wheel_amount", "Amount", { 0.0f, 100.0f, 1.0f }, 50.0f, 0, "%"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "wheel_power", 1 }, "Denoise", true),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_colour_enabled", 1 }, "Colour enabled", true),
+               number ("comp_threshold", "Threshold", { -60, 0 }, -18, 1, "dB"),
+               number ("comp_colour", "Colour", { 0, 100 }, 0, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_placement", 1 }, "Stereo Placement",
-                                                            juce::StringArray { "Stereo", "Mid", "Side" }, 0),
-               number ("comp_gate_range", "Gate Range", { 0, 60 }, 20, 1, "dB"),
-               number ("comp_gate_attack", "Gate Attack", skewed (0.005f, 250, 1), 1, 3, "ms"),
-               number ("comp_gate_hold", "Gate Hold", skewed (0, 500, 50), 20, 1, "ms"),
-               number ("comp_gate_release", "Gate Release", skewed (5, 5000, 150), 100, 1, "ms"),
+                                                            juce::StringArray { "Stereo", "Mid", "Side", "Dual Mono" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_key", 1 }, "Detection Source",
                                                             juce::StringArray { "Internal", "External" }, 0),
                number ("gate_threshold", "Gate Threshold", { -60, 0 }, -40, 1, "dB"),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hp_bypass", 1 }, "High-Pass bypass", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lp_bypass", 1 }, "Low-Pass bypass", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "saturation", 1 }, "Saturation", false));
-        l.add (number ("comp", "Comp", { 0, 100 }, 50, 0, "%"));
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "gate_on", 1 }, "Gate", false));
         for (const auto* id : { "delay_key", "reverb_key" })
             l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, "Key Source",
                                                                 juce::StringArray { "Input", "Sidechain" }, 0));
-        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_hold_sync", 1 }, "Gate Hold Sync", false),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "reverb_hold_note", 1 }, "Gate Hold Note Value",
-                                                            plugkit::ui::valueText::noteValueNames (18), 9));
+        for (juce::String prefix : { "delay_", "reverb_" })
+            l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { prefix + "hold_sync", 1 }, "Gate Hold Sync", false),
+                   std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { prefix + "hold_note", 1 }, "Gate Hold Note Value",
+                                                                plugkit::ui::valueText::noteValueNames (18), 9));
         l.add (number ("delay_feel", "Feel", { -20, 20 }, 0, 1, "ms"),
                number ("delay_pitch", "Pitch", { -12, 12 }, 0, 1, "st"),
                number ("delay_resonance", "Resonance", { 0, 100 }, 0, 1, "%"),
@@ -256,6 +284,8 @@ private:
                number ("delay_diffuse", "Diffuse", { 0, 100 }, 0, 0, "%"),
                number ("delay_release", "Gate Release", skewed (10, 1000, 150), 150, 0, "ms"));
         l.add (number ("delay_tone", "Tone", skewed (1000, 20000, 6000), 20000, 0, "Hz"),
+               number ("delay_hold", "Gate Hold", skewed (10, 1000, 150), 10, 0, "ms"),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "delay_gate_auto", 1 }, "Auto Gate", false),
                number ("delay_gate_threshold", "Gate Threshold", { -60, 0 }, -45, 1, "dB"),
                number ("delay_spread", "Spread", { 0, 25 }, 0, 1, "ms"),
                number ("delay_cross", "Cross", { 0, 100 }, 100, 0, "%"),
@@ -290,17 +320,27 @@ private:
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "echo_note", 1 }, "Echo note",
                                                             plugkit::ui::DelayVisualizer::notes(), 9));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "eq_layer", 1 }, "Layer",
-                                                            juce::StringArray { "Post EQ", "Decay EQ" }, 0),
+                                                            juce::StringArray { "Tone & EQ", "Decay EQ" }, 0),
                number ("low_decay_hz", "Low Decay Frequency", skewed (50, 1000, 250), 250, 0, "Hz"),
                number ("high_decay_hz", "High Decay Frequency", skewed (1000, 16000, 4000), 4000, 0, "Hz"));
         l.add (number ("gain_scale", "Gain Scale", { 0, 200, 1 }, 100, 0, "%"));
         l.add (number ("reduction_scale", "Reduction scale", { 0, 24 }, 0, 1, "dB"),
-               number ("ratio", "Ratio", { 1, 20 }, 4, 1, ":1"),
-               number ("knee", "Knee", { 0, 24 }, 8, 1, "dB"));
+               std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "ratio", 1 }, "Ratio",
+                   plugkit::ui::parameterTable::compressorRatioRange(), 4.0f, plugkit::ui::parameterTable::compressorRatioText()),
+               number ("knee", "Knee", { 0, 72 }, 6, 1, "dB"),
+               number ("comp_attack", "Attack", plugkit::ui::parameterTable::logarithmic (0.005, 250), 10, 3, "ms"),
+               number ("comp_hold", "Hold", plugkit::ui::parameterTable::skewed (0, 500, 50), 0, 1, "ms"),
+               number ("comp_release", "Release", plugkit::ui::parameterTable::logarithmic (5, 5000), 100, 1, "ms"));
+        l.add (number ("input_gain", "Input Gain", { plugkit::inputGainLowDb, plugkit::inputGainHighDb }, 0, 1, "dB"),
+               number ("input_pan", "Input Pan", { plugkit::inputPanLowPercent, plugkit::inputPanHighPercent }, 0, 0, "%"));
         l.add (number ("reverb_width", "Width", { 0, 150 }, 100, 1, "%"),
-               number ("reverb_lowcut", "Low Cut", skewed (20, 1000, 200), 120, 0, "Hz"),
-               number ("reverb_tone", "Brightness", skewed (1000, 20000, 7000), 7000, 0, "Hz"),
-               number ("reverb_space", "Space", { 0, 3 }, 2, 2, ""),
+               number ("reverb_lowcut", "Low Cut", plugkit::ui::parameterTable::logarithmic (20, 1000), 80, 0, "Hz"),
+               number ("reverb_tone", "Brightness", plugkit::ui::parameterTable::logarithmic (1000, 20000), 7000, 0, "Hz"),
+               std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "reverb_space", 1 }, "Space",
+                   juce::NormalisableRange<float> { 0, 3 }, 2.0f,
+                   juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float value, int) {
+                       return plugkit::ui::reverbSpaceText (value, reverbSpaceNames());
+                   })),
                number ("reverb_shimmer", "Shimmer", { 0, 100 }, 25, 0, "%"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shimmer_pitch", 1 }, "Shimmer Pitch",
                                                             juce::StringArray { "-12", "+7", "+12", "+19", "+24" }, 2),
@@ -314,8 +354,6 @@ private:
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_sync", 1 }, "Pre-delay Sync", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "reverb_freeze", 1 }, "Freeze Tail", false),
                number ("pre_delay_ms", "Pre-delay", { 0, 500 }, 115, 0, "ms"),
-               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_source", 1 }, "Gate Source",
-                                                            juce::StringArray { "Drums", "Vocals", "Guitar", "Bass" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "gate_key", 1 }, "Detection Source",
                                                             juce::StringArray { "Internal", "External" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "pre_delay_note", 1 }, "Pre-delay Note",
@@ -325,31 +363,41 @@ private:
                number ("low_decay", "Low Decay", { 0.5f, 2.0f }, 1.25f, 2, "x"),
                number ("high_decay", "High Decay", { 0.2f, 1.0f }, 0.85f, 2, "x"));
         l.add (number ("lookahead", "Lookahead", { 0, 5 }, 1, 2, "ms"),
-               number ("limiter_attack", "Attack", { 0, 10 }, 2, 2, "ms"),
-               number ("limiter_release", "Release", skewed (1, 1000, 100), 200, 1, "ms"),
-               number ("transient_link", "Transient Link", { 0, 100 }, 60, 0, "%"),
-               number ("release_link", "Release Link", { 0, 100 }, 85, 0, "%"),
-               number ("inflate_effect", "Inflate Effect", { 0, 100 }, 15, 0, "%"),
-               number ("inflate_curve", "Inflate Curve", { -50, 50 }, 12, 0, ""),
+               number ("limiter_attack", "Attack", plugkit::ui::parameterTable::squareRoot (0, 10), 2, 2, "ms"),
+               number ("limiter_release", "Release", plugkit::ui::parameterTable::logarithmic (1, 1000), 200, 1, "ms"),
+               number ("transient_link", "Transient Link", { 0, 100 }, 100, 1, "%"),
+               number ("release_link", "Release Link", { 0, 100 }, 100, 1, "%"),
+               number ("inflate_effect", "Inflate Effect", { 0, 100 }, 0, 1, "%"),
+               number ("inflate_curve", "Inflate Curve", { -50, 50 }, 0, 1, ""),
                number ("clip", "Clip", { 0, 6 }, 0, 1, "dB"),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "auto_release", 1 }, "Auto Release", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_style", 1 }, "Style",
                    juce::StringArray { "Transparent", "Punchy", "Dynamic", "Loud", "Safe" }, 0));
+        // The fixed detector is independent of the editable bands in the EQ and reverb studies.
+        const auto detectorHz = plugkit::ui::parameterTable::logarithmic (10, 30000);
+        l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_hp_on", 1 }, "Detection High-Pass", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_band_on", 1 }, "Detection Free Band", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "comp_lp_on", 1 }, "Detection Low-Pass", false),
+               std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "comp_band_shape", 1 }, "Detection Free Band Shape",
+                                                           juce::StringArray { "Bell", "Low Shelf", "High Shelf" }, 0),
+               number ("comp_hp_frequency", "Detection High-Pass Frequency", detectorHz, 20, 1, "Hz"),
+               number ("comp_lp_frequency", "Detection Low-Pass Frequency", detectorHz, 20000, 1, "Hz"),
+               number ("comp_band_frequency", "Detection Free Band Frequency", detectorHz, 1000, 1, "Hz"),
+               number ("comp_band_gain", "Detection Free Band Gain", { -30, 30 }, 0, 2, "dB"),
+               number ("comp_band_q", "Detection Free Band Q", plugkit::ui::parameterTable::logarithmic (0.025, 40), 1, 3, ""));
         l.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "limiter_target", 1 }, "Target",
-                   juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" }, 0),
-               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 4.0f, 1, "dB"),
-               number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 1, "dB"),
+                   plugkit::ui::loudnessTargetNames(), 0),
+               plugkit::ui::makeCustomTargetParameter ({ "limiter_custom_target", 1 }),
+               number ("limiter_gain", "Gain", { 0.0f, 24.0f }, 0.0f, 1, "dB"),
+               number ("ceiling", "Ceiling", { -12.0f, 0.0f }, -1.0f, 2, "dB"),
                number ("comp_hp_slope", "High-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
                number ("comp_lp_slope", "Low-Pass Slope", { 6, 96, 6 }, 12, 0, "dB/oct"),
-               number ("detect_low", "Detection Low", skewed (10, 30000, 1000), 120, 0, "Hz"),
-               number ("detect_high", "Detection High", skewed (10, 30000, 1000), 6000, 0, "Hz"),
                number ("gain", "Gain", { -30.0f, 30.0f }, 4.5f, 1, "dB"),
                number ("frequency", "Frequency", skewed (20.0f, 20000.0f, 1000.0f), 2400.0f, 0, "Hz"),
                number ("threshold", "Threshold", { -80.0f, 0.0f }, -40.0f, 1, "dB"),
-               number ("gate_character", "Gate Character", { 0, 1 }, 0.5f, 2, ""),
                number ("hysteresis", "Hysteresis", { 0.0f, 12.0f }, 6.0f, 1, "dB"),
                number ("range", "Range", { 0.0f, 90.0f }, 40.0f, 1, "dB"),
-               number ("mix", "Mix", { 0.0f, 100.0f }, 60.0f, 0, "%"),
+               number ("mix", "Mix", { 0.0f, 100.0f }, 100.0f, 0, "%"),
                number ("width", "Width", { 0.0f, 100.0f }, 70.0f, 0, "%"),
                number ("size", "Size", { 50.0f, 200.0f }, 100.0f, 0, "%"),
                number ("decay", "Decay", skewed (0.2f, 20.0f, 2.0f), 2.4f, 2, "s"),
@@ -359,9 +407,9 @@ private:
                number ("lowcut", "Low Cut", skewed (20.0f, 2000.0f, 200.0f), 120.0f, 0, "Hz"),
                number ("drive", "Drive", { 0.0f, 100.0f }, 35.0f, 0, "%"),
                number ("pitch", "Pitch", { -12.0f, 12.0f }, 0.0f, 1, "st"),
-               number ("attack", "Attack", skewed (0.01f, 100.0f, 10.0f), 0.05f, 2, "ms"),
+               number ("attack", "Attack", plugkit::ui::parameterTable::logarithmic (0.01, 100), 0.05f, 2, "ms"),
                number ("hold", "Hold", skewed (0.0f, 2000.0f, 50.0f), 40.0f, 0, "ms"),
-               number ("release", "Release", skewed (5.0f, 4000.0f, 150.0f), 150.0f, 0, "ms"),
+               number ("release", "Release", plugkit::ui::parameterTable::logarithmic (5, 4000), 150.0f, 0, "ms"),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "space", 1 }, "Space",
                                                             juce::StringArray { "Room", "Chamber", "Hall", "Plate" }, 2),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "bypass", 1 }, "Bypass", false),
@@ -369,18 +417,31 @@ private:
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_left", 1 }, "Invert Left", false),
                std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "invert_right", 1 }, "Invert Right", true));
         l.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "true_peak", 1 }, "True Peak", true),
-               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "dc_filter", 1 }, "DC Filter", false),
+               std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "dc_filter", 1 }, "DC Filter", true),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "oversampling", 1 }, "Oversampling",
-                                                            juce::StringArray { "No OS", "2x", "4x", "8x" }, 1),
+                                                            juce::StringArray { "Off", "2x", "4x", "8x" }, 2),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "dither", 1 }, "Dither",
                                                             juce::StringArray { "Off", "16 bit", "24 bit" }, 0),
                std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "shaping", 1 }, "Noise Shaping",
                                                             juce::StringArray { "Flat", "Light", "Strong" }, 1));
-        plugkit::ui::addOutputParameters (l);
-        return l;
+        // Noise1 retains its original finite gain range and adds the other Output controls.
+        if (output != Output::full)
+        {
+            l.add (number ("output_gain", "Output Gain", { -24, 24 }, 0, 2, "dB"));
+            if (output == Output::noise)
+            {
+                plugkit::ui::OutputParameterIds ids;
+                ids.outputGain = {};
+                plugkit::ui::addOutputParameters (l.parameters, ids);
+            }
+        }
+        else
+            plugkit::ui::addOutputParameters (l.parameters);
+        return std::move (l.parameters);
     }
 
     juce::AudioProcessorValueTreeState state;
+    plugkit::ui::EditHistory delayHistory { *this };
 };
 
 } // namespace gallery

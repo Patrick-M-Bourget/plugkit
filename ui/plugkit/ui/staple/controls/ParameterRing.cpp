@@ -1,6 +1,7 @@
 // New in plugkit: the multi-function knob's second control, on RangeRing's lane and hint (RangeRing.cpp).
 
 #include "ParameterRing.h"
+#include "ParseValue.h"
 
 #include "../LookAndFeel.h"
 #include "../Tokens.h"
@@ -40,13 +41,30 @@ ParameterRing::ParameterRing (Knob& k, juce::RangedAudioParameter& parameter, Fi
         // The arrows step one choice.
         setArrowSteps (1.0, 1.0);
     }
+    else
+    {
+        // Use the parameter label even when the readout omits the unit. A
+        // float parameter's fallback parser can turn invalid text into zero.
+        const auto unit = parameter.getLabel().trim();
+        if (unit == "dB" || unit == "ms" || unit == "s" || unit == "Hz" || unit == "%")
+            useUnitEntry (*this, unit);
+        if (unit == "Hz")
+            parseTypedValue = [this, parse = parseTypedValue] (const juce::String& text) -> std::optional<double> {
+                if (text.trim().equalsIgnoreCase ("Off"))
+                {
+                    const auto low = spokenValue ? spokenValue (getMinimum()) : getTextFromValue (getMinimum());
+                    if (low.equalsIgnoreCase ("Off")) return getMinimum();
+                }
+                return parse (text);
+            };
+    }
     knob.setRing (this, lane, offset, tokens::knob::ringHitWidth);
     knob.addKeyListener (this);
 }
 
 ParameterRing::~ParameterRing()
 {
-    endMouseDrag();
+    cancelUserEdit();
     knob.removeKeyListener (this);
     knob.setRing (nullptr);
 }
@@ -107,6 +125,14 @@ juce::Range<double> ParameterRing::filled()
 }
 
 //==============================================================================
+void ParameterRing::setLiveAmount (double fraction)
+{
+    const auto next = std::isfinite (fraction) ? juce::jlimit (0.0, 1.0, fraction) : 0.0;
+    if (activity && juce::approximatelyEqual (*activity, next)) return;
+    activity = next;
+    knob.repaint();
+}
+
 void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre, float radius)
 {
     namespace refined = tokens::knob::refined;
@@ -137,9 +163,14 @@ void ParameterRing::paintHairline (juce::Graphics& g, juce::Point<float> centre,
     else
     {
         const auto span = filled();
-        g.setColour (onColour);
+        g.setColour (activity ? onColour.withMultipliedAlpha (lit ? 0.8f : 0.5f) : onColour);
         if (! juce::approximatelyEqual (span.getStart(), span.getEnd()))
             g.strokePath (arc (angleOf (span.getStart()), angleOf (span.getEnd())), lane);
+        if (isEnabled() && fill == Fill::fromStart && liveAmount() > 0.0 && at > 0.0)
+        {
+            g.setColour (onColour);
+            g.strokePath (arc (angleOf (0.0), angleOf (std::min (at, liveAmount()))), lane);
+        }
     }
     // A dot at the value.
     const float end = angleOf (at);
@@ -231,7 +262,8 @@ void ParameterRing::ringMouseDown (Knob&, const juce::MouseEvent& e)
     if (isStepped() && knob.isOnRing (e.position))
         startMouseDrag (e, DragAxis::vertical, choiceNearest (e.position));
     else
-        startMouseDrag (e);
+        startMouseDrag (e, getSliderStyle() == juce::Slider::RotaryHorizontalVerticalDrag
+                               ? DragAxis::horizontalVertical : DragAxis::vertical);
 }
 
 double ParameterRing::choiceNearest (juce::Point<float> position)
@@ -271,14 +303,18 @@ juce::String ParameterRing::ringTextToType() { return textToType (getTextFromVal
 void ParameterRing::ringCommitTypedText (const juce::String& text)
 {
     // KeyboardSlider's parse, set as one gesture (its begin and end change), as every typed value is.
-    if (commitTypedText (text))
+    if (isInteractive() && commitTypedText (text))
         knob.ringChanged();
 }
 
 //==============================================================================
 bool ParameterRing::keyPressed (const juce::KeyPress& key)
 {
-    return KeyboardSlider::keyPressed (key);
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        return isEnabled() && ringTakesAltDrag() && knob.editFromKeyboard (true);
+    if (! KeyboardSlider::keyPressed (key)) return false;
+    knob.showRingKeyFeedback();
+    return true;
 }
 
 bool ParameterRing::keyPressed (const juce::KeyPress& key, juce::Component*)
@@ -286,7 +322,7 @@ bool ParameterRing::keyPressed (const juce::KeyPress& key, juce::Component*)
     const auto mods = key.getModifiers();
     if (! mods.isAltDown() || ! isVisible() || ! isEnabled())
         return false;
-    return KeyboardSlider::keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
+    return keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
 }
 
 bool ParameterRing::keyStateChanged (bool isKeyDown, juce::Component*)
@@ -312,6 +348,7 @@ void ParameterRing::focusGained (FocusChangeType cause)
 void ParameterRing::focusLost (FocusChangeType cause)
 {
     KeyboardSlider::focusLost (cause);
+    knob.endRingKeyFeedback();
     knob.repaint();
 }
 
@@ -323,8 +360,17 @@ void ParameterRing::valueChanged()
 void ParameterRing::enablementChanged()
 {
     if (! isEnabled())
-        endMouseDrag();
-    knob.repaint();
+        cancelUserEdit();
+    KeyboardSlider::enablementChanged();
+    knob.ringChanged();
+}
+
+void ParameterRing::visibilityChanged()
+{
+    if (! isVisible())
+        cancelUserEdit();
+    KeyboardSlider::visibilityChanged();
+    knob.ringChanged();
 }
 
 } // namespace staple

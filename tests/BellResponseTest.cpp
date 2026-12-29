@@ -70,3 +70,43 @@ TEST_CASE ("Bell hits its Gain at its Frequency and passes DC and Nyquist like t
                      - analogBellDb (sampleRate / 2.0, frequency, gain, 1.0))
            < 0.01);
 }
+
+TEST_CASE ("Treble Bell turns at Frequency with reciprocal skirts", "[response][treble]")
+{
+    const double rate = GENERATE (44100.0, 48000.0, 96000.0);
+    const double centre = GENERATE (16000.0, 20000.0);
+    const double q = GENERATE (0.5, 1.0, 4.0, 10.0);
+    const double gain = GENERATE (6.0, 12.0);
+    CAPTURE (rate, centre, q, gain);
+    const auto up = test::impulseResponse (designBand (test::bellBand (centre, gain, q), rate));
+    const auto down = test::impulseResponse (designBand (test::bellBand (centre, -gain, q), rate));
+    const auto read = [&] (double f) { return test::magnitudeDb (up, f, rate); };
+    CHECK (std::abs (read (centre) - gain) < 0.001);
+    if (centre >= 0.35 * rate / 2.0)
+    {
+        // A peak displaced by a few hundred Hz can still hit the right gain at Frequency.
+        const double step = centre * 0.01 / q;
+        CHECK (read (centre - step) < read (centre));
+        CHECK (read (centre + step) < read (centre));
+    }
+    for (int i = 1; i <= 100; ++i)
+    {
+        const double f = 200.0 * i;
+        CAPTURE (f);
+        const double db = read (f);
+        CHECK (std::abs (db + test::magnitudeDb (down, f, rate)) < 0.001);
+        CHECK (std::abs (db - analogBellDb (f, centre, gain, q)) < gain * 0.10);
+    }
+}
+
+TEST_CASE ("Bell preserves centre gain through both design transitions", "[response][treble]")
+{
+    constexpr double rate = 48000.0;
+    const double ratio = GENERATE (0.099, 0.10, 0.20, 0.25, 0.35, 0.91, 0.94, 0.97, 0.98);
+    const double q = GENERATE (0.025, 0.1, 0.5, 1.0, 10.0, 40.0);
+    const double gain = GENERATE (-30.0, -6.0, 6.0, 30.0);
+    const double centre = ratio * rate / 2.0;
+    const auto response = test::impulseResponse (designBand (test::bellBand (centre, gain, q), rate));
+    CAPTURE (ratio, q, gain);
+    CHECK (std::abs (test::magnitudeDb (response, centre, rate) - gain) < 0.001);
+}

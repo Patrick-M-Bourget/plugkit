@@ -36,19 +36,21 @@ public:
         constexpr int half = Taps / 2;
         for (int p = 1; p < Factor; ++p)
         {
-            auto& phase = phases[static_cast<std::size_t> (p - 1)];
+            const auto phase = static_cast<std::size_t> (p - 1);
             double total = 0.0;
             for (int j = 0; j < Taps; ++j)
             {
                 const double t = static_cast<double> (p) / Factor - (j + 1 - half);
                 const double u = t / half;
                 const double window = plugkit::besselI0 (beta * std::sqrt (std::max (0.0, 1.0 - u * u))) / plugkit::besselI0 (beta);
-                phase[static_cast<std::size_t> (j)] = std::sin (std::numbers::pi * t) / (std::numbers::pi * t) * window;
-                total += phase[static_cast<std::size_t> (j)];
+                auto& c = phasesByTap[static_cast<std::size_t> (j)][phase];
+                c = std::sin (std::numbers::pi * t) / (std::numbers::pi * t) * window;
+                total += c;
             }
             double gain = 0.0;
-            for (double& c : phase)
+            for (auto& tap : phasesByTap)
             {
+                auto& c = tap[phase];
                 c /= total;
                 gain += std::abs (c);
             }
@@ -62,19 +64,27 @@ public:
     // peak so far) gets the same answer.
     double peak (const double* window, double floor) const
     {
-        double loudest = 0.0;
-        for (int j = 0; j < Taps; ++j)
-            loudest = std::max (loudest, std::abs (window[j]));
+        // Independent lanes avoid a long serial maximum over the full window.
+        constexpr int lanes = Taps % 4 == 0 ? 4 : 1;
+        std::array<double, lanes> peaks {};
+        for (int j = 0; j < Taps; j += lanes)
+            for (int k = 0; k < lanes; ++k)
+            {
+                auto& lane = peaks[static_cast<std::size_t> (k)];
+                lane = std::max (lane, std::abs (window[j + k]));
+            }
+        const double loudest = *std::max_element (peaks.begin(), peaks.end());
         if (loudest * mostGain <= floor)
             return loudest * mostGain;
+        // Each tap contributes to independent phase accumulators. Keeping the
+        // phases together lets the compiler vectorise while preserving tap order.
+        std::array<double, Factor - 1> sums {};
+        for (std::size_t j = 0; j < phasesByTap.size(); ++j)
+            for (std::size_t p = 0; p < sums.size(); ++p)
+                sums[p] += phasesByTap[j][p] * window[j];
         double result = std::abs (window[delay - 1]);
-        for (const auto& phase : phases)
-        {
-            double sum = 0.0;
-            for (int j = 0; j < Taps; ++j)
-                sum += phase[static_cast<std::size_t> (j)] * window[j];
+        for (double sum : sums)
             result = std::max (result, std::abs (sum));
-        }
         return result;
     }
 
@@ -82,7 +92,7 @@ public:
     double mostReading() const { return mostGain; }
 
 private:
-    std::array<std::array<double, Taps>, Factor - 1> phases {};
+    std::array<std::array<double, Factor - 1>, Taps> phasesByTap {};
     double mostGain = 1.0;
 };
 

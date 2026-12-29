@@ -5,7 +5,7 @@
 #include "../Icons.h"
 #include "../Tokens.h"
 #include "../Help.h"
-#include "SectionTab.h"
+#include "../Light.h"
 
 namespace staple
 {
@@ -21,29 +21,6 @@ ViewSelector::ViewSelector (const juce::String& title) : juce::Button (title)
     setTriggeredOnMouseDown (true);
 }
 
-namespace
-{
-class ViewArrow final : public juce::Button
-{
-public:
-    ViewArrow (const juce::String& title, Icon symbol) : juce::Button (title), icon (symbol) { setTitle (title); }
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
-        const auto area = getLocalBounds().toFloat();
-        if (over || down || hasKeyboardFocus (false))
-        {
-            g.setColour (tint.withAlpha (down ? 0.22f : 0.12f));
-            g.fillRoundedRectangle (area.reduced (3), 5);
-        }
-        drawIcon (g, icon, area.withSizeKeepingCentre (13, 13),
-                  tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
-    }
-private:
-    Icon icon;
-};
-}
-
 void ViewSelector::step (int direction)
 {
     const int count = choices.size();
@@ -57,8 +34,15 @@ void ViewSelector::setNavigationEnabled (bool enabled)
         return;
     if (enabled)
     {
-        previous = std::make_unique<ViewArrow> ("Previous view", Icon::previous);
-        next = std::make_unique<ViewArrow> ("Next view", Icon::next);
+        auto arrow = [] (const juce::String& title, Icon symbol) {
+            auto button = std::make_unique<IconButton> (title, symbol);
+            button->setTitle (title);
+            button->setIconSize (13.0f);
+            button->setRestColour (colour::curveMain);
+            return button;
+        };
+        previous = arrow ("Previous view", Icon::previous);
+        next = arrow ("Next view", Icon::next);
         previous->onClick = [this] { step (-1); };
         next->onClick = [this] { step (1); };
         addAndMakeVisible (*previous);
@@ -170,6 +154,8 @@ void ViewSelector::showMenu()
     const auto box = boxArea().toNearestInt();
     menu.showMenuAsync (juce::PopupMenu::Options()
                             .withTargetComponent (this)
+                            .withDeletionCheck (*this)
+                            .withInitiallySelectedItem (current + 1)
                             .withTargetScreenArea (localAreaToGlobal (box))
                             .withMinimumWidth (tab::menuWidth)
                             .withMaximumNumColumns (1),
@@ -200,57 +186,32 @@ bool ViewSelector::keyPressed (const juce::KeyPress& key)
 
 void ViewSelector::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const bool lit = highlighted || down || menuOpen;
-    const auto box = boxArea();
+    const bool lit = (highlighted || down || menuOpen) && isEnabled();
+    const auto alpha = enabledAlpha (*this);
+    auto box = boxArea();
     if (caption.isNotEmpty())
     {
         namespace refined = tokens::knob::refined;
         g.setFont (font (tokens::size::fs1, Weight::bold).withExtraKerningFactor (refined::labelTracking));
-        g.setColour (colour::text3);
+        g.setColour (colour::text3.withMultipliedAlpha (alpha));
         g.drawText (caption.toUpperCase(), getLocalBounds().toFloat().withHeight (static_cast<float> (captionHeight)),
                     juce::Justification::centred, false);
     }
-    if (previous != nullptr || staple::LookAndFeel::usesRefinedSurfaces (*this))
-    {
-        const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
-        const auto base = staple::LookAndFeel::surface (*this, colour::refinedFaceMid);
-        const auto frame = box.reduced (0.5f);
-        g.setColour (base.interpolatedWith (tint, lit ? 0.12f : 0.0f));
-        g.fillRoundedRectangle (frame, tab::selectorRadius);
-        g.setColour (tint.withAlpha (lit ? 0.85f : 0.38f));
-        g.drawRoundedRectangle (frame, tab::selectorRadius, 1);
-        auto centre = box;
-        if (previous != nullptr && previous->isVisible())
-        {
-            centre.reduce (32, 0);
-            g.setColour (tint.withAlpha (0.23f));
-            for (float x : { centre.getX(), centre.getRight() })
-                g.drawVerticalLine (juce::roundToInt (x), centre.getY() + 6, centre.getBottom() - 6);
-        }
-        auto label = centre.reduced (10, 0);
-        const auto arrow = label.removeFromRight (14).withSizeKeepingCentre (11, 11);
-        g.setColour (isEnabled() ? colour::text1 : colour::text3);
-        g.setFont (font (14, Weight::semiBold));
-        g.drawText (currentName(), label.withTrimmedRight (4), juce::Justification::centredLeft, true);
-        drawIcon (g, menuOpen ? Icon::chevronUp : Icon::dropdown, arrow, tint.withMultipliedAlpha (isEnabled() ? 1.0f : tokens::motion::disabledAlpha));
-        return;
-    }
+    if (previous != nullptr && previous->isVisible()) box.reduce (32, 0);
+    const auto tint = staple::LookAndFeel::accent (*this, colour::structureLit);
     if (lit)
     {
-        g.setColour (colour::fill2);
+        g.setColour (tint.withAlpha (menuOpen || down ? 0.12f : 0.07f));
         g.fillRoundedRectangle (box, tab::selectorRadius);
     }
-    paintTabUnderline (g, box.withTrimmedBottom (-1.0f), lit ? 1.0f : tab::selectorRestGlow, staple::LookAndFeel::accent (*this, colour::structureLit));
-    const auto ink = lit ? colour::text1 : colour::text2;
-    g.setColour (ink);
-    g.setFont (font (tokens::size::fs4, Weight::semiBold));
-    g.drawText (currentName(), box.reduced (26.0f, 0.0f), juce::Justification::centred, false);
-    // The chevron, pinned 10 px in from the right, turned up while open.
-    const auto chevron = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ box.getRight() - 16.0f, box.getCentreY() });
-    juce::Graphics::ScopedSaveState state (g);
-    if (menuOpen)
-        g.addTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi, chevron.getCentreX(), chevron.getCentreY()));
-    drawIcon (g, Icon::dropdown, chevron, ink);
+    const auto valueFont = font (tokens::size::selectorValue, Weight::medium);
+    const auto width = std::min (std::max (0.0f, box.getWidth() - 12.0f), static_cast<float> (textWidth (valueFont, currentName())) + 22.0f);
+    auto label = box.withSizeKeepingCentre (width, box.getHeight());
+    const auto arrow = label.removeFromRight (12).withSizeKeepingCentre (10, 10);
+    g.setColour (colour::text1.withMultipliedAlpha (alpha));
+    g.setFont (valueFont);
+    g.drawText (currentName(), label.withTrimmedRight (8), juce::Justification::centred, true);
+    drawIcon (g, Icon::dropdown, arrow, (lit ? tint : colour::text2).withMultipliedAlpha (alpha));
 }
 
 std::unique_ptr<juce::AccessibilityHandler> ViewSelector::createAccessibilityHandler()

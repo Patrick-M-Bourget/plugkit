@@ -79,6 +79,19 @@ double toneStep (double sampleRate) { return level * 2.0 * pi * tone / sampleRat
 
 } // namespace
 
+TEST_CASE ("Delay time, retargeting a moving glide to its current delay does not settle it", "[delaytime]")
+{
+    DelayTime time;
+    time.prepare (48000.0, 1000.0);
+    time.setTarget (2000.0);
+    time.next();
+    const double here = time.delay();
+    time.setTarget (here);
+    CHECK_FALSE (time.isSettled());
+    time.next();
+    CHECK (time.delay() > here);
+}
+
 TEST_CASE ("Delay time, Glide: the time follows the Smoother's glide and the repeats bend by as much and as long as it says", "[delaytime]")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);

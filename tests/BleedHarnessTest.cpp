@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <sstream>
 #include <vector>
 
 using namespace plugkit::test::bleed;
@@ -870,4 +871,38 @@ TEST_CASE ("WAV validation rejects malformed files and non-finite samples, and a
     std::filesystem::remove (tmpWavFile ("empty.wav"));
     std::filesystem::remove (tmpWavFile ("mismatched.wav"));
     std::filesystem::remove (tmpWavFile ("write-nan.wav"));
+}
+
+TEST_CASE ("A buffered output reports a late write failure on close")
+{
+    // A portable stream whose writes appear successful, but whose buffered sync fails on close.
+    // No file, disk quota, platform device or destructive setup is involved.
+    struct Buffer : std::stringbuf
+    {
+        bool failOnSync = false;
+        int sync () override { return failOnSync ? -1 : std::stringbuf::sync(); }
+    };
+    struct Output : std::ostream
+    {
+        explicit Output (Buffer& buffer) : std::ostream (&buffer) {}
+        void close () { closed = true; flush(); }
+        bool closed = false;
+    };
+    for (const bool fail : { false, true })
+    {
+        Buffer buffer;
+        buffer.failOnSync = fail;
+        Output out (buffer);
+        out << "buffered bytes";
+        REQUIRE (out.good());
+        CHECK (buffer.str() == "buffered bytes");
+        std::string error;
+        CHECK (plugkit::test::bleed::detail::closeWrittenFile (out, "test-output", error) == ! fail);
+        CHECK (out.closed);
+        CHECK (out.good() == ! fail);
+        if (fail)
+            CHECK (error.find ("test-output") != std::string::npos);
+        else
+            CHECK (error.empty());
+    }
 }

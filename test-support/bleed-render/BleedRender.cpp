@@ -51,6 +51,9 @@ constexpr int kBleedOnset = kSpillOffset;
 constexpr const char* kFixtureId = "synthetic/snare/48k/seed1,2";
 constexpr const char* kSeeds = "1,2";
 constexpr const char* kGenerator = "drumStem+mixture";
+constexpr const char* kPermission = "redistributable";
+constexpr const char* kAuthorizedBy = "plugkit team";
+constexpr const char* kAuthorizedAt = "2026-12-17";
 
 // The frozen Gate settings, written out explicitly: every field the baseline relies on, assigned here, not
 // inherited. The same text is recorded in the manifest as `gate-settings`.
@@ -71,6 +74,7 @@ plugkit::dynamics::GateSettings frozenGate ()
     settings.hysteresisDb = 6.0;
     settings.lookaheadOn = false;
     settings.lookaheadMs = 0.0;
+    settings.style = plugkit::dynamics::GateStyle::Classic;
     return settings;
 }
 
@@ -86,7 +90,7 @@ plugkit::dynamics::DetectionEq frozenDetectionEq ()
 // The settings text the manifest records, and the text the verify step cross-checks.
 const char* frozenGateSettingsString ()
 {
-    return "Gate on, automatic off, mode Gate, threshold -40.0 dB, range 20.0 dB, inverse ratio 0.0, knee 0.0 dB, "
+    return "Gate on, automatic off, mode Gate, style Classic, threshold -40.0 dB, range 20.0 dB, inverse ratio 0.0, knee 0.0 dB, "
            "attack 1.0 ms, release 100.0 ms, hold 20.0 ms, level hold 10.0 ms, hysteresis 6.0 dB, lookahead off "
            "(0.0 ms), Detection EQ: high-pass off, low-pass off, free band off, Detection source: internal, latency 0 samples";
 }
@@ -171,9 +175,9 @@ std::string manifestText (const Fixture& fixture, const std::string& dryChecksum
     std::ostringstream out;
     out << "version: 1\n"
         << "source: synthetic\n"
-        << "permission: redistributable\n"
-        << "authorized-by: plugkit team\n"
-        << "authorized-at: 2026-12-17\n"
+        << "permission: " << kPermission << "\n"
+        << "authorized-by: " << kAuthorizedBy << "\n"
+        << "authorized-at: " << kAuthorizedAt << "\n"
         << "session-id: " << kFixtureId << "\n"
         << "mic-position: n/a\n"
         << "sample-rate: 48000\n"
@@ -353,6 +357,9 @@ int verify (const std::string& dir, const std::string& manifestPath)
     consistent = crossCheck ("annotations", expectedAnnotations, manifest.annotations) && consistent;
     // The fixture identity the manifest claims must be the synthetic fixture this harness produces.
     consistent = crossCheck ("source", "synthetic", manifest.source) && consistent;
+    consistent = crossCheck ("permission", kPermission, manifest.permission) && consistent;
+    consistent = crossCheck ("authorized-by", kAuthorizedBy, manifest.authorizedBy) && consistent;
+    consistent = crossCheck ("authorized-at", kAuthorizedAt, manifest.authorizedAt) && consistent;
     consistent = crossCheck ("channel-roles", "mono", manifest.channelRoles) && consistent;
     consistent = crossCheck ("session-id", kFixtureId, manifest.sessionId) && consistent;
     consistent = crossCheck ("split", "synthetic", manifest.split) && consistent;
@@ -527,6 +534,24 @@ int render (const std::string& directory)
         return 1;
     }
 
+    // Do not hash a failed or incomplete write into a manifest. Read the actual closed WAVs back and ensure
+    // that their structure, dimensions and samples are what the renderer wrote before scoring them.
+    const auto matchesWrittenWav = [&] (const std::filesystem::path& path, const plugkit::test::Channels& expected)
+    {
+        std::string readError;
+        const auto actual = plugkit::test::bleed::readWav (path, readError);
+        if (! actual || actual->sampleRate != kSampleRate || actual->audio != expected)
+        {
+            std::fprintf (stderr, "bleed-render: persisted WAV does not match the render: %s (%s)\n",
+                          path.string().c_str(), readError.c_str());
+            return false;
+        }
+        return true;
+    };
+    if (! matchesWrittenWav (dryPath, dry) || ! matchesWrittenWav (gatePath, gated) ||
+        ! matchesWrittenWav (removedPath, removed))
+        return 1;
+
     const auto dryHash = hashFile (dryPath);
     const auto gateHash = hashFile (gatePath);
     const auto removedHash = hashFile (removedPath);
@@ -541,18 +566,27 @@ int render (const std::string& directory)
     {
         std::ofstream out (manifestPath);
         out << manifest;
-        if (! out)
+        if (! plugkit::test::bleed::detail::closeWrittenFile (out, manifestPath, writeError))
         {
-            std::fprintf (stderr, "bleed-render: could not write %s\n", manifestPath.string().c_str());
+            std::fprintf (stderr, "bleed-render: could not write the manifest (%s)\n", writeError.c_str());
             return 1;
         }
     }
 
-    // Validate the manifest the render just wrote, before claiming success: a manifest that does not pass the
-    // parser is a manifest the harness would never trust.
+    // Validate the closed, persisted manifest rather than the string we intended to write. Text mode also
+    // normalizes the platform's line endings (on Windows the corresponding writer uses text mode).
+    std::ifstream manifestIn (manifestPath);
+    std::ostringstream persisted;
+    if (! manifestIn || ! (persisted << manifestIn.rdbuf()) || manifestIn.bad() ||
+        persisted.str() != manifest)
+    {
+        std::fprintf (stderr, "bleed-render: persisted manifest does not match the render: %s\n",
+                      manifestPath.string().c_str());
+        return 1;
+    }
     plugkit::test::bleed::Manifest parsedManifest;
     std::string error;
-    if (! plugkit::test::bleed::parseManifest (manifest, parsedManifest, error))
+    if (! plugkit::test::bleed::parseManifest (persisted.str(), parsedManifest, error))
     {
         std::fprintf (stderr, "bleed-render: the manifest just written does not parse: %s\n", error.c_str());
         return 1;

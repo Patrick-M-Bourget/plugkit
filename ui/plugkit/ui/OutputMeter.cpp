@@ -1,9 +1,11 @@
 // Copied from eq1's plugin/OutputMeter.cpp (eq1 at dbb1127), in namespace plugkit::ui, reading an OutputLevelSource
 // where eq1's reads its PluginProcessor.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "OutputMeter.h"
+#include "plugkit/Smoother.h"
 #include "staple/Help.h"
+#include "staple/LookAndFeel.h"
 
 #include "Accessibility.h"
 #include "MeterNumber.h"
@@ -38,10 +40,8 @@ namespace
 constexpr double bottomDb = -60.0, topDb = 6.0, tickStepDb = 6.0;
 // The rail (HANDOFF.md §4, "Window"): padded 10 at the top and 12 at the bottom, its contents centred
 // with an 8 px gap between the Clip Lights and the bars.
-constexpr float paddingTop = 10.0f, paddingBottom = 12.0f, gap = 8.0f;
+constexpr float gap = 8.0f;
 constexpr float barWidth = 6.0f, barGap = 3.0f, corner = 1.0f, clipLightHeight = 4.0f;
-// The Clip Lights take clicks over a strip at least this tall, centred on them.
-constexpr float clipLightClickHeight = 10.0f;
 constexpr float tickWidth = 4.0f, tickLeftOfBars = 7.0f;
 constexpr float peakAlpha = 0.45f;
 } // namespace
@@ -69,7 +69,7 @@ OutputMeter::OutputMeter (OutputLevelSource& s) : EditorTick::Client (static_cas
 {
     setName ("Output Meter");
     setTitle ("Output Meter");
-    staple::setHelp (*this, "The level the plugin sends out, per channel; click a Clip Light to put it out", "Output Meter");
+    staple::setHelp (*this, "Click the lights or press Space to clear clips.", "Output Meter");
     for (int ch = 0; ch < static_cast<int> (clipLights.size()); ++ch)
     {
         clipLights[static_cast<size_t> (ch)] = std::make_unique<ClipLight> (*this, ch);
@@ -95,8 +95,7 @@ double OutputMeter::position (double db)
 
 juce::Rectangle<float> OutputMeter::clipLightArea() const
 {
-    const auto lights = juce::Rectangle<float> (columnOf (0).getStart(), numberRoom() + paddingTop, columnOf (numChannels - 1).getEnd() - columnOf (0).getStart(), clipLightHeight);
-    return lights.withSizeKeepingCentre (lights.getWidth(), clipLightClickHeight);
+    return { 0.0f, numberRoom(), static_cast<float> (getWidth()), paddingTop + clipLightHeight + gap };
 }
 
 juce::Rectangle<float> OutputMeter::barsArea() const
@@ -119,6 +118,21 @@ bool OutputMeter::Drawn::operator== (const Drawn& other) const
     return true;
 }
 
+void OutputMeter::resetPeaks()
+{
+    // The unread interval can contain both signals. Read it once so a
+    // pending over still reaches the Clip Lights, then start fresh.
+    for (int ch = 0; ch < source.outputLevelChannels(); ++ch)
+        source.readOutputLevel (ch);
+    channels = {};
+    // During the monitor crossfade the output still contains the previous
+    // signal. Show each live frame but start holding peaks only after it
+    // settles. For a two-pole glide, (1 + 18) * exp (-18) is below 1e-6.
+    monitorFadeLeft = 18 * glideTimeConstantSeconds;
+    wake();
+    repaint();
+}
+
 void OutputMeter::tick (double seconds)
 {
     // Read even while hidden, so an over lights its Clip Light when it happens.
@@ -129,12 +143,23 @@ void OutputMeter::tick (double seconds)
         numChannels = shownChannels;
         placeClipLights();
     }
+    // Include the first complete frame after the glide. The last frame
+    // touching the fade can still contain a peak from the outgoing signal.
+    const bool refresh = monitorFadeLeft >= 0;
+    if (refresh)
+    {
+        // A delayed UI callback can contain a whole audio block from
+        // before the switch. Avoid consuming the entire glide in one tick.
+        const auto elapsed = std::min (seconds, 1.0 / EditorTick::activeHz);
+        monitorFadeLeft = monitorFadeLeft > 0 ? std::max (0.0, monitorFadeLeft - elapsed) : -1.0;
+    }
     Drawn now { .numChannels = numChannels };
     for (int ch = 0; ch < numChannels; ++ch)
     {
         auto level = source.readOutputLevel (ch);
         auto& channel = channels[static_cast<size_t> (ch)];
-        const float activity = EditorShell::signalActivity (*this);
+        if (refresh) channel = {};
+        const float activity = GlobalBypassFade::signalActivity (*this);
         if (activity < 1.0f)
         {
             // Drain the source without showing stale holds or changing its clip latch.
@@ -208,10 +233,18 @@ void OutputMeter::paint (juce::Graphics& g)
         }
     }
 
+    if (overLights || hasKeyboardFocus (false))
+    {
+        const auto ink = staple::LookAndFeel::accent (*this, colour::curveMain);
+        const auto outline = clipLightArea().reduced (2.0f, 3.0f).translated (0, 1.0f);
+        g.setColour (ink.withMultipliedAlpha (hasKeyboardFocus (false) ? 0.8f : 0.42f));
+        g.drawRoundedRectangle (outline, 4.0f, 1.0f);
+    }
+
     for (int ch = 0; ch < numChannels; ++ch)
     {
         const auto column = columnOf (ch);
-        g.setColour (EditorShell::signalActivity (*this) > 0 && source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
+        g.setColour (GlobalBypassFade::signalActivity (*this) > 0 && source.isClipLit (ch) ? colour::meterClip : colour::meterClipOff);
         g.fillRoundedRectangle ({ column.getStart(), numberRoom() + paddingTop, column.getLength(), clipLightHeight }, corner);
     }
 }
@@ -242,6 +275,16 @@ juce::String OutputMeter::numberText() const
     for (int ch = 0; ch < numChannels; ++ch)
         held = std::max (held, channels[static_cast<size_t> (ch)].heldPeakDb());
     return meterNumberText (held > levelFloorDb ? held : -std::numeric_limits<double>::infinity());
+}
+
+juce::String OutputMeter::peakReadout() const
+{
+    if (numChannels == 0) return {};
+    const auto value = [this] (size_t index) {
+        const auto held = channels[index].heldPeakDb();
+        return meterNumberText (held > levelFloorDb ? held : -std::numeric_limits<double>::infinity());
+    };
+    return "Peak  " + (numChannels == 1 ? value (0) : "L " + value (0) + "    R " + value (1)) + " dBFS";
 }
 
 void OutputMeter::resized()
@@ -276,9 +319,25 @@ bool OutputMeter::keyPressed (const juce::KeyPress& key)
     return true;
 }
 
+void OutputMeter::mouseMove (const juce::MouseEvent& e)
+{
+    const bool inside = clipLightArea().contains (e.position);
+    if (inside == overLights) return;
+    overLights = inside;
+    setMouseCursor (inside ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
+void OutputMeter::mouseExit (const juce::MouseEvent&)
+{
+    overLights = false;
+    setMouseCursor (juce::MouseCursor::NormalCursor);
+    repaint();
+}
+
 void OutputMeter::mouseDown (const juce::MouseEvent& e)
 {
-    if (clipLightArea().contains (e.position))
+    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && clipLightArea().contains (e.position))
         clearClipLights();
 }
 

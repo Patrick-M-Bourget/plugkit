@@ -1,5 +1,5 @@
 // The static notch bank. Each Harmonic is a finite-depth notch (a matched design around its poles, with the target at
-// DC, at the slot and at Nyquist), redesigned at the start of each run, the depth gliding to the target over the run;
+// DC, at the slot and at Nyquist), updated as settings change, the depth gliding to the target over the run;
 // a slot at or above 90 % of Nyquist is skipped. Zero depth or an empty profile leaves the audio bit for bit.
 
 #include "plugkit/DeHumStage.h"
@@ -161,9 +161,59 @@ TEST_CASE ("DeHum: process allocates nothing")
     {
         const int size = std::min (runSamples, length - start);
         stage.startRun();
-        std::vector<float*> channels;
-        for (auto& channel : audio) channels.push_back (channel.data() + start);
-        AudioBlock block { channels.data(), static_cast<int> (channels.size()), size };
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        AudioBlock block { channels, 2, size };
         stage.process (block);
     }
+    CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("DeHum: restoring depth after zero never replays old samples")
+{
+    DeHumStage bank;
+    bank.prepare (48000, 1);
+    DeHumSettings settings { true, 50, 8, 30, 12 };
+    bank.retune (settings);
+    float samples[runSamples] {};
+    float* channel = samples;
+    samples[runSamples - 1] = 0.5f;
+    bank.startRun();
+    bank.process ({ &channel, 1, runSamples });
+    samples[runSamples - 1] = 0.0f;
+    for (double depth : { 0.0, 30.0 })
+    {
+        settings.depthDb = depth;
+        bank.setSettings (settings, true);
+        bank.startRun();
+        bank.process ({ &channel, 1, runSamples });
+        for (float value : samples) CHECK (value == 0.0f);
+    }
+}
+
+TEST_CASE ("DeHum: a settled bank follows frequency and Q edits at constant depth")
+{
+    DeHumStage bank;
+    bank.prepare (48000, 1);
+    bank.retune (profile (60, 8));
+    bank.startRun();
+    bank.startRun();
+
+    // No samples have run yet, so both histories start from silence.
+    const auto edited = profile (50, 8, 30, 20);
+    bank.setSettings (edited);
+    bank.startRun();
+    const auto impulse = [] (DeHumStage& stage)
+    {
+        std::vector<float> samples (runSamples);
+        samples.front() = 1.0f;
+        float* channel = samples.data();
+        stage.process ({ &channel, 1, runSamples });
+        return samples;
+    };
+
+    DeHumStage reference;
+    reference.prepare (48000, 1);
+    reference.retune (edited);
+    reference.startRun();
+    CHECK (impulse (bank) == impulse (reference));
 }

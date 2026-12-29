@@ -1,6 +1,12 @@
 // New in plugkit.
 #include "HelpStrip.h"
+#include "EditorShell.h"
+#include "staple/controls/Overlay.h"
+#include "OutputMeter.h"
+#include "OutputReadout.h"
+#include "PeakMeter.h"
 #include "staple/Help.h"
+#include "staple/controls/Knob.h"
 
 #include "staple/Fonts.h"
 #include "staple/Painting.h"
@@ -26,8 +32,8 @@ HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", st
     setTitle ("Help");
     toggle.setIconSize (10.0f);
     toggle.setRestColour (colour::text3);
-    toggle.setWantsKeyboardFocus (false);
-    staple::setHelp (toggle, "Hides or shows this strip, which says what the control under the pointer does", "Help");
+    toggle.setWantsKeyboardFocus (true);
+    staple::setHelp (toggle, "Show or hide help for the hovered or focused control", "Help");
     toggle.onClick = [this] {
         setOpen (! open);
         if (onToggle != nullptr)
@@ -38,7 +44,11 @@ HelpStrip::HelpStrip (juce::Component& w) : watched (w), toggle ("Hide help", st
     showState();
 }
 
-HelpStrip::~HelpStrip() { juce::Desktop::getInstance().removeGlobalMouseListener (&watcher); }
+HelpStrip::~HelpStrip()
+{
+    stopTimer();
+    juce::Desktop::getInstance().removeGlobalMouseListener (&watcher);
+}
 
 void HelpStrip::setOpen (bool isOpen)
 {
@@ -46,6 +56,10 @@ void HelpStrip::setOpen (bool isOpen)
         return;
     open = isOpen;
     showState();
+    if (! open)
+        stopTimer();
+    else if (liveTarget != nullptr)
+        timerCallback();
 }
 
 void HelpStrip::showState()
@@ -60,10 +74,49 @@ void HelpStrip::showState()
     repaint();
 }
 
+namespace
+{
+// A cropped editor can host its trays on a surrounding overlay. Standalone
+// strips still watch only the component supplied by their caller.
+juce::Component& helpScope (HelpStrip& strip, juce::Component& watched)
+{
+    if (strip.getParentComponent() == &watched && dynamic_cast<EditorShell*> (watched.getParentComponent()))
+        return staple::overlayLayerFor (strip);
+    return watched;
+}
+} // namespace
+
 void HelpStrip::showHelpOf (const juce::Component* component)
 {
-    auto shownNow = component != nullptr && (component == &watched || watched.isParentOf (component)) ? staple::helpAt (component, &watched)
-                                                                                                      : staple::Help {};
+    auto& scope = helpScope (*this, watched);
+    auto shownNow = component != nullptr && (component == &scope || scope.isParentOf (component)) ? staple::helpAt (component, &scope)
+                                                                                               : staple::Help {};
+    // Read the displayed levels, never the audio source. Keep the action in
+    // the same place as the figures change and leave the meter scale alone.
+    juce::String reading;
+    if (! shownNow.isEmpty())
+    {
+        if (auto* output = dynamic_cast<const OutputMeter*> (component))
+            reading = output->peakReadout();
+        else if (auto* peak = dynamic_cast<const PeakMeter*> (component))
+        {
+            const bool reduction = peak->config().kind == PeakMeter::Kind::reduction;
+            reading = juce::String (reduction ? "Max " : "Peak ") + peak->numberText() + " " + peak->unit();
+        }
+    }
+    // JUCE SafePointer needs a non-const Component, even for observation.
+    // Compensation and synced times can change under a stationary pointer or keyboard focus.
+    const bool trim = dynamic_cast<const OutputReadout*> (component) != nullptr && ! shownNow.isEmpty();
+    const bool live = component != nullptr && ! shownNow.isEmpty() && component->getProperties().contains ("plugkitLiveHelp");
+    liveTarget = trim || live || reading.isNotEmpty() ? const_cast<juce::Component*> (component) : nullptr;
+    if (reading.isNotEmpty())
+        shownNow.text += "    " + reading;
+    if (open && liveTarget != nullptr)
+    {
+        if (! isTimerRunning()) startTimerHz (4);
+    }
+    else if (isTimerRunning())
+        stopTimer();
     if (shownNow == help)
         return;
     // Keep the old line while crossing a gap. A new control can take over
@@ -84,12 +137,22 @@ void HelpStrip::showHelpOf (const juce::Component* component)
     repaint();
 }
 
+void HelpStrip::timerCallback()
+{
+    auto* target = liveTarget.getComponent();
+    showHelpOf (target != nullptr && target->isShowing() ? target : nullptr);
+}
+
 void HelpStrip::follow (const juce::MouseEvent& e)
 {
     // A pointer over another window (another plugin's, the host's) leaves what this one last showed alone.
-    if (e.eventComponent == nullptr || ! (e.eventComponent == &watched || watched.isParentOf (e.eventComponent)))
+    auto& scope = helpScope (*this, watched);
+    if (e.eventComponent == nullptr || ! (e.eventComponent == &scope || scope.isParentOf (e.eventComponent)))
         return;
-    showHelpOf (e.eventComponent);
+    if (auto* knob = dynamic_cast<const staple::Knob*> (e.eventComponent))
+        showHelpOf (knob->pointerHelpTarget());
+    else
+        showHelpOf (e.eventComponent);
 }
 
 void HelpStrip::resized()

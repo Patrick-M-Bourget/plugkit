@@ -54,6 +54,10 @@ public:
     // The shown level at frequency, plus Analyzer Tilt: tiltDbPerOctave times the octaves above 1 kHz.
     double levelDb (double frequency, double tiltDbPerOctave) const;
 
+    // A flat, untilted display can stop repainting once all the smoothed
+    // bins are at or below its floor. Interpolation cannot exceed either bin.
+    bool hasLevelAbove (double floorDb) const;
+
     // Peak Hold's level at frequency, plus Analyzer Tilt as for levelDb.
     double heldLevelDb (double frequency, double tiltDbPerOctave) const;
 
@@ -83,6 +87,8 @@ private:
     std::unique_ptr<juce::dsp::FFT> fft;
     std::vector<float> window, history, transform;
     size_t historyWrite = 0;
+    size_t trailingZeros = 0;
+    bool transformDirty = false;
     double secondsSilent = 0.0; // since samples were last pushed
     double windowGain = 1.0;
     std::vector<double> power; // per bin, smoothed

@@ -1,5 +1,6 @@
 #include "DynamicsSection.h"
 
+#include "plugkit/ui/PresetSettings.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Light.h"
@@ -78,7 +79,7 @@ private:
 
 //==============================================================================
 DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detector callbacks)
-    : bands (p), history (edits), detector (std::move (callbacks)), panel (-60.0, 0.0, "Attack", "A", "Release", "R"),
+    : bands (p), history (edits), detector (std::move (callbacks)), panel (-60.0, 0.0, "Attack", "ATK", "Release", "REL"),
       detectionRange (std::make_unique<DetectionRangeButton>())
 {
     auto& threshold = panel.threshold();
@@ -98,13 +99,15 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     };
     // Detection Audition lasts while the button is held, by the mouse or by Space; it lights while it lasts.
     audition.setToggleable (true);
+    audition.setSpaceHoldEnabled (true);
     audition.setIconSize (13.0f);
     audition.onStateChange = [this] {
-        if (audition.isDown() && ! listening && slot != 0 && detector.audition)
+        if (audition.isDown() && audition.isEnabled() && ! listening && slot != 0 && detector.audition)
         {
             listening = true;
             detector.audition (slot);
             audition.setToggleState (true, juce::dontSendNotification);
+            updateAuditionHelp();
         }
         else if (! audition.isDown())
             releaseAudition();
@@ -116,9 +119,10 @@ DynamicsSection::DynamicsSection (BandParameters& p, EditHistory& edits, Detecto
     };
     // What each control does, for the help strip under the footer.
     staple::setHelp (threshold, "The level above which Gain starts to move; its top step is Auto", "Threshold");
-    staple::setHelp (detectionSource, "Listens to the main input, or while lit, to the Sidechain", "Detection Source");
-    staple::setHelp (audition, "Hold to hear what the Band's detector hears", "Detection Audition");
+    refreshRouting();
     staple::setHelp (*detectionRange, "Listens around the Band itself, or Free, in a range you set on the display", "Detection Range");
+    panel.firstKnob().setGlyph (staple::Icon::attack);
+    panel.secondKnob().setGlyph (staple::Icon::release);
     staple::setHelp (panel.firstKnob(), "How fast Gain moves once the signal passes Threshold", "Attack");
     staple::setHelp (panel.secondKnob(), "How fast Gain returns once the signal falls back", "Release");
     panel.setIcons (&detectionSource, &audition);
@@ -134,9 +138,17 @@ DynamicsSection::~DynamicsSection()
 
 void DynamicsSection::releaseAudition()
 {
+    if (audition.isDown())
+    {
+        audition.setState (juce::Button::buttonNormal); // state callback completes the release
+        return;
+    }
     audition.setToggleState (false, juce::dontSendNotification);
     if (std::exchange (listening, false))
+    {
         detector.audition (0);
+        updateAuditionHelp();
+    }
 }
 
 void DynamicsSection::setBandColour (juce::Colour colour)
@@ -151,6 +163,7 @@ void DynamicsSection::show (int newSlot)
     slot = newSlot;
     bypassAttachment.reset();
     dynamicsBypassAttachment.reset();
+    globalBypassAttachment.reset();
     attackAttachment.reset();
     releaseAttachment.reset();
     thresholdAttachment.reset();
@@ -173,6 +186,8 @@ void DynamicsSection::show (int newSlot)
         bypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
     if (auto* bypass = bands.find (slot, field::dynamicsBypass))
         dynamicsBypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
+    if (auto* bypass = bands.state().getParameter (globalBypassId))
+        globalBypassAttachment = std::make_unique<juce::ParameterAttachment> (*bypass, [this] (float) { updateAudition(); });
     updateAudition();
     attackAttachment = std::make_unique<SliderAttachment> (*attack, panel.firstKnob());
     releaseAttachment = std::make_unique<SliderAttachment> (*release, panel.secondKnob());
@@ -192,10 +207,16 @@ void DynamicsSection::show (int newSlot)
 void DynamicsSection::updateAudition()
 {
     const auto band = bands.read (slot);
-    const bool available = detector.audition && ! band.eq.bypass && ! band.dynamicsBypass;
+    setEnabled (! band.eq.bypass && ! band.dynamicsBypass);
+    detectionRange->setAlpha (isEnabled() ? 1.0f : staple::tokens::motion::disabledAlpha);
+    // Global Bypass interrupts monitoring, but the dynamics settings remain editable.
+    auto* global = bands.state().getParameter (globalBypassId);
+    const bool available = detector.audition && isEnabled() && route != Route::unavailable
+                           && (! global || global->getValue() < 0.5f);
     if (! available)
         releaseAudition();
     audition.setEnabled (available);
+    updateAuditionHelp();
 }
 
 void DynamicsSection::showChoices()
@@ -203,7 +224,35 @@ void DynamicsSection::showChoices()
     if (slot == 0)
         return;
     detectionSource.setToggleState (bands.value (slot, "detection_source", 0) > 0.5, juce::dontSendNotification);
+    refreshRouting();
     detectionRange->setFree (bands.value (slot, "detection_range", 0) > 0.5);
+}
+
+void DynamicsSection::refreshRouting()
+{
+    const auto next = ! detectionSource.getToggleState() ? Route::internal
+                    : detector.hasSidechainBus && ! detector.hasSidechainBus() ? Route::unavailable : Route::external;
+    if (route == next) return;
+    route = next;
+    // A host can remove the bus without editing the band's source. End the
+    // hold, but leave Source available and keep a connected quiet bus usable.
+    if (detectionSourceAttachment != nullptr) updateAudition();
+    const juce::String source = route == Route::unavailable ? "External has no sidechain bus. Enable it in the host or choose Internal."
+                              : route == Route::external ? "External uses the sidechain. Click to use the main input."
+                                                         : "Internal uses the main input. Click to use the external sidechain.";
+    staple::setLiveHelp (detectionSource, source, "Detection Source");
+    if (! detectionSourceAttachment) updateAuditionHelp();
+}
+
+void DynamicsSection::updateAuditionHelp()
+{
+    const juce::String source = route == Route::external ? "External" : "Internal";
+    const juce::String text = route == Route::unavailable ? "No sidechain bus. Enable it in the host or switch Detection Source to Internal."
+                            : ! isEnabled() ? "Enable this band and its dynamics to hear the detector."
+                            : ! audition.isEnabled() ? "Turn off global bypass to hear the detector."
+                            : listening ? source + " detector only. Release to return. Escape cancels a Space hold."
+                            : "Hold here or hold Space to hear the " + source + " detector. Release to return.";
+    staple::setLiveHelp (audition, text, "Detection Audition");
 }
 
 void DynamicsSection::resized()

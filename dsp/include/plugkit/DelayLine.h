@@ -198,13 +198,34 @@ public:
         return interpolate (buffers[static_cast<std::size_t> (channel)].data(), newest(), static_cast<int> (whole), sinceNewest - whole, interpolation);
     }
 
-    // As above through a first-order allpass, delay from 1.5 to the length, with state its own: one AllpassState for
+    // Whole-sample tap, read before writing. Delay 1 is the most recent sample.
+    float readWhole (int channel, int delay) const
+    {
+        assert (channel >= 0 && channel < getNumChannels());
+        assert (delay >= 1 && delay <= length);
+        return buffers[static_cast<std::size_t> (channel)][static_cast<std::size_t> (wrap (position - delay))];
+    }
+
+    // Through a first-order allpass, delay from 1.5 to the length, with state its own: one AllpassState for
     // each channel of each read, read every sample.
     float read (int channel, double delay, AllpassState& state) const
     {
+        return readAllpass (channel, delay, state).output;
+    }
+
+    // A modulated reverb line uses the nearer whole sample to track energy.
+    // Return it alongside the output to avoid looking up the same tap twice.
+    struct AllpassRead
+    {
+        float output;
+        float nearer;
+    };
+
+    AllpassRead readAllpass (int channel, double delay, AllpassState& state) const
+    {
         assert (channel >= 0 && channel < getNumChannels());
         assert (delay >= shortestDelay (Interpolation::allpass) + 1.0 && delay <= static_cast<double> (length));
-        return allpassRead (buffers[static_cast<std::size_t> (channel)].data(), newest(), delay - 1.0, state);
+        return interpolateAllpass (buffers[static_cast<std::size_t> (channel)].data(), newest(), delay - 1.0, state);
     }
 
     // Writes channel's sample for this sample, after any reads. Every channel is written before advance().
@@ -221,17 +242,17 @@ public:
     void write (ConstAudioBlock block)
     {
         assert (block.numChannels <= static_cast<int> (buffers.size()));
-        for (int ch = 0; ch < block.numChannels; ++ch)
+        int offset = 0;
+        while (offset < block.numSamples)
         {
-            float* buffer = buffers[static_cast<std::size_t> (ch)].data();
-            int write = position;
-            for (int i = 0; i < block.numSamples; ++i)
-            {
-                buffer[write] = block.channels[ch][i];
-                write = write + 1 == size ? 0 : write + 1;
-            }
+            const int n = std::min (size - position, block.numSamples - offset);
+            for (int ch = 0; ch < block.numChannels; ++ch)
+                std::copy_n (block.channels[ch] + offset, n, buffers[static_cast<std::size_t> (ch)].data() + position);
+            position += n;
+            if (position == size)
+                position = 0;
+            offset += n;
         }
-        advance (block.numSamples);
     }
 
 private:
@@ -255,7 +276,7 @@ private:
         float* buffer = buffers[static_cast<std::size_t> (channel)].data();
         buffer[write] = sample;
         if (interpolation == Interpolation::allpass)
-            return allpassRead (buffer, write, delay, allpassStates[static_cast<std::size_t> (channel)]);
+            return interpolateAllpass (buffer, write, delay, allpassStates[static_cast<std::size_t> (channel)]).output;
         const double whole = std::floor (delay);
         return interpolate (buffer, write, static_cast<int> (whole), delay - whole, interpolation);
     }
@@ -289,7 +310,7 @@ private:
 
     // The sample delay samples before the one written at newest, through a first-order allpass: a whole-sample read
     // at back, then the allpass's fraction of 0.5 to 1.5 samples, whose coefficient keeps its pole within 0.2 of 0.
-    float allpassRead (const float* buffer, int newestSlot, double delay, AllpassState& state) const
+    AllpassRead interpolateAllpass (const float* buffer, int newestSlot, double delay, AllpassState& state) const
     {
         const int back = static_cast<int> (std::floor (delay - 0.5));
         const double fraction = delay - back;
@@ -298,7 +319,7 @@ private:
         const double farther = buffer[wrap (newestSlot - back - 1)];
         // At a whole number of samples the coefficient is 0 and the read is the whole-sample one.
         state.output = coefficient == 0.0 ? farther : coefficient * (nearer - state.output) + farther;
-        return static_cast<float> (state.output);
+        return { static_cast<float> (state.output), static_cast<float> (nearer) };
     }
 
     void advance (int samples) { position = (position + samples) % size; }

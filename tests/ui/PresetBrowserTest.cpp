@@ -164,6 +164,44 @@ TEST_CASE ("Searching lists matching Presets across every folder, with their fol
     CHECK (host.browser.getSelectedFolder() == "Factory");
 }
 
+TEST_CASE ("Arrow keys choose a result from preset search without loading until Return")
+{
+    Browser host;
+    host.browser.open ({}, nullptr);
+    const juce::KeyPress down (juce::KeyPress::downKey), up (juce::KeyPress::upKey), enter (juce::KeyPress::returnKey);
+    auto& field = host.search();
+    auto& list = host.list();
+    REQUIRE (list.getListBoxModel()->getNumRows() == 2);
+    REQUIRE (field.keyPressed (down));
+    CHECK (list.getSelectedRow() == 0);
+    REQUIRE (field.keyPressed (down));
+    CHECK (list.getSelectedRow() == 1);
+    REQUIRE (field.keyPressed (down));
+    CHECK (list.getSelectedRow() == 1);
+    REQUIRE (field.keyPressed (up));
+    CHECK (list.getSelectedRow() == 0);
+    host.type ("drums");
+    REQUIRE (list.getListBoxModel()->getNumRows() == 2);
+    CHECK (list.getSelectedRow() == 0);
+    REQUIRE (field.keyPressed (down));
+    // Delayed TextEditor notifications must not move the selection back.
+    field.onTextChange();
+    CHECK (list.getSelectedRow() == 1);
+    CHECK (field.getText() == "drums");
+    CHECK (host.loads.empty());
+    REQUIRE (field.keyPressed (enter));
+    CHECK (host.loads == std::vector<juce::String> { "User/Drums/Acoustic: Booth" });
+    CHECK (host.browser.isVisible());
+    field.setText ("missing preset");
+    REQUIRE (field.keyPressed (enter));
+    CHECK (list.getSelectedRow() == -1);
+    CHECK (host.loads.size() == 1);
+    // A pasted query immediately followed by Return uses the new result.
+    field.setText ("kick");
+    REQUIRE (field.keyPressed (enter));
+    CHECK (host.loads.back() == "User/Drums: Kick");
+}
+
 TEST_CASE ("A single click on a Preset loads it, and the browser stays open")
 {
     Browser host;
@@ -423,7 +461,7 @@ TEST_CASE ("Each A/B side's browser mark and Previous and Next Preset follow the
     CHECK (session.loadedPresetName() == (side == CompareSide::A ? factory[1].name : juce::String ("zzz")));
 }
 
-TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and User, from the browser and from Previous and Next")
+TEST_CASE ("Preset browsing recalls Mix: Factory and User, from the browser and from Previous and Next")
 {
     juce::ScopedJuceInitialiser_GUI juce;
     const UserFolder user;
@@ -454,9 +492,6 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
         list->getListBoxModel()->listBoxItemClicked (0, harness::mouseEvent (*list, {}, juce::ModifierKeys::leftButtonModifier));
     };
 
-    const bool locked = GENERATE (false, true);
-    CAPTURE (locked);
-    session.setMixLocked (locked);
     mix.setValueNotifyingHost (mix.convertTo0to1 (55.0f));
     const float kept = mix.getValue();
     const auto mixIsKept = [&] { return juce::exactlyEqual (mix.getValue(), kept); };
@@ -465,12 +500,12 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
     loadFirstIn ("User");
     REQUIRE (session.loadedPresetName() == "Wet");
     CHECK_THAT (gain.convertFrom0to1 (gain.getValue()), Catch::Matchers::WithinAbs (-7.0, 1.0e-4));
-    CHECK (mixIsKept() == locked);
+    CHECK_FALSE (mixIsKept());
 
     mix.setValueNotifyingHost (kept);
     loadFirstIn ("Factory");
     REQUIRE (session.loadedPresetFolder() == "Factory");
-    CHECK (mixIsKept() == locked);
+    CHECK_FALSE (mixIsKept());
 
     browser.close();
     for (const auto* step : { "Next Preset", "Previous Preset" })
@@ -480,9 +515,40 @@ TEST_CASE ("With Lock Mix on, every Preset the bar loads keeps Mix: Factory and 
         const auto before = session.loadedPresetName();
         click (button (step));
         REQUIRE (session.loadedPresetName() != before);
-        CHECK (mixIsKept() == locked);
+        CHECK_FALSE (mixIsKept());
         CHECK_FALSE (session.isLoadedPresetModified());
     }
+}
+
+TEST_CASE ("Category filters preserve the full names and paths of older factory presets")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    UserFolder user;
+    auto config = TestProcessor::libraryConfig();
+    const auto name = juce::String::fromUTF8 ("Drums \xe2\x80\x93 Kick");
+    config.factoryPresets.front().name = name;
+    const PresetLibrary library (config, user.folder);
+    PresetBrowser browser (library);
+    browser.addToDesktop (0);
+    browser.setSize (960, 520);
+    browser.open ({}, nullptr);
+    auto* drums = findChild<juce::Button> (browser, [] (auto& b) { return b.getTitle() == "Drums"; });
+    auto* list = findChild<juce::ListBox> (browser);
+    REQUIRE (drums != nullptr);
+    REQUIRE (list != nullptr);
+    click (*drums);
+    REQUIRE (list->getListBoxModel()->getNumRows() == 1);
+    CHECK (list->getListBoxModel()->getNameForRow (0) == name);
+    std::optional<PresetLibrary::Entry> loaded;
+    browser.onLoad = [&] (const auto& entry) { loaded = entry; };
+    list->getListBoxModel()->returnKeyPressed (0);
+    REQUIRE (loaded.has_value());
+    CHECK (loaded->name == name);
+    CHECK (loaded->folder == "Factory");
+    browser.close();
+    browser.open (name, &*loaded);
+    CHECK (list->getSelectedRow() == 1);
+    CHECK (list->getListBoxModel()->getNameForRow (1) == name + ", Loaded Preset");
 }
 
 TEST_CASE ("Factory groups show as folders under Factory, and the highlighted Preset's hint shows under the list")
@@ -504,6 +570,19 @@ TEST_CASE ("Factory groups show as folders under Factory, and the highlighted Pr
     browser.addToDesktop (0);
     browser.setSize (1200, 760);
     const auto listEntry = [&browser] { return findChild<juce::ListBox> (browser); };
+
+    browser.open ({}, nullptr);
+    auto* factory = findChild<juce::Button> (browser, [] (auto& b) { return b.getTitle() == "Factory"; });
+    REQUIRE (factory != nullptr);
+    CHECK (factory->getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString() == "4");
+    auto* all = listEntry()->getListBoxModel();
+    REQUIRE (all->getNumRows() == 4);
+    CHECK (all->getNameForRow (0) == "Default");
+    CHECK (all->getNameForRow (1) == "Slapback, Vocals. Try: Mix, then Feedback");
+    CHECK (all->getNameForRow (3) == "Dotted Eighth, Guitar. Try: Feedback");
+    listEntry()->selectRow (3);
+    CHECK (browser.getHintText() == "Try: Feedback");
+    browser.close();
 
     // Opened on the Loaded Preset's group, which it marks; its hint shows while nothing else is highlighted.
     const PresetLibrary::Entry loaded { "Dotted Eighth", "Factory/Guitar", {}, {} };

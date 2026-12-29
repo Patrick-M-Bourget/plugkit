@@ -55,7 +55,7 @@ std::vector<float> signal (std::size_t length)
 TEST_CASE ("Global Bypass passes the input delayed by exactly the Engine's latency")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
-    const @NAME@::Settings settings { .outputGainDb = -12.0, .globalBypass = true };
+    const @NAME@::Settings settings { .output = { .gainDb = -12.0 }, .globalBypass = true };
     @NAME@::Engine engine;
     engine.setSettings (settings);
     engine.prepare (sampleRate, blockSize, 2);
@@ -71,7 +71,7 @@ TEST_CASE ("The output falls silent within the Engine's tail once the input stop
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
     const bool bypassed = GENERATE (false, true);
-    const @NAME@::Settings settings { .outputGainDb = 6.0, .globalBypass = bypassed };
+    const @NAME@::Settings settings { .output = { .gainDb = 6.0 }, .globalBypass = bypassed };
     @NAME@::Engine engine;
     engine.setSettings (settings);
     engine.prepare (sampleRate, blockSize, 2);
@@ -92,7 +92,7 @@ TEST_CASE ("Output Gain alone has no tail and no latency")
     for (const bool bypassed : { false, true })
         for (const double gainDb : { -24.0, 0.0, 12.0 })
         {
-            const @NAME@::Settings settings { .outputGainDb = gainDb, .globalBypass = bypassed };
+            const @NAME@::Settings settings { .output = { .gainDb = gainDb }, .globalBypass = bypassed };
             CHECK (@NAME@::Engine::tailSecondsFor (settings) == 0.0);
             CHECK (@NAME@::Engine::latencySamplesFor (settings, sampleRate) == 0);
         }

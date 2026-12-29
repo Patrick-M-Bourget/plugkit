@@ -49,6 +49,10 @@ public:
     void mouseDown (const juce::MouseEvent& event) override;
     void moved() override;
 
+protected:
+    // Re-anchor a visible card after its opener or the editor changes size.
+    void positionAtOpener (Placement preferred, bool alignRight);
+
 private:
     // The pop-in's progress, 0 to 1.
     void popIn (float progress);

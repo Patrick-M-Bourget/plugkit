@@ -6,6 +6,7 @@
 #include "../Painting.h"
 #include "../Tokens.h"
 #include "Overlay.h"
+#include "KnobTooltip.h"
 
 namespace staple
 {
@@ -49,15 +50,7 @@ void Popover::open (juce::Component& newOpener, Placement preferred)
     opener = &newOpener;
     layer.addChildComponent (*this);
 
-    const auto anchor = layer.getLocalArea (&newOpener, newOpener.getLocalBounds());
-    const auto card = getCardBounds();
-    const int belowY = anchor.getBottom() + tokens::popover::gapBelow;
-    const int aboveY = anchor.getY() - tokens::popover::gapAbove - card.getHeight();
-    const bool roomBelow = belowY + card.getHeight() <= layer.getHeight();
-    const bool roomAbove = aboveY >= 0;
-    const bool below = preferred == Placement::below ? (roomBelow || ! roomAbove) : ! roomAbove && roomBelow;
-    const int cardX = juce::jlimit (0, std::max (0, layer.getWidth() - card.getWidth()), anchor.getX());
-    setTopLeftPosition (cardX - shadowMargin.getLeft(), (below ? belowY : aboveY) - shadowMargin.getTop());
+    positionAtOpener (preferred, false);
 
     toFront (false);
     setVisible (true);
@@ -83,6 +76,23 @@ void Popover::open (juce::Component& newOpener, Placement preferred)
 
     opening.jump (0.0f);
     opening.towards (1.0f);
+}
+
+void Popover::positionAtOpener (Placement preferred, bool alignRight)
+{
+    auto* layer = getParentComponent();
+    if (layer == nullptr || opener == nullptr)
+        return;
+    const auto anchor = layer->getLocalArea (opener.getComponent(), opener->getLocalBounds());
+    const auto card = getCardBounds();
+    const int belowY = anchor.getBottom() + tokens::popover::gapBelow;
+    const int aboveY = anchor.getY() - tokens::popover::gapAbove - card.getHeight();
+    const bool roomBelow = belowY + card.getHeight() <= layer->getHeight();
+    const bool roomAbove = aboveY >= 0;
+    const bool below = preferred == Placement::below ? (roomBelow || ! roomAbove) : ! roomAbove && roomBelow;
+    const int desiredX = alignRight ? anchor.getRight() - card.getWidth() : anchor.getX();
+    const int cardX = juce::jlimit (0, std::max (0, layer->getWidth() - card.getWidth()), desiredX);
+    setTopLeftPosition (cardX - shadowMargin.getLeft(), (below ? belowY : aboveY) - shadowMargin.getTop());
 }
 
 void Popover::close()
@@ -167,6 +177,11 @@ void Popover::mouseDown (const juce::MouseEvent& event)
 {
     auto* clicked = event.eventComponent;
     if (! isOpen() || clicked == nullptr || clicked == this || isParentOf (clicked))
+        return;
+    // A knob's editable value sits on the overlay so it can extend beyond the card.
+    auto* readout = dynamic_cast<KnobTooltip*> (clicked);
+    if (! readout) readout = clicked->findParentComponentOfClass<KnobTooltip>();
+    if (readout && readout->belongsTo (*this))
         return;
     // Its opener toggles it itself.
     if (opener != nullptr && (clicked == opener.getComponent() || opener->isParentOf (clicked)))

@@ -6,6 +6,12 @@
 
 include_guard(GLOBAL)
 
+# An empty STRIP value selects the configuration default. Preserve it when
+# cmake_parse_arguments supports explicit empty values (CMake 3.31 and up).
+if(POLICY CMP0174)
+    cmake_policy(SET CMP0174 NEW)
+endif()
+
 # plugkit_fetch_clap_juce_extensions(): fetches clap-juce-extensions, which defines clap_juce_extensions_plugin(). CLAP
 # comes from it until JUCE ships native CLAP, pinned to a main commit: no release supports JUCE 9 yet (0.26.0 does
 # not). Two patches: one asks the host to rescan parameter values after a state load (upstream PR
@@ -25,6 +31,21 @@ function(plugkit_fetch_clap_juce_extensions)
         SYSTEM
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(clap-juce-extensions)
+
+    # A source override skips PATCH_COMMAND. Warn only about known unpatched
+    # code, leaving developer checkouts and alternate implementations alone.
+    if(FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS)
+        set(wrapper "${clap-juce-extensions_SOURCE_DIR}/src/wrapper/clap-juce-wrapper.cpp")
+        if(EXISTS "${wrapper}")
+            file(STRINGS "${wrapper}" asciiReadback REGEX "processorParam->getValueForText[(]display[)]")
+            if(asciiReadback)
+                message(WARNING
+                    "The local CLAP wrapper reads parameter text as ASCII. Unicode minus and infinity "
+                    "will not round-trip. Clear FETCHCONTENT_SOURCE_DIR_CLAP-JUCE-EXTENSIONS or "
+                    "use a copy with PlugKit's patches. Run the CLAP parameter text test after rebuilding.")
+            endif()
+        endif()
+    endif()
 endfunction()
 
 # plugkit_finish_plugin(<target> STRIP <value>): links, strips and signs each format's binary of the juce_add_plugin
@@ -55,6 +76,10 @@ function(plugkit_finish_plugin target)
     endif()
     set(dead_strip "$<OR:${strip},${release_config}>")
     if(APPLE)
+        # JUCE hides its C++ symbols. When a host test enables OBJCXX, CMake
+        # compiles JUCE's .mm files with a separate visibility setting. Keep
+        # both SharedCode and the wrappers isolated from the host's JUCE.
+        set_target_properties(${target} PROPERTIES OBJCXX_VISIBILITY_PRESET hidden)
         target_compile_options(${target} PUBLIC $<${strip}:-g>)
     endif()
     foreach(format VST3 AU AAX Standalone CLAP)
@@ -64,6 +89,7 @@ function(plugkit_finish_plugin target)
             continue()
         endif()
         if(APPLE)
+            set_target_properties(${binary} PROPERTIES OBJCXX_VISIBILITY_PRESET hidden)
             target_link_options(${binary} PRIVATE $<${dead_strip}:LINKER:-dead_strip>)
             # With link-time optimisation the linker compiles everything into one temporary object, which it deletes
             # after the link unless told where to keep it; dsymutil reads the debug information from there. A
@@ -125,3 +151,5 @@ function(plugkit_add_clap_text_test target)
     add_test(NAME "The CLAP reads back every parameter's text"
         COMMAND plugkit_clap_text_check "$<TARGET_FILE:${target}_CLAP>")
 endfunction()
+
+include("${CMAKE_CURRENT_LIST_DIR}/PlugkitEffect.cmake")

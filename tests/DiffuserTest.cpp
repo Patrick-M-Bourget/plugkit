@@ -344,3 +344,51 @@ TEST_CASE ("A Diffuser of one stage at a whole-sample length gives the allpass's
             }
     }
 }
+
+TEST_CASE ("Modulated Diffuser stages advance identically at single-sample and block boundaries", "[diffuser]")
+{
+    for (const int stages : { 1, defaultDiffuserStages, maxDiffuserStages - 1, maxDiffuserStages })
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (0.7);
+        diffuser.setModulation (0.5);
+        diffuser.prepare (48000.0, 2, stages);
+        const auto input = test::noise (2, 8192, 17);
+        auto singles = input;
+        run (diffuser, singles, { 1 });
+        diffuser.reset();
+        auto blocks = input;
+        run (diffuser, blocks, { 5, 16, 63, 129 });
+        CHECK (singles == blocks);
+    }
+}
+
+TEST_CASE ("Diffuser feedback frames match blocks through dry, gliding and settled diffusion", "[diffuser]")
+{
+    for (const int channels : { 1, 2 })
+    {
+        Diffuser frames, blocks;
+        for (auto* diffuser : { &frames, &blocks })
+        {
+            diffuser->setModulation (0.5);
+            diffuser->prepare (48000.0, channels);
+        }
+        for (const double amount : { 0.0, 0.7, 0.0, 0.3 })
+        {
+            frames.setDiffusion (amount);
+            blocks.setDiffusion (amount);
+            auto audio = test::noise (channels, 16384, 19);
+            auto expected = audio;
+            run (blocks, expected, { 7, 128 });
+            for (std::size_t i = 0; i < audio[0].size(); ++i)
+            {
+                float frame[] { audio[0][i], channels == 2 ? audio[1][i] : 0.0f };
+                frames.processFrame (frame, channels);
+                audio[0][i] = frame[0];
+                if (channels == 2)
+                    audio[1][i] = frame[1];
+            }
+            CHECK (audio == expected);
+        }
+    }
+}

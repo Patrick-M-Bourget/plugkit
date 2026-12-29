@@ -14,8 +14,8 @@ namespace staple
 
 class Knob;
 
-// The read-out over a Knob (HANDOFF.md §4 "Knob tooltip"): its title in fs2 text3 over its value in fs4
-// text1, on a menu-coloured card (the Knob Readout). It sits centred below the knob's face, over the
+// The readout over a Knob shows its title above its value on the shared card. Refined knobs supply the
+// surface, accent and value colours. It sits centred below the knob's face, over the
 // knob's label from the label's top (Knob::setLabel), or above the face where there is no room below,
 // in the knob's overlay layer (Overlay.h), and fades in over dur1. It is never a focus stop. A double-click
 // on it opens a field for typing a value: Enter commits it as one undo step, Esc or leaving the field
@@ -37,10 +37,12 @@ public:
 
     // Reads the knob's title and value again, unless a value is being typed, and places itself by the knob.
     void refresh();
+    // The readout lives in the editor overlay, outside the owning popover.
+    bool belongsTo (const juce::Component& ancestor) const;
     void appear();
     void disappear();
 
-    void startEditing();
+    void startEditing (juce::Component* keyboardOrigin = nullptr);
     bool isEditing() const { return editor != nullptr; }
     // The type-in field while it is open.
     juce::TextEditor* getEditor() const { return editor.get(); }
@@ -59,6 +61,10 @@ private:
     std::unique_ptr<juce::TextEditor> editor;
     // Whether the open field types into the knob's ring (Knob::RingHandler::ringCommitTypedText) rather than the knob.
     bool typingIntoRing = false;
+    juce::String initialText;
+    // Keep invalid text selected until the next edit. No gesture has started.
+    juce::String rejectedText, correction;
+    juce::Component::SafePointer<juce::Component> restoreFocus;
 };
 
 } // namespace staple

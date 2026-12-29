@@ -1,7 +1,10 @@
 // Copied from eq1's plugin/EqDisplay.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/WheelInput.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/DetectionRangeBar.h"
+#include "plugkit/ui/staple/controls/DisplayRangeChip.h"
 
 #include "plugkit/ui/display/AnalyzerLayer.h"
 #include "plugkit/ui/display/DisplayFades.h"
@@ -154,6 +157,7 @@ EqDisplay::EqDisplay (EqHost& h, BandEditing& e)
 
 bool EqDisplay::updateAnalyzer (double seconds)
 {
+    const auto previous = analyzer;
     analyzer = host.analyzerSettings();
     const double sampleRate = host.sampleRate();
 
@@ -165,7 +169,8 @@ bool EqDisplay::updateAnalyzer (double seconds)
     held = toHold;
 
     const std::pair<Tap, AnalyzerSpectrum*> taps[] = { { Tap::preEq, &preEq }, { Tap::postEq, &postEq }, { Tap::sidechain, &sidechain } };
-    const bool live = EditorShell::signalActivity (*this) > 0;
+    const bool live = isShowing() && GlobalBypassFade::signalActivity (*this) > 0;
+    bool received = false;
     const bool showing[] = { live && analyzer.showPreEq, live && analyzer.showPostEq, live && analyzer.showSidechain };
     for (size_t i = 0; i < std::size (taps); ++i)
     {
@@ -185,9 +190,13 @@ bool EqDisplay::updateAnalyzer (double seconds)
             spectrum->forgetShown();
         spectrumShown[i] = showing[i];
         if (showing[i])
+        {
+            received = received || count > 0;
             spectrum->update (seconds, analyzer.speed);
+        }
     }
-    return showing[0] || showing[1] || showing[2];
+    analyzerQuietSeconds = received ? 0.0 : analyzerQuietSeconds + seconds;
+    return previous != analyzer || showing[0] || showing[1] || showing[2];
 }
 
 const AnalyzerSpectrum& EqDisplay::spectrum (Tap tap) const
@@ -202,7 +211,7 @@ float EqDisplay::spectrumYAt (const AnalyzerSpectrum& spectrum, float x) const
 
 AnalyzerSpectrum* EqDisplay::spectrumToGrab()
 {
-    if (EditorShell::signalActivity (*this) <= 0) return nullptr;
+    if (GlobalBypassFade::signalActivity (*this) <= 0) return nullptr;
     return analyzer.showPostEq ? &postEq : analyzer.showPreEq ? &preEq : nullptr;
 }
 
@@ -226,6 +235,7 @@ std::vector<DisplayBand> EqDisplay::heardSettings() const
 
 EqDisplay::~EqDisplay()
 {
+    watchEditor (nullptr);
     endHeldNudge();
     releaseSolo();
 }
@@ -305,10 +315,37 @@ juce::String EqDisplay::spokenBand (int slot) const
         const auto* parameter = editing.parameters().find (slot, name);
         return parameter != nullptr ? accessibility::spokenValue (*parameter, parameter->getValue()) : otherwise;
     };
+    const auto& name = editing.parameters().fixedName (slot);
+    if (editing.parameters().isDetector (slot))
+    {
+        juce::StringArray parts { name, band.bypass ? "Off" : "On", value (field::frequency, valueText::frequency (band.frequency)) };
+        if (editing.canChangeShape (slot))
+        {
+            parts.add (shapeNames()[static_cast<int> (band.shape)]);
+            parts.add (value (field::gain, valueText::signedDb (band.gain)));
+            parts.add ("Q " + value (field::q, valueText::q (band.q)));
+        }
+        if (isCut (band.shape)) parts.add (valueText::slope (band.slope));
+        parts.add ("Press Return to edit");
+        return parts.joinIntoString (", ");
+    }
+    if (name.isNotEmpty())
+    {
+        auto text = name + ", " + value (field::frequency, valueText::frequency (band.frequency));
+        if (const auto& format = editing.parameters().gainMapping (slot).format)
+            text += ", " + format (editing.parameters().value (slot, field::gain, 0.0));
+        return text;
+    }
     juce::StringArray parts { shapeNames()[static_cast<int> (band.shape)], value (field::frequency, valueText::frequency (band.frequency)) };
     if (hasGain (band.shape))
         parts.add (value (field::gain, valueText::signedDb (band.gain)));
-    parts.add ("Q " + value (field::q, valueText::q (band.q)));
+    if (editing.parameters().isFixed (slot) && isCut (band.shape))
+    {
+        if (auto* mapped = editing.parameters().find (slot, field::gain))
+            parts.add (mapped->getName (64) + " " + value (field::gain, {}));
+    }
+    else
+        parts.add ("Q " + value (field::q, valueText::q (band.q)));
     if (band.bypass)
         parts.add ("Bypassed");
     if (isDynamic (settings))
@@ -334,6 +371,7 @@ int EqDisplay::focusedSlot() const
 
 void EqDisplay::releaseSolo()
 {
+    heldSlot = 0;
     host.releaseSolo (EqHost::SoloHolder::display);
     showSolo();
 }
@@ -348,7 +386,13 @@ void EqDisplay::showSolo()
 
 void EqDisplay::tick (double seconds)
 {
-    if (heldSlot != 0 && juce::Time::getMillisecondCounter() - heldSince >= soloHoldMilliseconds)
+    // A pending hold must not start when the host comes out of bypass.
+    if (const auto* global = host.globalBypass(); global && global->load() >= 0.5f)
+    {
+        heldSlot = 0;
+        if (host.soloSlot() != 0) releaseSolo();
+    }
+    else if (heldSlot != 0 && juce::Time::getMillisecondCounter() - heldSince >= soloHoldMilliseconds)
     {
         host.holdSolo (heldSlot, EqHost::SoloHolder::display);
         heldSlot = 0;
@@ -381,7 +425,10 @@ void EqDisplay::tick (double seconds)
     }
     // What needs the next frame soon: a spectrum, a fade or a Live Gain moving, a wait on the pointer
     // (a held handle's Solo, the Hover Card's rest and hide) or the message's end.
-    wantsFrames = analyzing || fading || liveGainsMoved || heldSlot != 0 || restingSlot != 0 || card.shownSlot() != 0 || allInUseMessageUntil != 0;
+    // A visible trace still repaints at idle speed as the peak hold falls.
+    // An enabled tap alone must not keep the whole editor running at 60 Hz.
+    const bool liveSpectrum = analyzing && analyzerQuietSeconds < 1.0;
+    wantsFrames = liveSpectrum || fading || liveGainsMoved || heldSlot != 0 || restingSlot != 0 || card.shownSlot() != 0 || allInUseMessageUntil != 0;
 
     // The handles move, and their values are read out, only when the Bands or the range shown change:
     // an Analyzer frame, a fade or a Live Gain moves only what is painted.
@@ -448,8 +495,55 @@ std::optional<Ghost> EqDisplay::ghost() const
     return std::nullopt;
 }
 
+void EqDisplay::CardWatch::mouseDown (const juce::MouseEvent& event)
+{
+    if (event.eventComponent != &display)
+        display.pressedInEditor (event.eventComponent);
+}
+
+bool EqDisplay::CardWatch::keyPressed (const juce::KeyPress& key, juce::Component*)
+{
+    if (key != juce::KeyPress::escapeKey || ! display.card.shownSlot()) return false;
+    if (display.pendingDetector) return display.keyPressed (key);
+    const int slot = display.card.shownSlot();
+    const auto* strip = display.card.shapeStrip();
+    const bool restore = display.card.hasKeyboardFocus (true) || (strip && strip->hasKeyboardFocus (true));
+    display.hideCard();
+    auto& node = *display.handles[static_cast<size_t> (slot - 1)];
+    if (restore && node.isShowing() && node.isEnabled()) node.grabKeyboardFocus();
+    return true;
+}
+
+void EqDisplay::watchEditor (juce::Component* root)
+{
+    if (watching.getComponent() == root) return;
+    if (watching)
+    {
+        watching->removeMouseListener (&watch);
+        watching->removeKeyListener (&watch);
+    }
+    watching = root;
+    if (watching)
+    {
+        watching->addMouseListener (&watch, true);
+        watching->addKeyListener (&watch);
+    }
+}
+
+void EqDisplay::visibilityChanged()
+{
+    if (! isVisible())
+    {
+        pendingDetector = overlapCandidate = 0;
+        pointer.reset();
+        hoveredSlot = 0;
+        hideCard();
+    }
+}
+
 void EqDisplay::parentHierarchyChanged()
 {
+    if (watching || restingSlot) hideCard();
     auto& layer = staple::overlayLayerFor (*this);
     if (&layer != this && card.getParentComponent() != &layer)
         layer.addChildComponent (card);
@@ -462,6 +556,7 @@ void EqDisplay::showCard (int slot)
     auto* layer = card.getParentComponent();
     if (layer == nullptr)
         return;
+    watchEditor (getTopLevelComponent());
     card.show (slot, layer->getLocalPoint (this, handleOf (band)), layer->getLocalArea (this, getLocalBounds()));
 }
 
@@ -475,9 +570,28 @@ void EqDisplay::pressedInEditor (const juce::Component* pressed)
 
 void EqDisplay::hideCard()
 {
-    card.hide();
+    watchEditor (nullptr);
+    if (card.shownSlot()) card.hide();
     restingSlot = 0;
     cardLeftSince.reset();
+}
+
+// Keep the gap traversable even when moving slowly toward the card's far edge.
+// Interpolate from the node hit area to the card edge in overlay coordinates.
+bool EqDisplay::onCardPath (int slot) const
+{
+    if (! pointer || ! card.getParentComponent()) return false;
+    const auto& layer = *card.getParentComponent();
+    const auto point = layer.getLocalPoint (this, *pointer);
+    const auto node = layer.getLocalPoint (this, handleOf (shown[static_cast<size_t> (slot - 1)]));
+    const auto box = card.body().toFloat();
+    const float edge = box.getBottom() <= node.y ? box.getBottom() : box.getY();
+    if (std::abs (edge - node.y) < 1.0f) return false;
+    const auto t = (point.y - node.y) / (edge - node.y);
+    if (t < 0 || t > 1) return false;
+    const auto radius = staple::tokens::handle::hitRadius;
+    return point.x >= juce::jmap (t, node.x - radius, box.getX())
+        && point.x <= juce::jmap (t, node.x + radius, box.getRight());
 }
 
 void EqDisplay::updateCard()
@@ -492,7 +606,7 @@ void EqDisplay::updateCard()
             return;
         }
         showCard (slot);
-        if (card.isHeld() || card.isPointerOver() || (pointer && slotAt (*pointer) == slot))
+        if (dragging || card.isHeld() || card.isPointerOver() || (pointer && slotAt (*pointer) == slot) || onCardPath (slot))
             cardLeftSince.reset();
         else if (! cardLeftSince)
             cardLeftSince = now;
@@ -500,6 +614,7 @@ void EqDisplay::updateCard()
             hideCard();
         return;
     }
+    if (watching) watchEditor (nullptr);
     if (restingSlot != 0 && ! isPressed() && now - restingSince >= static_cast<juce::uint32> (staple::tokens::bandHoverCard::restMs))
         showCard (std::exchange (restingSlot, 0));
 }
@@ -508,14 +623,14 @@ void EqDisplay::mouseMove (const juce::MouseEvent& e)
 {
     wake(); // the hover and ghost fades, and the rest, start on the next frame
     // The pointer resting on a handle shows its card; moving on or off starts the rest afresh.
-    if (const int handle = slotAt (e.position); handle != restingSlot || pointer != e.position)
+    if (const int handle = slotAt (e.position); handle != restingSlot)
     {
         restingSlot = handle;
         restingSince = juce::Time::getMillisecondCounter();
     }
     pointer = e.position;
     // While a card is up, another handle's replaces it at once.
-    if (card.shownSlot() != 0 && restingSlot != 0 && restingSlot != card.shownSlot())
+    if (card.shownSlot() != 0 && ! card.isHeld() && restingSlot != 0 && restingSlot != card.shownSlot())
         showCard (std::exchange (restingSlot, 0));
     if (ghost() || ghostFade > 0.0f)
         repaint();
@@ -530,7 +645,11 @@ void EqDisplay::showHelpAt (juce::Point<float> position)
 {
     // The help strip reads it after this component has heard of the move: a handle's help, or the display's own
     // (none without setDisplayHelp, so the strip asks for a pointer on a control).
-    if (const int handle = slotAt (position); handle != 0)
+    if (const int handle = slotAt (position); handle != 0 && editing.parameters().allFixed() && displayHelp.isNotEmpty())
+        staple::setHelp (*this, displayHelp, displayHelpTitle);
+    else if (handle != 0 && editing.parameters().fixedName (handle).isNotEmpty())
+        staple::setHelp (*this, "Drag sideways to change frequency. Double-click the value on the card to type.", editing.parameters().fixedName (handle));
+    else if (handle != 0)
         staple::setHelp (*this, "Drag to set Frequency and Gain, scroll for Q, right-click for more", "Band " + juce::String (handle));
     else if (dynamicRangeHandleAt (position) != 0)
         staple::setHelp (*this, "Drag to set how far Gain moves with the signal; double-click to clear it", "Dynamic Range");
@@ -564,12 +683,12 @@ float EqDisplay::xOf (double frequency) const { return geometry().xOf (frequency
 double EqDisplay::frequencyAt (float x) const { return geometry().frequencyAt (x); }
 float EqDisplay::yOf (double db) const { return geometry().yOf (db); }
 double EqDisplay::dbAt (float y) const { return geometry().dbAt (y); }
-juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return eq::handleOf (geometry(), band.eq); }
+juce::Point<float> EqDisplay::handleOf (const DisplayBand& band) const { return eq::handleOf (geometry(), band.eq, band.mappedHeight); }
 
 double EqDisplay::drawnGain (int slot, const DisplayBand& band) const
 {
     if (! isDynamic (band) || ! band.eq.inUse || band.dynamicsBypass) return band.eq.gain;
-    return std::lerp (band.eq.gain, host.liveGainDb (slot), static_cast<double> (EditorShell::signalActivity (*this)));
+    return std::lerp (band.eq.gain, host.liveGainDb (slot), static_cast<double> (GlobalBypassFade::signalActivity (*this)));
 }
 
 int EqDisplay::slotAt (juce::Point<float> position) const
@@ -610,14 +729,14 @@ EqFrame EqDisplay::frame() const
              .drawnGains = drawnGains,
              .selected = selected,
              .soloedSlot = soloedSlot,
-             .dragging = dragging,
+             .dragging = dragging, .dragCard = cardDuringDrag && selected.size() == 1,
              .marquee = marquee,
              .allInUseMessage = allInUseMessageUntil != 0,
              // Before the host has prepared the plugin, the curves are drawn as at assumedSampleRate.
              .sampleRate = host.sampleRate(),
              .mono = ! host.isStereoPlacementAvailable(),
              .hover = hoverFades,
-             .globalBypass = globalBypassFade.value() };
+             .globalBypass = globalBypassFade.value(), .responseDb = responseDb, .passes = passes, .parameters = &editing.parameters() };
 }
 
 int EqDisplay::bandAreaAt (juce::Point<float> position) const
@@ -635,6 +754,11 @@ int EqDisplay::areaUnderPointer() const
     return pointerArea->slot;
 }
 
+void EqDisplay::paintAnalyzer (juce::Graphics& g, const DisplayGeometry& shape, const display::AnalyzerFrame& spectra)
+{
+    display::paintAnalyzer (g, shape, spectra, &analyzerFill, display::DisplayFades::originInWindow (*this));
+}
+
 void EqDisplay::paint (juce::Graphics& g)
 {
     const auto shape = geometry();
@@ -642,8 +766,8 @@ void EqDisplay::paint (juce::Graphics& g)
     // The grid stays drawn as lines: a few dozen rectangles, which cost less than drawing an image of
     // the display's size over it (eq1's performance notes, "Paint time").
     display::paintGrid (g, shape);
-    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
-        display::paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
+    plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
+        paintAnalyzer (g, shape, { .settings = analyzer, .preEq = preEq, .postEq = postEq, .sidechain = sidechain, .held = held });
     });
     if (paintUnder)
         paintUnder (g, shape);
@@ -663,14 +787,16 @@ void EqDisplay::paint (juce::Graphics& g)
     analyzerLabelImages.paint (g, origin, display::analyzerScaleLabels (shape, analyzer));
     if (shownGhost)
         paintGhostMarker (g, shape, *shownGhost, ghostFade);
-    paintHandles (g, shape, frame, handleShadows, origin);
+    paintHandles (g, shape, frame, handleShadows, origin, this);
 }
 
 void EqDisplay::mouseDown (const juce::MouseEvent& e)
 {
     wake(); // a held handle's Solo waits from here
-    // Any press here hides the card; a press on a handle then selects and drags it.
-    hideCard();
+    const bool keepCard = cardDuringDrag && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu()
+                       && ! e.mods.isShiftDown() && ! e.mods.isCommandDown() && card.shownSlot() != 0
+                       && slotAt (e.position) == card.shownSlot() && selected.size() <= 1;
+    if (! keepCard) hideCard();
     // Right-click, or Ctrl-click on macOS: never a Solo, a drag or a marquee.
     if (e.mods.isPopupMenu())
     {
@@ -695,7 +821,7 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         editing.beginDynamicRangeDrag (handleSlot);
         return;
     }
-    if (slot == 0 && ! adding)
+    if (slot == 0 && ! adding && ! editing.parameters().allFixed())
     {
         // Spectrum Grab: pressing on the spectrum, near its drawn line, grabs the peak there once the
         // mouse moves.
@@ -712,6 +838,20 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         return;
     }
 
+    if (! adding && editing.parameters().isDetector (slot) && selected == std::set<int> { slot })
+    {
+        // Preserve the drag target. Only a second stationary click cycles stacked nodes.
+        for (int offset = 1; offset < slots; ++offset)
+        {
+            const int next = (slot - 1 + offset) % slots + 1;
+            if (editing.parameters().isDetector (next)
+                && handleOf (shown[static_cast<size_t> (next - 1)]).getDistanceFrom (e.position) <= staple::tokens::handle::hitRadius)
+            {
+                overlapCandidate = next;
+                break;
+            }
+        }
+    }
     if (adding)
     {
         // Shift or Cmd toggles the Band; one added can be dragged with the rest at once.
@@ -722,14 +862,21 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         if (! selected.contains (slot))
             return;
     }
-    else if (! selected.contains (slot))
+    else if (! selected.contains (slot) || (editing.parameters().isDetector (slot) && editing.band (slot).eq.bypass))
     {
         select ({ slot });
     }
-    if (! adding)
+    const auto* global = host.globalBypass();
+    if (! adding && host.hasSolo() && (! global || global->load() < 0.5f))
     {
         heldSlot = slot;
         heldSince = juce::Time::getMillisecondCounter();
+    }
+    if (editing.band (slot).eq.bypass)
+    {
+        if (editing.parameters().isDetector (slot) && selected.size() == 1 && ! adding)
+            pendingDetector = slot;
+        return;
     }
     editing.beginDrag (std::vector<int> (selected.begin(), selected.end()));
     dragging = true;
@@ -749,6 +896,15 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
     // Moving before the hold Solos makes it a drag; once Soloed, the Band can be dragged while heard.
     if (heldSlot != 0 && e.getDistanceFromDragStart() > dragThreshold)
         heldSlot = 0;
+    if (e.getDistanceFromDragStart() > dragThreshold)
+    {
+        overlapCandidate = 0;
+        if (pendingDetector)
+        {
+            editing.beginDrag ({ std::exchange (pendingDetector, 0) });
+            dragging = true;
+        }
+    }
     if (grabFrequency && e.getDistanceFromDragStart() > dragThreshold)
     {
         if (const auto grabbed = editing.grab (*grabFrequency))
@@ -780,12 +936,17 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
         select (inside);
         return;
     }
-    if (! dragging)
+    if (! dragging || overlapCandidate != 0)
         return;
     // A grabbed Band stays on its peak: the drag sets its Gain.
     const double frequencyRatio = grabbing ? 1.0 : frequencyAt (e.position.x) / frequencyAt (dragStart.x);
     editing.dragBy (frequencyRatio, dbAt (e.position.y) - dbAt (dragStart.y));
     shown = heardSettings();
+    if (cardDuringDrag && selected.size() == 1)
+    {
+        pointer = e.position;
+        showCard (*selected.begin());
+    }
     repaint();
 }
 
@@ -813,8 +974,13 @@ void EqDisplay::mouseUp (const juce::MouseEvent&)
         // where eq1 left them until the Bands next changed.
         placeHandles();
     }
+    pendingDetector = 0;
+    if (overlapCandidate)
+    {
+        select ({ std::exchange (overlapCandidate, 0) });
+        showCard (*selected.begin());
+    }
     dragging = grabbing = false;
-    heldSlot = 0;
     releaseSolo();
     grabFrequency.reset();
     marquee.reset();
@@ -833,6 +999,7 @@ void EqDisplay::mouseDoubleClick (const juce::MouseEvent& e)
         repaint();
         return;
     }
+    if (editing.parameters().allFixed()) return;
     if (const auto slot = editing.add (frequencyAt (e.position.x), dbAt (e.position.y)))
     {
         shown = heardSettings();
@@ -845,12 +1012,18 @@ void EqDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 
 void EqDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
+    if (! isEnabled() || dragging || rangeDragSlot != 0 || ! wheelTargetsValue (e, wheel))
+        return juce::Component::mouseWheelMove (e, wheel);
     // The Band under the mouse, or else the selected ones.
     std::set<int> targets;
     if (const int slot = slotAt (e.position); slot != 0)
         targets = { slot };
     else
+    {
+        if (selected.size() == 1 && editing.parameters().isDetector (*selected.begin()) && editing.band (*selected.begin()).eq.bypass)
+            return;
         targets = selected;
+    }
     const double factor = std::pow (2.0, static_cast<double> (wheel.deltaY) * (wheel.isReversed ? -1.0 : 1.0));
     editing.scaleQ ({ targets.begin(), targets.end() }, factor);
     shown = heardSettings();
@@ -865,7 +1038,11 @@ void EqDisplay::showMenu (const juce::MouseEvent& e)
 
 juce::PopupMenu EqDisplay::rightClickAt (juce::Point<float> position)
 {
-    const int slot = slotAt (position);
+    return menuForSlot (slotAt (position));
+}
+
+juce::PopupMenu EqDisplay::menuForSlot (int slot)
+{
     if (slot != 0 && ! selected.contains (slot))
         select ({ slot });
     const juce::Component::SafePointer<EqDisplay> display (this);
@@ -958,11 +1135,54 @@ bool EqDisplay::keyStateChanged (bool isKeyDown)
 
 void EqDisplay::focusLost (FocusChangeType)
 {
+    pendingDetector = overlapCandidate = 0;
+    releaseSolo();
     endHeldNudge();
 }
 
 bool EqDisplay::keyPressed (const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress::escapeKey && (pendingDetector || card.shownSlot()))
+    {
+        // An uncommitted press must not wake a detector or cycle to its neighbour on release.
+        if (pendingDetector)
+        {
+            pendingDetector = overlapCandidate = 0;
+            releaseSolo();
+        }
+        hideCard();
+        return true;
+    }
+    // A dynamic range handle shares the band's slot, but owns its own keys.
+    if (const int slot = focusedSlot(); slot != 0 && handles[static_cast<size_t> (slot - 1)]->hasKeyboardFocus (false))
+    {
+        if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        {
+            endHeldNudge();
+            wake(); // Follow automation and dismiss the card after focus leaves an idle graph.
+            showCard (slot);
+            card.focusValues();
+            return true;
+        }
+        if (key == juce::KeyPress::spaceKey && editing.parameters().isDetector (slot))
+        {
+            endHeldNudge();
+            editing.setBypass ({ slot }, ! editing.band (slot).eq.bypass);
+            return true;
+        }
+    }
+    // Use the focused slot directly. Overlapping nodes cannot be resolved by pixel position.
+    if (key == juce::KeyPress (juce::KeyPress::F10Key, juce::ModifierKeys::shiftModifier, 0))
+    {
+        if (const int slot = focusedSlot(); slot != 0)
+        {
+            endHeldNudge();
+            plugkit::ui::showMenu (menuForSlot (slot), *this,
+                                   juce::PopupMenu::Options().withTargetComponent (juce::Component::getCurrentlyFocusedComponent()));
+            return true;
+        }
+    }
+    if (editing.parameters().detectorOnly() && (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey)) return false;
     if ((key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) && ! selected.empty())
     {
         // A Band with focus hands it to the next Band in Tab's order that is left, else the one before,
@@ -1010,6 +1230,7 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
         selectAll();
         return true;
     }
+    if (editing.parameters().detectorOnly()) return false;
     const bool cut = key == juce::KeyPress ('x', juce::ModifierKeys::commandModifier, 0);
     if ((cut || key == juce::KeyPress ('c', juce::ModifierKeys::commandModifier, 0)) && ! selected.empty())
     {
@@ -1021,6 +1242,29 @@ bool EqDisplay::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress ('v', juce::ModifierKeys::commandModifier, 0))
         return paste();
     return false;
+}
+
+void connectBandControls (EqDisplay& display, BandPanel& panel, DetectionRangeBar& detection, staple::DisplayRangeChip& zoom)
+{
+    display.onSelectionChanged = [target = juce::Component::SafePointer<BandPanel> (&panel)] (int slot) {
+        if (target != nullptr) target->show (slot);
+    };
+    panel.onSelectBand = [target = juce::Component::SafePointer<EqDisplay> (&display)] (int slot) {
+        if (target != nullptr) target->selectBand (slot);
+    };
+    display.setDisplayHelp ("Double-click to add a Band, drag across Bands to pick several, right-click for more", "EQ Display");
+    staple::setHelp (zoom, "How many dB above and below 0 the display shows. The sound doesn't change.", "Display Range");
+    staple::setHelp (detection, "Drag the ends to choose which frequencies the Band's detector listens to.", "Detection Range");
+}
+
+void layOutBandControls (const EqDisplay& display, BandPanel& panel, DetectionRangeBar& detection, staple::DisplayRangeChip& zoom)
+{
+    constexpr int right = 6, top = 8, height = 24, panelClearance = 36;
+    const auto area = display.getBounds();
+    const int width = zoom.getIdealWidth();
+    zoom.setBounds (area.getRight() - right - width, area.getY() + top, width, height);
+    panel.setAnchor ({ area.getCentreX(), area.getBottom() - panelClearance });
+    detection.setDisplayBounds (area);
 }
 
 } // namespace plugkit::ui::eq

@@ -54,6 +54,7 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
     REQUIRE (section.openButton() != nullptr);
     CHECK (section.idealWidth() > 2 * static_cast<int> (staple::tokens::tab::sideIcon));
     CHECK (section.openButton()->getTitle() == "Show Duck & Gate");
+    CHECK (section.openButton()->getIcon() == staple::Icon::dropdown);
     CHECK_FALSE (section.isLit());
     on = true;
     CHECK (section.isLit());
@@ -64,6 +65,7 @@ TEST_CASE ("A section tab's face and open button open and close it, its power is
     CHECK (opens == 1);
     CHECK (section.isLit());
     CHECK (section.openButton()->getTitle() == "Hide Duck & Gate");
+    CHECK (section.openButton()->getIcon() == staple::Icon::dropdown);
     section.openButton()->onClick();
     host.settle();
     CHECK_FALSE (section.isOpen());
@@ -260,4 +262,64 @@ TEST_CASE ("Choice selector snapshot: a captioned selector at rest and hovered",
         hovered.paintButton (g, true, false);
     });
     harness::writeSnapshot (image, "choice-selector");
+}
+
+TEST_CASE ("A view selector keeps its choice inside its choices, ignores picks just outside them, and opens no menu with none")
+{
+    staple::ViewSelector selector;
+    selector.setChoices ({ "Tail", "Room", "Field", "Frequency" });
+    int calls = 0;
+    selector.onChange = [&calls] (int) { ++calls; };
+    selector.setCurrent (3);
+    CHECK (selector.getCurrent() == 3);
+    selector.setChoices ({ "Tail", "Room" });
+    CHECK (selector.getCurrent() == 1);
+    CHECK (selector.currentName() == "Room");
+    CHECK (calls == 0);
+    selector.setCurrent (-1);
+    CHECK (selector.getCurrent() == 0);
+    selector.setCurrent (9);
+    CHECK (selector.getCurrent() == 1);
+    selector.pick (-1);
+    selector.pick (2);
+    CHECK (selector.getCurrent() == 1);
+    CHECK (calls == 0);
+    selector.setChoices ({});
+    CHECK (selector.getCurrent() == 0);
+    CHECK (selector.currentName().isEmpty());
+    selector.showMenu();
+    CHECK_FALSE (selector.isMenuOpen());
+    CHECK (selector.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+    CHECK_FALSE (selector.isMenuOpen());
+    selector.pick (0);
+    CHECK (calls == 0);
+}
+
+TEST_CASE ("A view selector's help falls back to its title, leaves an owner's help alone without lines, and a second attach drops the first parameter")
+{
+    staple::ViewSelector selector ("View");
+    selector.setChoices ({ "Tail", "Room", "Field" });
+    staple::setHelp (selector, "Own help");
+    selector.setCurrent (1);
+    CHECK (staple::helpTextOf (selector) == "Own help");
+    selector.setChoiceHelp ({ "Tail line", "" });
+    CHECK (staple::helpTextOf (selector) == "View");
+    selector.setCurrent (0);
+    CHECK (staple::helpTextOf (selector) == "View: Tail line");
+    selector.setCurrent (2);
+    CHECK (staple::helpTextOf (selector) == "View");
+
+    harness::OpenEditor<TestProcessor> host;
+    auto& placement = dynamic_cast<juce::AudioParameterChoice&> (host.parameter (TestProcessor::placementId));
+    auto& shape = dynamic_cast<juce::AudioParameterChoice&> (host.parameter (TestProcessor::shapeId));
+    staple::ViewSelector attached ("Shape");
+    attached.attach (placement);
+    attached.attach (shape);
+    CHECK (attached.getChoices() == shape.choices);
+    host.set (TestProcessor::placementId, 3.0f);
+    host.settle();
+    CHECK (attached.getCurrent() == 0);
+    host.set (TestProcessor::shapeId, 2.0f);
+    host.settle();
+    CHECK (attached.getCurrent() == 2);
 }

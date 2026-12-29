@@ -42,6 +42,7 @@ public:
     explicit Knob (float diameter, const juce::String& name = {});
     ~Knob() override;
 
+    void setDiameter (float size) { diameter = size; repaint(); }
     float getDiameter() const { return diameter; }
     // The side of the square it needs: its face, the shadow under it and its ring lane.
     int getIdealSize() const;
@@ -67,8 +68,8 @@ public:
     // and the same disabled opacity. Hit testing and the editable readout stay on the knob.
     std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> paintFaceContent;
     // The face and outer lane are separate targets. A drag owns its target until release.
-    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown()); }
-    bool isRingLit() const { return ringDragging || ringHovered; }
+    bool isLit() const { return ! isRingLit() && (hovered || isMouseButtonDown() || keyFeedback == KeyFeedback::face); }
+    bool isRingLit() const { return ringDragging || (keyFeedback == KeyFeedback::none ? ringHovered : keyFeedback == KeyFeedback::ring); }
     // A graph can point back to an edit target without claiming a mouse
     // gesture or opening a second value readout.
     void highlightFromGraph (bool highlight, bool outer)
@@ -98,6 +99,8 @@ public:
     struct RingHandler
     {
         virtual ~RingHandler() = default;
+        // An independently bound parameter can stay editable when automation owns the face.
+        virtual bool enabledWithoutFace() const { return false; }
         virtual bool isInteractive() const { return true; }
         // The lane is the annulus from inner to outer around centre, in the knob's coordinates.
         virtual void paintRing (juce::Graphics& g, Knob& knob, juce::Point<float> centre, float inner, float outer) = 0;
@@ -124,18 +127,19 @@ public:
     void setRing (RingHandler* handler, float width = tokens::knob::ringLane, float offset = tokens::knob::ringOffset,
                   float hitWidth = 0.0f);
     // A passive meter occupies a lane but never advertises an edit target.
+    bool hasRing() const { return ring != nullptr; }
     bool isInRingLane (juce::Point<float> position) const;
     bool isOnRing (juce::Point<float> position) const;
     // The ring's value changed: repaints it, and the tooltip while it shows the ring.
     void ringChanged();
 
-    // A power toggle in the face (plugkit#369, after FabFilter Timeless 3's effect knobs): a click on the face that does
-    // not move turns its section on or off through setOn, and a drag still sets the amount. The face shows Icon::power,
-    // in the arc's colour while isOn() says so and text3 while not, and the value arc dims while off. A double-click
-    // still resets the amount and leaves the power as it was; Space or Return with focus toggles it. Empty functions
-    // remove it. attachPowerToggle (PowerToggle.h) ties it to a bool parameter.
-    void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn);
+    // Click the centre or press Space/Return to toggle. Drag to set the amount when on.
+    // Double-click on the rim resets the amount. Double-click the readout or use F2 to type.
+    // Empty callbacks detach the toggle.
+    void setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn, juce::String stage = {});
     bool hasPowerToggle() const { return powerIsOn != nullptr && powerSetOn != nullptr; }
+    bool canEditFace() const { return isPowerOn() || activateOnChange != nullptr; }
+    void cancelUserEdit() override;
     bool isPowerOn() const { return ! hasPowerToggle() || powerIsOn(); }
     // Turns it on or off as a click does; nothing without a power toggle.
     void togglePower();
@@ -171,7 +175,13 @@ public:
     // watchdog's checks (TipWatchdog::periodMs, so 480 ms) after the one that finds the pointer there. The way keeps
     // the Readout while the pointer crosses it, not while it rests there.
     static constexpr int restOnWayChecks = 6;
-    bool isTooltipOnRing() const { return ring != nullptr && (readoutOnRing || ringDragging); }
+    bool isTooltipOnRing() const { return ring != nullptr && (ringDragging || (keyFeedback == KeyFeedback::none ? readoutOnRing : keyFeedback == KeyFeedback::ring)); }
+    // A ring receives gestures through the knob, but has its own help and value.
+    const juce::Component* pointerHelpTarget() const;
+    void showRingKeyFeedback() { showKeyFeedback (KeyFeedback::ring); }
+    void endRingKeyFeedback() { endKeyFeedback(); }
+    // Return or F2 targets the focused part, regardless of where the pointer rests.
+    bool editFromKeyboard (bool onRing);
     juce::String tooltipValue();
     bool isTooltipShown() const;
     KnobTooltip* getKnobTooltip() const { return tooltip.get(); }
@@ -188,8 +198,10 @@ public:
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override {}
     bool keyPressed (const juce::KeyPress& key) override;
+    void focusLost (FocusChangeType cause) override;
     void valueChanged() override;
     void enablementChanged() override;
     void parentHierarchyChanged() override;
@@ -201,6 +213,11 @@ protected:
 private:
     double valueDraggedBy (double from, float pixels, bool fine) override;
     friend class KnobTooltip;
+    friend class Wheel;
+    // A Wheel reserves the middle for its permanent numeric readout.
+    bool wheelFace = false;
+    juce::Rectangle<float> wheelPowerBounds() const;
+    juce::String powerStage;
     // Hides the Readout unless the pointer at screenPosition is over the face (or ring) of the knob, enabled, or on its
     // way from there to the Readout, or on the Readout.
     void hideTooltipUnlessHovered (juce::Point<int> screenPosition);
@@ -212,6 +229,8 @@ private:
     void hideTooltip();
     // Whether e is on the ring as JUCE found the knob under it: at the whole pixel nearest its position (hitTest), so
     // the face and ring it reaches agree with the hit test at fractional positions (the UI Scale's).
+    void paintOuterRing (juce::Graphics&, juce::Point<float> centre, float radius);
+    bool ringEnabled() const { return ring && (isEnabled() || ring->enabledWithoutFace()); }
     bool isOnRingAsHit (const juce::MouseEvent& e) const;
     // The face's square, in the knob's coordinates.
     juce::Rectangle<float> faceArea() const;
@@ -250,6 +269,11 @@ private:
     bool readoutOnRing = false;
 
     bool ringDragging = false;
+    enum class KeyFeedback { none, face, ring };
+    KeyFeedback keyFeedback = KeyFeedback::none;
+    double keyUntil = 0;
+    bool showKeyFeedback (KeyFeedback target);
+    void endKeyFeedback();
 
     // Where the watchdog last found the pointer on the way to the Readout, and only there, and its checks since then
     // with the pointer still at that whole pixel.

@@ -15,6 +15,7 @@ namespace staple::accessibility
 std::unique_ptr<juce::AccessibilityHandler> handler (juce::Component& component,
                                                      juce::AccessibilityRole role,
                                                      std::function<juce::String()> value,
-                                                     std::function<void()> press = nullptr);
+                                                     std::function<void()> press = nullptr,
+                                                     std::function<bool()> expanded = nullptr);
 
 } // namespace staple::accessibility

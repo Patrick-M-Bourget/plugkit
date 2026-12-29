@@ -5,6 +5,7 @@
 #include "TestProcessor.h"
 #include "TipControls.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/DetectorActions.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Painting.h"
@@ -188,10 +189,13 @@ TEST_CASE ("parseValue reads Hz on a parameter with no unit, and refuses it on o
     CHECK_FALSE (staple::parseValue ("3 dB", "Hz").has_value());
 }
 
-TEST_CASE ("parseValue reads k for thousands on any unit and % only on a percentage")
+TEST_CASE ("parseValue reserves k for frequencies and unspecified units and % for percentages")
 {
     CHECK (staple::parseValue ("4.5k", "Hz") == 4500.0);
     CHECK (staple::parseValue ("1k", "") == 1000.0);
+    CHECK (staple::parseValue ("2,5 kHz", "Hz") == 2500.0);
+    CHECK_FALSE (staple::parseValue ("2k", "dB").has_value());
+    CHECK_FALSE (staple::parseValue ("1 kHz", "ms").has_value());
     CHECK (staple::parseValue ("50%", "%") == 50.0);
     CHECK_FALSE (staple::parseValue ("50%", "dB").has_value());
     CHECK_FALSE (staple::parseValue ("50%", "ms").has_value());
@@ -442,6 +446,154 @@ TEST_CASE ("A value typed into a Knob's tooltip commits as one undo step on Ente
     CHECK (kit.history.undoSteps() == 2);
 }
 
+TEST_CASE ("Space holds only audition buttons and releases on key up, focus loss, hide or disable")
+{
+    Kit kit;
+    staple::IconButton listen ("Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    const juce::KeyPress space (juce::KeyPress::spaceKey);
+    CHECK_FALSE (listen.keyPressed (space));
+    listen.setSpaceHoldEnabled (true);
+    CHECK (listen.getWantsKeyboardFocus());
+    CHECK_FALSE (listen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0)));
+    for (int reason = 0; reason < 4; ++reason)
+    {
+        listen.setVisible (true);
+        listen.setEnabled (true);
+        REQUIRE (listen.keyPressed (space));
+        CHECK (listen.keyPressed (space));
+        CHECK (listen.isDown());
+        if (reason == 0) CHECK (listen.keyStateChanged (false));
+        if (reason == 1) listen.focusLost (juce::Component::focusChangedByTabKey);
+        if (reason == 2) listen.setVisible (false);
+        if (reason == 3) listen.setEnabled (false);
+        CHECK_FALSE (listen.isDown());
+        CHECK_FALSE (listen.keyStateChanged (false));
+    }
+    CHECK_FALSE (listen.keyPressed (space));
+}
+
+TEST_CASE ("Detector toolbars keep Key Listen beside the tabs and reclaim their space in Compact")
+{
+    Kit kit;
+    staple::SegmentedSwitch views ("Display", { "Level", "Detector" }, [] (int) {});
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (views, {});
+    kit.add (listen, {});
+    const juce::Rectangle<int> row { 12, 8, 360, 28 };
+    for (bool visible : { true, false, true })
+    {
+        views.setVisible (visible);
+        const auto remaining = plugkit::ui::detector::layOutToolbar (row, views, listen);
+        CHECK (listen.getX() == (visible ? views.getRight() + 8 : row.getX()));
+        CHECK (listen.getWidth() == 24);
+        CHECK (listen.getRight() == remaining.getX());
+        CHECK (remaining.getRight() == row.getRight());
+    }
+}
+
+TEST_CASE ("Detector analysis shows only the filtered key when a source is connected")
+{
+    for (bool connected : { false, true })
+    {
+        const auto settings = plugkit::ui::detector::filteredKey (connected);
+        CHECK (settings.showPostEq == connected);
+        CHECK_FALSE (settings.showPreEq);
+        CHECK_FALSE (settings.showSidechain);
+        CHECK_FALSE (settings.peakHold);
+    }
+}
+
+TEST_CASE ("A held audition ignores hover, other buttons and clicks from the other input")
+{
+    Kit kit;
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    kit.add (listen, { 10, 10, 24, 24 });
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; });
+    const auto at = centreOf (listen);
+    const juce::KeyPress space (juce::KeyPress::spaceKey);
+    listen.mouseDown (harness::mouseEvent (listen, at, juce::ModifierKeys::rightButtonModifier, at));
+    CHECK_FALSE (listen.isDown());
+    CHECK_FALSE (listen.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (listen.keyPressed (space));
+    listen.mouseEnter (harness::mouseEvent (listen, at, {}, at));
+    listen.mouseExit (harness::mouseEvent (listen, at, {}, at));
+    Kit::click (listen);
+    CHECK (listen.isLit());
+    CHECK (presses == 1);
+    CHECK (releases == 0);
+    CHECK (listen.keyStateChanged (false));
+    CHECK_FALSE (listen.isLit());
+    CHECK (releases == 1);
+
+    Kit::press (listen);
+    CHECK (listen.keyPressed (space));
+    CHECK_FALSE (listen.keyStateChanged (false));
+    CHECK (listen.isLit());
+    Kit::release (listen);
+    CHECK_FALSE (listen.isLit());
+    CHECK (presses == 2);
+    CHECK (releases == 2);
+}
+
+TEST_CASE ("Escape releases a keyboard audition once and ignores Space repeats until release")
+{
+    Kit kit;
+    staple::IconButton button ("Key Listen", staple::Icon::headphones);
+    kit.add (button, { 10, 10, 24, 24 });
+    int edges = 0;
+    plugkit::ui::detector::configureAudition (button, [&] (bool) { ++edges; });
+    const juce::KeyPress space (juce::KeyPress::spaceKey), escape (juce::KeyPress::escapeKey);
+    const auto idle = button.getDescription();
+    CHECK_FALSE (button.keyPressed (escape));
+    REQUIRE (button.keyPressed (space));
+    CHECK (button.getDescription().contains ("Escape"));
+    CHECK (button.keyPressed (escape));
+    CHECK (button.keyPressed (space));
+    CHECK_FALSE (button.isLit());
+    CHECK (button.getDescription() == idle);
+    CHECK (button.keyStateChanged (false));
+    CHECK (edges == 2);
+    CHECK (button.keyPressed (space));
+    CHECK (button.isLit());
+    CHECK (button.keyStateChanged (false));
+    CHECK (edges == 4);
+}
+
+TEST_CASE ("Hiding a parent or withdrawing an audition releases it until a fresh press")
+{
+    Kit kit;
+    juce::Component panel;
+    kit.add (panel, { 10, 10, 60, 60 });
+    staple::IconButton listen ("Key Listen", staple::Icon::headphones);
+    panel.addAndMakeVisible (listen);
+    listen.setBounds (0, 0, 24, 24);
+    int presses = 0, releases = 0;
+    plugkit::ui::detector::configureAudition (listen, [&] (bool down) { down ? ++presses : ++releases; });
+    Kit::press (listen);
+    REQUIRE (listen.isLit());
+    panel.setVisible (false);
+    CHECK_FALSE (listen.isLit());
+    panel.setVisible (true);
+    CHECK_FALSE (listen.isDown());
+    Kit::release (listen);
+    CHECK (presses == 1);
+    CHECK (releases == 1);
+
+    for (const bool bypass : { false, true })
+    {
+        REQUIRE (listen.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
+        CHECK_FALSE (plugkit::ui::detector::updateAuditionAvailability (listen, bypass, ! bypass));
+        CHECK_FALSE (listen.isLit());
+        CHECK (plugkit::ui::detector::updateAuditionAvailability (listen, false, false));
+        CHECK_FALSE (listen.isDown());
+        CHECK_FALSE (listen.keyStateChanged (false));
+    }
+    CHECK (presses == 3);
+    CHECK (releases == 3);
+}
+
 TEST_CASE ("A momentary IconButton is lit only while held, and reports its press and release")
 {
     Kit kit;
@@ -491,7 +643,7 @@ TEST_CASE ("An IconButton attached as a toggle is lit while on, or shows Off for
     CHECK_FALSE (bypass.isLit());
 }
 
-TEST_CASE ("A Band's Off button lights its translucent tint while hovered, more while pressed")
+TEST_CASE ("Actions reveal a surface on hover, toggles keep a footprint and disabled buttons ignore pointer state")
 {
     Kit kit;
     staple::IconButton bypass ("Bypass", staple::Icon::power);
@@ -500,15 +652,23 @@ TEST_CASE ("A Band's Off button lights its translucent tint while hovered, more 
     bypass.setToggleState (true, juce::dontSendNotification);
     kit.add (bypass, { 10, 10, 24, 24 });
     REQUIRE (bypass.isOff());
-    // The tint alone, on nothing, at the square's top middle, clear of the icon.
-    const auto tint = [&bypass] (bool highlighted, bool down) {
-        const auto image = harness::paintImage (24, 24, [&] (juce::Graphics& g) { bypass.paintButton (g, highlighted, down); });
-        return static_cast<int> (image.getPixelAt (12, 2).getAlpha());
+    staple::IconButton action ("Restart", staple::Icon::restart);
+    kit.add (action, { 40, 10, 24, 24 });
+    // Sample the surface above the icon and inside its border.
+    const auto tint = [] (staple::IconButton& button, bool highlighted, bool down = false) {
+        const auto image = harness::paintImage (24, 24, [&] (juce::Graphics& g) { button.paintButton (g, highlighted, down); });
+        return static_cast<int> (image.getPixelAt (12, 3).getAlpha());
     };
-    const auto rest = tint (false, false), hovered = tint (true, false), pressed = tint (false, true);
+    CHECK (tint (action, false) == 0);
+    CHECK (tint (action, true) > 0);
+    const int rest = tint (bypass, false);
     CHECK (rest > 0);
-    CHECK (hovered > rest);
-    CHECK (pressed > hovered);
+    CHECK (tint (bypass, true) > rest);
+    CHECK (tint (bypass, true, true) < tint (bypass, true));
+    bypass.setToggleState (false, juce::dontSendNotification);
+    CHECK (tint (bypass, false) > rest);
+    bypass.setEnabled (false);
+    CHECK (tint (bypass, true, true) == tint (bypass, false));
 }
 
 namespace

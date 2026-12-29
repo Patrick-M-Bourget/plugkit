@@ -234,6 +234,18 @@ def generate(header: Path) -> dict:
     # from the shipping header and preserving the authored explanations.
     data["color"]["tokens"] = [dict(token) for token in namespaces["colour"]["tokens"]]
 
+    # Keep the published typography examples aligned with the shipping scale.
+    type_sizes = {
+        "wordmark": "fs5", "title": "fs5", "body": "fs4", "section": "fs3",
+        "control": "fs3", "label": "fs2", "caption": "fs1",
+    }
+    for group in data["type"]["groups"]:
+        for style in group["styles"]:
+            if style["name"] in type_sizes:
+                style["fontSize"] = number_with_px(known[("size", type_sizes[style["name"]])])
+            if style["name"] == "wordmark":
+                style["fontWeight"] = 600  # HeaderBar::wordmarkFont uses Manrope SemiBold.
+
     value_by_name = {
         token["name"]: token["value"]
         for group in namespaces.values()

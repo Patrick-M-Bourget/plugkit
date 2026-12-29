@@ -36,6 +36,9 @@
 namespace staple::mainPanel
 {
 
+// Keep the small controls close to their labels beside a full-size wheel.
+inline constexpr int wheelSideCentreToLabel = 53, wheelExtraGap = 14;
+
 // A main knob's column (its 66 px face, the shadow and its name under it), the gap between two columns, the room
 // between a side control and the knobs (the hairline in its middle), and the slab's extra room beyond its padding, for
 // the » beside a knob's name.

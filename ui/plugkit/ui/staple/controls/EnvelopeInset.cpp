@@ -128,6 +128,15 @@ void EnvelopeInset::paint (juce::Graphics& g)
     // The envelope: from the floor at the left, through each handle in turn.
     juce::Path shape;
     shape.startNewSubPath (plot.getX(), plot.getBottom());
+    if (riseAt && ! parts.empty() && parts.front().kind == Part::Kind::rise)
+    {
+        const auto end = handleCentre (0);
+        for (int step = 1; step < 32; ++step)
+        {
+            const float t = static_cast<float> (step) / 32.0f;
+            shape.lineTo (juce::jmap (t, plot.getX(), end.x), juce::jmap (riseAt (t), plot.getBottom(), end.y));
+        }
+    }
     for (size_t i = 0; i < parts.size(); ++i)
         shape.lineTo (handleCentre (i));
     juce::Path filled (shape);
@@ -146,7 +155,7 @@ void EnvelopeInset::paint (juce::Graphics& g)
         const juce::Rectangle<float> caption { plot.getX() + static_cast<float> (i) * part, plot.getBottom() + 6.0f, part, 13.0f };
         const bool lit = hovered == i || dragging == i;
         namespace style = tokens::knob::refined;
-        g.setFont (refined ? font (style::labelSize - 1.0f, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
+        g.setFont (refined ? font (staple::tokens::size::fs1, Weight::medium).withExtraKerningFactor (style::labelTracking) : readoutLabelFont());
         g.setColour (refined ? colour::refinedLabel : lit ? colour::text1 : tokens::readout::label);
         g.drawText (refined ? parts[i].name.toUpperCase() : parts[i].name, caption, juce::Justification::centred, false);
         if (! lit)
@@ -198,6 +207,7 @@ void EnvelopeInset::mouseExit (const juce::MouseEvent&)
 
 void EnvelopeInset::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     dragging = handleAt (e.position);
     if (! dragging)
         return;
@@ -237,6 +247,7 @@ void EnvelopeInset::mouseUp (const juce::MouseEvent&)
 
 void EnvelopeInset::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     const auto which = handleAt (e.position);
     if (! which)
         return;

@@ -17,7 +17,9 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
     for (int block = 0; block < 64; ++block)
     {
         // Every setting moving every block, and blocks of every length.
-        engine.setSettings ({ .outputGainDb = 3.0 * (block % 17) - 24.0, .globalBypass = block % 5 == 4 });
+        engine.setSettings ({ .inputGainDb = -0.5 * (block % 12), .inputPan = 0.1 * (block % 10), .mix = (block % 5) / 4.0,
+                              .output = { .gainDb = 3.0 * (block % 17) - 24.0, .phaseInvert = block % 2 == 0 },
+                              .autoGain = true, .globalBypass = block % 5 == 4 });
         engine.process (channels, 2, block % 3 == 0 ? blockSize : 1 + (block * 37) % blockSize);
     }
 

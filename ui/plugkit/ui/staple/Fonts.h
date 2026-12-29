@@ -56,6 +56,11 @@ juce::Font readoutHeroValueFont();
 // letter-spaced tokens::size::capsTracking, drawn upper-cased in curveMain. The caller upper-cases the text.
 juce::Font captionFont();
 
+// Use the same proportional type on a Wheel and a wheel-sized numeric Knob.
+// Smaller controls keep a legible value with room for the unit below.
+juce::Font wheelValueFont (float diameter);
+juce::Font numericFaceFont (float diameter, float availableWidth);
+
 // The bundled typeface itself.
 juce::Typeface::Ptr typeface (Weight weight);
 

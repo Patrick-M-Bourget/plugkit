@@ -67,18 +67,18 @@ juce::Image drawn (float scale, const juce::ImageType& type, Paint&& paint)
 }
 
 // What a gradient fill of path from top at 0 to bottom at height draws.
-juce::Image gradientFilled (float scale, const juce::ImageType& type, const juce::Path& path, juce::Colour top, juce::Colour bottom)
+juce::Image gradientFilled (float scale, const juce::ImageType& type, const juce::Path& path, juce::Colour top, juce::Colour bottom, float startY)
 {
     return drawn (scale, type, [&] (juce::Graphics& g) {
-        g.setGradientFill (juce::ColourGradient::vertical (top, 0.0f, bottom, static_cast<float> (height)));
+        g.setGradientFill (juce::ColourGradient::vertical (top, startY, bottom, static_cast<float> (height)));
         g.fillPath (path);
     });
 }
 
 juce::Image cachedFilled (plugkit::ui::display::CachedGradientFill& fill, float scale, const juce::ImageType& type, const juce::Path& path, juce::Colour top,
-                          juce::Colour bottom, juce::Point<float> origin = {})
+                          juce::Colour bottom, juce::Point<float> origin = {}, float startY = 0.0f)
 {
-    return drawn (scale, type, [&] (juce::Graphics& g) { fill.fill (g, path, top, bottom, static_cast<float> (height), origin); });
+    return drawn (scale, type, [&] (juce::Graphics& g) { fill.fill (g, path, top, bottom, static_cast<float> (height), origin, startY); });
 }
 
 struct Renderer
@@ -95,10 +95,8 @@ struct Compared
     double largestRowMean = 0.0;
 };
 
-Compared compared (plugkit::ui::display::CachedGradientFill& fill, float scale, const juce::ImageType& type, const juce::Path& path, juce::Colour top, juce::Colour bottom,
-                   juce::Point<float> origin = {})
+Compared difference (const juce::Image& cached, const juce::Image& direct)
 {
-    const auto cached = cachedFilled (fill, scale, type, path, top, bottom, origin), direct = gradientFilled (scale, type, path, top, bottom);
     REQUIRE (cached.getBounds() == direct.getBounds());
     Compared result;
     for (int y = 0; y < cached.getHeight(); ++y)
@@ -118,6 +116,14 @@ Compared compared (plugkit::ui::display::CachedGradientFill& fill, float scale, 
             result.largestRowMean = std::max (result.largestRowMean, std::abs (static_cast<double> (sum)) / cached.getWidth());
     }
     return result;
+}
+
+Compared compared (plugkit::ui::display::CachedGradientFill& fill, float scale, const juce::ImageType& type, const juce::Path& path, juce::Colour top, juce::Colour bottom,
+                   juce::Point<float> origin = {}, float startY = 0.0f)
+{
+    const auto cached = cachedFilled (fill, scale, type, path, top, bottom, origin, startY);
+    const auto direct = gradientFilled (scale, type, path, top, bottom, startY);
+    return difference (cached, direct);
 }
 
 // The most a row may differ on average, in 8-bit steps, on type's renderer. Direct2D (Windows' native renderer) rounds
@@ -182,4 +188,30 @@ TEST_CASE ("A cached gradient fill off a whole device pixel draws the gradient f
     // At 125%, a graph half a pixel in starts part-way through a device pixel: no tile, so even a jagged edge is the
     // gradient fill's own, to the pixel.
     CHECK (compared (fill, 1.25f, native, jaggedArea(), translucentTop, translucentBottom, { 0.5f, 0.5f }).largest == 0);
+}
+
+TEST_CASE ("A spectrum fill rebuilds its tile when only the gradient start moves")
+{
+    static const juce::NativeImageType native;
+    plugkit::ui::display::CachedGradientFill fill;
+    for (const float start : { 0.0f, 0.45f * height, 0.45f * height, 0.0f })
+        checkClose (compared (fill, 2.0f, native, jaggedArea(), translucentTop, translucentBottom, {}, start), native);
+}
+
+TEST_CASE ("A cached spectrum gradient follows changes to the middle stop alone")
+{
+    static const juce::NativeImageType native;
+    plugkit::ui::display::CachedGradientFill fill;
+    const auto area = jaggedArea();
+    for (const double stop : { 0.6, 0.6, 0.3 })
+    {
+        auto gradient = juce::ColourGradient::vertical (translucentTop, 0.0f, translucentBottom, static_cast<float> (height));
+        gradient.addColour (stop, juce::Colour (0x12C3CCE6));
+        const auto direct = drawn (2.0f, native, [&] (juce::Graphics& g) {
+            g.setGradientFill (gradient);
+            g.fillPath (area);
+        });
+        const auto cached = drawn (2.0f, native, [&] (juce::Graphics& g) { fill.fill (g, area, gradient, {}); });
+        checkClose (difference (cached, direct), native);
+    }
 }

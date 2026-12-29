@@ -7,6 +7,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/KeyboardControl.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/ShowMenu.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/DragHandle.h"
 #include "plugkit/ui/staple/controls/HandlePainting.h"
@@ -108,6 +109,31 @@ TEST_CASE ("A choice chip shows its parameter's choice, titled with its name and
     }
     CHECK (items == TestProcessor::placementNames());
     CHECK (ticked == juce::StringArray { "Mid" });
+}
+
+TEST_CASE ("A dropdown starts at the current offered choice without editing the parameter")
+{
+    Editor host;
+    staple::ChoiceChip::Config config;
+    config.offered = [] { return std::vector<int> { 4, 3, 0 }; };
+    auto& chip = placementChip (host, config);
+    host.set (TestProcessor::placementId, 3.0f);
+    const int steps = host.history.undoSteps();
+    auto menu = chip.menu();
+    CHECK (plugkit::ui::prepareChoiceMenu (menu) == 2);
+    int index = 0;
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+    {
+        auto& row = it.getItem();
+        ++index;
+        CHECK (row.itemID == index);
+        CHECK (row.isTicked == (index == 2));
+    }
+    CHECK (index == 3);
+    CHECK (host.history.undoSteps() == steps);
+    host.set (TestProcessor::placementId, 1.0f);
+    auto filtered = chip.menu();
+    CHECK (plugkit::ui::prepareChoiceMenu (filtered) == 0);
 }
 
 TEST_CASE ("A pick from a choice chip writes its choice as one undo step, and the chip follows undo")
@@ -368,6 +394,9 @@ TEST_CASE ("A level ring fills its knob's lane from the bottom of its scale up t
     CHECK (r.knob.isInRingLane (lane));
     CHECK_FALSE (r.knob.isOnRing (lane));
     CHECK_FALSE (r.knob.hitTest (juce::roundToInt (lane.x), juce::roundToInt (lane.y)));
+    r.knob.mouseWheelMove (harness::mouseEvent (r.knob, lane), harness::wheelTurn());
+    CHECK_THAT (r.knob.getValue(), WithinAbs (0.0, 1.0e-6));
+    CHECK_FALSE (r.knob.isTooltipShown());
     CHECK (r.ring->shownDb() == -30.0);
     CHECK_FALSE (r.host.editorTick().rateHz() == 0);
 
@@ -518,6 +547,22 @@ struct Paired
 
 } // namespace
 
+TEST_CASE ("Live parameter ring activity preserves the editable depth and face")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.ring->setStyle (staple::ParameterRing::Style::hairline);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 50.0); }));
+    p.ring->setLiveAmount (0.25);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (0.25, 1.0e-9));
+    p.ring->setLiveAmount (1.2);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (1.0, 1.0e-9));
+    p.ring->setLiveAmount (-1.0);
+    CHECK_THAT (p.ring->liveAmount(), WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (p.ring->filled().getEnd(), WithinAbs (0.5, 1.0e-9));
+    CHECK (p.knob.getValue() == 0.0);
+}
+
 TEST_CASE ("A parameter ring fills a percent from its sweep's start, and a bipolar value from 12 o'clock either way")
 {
     SECTION ("Percent")
@@ -607,12 +652,81 @@ TEST_CASE ("Alt with the arrows on a knob steps its parameter ring, and the arro
     CHECK (p.host.value (TestProcessor::mixId) == ringNow);
 }
 
+TEST_CASE ("An enabled parameter ring keeps its readout and wheel when Auto disables only the face")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 50.0f);
+    p.host.settle();
+    p.knob.setEnabled (false);
+    const auto gain = p.knob.getValue();
+    const auto mix = p.ring->getValue();
+    const auto face = harness::mouseEvent (p.knob, p.knob.getFaceCentre());
+    const auto lane = harness::mouseEvent (p.knob, p.onLane());
+    p.knob.mouseWheelMove (face, harness::wheelTurn());
+    CHECK (p.ring->getValue() == mix);
+    CHECK (p.knob.getValue() == gain);
+    p.knob.mouseEnter (lane);
+    CHECK (p.knob.isTooltipOnRing());
+    CHECK (p.knob.tooltipTitle() == "Mix");
+    p.knob.mouseWheelMove (lane, harness::wheelTurn());
+    CHECK (p.ring->getValue() != mix);
+    CHECK (p.knob.getValue() == gain);
+    const auto changed = p.ring->getValue();
+    p.ring->setEnabled (false);
+    p.knob.mouseWheelMove (lane, harness::wheelTurn());
+    CHECK (p.ring->getValue() == changed);
+}
+
+TEST_CASE ("A ring drag crossing the face stays with the ring until hidden or cancelled")
+{
+    Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
+    p.host.set (TestProcessor::mixId, 70.0f);
+    p.host.settle();
+    const auto down = p.onLane();
+    const auto face = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, down, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, face, mods, down));
+    const auto saved = p.host.value (TestProcessor::mixId);
+    REQUIRE (saved < 70.0f);
+    REQUIRE (p.knob.isRingLit());
+    CHECK_FALSE (p.knob.isLit());
+    SECTION ("Hide then restore")
+    {
+        p.ring->setVisible (false);
+        p.ring->ringCommitTypedText ("15");
+        p.knob.mouseWheelMove (harness::mouseEvent (p.knob, down), harness::wheelTurn());
+        p.ring->setVisible (true);
+    }
+    SECTION ("Cancel the composite")
+    {
+        p.knob.cancelUserEdit();
+    }
+    CHECK_FALSE (p.knob.isRingLit());
+    const auto move = harness::mouseEvent (p.knob, face.translated (0, 10), mods, down);
+    p.knob.mouseDrag (move);
+    p.knob.mouseUp (move);
+    CHECK (p.host.value (TestProcessor::mixId) == saved);
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    p.dragLane (20.0f);
+    CHECK (p.host.value (TestProcessor::mixId) > saved);
+}
+
 TEST_CASE ("A disabled parameter ring takes no drag")
 {
     Paired p (TestProcessor::mixId, staple::ParameterRing::Fill::fromStart);
     p.host.set (TestProcessor::mixId, 20.0f);
     REQUIRE (p.host.settleUntil ([&] { return juce::approximatelyEqual (p.ring->getValue(), 20.0); }));
     p.ring->setEnabled (false);
+    CHECK_FALSE (p.knob.isOnRing (p.onLane()));
+    const auto face = p.knob.getFaceCentre();
+    const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+    const auto end = face.translated (0, -40);
+    p.knob.mouseDown (harness::mouseEvent (p.knob, face, mods));
+    p.knob.mouseDrag (harness::mouseEvent (p.knob, end, mods, face));
+    p.knob.mouseUp (harness::mouseEvent (p.knob, end, mods, face));
+    CHECK (p.host.value (TestProcessor::gainId) == 0.0f);
+    CHECK_FALSE (p.ring->isInteractive());
     p.dragLane (staple::tokens::knob::dragPixels / 4.0f);
     CHECK (p.host.value (TestProcessor::mixId) == 20.0f);
 }
@@ -783,6 +897,11 @@ TEST_CASE ("A range ring hangs below its knob's value or centres on it, as place
     ring->setValue (6.0);
     ring->setActive (true);
     host.add (std::move (made), { 40, 40, 110, 110 });
+    // Like Gate1's Threshold, mount the ring over the knob before sending pointer events.
+    CHECK_FALSE (ring->isInteractive());
+    host.layer.addAndMakeVisible (*ring);
+    ring->setBounds (knob.getBounds());
+    REQUIRE (ring->isInteractive());
 
     using Placement = staple::RangeRing::Placement;
     CHECK (ring->getPlacement() == Placement::fromValue);
@@ -871,4 +990,32 @@ TEST_CASE ("A hidden parameter ring takes no Alt arrows or Alt drag from its kno
     CHECK (p.ring->ringTakesAltDrag());
     p.host.press (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::altModifier, 0));
     CHECK (p.host.value (TestProcessor::mixId) > 50.0f);
+}
+
+TEST_CASE ("A delayed menu choice checks current availability and offered values before writing")
+{
+    Editor host;
+    bool available = true;
+    std::vector<int> offered { 0, 3, 4 };
+    staple::ChoiceChip::Config config;
+    config.offered = [&] { return offered; };
+    config.available = [&] { return available; };
+    auto& chip = placementChip (host, config);
+    const int steps = host.history.undoSteps();
+    auto pending = harness::actionOf (chip.menu(), "Side");
+    REQUIRE (pending != nullptr);
+
+    // The host can change routing or sample rate before the next editor tick.
+    available = false;
+    pending();
+    CHECK (host.value (TestProcessor::placementId) == 0.0f);
+    CHECK (host.history.undoSteps() == steps);
+    available = true;
+    offered.pop_back();
+    pending();
+    CHECK (host.value (TestProcessor::placementId) == 0.0f);
+    CHECK (host.history.undoSteps() == steps);
+    chip.pick (3);
+    CHECK (host.value (TestProcessor::placementId) == 3.0f);
+    CHECK (host.history.undoSteps() == steps + 1);
 }

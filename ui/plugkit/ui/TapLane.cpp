@@ -1,4 +1,5 @@
 #include "TapLane.h"
+#include "ShowMenu.h"
 
 #include "plugkit/ui/SetTogether.h"
 #include "plugkit/ui/staple/Help.h"
@@ -167,7 +168,7 @@ juce::PopupMenu TapLane::patternMenu()
 
 void TapLane::showPatternMenu()
 {
-    patternMenu().showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+    showMenu (patternMenu(), *this, juce::PopupMenu::Options().withMousePosition(),
                                  [safe = juce::Component::SafePointer<TapLane> (this)] (int id) {
                                      if (safe == nullptr)
                                          return;

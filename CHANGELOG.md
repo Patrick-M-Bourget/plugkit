@@ -4,8 +4,21 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ## Unreleased
 
+- Spectral analysis prepares the radix-2 complex roots at construction and processes consecutive butterfly pairs together. This removes trigonometric calls from the audio callback.
+
+- Gated and adaptive hum detectors now integrate a full mains cycle at high sample rates. This reduces phase-dependent false opening and closing. The detector response at 50/60 Hz now takes 20/16.7 ms per read. Both banks reuse settled notch designs.
+
 ### Added
-- Drum-bleed validation harness (#500): deterministic seeded fixtures (snare/hat/kick stems and known-ratio/known-offset mixtures), a reproducibility manifest with strict parse and authorization fields, event matching, scoring and gates, an offline render command (`bleed-render`) and 30 harness tests (#500)
+- Drum-bleed validation harness: deterministic seeded fixtures, an authorization manifest, event matching and scoring, and the offline `bleed-render` command (#514).
+
+- GateStage supports opt-in response styles and EnvelopeInset can draw a custom rise. Existing consumers keep the Classic response.
+
+- Added optional PresetData callbacks for non-parameter settings in user presets, A/B comparisons, undo, redo and host sessions.
+- Added NoiseView with live spectrum, independent saved and capture overlays, harmonic markers, optional confidence and a Gallery specimen.
+
+- `SpectralDenoiseStage::prepareUpdates` keeps latency fixed during profile changes. `NoiseProfileExchange` hands off learned measurements and immutable snapshots. `NoiseProfileCodec` validates portable V1 profiles.
+
+- `plugkit::dynamics::NoiseProfileLearner` measures a three-second noise-only interval for the spectral denoiser. A rejected or cancelled measurement leaves the accepted profile intact.
 
 - `plugkit::dynamics::DeHumStage.h`: the static notch bank (static de-hum): one finite-depth matched notch per harmonic of a fundamental, applied to every channel the same way, the depth gliding on the run grid, bypass bit for bit ([#477](https://github.com/Patrick-M-Bourget/plugkit/issues/477))
 - `plugkit::dynamics::GatedDeHumStage.h`: the gated de-hum (dynamic de-hum): the same notch bank, with a Goertzel detector per slot (256-sample window, one-pole read, hysteresis) that closes a slot's notch — the depth glides to 0 — when the read rises above the noise profile, and re-engages when it falls back below it; shared bank profile, zero latency, bit-for-bit silent at the off state ([#478](https://github.com/Patrick-M-Bourget/plugkit/issues/478))
@@ -14,7 +27,12 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ### Changed
 
+- Noise1 redraws less of its spectrum, and Reverb1 and shared control panels skip invisible detail ([#668](https://github.com/Patrick-M-Bourget/plugkit/pull/668)).
+
 ### Fixed
+
+- Reverb Decay moves smoothly between feedback gain updates, reducing extra tones during automation ([#666](https://github.com/Patrick-M-Bourget/plugkit/pull/666)).
+- Arc sliders now accept clicks across the twelve o’clock position, including the ends of the arc. ([#651](https://github.com/Patrick-M-Bourget/plugkit/pull/651))
 - `plugkit::dynamics::AdaptiveDeHumStage.h` (P4): the winner-less scan return now resets the confidence state — the meter reported a stale 1.0 through exact digital silence and the three-consecutive-window requirement survived the gap, so when a new tone returned the track moved straight toward it on the first window; the return now sets confidence to 0, resets the consecutive-window counter and the accumulated power, and the track re-earns its move after the silence ([#480](https://github.com/Patrick-M-Bourget/plugkit/issues/480))
 - `plugkit::dynamics::AdaptiveDeHumStage.h` (P4): the latency default is now zero — the detector, the track and the notches all run on the same (in-place) audio, so a stage that adds no delay by default reports zero latency; the delay line is still configurable at construction (a consumer needing the vendor-documented archival fixed processing delay — ~2,000 ms — passes it explicitly), kept through bypass, and `latencySamples()` still reports the configured latency either way ([#480](https://github.com/Patrick-M-Bourget/plugkit/issues/480))
 - `plugkit::dynamics::SpectralDenoiseStage.h` (P5): the virtual positions [0, hopSize) are now suppressed at emission — the first window's reconstruction spreads the spectral processing beyond its true extent, so audio before the declared latency carried a −32.2 dBFS smear (active profile, 1 kHz sine, 48 kHz) instead of silence; the pre-latency output is now exactly zero with an active profile, while the ring slots are still cleared and the impulse tests still reconstruct at full amplitude ([#481](https://github.com/Patrick-M-Bourget/plugkit/issues/481))
@@ -23,6 +41,7 @@ Changes from this development line onward are recorded here. Earlier history rem
 - `plugkit::dynamics::SpectralDenoiseStage.h` (P5): the first analysis window is now zero-padded to cover the preceding half-window — the ring is primed with `hopSize_` virtual zeros before the first sample, so window 0 covers the virtual zeros plus the first half window (audio position 0 sits at ring position `hopSize_`), and an impulse at the first sample reconstructs at full amplitude (0.000 before); the output keeps the same one-window latency ([#481](https://github.com/Patrick-M-Bourget/plugkit/issues/481))
 - `plugkit::dynamics::SpectralDenoiseStage.h` (P5): the gain computer now restores the negative-frequency bins as exact conjugates of the scaled positive bins (DC and Nyquist real) instead of leaving the original unscaled negative half — the spectrum stays Hermitian and the inverse FFT gives a real, phase-preserving output, so a bin-centred tone is attenuated far past the ~6.02 dB the broken symmetry allowed; the floor magnitude is now clamped to the input magnitude, so a signal at or below the floor passes through untouched instead of being amplified to the floor (measured ~3.3× amplification before, ~1.00× after); any hop that is not exactly windowSize/2 is rejected at settings time (hop = window/4 and hop = window were both accepted) ([#481](https://github.com/Patrick-M-Bourget/plugkit/issues/481))
 - `plugkit::dynamics::AdaptiveDeHumStage.h` (P4): the detector, track and notches now all run on the delayed audio (the detectors listened to the live input while the notches were applied to the delayed audio, so the track followed a frequency 2 s ahead of the audio being processed — a sweep was attenuated by only 0.11 dB; now the sweep is attenuated by ~7.9 dB in the tail); the confidence is now the peak's prominence over the broadband median of the other bins (zero at 15×, one at 50×) gated by three consecutive confident windows — white noise scores 0.0 % of windows at or above the 0.5 floor (76 % before); and reads that are effectively silence (under −80 dB) are skipped — no profile write, no gate update — so the delay line's fill never teaches the profile silence or disengages the notches ([#480](https://github.com/Patrick-M-Bourget/plugkit/issues/480))
+- The EQ slope menu now keeps the selected value checked after a parameter round trip, including 30 dB/oct. ([#652](https://github.com/Patrick-M-Bourget/plugkit/pull/652))
 
 <!-- Release entry template:
 ## [vMAJOR.MINOR.PATCH] - YYYY-MM-DD

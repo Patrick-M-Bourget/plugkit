@@ -4,6 +4,7 @@
 
 #include "CachedLayer.h"
 #include "Fonts.h"
+#include "LookAndFeel.h"
 #include "Tokens.h"
 
 #include <algorithm>
@@ -116,7 +117,26 @@ float readoutCardWidth (const juce::String& title, const juce::String& value)
     return static_cast<float> (text + 2 * readoutCard::paddingSide);
 }
 
-void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value, bool light)
+namespace
+{
+void paintReadoutSurface (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour fill, juce::Colour edge)
+{
+    g.setColour (fill);
+    g.fillRoundedRectangle (box, size::r2);
+    g.setColour (edge);
+    g.drawRoundedRectangle (box.reduced (0.5f), size::r2, 1.0f);
+}
+} // namespace
+
+void drawReadoutCardBackground (juce::Graphics& g, juce::Rectangle<float> box, const juce::Component& owner, juce::Colour accent)
+{
+    if (accent.isTransparent())
+        accent = LookAndFeel::accent (owner, colour::text1);
+    paintReadoutSurface (g, box, LookAndFeel::surface (owner, colour::refinedFaceMid), accent.withAlpha (0.28f));
+}
+
+void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce::String& title, const juce::String& value,
+                      bool light, const juce::Component* owner)
 {
     if (light)
     {
@@ -136,10 +156,10 @@ void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce:
         return;
     }
     drawSoftShadow (g, box, size::r2, tokens::shadow::shadow1);
-    g.setColour (colour::menu);
-    g.fillRoundedRectangle (box, size::r2);
-    g.setColour (colour::line2);
-    g.drawRoundedRectangle (box.reduced (0.5f), size::r2, 1.0f);
+    if (owner)
+        drawReadoutCardBackground (g, box, *owner);
+    else
+        paintReadoutSurface (g, box, colour::menu, colour::line2);
 
     auto text = box.withTrimmedTop (readoutCard::paddingTop).reduced (readoutCard::paddingSide, 0.0f);
     g.setFont (readoutLabelFont());
@@ -148,7 +168,7 @@ void drawReadoutCard (juce::Graphics& g, juce::Rectangle<float> box, const juce:
     if (value.isNotEmpty())
     {
         g.setFont (readoutValueFont());
-        g.setColour (tokens::readout::value);
+        g.setColour (owner ? LookAndFeel::ink (*owner, tokens::readout::value) : tokens::readout::value);
         g.drawText (value, text.removeFromTop (readoutCard::valueLine), juce::Justification::centred, false);
     }
 }

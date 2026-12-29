@@ -5,9 +5,10 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
-#include "plugkit/ui/TimeEffectView.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
@@ -278,6 +279,20 @@ TEST_CASE ("Freeze uses the same click and hold gesture on a named toolbar icon"
 
 }
 
+TEST_CASE ("Linked Freeze updates describe the latch and release without writing back")
+{
+    Editor host;
+    auto& button = host.add (std::make_unique<staple::IconButton> ("Freeze", staple::Icon::freeze), { 10, 10, 26, 26 });
+    int writes = 0;
+    plugkit::ui::timeEffect::bindFreeze (button, "Hold the tail.", true, [&] (bool) { ++writes; });
+    CHECK (staple::helpTextOf (button).contains ("Latched"));
+    CHECK (button.getDescription() == staple::helpTextOf (button));
+    plugkit::ui::timeEffect::showFreeze (button, false);
+    CHECK (staple::helpTextOf (button).startsWith ("Hold the tail."));
+    CHECK (button.getDescription() == staple::helpTextOf (button));
+    CHECK (writes == 0);
+}
+
 TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo step and follows the host")
 {
     Editor host;
@@ -285,6 +300,10 @@ TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo s
     auto& sw = host.add (std::make_unique<staple::SegmentedSwitch> (host.parameter (TestProcessor::placementId)),
                          { 10, 10, 400, staple::SegmentedSwitch::height });
     CHECK (sw.getTitle() == "Stereo Placement");
+    const auto track = [&] { return sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (6, 5); };
+    CHECK (track().getAlpha() > 0);
+    sw.setNavigation (true);
+    CHECK (track().getAlpha() == 0);
     CHECK (sw.segment (2).getTitle() == TestProcessor::placementNames()[2]);
     const int steps = history.undoSteps();
 
@@ -297,6 +316,48 @@ TEST_CASE ("A segmented switch on a choice parameter writes a pick as one undo s
 
     host.set (TestProcessor::placementId, 4.0f);
     CHECK (host.settleUntil ([&] { return sw.chosen() == 4; }));
+}
+
+TEST_CASE ("A segmented switch inherits the editor surface and dims its selection when disabled")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    staple::LookAndFeel look;
+    look.setRefinedSurfaces (true);
+    look.setColour (staple::LookAndFeel::fillId, juce::Colour (0xff124829));
+    staple::SegmentedSwitch sw ("View", { "Trail", "Field" }, [] (int) {});
+    sw.setLookAndFeel (&look);
+    sw.setSize (200, staple::SegmentedSwitch::height);
+    const auto face = [&] { return sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (16, sw.getHeight() / 2); };
+    // View navigation is transparent. A choice on the same control uses a quiet track.
+    CHECK (face().getAlpha() == 0);
+    sw.setNavigation (false);
+    const auto enabled = face();
+    CHECK (enabled.getGreen() > enabled.getRed() + 20);
+    sw.setEnabled (false);
+    CHECK (face().getAlpha() < enabled.getAlpha());
+    sw.setLookAndFeel (nullptr);
+}
+
+TEST_CASE ("The segmented switch accent sits below the active label and follows selection")
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    staple::SegmentedSwitch sw ("View", { "Level", "Detector" }, [] (int) {});
+    sw.setRefined (true);
+    sw.setSize (sw.idealWidth(), staple::SegmentedSwitch::height);
+    sw.setColour (staple::LookAndFeel::accentId, juce::Colours::limegreen);
+    const auto hasAccent = [&] (int index, bool top = false) {
+        const auto area = sw.segment (index).getBounds();
+        const auto pixel = sw.createComponentSnapshot (sw.getLocalBounds()).getPixelAt (
+            area.getCentreX(), top ? area.getY() : area.getBottom() - 1);
+        return pixel.getGreen() > pixel.getRed() + 60;
+    };
+    CHECK (hasAccent (0));
+    CHECK_FALSE (hasAccent (0, true));
+    CHECK_FALSE (hasAccent (1));
+    sw.setChosen (1);
+    CHECK_FALSE (hasAccent (0));
+    CHECK (hasAccent (1));
+    CHECK_FALSE (hasAccent (1, true));
 }
 
 TEST_CASE ("A segmented switch on plain choices calls picked and shows what its owner sets")

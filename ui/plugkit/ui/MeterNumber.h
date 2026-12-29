@@ -6,6 +6,7 @@
 // Out). The number has no unit: the meter's label under it names what it is.
 
 #include <juce_graphics/juce_graphics.h>
+#include <optional>
 
 namespace plugkit::ui
 {
@@ -18,6 +19,6 @@ inline constexpr int meterNumberHeight = 14, meterNumberGap = 2;
 juce::String meterNumberText (double value);
 
 // Draws text centred in area, the row above a meter's bar, in the meters' number font and colour (fs1, text2).
-void paintMeterNumber (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text);
+void paintMeterNumber (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text, std::optional<juce::Colour> ink = {});
 
 } // namespace plugkit::ui

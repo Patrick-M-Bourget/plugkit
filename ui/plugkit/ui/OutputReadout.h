@@ -17,8 +17,8 @@ namespace plugkit::ui
 // silent bottom (comp1's) leaves silentDb out.
 juce::String outputReadoutText (double db, double silentDb = -std::numeric_limits<double>::infinity());
 
-// The footer's Output readout: a FooterReadout titled "Output", shrinking to "OUT", showing Output Gain, plus Auto
-// Gain's estimate while Auto Gain is on, as text the plugin sets (outputReadoutText) on its editor's tick. Its popover is
+// Both footer readouts show the editable trim. Auto Gain is reported separately in help.
+// The Output popover is
 // the plugin's output popover. It is not applied while Global Bypass is on.
 //
 // makeDraggable lets a drag, the up and down keys and a double-click (0 dB) move Output Gain, as eq1's does (eq1#242):
@@ -26,11 +26,23 @@ juce::String outputReadoutText (double db, double silentDb = -std::numeric_limit
 class OutputReadout final : public FooterReadout
 {
 public:
-    OutputReadout();
+    explicit OutputReadout (bool input = false);
+    void showDirection() { setInlineLabel (isInput ? "In" : "Out"); }
+
+    // Allow two signed digits and the silent bottom without moving neighbouring controls.
+    int preferredWidth() const;
+    void setMonitorActive (bool active);
+    bool hasMonitorSlot() const { return monitorSlot; }
+    bool monitorActive() const { return monitoring; }
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
     // Draggable as Output Gain, with a tooltip saying so (FooterReadout::makeDraggable).
     void makeDraggable();
     KeyboardSlider& outputGain() { return setting(); }
+
+private:
+    bool isInput, monitoring = false, monitorSlot = false;
+
 };
 
 } // namespace plugkit::ui

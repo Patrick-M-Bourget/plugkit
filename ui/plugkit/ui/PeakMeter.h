@@ -60,9 +60,16 @@ public:
         // The held number's colour for a held level; text1, or meterClip above 0 dB, unless given (limiter1's is meter1,
         // green, while the held peak stays under the Ceiling).
         std::function<juce::Colour (double heldDb)> numberColour;
+        bool showUnit = false;
+        juce::String rowLabel;
+        // A non-consuming snapshot taken once on the editor tick, before both views read it.
+        std::function<double (int channel)> peakDb;
+        std::function<bool()> truePeak;
     };
 
     PeakMeter (std::vector<std::unique_ptr<LevelReading>> readings, const juce::String& name, Config config);
+
+    PeakMeter (const juce::String& name, Config config) : PeakMeter ({}, name, std::move (config)) {}
 
     // A bar per member of Record, from history; a level's floor is its lowDb, a reduction's 0.
     template <typename Record>
@@ -72,11 +79,13 @@ public:
     }
     ~PeakMeter() override;
 
+    // Use the same ceiling tolerance on standing and horizontal limiters.
+    static juce::Colour ceilingColour (double heldDb, double ceilingDb);
+
     const Config& config() const { return settings; }
 
-    // A level meter's scale, picked by its owner (plugkit#396, after Pro-L 2's meter scale menu; limiter1's lying meters
-    // in Compact). loudness asks the owner to show loudness in place of the peaks (its LoudnessPanel's); the meter only
-    // reports it. Give the meter the widest scale's lowDb at construction: its bars rest there.
+    // The owner chooses a scale and handles any request to display loudness in place of peaks.
+    // Construct the meter with the widest scale's lowDb so the bars can rest there.
     struct Scale
     {
         juce::String name;
@@ -88,7 +97,9 @@ public:
     static juce::StringArray scaleNames (const std::vector<Scale>& scales);
     // Sets a level meter's scale: its range, its labels' step and offset (a reduction meter ignores it).
     void setScale (const Scale& scale);
-    int bars() const { return static_cast<int> (shown.size()); }
+    // The first lane is the mono signal. A format change clears stale held peaks.
+    void setMono (bool mono);
+    int bars() const { return monoInput ? 1 : static_cast<int> (shown.size()); }
     // A bar's level as shown, and its held-peak tick.
     double shownDb (int bar) const { return shown[static_cast<size_t> (bar)]; }
     double tickDb (int bar) const { return ticks[static_cast<size_t> (bar)]; }
@@ -96,6 +107,8 @@ public:
     double heldDb() const { return held; }
     juce::String numberText() const;
     void reset();
+    juce::String unit() const;
+    void shareResetWith (PeakMeter& other) { other.resetSerial = resetSerial; }
 
     // How far along the scale a level reaches: 0 at lowDb (a reduction's 0 dB) to 1 at highDb (a reduction's lowDb).
     double position (double db) const;
@@ -120,7 +133,8 @@ private:
     {
         std::vector<std::unique_ptr<LevelReading>> readings;
         for (const auto member : members)
-            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? config.lowDb : 0.0));
+            readings.push_back (std::make_unique<ShownLevel<Record>> (history, member, config.kind == Kind::level ? plugkit::levelFloorDb : 0.0,
+                                                                      std::numeric_limits<double>::infinity(), false));
         return readings;
     }
 
@@ -130,11 +144,16 @@ private:
     juce::String describe() const;
     bool lying() const { return settings.orientation == Orientation::lying; }
     bool reduction() const { return settings.kind == Kind::reduction; }
-    double rest() const { return reduction() ? 0.0 : settings.lowDb; }
+    // A zoom changes only the bar scale. Never latch the bottom of a previous scale as a peak.
+    double rest() const { return reduction() ? 0.0 : plugkit::levelFloorDb; }
 
     std::vector<std::unique_ptr<LevelReading>> readings;
     Config settings;
     std::vector<double> shown, ticks, tickHeldFor;
+    void clearHold();
+    std::shared_ptr<unsigned> resetSerial = std::make_shared<unsigned> (0);
+    unsigned lastReset = 0;
+    bool readsTruePeak = false, monoInput = false;
     double held;
     bool moving = false;
 };

@@ -14,7 +14,7 @@ namespace size = tokens::size;
 
 LabelledKnob::LabelledKnob (juce::RangedAudioParameter& p, const juce::String& labelText, float diameter, Reading r,
                             const juce::String& hintText)
-    : parameter (p), dial (diameter, p.getName (64)), attachment (p, dial), label (labelText), hint (hintText),
+    : parameter (&p), dial (diameter, p.getName (64)), attachment (std::in_place, p, dial), label (labelText), hint (hintText),
       reading (std::move (r)), accent (colour::curveMain)
 {
     setName (p.getName (64));
@@ -32,16 +32,31 @@ LabelledKnob::LabelledKnob (juce::RangedAudioParameter& p, const juce::String& l
     setHelp (*this, hint);
 }
 
+void LabelledKnob::retarget (juce::RangedAudioParameter& next, Reading format)
+{
+    if (parameter == &next) return;
+    dial.cancelUserEdit();
+    attachment.reset();
+    parameter = &next;
+    reading = std::move (format);
+    setName (next.getName (64));
+    setTitle (getName());
+    dial.setName (getName());
+    dial.setTitle (getName());
+    attachment.emplace (next, dial);
+    repaint();
+}
+
 juce::String LabelledKnob::valueText() const
 {
     if (off != nullptr && off())
         return "Off";
     if (text != nullptr)
         return text();
-    const double plain = parameter.convertFrom0to1 (parameter.getValue());
+    const double plain = parameter->convertFrom0to1 (parameter->getValue());
     if (reading != nullptr)
         return reading (plain);
-    return parameter.getText (parameter.getValue(), 64);
+    return parameter->getText (parameter->getValue(), 64);
 }
 
 void LabelledKnob::setHint (const juce::String& newHint)
@@ -57,6 +72,14 @@ void LabelledKnob::setAccent (juce::Colour colour)
     accent = colour;
     dial.setArcColour (colour);
     repaint();
+}
+
+void LabelledKnob::alignInColumn (juce::Rectangle<int> column, int faceCentreY, int labelY)
+{
+    const int side = dial.getIdealSize();
+    const int top = faceCentreY - side / 2;
+    setLabelGap (labelY - top - side);
+    setBounds (column.getX(), top, column.getWidth(), idealHeight());
 }
 
 void LabelledKnob::resized()

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlugKit · Performance</title>
+<style>
+:root{color-scheme:dark;--muted:#a6b1bd;--line:#30363e;--mint:#74ddbc}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1120px;padding:5vh 4vw;background:#101317;color:#f2f4f7;font:15px/1.55 system-ui;font-variant-numeric:tabular-nums}
+header,nav,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.045em;margin:18px 0 0}
+h2{font-size:18px;margin:0}
+p{color:var(--muted);margin:5px 0 18px}
+small,.caps{font:600 11px system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+.brand{color:var(--mint);font-weight:650;letter-spacing:.035em}
+button,select,summary{cursor:pointer;font:inherit}
+button,select{font-size:13px;padding:8px 13px;border:1px solid var(--line);border-radius:9px;color:#dae1e8;background:#191d23}
+button:hover,select:hover{border-color:var(--muted)}
+button[aria-pressed=true]{color:var(--mint);background:#20352f;border-color:#366354}
+nav{gap:6px;margin:26px 0 22px}
+select{margin-left:auto}
+section{padding:22px;background:#171b20;border-radius:16px}
+.row{display:grid;grid-template-columns:115px 1fr 104px 92px;border-top:1px solid var(--line);padding:13px 0}
+.row span:nth-child(n+3){text-align:right}
+.track{background:#282e35;border-radius:5px}
+.bar{height:9px;border-radius:5px;background:linear-gradient(90deg,#499c98,var(--mint))}
+strong{font-weight:600}
+.up{color:#ffc27a}.down{color:var(--mint)}
+#message{margin:0;color:#ffcb87}
+footer{padding:16px 0;font-size:13px;color:var(--muted)}
+details{border-top:1px solid var(--line);padding:12px 0;overflow:auto}
+table{border-collapse:collapse;width:100%;font:13px/2 system-ui;text-align:left;white-space:nowrap}
+td,th{padding-right:16px}
+@media(max-width:620px){.row{grid-template-columns:70px 1fr 72px 58px;font-size:12px;gap:6px}section{padding:12px}select{margin:0}button{padding:7px}}
+</style>
+<header><span class="brand">PlugKit &nbsp; / &nbsp; Engineering</span><div>
+<button id="load">Compare with JSON</button> <input type="file" accept=".json" hidden id="file">
+<button id="save">Save JSON ↓</button></div></header>
+<h1>Performance baseline</h1><p id="context"></p>
+<nav id="metrics" aria-label="Metric"><select id="stat" aria-label="Statistic"><option value="mean">Mean</option><option value="p95">95th percentile</option></select></nav>
+<p id="message" role="status"></p>
+<section><h2 id="title"></h2><p id="note"></p>
+<div class="row caps"><span>Plugin</span><span>Relative cost</span><span>Value</span><span>Change</span></div>
+<div id="rows"></div>
+<footer><span id="reference"></span><button hidden id="clear">Clear comparison</button></footer></section>
+<footer>Default preset · Stereo · 48 kHz · 128 samples · Release<span>Lower values cost less</span></footer>
+<details><summary>Measurements and source revisions</summary>
+<table><thead><tr><th>Plugin</th><th>Product</th><th>PlugKit</th><th>Editor</th><th>Samples for selected metric</th></tr></thead><tbody id="raw"></tbody></table>
+<p>+ marks local changes. Revisions describe the source checkouts at capture. Rebuild all targets after changing sources. Each row shows the median of fresh process runs. Bars scale to the largest current value. Change compares with an imported snapshot on the same CPU and OS. Unpaired runs can vary with system load.</p></details>
+<script type="application/json" id="data">__SNAPSHOT__</script>
+<script>
+const $ = id => document.getElementById(id)
+const snapshot = JSON.parse($('data').textContent)
+const metrics = {
+  active_pct: ['Active CPU','%','Calling thread as a share of the audio block budget. Each window averages 25 blocks. Background workers are excluded.'],
+  bypass_pct: ['Bypass CPU','%','Host bypass callback with audio flowing. Includes any processing needed to maintain state.'],
+  paint_ms: ['Editor paint',' ms','Calling-thread time for a forced full redraw at 2×. Normal redraws can cover smaller areas.'],
+  peak_bytes: ['Peak memory',' MiB','Peak resident size of the entire probe process through editor rendering, including the 2× image and frameworks.']
+}
+const describe = s => [s.machine,'macOS '+s.os,new Date(s.captured).toLocaleString()].join(' · ')
+$('context').textContent = describe(snapshot)+' · '+snapshot.products[0].samples.length+' runs per plugin'
+let key = 'active_pct', previous = null
+function samples(row) {
+  return row.samples.map(s => key === 'peak_bytes' ? s[key]/1048576 : s[key][$('stat').value])
+}
+function median(row) {
+  const a = samples(row).sort((a,b)=>a-b), mid = Math.floor(a.length/2)
+  return (a[mid]+a[a.length-1-mid])/2
+}
+function add(parent,tag,value,cls='') {
+  const node = document.createElement(tag)
+  node.textContent = value
+  node.className = cls
+  parent.append(node)
+  return node
+}
+function draw() {
+  const [name,unit,note] = metrics[key]
+  const format = x => x.toFixed(key==='peak_bytes'?1:3)
+  $('stat').hidden = key==='peak_bytes'
+  $('title').textContent = name
+  $('note').textContent = note
+  $('rows').replaceChildren()
+  $('raw').replaceChildren()
+  $('clear').hidden = !previous
+  $('reference').textContent = previous ? 'Compared with '+describe(previous) : 'Save JSON to compare this baseline with a later run.'
+  for(const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',b.dataset.key===key)
+  const sorted = [...snapshot.products].sort((a,b)=>median(b)-median(a))
+  const max = median(sorted[0]) || 1
+  for(const row of sorted) {
+    const value = median(row)
+    const base = previous?.products.find(r=>r.product===row.product)
+    const change = base && median(base)>0 ? (value/median(base)-1)*100 : null
+    const line = add($('rows'),'div','','row')
+    add(line,'strong',row.product)
+    add(add(line,'div','','track'),'div','','bar').style.width = value/max*100+'%'
+    add(line,'span',format(value)+unit)
+    add(line,'span',change===null?'—':(change>0?'+':'')+change.toFixed(1)+'%',change>0?'up':change<0?'down':'')
+    const tr = add($('raw'),'tr','')
+    for(const text of [row.product,row.revision,row.kit,row.samples[0].size.join(' × '),samples(row).map(format).join(' · ')]) add(tr,'td',text)
+  }
+}
+for(const [id,[name]] of Object.entries(metrics)){
+  const b = add($('metrics'),'button',name)
+  b.dataset.key = id
+  b.onclick = ()=>{key=id;draw()}
+}
+$('metrics').append($('stat'))
+$('stat').onchange = draw
+$('save').onclick = ()=>{
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}))
+  link.download = 'plugkit-'+snapshot.captured.slice(0,19).replaceAll(':','-')+'.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+$('clear').onclick = ()=>{previous=null;$('message').textContent='';draw()}
+$('load').onclick = ()=>$('file').click()
+$('file').onchange = async e=>{
+  const file = e.target.files[0]
+  if(!file) return
+  e.target.value=''
+  try {
+    const s = JSON.parse(await file.text())
+    const valid = v=>Number.isFinite(v)&&v>=0
+    if(s.version!==snapshot.version || s.machine!==snapshot.machine || s.os!==snapshot.os ||
+       !Array.isArray(s.products) || !s.products.some(r=>snapshot.products.some(p=>p.product===r.product)) ||
+       !s.products.every(r=>Array.isArray(r.samples)&&r.samples.length&&r.samples.every(x=>
+          valid(x.peak_bytes)&&['active_pct','bypass_pct','paint_ms'].every(k=>valid(x[k].mean)&&valid(x[k].p95))))) throw Error()
+    previous=s
+    $('message').textContent=''
+    draw()
+  } catch { $('message').textContent='Choose a PlugKit snapshot with overlapping products from the same CPU and OS.' }
+}
+draw()
+</script></html>

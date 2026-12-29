@@ -42,12 +42,11 @@ void scale (BiquadCoefficients& section, double factor)
 void scale (Cascade& cascade, double factor) { scale (cascade.sections[0], factor); }
 
 // Bell: (s^2 + s A/Q + 1) / (s^2 + s/(A Q) + 1) with A = 10^(Gain/40), the gain of half the Gain.
-// A cut is the inverse of the boost of the same size, whose high-Q poles the matched z-transform
-// follows well.
+// A cut is the inverse of the boost of the same size.
 Cascade designBell (const ShapeParameters& p, double sampleRate)
 {
     const double a = decibelsToGain (std::abs (p.gain) / 2.0);
-    const auto boost = matchSection ({ 1.0, a / p.q, 1.0, 1.0, 1.0 / (a * p.q), 1.0 }, p.frequency, sampleRate);
+    const auto boost = matchBellBoost (p.frequency, sampleRate, a, p.q);
     Cascade cascade;
     add (cascade, p.gain >= 0.0 ? boost : inverse (boost));
     return cascade;

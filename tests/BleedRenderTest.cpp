@@ -195,6 +195,7 @@ TEST_CASE ("A fresh render exits 0 and its verify exits 0, recording the fixture
     CHECK (manifest.at ("annotations") == "0:snare,24000:snare");
     CHECK (manifest.at ("gate-settings").find ("Gate on") != std::string::npos);
     CHECK (manifest.at ("gate-settings").find ("lookahead off") != std::string::npos);
+    CHECK (manifest.at ("gate-settings").find ("style Classic") != std::string::npos);
     CHECK (manifest.count ("checksum") == 1);
     CHECK (manifest.count ("gate-checksum") == 1);
     CHECK (manifest.count ("removed-checksum") == 1);
@@ -498,3 +499,50 @@ TEST_CASE ("The verify rejects trailing-garbage numeric fields, an unsupported v
     }
 }
 
+TEST_CASE ("The verify rejects altered synthetic fixture permission and authorization")
+{
+    const std::vector<std::vector<std::pair<std::string, std::string>>> cases {
+        { { "permission", "unavailable" } },
+        { { "authorized-by", "someone else" } },
+        { { "authorized-at", "2026-12-18" } },
+        { { "authorized-by", "none" } },
+        { { "authorized-at", "none" } },
+        { { "permission", "unavailable" }, { "authorized-by", "none" }, { "authorized-at", "none" } },
+    };
+    const auto dir = freshDir ("strict-authorization");
+    REQUIRE (renderFixture (dir).exitCode == 0);
+    const auto manifestPath = dir / "manifest";
+    std::string original;
+    {
+        std::ifstream in (manifestPath);
+        std::stringstream text;
+        text << in.rdbuf();
+        original = text.str();
+    }
+    const auto fields = readManifestPairs (manifestPath);
+    CHECK (fields.at ("permission") == "redistributable");
+    CHECK (fields.at ("authorized-by") == "plugkit team");
+    CHECK (fields.at ("authorized-at") == "2026-12-17");
+    REQUIRE (verifyDir (dir).exitCode == 0);
+    for (const auto& changes : cases)
+    {
+        auto body = original;
+        for (const auto& [key, value] : changes)
+            body = replaceManifestLine (body, key, value);
+        {
+            std::ofstream out (manifestPath);
+            out << body;
+        }
+        const auto verified = verifyDir (dir);
+        INFO (verified.output);
+        CHECK (verified.exitCode != 0);
+        for (const auto& [key, value] : changes)
+            CHECK (verified.output.find (key) != std::string::npos);
+    }
+    {
+        std::ofstream out (manifestPath);
+        out << original;
+    }
+    CHECK (verifyDir (dir).exitCode == 0);
+    std::filesystem::remove_all (dir);
+}

@@ -13,26 +13,42 @@
 namespace plugkit::ui
 {
 
-// A footer's selector in eq1's style: its label in text-2, then its choice in a filled box with an upward chevron,
-// tokens::footer::labelGap apart ("Style", then "Tape" in its box). The box is a staple::ChoiceChip of the parameter,
-// filled, so its menu, keys, undo steps and screen reader name are a ChoiceChip's; the label is drawn, not focusable,
-// as the box carries the name. While the box is disabled the label dims with it.
+// One choice with a quiet label and down chevron. The chip owns keyboard focus, menu and accessible
+// name for both parameters and editor preferences. A disabled choice dims its label too.
 class FooterSelector final : public juce::Component
 {
 public:
     FooterSelector (juce::RangedAudioParameter& parameter, EditHistory& history, const juce::String& label,
                     staple::ChoiceChip::Config config = {});
 
+    // Editor preferences and non-automatable session settings use the same label, menu and keys.
+    FooterSelector (const juce::String& label, juce::StringArray names, std::function<int()> read, std::function<void (int)> write,
+                    EditHistory* history = nullptr, const juce::String& accessibleTitle = {});
+
+    // A choice that recalls several settings needs a deliberate menu pick. Keep
+    // Space and Return available without applying intermediate presets on arrow keys.
+    static staple::ChoiceChip::Config presetChoice (staple::ChoiceChip::Config options = {})
+    {
+        options.steps = false;
+        return options;
+    }
+
+    // Internal (0) / External (1). Report bus availability without inferring a route from audio levels.
+    static staple::ChoiceChip::Config sidechainKey (const juce::AudioProcessor& processor);
+
     // The label, the gap and the box as wide as its widest choice, so it keeps one width whichever it shows.
     int getIdealWidth() const;
+    // Align adjacent rows in a popover before measuring its width.
+    void alignLabelsWith (FooterSelector& other);
+    void setFooterPadding (int reduction);
     staple::ChoiceChip& chip() { return box; }
     const juce::String& getLabel() const { return label; }
 
-    void paint (juce::Graphics& g) override;
     void resized() override;
     void enablementChanged() override { repaint(); }
 
 private:
+    void initialise();
     int labelWidth() const;
 
     const juce::String label;

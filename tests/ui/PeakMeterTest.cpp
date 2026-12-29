@@ -4,8 +4,10 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/LimiterMeterLayout.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -106,6 +108,35 @@ PeakEditor& editorOf (Host& host) { return dynamic_cast<PeakEditor&> (*host.edit
 const juce::String minus = juce::String::charToString (0x2212);
 } // namespace
 
+TEST_CASE ("Limiter display and study meter scales share one live ceiling")
+{
+    namespace meters = plugkit::ui::limiterMeters;
+    const auto input = meters::inputConfig();
+    CHECK (input.showsNumber);
+    CHECK (input.highDb == 12.0);
+    CHECK (input.barNames.size() == 2);
+    double ceiling = -1;
+    for (auto orientation : { PeakMeter::Orientation::standing, PeakMeter::Orientation::lying })
+    {
+        const bool compact = orientation == PeakMeter::Orientation::lying;
+        const auto out = meters::outputConfig (orientation, [&ceiling] { return ceiling; });
+        const auto gr = meters::reductionConfig (orientation);
+        CHECK (out.showsNumber);
+        CHECK (out.barNames == input.barNames);
+        CHECK (out.lowDb == (compact ? -32 : -48));
+        CHECK (out.scaleStepDb == (compact ? 4 : 6));
+        CHECK (gr.kind == PeakMeter::Kind::reduction);
+        CHECK (gr.lowDb == (compact ? -32 : -12));
+        CHECK (gr.scaleStepDb == (compact ? 0 : 3));
+        if (! compact) CHECK (gr.numberColour (13.0) != gr.numberColour (6.0));
+        for (double db : { -1.0, -3.0 })
+        {
+            ceiling = db;
+            CHECK (out.numberColour (-2) == PeakMeter::ceilingColour (-2, db));
+        }
+    }
+}
+
 TEST_CASE ("A Peak Meter's scale runs from lowDb to highDb for a level, and from 0 dB to lowDb's depth for a reduction")
 {
     juce::ScopedJuceInitialiser_GUI juce;
@@ -141,6 +172,8 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     CHECK (host.settleUntil ([&] { return editor.levels.shownDb (0) < -30.0; }));
     CHECK (editor.levels.numberText() == minus + "3.0");
 
+    editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::rightButtonModifier));
+    CHECK (editor.levels.numberText() == minus + "3.0");
     editor.levels.mouseDown (harness::mouseEvent (editor.levels, { 10.0f, 100.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK (editor.levels.numberText() == minus + "inf");
     host.processor.play ({ .leftDb = -6.0, .rightDb = -6.0 }, 4);
@@ -148,6 +181,33 @@ TEST_CASE ("A Peak Meter shows each bar's level, holds the highest as its number
     CHECK (editor.levels.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK (editor.levels.numberText() == minus + "inf");
     CHECK_FALSE (editor.levels.keyPressed (juce::KeyPress ('a')));
+}
+
+TEST_CASE ("Peak meter help distinguishes levels from reduction and tracks resets")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    host.prepareStationaryHover();
+    auto& editor = editorOf (host);
+    plugkit::ui::HelpStrip help (editor);
+    host.processor.play ({ .leftDb = -3.0, .rightDb = -9.0, .reductionDb = 4.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.levels.heldDb() > -3.5 && editor.removed.heldDb() > 3.5; }));
+    help.showHelpOf (&editor.removed);
+    CHECK (help.shown().text.contains ("Max 4.0 dB"));
+    CHECK_FALSE (help.shown().text.contains ("dBFS"));
+    help.showHelpOf (&editor.levels);
+    CHECK (help.shown().text.contains ("Peak " + minus + "3.0 dBFS"));
+    REQUIRE (host.settleUntil ([&] { return editor.levels.shownDb (0) < -12.0; }));
+    CHECK (editor.levels.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    REQUIRE (host.settleUntil ([&] { return ! help.shown().text.contains (minus + "3.0 dBFS"); }));
+}
+
+TEST_CASE ("Limiter meter colours follow the ceiling with a half-tenth tolerance")
+{
+    namespace ink = staple::tokens::colour;
+    CHECK (PeakMeter::ceilingColour (-0.96, -1.0) == ink::meter1);
+    CHECK (PeakMeter::ceilingColour (-0.9, -1.0) == ink::text1);
+    CHECK (PeakMeter::ceilingColour (0.3, -1.0) == ink::meterClip);
 }
 
 TEST_CASE ("A Peak Meter reads to a screen reader as a button: its bars' levels and its peak, pressed to reset")
@@ -300,4 +360,151 @@ TEST_CASE ("Peak Meter scale snapshot: a lying pair at each standard scale", "[.
         }
     });
     harness::writeSnapshot (image, "meter-scales");
+}
+
+
+TEST_CASE ("A mono peak meter ignores the inactive channel and restores both on stereo recall")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    auto config = plugkit::ui::limiterMeters::outputConfig (PeakMeter::Orientation::standing, [] { return -1.0; },
+                                                            [] (int channel) { return channel == 0 ? -18.0 : -2.0; });
+    PeakMeter meter ("Output", config);
+    editor.addAndMakeVisible (meter);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -2; }));
+    meter.setMono (true);
+    CHECK (meter.bars() == 1);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -18; }));
+    REQUIRE (meter.getAccessibilityHandler() != nullptr);
+    REQUIRE (meter.getAccessibilityHandler()->getValueInterface() != nullptr);
+    CHECK_FALSE (meter.getAccessibilityHandler()->getValueInterface()->getCurrentValueAsString().contains ("Right"));
+    meter.setMono (false);
+    CHECK (meter.bars() == 2);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() == -2; }));
+}
+
+TEST_CASE ("Full and Compact output meters share a reset and discard holds from the prior peak mode")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    bool tp = true;
+    double level = -1.25;
+    auto config = plugkit::ui::limiterMeters::outputConfig (PeakMeter::Orientation::standing, [] { return -1.0; },
+                                                            [&] (int) { return level; }, [&] { return tp; });
+    PeakMeter full ("Full", config);
+    config.orientation = PeakMeter::Orientation::lying;
+    PeakMeter compact ("Compact", config);
+    full.shareResetWith (compact);
+    editor.addAndMakeVisible (full);
+    editor.addChildComponent (compact);
+    REQUIRE (host.settleUntil ([&] { return full.heldDb() > -2 && compact.heldDb() > -2; }));
+    CHECK (full.unit() == "dBTP");
+    plugkit::ui::HelpStrip help (editor);
+    help.showHelpOf (&full);
+    CHECK (help.shown().text.endsWith ("dBTP"));
+    level = -25;
+    full.reset();
+    REQUIRE (host.settleUntil ([&] { return full.heldDb() == -25 && compact.heldDb() == -25; }));
+    tp = false;
+    level = -30;
+    REQUIRE (host.settleUntil ([&] { return compact.heldDb() == -30 && full.heldDb() == -30; }));
+    CHECK (full.unit() == "dBFS");
+    CHECK (compact.unit() == "dBFS");
+}
+
+TEST_CASE ("Resetting peak history cannot relatch the old bar while it is decaying")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& levels = editorOf (host).levels;
+    host.processor.play ({ .leftDb = -1.0, .rightDb = -2.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return levels.heldDb() > -1.1; }));
+    levels.reset();
+    host.processor.play ({ .leftDb = -35.0, .rightDb = -38.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return levels.heldDb() > -36; }));
+    CHECK_THAT (levels.heldDb(), WithinAbs (-35, 1.0e-6));
+}
+
+TEST_CASE ("Peak Meter zoom preserves the actual held level even below the visible bars")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& meter = editorOf (host).strip;
+    const auto scales = PeakMeter::standardScales();
+    meter.setScale (scales[2]);
+    meter.reset();
+    host.processor.play ({ .leftDb = -45.0, .rightDb = -39.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return meter.heldDb() > -45; }));
+    CHECK (meter.numberText() == minus + "39.0");
+    CHECK (meter.position (meter.heldDb()) == 0.0);
+    meter.setScale (scales[0]);
+    CHECK (meter.position (meter.heldDb()) > 0.0);
+    CHECK (meter.numberText() == minus + "39.0");
+    meter.setScale (scales[2]);
+    meter.reset();
+    meter.setScale (scales[0]);
+    CHECK (meter.numberText() == minus + "inf");
+    CHECK (meter.position (meter.tickDb (0)) == 0.0);
+}
+
+TEST_CASE ("Peak Meter standard scales exactly, equal ends refused, and a reduction meter keeping its whole config")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    const auto scales = PeakMeter::standardScales();
+    REQUIRE (scales.size() == 5);
+    const double expectedLowDb[] = { -48.0, -32.0, -16.0, -38.0, -48.0 };
+    const double expectedHighDb[] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    const double expectedStepDb[] = { 6.0, 4.0, 2.0, 6.0, 6.0 };
+    const double expectedOffsetDb[] = { 0.0, 0.0, 0.0, 14.0, 0.0 };
+    const bool expectedLoudness[] = { false, false, false, false, true };
+    for (int i = 0; i < 5; ++i)
+    {
+        editor.strip.setScale (scales[static_cast<std::size_t> (i)]);
+        const auto& config = editor.strip.config();
+        CHECK (config.lowDb == expectedLowDb[i]);
+        CHECK (config.highDb == expectedHighDb[i]);
+        CHECK (config.scaleStepDb == expectedStepDb[i]);
+        CHECK (config.labelOffsetDb == expectedOffsetDb[i]);
+        CHECK (scales[static_cast<std::size_t> (i)].loudness == expectedLoudness[i]);
+        if (i == 1)
+            CHECK_THAT (editor.strip.position (-8.0), WithinAbs (0.75, 1.0e-9));
+        if (i == 4)
+            CHECK_THAT (editor.strip.position (-24.0), WithinAbs (0.5, 1.0e-9));
+    }
+    editor.strip.setScale (scales[2]);
+    CHECK (editor.strip.config().labelOffsetDb == 0.0);
+    // A scale with equal ends is refused: the meter keeps its -16 dB scale.
+    editor.strip.setScale ({ "flat", -10.0, -10.0, 2.0 });
+    CHECK (editor.strip.config().lowDb == -16.0);
+    CHECK (editor.strip.config().highDb == 0.0);
+    CHECK (editor.strip.config().scaleStepDb == 2.0);
+    // A reduction meter keeps its whole config.
+    editor.removed.setScale (scales[3]);
+    CHECK (editor.removed.config().lowDb == -32.0);
+    CHECK (editor.removed.config().highDb == 0.0);
+    CHECK (editor.removed.config().scaleStepDb == 0.0);
+    CHECK (editor.removed.config().labelOffsetDb == 0.0);
+}
+
+TEST_CASE ("Peak Meter after a new scale keeps its held peak, and a reset clears both channels to the signal floor")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    Host host;
+    auto& editor = editorOf (host);
+    host.processor.play ({ .leftDb = -10.0, .rightDb = -12.0 }, 8);
+    REQUIRE (host.settleUntil ([&] { return editor.strip.heldDb() > -10.5; }));
+    CHECK (editor.strip.numberText() == minus + "10.0");
+    editor.strip.setScale (PeakMeter::standardScales()[2]);
+    CHECK_THAT (editor.strip.heldDb(), WithinAbs (-10.0, 0.05));
+    CHECK (editor.strip.numberText() == minus + "10.0");
+    // Straight after, no settle between.
+    editor.strip.reset();
+    CHECK_THAT (editor.strip.heldDb(), WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK_THAT (editor.strip.tickDb (0), WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK_THAT (editor.strip.tickDb (1), WithinAbs (plugkit::levelFloorDb, 1.0e-12));
+    CHECK (editor.strip.numberText() == minus + "inf");
 }

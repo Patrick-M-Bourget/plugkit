@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GalleryProcessor.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/OutputLevelTap.h"
 #include "plugkit/BandResponse.h"
 #include "plugkit/ui/eq/EqHost.h"
@@ -84,6 +85,14 @@ struct LiveEq final : plugkit::ui::eq::EqHost
     };
     std::array<Envelope, 7> envelopes {};
     double drive = -18;
+    double inputPower = 1, mix = 1;
+
+    // The study models each band's magnitude at the synthetic tones. Keep the
+    // graph's full response independent of the parallel blend, like the editor.
+    double blendedGain (double frequency) const
+    {
+        return 1 + mix * (plugkit::decibelsToGain (responseDb (frequency)) - 1);
+    }
 
     double toneDb (size_t i) const
     {
@@ -114,6 +123,7 @@ struct LiveEq final : plugkit::ui::eq::EqHost
                                          : 10 * std::log10 (1 + std::pow (band.eq.q * (ratio - 1 / ratio), 2));
                 power += std::pow (10.0, (toneDb (i) - loss) / 10);
             }
+            if (! external) power *= inputPower;
             env.advance (10 * std::log10 (std::max (1.0e-8, power)), read ("threshold"), read ("threshold_auto") > 0.5,
                          read ("attack"), read ("release"), seconds);
         }
@@ -148,7 +158,11 @@ struct LiveEq final : plugkit::ui::eq::EqHost
         std::array<double, 4> amplitudes {};
         for (size_t i = 0; i < hz.size(); ++i)
             if ((tap == Tap::sidechain) == (i == 3))
-                amplitudes[i] = plugkit::decibelsToGain (toneDb (i) + (tap == Tap::postEq ? responseDb (hz[i]) : 0));
+            {
+                amplitudes[i] = plugkit::decibelsToGain (toneDb (i));
+                if (tap != Tap::sidechain) amplitudes[i] *= std::sqrt (inputPower);
+                if (tap == Tap::postEq) amplitudes[i] *= blendedGain (hz[i]);
+            }
         for (int i = 0; i < count; ++i)
         {
             const double t = juce::MathConstants<double>::twoPi * (sample++ % 48000) / sampleRate();
@@ -172,13 +186,14 @@ struct LiveEq final : plugkit::ui::eq::EqHost
 
     EqBandsProcessor processor;
     plugkit::ui::EditHistory history { processor };
+    // New bands and Clear Dynamics use EQ1 defaults. The initial examples are seeded in GalleryProcessor.
     plugkit::ui::eq::BandParameters parameters { processor.state, 6, [] (int slot, const juce::String& name) -> juce::String {
                                                     if (slot == 1)
                                                         return name == plugkit::ui::eq::field::frequency ? "low_cut" : "";
                                                     return "band" + juce::String (slot) + "_" + name;
-                                                }, { { "threshold", -24 }, { "threshold_auto", 0 }, { "attack", 35 }, { "release", 65 },
+                                                }, { { "threshold", -30 }, { "threshold_auto", 1 }, { "attack", 50 }, { "release", 50 },
                                                      { "detection_source", 0 }, { "detection_range", 0 },
-                                                     { "detection_low", 100 }, { "detection_high", 2000 } } };
+                                                     { "detection_low", 20 }, { "detection_high", 20000 } } };
     int auditionSlot = 0;
     plugkit::ui::eq::BandEditing editing { parameters, history };
 };
@@ -188,11 +203,16 @@ struct LiveEq final : plugkit::ui::eq::EqHost
 struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
 {
     EqOutput (LiveEq& source, GalleryProcessor& processor)
-        : live (source), parameters (processor.parameterState())
+        : live (source), state (processor.parameterState()), parameters (state)
     {
+        input.prepare (live.sampleRate(), 2);
         stage.prepare (live.sampleRate(), 2);
         for (auto& tap : taps) tap.prepare (live.sampleRate());
     }
+
+    // Both Analyzer examples follow the active processor, including state
+    // restored from the production footer, on the existing preview clock.
+    std::vector<std::function<void()>> refreshAnalyzer;
 
     void startPreview()
     {
@@ -210,22 +230,25 @@ struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
             const auto hz = LiveEq::hz[i];
             const double dry = plugkit::decibelsToGain (live.toneDb (i));
             const double wet = dry * plugkit::decibelsToGain (live.responseDb (hz));
+            const double blended = dry + live.mix * (wet - dry);
             dryPower += dry * dry;
             wetPower += wet * wet;
             const auto step = juce::MathConstants<double>::twoPi * hz / live.sampleRate();
             for (int n = 0; n < count; ++n)
             {
                 const double phase = step * (sample + n);
-                left[static_cast<size_t> (n)] += static_cast<float> (wet * std::sin (phase));
-                right[static_cast<size_t> (n)] += static_cast<float> (wet * std::sin (phase + 0.5 * static_cast<double> (i)));
+                left[static_cast<size_t> (n)] += static_cast<float> (blended * std::sin (phase));
+                right[static_cast<size_t> (n)] += static_cast<float> (blended * std::sin (phase + 0.5 * static_cast<double> (i)));
             }
         }
         sample = (sample + count) % 48000;
         // Estimate compensation from the power of the synthetic input.
         compensation = ! live.bypassed() && parameters.autoGain() && wetPower > 0
-                     ? 10 * std::log10 (dryPower / wetPower) : 0;
+                     ? live.mix * 10 * std::log10 (dryPower / wetPower) : 0;
         stage.setSettings (live.bypassed() ? plugkit::OutputSettings {} : parameters.read(), compensation, true);
         float* channels[] { left.data(), right.data() };
+        // A per-channel input trim commutes with this study's linear tone gains.
+        input.process ({ channels, 2, count });
         stage.process ({ channels, 2, count });
         for (size_t ch = 0; ch < taps.size(); ++ch)
         {
@@ -240,17 +263,29 @@ struct EqOutput final : plugkit::ui::OutputLevelSource, private juce::Timer
     void clearClipLights() override { clips.fill (false); }
 
     LiveEq& live;
+    juce::AudioProcessorValueTreeState& state;
+    plugkit::InputStage input;
     plugkit::ui::OutputParameterReader parameters;
     plugkit::OutputStage stage;
     std::array<plugkit::OutputLevelTap, 2> taps;
     std::array<bool, 2> clips {};
     double compensation = 0;
     int sample = 0;
-    bool shown = true;
 
 private:
     void timerCallback() override
     {
+        for (auto& refresh : refreshAnalyzer) refresh();
+        const auto read = [this] (const char* id) { return state.getRawParameterValue (id)->load(); };
+        live.mix = read ("mix") / 100.0;
+        input.setSettings (live.bypassed() ? plugkit::InputSettings {}
+                                          : plugkit::InputSettings { read ("input_gain"), read ("input_pan") / 100.0 }, true);
+        // Measure the actual InputStage balance for the synthetic mono analyzer
+        // and internal detector. The separate sidechain keeps its source level.
+        float l = 1, r = 1;
+        float* probe[] { &l, &r };
+        input.process ({ probe, 2, 1 });
+        live.inputPower = 0.5 * (l * l + r * r);
         live.drive = -21.0 + 16.0 * std::sin (inputPhase);
         inputPhase += 0.06;
         live.advance (1.0 / 30);

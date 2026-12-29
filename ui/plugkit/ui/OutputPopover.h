@@ -1,10 +1,5 @@
 #pragma once
 
-// New in plugkit, lifted from eq1's plugin/OutputPopover.h (eq1 at 9f171ae): its OutputPopover and outputPanText,
-// attached to the Output section's host parameters by ID (OutputParameterIds) where eq1's reads its own processor's,
-// with its Output Meter toggle given by the plugin, or left out, and its Auto Gain tooltip the plugin's to set (eq1's
-// names EQ changes). Its look, sizes, tooltips and behaviour are eq1's. Listed in eq1#231.
-
 #include "FooterPopoverFrame.h"
 #include "OutputParameters.h"
 #include "PopoverSlider.h"
@@ -52,16 +47,22 @@ struct OutputExtras
     bool hasLimiter() const { return limiter.isNotEmpty(); }
 };
 
-// The input's level and pan, Pro-R 2's Input, for a plugin with an Input stage (plugkit's InputStage.h, reverb1's
-// first): an Input Gain knob left of Output Gain, with Input Pan as a bipolar ring on it, both named under them, the
-// card then wider. Each is attached to the plugin's own host parameter by ID (Input Gain in dB, Input Pan in percent,
-// as InputStage's ranges); empty IDs leave it out, so by default the popover is as it was.
-struct OutputPopoverInput
+// The same gain face and bipolar ring as Output, anchored to the left readout.
+class InputPopover final : public FooterPopoverFrame
 {
-    juce::String gain, pan;
-    juce::String gainTooltip = "Input Gain: the level into the plugin, before anything else. Double-click for 0 dB";
+public:
+    InputPopover (juce::AudioProcessor&, juce::AudioProcessorValueTreeState&);
+    staple::Knob* inputGainKnob() { return &gain; }
+    staple::ParameterRing* inputPanRing() { return &pan; }
+    void resized() override;
+    void paint (juce::Graphics&) override;
 
-    bool has() const { return gain.isNotEmpty() && pan.isNotEmpty(); }
+private:
+    void followProcessor() override;
+    juce::AudioProcessor& processor;
+    staple::Knob gain;
+    staple::ParameterRing pan;
+    juce::SliderParameterAttachment attachment;
 };
 
 // What a plugin chooses for its output popover (OutputPopover).
@@ -69,34 +70,16 @@ struct OutputPopoverOptions
 {
     // With ids.autoGain empty (OutputParameterIds::withoutAutoGain()) the popover has no Auto Gain toggle.
     OutputParameterIds ids;
-    // The Output Meter's toggle: whether the meter is shown, and showing or hiding it, which isn't a host parameter
-    // or an undo step; the plugin keeps it with its session. Without both, the popover has no such toggle.
-    std::function<bool()> isMeterShown;
-    std::function<void (bool shown)> setMeterShown;
     // What Auto Gain's toggle says it does: eq1's reads "so EQ changes are heard without a loudness bias".
     juce::String autoGainTooltip = "Auto Gain: compensates the output level so changes are heard without a loudness bias";
     // The optional pieces the plugin's output has (OutputExtras); none by default.
     OutputExtras extras;
-    // Output Pan as a bipolar ring on the Output Gain knob (staple::ParameterRing, filled from 12 o'clock), as FabFilter's
-    // output knobs carry theirs, in place of the Pan slider under it: the card is then that slider's row shorter. The
-    // ring's Readout reads outputPanText. Off by default, until each plugin opts in.
-    bool panRing = false;
-    // Input Gain and Input Pan, left of Output Gain (OutputPopoverInput); none by default.
-    OutputPopoverInput input;
+    // Output Pan lives on the gain knob's outer ring. Set false for the separate slider.
+    bool panRing = true;
+    // Hide retired Comp1 controls unless the current patch uses them.
+    bool legacyExtras = false;
 };
 
-// The output popover the footer's Output readout opens (eq1's HANDOFF.md §5.7): the Output Gain knob with the Pan Mode
-// chip at its bottom right, the Output Pan slider with its readout, then Phase Invert, Auto Gain (for a plugin with it)
-// and, for a plugin
-// whose Output Meter can be hidden, the Output Meter's toggle, sharing the row. A plugin whose output has them adds the
-// optional pieces (OutputExtras): an Input Gain knob with Input Pan on its ring before Output Gain (Options::input), a
-// Ceiling knob beside Output Gain, the two named under them, the card then wider;
-// Dry and Wet sliders under Output Pan; and the Limiter's "L" after Auto Gain in the toggle row. Tab's order is the
-// reading order: Output Gain, Ceiling, Pan Mode, Output Pan, Dry, Wet, then the toggles. Every control but the Output Meter's is
-// attached to its host parameter (addOutputParameters); Pan Mode and Output Pan are dimmed and disabled while the
-// processor's main output is mono, where they have no effect. While open it follows the processor on the editor's
-// tick; it shows the processor's state again as it opens (FooterPopoverFrame). The footer wires it to its Output
-// readout with attachTo.
 class OutputPopover final : public FooterPopoverFrame
 {
 public:
@@ -106,10 +89,9 @@ public:
     OutputPopover (juce::AudioProcessor& processor, juce::AudioProcessorValueTreeState& state, Options options = {});
     ~OutputPopover() override;
 
-    // After the Output Meter's toggle shows or hides it.
-    std::function<void()> onMeterToggled;
-
-    bool hasMeterToggle() const { return showMeter != nullptr; }
+    // A processor-owned listening mode can occupy the Auto Gain slot without a parameter attachment.
+    void setMonitorToggle (OutputToggle&);
+    OutputToggle* monitorToggle() const { return monitor.getComponent(); }
     bool hasAutoGainToggle() const { return options.ids.hasAutoGain(); }
     // The optional pieces, where the plugin has them (OutputExtras).
     staple::Knob* ceilingKnob() { return ceiling.get(); }
@@ -118,11 +100,9 @@ public:
     OutputToggle* limiterToggle() { return limiter.get(); }
     // Ceiling's ring, where the plugin gives its limiter's Gain Reduction.
     staple::LevelRing* ceilingRing() { return ring.get(); }
-    // Output Pan's ring on Output Gain, where the plugin asks for it (Options::panRing); else Output Pan is the slider.
+    // Null only when an editor explicitly requests the separate Pan slider.
     staple::ParameterRing* outputPanRing() { return panRing.get(); }
-    // Input Gain and its Input Pan ring, where the plugin asks for them (Options::input).
-    staple::Knob* inputGainKnob() { return inputGain.get(); }
-    staple::ParameterRing* inputPanRing() { return inputPan.get(); }
+    staple::Knob* mixKnob() { return mix.get(); }
     // What the Output Pan slider reads now.
     juce::String panReadout() const;
 
@@ -130,11 +110,10 @@ public:
     void resized() override;
 
 private:
-    // Follows the processor: the track between mono and stereo, and whether the Output Meter is shown, which a
-    // restored session changes too.
     void followProcessor() override;
-    // How many knobs share the top row: Output Gain, with Input before it and Ceiling after it where the plugin has them.
-    int knobCount() const { return 1 + (inputGain != nullptr ? 1 : 0) + (ceiling != nullptr ? 1 : 0); }
+    void sizeForControls();
+    int knobCount() const { return 1 + (mix ? 1 : 0) + (showCeiling ? 1 : 0); }
+    bool showCeiling = false, showLevels = false, showLimiter = false;
     // Where a knob's name goes, under its face, with more than one knob in the row.
     juce::Rectangle<int> nameArea (const staple::Knob& knob) const;
     static constexpr int knobColumn = 88;
@@ -150,19 +129,19 @@ private:
     std::unique_ptr<PanModeChip> panMode;
     PopoverSlider outputPan { PopoverSlider::Fill::fromCentre, "Output Pan" };
     OutputToggle phaseInvert, autoGain;
-    std::unique_ptr<OutputToggle> showMeter;
+    juce::Component::SafePointer<OutputToggle> monitor;
+
     // The optional pieces (OutputExtras).
     std::unique_ptr<staple::Knob> ceiling;
     std::unique_ptr<staple::LevelRing> ring;
     std::unique_ptr<staple::ParameterRing> panRing;
-    std::unique_ptr<staple::Knob> inputGain;
-    std::unique_ptr<staple::ParameterRing> inputPan;
+    std::unique_ptr<staple::Knob> mix;
     // The line between the sliders (or the knobs, with no slider) and the toggles, laid out in resized().
     juce::Rectangle<int> divider;
     std::unique_ptr<PopoverSlider> dry, wet;
     std::unique_ptr<OutputToggle> limiter;
 
-    std::unique_ptr<SliderAttachment> inputGainAttachment, outputGainAttachment, outputPanAttachment, ceilingAttachment, dryAttachment, wetAttachment;
+    std::unique_ptr<SliderAttachment> mixAttachment, outputGainAttachment, outputPanAttachment, ceilingAttachment, dryAttachment, wetAttachment;
     std::unique_ptr<ButtonAttachment> panModeAttachment, phaseInvertAttachment, autoGainAttachment, limiterAttachment;
 };
 

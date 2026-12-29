@@ -412,6 +412,12 @@ TEST_CASE ("A range ring is absent from its knob and from Tab while unavailable"
     r.ring->setAvailable (false);
     CHECK_FALSE (r.ring->isVisible());
     CHECK_FALSE (r.gain.isOnRing (r.onRing()));
+    const auto face = r.gain.getValue();
+    const auto span = r.ring->getValue();
+    r.gain.mouseWheelMove (harness::mouseEvent (r.gain, r.onRing()), harness::wheelTurn());
+    r.ring->ringCommitTypedText ("-7.5");
+    CHECK (r.gain.getValue() == face);
+    CHECK (r.ring->getValue() == span);
     r.ring->setAvailable (true);
     CHECK (r.ring->isVisible());
     CHECK (r.gain.isOnRing (r.onRing()));

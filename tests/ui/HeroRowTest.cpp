@@ -104,6 +104,8 @@ TEST_CASE ("A panel with one knob and its ring opens wider, and the row takes it
 {
     Row host;
     auto& row = host.row;
+    juce::TextButton middle ("Range");
+    host.panel.setMiddle (&middle);
     host.panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
     const int closedWidth = row.idealWidth();
     row.showPanel (host.second, true, false);
@@ -164,7 +166,7 @@ TEST_CASE ("A hero's opener lights in its section's colour while the section is 
     CHECK_FALSE (row.isSectionLit (host.first));
 }
 
-TEST_CASE ("Toggles above a hero's knob sit centred over its face, and every knob in the row moves down to keep the faces in line")
+TEST_CASE ("Two hero toggles flank the upper corners, and every knob in the row moves down to keep the faces in line")
 {
     Row host;
     auto& row = host.row;
@@ -180,12 +182,12 @@ TEST_CASE ("Toggles above a hero's knob sit centred over its face, and every kno
     for (auto* hero : { &host.first, &host.second, &host.third })
         CHECK (hero->getY() + hero->knob().getBounds().getCentreY() == row.faceCentreY());
 
-    // Side by side over the face, centred on it, in Tab's order before the knob.
+    // At the two upper corners, centred on it, in Tab's order before the knob.
     CHECK (sync.getParentComponent() == &host.first);
-    CHECK (sync.getBounds() == juce::Rectangle<int> (sync.getX(), 0, staple::HeroControl::topIcon, staple::HeroControl::topIcon));
-    CHECK (tap.getX() == sync.getRight() + staple::HeroControl::topIconGap);
+    CHECK (sync.getRight() < tap.getX());
+    CHECK (sync.getY() == tap.getY());
     CHECK (std::abs ((sync.getX() + tap.getRight()) / 2 - host.first.knob().getBounds().getCentreX()) <= 1);
-    CHECK (sync.getBottom() <= host.first.knob().getY());
+    CHECK (sync.getBottom() <= host.first.knob().getBounds().getCentreY());
     CHECK (sync.getExplicitFocusOrder() < tap.getExplicitFocusOrder());
     CHECK (tap.getExplicitFocusOrder() < host.first.knob().getExplicitFocusOrder());
 
@@ -193,6 +195,12 @@ TEST_CASE ("Toggles above a hero's knob sit centred over its face, and every kno
     CHECK (row.opener (host.second)->getBounds().getCentreY()
            == host.second.getY() + host.second.titleTop() + staple::HeroControl::titleHeight / 2);
 
+    // A single action stays on the right. Dropping the left one must not move the remaining target.
+    const auto rightCorner = tap.getBounds();
+    host.first.setTopIcons ({ &tap });
+    CHECK (tap.getBounds() == rightCorner);
+    CHECK (tap.getExplicitFocusOrder() < host.first.knob().getExplicitFocusOrder());
+    CHECK (sync.getParentComponent() == nullptr);
     host.first.setTopIcons ({});
     CHECK (sync.getParentComponent() == nullptr);
     CHECK (row.idealHeight() == plainHeight);

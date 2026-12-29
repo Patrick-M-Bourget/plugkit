@@ -4,6 +4,8 @@
 // allocates once prepared.
 
 #include "plugkit/KeySource.h"
+#include "plugkit/KeyListen.h"
+#include <limits>
 #include "plugkit/WetGate.h"
 #include "plugkit/test/AllocationGuard.h"
 #include "plugkit/test/Measure.h"
@@ -306,4 +308,120 @@ TEST_CASE ("Auto Gate allocates nothing while it runs")
     stage.startRun();
     stage.process ({ w.data(), 2, runSamples }, &keyPiece);
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("Key Listen glides between buses, silences missing keys and releases to the untouched mix")
+{
+    plugkit::KeyListen monitor;
+    monitor.prepare (48000);
+    constexpr int n = 4800;
+    float left[n], right[n], internal[n], external[n];
+    float* out[] { left, right };
+    const float* in[] { internal }, *sc[] { internal, external };
+    std::fill_n (internal, n, 0.25f);
+    std::fill_n (external, n, -0.5f);
+    auto run = [&] (bool listen, bool useSidechain, int count) {
+        std::fill_n (left, n, 0.75f);
+        std::fill_n (right, n, 0.5f);
+        monitor.process (out, 2, n, in, 1, count ? sc : nullptr, count, useSidechain, listen);
+    };
+    run (false, false, 2);
+    CHECK (left[0] == 0.75f);
+    run (true, false, 2);
+    CHECK (monitor.active());
+    CHECK (left[0] > 0.74f);
+    CHECK (left[n-1] == 0.25f);
+    CHECK (right[n-1] == 0.25f);
+    run (true, true, 2);
+    CHECK (right[0] > 0.24f);
+    CHECK (right[n-1] == -0.5f);
+    monitor.process (out, 1, n, in, 1, sc, 2, true, true);
+    CHECK (left[n-1] == -0.125f);
+    external[0] = std::numeric_limits<float>::infinity();
+    run (true, true, 2);
+    CHECK (right[0] == 0);
+    run (true, true, 0);
+    CHECK (left[n-1] == 0);
+    CHECK (right[n-1] == 0);
+    run (false, false, 0);
+    CHECK_FALSE (monitor.active());
+    CHECK (left[n-1] == 0.75f);
+    CHECK (right[n-1] == 0.5f);
+}
+
+namespace
+{
+
+struct AutoGateWindow
+{
+    double at300msDb;
+    double at1200msDb;
+};
+
+// Runs a GateStage, prepared and set with Auto Gate (wetGateSettings (true, -40.0, 60.0, 100.0, true), snap)
+// at a given rate, over a two-channel key of a 1 kHz sine at -12 dBFS for 100 ms, then -40 dBFS for 1100 ms,
+// in runSamples pieces with a wet of ones. Returns the followed threshold read after the piece that ends at or
+// just past 300 ms and at 1200 ms (200 ms and 1100 ms after the key falls).
+AutoGateWindow autoGateWindow (GateStage& stage, double rate)
+{
+    const int total = static_cast<int> (std::lround (1200.0 * rate / 1000.0));
+    const int fallsAt = static_cast<int> (std::lround (100.0 * rate / 1000.0));
+    const int at300 = static_cast<int> (std::lround (300.0 * rate / 1000.0));
+    Channels key (2, std::vector<float> (static_cast<std::size_t> (total)));
+    for (int i = 0; i < total; ++i)
+    {
+        const double v = decibelsToGain (i < fallsAt ? -12.0 : -40.0) * std::sin (2.0 * 3.141592653589793 * 1000.0 * i / rate);
+        key[0][static_cast<std::size_t> (i)] = key[1][static_cast<std::size_t> (i)] = static_cast<float> (v);
+    }
+    Channels wet (2, std::vector<float> (static_cast<std::size_t> (total), 1.0f));
+    double at300msDb = 0.0, at1200msDb = 0.0;
+    bool at300Read = false;
+    for (int start = 0; start < total; start += runSamples)
+    {
+        const int size = std::min (runSamples, total - start);
+        const int end = start + size;
+        std::vector<float*> w { wet[0].data() + start, wet[1].data() + start };
+        std::vector<const float*> k { key[0].data() + start, key[1].data() + start };
+        const ConstAudioBlock keyPiece { k.data(), 2, size };
+        stage.startRun();
+        stage.process ({ w.data(), 2, size }, &keyPiece);
+        if (! at300Read && end >= at300)
+        {
+            at300msDb = stage.thresholdNowDb();
+            at300Read = true;
+        }
+        if (end >= total)
+            at1200msDb = stage.thresholdNowDb();
+    }
+    return { at300msDb, at1200msDb };
+}
+
+} // namespace
+
+TEST_CASE ("Auto Gate holds its followed threshold for its window after the key falls, then follows the quieter key")
+{
+    GateStage stage;
+    stage.prepare (48000.0, 2);
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, true), DetectionSource::External, {}, true);
+    const auto window = autoGateWindow (stage, 48000.0);
+    // 200 ms after the key falls, the window still holds the -12 dBFS steps it followed: 18 dB under them.
+    CHECK (std::abs (window.at300msDb - (-12.0 - autoGateDistanceDb)) < 0.5);
+    // 1100 ms after the key falls, the window has turned over to the quieter key: 18 dB under -40 dBFS.
+    CHECK (std::abs (window.at1200msDb - (-40.0 - autoGateDistanceDb)) < 0.5);
+}
+
+TEST_CASE ("Auto Gate's threshold goes back to its floor at prepare, and its window is the same in ms at 96 kHz")
+{
+    GateStage stage;
+    stage.prepare (48000.0, 2);
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, true), DetectionSource::External, {}, true);
+    const auto window = autoGateWindow (stage, 48000.0);
+    // The run moved the threshold off the floor, so prepare has something to reset.
+    CHECK (std::abs (window.at1200msDb - (-40.0 - autoGateDistanceDb)) < 0.5);
+    stage.prepare (96000.0, 2);
+    stage.setSettings (wetGateSettings (true, -40.0, 60.0, 100.0, true), DetectionSource::External, {}, true);
+    CHECK (stage.thresholdNowDb() == autoGateFloorDb);
+    const auto window96 = autoGateWindow (stage, 96000.0);
+    CHECK (std::abs (window96.at300msDb - (-12.0 - autoGateDistanceDb)) < 0.5);
+    CHECK (std::abs (window96.at1200msDb - (-40.0 - autoGateDistanceDb)) < 0.5);
 }

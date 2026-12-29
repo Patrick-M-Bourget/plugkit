@@ -1,13 +1,15 @@
 // Copied from eq1's plugin/staple/controls/ParseValue.cpp (eq1 at dbb1127); listed in eq1#231.
 
 #include "ParseValue.h"
+#include "plugkit/ui/KeyboardSlider.h"
 
 #include <cmath>
+#include <limits>
 
 namespace staple
 {
 
-std::optional<double> parseValue (const juce::String& text, const juce::String& unit)
+static std::optional<double> parseQuantity (const juce::String& text, const juce::String& unit, bool allowImplicitUnit)
 {
     // A true minus sign (U+2212), as the editor writes one, is a minus.
     const auto t = text.trim().toLowerCase().replaceCharacter (',', '.').replaceCharacter (juce::juce_wchar (0x2212), '-');
@@ -34,15 +36,94 @@ std::optional<double> parseValue (const juce::String& text, const juce::String& 
     double value = number.getDoubleValue();
     const auto suffix = juce::String (p).trim();
     const auto base = unit.trim().toLowerCase();
+    if (base.isEmpty() && ! allowImplicitUnit && suffix.isNotEmpty())
+        return {};
     if (suffix.isEmpty() || suffix == base || (suffix == "hz" && base.isEmpty()) || (suffix == "db" && base.isEmpty()))
         return value;
-    if (suffix == "k" || suffix == "khz")
+    if ((suffix == "k" || suffix == "khz") && (base.isEmpty() || base == "hz"))
         return value * 1000.0;
     if (suffix == "s" && base == "ms")
         return value * 1000.0;
     if (suffix == "ms" && base == "s")
         return value / 1000.0;
     return std::nullopt;
+}
+
+std::optional<double> parseValue (const juce::String& text, const juce::String& unit)
+{
+    if (unit != ":1") return parseQuantity (text, unit, true);
+
+    auto number = text.trim();
+    if (number.endsWith (":1")) number = number.dropLastCharacters (2).trimEnd();
+    if (number.equalsIgnoreCase ("inf") || number == juce::String::charToString (0x221e))
+        return std::numeric_limits<double>::infinity();
+    const auto ratio = parseQuantity (number, {}, false);
+    if (! ratio || ! std::isfinite (*ratio) || *ratio <= 0) return {};
+    return ratio;
+}
+
+void useUnitEntry (plugkit::ui::KeyboardSlider& dial, const juce::String& unit, const juce::String& alternate)
+{
+    if (unit == ":1")
+    {
+        dial.typedValueHint = [] { return "Try 4 or 4:1"; };
+        dial.parseTypedValue = [&dial] (const juce::String& text) -> std::optional<double> {
+            auto ratio = parseValue (text, ":1");
+            if (ratio && std::isinf (*ratio) && ! std::isinf (dial.getMaximum())) return {};
+            return ratio;
+        };
+        return;
+    }
+    dial.typedValueHint = [unit] {
+        if (unit.isEmpty()) return juce::String ("Enter a number");
+        if (unit == "ms" || unit == "s") return juce::String ("Use ms or s");
+        if (unit == "Hz") return juce::String ("Use Hz or kHz");
+        return "Enter " + unit;
+    };
+    dial.parseTypedValue = [unit, alternate] (const juce::String& text) -> std::optional<double> {
+        auto value = parseQuantity (text, unit, false);
+        if (! value && alternate.isNotEmpty())
+            value = parseValue (text, alternate);
+        if (! value || ! std::isfinite (*value) || ((unit == "ms" || unit == "s" || unit == "Hz") && *value < 0))
+            return {};
+        return value;
+    };
+}
+
+void useSemitoneEntry (plugkit::ui::KeyboardSlider& dial)
+{
+    dial.typedValueHint = [] { return "Try +7 or +12"; };
+    dial.parseTypedValue = [&dial] (const juce::String& text) -> std::optional<double> {
+        const auto semitones = parseValue (text, "st");
+        if (semitones && std::isfinite (*semitones))
+            for (int i = juce::roundToInt (dial.getMinimum()); i <= juce::roundToInt (dial.getMaximum()); ++i)
+                if (const auto interval = parseValue (dial.getTextFromValue (i), "st");
+                    interval && juce::exactlyEqual (*semitones, *interval))
+                    return static_cast<double> (i);
+        return {};
+    };
+}
+
+void useNoteEntry (plugkit::ui::KeyboardSlider& dial, int noteCount)
+{
+    dial.typedValueHint = [] { return "Try 1/8 or 1/4t"; };
+    dial.parseTypedValue = [&dial, noteCount] (const juce::String& text) -> std::optional<double> {
+        const auto current = plugkit::noteValueAt (juce::roundToInt (dial.getValue()), noteCount);
+        if (const auto note = parseNoteValue (text, current))
+            return static_cast<double> (plugkit::noteValueIndex (*note, noteCount));
+        return {};
+    };
+}
+
+void useDecayEntry (plugkit::ui::KeyboardSlider& dial)
+{
+    useUnitEntry (dial, "s");
+    dial.parseTypedValue = [&dial, seconds = dial.parseTypedValue] (const juce::String& text) -> std::optional<double> {
+        const auto word = text.trim().toLowerCase();
+        if (word == "inf" || word == "infinite" || word == "infinity" || word == juce::String::charToString (0x221e))
+            return dial.getMaximum();
+        return seconds (text);
+    };
 }
 
 namespace

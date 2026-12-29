@@ -93,6 +93,31 @@ TEST_CASE ("The Ceiling is never passed: the sample peak with True Peak off, at 
     CHECK (dbOf (test::samplePeak (out)) <= settings.ceilingDb + 1.0e-4);
 }
 
+TEST_CASE ("The true-peak catch holds stereo sign bursts against the independent 16x reference", "[true-peak]")
+{
+    const double rate = GENERATE (44100.0, 48000.0, 96000.0);
+    auto settings = loudSettings();
+    settings.oversampling = GENERATE (Oversampling::x1, Oversampling::x4);
+    CAPTURE (rate, settings.oversampling);
+
+    // Abrupt polarity reversals can put the highest peak between the detector's phases.
+    // Silence around each burst leaves room for the path delay and the reference kernel.
+    test::Channels audio (2, std::vector<float> (200 * 1024));
+    unsigned state = 144u;
+    for (std::size_t start = 128; start < audio.front().size(); start += 1024)
+        for (std::size_t i = 0; i < 480; ++i)
+            for (auto& channel : audio)
+            {
+                state = 1664525u * state + 1013904223u;
+                channel[start + i] = (state >> 31) != 0u ? 0.98f : -0.98f;
+            }
+
+    const auto output = limited (audio, rate, settings);
+    const double peakDb = dbOf (test::truePeak (output));
+    CHECK (peakDb <= settings.ceilingDb + 0.05);
+    CHECK (peakDb > settings.ceilingDb - 0.5);
+}
+
 TEST_CASE ("With True Peak on, the true peak stays at the Ceiling, by a 16x reference")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0);
@@ -389,6 +414,23 @@ TEST_CASE ("Every Style holds the Ceiling, and the faster ones are louder")
     CHECK (loud > transparent + 0.5);
 }
 
+TEST_CASE ("Independent limiter reductions follow their channel when the louder side changes")
+{
+    TwoStageSettings settings;
+    settings.transientLink = 0.0;
+    settings.releaseLink = 0.0;
+    settings.gainDb = 12.0;
+    auto input = test::noise (2, 8192, 17);
+    for (std::size_t i = 0; i < input[0].size(); ++i)
+        input[i < 4096 ? 0 : 1][i] *= 0.01f;
+
+    const auto output = limited (input, 48000.0, settings);
+    std::swap (input[0], input[1]);
+    const auto reversed = limited (input, 48000.0, settings, { 37, 128 });
+    CHECK (output[0] == reversed[1]);
+    CHECK (output[1] == reversed[0]);
+}
+
 TEST_CASE ("The stages report their Gain Reduction")
 {
     const double sampleRate = 48000.0;
@@ -537,4 +579,69 @@ TEST_CASE ("The limiter allocates nothing as it plays and its settings, Oversamp
         limiter.process ({ pointers.data(), 2, 512 });
     }
     CHECK (guard.allocations() == 0);
+}
+
+TEST_CASE ("A silent channel cannot drain an absent channel's pending gain reduction")
+{
+    TwoStageSettings settings;
+    settings.oversampling = Oversampling::x1;
+    settings.truePeak = false;
+    settings.lookaheadMs = 5.0;
+    settings.transientLink = settings.releaseLink = 0.0;
+    settings.autoRelease = false;
+    settings.attackMs = 0.0;
+    settings.releaseMs = 1.0;
+    // Feed one hot right sample. Its gain must still arrive with that sample
+    // even if the left channel runs alone for longer than the lookahead.
+    const auto run = [&] (bool gap)
+    {
+        TwoStageLimiter limiter;
+        limiter.prepare (48000.0, 2, 512, settings);
+        test::Channels audio (2, std::vector<float> (512));
+        float* channels[] { audio[0].data(), audio[1].data() };
+        audio[1][0] = 2.0f;
+        limiter.process ({ channels, 2, 1 });
+        if (gap)
+            limiter.process ({ channels, 1, 512 });
+        std::fill (audio[1].begin(), audio[1].end(), 0.25f);
+        limiter.process ({ channels, 2, 512 });
+        return audio[1];
+    };
+    const auto uninterrupted = run (false);
+    REQUIRE (uninterrupted[239] > 0.5f);
+    CHECK (run (true) == uninterrupted);
+}
+
+TEST_CASE ("Linked stereo matches a duplicated channel through changes to either link")
+{
+    TwoStageSettings settings;
+    settings.gainDb = 14.0;
+    TwoStageLimiter stereo, reference;
+    stereo.prepare (48000.0, 2, 512, settings);
+    reference.prepare (48000.0, 3, 512, settings);
+
+    for (int block = 0; block < 5; ++block)
+    {
+        settings.transientLink = block == 1 ? 0.0 : 1.0;
+        settings.releaseLink = block == 3 ? 0.5 : 1.0;
+        stereo.set (settings, false);
+        reference.set (settings, false);
+        auto audio = test::noise (2, 512, 73);
+        for (float& x : audio[static_cast<std::size_t> (block % 2)])
+            x *= 0.03f;
+        auto expected = audio;
+        auto duplicate = audio[0];
+        float* two[] { audio[0].data(), audio[1].data() };
+        float* three[] { expected[0].data(), expected[1].data(), duplicate.data() };
+        stereo.process ({ two, 2, 512 });
+        reference.process ({ three, 3, 512 });
+        CHECK (audio == expected);
+        const auto a = stereo.takeReduction();
+        const auto b = reference.takeReduction();
+        REQUIRE (a.totalDb > 0.0);
+        CHECK (a.transientDb == b.transientDb);
+        CHECK (a.releaseDb == b.releaseDb);
+        CHECK (a.catchDb == b.catchDb);
+        CHECK (a.totalDb == b.totalDb);
+    }
 }

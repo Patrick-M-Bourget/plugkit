@@ -15,6 +15,10 @@ struct AnalogSection
     double d2, d1, d0;
 };
 
+// Boost with half-gain amplitude a and analog Q. Between 0.35 and 0.91 Nyquist
+// the extremum sits at Frequency, even for broad Bells.
+BiquadCoefficients matchBellBoost (double frequency, double sampleRate, double a, double q);
+
 // The decramped digital section (eq1's ADR 0001): poles by the matched z-transform of the analog poles,
 // numerator chosen so the magnitude equals the analog section's at DC, at matchFrequency (by default
 // the reference frequency) and at Nyquist (first-order sections: at DC and Nyquist).

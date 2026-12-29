@@ -8,9 +8,9 @@ The marks you drag on a display or one of its insets to set the values it draws.
 | **Range handle** | Drags a range up or down from a point | eq1's Dynamic Range Handle, the Depth Line's handle (gate1's Depth) | `paintRangeHandle`, `rangeHandleArea` |
 | **Control handle** | One setting drawn on a graph | comp1's Threshold and Ratio on its Transfer Curve inset, Attack and Release on its Timing Response inset | `paint`, `paintReadout` |
 
-**When to use.** A value that is easiest to set where it is drawn, on a curve or a graph. Pair each handle with a knob or another control that sets the same value, because a handle is no stop for Tab or a screen reader: the control beside it is.
+**When to use.** A value that is easiest to set where it is drawn, on a curve or a graph. Pair each handle with a knob or another control that sets the same value, so there is another way to make the edit. Time-effect handles themselves support Tab and screen readers. Both Width arrows share one keyboard stop.
 
-**Values on a graph show only on hover or drag.** At rest a graph shows its lines and handles alone. A value pill, a caption or a readout card appears while the pointer is on its line or handle, while it is dragged, or while it has keyboard focus, and goes when the pointer leaves (Pat, 2026-12-13, one rule for the suite). The Threshold Line's pill and the Depth Line's caption follow it (`ThresholdLine.h`); a plugin's own inset (gate1's Timing inset) does the same.
+**Show graph values on hover, drag or keyboard focus.** At rest a graph shows its lines and handles alone. A value pill, a caption or a readout card appears while the pointer is on its line or handle, while it is dragged, or while it has keyboard focus, and goes when the pointer leaves (Pat, 2026-12-13, one rule for the suite). The Threshold Line's pill and the Depth Line's caption follow it (`ThresholdLine.h`); a plugin's own inset (gate1's Timing inset) does the same.
 
 ## Point handle
 
@@ -55,7 +55,7 @@ A Frequency range set on a display (plugkit-ui's `RangeBar`, eq1's Detection Ran
 
 ## Readout card
 
-While any handle is dragged, a card with the value's title and value sits 8 px from the handle: above it, or below where above would leave the display's top, kept across inside its width; or beside it, to its right, or to its left where the right would leave the display, kept inside its height. It never covers the handle.
+Use the shared readout painter for a title above a value. Pass the owning component to `paintReadout` so the surface, accent and ink match the surrounding controls. Its default anchor sits 8 px above the handle and flips below it near the top edge. For a side placement use `readoutBeside`. The EQ display keeps its own diagonal anchor. Keep one value card visible per interaction and leave the handle accessible.
 
 ## EQ display layers
 

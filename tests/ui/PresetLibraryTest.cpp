@@ -602,3 +602,53 @@ TEST_CASE ("A bundled Factory Preset with no group is found by its name alone, a
     CHECK (presets[0].hint == "Try: anything.");
     CHECK (presets[0].data == bundled::defaultData);
 }
+
+TEST_CASE ("Numeric preset order: numeric names sort naturally, not lexicographically")
+{
+    // Creation order is scrambled: 10 before 2 before 1 at the root, 10 before 9 in the subfolders, so a
+    // listing that kept creation order would fail.
+    Folder user;
+    for (const auto* name : { "10", "2", "1" })
+        writePreset (user.folder.getChildFile (juce::String (name) + fileExtension));
+    for (const auto* path : { "10/Sub", "9/Sub" })
+        writePreset (user.folder.getChildFile (juce::String (path) + fileExtension));
+
+    // No Factory Presets: the listing is the User Presets alone.
+    const auto library = PresetLibrary (configWithFactoryPresets ({}), user.folder);
+    const auto listing = library.listing();
+    REQUIRE (listing.size() == 5);
+    CHECK (namesAndFolders (listing) == juce::StringArray ({ "User: 1", "User: 2", "User: 10", "User/9: Sub", "User/10: Sub" }));
+
+    const auto files = library.userPresets();
+    REQUIRE (files.size() == 5);
+    CHECK (files[0] == user.folder.getChildFile ("1" + fileExtension));
+    CHECK (files[1] == user.folder.getChildFile ("2" + fileExtension));
+    CHECK (files[2] == user.folder.getChildFile ("10" + fileExtension));
+    CHECK (files[3] == user.folder.getChildFile ("9/Sub" + fileExtension));
+    CHECK (files[4] == user.folder.getChildFile ("10/Sub" + fileExtension));
+
+    const auto subfolders = library.userSubfolders();
+    REQUIRE (subfolders.size() == 2);
+    CHECK (subfolders == std::vector<juce::String> ({ "User/9", "User/10" }));
+
+    Folder factoryUser;
+    // Ungrouped Factory Presets sort by name, naturally.
+    const auto ungrouped = PresetLibrary (configWithFactoryPresets ({ { "10", "", "" }, { "2", "", "" }, { "1", "", "" } }), factoryUser.folder);
+    const auto ungroupedPresets = ungrouped.factoryPresets();
+    REQUIRE (ungroupedPresets.size() == 3);
+    CHECK (ungroupedPresets[0].name == "1");
+    CHECK (ungroupedPresets[1].name == "2");
+    CHECK (ungroupedPresets[2].name == "10");
+    REQUIRE (ungrouped.listing().size() == 3);
+    CHECK (namesAndFolders (ungrouped.listing()) == juce::StringArray ({ "Factory: 1", "Factory: 2", "Factory: 10" }));
+
+    // A Factory group keeps the config order: 10 before 2 before 1, not a sort by name.
+    const auto grouped = PresetLibrary (configWithFactoryPresets ({ { "10", "Vocals", "" }, { "2", "Vocals", "" }, { "1", "Vocals", "" } }), factoryUser.folder);
+    const auto groupedPresets = grouped.factoryPresets();
+    REQUIRE (groupedPresets.size() == 3);
+    CHECK (groupedPresets[0].name == "10");
+    CHECK (groupedPresets[1].name == "2");
+    CHECK (groupedPresets[2].name == "1");
+    REQUIRE (grouped.listing().size() == 3);
+    CHECK (namesAndFolders (grouped.listing()) == juce::StringArray ({ "Factory/Vocals: 10", "Factory/Vocals: 2", "Factory/Vocals: 1" }));
+}

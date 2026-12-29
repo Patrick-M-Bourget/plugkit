@@ -19,7 +19,7 @@
 //   high one (250 Hz and 4 kHz by default): the line's gain is its mid gain plus, in parallel, a one-pole low-pass
 //   (low crossover) times the low gain's difference and a one-pole high-pass (high crossover) times the high gain's.
 //   With High Decay at most 1, the gain at every frequency is at most the largest of the three, so every setting
-//   decays. The rates (1 / RT60) glide with plugkit's Smoother, and the gains follow once a run of runSamples.
+//   decays. The rates (1 / RT60) glide with plugkit's Smoother, and the gains interpolate between successive run targets.
 // - Lossless: for Freeze and an Infinite Decay, the loss and the damping glide away: the rates to 0, where each
 //   gain is exactly 1, and the high cut to nothing, so each pass returns exactly what went round and the tail holds.
 //   What goes in is the plugin's to fade.
@@ -230,9 +230,15 @@ public:
         share.setTarget (shareTarget);
     }
 
+    // While settled at zero the stage still receives every frame to maintain its history,
+    // but its output is unused until the next share change.
+    bool feedbackStageSilent() const { return share.isSettled() && share.value() == 0.0; }
+
     // Every setting where it was last set, at once: no glide. prepare() does this itself.
     void snap()
     {
+        snapGains = true;
+        gainsCurrent = false;
         midRate.reset (midRateTarget());
         lowRate.reset (midRateTarget() / lowMultiplier);
         highRate.reset (midRateTarget() / highMultiplier);
@@ -289,6 +295,21 @@ public:
             if (untilRun == 0)
                 startRun();
             --untilRun;
+            if (rampingGains)
+            {
+                if (untilRun == 0)
+                {
+                    gains = gainTargets; // Land exactly, including at unity for lossless feedback.
+                    rampingGains = false;
+                }
+                else
+                    for (std::size_t i = 0; i < reverbTankLines; ++i)
+                    {
+                        gains[i].mid += gainSteps[i].mid;
+                        gains[i].low += gainSteps[i].low;
+                        gains[i].high += gainSteps[i].high;
+                    }
+            }
             const double left = in.channels[0][n];
             const double right = in.numChannels > 1 ? in.channels[1][n] : left;
             double outLeft = 0.0, outRight = 0.0;
@@ -312,7 +333,7 @@ private:
     void step (double left, double right, double& outLeft, double& outRight, Stage& stage)
     {
         const double wobble = depth.next();
-        std::array<double, reverbTankLines> x {};
+        // Rotate the independent oscillators together before the delay reads.
         for (std::size_t i = 0; i < reverbTankLines; ++i)
         {
             // The line's sine, turned on by one sample's angle and pulled back onto the unit circle.
@@ -321,8 +342,13 @@ private:
             const double norm = 1.5 - 0.5 * (sine * sine + cosine * cosine);
             sines[i] = sine * norm;
             cosines[i] = cosine * norm;
+        }
 
-            const double delay = std::clamp (lengths[i].next() + wobble * sines[i], shortestRead, static_cast<double> (lines.getLength()));
+        std::array<double, reverbTankLines> x {};
+        for (std::size_t i = 0; i < reverbTankLines; ++i)
+        {
+            const double length = gainsCurrent ? lengthTargets[i] : lengths[i].next();
+            const double delay = std::clamp (length + wobble * sines[i], shortestRead, static_cast<double> (lines.getLength()));
             const double read = readBetween (i, delay);
             outLeft += leftSigns[i] * read;
             outRight += rightSigns[i] * read;
@@ -377,9 +403,6 @@ private:
     void startRun()
     {
         untilRun = runSamples;
-        midRate.skip (runSamples);
-        lowRate.skip (runSamples);
-        highRate.skip (runSamples);
         highCutShare.skip (runSamples);
         highCutHzLog.skip (runSamples);
         highCutMix = highCutShare.value();
@@ -391,19 +414,39 @@ private:
                                : 1.0;
         if (highCutMix > 0.0)
             highCutCoefficients = onePole (std::exp (highCutHzLog.value()), sampleRate);
+
+        // The 24 gains depend only on the gliding line lengths and decay rates.
+        // Reuse them after all glides settle, until a new target or snap.
+        if (gainsCurrent)
+            return;
+        midRate.skip (runSamples);
+        lowRate.skip (runSamples);
+        highRate.skip (runSamples);
+        gainsCurrent = midRate.isSettled() && lowRate.isSettled() && highRate.isSettled()
+                       && std::all_of (lengths.begin(), lengths.end(), [] (const auto& line) { return line.isSettled(); });
         for (std::size_t i = 0; i < reverbTankLines; ++i)
         {
             // -3 L / fs dB-decades a pass for each 1 / RT60: 10^(-3 L / (fs RT60)), exactly 1 at a rate of 0.
             const double perRate = -3.0 * lengths[i].value() / sampleRate;
-            gains[i] = { std::pow (10.0, perRate * midRate.value()), std::pow (10.0, perRate * lowRate.value()),
-                         std::pow (10.0, perRate * highRate.value()) };
+            gainTargets[i] = { std::pow (10.0, perRate * midRate.value()), std::pow (10.0, perRate * lowRate.value()),
+                               std::pow (10.0, perRate * highRate.value()) };
+            // A gain held for a whole run adds sidebands at multiples of the update rate during a glide.
+            // Keep the powers at run rate and spread the change over the samples that follow.
+            gainSteps[i] = { (gainTargets[i].mid - gains[i].mid) / runSamples,
+                             (gainTargets[i].low - gains[i].low) / runSamples,
+                             (gainTargets[i].high - gains[i].high) / runSamples };
         }
+        rampingGains = ! snapGains && gainTargets != gains;
+        if (snapGains)
+            gains = gainTargets;
+        snapGains = false;
     }
 
     double midRateTarget() const { return lossless ? 0.0 : 1.0 / decaySeconds; }
 
     void updateRateTargets()
     {
+        gainsCurrent = false;
         midRate.setTarget (midRateTarget());
         lowRate.setTarget (midRateTarget() / lowMultiplier);
         highRate.setTarget (midRateTarget() / highMultiplier);
@@ -422,6 +465,7 @@ private:
 
     void updateLengthTargets()
     {
+        gainsCurrent = false;
         long previous = 0;
         for (std::size_t i = 0; i < reverbTankLines; ++i)
         {
@@ -452,11 +496,12 @@ private:
     // out the energy that went in.
     double readBetween (std::size_t i, double delay)
     {
-        const double read = lines.read (static_cast<int> (i), delay, allpassStates[i]);
+        const auto tap = lines.readAllpass (static_cast<int> (i), delay, allpassStates[i]);
+        const double read = tap.output;
         if (! matching)
             return read;
         // The sample the allpass read starts from: the whole-sample read half a sample to a sample and a half nearer.
-        const double whole = lines.read (static_cast<int> (i), std::floor (delay - 1.5) + 1.0, Interpolation::linear);
+        const double whole = tap.nearer;
         wholeEnergy[i] += energyCoefficient * (whole * whole - wholeEnergy[i]);
         readEnergy[i] += energyCoefficient * (read * read - readEnergy[i]);
         return energyMatch[i] * read;
@@ -473,6 +518,8 @@ private:
     struct Gains
     {
         double mid = 1.0, low = 1.0, high = 1.0;
+
+        bool operator== (const Gains&) const = default;
     };
 
     double sampleRate = 48000.0;
@@ -492,12 +539,14 @@ private:
     std::array<Smoother, reverbTankLines> lengths {};
     std::array<double, reverbTankLines> lengthTargets {};
     int untilRun = 0;
-    std::array<Gains, reverbTankLines> gains {};
+    std::array<Gains, reverbTankLines> gains {}, gainTargets {}, gainSteps {};
+    bool snapGains = true, rampingGains = false;
     double highCutMix = 0.0;
 
     DelayLine lines;
     std::array<AllpassState, reverbTankLines> allpassStates {};
     bool matching = false;
+    bool gainsCurrent = false;
     double energyCoefficient = 0.0;
     std::array<double, reverbTankLines> wholeEnergy {}, readEnergy {}, energyMatch {};
     OnePoleCoefficients lowCoefficients {}, highCoefficients {}, highCutCoefficients {};

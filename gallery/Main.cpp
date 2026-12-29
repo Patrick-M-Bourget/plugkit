@@ -10,6 +10,7 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_data_structures/juce_data_structures.h>
 
 #include <iostream>
 
@@ -19,15 +20,34 @@ namespace
 class Window final : public juce::DocumentWindow
 {
 public:
-    explicit Window (gallery::GalleryProcessor& processor)
+    Window (gallery::GalleryProcessor& processor, juce::PropertySet* preferences)
         : DocumentWindow ("plugkit Gallery", staple::tokens::colour::bg0, DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar (true);
-        setContentOwned (new gallery::GalleryView (processor), true);
+        setContentOwned (new gallery::GalleryView (processor, preferences), true);
         setResizable (true, true);
         setResizeLimits (960, 600, 4000, 3000);
         centreWithSize (getWidth(), getHeight());
         setVisible (true);
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key != juce::KeyPress (juce::KeyPress::F1Key))
+            return DocumentWindow::keyPressed (key);
+        auto folder = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getParentDirectory();
+       #if JUCE_MAC
+        folder = folder.getParentDirectory().getChildFile ("Resources");
+       #endif
+        folder = folder.getChildFile ("manuals");
+        const auto name = dynamic_cast<gallery::GalleryView&> (*getContentComponent()).manualName();
+        for (const auto& file : { name + ".html", name + ".md", juce::String ("README.md") })
+        {
+            const auto manual = folder.getChildFile (file);
+            if (manual.existsAsFile() && manual.startAsProcess()) return true;
+        }
+        folder.revealToUser();
+        return true;
     }
 
     void closeButtonPressed() override { juce::JUCEApplication::getInstance()->systemRequestedQuit(); }
@@ -65,13 +85,20 @@ public:
             quit();
             return;
         }
-        window = std::make_unique<Window> (processor);
+        juce::PropertiesFile::Options options;
+        options.applicationName = "plugkit Gallery";
+        options.filenameSuffix = "settings";
+        options.osxLibrarySubFolder = "Application Support";
+        settings.setStorageParameters (options);
+        window = std::make_unique<Window> (processor, settings.getUserSettings());
+        if (args.contains ("--plugin-palettes"))
+            dynamic_cast<gallery::GalleryView&> (*window->getContentComponent()).usePluginPalettes();
         if (const int at = args.indexOf ("--page"); at >= 0 && at + 1 < args.size())
         {
             auto& view = dynamic_cast<gallery::GalleryView&> (*window->getContentComponent());
             const auto& pages = gallery::pages();
             for (size_t i = 0; i < pages.size(); ++i)
-                if (pages[i].slug == args[at + 1])
+                if (pages[i].slug == gallery::pageSlug (args[at + 1]))
                     view.show (static_cast<int> (i), gallery::State::rest);
         }
     }
@@ -82,6 +109,7 @@ public:
 
 private:
     gallery::GalleryProcessor processor;
+    juce::ApplicationProperties settings;
     std::unique_ptr<Window> window;
 };
 

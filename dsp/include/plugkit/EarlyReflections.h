@@ -291,7 +291,7 @@ private:
     {
         out[0] = out[1] = 0.0;
         for (std::size_t r = 0; r < layout.count; ++r)
-            out[layout.channel[r]] += layout.gain[r] * static_cast<double> (line.read (0, layout.delay[r], Interpolation::linear));
+            out[layout.channel[r]] += layout.gain[r] * static_cast<double> (line.readWhole (0, layout.delay[r]));
     }
 
     void processChunk (AudioBlock piece)

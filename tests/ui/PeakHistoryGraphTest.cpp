@@ -9,7 +9,8 @@
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/PeakHistoryGraph.h"
-#include "plugkit/ui/staple/controls/MenuChip.h"
+#include "plugkit/ui/LimiterDisplay.h"
+#include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -35,6 +36,7 @@ namespace colour = staple::tokens::colour;
 struct Record
 {
     double leftOutputDb = -150.0, rightOutputDb = -150.0, leftInputDb = -150.0, rightInputDb = -150.0;
+    double reductionDb = 0.0;
 };
 
 // A record with no reduction: both channels' peaks at db, before the limiter as after.
@@ -315,6 +317,149 @@ TEST_CASE ("Combined, the Peak History Graph draws its loudness line in orange w
     CHECK (columnHas (image, x, at - 1.5f, at + 1.5f, colour::loudnessLine));
 }
 
+TEST_CASE ("The Peak History Graph takes measured GR over peak differences, including zero and Delta")
+{
+    Host host;
+    PeakHistoryGraph measured (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                               &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    measured.setBounds (host.graph().getBounds());
+    measured.setLayout (PeakHistoryGraph::Layout::combined);
+    // Output trim or monitoring can attenuate the peak without any limiting.
+    host.feed ({ .leftOutputDb = -20.0, .leftInputDb = -2.0 }, Host::runsIn (0.5));
+    CHECK (measured.reductionTags().empty());
+    CHECK (measured.drawnAt (0.2).gainReductionDb == 0.0);
+    CHECK_FALSE (host.graph().reductionTags().empty());
+
+    // A single deep reduction within a screen column survives aggregation.
+    measured.setDelta (true);
+    host.feed ({ .leftOutputDb = -25.0, .leftInputDb = -1.0, .reductionDb = 6.0 }, 1);
+    host.feed ({ .leftOutputDb = -2.0, .leftInputDb = -2.0, .reductionDb = 1.0 }, 4);
+    CHECK (measured.drawnAt (0.0).gainReductionDb == 6.0);
+    CHECK (measured.valueText().contains ("1.0 dB gain reduction"));
+    const auto tags = measured.reductionTags();
+    REQUIRE_FALSE (tags.empty());
+    CHECK (tags.front().db == 6.0);
+    host.feed ({ .leftOutputDb = -25.0, .leftInputDb = -1.0, .reductionDb = 6.0 }, Host::runsIn (1.0));
+    const auto image = paintGraph (measured);
+    const auto x = xAgo (measured, 0.3);
+    const auto plot = measured.plot();
+    CHECK (columnHas (image, x, plot.getCentreY() - 14.0f, plot.getCentreY() - 3.0f, colour::dynRange));
+    CHECK_FALSE (columnHas (image, x, plot.getCentreY() + 8.0f, plot.getBottom() - 8.0f, colour::dynRange));
+}
+
+TEST_CASE ("Combined Ceiling Line keeps its unit and editable value when the display is off")
+{
+    Host host;
+    auto& line = host.ceiling();
+    line.setCombined (true);
+    line.setTruePeak (true);
+    line.setValue (-1.0, juce::sendNotificationSync);
+    host.graph().setSpeed (PeakHistoryGraph::Speed::off);
+    CHECK (line.displayedValue().endsWith ("1.0 dBTP"));
+    const auto readout = line.pillBounds();
+    CHECK (readout.getBottom() <= line.plot().getY());
+    CHECK (line.hitTest (juce::roundToInt (readout.getCentreX()), juce::roundToInt (readout.getCentreY())));
+    const int before = host.undoSteps();
+    Host::drag (line, readout.getCentre(), 0.0f);
+    auto* field = harness::findChild<juce::TextEditor> (line);
+    REQUIRE (field != nullptr);
+    field->setText ("-2 Hz");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (host.undoSteps() == before);
+    REQUIRE (harness::findChild<juce::TextEditor> (line) == field);
+    CHECK (field->getTitle().contains ("dBTP"));
+    CHECK (field->getHighlightedText() == "-2 Hz");
+    CHECK_FALSE (line.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = 1.0f;
+    line.mouseWheelMove (harness::mouseEvent (line, readout.getCentre()), wheel);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.0, 1.0e-3));
+    CHECK (host.undoSteps() == before);
+    field->setText ("-1.25 dBTP");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    CHECK (host.undoSteps() == before + 1);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.25, 1.0e-3));
+    CHECK (line.displayedValue().endsWith ("1.25 dBTP"));
+    line.setTruePeak (false);
+    CHECK (line.displayedValue().endsWith ("1.25 dBFS"));
+    CHECK_FALSE (line.commitTypedText ("-1 dBTP"));
+    REQUIRE (line.commitTypedText ("-2 dB"));
+    REQUIRE (line.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)));
+    field = harness::findChild<juce::TextEditor> (line);
+    REQUIRE (field != nullptr);
+    field->setText ("-3");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-2.0, 1.0e-3));
+    REQUIRE (line.keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    line.keyStateChanged (false);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-1.9, 1.0e-3));
+    CHECK (line.pillBounds() == readout);
+}
+
+TEST_CASE ("Combined Ceiling Line readout drags in one gesture with or without the Level graph")
+{
+    Host host;
+    auto& line = host.ceiling();
+    line.setCombined (true);
+    line.setValue (-6.0, juce::sendNotificationSync);
+    const auto readout = line.pillBounds().getCentre();
+    const auto handle = line.handleCentre().roundToInt();
+    CHECK (line.hitTest (handle.x, handle.y));
+    const auto before = host.undoSteps();
+    Host::drag (line, readout, 12.0f);
+    REQUIRE (harness::findChild<juce::TextEditor> (line) == nullptr);
+    CHECK (host.undoSteps() == before + 1);
+    const auto lowered = host.ceilingDb();
+    REQUIRE (lowered < -6.0f);
+
+    // VU and Loudness keep the same readout and drag sensitivity. Shift takes
+    // four times the distance to reverse the same move, even at a new size.
+    line.showLine (false);
+    line.setSize (540, 310);
+    const auto hiddenHandle = line.handleCentre().roundToInt();
+    CHECK_FALSE (line.hitTest (hiddenHandle.x, hiddenHandle.y));
+    Host::drag (line, line.pillBounds().getCentre(), -48.0f, true);
+    CHECK (harness::findChild<juce::TextEditor> (line) == nullptr);
+    CHECK_THAT (host.ceilingDb(), WithinAbs (-6.0, 1.0e-3));
+    CHECK (host.undoSteps() == before + 2);
+    host.processor.editHistory().undo();
+    CHECK_THAT (host.ceilingDb(), WithinAbs (lowered, 1.0e-3));
+    Host::drag (line, line.pillBounds().getCentre(), 0.0f);
+    CHECK (harness::findChild<juce::TextEditor> (line) != nullptr);
+    CHECK (host.undoSteps() == before + 1);
+}
+
+TEST_CASE ("Limiter display separates loudness from peak scale and indicates held readings")
+{
+    Host host;
+    PeakHistoryGraph graph (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                            &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    plugkit::ui::LimiterDisplay display (graph, host.processor.parameterOf (TestProcessor::thresholdId),
+                                         { [] { return false; }, [] { return false; }, [] { return true; }, [] (bool) {}, [] (bool) {} });
+    display.setSize (680, 310);
+    const auto statusVisible = [&] {
+        const auto bounds = display.views().getBounds().withX (display.views().getRight() + 16).withWidth (110);
+        const auto image = display.createComponentSnapshot (bounds);
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (int x = 0; x < image.getWidth(); ++x)
+                if (image.getPixelAt (x, y).getAlpha() > 0) return true;
+        return false;
+    };
+    display.setLoudness (-13.2, -14.2, true);
+    CHECK_FALSE (graph.hasLoudnessLine());
+    CHECK (graph.getDescription().contains ("13.2 LUFS"));
+    CHECK (graph.getDescription().contains ("14.2 LUFS"));
+    CHECK (graph.getDescription().contains ("Held"));
+    CHECK (statusVisible());
+    display.setLoudness (-13.2, -std::numeric_limits<double>::infinity(), false);
+    CHECK_FALSE (graph.getDescription().contains ("14.2 LUFS"));
+    CHECK_FALSE (graph.getDescription().contains ("inf"));
+    CHECK_FALSE (graph.getDescription().contains ("Held"));
+    CHECK_FALSE (statusVisible());
+    display.setView (1);
+    CHECK_FALSE (statusVisible());
+}
+
 TEST_CASE ("A combined Ceiling Line is one line, up louder")
 {
     Host host;
@@ -581,20 +726,85 @@ TEST_CASE ("The Peak History Graph's speed sets its span, slow holds more, and o
     CHECK (PeakHistoryGraph::speedNames().size() == 4);
 }
 
-TEST_CASE ("A menu chip reads its choice with its prefix, ticks it in its menu, and follows a pick")
+TEST_CASE ("Footer selector shows the editor choice separately from its label and follows picks")
 {
     Host host;
     auto& graph = host.graph();
-    staple::MenuChip chip ("Display Speed", PeakHistoryGraph::speedNames(),
+    plugkit::ui::FooterSelector selector ("Display", PeakHistoryGraph::speedNames(),
                            [&graph] { return static_cast<int> (graph.speed()); },
-                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, "Display: ");
-    CHECK (chip.getButtonText() == "Display: Medium");
+                           [&graph] (int i) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (i)); }, nullptr, "Display Speed");
+    auto& chip = selector.chip();
+    CHECK (selector.getLabel() == "Display");
+    CHECK (chip.getButtonText() == "Medium");
     CHECK (chip.getTitle() == "Display Speed");
     const auto menu = chip.menu();
     CHECK (menu.getNumItems() == 4);
-    chip.choose (0);
+    chip.pick (0);
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
-    CHECK (chip.getButtonText() == "Display: Fast");
-    chip.choose (9); // out of range: nothing
+    CHECK (chip.getButtonText() == "Fast");
+    chip.pick (9); // out of range: nothing
     CHECK (graph.speed() == PeakHistoryGraph::Speed::fast);
+}
+
+TEST_CASE ("Peak History Graph inspection follows the chosen hit until it leaves the plot")
+{
+    Host host;
+    PeakHistoryGraph measured (host.editorOf().history, &Record::leftOutputDb, &Record::rightOutputDb,
+                               &Record::leftInputDb, &Record::rightInputDb, host.processor, host.processor.globalBypass(), &Record::reductionDb);
+    measured.setBounds (host.graph().getBounds());
+    measured.setLayout (PeakHistoryGraph::Layout::combined);
+    const auto area = measured.plot();
+    const juce::Point<float> at { area.getRight() - 0.5f, area.getCentreY() };
+    const auto point = [&] { measured.mouseMove (harness::mouseEvent (measured, at, {})); };
+    point();
+    CHECK (measured.inspectionText().isEmpty());
+    host.feed ({ .leftOutputDb = -40, .rightOutputDb = -37.5, .reductionDb = 14.5 }, 1);
+    host.feed ({ .leftOutputDb = -40, .rightOutputDb = -38.0, .reductionDb = 3.0 }, 4);
+    point();
+    const auto text = measured.inspectionText();
+    CHECK (text.contains ("37.5 dBFS"));
+    CHECK (text.contains ("GR 14.5 dB"));
+    host.feed (steady (-1.0), Host::runsIn (0.3));
+    CHECK (measured.inspectionText() == text);
+    CHECK_FALSE (paintGraph (measured).isNull());
+    measured.setDelta (true);
+    CHECK (measured.inspectionText() == "GR 14.5 dB");
+    measured.mouseExit (harness::mouseEvent (measured, at, {}));
+    CHECK (measured.inspectionText().isEmpty());
+    point();
+    CHECK (measured.inspectionText() == "GR 0.0 dB");
+    host.feed (steady (-4), Host::runsIn (measured.span()));
+    CHECK (measured.inspectionText().isEmpty());
+}
+
+TEST_CASE ("The Display speed menu ticks only the current choice and each action updates the graph")
+{
+    Host host;
+    auto& graph = host.graph();
+    plugkit::ui::FooterSelector selector ("Display", PeakHistoryGraph::speedNames(),
+        [&graph] { return static_cast<int> (graph.speed()); },
+        [&graph] (int choice) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (choice)); }, nullptr, "Display Speed");
+    auto& chip = selector.chip();
+    const auto names = PeakHistoryGraph::speedNames();
+    for (const int target : { 2, 0, 3, 1 })
+    {
+        const auto menu = chip.menu();
+        juce::StringArray ticked;
+        std::function<void()> choose;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        {
+            if (it.getItem().isTicked)
+                ticked.add (it.getItem().text);
+            if (it.getItem().text == names[target])
+                choose = it.getItem().action;
+        }
+        CHECK (ticked == juce::StringArray { names[static_cast<int> (graph.speed())] });
+        REQUIRE (choose);
+        choose();
+        CHECK (static_cast<int> (graph.speed()) == target);
+        CHECK (chip.getButtonText() == names[target]);
+        chip.pick (-1);
+        chip.pick (names.size());
+        CHECK (static_cast<int> (graph.speed()) == target);
+    }
 }

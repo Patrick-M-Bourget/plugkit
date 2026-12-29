@@ -34,7 +34,6 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
     lookAndFeel.setColour (Look::fillId, colour::graphite);
     lookAndFeel.setColour (Look::accentId, colour::text1);
     lookAndFeel.setColour (Look::inkId, colour::text1);
-    lookAndFeel.setColour (juce::PopupMenu::backgroundColourId, colour::graphite);
     lookAndFeel.setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::text1.withAlpha (0.13f));
     lookAndFeel.setColour (juce::ComboBox::arrowColourId, colour::text1);
     lookAndFeel.setColour (juce::TooltipWindow::backgroundColourId, colour::graphite);
@@ -59,6 +58,21 @@ EditorShell::EditorShell (juce::AudioProcessor& p, Session& s, Config c)
 
     bypassAmount = headerBar.globalBypass().isBypassed() ? 1.0f : 0.0f;
     ticker.add (*this);
+}
+
+void EditorShell::open (juce::Component& body, juce::Component& plugins)
+{
+    singleBody = &body;
+    content().addAndMakeVisible (body);
+    body.setExplicitFocusOrder (firstFocusOrder);
+    open (plugins);
+}
+
+void EditorShell::layOutBody (juce::Rectangle<int> area)
+{
+    jassert (singleBody != nullptr);
+    if (singleBody != nullptr)
+        singleBody->setBounds (area);
 }
 
 void EditorShell::open (juce::Component& plugins)
@@ -167,6 +181,11 @@ void EditorShell::toggleGlobalBypass()
             setTogether ({ { ranged, ranged->getValue() >= 0.5f ? 0.0f : 1.0f } });
 }
 
+float GlobalBypassFade::signalActivity (const juce::Component& child)
+{
+    return EditorShell::signalActivity (child);
+}
+
 float EditorShell::signalActivity (const juce::Component& child)
 {
     if (const auto* shell = child.findParentComponentOfClass<EditorShell>())
@@ -193,6 +212,10 @@ void EditorShell::paintOverChildren (juce::Graphics& g)
 
 void EditorShell::tick (double seconds)
 {
+    if (lookAndFeel.takeKeyboardHelpRequest())
+        if (auto* focused = getCurrentlyFocusedComponent(); staple::overlayLayerFor (help).isParentOf (focused))
+            help.showHelpOf (focused);
+
     const auto next = GlobalBypassFade::after (bypassAmount, headerBar.globalBypass().isBypassed(), seconds);
     if (! juce::exactlyEqual (next, bypassAmount))
     {
@@ -214,11 +237,18 @@ void EditorShell::paintFooterBackground (juce::Graphics& g, const juce::Componen
                                 area.getHeight() / area.getWidth(), tint.withAlpha (0.26f));
 }
 
+void EditorShell::paintPanelBackground (juce::Graphics& g, const juce::Component& panel)
+{
+    const juce::Graphics::ScopedSaveState state (g);
+    g.setOrigin (panel.getLocalPoint (&contentComponent, juce::Point<int> {}));
+    const auto window = contentComponent.getLocalBounds().toFloat();
+    background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
+}
+
 void EditorShell::paint (juce::Graphics& g)
 {
     g.addTransform (juce::AffineTransform::scale (scale));
-    const auto window = contentComponent.getLocalBounds().toFloat();
-    background.draw (g, {}, window, 0, juce::Image::RGB, [&] (juce::Graphics& into) { staple::paintWindowBackground (into, window); });
+    paintPanelBackground (g, contentComponent);
     // The footer can move when the help strip changes, independently of the cached window.
     if (footer != nullptr && footer->isVisible())
         paintFooterBackground (g, *footer, footer->getBounds().withBottom (help.isVisible() ? help.getBottom() : footer->getBottom()));

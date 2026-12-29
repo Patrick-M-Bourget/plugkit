@@ -1,6 +1,6 @@
 #pragma once
 
-// New in plugkit, for limiter1's loudness meter, targets and Match: loudness after ITU-R BS.1770-4 and EBU R128,
+// Loudness after ITU-R BS.1770-4 and EBU R128,
 // measured on the audio thread.
 //
 // - K-weighting: BS.1770's two stages, a high shelf (+4 dB above about 1.7 kHz) and a high-pass (the RLB curve, about
@@ -24,6 +24,7 @@
 #include "plugkit/TruePeak.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -160,8 +161,9 @@ public:
 
     // EBU Tech 3342's Loudness Range of the blocks kept: those over the relative gate, from the low to the high
     // percentile, each read at its bin's middle. 0 with none.
-    double range() const
+    double range (bool* ready = nullptr) const
     {
+        if (ready != nullptr) *ready = false;
         if (total == 0)
             return 0.0;
         const double gate = lufsOf (totalSum / static_cast<double> (total)) + rangeRelativeGateLu;
@@ -169,8 +171,9 @@ public:
         std::int64_t n = 0;
         for (int b = first; b < bins; ++b)
             n += counts[static_cast<std::size_t> (b)];
-        if (n == 0)
+        if (n < 2)
             return 0.0;
+        if (ready != nullptr) *ready = true;
         const auto percentile = [&] (double fraction) {
             // The nearest-rank sample, as EBU Tech 3342's reference code rounds: index round((n - 1) * fraction).
             const auto rank = static_cast<std::int64_t> (std::llround (static_cast<double> (n - 1) * fraction));
@@ -193,6 +196,35 @@ private:
     double totalSum = 0.0;
 };
 
+// The last 30 s of measured audio, oldest step first. The meter owns the ring so
+// slow readers and closed editors cannot drop steps. A snapshot travels with the
+// reading through the tap's existing lock-free handoff.
+class History
+{
+public:
+    static constexpr int capacity = static_cast<int> (30.0 / stepSeconds);
+    struct Point { double shortTerm, momentary; };
+
+    int size() const { return count; }
+    void clear() { next = count = 0; }
+
+    Point operator[] (int index) const
+    {
+        return points[static_cast<std::size_t> ((next + capacity - count + index) % capacity)];
+    }
+
+    void push (double shortTerm, double momentary)
+    {
+        points[static_cast<std::size_t> (next)] = { shortTerm, momentary };
+        next = (next + 1) % capacity;
+        count = std::min (count + 1, capacity);
+    }
+
+private:
+    std::array<Point, capacity> points {};
+    int next = 0, count = 0;
+};
+
 // What the meter reads, each in LUFS (or LU for the range, dB true peak linear for the peak); silence where a window
 // heard nothing.
 struct Reading
@@ -203,6 +235,17 @@ struct Reading
     double range = 0.0;
     double truePeak = 0.0;  // linear, the loudest since the meter started
     double seconds = 0.0;   // how long the meter has measured since it started
+    bool rangeReady = false; // two or more short-term windows survived both gates
+
+    History history;
+
+    void clearProgramme()
+    {
+        history.clear();
+        integrated = silence;
+        range = truePeak = seconds = 0.0;
+        rangeReady = false;
+    }
 };
 
 // The loudness meter, on the audio thread: process() measures, reading() reads. Allocates in prepare() only.
@@ -244,15 +287,17 @@ public:
     // on screen. Only blocks wholly after this count towards Integrated loudness and Loudness Range.
     void resetIntegrated()
     {
+        // Previous completed steps keep the two rolling displays alive. Discard
+        // unfinished energy and filter tails so no earlier audio enters the new pass.
+        for (auto& state : states) state = {};
+        stepCount = 0;
+        stepSum = 0.0;
         stepsMeasured = 0;
         integrated.reset();
         shortTerms.reset();
         peaks.reset();
         measured = 0;
-        latest.integrated = silence;
-        latest.range = 0.0;
-        latest.truePeak = 0.0;
-        latest.seconds = 0.0;
+        latest.clearProgramme();
     }
 
     // Measures numSamples of numChannels channels (at most those prepared). Returns whether a 100 ms step ended, so
@@ -261,13 +306,17 @@ public:
     {
         const int count = std::min (numChannels, channels);
         peaks.process (audio, count, numSamples);
+        // Include the last sample even if the host stops before the interpolation delay elapses.
+        double peak = latest.truePeak;
         bool stepped = false;
         for (int i = 0; i < numSamples; ++i)
         {
             double square = 0.0;
             for (int ch = 0; ch < count; ++ch)
             {
-                const double y = states[static_cast<std::size_t> (ch)].process (weighting, static_cast<double> (audio[ch][i]));
+                const double x = static_cast<double> (audio[ch][i]);
+                peak = std::max (peak, std::abs (x));
+                const double y = states[static_cast<std::size_t> (ch)].process (weighting, x);
                 square += y * y;
             }
             stepSum += square;
@@ -277,7 +326,7 @@ public:
                 stepped = true;
             }
         }
-        latest.truePeak = peaks.peak();
+        latest.truePeak = std::max (peak, peaks.peak());
         return stepped;
     }
 
@@ -305,7 +354,11 @@ private:
         latest.momentary = lufsOf (momentary);
         latest.shortTerm = lufsOf (shortTerm);
         latest.integrated = integrated.gatedLufs (integratedRelativeGateLu);
-        latest.range = shortTerms.range();
+        // Keep the rolling meter live through Restart, but only draw complete
+        // windows from the new pass. A missing point still occupies 100 ms.
+        latest.history.push (stepsMeasured >= stepsPerShortTerm ? latest.shortTerm : silence,
+                             stepsMeasured >= stepsPerMomentary ? latest.momentary : silence);
+        latest.range = shortTerms.range (&latest.rangeReady);
         latest.seconds = static_cast<double> (measured) / rate;
     }
 
@@ -358,7 +411,9 @@ public:
         // Paused, it measures nothing: every reading, Integrated's too, holds where it stood until it goes on.
         if (pausedAsked.load (std::memory_order_acquire))
             return;
-        if (meter.process (audio, numChannels, numSamples))
+        // Do not lose a final transient when playback pauses between loudness steps.
+        const double previousPeak = meter.reading().truePeak;
+        if (meter.process (audio, numChannels, numSamples) || meter.reading().truePeak > previousPeak)
             latest.publish (meter.reading());
     }
 

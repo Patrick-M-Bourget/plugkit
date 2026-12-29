@@ -469,6 +469,15 @@ struct OpenEditor
         editor->setVisible (true);
     }
 
+    // A native mouse-enter can replace a simulated hover during a timer tick.
+    // Move the test window clear of the real pointer before assigning help.
+    void prepareStationaryHover()
+    {
+        const auto pointer = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+        editor->setTopLeftPosition (pointer.translated (24, 24));
+        settleAnimations();
+    }
+
     ~OpenEditor()
     {
         juce::PopupMenu::dismissAllActiveMenus();

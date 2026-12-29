@@ -67,6 +67,9 @@ public:
     // The arc's colour; tokens::colour::text2 unless set (refinedRing in the hairline style).
     void setColour (juce::Colour colour);
     juce::Colour getColour() const { return arcColour; }
+    // Optional activity, normalized to the full unipolar sweep. The end dot stays at the stored setting.
+    void setLiveAmount (double fraction);
+    double liveAmount() const { return activity.value_or (0.0); }
     Fill getFill() const { return fill; }
     // For Fill::band: the scale both values sit on, which the sweep spans (20 Hz to 20 kHz for two filter corners), and
     // whether the ring's value is the band's low end (Low Cut under Tone) or its high end. Without a scale, the knob's
@@ -89,6 +92,7 @@ public:
     bool keyStateChanged (bool isKeyDown) override { return KeyboardSlider::keyStateChanged (isKeyDown); }
     void valueChanged() override;
     void enablementChanged() override;
+    void visibilityChanged() override;
     void focusGained (FocusChangeType cause) override;
     void focusLost (FocusChangeType cause) override;
 
@@ -100,6 +104,8 @@ public:
     juce::String ringTitle() override;
     juce::String ringValue() override;
     bool ringAcceptsTypedText() const override { return true; }
+    bool isInteractive() const override { return isEnabled() && isVisible(); }
+    bool enabledWithoutFace() const override { return isInteractive(); }
     bool ringTakesAltDrag() const override { return isEnabled() && isVisible(); }
     juce::String ringTextToType() override;
     void ringCommitTypedText (const juce::String& text) override;
@@ -121,6 +127,7 @@ private:
     const Fill fill;
     juce::Colour arcColour;
     std::optional<juce::NormalisableRange<double>> bandScale;
+    std::optional<double> activity;
     bool ringLow = true;
     int choices = 0;
     // Where a value sits on the band's scale, as a proportion of the sweep.

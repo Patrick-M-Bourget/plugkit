@@ -2,6 +2,7 @@
 
 #include "GalleryProcessor.h"
 #include "plugkit/MeasuredAutoGain.h"
+#include "plugkit/NoteValue.h"
 #include "plugkit/OutputLevelTap.h"
 #include "plugkit/OutputStage.h"
 #include "plugkit/ui/OutputLevelSource.h"
@@ -10,6 +11,13 @@
 
 namespace gallery::preview
 {
+// Each time effect caps the effective hold at one second even for longer notes.
+inline double gateHoldMs (double freeMs, bool sync, int note, double bpm)
+{
+    if (! sync) return freeMs;
+    return std::clamp (1000.0 * plugkit::noteSeconds (plugkit::noteValueAt (note, 18), bpm), 10.0, 1000.0);
+}
+
 // The Gallery runs these blocks silently on the message thread. Each channel
 // has its own peak accumulator, 300 ms RMS window and latched clip light.
 class StereoOutput final : public plugkit::ui::OutputLevelSource

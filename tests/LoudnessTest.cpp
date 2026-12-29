@@ -3,6 +3,7 @@
 // 3342's (Loudness Range, cases 1 to 4), played as their stereo 1 kHz sines; the K-weighting at 48 kHz is BS.1770-4's
 // printed coefficients. The true peak is read against the 16x reference in test-support's Measure.h.
 
+#include "plugkit/Bessel.h"
 #include "plugkit/Loudness.h"
 #include "plugkit/TruePeak.h"
 #include "plugkit/test/AllocationGuard.h"
@@ -13,10 +14,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -329,6 +332,42 @@ TEST_CASE ("The true-peak meter holds the loudest until taken")
     CHECK (meter.peak() == 0.0);
 }
 
+TEST_CASE ("The true-peak estimator agrees with a scalar interpolation at every winning phase")
+{
+    // Reference each point separately, normalising after its dot product. This
+    // avoids relying on the estimator's coefficient layout or phase indexing.
+    using E = truepeak::Estimator;
+    const auto audio = test::noise (1, E::taps + 512, 37);
+    std::array<bool, E::factor> won {};
+    for (int start = 0; start < 512; ++start)
+    {
+        std::array<double, E::taps> window {};
+        std::copy_n (audio[0].begin() + start, E::taps, window.begin());
+        std::array<double, E::factor> levels {};
+        levels[0] = std::abs (window[E::delay - 1]);
+        for (std::size_t phase = 1; phase < levels.size(); ++phase)
+        {
+            const double position = E::delay - 1 + static_cast<double> (phase) / E::factor;
+            double sum = 0.0, weight = 0.0;
+            for (std::size_t j = 0; j < window.size(); ++j)
+            {
+                const double distance = position - static_cast<double> (j);
+                const double u = distance / E::delay;
+                const double angle = std::numbers::pi * distance;
+                const double tap = std::sin (angle) / angle * besselI0 (truepeak::estimatorBeta * std::sqrt (1.0 - u * u));
+                sum += tap * window[j];
+                weight += tap;
+            }
+            levels[phase] = std::abs (sum / weight);
+        }
+        const auto peak = std::max_element (levels.begin(), levels.end());
+        won[static_cast<std::size_t> (peak - levels.begin())] = true;
+        CAPTURE (start);
+        CHECK (truepeak::estimator().peak (window.data(), 0.0) == Catch::Approx (*peak).margin (1.0e-12));
+    }
+    CHECK (std::all_of (won.begin(), won.end(), [] (bool value) { return value; }));
+}
+
 TEST_CASE ("The true-peak estimator reads a constant as itself, under a floor the most it could, and its history oldest first")
 {
     const auto& e = truepeak::estimator();
@@ -353,6 +392,20 @@ TEST_CASE ("The true-peak estimator reads a constant as itself, under a floor th
     CHECK (window[1] == 4.0);
     CHECK (window[2] == 5.0);
     CHECK (window[3] == 6.0);
+}
+
+TEST_CASE ("The true-peak floor includes every tap and equality uses the bound")
+{
+    const auto& estimator = truepeak::estimator();
+    std::array<double, truepeak::Estimator::taps> window {};
+    const double bound = 0.25 * estimator.mostReading();
+    for (auto& sample : window)
+    {
+        sample = -0.25;
+        CHECK (estimator.peak (window.data(), bound) == bound);
+        CHECK (estimator.peak (window.data(), std::nextafter (bound, 0.0)) == estimator.peak (window.data(), 0.0));
+        sample = 0.0;
+    }
 }
 
 TEST_CASE ("The true-peak meter reads the loudest prepared channel, and reset forgets its history")
@@ -471,5 +524,92 @@ TEST_CASE ("The loudness tap publishes on prepare, and at once when a reset is a
 
     // One more sample of silence: the reset was used once, and no step ends, so nothing publishes.
     tap.process (zeros, 2, 1);
+    CHECK (tap.takeLatest() == nullptr);
+}
+
+TEST_CASE ("Programme restart starts a fresh step even partway through a block of loud audio")
+{
+    const double rate = GENERATE (44100.0, 48000.0, 96000.0);
+    loudness::Meter meter;
+    meter.prepare (rate, 2);
+    const auto before = measure (meter, tones ({ { -3, 3.15 } }, rate), 8192);
+    REQUIRE (before.rangeReady);
+    meter.resetIntegrated();
+    CHECK (meter.reading().shortTerm == before.shortTerm);
+    CHECK (meter.reading().history.size() == 0);
+    CHECK_FALSE (meter.reading().rangeReady);
+    const auto partial = measure (meter, tones ({ { -42, 0.35 } }, rate));
+    CHECK (partial.integrated == loudness::silence);
+    CHECK (partial.seconds == Catch::Approx (0.3));
+    const auto first = measure (meter, tones ({ { -42, 0.05 } }, rate));
+    CHECK (first.integrated == Catch::Approx (-42).margin (0.1));
+    const auto three = measure (meter, tones ({ { -42, 2.60 } }, rate), 8192);
+    REQUIRE (three.history.size() == 30);
+    CHECK (three.history[29].shortTerm == Catch::Approx (-42).margin (0.1));
+    CHECK_FALSE (three.rangeReady);
+    const auto ready = measure (meter, tones ({ { -42, 0.1 } }, rate));
+    CHECK (ready.rangeReady);
+    CHECK (ready.range < 0.1);
+}
+
+TEST_CASE ("Loudness history preserves every complete window across host block boundaries")
+{
+    const auto signal = tones ({ { -6, 3.0 }, { -42, 1.0 } }, 48000);
+    for (const int block : { 128, 16384, 192000 })
+    {
+        const auto reading = measure (signal, 48000, block);
+        REQUIRE (reading.history.size() == 40);
+        CHECK (reading.history[2].momentary == loudness::silence);
+        CHECK (reading.history[3].momentary == Catch::Approx (-6).margin (0.1));
+        CHECK (reading.history[28].shortTerm == loudness::silence);
+        CHECK (reading.history[29].shortTerm == Catch::Approx (-6).margin (0.1));
+        CHECK (reading.history[39].shortTerm == reading.shortTerm);
+        CHECK (reading.history[39].momentary == reading.momentary);
+        CHECK (reading.shortTerm < reading.history[29].shortTerm - 1.5);
+    }
+    CHECK_FALSE (measure (tones ({ { -100, 4.0 } }, 48000), 48000).rangeReady);
+}
+
+TEST_CASE ("Loudness history retains the newest 30 seconds when an editor skips publications")
+{
+    loudness::Tap tap;
+    tap.prepare (48000, 2);
+    const auto signal = tones ({ { -6, 4 }, { -40, 27 }, { -23, 3 } }, 48000);
+    // Leave the reader disconnected until the history has wrapped.
+    for (int second = 0; second < 34; ++second)
+    {
+        const float* channels[] { signal[0].data() + second * 48000, signal[1].data() + second * 48000 };
+        tap.process (channels, 2, 48000);
+    }
+    const auto* latest = tap.takeLatest();
+    REQUIRE (latest != nullptr);
+    REQUIRE (latest->history.size() == 300);
+    CHECK (latest->history[0].shortTerm > -7.0);
+    CHECK (latest->history[29].shortTerm == Catch::Approx (-40).margin (0.1));
+    CHECK (latest->history[269].momentary == Catch::Approx (-40).margin (0.1));
+    CHECK (latest->history[299].shortTerm == Catch::Approx (-23).margin (0.1));
+    tap.askReset();
+    tap.setPaused (true);
+    tap.process (nullptr, 0, 0);
+    const auto* restart = tap.takeLatest();
+    REQUIRE (restart != nullptr);
+    CHECK (restart->history.size() == 0);
+}
+
+TEST_CASE ("A last-sample peak reaches the programme readout before a transport pause")
+{
+    loudness::Tap tap;
+    tap.prepare (48000, 1);
+    REQUIRE (tap.takeLatest() != nullptr);
+    std::array<float, 32> samples {};
+    samples.back() = -0.75f;
+    const float* p = samples.data();
+    tap.process (&p, 1, 32);
+    const auto* latest = tap.takeLatest();
+    REQUIRE (latest != nullptr);
+    CHECK (latest->truePeak == 0.75);
+    CHECK (latest->seconds == 0.0);
+    tap.setPaused (true);
+    tap.process (&p, 1, 32);
     CHECK (tap.takeLatest() == nullptr);
 }

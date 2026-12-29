@@ -25,7 +25,6 @@
 #include <memory>
 #include <optional>
 #include <utility>
-#include <vector>
 
 namespace plugkit::ui::eq
 {
@@ -39,6 +38,7 @@ public:
     virtual void show (int slot) = 0;
     virtual void setBandColour (juce::Colour colour) = 0;
     virtual void releaseAudition() {}
+    virtual void refreshRouting() {}
 };
 
 // The selected Band's settings, on Staple's floating slab with a bell rising from its top edge
@@ -50,11 +50,11 @@ public:
 // and Frequency, Gain and Q knobs sit between them, each attached to its host parameter. Controls a
 // Band's Shape or the track doesn't offer dim and are disabled, so Tab skips them: Gain on Shapes without
 // Gain, Slope on Shapes without one, Q on Flat Tilt and Stereo Placement on mono. A Bypassed Band's
-// panel fades to 38 % but Bypass and Delete, and stays editable. The panel is hidden while no Band is
-// selected.
+// parameters dim and lock. Navigation, Solo, Bypass and Delete remain available. The panel is
+// hidden while no Band is selected.
 //
 // Dynamics (eq1's HANDOFF.md §4, §5.3): Dynamic Range is a ring round the Gain knob (DynamicRangeRing). On a
-// Dynamic Band, Clear Dynamics, Dynamics Bypass and » show above Gain, and » opens and closes the
+// Dynamic Band, Dynamics Bypass and » show above Gain, and » opens and closes the
 // dynamics section between Gain and Q (DynamicsSection) with a slide, the panel widening by the
 // section's width about its centre and its slab growing upwards to hold it; nothing else changes its size. The section is open unless closed
 // by », for as long as the editor is open, and absent on a Band that isn't dynamic. The Band shown is
@@ -76,6 +76,8 @@ public:
     void show (int slot);
     // Opt-in: the plugin's dynamics section (eq1's), which » opens on a Dynamic Band. Without one there is no ».
     void setDynamicsSection (std::unique_ptr<BandDynamicsSection> section);
+    // End both monitoring holds without changing the selected band or drawer.
+    void releaseMonitoring();
     int shownSlot() const { return slot; }
 
     // Where the panel's bottom centre sits in its parent; it keeps it as its width changes.
@@ -106,7 +108,7 @@ private:
     // What updateAvailability() follows of the Band and the track: it runs again only when this changes.
     struct Followed
     {
-        bool inUse = false, bypass = false, dynamic = false, brickwallCut = false, stereo = false;
+        bool inUse = false, bypass = false, dynamicsBypass = false, dynamic = false, brickwallCut = false, stereo = false, side = false;
         Shape shape = Shape::Bell;
         bool fixed = false;
         bool operator== (const Followed&) const = default;
@@ -121,8 +123,6 @@ private:
     // The dynamics icons and section for the Band as it is now, sliding the section if animate.
     void showDynamics (bool animate);
     void placeAtSize();
-    // The controls that fade while the Band is Bypassed: all but Bypass and Delete.
-    std::vector<juce::Component*> faded();
     void lookAndFeelChanged() override;
     void updateTheme();
     juce::Colour bandColour() const;
@@ -150,9 +150,9 @@ private:
     juce::Label frequencyLabel, gainLabel, qLabel;
 
     DynamicRangeRing ring;
-    // Above Gain on a Dynamic Band: Clear Dynamics, Dynamics Bypass and the section's chevron.
+    // Above Gain on a Dynamic Band: Dynamics Bypass and the section's chevron.
     juce::Component dynamicsIcons;
-    staple::IconButton clearDynamics { "Clear Dynamics", staple::Icon::close }, dynamicsBypass { "Dynamics Bypass", staple::Icon::power },
+    staple::IconButton dynamicsBypass { "Dynamics Bypass", staple::Icon::power },
         dynamicsOpen { "Dynamics", staple::Icon::dynamicsOpen };
     std::unique_ptr<BandDynamicsSection> section;
     bool sectionWanted = true; // open unless closed by », while the editor is open

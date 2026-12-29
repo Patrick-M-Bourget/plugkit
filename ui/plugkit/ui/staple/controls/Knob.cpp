@@ -135,14 +135,14 @@ void Knob::setNumericFace (std::function<juce::String (double)> format)
         const int split = reading.lastIndexOfChar (' ');
         const auto number = split < 0 ? reading : reading.substring (0, split);
         const auto unit = split < 0 ? juce::String() : reading.substring (split + 1);
-        const float size = area.getWidth() < 40 ? 13.0f : 15.0f;
+        auto faceFont = numericFaceFont (getDiameter(), area.getWidth());
+        const float size = faceFont.getHeightInPoints();
         const auto centre = area.getCentre();
         // dB shares the number's centre axis. Allow five clear pixels between
         // the visible digits and unit, accounting for their different ascents.
         const bool db = unit == "dB";
         const float shift = unit.isEmpty() ? 0.0f : (db ? 6.5f : 5.0f);
         g.setColour (ink);
-        auto faceFont = staple::font (size, staple::Weight::semiBold);
         const auto width = juce::GlyphArrangement::getStringWidth (faceFont, number);
         if (width > area.getWidth() - 2)
             faceFont.setHorizontalScale ((area.getWidth() - 2) / width);
@@ -150,10 +150,10 @@ void Knob::setNumericFace (std::function<juce::String (double)> format)
         g.drawText (number, area.withHeight (size + 2).withCentre (centre.translated (0, -shift)), juce::Justification::centred, false);
         if (unit.isNotEmpty())
         {
-            const float unitOffset = db ? 9.0f : size / 2;
+            const float unitOffset = db ? std::max (9.0f, size / 2) : size / 2;
             g.setColour (ink.withMultipliedAlpha (db ? 0.68f : 0.78f));
-            g.setFont (staple::font (10, staple::Weight::medium).withExtraKerningFactor (db ? 0.04f : 0.0f));
-            g.drawText (unit, area.withHeight (12).withCentre (centre.translated (0, unitOffset)), juce::Justification::centred, false);
+            g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium).withExtraKerningFactor (db ? 0.04f : 0.0f));
+            g.drawText (unit, area.withHeight (tokens::size::fs1 + 2).withCentre (centre.translated (0, unitOffset)), juce::Justification::centred, false);
         }
     };
 }
@@ -211,6 +211,7 @@ void Knob::setArcOrigin (double value)
 
 void Knob::setRing (RingHandler* handler, float width, float offset, float hitWidth)
 {
+    endKeyFeedback();
     ringHitWidth = hitWidth;
     ring = handler;
     ringHovered = ringDragging = readoutOnRing = false;
@@ -221,17 +222,34 @@ void Knob::setRing (RingHandler* handler, float width, float offset, float hitWi
 
 void Knob::ringChanged()
 {
+    // A switch, preset or host edit can remove the ring during a gesture.
+    if (ring && ! ring->isInteractive() && (ringHovered || ringDragging || isTooltipOnRing()))
+    {
+        ringHovered = ringDragging = readoutOnRing = false;
+        ring->ringHover (*this, false);
+        endKeyFeedback();
+        hideTooltip();
+        litChanged();
+    }
     if (tooltip != nullptr && isTooltipOnRing())
         tooltip->refresh();
     repaint();
 }
 
-void Knob::setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn)
+void Knob::setPowerToggle (std::function<bool()> isOn, std::function<void (bool)> setOn, juce::String stage)
 {
+    powerStage = std::move (stage);
     powerIsOn = std::move (isOn);
     powerSetOn = std::move (setOn);
     powerPress.reset();
     repaint();
+}
+
+juce::Rectangle<float> Knob::wheelPowerBounds() const
+{
+    const float side = juce::jlimit (22.0f, 28.0f, diameter * 0.25f);
+    const float rise = juce::jlimit (15.0f, 24.0f, diameter * 0.18f);
+    return juce::Rectangle<float> (side, side).withCentre (getFaceCentre().translated (0.0f, -rise));
 }
 
 void Knob::togglePower()
@@ -258,7 +276,7 @@ juce::Point<float> Knob::endLabelCentre (bool low) const
 
 void Knob::paintEndLabels (juce::Graphics& g) const
 {
-    g.setFont (font (9.0f, Weight::medium));
+    g.setFont (font (staple::tokens::size::arcEndpoint, Weight::medium));
     for (const bool low : { true, false })
     {
         const auto& mark = low ? lowestLabel : highestLabel;
@@ -307,6 +325,17 @@ float Knob::arcStartProportion()
 }
 
 //==============================================================================
+void Knob::paintOuterRing (juce::Graphics& g, juce::Point<float> centre, float r)
+{
+    if (ring != nullptr)
+    {
+        const bool independent = ! isEnabled() && ringEnabled();
+        if (independent) g.endTransparencyLayer();
+        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+        if (independent) g.beginTransparencyLayer (tokens::motion::disabledAlpha);
+    }
+}
+
 void Knob::paint (juce::Graphics& g)
 {
     if (look == Look::refined)
@@ -319,8 +348,7 @@ void Knob::paint (juce::Graphics& g)
 
     const auto centre = getFaceCentre();
     const float r = getFaceRadius();
-    if (ring != nullptr)
-        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+    paintOuterRing (g, centre, r);
 
     // The face, inset 1 px, on its shadow, lit from 12 % below its top.
     const auto face = juce::Rectangle<float> (diameter, diameter).withCentre (centre).reduced (1.0f);
@@ -350,7 +378,7 @@ void Knob::paint (juce::Graphics& g)
     if (hasPowerToggle())
     {
         const float side = std::round (diameter * powerGlyphProportion);
-        drawIcon (g, Icon::power, juce::Rectangle<float> (side, side).withCentre (centre),
+        drawIcon (g, Icon::power, wheelFace ? wheelPowerBounds().reduced (5.0f) : juce::Rectangle<float> (side, side).withCentre (centre),
                   isPowerOn() && isEnabled() ? arcColour : tokens::colour::text3);
     }
     if (hasEndLabels())
@@ -388,8 +416,7 @@ void Knob::paintRefined (juce::Graphics& g)
         }
     }
 
-    if (ring != nullptr)
-        ring->paintRing (g, *this, centre, r + ringOffset - ringWidth / 2.0f, r + ringOffset + ringWidth / 2.0f);
+    paintOuterRing (g, centre, r);
 
     // The face: flat navy, lit from its top, its rim inside its edge; lit, a soft glow round it.
     const auto face = juce::Rectangle<float> (diameter, diameter).withCentre (centre);
@@ -432,11 +459,12 @@ void Knob::paintRefined (juce::Graphics& g)
     }
     else if (glyph.has_value() || hasPowerToggle())
     {
-        const auto icon = glyph.value_or (Icon::power);
+        const auto icon = hasPowerToggle() ? Icon::power : *glyph;
         const float side = diameter * refined::glyph;
         const auto& path = pathOf (icon);
         const auto grid = gridOf (icon);
-        const auto area = juce::Rectangle<float> (side, side).withCentre (centre);
+        const auto area = wheelFace && hasPowerToggle() ? wheelPowerBounds().reduced (5.0f)
+                                                        : juce::Rectangle<float> (side, side).withCentre (centre);
         const auto fit = juce::RectanglePlacement (juce::RectanglePlacement::centred).getTransformToFit (grid, area);
         g.setColour (isPowerOn() ? ink.withMultipliedAlpha (refined::glyphAlpha) : tokens::colour::text3);
         g.strokePath (path, juce::PathStrokeType (refined::glyphStroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), fit);
@@ -459,13 +487,14 @@ void Knob::mouseEnter (const juce::MouseEvent& e)
 {
     mouseMove (e); // Resolve the lane before lighting the face or opening a readout.
     setHovered (true);
-    if (isEnabled())
+    if (isEnabled() || ringHovered)
         showTooltip();
 }
 
 void Knob::mouseMove (const juce::MouseEvent& e)
 {
-    const bool over = isEnabled() && isOnRingAsHit (e);
+    endKeyFeedback();
+    const bool over = ringEnabled() && isOnRingAsHit (e);
     if (over != ringHovered)
     {
         ringHovered = over;
@@ -496,15 +525,47 @@ void Knob::mouseExit (const juce::MouseEvent& e)
         hideTooltipUnlessHovered (e.getScreenPosition());
 }
 
+void Knob::cancelUserEdit()
+{
+    KeyboardSlider::cancelUserEdit();
+    if (auto* outer = dynamic_cast<plugkit::ui::KeyboardSlider*> (ring))
+        outer->cancelUserEdit();
+    ringDragging = false;
+    powerPress.reset();
+    hideTooltip();
+}
+
+void Knob::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    // JUCE can deliver the rest of a wheel gesture here after a mode change
+    // removed its ring. A point outside both current targets belongs to neither.
+    const auto point = e.position.roundToInt();
+    if (isScrollWheelEnabled() && hitTest (point.x, point.y) && ! ringDragging && ! isMouseDragging() && ! (tooltip && tooltip->isEditing()))
+    {
+        const bool outer = isInRingLane (point.toFloat()) || (ring && e.mods.isAltDown());
+        auto* target = outer ? dynamic_cast<plugkit::ui::KeyboardSlider*> (ring) : this;
+        // Never let a disabled, hidden or meter-only ring adjust the face.
+        if (target && (outer ? ringEnabled() && ring->isInteractive() && ring->ringTakesAltDrag() : isEnabled() && canEditFace()) && target->applyWheelStep (e, wheel))
+        {
+            showKeyFeedback (outer ? KeyFeedback::ring : KeyFeedback::face);
+            return;
+        }
+    }
+    juce::Component::mouseWheelMove (e, wheel);
+}
+
 void Knob::mouseDown (const juce::MouseEvent& e)
 {
-    if (! isEnabled() || ! e.mods.isLeftButtonDown())
+    // A separately enabled parameter ring (Hold in Auto) can outlive face editing.
+    const bool outer = isOnRingAsHit (e) || (ring && e.mods.isAltDown() && ring->ringTakesAltDrag());
+    if (! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || (outer ? ! ringEnabled() : ! isEnabled()))
         return;
+    endKeyFeedback();
     // A forwarded press on a meter must never fall through to the face drag.
-    if (isInRingLane (e.position) && ! ring->isInteractive())
+    if (ring && ! ring->isInteractive() && (isInRingLane (e.position) || e.mods.isAltDown()))
         return;
     // On the ring, or Alt held on the face of a knob whose ring takes it.
-    if (isOnRingAsHit (e) || (ring != nullptr && e.mods.isAltDown() && ring->ringTakesAltDrag()))
+    if (outer)
     {
         ringDragging = true;
         readoutOnRing = true;
@@ -514,9 +575,15 @@ void Knob::mouseDown (const juce::MouseEvent& e)
         return;
     }
     powerPress.reset();
-    if (hasPowerToggle())
-        powerPress = e.position;
-    startMouseDrag (e);
+    // Only the glyph toggles power. Wait for real travel before opening an amount gesture.
+    if (hasPowerToggle() && (wheelFace ? wheelPowerBounds().contains (e.position)
+                                      : e.position.getDistanceFrom (getFaceCentre()) <= std::max (14.0f, diameter * 0.25f)))
+    {
+        if (e.getNumberOfClicks() == 1)
+            powerPress = e.position;
+    }
+    else if (canEditFace())
+        startMouseDrag (e);
     showTooltip();
     litChanged();
 }
@@ -533,9 +600,12 @@ void Knob::mouseDrag (const juce::MouseEvent& e)
         // Moved past the slop: a drag of the amount, not a click on the power toggle.
         if (e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
             return;
+        if (canEditFace())
+            startMouseDrag (e.withNewPosition (*powerPress));
         powerPress.reset();
     }
-    continueMouseDrag (e);
+    if (canEditFace())
+        continueMouseDrag (e);
 }
 
 double draggedAlongRange (juce::Slider& slider, double from, float pixels, bool fine)
@@ -558,8 +628,6 @@ void Knob::mouseUp (const juce::MouseEvent& e)
     endMouseDrag();
     if (ring != nullptr && hovered)
         mouseMove (e);
-    // A click that stayed put: the first click of a double-click turns it on or off, and its second turns it back, as the
-    // double-click resets the amount.
     if (powerPress.has_value() && hasPowerToggle() && isEnabled() && e.position.getDistanceFrom (*powerPress) <= powerClickSlop)
         togglePower();
     powerPress.reset();
@@ -584,7 +652,22 @@ bool Knob::keyPressed (const juce::KeyPress& key)
         togglePower();
         return true;
     }
-    return plugkit::ui::KeyboardSlider::keyPressed (key);
+    if (! canEditFace()) return false;
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        return editFromKeyboard (false);
+    if (! plugkit::ui::KeyboardSlider::keyPressed (key)) return false;
+    // Numeric faces already show the changing value.
+    if (! paintFaceContent || hasPowerToggle())
+        showKeyFeedback (KeyFeedback::face);
+    else
+        endKeyFeedback();
+    return true;
+}
+
+void Knob::focusLost (FocusChangeType cause)
+{
+    plugkit::ui::KeyboardSlider::focusLost (cause);
+    endKeyFeedback();
 }
 
 void Knob::valueChanged()
@@ -639,9 +722,6 @@ void Knob::showTooltip()
     if (tooltip->getParentComponent() != &layer)
         layer.addChildComponent (*tooltip);
     tooltip->refresh();
-    // While the pointer is on the Readout, the help strip still says what the knob does.
-    const auto help = helpAt (this);
-    setHelp (*tooltip, help.text, help.title);
     if (! tooltip->isVisible())
         tooltip->appear();
     // One Knob Readout at a time on the layer: another knob's, kept on the way to it across this knob, goes, unless a
@@ -666,12 +746,65 @@ void Knob::hideTooltipUnlessHovered (juce::Point<int> screenPosition)
 
 bool Knob::isOverKnobOrReadout (juce::Point<float> screenPosition)
 {
-    return (isEnabled() && TipWatchdog::isPointerOver (*this, screenPosition))
+    return ((isEnabled() || (ringHovered && ringEnabled())) && TipWatchdog::isPointerOver (*this, screenPosition))
            || (tooltip != nullptr && TipWatchdog::isPointerOver (*tooltip, screenPosition));
+}
+
+const juce::Component* Knob::pointerHelpTarget() const
+{
+    if (isTooltipOnRing())
+        if (auto* control = dynamic_cast<const juce::Component*> (ring); control && helpTextOf (*control).isNotEmpty())
+            return control;
+    return this;
+}
+
+bool Knob::editFromKeyboard (bool onRing)
+{
+    if (onRing && (! ring || ! ring->ringAcceptsTypedText() || ! ring->isInteractive()))
+        return false;
+    if (! showKeyFeedback (onRing ? KeyFeedback::ring : KeyFeedback::face))
+        return false;
+    auto* origin = juce::Component::getCurrentlyFocusedComponent();
+    if (origin != this && origin != dynamic_cast<juce::Component*> (ring))
+        origin = nullptr;
+    tooltip->startEditing (origin);
+    return tooltip->isEditing();
+}
+
+bool Knob::showKeyFeedback (KeyFeedback target)
+{
+    if (! isShowing() || (target == KeyFeedback::ring ? ! ringEnabled() : ! isEnabled())
+        || isMouseDragging() || ringDragging || (tooltip && tooltip->isEditing()))
+        return false;
+    keyFeedback = target;
+    keyUntil = juce::Time::getMillisecondCounterHiRes() + 1000.0;
+    showTooltip();
+    if (! isTooltipShown()) keyFeedback = KeyFeedback::none;
+    litChanged();
+    return keyFeedback != KeyFeedback::none;
+}
+
+void Knob::endKeyFeedback()
+{
+    // Opening a field transfers focus to it. Keep its original target lit
+    // while the pointer crosses the other part of the control.
+    if (keyFeedback == KeyFeedback::none || (tooltip && tooltip->isEditing())) return;
+    keyFeedback = KeyFeedback::none;
+    if (tooltip)
+    {
+        if (hovered) tooltip->refresh();
+        else hideTooltip();
+    }
+    litChanged();
 }
 
 void Knob::watchTooltip (juce::Point<float> pointer)
 {
+    if (keyFeedback != KeyFeedback::none)
+    {
+        if (juce::Time::getMillisecondCounterHiRes() < keyUntil) return;
+        endKeyFeedback();
+    }
     if (isMouseButtonDown() || tooltip == nullptr || tooltip->isEditing())
     {
         wayRestAt.reset();

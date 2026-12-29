@@ -19,7 +19,7 @@ namespace plugkit::ui
 // It travels as its range does (valueToProportionOfLength), so an attached parameter's own mapping holds, an Off
 // at -inf at the bottom included. A click on the track or a drag sets it, as one gesture (one undo step), on whole
 // multiples of its drag step if it has one; the second press of a double-click sets the double-click return value
-// (KeyboardSlider). Only the track takes the mouse. Its arrow steps, double-click return value, tooltip and title
+// (KeyboardSlider). The readout can also accept typed values when enabled. Its arrow steps, double-click return value, tooltip and title
 // are its owner's to set, as for any KeyboardSlider; the readout line repaints with the value, and its owner
 // repaints it when something else its text shows changes (eq1's Pan Mode).
 class PopoverSlider : public KeyboardSlider
@@ -44,6 +44,9 @@ public:
 
     explicit PopoverSlider (Fill fill, const juce::String& title = {});
 
+    ~PopoverSlider() override;
+    void setEditableReadout (bool enabled) { editable = enabled; }
+    bool keyPressed (const juce::KeyPress&) override;
     Fill getFill() const { return fill; }
 
     // The readout line's texts for a value. By default its title at the left and its value's text at the right
@@ -71,6 +74,10 @@ private:
     double landed (double value) const;
     double valueDraggedBy (double from, float pixels, bool fine) override;
 
+    void beginEntry();
+    void finishEntry (bool apply);
+    std::unique_ptr<juce::TextEditor> field;
+    bool editable = false;
     Fill fill;
     double dragStep = 0.0;
 };

@@ -1,5 +1,6 @@
 // Copied from eq1's plugin/BandPanel.cpp (eq1 at d715e43), made generic over BandEditing and EqHost; listed in eq1#231.
 
+#include "plugkit/ui/staple/controls/ParseValue.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/eq/BandPanel.h"
 
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 namespace plugkit::ui::eq
 {
@@ -27,6 +29,14 @@ namespace
 namespace tokens = staple::tokens;
 namespace colour = tokens::colour;
 namespace layout = tokens::bandPanel;
+
+void updateSoloHelp (staple::IconButton& solo)
+{
+    const auto text = ! solo.isEnabled() ? "Turn off global bypass to solo a band."
+                    : solo.getToggleState() ? "Hearing this band alone. Release to return. Escape cancels a Space hold."
+                    : "Hold here or hold Space to solo. On the graph, hold a node still, then drag to sweep.";
+    staple::setLiveHelp (solo, text, "Solo");
+}
 
 // The layout, in the panel's coordinates at 100 % (eq1's HANDOFF.md §4): the bell
 // rises bandPanelBell above the slab, whose content starts bandPanelPaddingTop below the slab's top.
@@ -199,7 +209,10 @@ void BandPanel::SlopeButton::openList()
     if (panel.slot == 0 || ! isShowing() || ! isEnabled())
         return;
     listOpen = true;
-    showMenu (list(), *this, juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()),
+    auto choices = list();
+    const auto selected = plugkit::ui::prepareChoiceMenu (choices);
+    showMenu (std::move (choices), *this,
+              juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()).withInitiallySelectedItem (selected),
               [safe = juce::Component::SafePointer<SlopeButton> (this)] (int) {
                   if (safe != nullptr)
                       safe->listOpen = false;
@@ -253,12 +266,14 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     // is Soloed, by it or by a held handle (tick).
     solo.setClickingTogglesState (false);
     solo.setToggleable (true);
+    solo.setSpaceHoldEnabled (true);
     solo.setIconSize (13.0f);
     solo.onStateChange = [this] {
-        if (solo.isDown() && slot != 0)
+        if (solo.isDown() && solo.isEnabled() && slot != 0)
         {
             host.holdSolo (slot, EqHost::SoloHolder::panel);
             solo.setToggleState (true, juce::dontSendNotification);
+            updateSoloHelp (solo);
         }
         else if (! solo.isDown())
         {
@@ -294,6 +309,9 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
     gain.setBipolar (true);
     gain.setDecibelFace();
+    staple::useUnitEntry (frequency, "Hz");
+    staple::useUnitEntry (gain, "dB");
+    staple::useUnitEntry (q, {});
     setBandGlyph (frequency, BandGlyph::frequency);
     setBandGlyph (q, BandGlyph::q);
     const std::tuple<staple::Knob*, juce::Label*, const char*> knobLabels[] = { { &frequency, &frequencyLabel, "Frequency" },
@@ -320,11 +338,6 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     addAndMakeVisible (ring);
 
     // The dynamics icons above Gain, and the section they open.
-    clearDynamics.setIconSize (10.0f);
-    clearDynamics.onClick = [this] {
-        if (slot != 0)
-            editing.clearDynamics ({ slot });
-    };
     dynamicsBypass.setClickingTogglesState (true);
     dynamicsBypass.setOffLook (true);
     dynamicsBypass.setRestColour (colour::text2);
@@ -335,7 +348,7 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
         showDynamics (true);
     };
     int iconOrder = 0;
-    for (auto* button : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+    for (auto* button : { &dynamicsBypass, &dynamicsOpen })
     {
         button->setExplicitFocusOrder (++iconOrder);
         dynamicsIcons.addAndMakeVisible (*button);
@@ -345,21 +358,20 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
     // What each control does, for the help strip under the footer (plugkit's HelpStrip), named as on screen rather
     // than by its accessible title ("Band 4 Gain").
-    staple::setHelp (bypass, "Turns the Band off, keeping its settings", "Bypass");
-    staple::setHelp (solo, "Hold to hear only the part of the spectrum the Band affects", "Solo");
+    staple::setHelp (bypass, "Switch the whole band off or on. Its EQ and dynamics settings are retained.", "Bypass");
+    updateSoloHelp (solo);
     staple::setHelp (previous, "Shows the next Band down in Frequency", "Previous Band");
     staple::setHelp (next, "Shows the next Band up in Frequency", "Next Band");
-    staple::setHelp (deleteButton, "Removes the Band; its slot keeps the settings", "Delete");
+    staple::setHelp (deleteButton, "Delete this band, including its dynamic correction.", "Delete");
     staple::setHelp (shape, "The kind of filter the Band applies", "Shape");
     staple::setHelp (*slope, "How steeply the curve rolls off beyond Frequency", "Slope");
     staple::setHelp (frequency, "The Band's centre or corner frequency", "Frequency");
     staple::setHelp (gain, "How much the Band boosts or cuts", "Gain");
-    staple::setHelp (ring, "Drag the ring to set how far Gain moves with the signal", "Dynamic Range");
+    staple::setHelp (ring, "Drag the ring to set the maximum change from Gain. The moving arc shows the current change.", "Dynamic Range");
     staple::setHelp (q, "How sharply the curve bends around Frequency", "Q");
     staple::setHelp (placement, "Which part of the stereo signal the Band processes", "Stereo Placement");
-    staple::setHelp (clearDynamics, "Puts every dynamics setting back, so the Band is no longer dynamic", "Clear Dynamics");
-    staple::setHelp (dynamicsBypass, "Holds the Band at its Gain, keeping its dynamics settings", "Dynamics Bypass");
-    staple::setHelp (dynamicsOpen, "Shows or hides the dynamics section", "Dynamics");
+    staple::setHelp (dynamicsBypass, "Bypass only the dynamic correction. Static EQ stays active and the detector settings are kept.", "Dynamics Bypass");
+    staple::setHelp (dynamicsOpen, "Show or hide the detector and timing controls. Use the band menu to clear dynamics.", "Dynamics");
 
     // Tab's order: the top row, the left column, the knobs with the dynamics icons over Gain, its ring
     // and the dynamics section after it, then the right column, each as laid out.
@@ -372,14 +384,9 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
     for (juce::Component* control : std::initializer_list<juce::Component*> { &q, &placement })
         control->setExplicitFocusOrder (++order);
 
-    fade.apply = [this] (float alpha) {
-        for (auto* c : faded())
-            c->setAlpha (alpha);
-        repaint();
-    };
+    // Each control paints its own disabled state. Fade only the panel's dividers and number.
+    fade.apply = [this] (float) { repaint(); };
 
-    // Reveal the group independently of bypass, which dims the individual
-    // controls. Either animation can finish first when a band is restored.
     iconFade.apply = [this] (float alpha) { dynamicsIcons.setAlpha (alpha); };
 
     slide.apply = [this] (float) {
@@ -393,10 +400,15 @@ BandPanel::BandPanel (EqHost& h, BandEditing& e)
 
 BandPanel::~BandPanel()
 {
+    releaseMonitoring();
+    host.setMeteredBand (0);
+}
+
+void BandPanel::releaseMonitoring()
+{
     releaseSolo();
     if (section != nullptr)
         section->releaseAudition();
-    host.setMeteredBand (0);
 }
 
 void BandPanel::setDynamicsSection (std::unique_ptr<BandDynamicsSection> newSection)
@@ -411,24 +423,20 @@ void BandPanel::setDynamicsSection (std::unique_ptr<BandDynamicsSection> newSect
     {
         addChildComponent (*section);
         section->setExplicitFocusOrder (ring.getExplicitFocusOrder() + 1);
-        section->setAlpha (fade.value());
     }
     show (slot);
 }
 
 void BandPanel::releaseSolo()
 {
+    if (solo.isDown())
+    {
+        solo.setState (juce::Button::buttonNormal); // state callback completes the release
+        return;
+    }
     solo.setToggleState (false, juce::dontSendNotification);
     host.releaseSolo (EqHost::SoloHolder::panel);
-}
-
-std::vector<juce::Component*> BandPanel::faded()
-{
-    std::vector<juce::Component*> all { &solo,      &previous,      &next,           &shape,        slope.get(), &frequency, &gain, &q, &frequencyLabel,
-                                        &gainLabel, &qLabel,        &placement,      &clearDynamics, &dynamicsBypass, &dynamicsOpen };
-    if (section != nullptr)
-        all.push_back (section.get());
-    return all;
+    updateSoloHelp (solo);
 }
 
 juce::Colour BandPanel::bandColour() const
@@ -441,6 +449,11 @@ void BandPanel::show (int newSlot)
     releaseSolo();
     if (newSlot != slot)
         slope->closeList();
+    // Close gestures on their original parameters before rebinding the same controls.
+    frequency.cancelUserEdit();
+    gain.cancelUserEdit();
+    q.cancelUserEdit();
+    slope->cancelUserEdit();
     slot = newSlot;
     // Attachments are rebuilt for the new slot; the old ones go first so they let go of the controls.
     shapeAttachment.reset();
@@ -525,7 +538,6 @@ void BandPanel::describe()
     }
     solo.setTitle (band + "Solo");
     deleteButton.setTitle (band + "Delete");
-    clearDynamics.setTitle (band + "Clear Dynamics");
 }
 
 BandPanel::Followed BandPanel::followed() const
@@ -533,9 +545,11 @@ BandPanel::Followed BandPanel::followed() const
     const auto band = editing.band (slot);
     return { .inUse = band.eq.inUse,
              .bypass = band.eq.bypass,
+             .dynamicsBypass = band.dynamicsBypass,
              .dynamic = isDynamic (band),
              .brickwallCut = isCut (band.eq.shape) && band.eq.brickwall,
              .stereo = host.isStereoPlacementAvailable(),
+             .side = band.eq.placement == StereoPlacement::Side,
              .shape = band.eq.shape,
              .fixed = editing.parameters().isFixed (slot) };
 }
@@ -557,19 +571,29 @@ void BandPanel::updateAvailability()
             c->setEnabled (available);
     };
     // A control the Band set has no parameter for (a fixed Band's) is unavailable too.
-    offer ({ &gain, &gainLabel }, hasGain (band.shape) && has (field::gain));
-    offer ({ slope.get() }, hasSlope (band.shape) && has (field::slope));
+    const bool enabled = ! band.bypass;
+    if (! enabled) slope->closeList();
+    const bool dynamics = enabled && ! (shownBand.dynamic && shownBand.dynamicsBypass);
+    offer ({ &gain, &gainLabel }, enabled && hasGain (band.shape) && has (field::gain));
+    offer ({ slope.get() }, enabled && hasSlope (band.shape) && has (field::slope));
     // Flat Tilt's design ignores Q.
-    offer ({ &q, &qLabel }, band.shape != Shape::FlatTilt && has (field::q));
-    offer ({ &placement }, host.isStereoPlacementAvailable() && has (field::placement) && ! editing.parameters().isFixed (slot));
-    offer ({ &shape }, editing.canChangeShape (slot));
-    offer ({ &frequency, &frequencyLabel }, has (field::frequency));
+    offer ({ &q, &qLabel }, enabled && band.shape != Shape::FlatTilt && has (field::q));
+    offer ({ &placement }, enabled && shownBand.stereo && has (field::placement) && ! shownBand.fixed);
+    const auto* placementHelp = shownBand.stereo ? "Which part of the stereo signal the Band processes"
+                              : shownBand.side ? "Side has no effect on a mono track. Switch the track to stereo to hear this band."
+                                               : "This band processes the mono signal. Its placement is saved for stereo.";
+    staple::setHelp (placement, placementHelp, "Stereo Placement");
+    offer ({ &shape }, enabled && editing.canChangeShape (slot));
+    offer ({ &frequency, &frequencyLabel }, enabled && has (field::frequency));
     offer ({ &bypass }, has (field::bypass));
     offer ({ &deleteButton }, editing.canDelete (slot));
-    offer ({ &solo }, host.hasSolo());
+    const auto* global = host.globalBypass();
+    offer ({ &solo }, host.hasSolo() && (! global || global->load() < 0.5f));
     // The ring goes with Gain: Cut, Notch, Band Pass and All Pass keep their dynamics settings but
     // don't offer them.
-    ring.setVisible (ring.hasParameter());
+    offer ({ &dynamicsOpen }, dynamics);
+    offer ({ &dynamicsBypass }, enabled && has (field::dynamicsBypass));
+    ring.setEnabled (dynamics);
     ring.setAvailable (hasGain (band.shape) && ring.hasParameter());
     showDynamics (true);
     host.setMeteredBand (hasDynamics (band.shape) ? slot : 0);
@@ -649,11 +673,19 @@ void BandPanel::tick (double)
 {
     if (slot != 0 && followed() != shownBand)
         updateAvailability();
+    if (slot != 0 && section && section->isVisible())
+        section->refreshRouting();
+    const bool wasEnabled = solo.isEnabled();
+    if (const auto* global = host.globalBypass())
+        solo.setEnabled (host.hasSolo() && global->load() < 0.5f);
     // The Solo button lights while its Band is Soloed, whatever holds the Solo: the button itself or a
     // held handle on the display.
     const bool soloed = slot != 0 && host.soloSlot() == slot;
-    if (solo.getToggleState() != soloed)
+    if (solo.getToggleState() != soloed || wasEnabled != solo.isEnabled())
+    {
         solo.setToggleState (soloed, juce::dontSendNotification);
+        updateSoloHelp (solo);
+    }
 }
 
 //==============================================================================
@@ -724,10 +756,10 @@ void BandPanel::resized()
             ring.setBounds (knob->getBounds());
             // The dynamics icons in a row above Gain, inside the bell.
             constexpr int icon = layout::dynamicsIcon, iconGap = layout::dynamicsIconGap;
-            const int rowWidth = 3 * icon + 2 * iconGap;
+            const int rowWidth = section != nullptr ? 2 * icon + iconGap : icon;
             dynamicsIcons.setBounds (x + (columnWidth - rowWidth) / 2, knobsTop - layout::dynamicsIconsAbove, rowWidth, icon);
             int iconX = 0;
-            for (auto* iconButton : { &clearDynamics, &dynamicsBypass, &dynamicsOpen })
+            for (auto* iconButton : { &dynamicsBypass, &dynamicsOpen })
             {
                 iconButton->setBounds (iconX, 0, icon, icon);
                 iconX += icon + iconGap;
@@ -770,12 +802,13 @@ void BandPanel::paint (juce::Graphics& g)
 {
     if (slot == 0)
         return;
-    const auto band = staple::LookAndFeel::accent (*this, bandColour());
+    // Keep the panel wash and crest tied to the selected node even when the controls use a custom accent.
+    const auto band = bandColour();
     const auto bounds = getLocalBounds().toFloat();
 
     // The slab: raised, with a wash of the Band's colour from the top centre (55 % of the width across,
     // 120 % of the height down).
-    g.setColour (staple::LookAndFeel::surface (*this, colour::raised));
+    g.setColour (colour::raised.withAlpha (1.0f));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);

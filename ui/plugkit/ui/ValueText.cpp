@@ -128,6 +128,8 @@ juce::String ratio (double ratio)
 
 juce::String multiplier (double factor) { return juce::String::charToString (0x00d7) + fixed (factor, 1); }
 
+juce::String decayMultiplier (double factor) { return fixed (factor, 2) + juce::String::charToString (0x00d7); }
+
 juce::String q (double value, int decimals) { return fixed (value, decimals); }
 
 juce::String semitones (int value, bool unit)

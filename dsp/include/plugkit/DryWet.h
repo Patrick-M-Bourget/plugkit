@@ -52,18 +52,23 @@ public:
     }
 
     // Copies input, a piece of at most the prepared channels and samples, as the Dry path: delayed by the prepared
-    // delay when the Wet path is, else not at all. The delay is fed either way, so a switch to the delayed Wet path
-    // fades the Dry path in from the latest audio.
+    // delay when the Wet path is, else not at all. With positive latency the delay stays fed in both modes,
+    // so switching to the delayed Wet path uses the latest audio.
     void split (ConstAudioBlock input, bool delayed)
     {
         assert (input.numChannels <= static_cast<int> (pointers.size()) && (pointers.empty() || input.numSamples <= static_cast<int> (storage.front().size())));
         const AudioBlock copy { pointers.data(), input.numChannels, input.numSamples };
-        if (delayed)
+        // With zero prepared latency both choices are a copy. No future
+        // split can need delay history until prepare() resets the line.
+        if (delay.getLength() > 0)
         {
-            delay.process (input, copy, delay.getLength());
-            return;
+            if (delayed)
+            {
+                delay.process (input, copy, delay.getLength());
+                return;
+            }
+            delay.write (input);
         }
-        delay.write (input);
         for (int ch = 0; ch < input.numChannels; ++ch)
             std::copy_n (input.channels[ch], input.numSamples, copy.channels[ch]);
     }
@@ -74,6 +79,19 @@ public:
         // Wet at 0 dB and Dry at Off, settled: the Wet path plays as it is, bit for bit, with no work.
         if (wet.isSettled() && wet.value() == 1.0 && dry.isSettled() && dry.value() == 0.0)
             return;
+        // With constant levels each channel can be mixed in one contiguous pass.
+        if (wet.isSettled() && dry.isSettled())
+        {
+            const double w = wet.value(), d = dry.value();
+            for (int ch = 0; ch < audio.numChannels; ++ch)
+            {
+                float* samples = audio.channels[ch];
+                const float* original = pointers[static_cast<std::size_t> (ch)];
+                for (int i = 0; i < audio.numSamples; ++i)
+                    samples[i] = static_cast<float> (w * samples[i] + d * original[i]);
+            }
+            return;
+        }
         for (int i = 0; i < audio.numSamples; ++i)
         {
             const double d = dry.isSettled() ? dry.value() : dry.next();

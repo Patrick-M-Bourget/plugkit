@@ -121,13 +121,17 @@ public:
     // Shows the ring after a key, hides it after a click.
     void showFocusRing (bool shown);
 
+    // Tab moves focus after the key listener returns. Resolve the destination
+    // once on the next editor tick so pointer help can take over immediately.
+    bool takeKeyboardHelpRequest() { return std::exchange (keyboardHelpPending, false); }
+
     // A key that moves focus or steps a control, pressed in component: shows the ring if component
     // is drawn with Staple's LookAndFeel.
     static void keyUsed (juce::Component& component);
 
 private:
     bool refinedSurfaces = false;
-    bool focusRingShown = false;
+    bool focusRingShown = false, keyboardHelpPending = false;
     // Keeps the typefaces loaded while the editor is open, so staple::font doesn't load them again.
     juce::SharedResourcePointer<Typefaces> typefaces;
 };

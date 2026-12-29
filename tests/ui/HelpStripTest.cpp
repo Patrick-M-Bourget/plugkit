@@ -3,6 +3,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/TimeEffectActions.h"
 #include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -99,7 +100,7 @@ TEST_CASE ("Closing the help strip leaves a lip that opens it; the body takes th
         CHECK (strip.getHeight() == plugkit::ui::HelpStrip::closedHeight);
         CHECK (body.getHeight() == bodyOpen + plugkit::ui::HelpStrip::openHeight - plugkit::ui::HelpStrip::closedHeight);
         CHECK (strip.toggleButton().getTitle() == "Show help");
-        CHECK_FALSE (strip.toggleButton().getWantsKeyboardFocus());
+        CHECK (strip.toggleButton().getWantsKeyboardFocus());
         // Not undoable: it's the user's view.
         CHECK_FALSE (processor.sessionState().editHistory().canUndo());
     }
@@ -246,4 +247,81 @@ TEST_CASE ("Every control the editor shell itself adds says what it does in the 
         staple::setHelp (titled (*editor, title), "The test plugin's");
     INFO (staple::describeControlsWithoutHelp (*editor));
     CHECK (staple::controlsWithoutHelp (*editor).empty());
+}
+
+TEST_CASE ("Time help refreshes under a stationary pointer when the host tempo changes")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component editor;
+    editor.setSize (200, 100);
+    editor.setTopLeftPosition (juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt().translated (24, 24));
+    editor.addToDesktop (0);
+    editor.setVisible (true);
+    staple::Knob knob { staple::tokens::knob::small, "Time" };
+    editor.addAndMakeVisible (knob);
+    plugkit::ui::HelpStrip strip (editor);
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 0.375);
+    strip.showHelpOf (&knob);
+    CHECK (strip.shown().text.startsWith ("375 ms at this tempo"));
+    REQUIRE (knob.isShowing());
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 0.5);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text.startsWith ("500 ms at this tempo"); }));
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", true, 8.0, 12.0);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text.contains ("8.00 s") && strip.shown().text.contains ("12.0 s"); }));
+    plugkit::ui::timeEffect::showTimeHelp (knob, "Repeat interval.", false, 8.0, 8.0);
+    CHECK (harness::settleUntil ([&] { return strip.shown().text == "8.00 s at this tempo. Repeat interval."; }));
+}
+
+TEST_CASE ("Help line edges: helpLineOf drops a short leading name and capitalises the rest, and leaves anything else whole")
+{
+    CHECK (staple::helpLineOf ("Gain: turns the level up") == "Turns the level up");
+    CHECK (staple::helpLineOf ("Turns the level up") == "Turns the level up");
+    CHECK (staple::helpLineOf (": no name") == ": no name");
+    CHECK (staple::helpLineOf ("Mix:dry") == "Mix:dry");
+    CHECK (staple::helpLineOf ("Mix: dry: wet") == "Dry: wet");
+    CHECK (staple::helpLineOf ("Mix: 50 % wet") == "50 % wet");
+    CHECK (staple::helpLineOf ("ABCDEFGHIJKLMNOPQRSTUVWX: kept") == "Kept");
+    CHECK (staple::helpLineOf ("ABCDEFGHIJKLMNOPQRSTUVWXY: kept") == "ABCDEFGHIJKLMNOPQRSTUVWXY: kept");
+}
+
+TEST_CASE ("Help line edges: describe names a control by its named parents outermost first, a control's own parts aren't listed, focus counts and the parent cursor doesn't")
+{
+    juce::Component top, outer, unnamed, inner;
+    top.setName ("Editor");
+    top.addAndMakeVisible (outer);
+    outer.setName ("Outer");
+    outer.addAndMakeVisible (unnamed);
+    unnamed.addAndMakeVisible (inner);
+    inner.setName ("inner-name");
+    inner.setTitle ("Inner");
+    juce::TextButton go ("Go");
+    inner.addAndMakeVisible (go);
+    CHECK (staple::describeControlsWithoutHelp (top) == "Outer > Inner > Go");
+
+    // A control's own parts are the control: the button inside the knob is never listed.
+    juce::Component top2;
+    juce::Slider knob;
+    knob.setTitle ("Knob");
+    juce::TextButton part ("Part");
+    knob.addAndMakeVisible (part);
+    top2.addAndMakeVisible (knob);
+    CHECK (staple::controlsWithoutHelp (top2) == std::vector<const juce::Component*> { &knob });
+    staple::setHelp (knob, "Turns it");
+    CHECK (staple::controlsWithoutHelp (top2).empty());
+
+    // Wants focus counts; the parent cursor and a plain component do not.
+    juce::Component focused, parented, plain;
+    focused.setWantsKeyboardFocus (true);
+    CHECK (staple::isHelpedControl (focused));
+    parented.setMouseCursor (juce::MouseCursor::ParentCursor);
+    CHECK (! staple::isHelpedControl (parented));
+    CHECK (! staple::isHelpedControl (plain));
+
+    // A control with no name or title is named by its class; one line, no parents.
+    juce::Component top3;
+    juce::Slider slider;
+    top3.addAndMakeVisible (slider);
+    const auto described = staple::describeControlsWithoutHelp (top3);
+    CHECK (described.contains ("Slider"));
+    CHECK (! described.contains ("\n"));
 }

@@ -47,7 +47,10 @@ WheelDots::WheelDots (juce::RangedAudioParameter& p, juce::StringArray stops, co
     attachment.sendInitialUpdate();
 }
 
-WheelDots::~WheelDots() = default;
+WheelDots::~WheelDots()
+{
+    if (dragging) attachment.endGesture();
+}
 
 juce::String WheelDots::currentName() const { return stepless ? parameter.getCurrentValueAsText() : chosenName(); }
 
@@ -95,6 +98,10 @@ void WheelDots::setChosen (int index)
 void WheelDots::pick (int index)
 {
     const int clamped = juce::jlimit (0, choices.size() - 1, index);
+    // Compare the live value, including automation delivered before the
+    // attachment repaints. A blend near a stop can still snap to that stop.
+    if (juce::approximatelyEqual (parameter.convertFrom0to1 (parameter.getValue()), static_cast<float> (clamped)))
+        return;
     attachment.setValueAsCompleteGesture (static_cast<float> (clamped));
     if (stepless)
         setAt (static_cast<float> (clamped));
@@ -133,16 +140,29 @@ bool WheelDots::hitTest (int x, int y) { return dotAt ({ static_cast<float> (x) 
 
 void WheelDots::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu()) return;
     const int dot = dotAt (e.position);
-    if (dot >= 0)
+    if (dot < 0) return;
+    if (! stepless)
+    {
         pick (dot);
+        return;
+    }
+    // Choosing a stop and blending away from it is one continuous edit.
+    // A press on the exact current stop need not start a gesture yet.
+    const auto value = static_cast<float> (dot);
+    if (juce::approximatelyEqual (parameter.convertFrom0to1 (parameter.getValue()), value)) return;
+    if (! dragging) attachment.beginGesture();
+    dragging = true;
+    attachment.setValueAsPartOfGesture (value);
+    setAt (value);
 }
 
 void WheelDots::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! stepless || e.mouseWasClicked())
+    if (! stepless || ! isEnabled() || e.mouseWasClicked() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu()
+        || dotAt (e.getMouseDownPosition().toFloat()) < 0)
         return;
-    // The click picked the dot as one gesture; the drag on from it is another.
     if (! dragging)
     {
         dragging = true;
@@ -243,7 +263,13 @@ Wheel::Wheel (juce::RangedAudioParameter& p, const juce::String& name, float dia
     setFocusContainerType (FocusContainerType::focusContainer);
     dial.setTitle (p.getName (64));
     dial.setArcColour (accent);
-    dial.spokenValue = [this] (double) { return valueText(); };
+    dial.wheelFace = true;
+    dial.spokenValue = [this] (double) {
+        if (! dial.hasPowerToggle())
+            return valueText();
+        const auto stage = dial.powerStage.isEmpty() ? juce::String ("Power") : dial.powerStage;
+        return valueText() + ", " + stage + (dial.isPowerOn() ? " on" : " off");
+    };
     dial.onValueChange = [this] { repaint(); };
     addAndMakeVisible (dial);
     nameSpot.setInterceptsMouseClicks (false, false);
@@ -258,6 +284,7 @@ Wheel::~Wheel() = default;
 
 void Wheel::setParameter (juce::RangedAudioParameter& p, Reading r, const juce::String& hint)
 {
+    dial.cancelUserEdit();
     attachment.reset();
     parameter = &p;
     reading = std::move (r);
@@ -290,6 +317,7 @@ juce::String Wheel::satelliteValueText() const
 
 void Wheel::setSatellite (juce::RangedAudioParameter& p, const juce::String& shortName, Reading r, const juce::String& hint)
 {
+    if (satelliteDial) satelliteDial->cancelUserEdit();
     satelliteAttachment.reset();
     satelliteParameter = &p;
     satelliteName = shortName;
@@ -301,11 +329,24 @@ void Wheel::setSatellite (juce::RangedAudioParameter& p, const juce::String& sho
     {
         satelliteDial->setLook (Knob::Look::refined);
         satelliteDial->setGlyph (satelliteGlyph);
+        if (satelliteGlyph.has_value())
+        {
+            // The lower half of a refined satellite holds the live reading.
+            satelliteDial->paintFaceContent = [this, glyph = *satelliteGlyph] (juce::Graphics& g, juce::Rectangle<float> face, juce::Colour ink) {
+                const float side = knobTokens::refined::satellite * knobTokens::refined::glyph;
+                if (satelliteValueText().isNotEmpty())
+                    face = face.withHeight (face.getHeight() * 0.5f);
+                drawIcon (g, glyph, face.withSizeKeepingCentre (side, side), ink);
+            };
+        }
         satelliteDial->onLitChange = [this] { repaint(); };
     }
     satelliteDial->setTitle (p.getName (64));
     satelliteDial->setArcColour (accent);
-    satelliteDial->spokenValue = [this] (double) { return satelliteValueText(); };
+    satelliteDial->spokenValue = [this] (double) {
+        const auto text = satelliteValueText();
+        return text.isEmpty() ? satelliteParameter->getCurrentValueAsText() : text;
+    };
     satelliteAttachment = std::make_unique<juce::SliderParameterAttachment> (p, *satelliteDial);
     setHelp (*satelliteDial, hint, p.getName (64));
     addAndMakeVisible (*satelliteDial);
@@ -371,9 +412,21 @@ float Wheel::cornerReach() const
 
 juce::Point<float> Wheel::cornerCentre (Corner corner) const
 {
+    return cornerPoint (faceCentre(), cornerDistance(), corner);
+}
+
+juce::Rectangle<int> Wheel::cornerBounds (const Knob& knob, const juce::Component& parent, Corner corner, float outerRadius)
+{
+    const auto centre = parent.getLocalPoint (&knob, knob.getFaceCentre());
+    const auto distance = std::max (knob.getFaceRadius(), outerRadius) + cornerGap + static_cast<float> (cornerSide) / 2.0f;
+    return juce::Rectangle<int> (cornerSide, cornerSide).withCentre (cornerPoint (centre, distance, corner).roundToInt());
+}
+
+juce::Point<float> Wheel::cornerPoint (juce::Point<float> centre, float distance, Corner corner)
+{
     constexpr float quarter = juce::MathConstants<float>::halfPi;
     const float angle = -quarter / 2.0f + quarter * static_cast<float> (corner); // upper left -45 deg, then clockwise
-    return faceCentre().getPointOnCircumference (cornerDistance(), angle);
+    return centre.getPointOnCircumference (distance, angle);
 }
 
 void Wheel::setNameComponent (juce::Component* component, int height)
@@ -552,7 +605,7 @@ void Wheel::resized()
 void Wheel::paint (juce::Graphics& g)
 {
     // Keep the label bounds for alignment and editing even when the face already names the wheel.
-    if (nameLine != nullptr || (dots == nullptr && caption.isNotEmpty() && caption.equalsIgnoreCase (label)))
+    if (nameLine != nullptr || (! dial.hasPowerToggle() && dots == nullptr && caption.isNotEmpty() && caption.equalsIgnoreCase (label)))
         return;
     const bool live = isEnabled() && dial.isEnabled();
     KnobName name { label, live };
@@ -569,36 +622,47 @@ void Wheel::setFaceCaption (const juce::String& newCaption)
     repaint();
 }
 
+void paintWheelReadout (juce::Graphics& g, juce::Point<float> centre, float diameter, juce::Colour ink,
+                        const juce::String& value, const juce::String& caption, bool refined)
+{
+    const float valueWidth = diameter * 0.8f;
+    auto valueFont = refined ? wheelValueFont (diameter) : readoutHeroValueFont();
+    // A synced time can read "2 bars dotted". Keep the entire name inside the arc.
+    if (refined && textWidth (valueFont, value) > valueWidth)
+        valueFont = font (size::fs5, Weight::semiBold);
+    const float drop = caption.isEmpty() ? 0.0f : (refined ? 8.0f : 5.0f);
+    const auto valueArea = juce::Rectangle<float> (valueWidth, valueFont.getHeight() + 4.0f)
+                               .withCentre (centre.translated (0.0f, drop));
+    g.setFont (valueFont);
+    g.setColour (ink);
+    g.drawText (value, valueArea, juce::Justification::centred, false);
+    if (caption.isNotEmpty())
+    {
+        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
+        g.setColour (tokens::readout::label);
+        const auto line = valueArea.withHeight (size::fs1 + 2.0f);
+        g.drawText (caption.toUpperCase(), line.translated (0.0f, -line.getHeight()), juce::Justification::centred, false);
+    }
+}
+
+juce::Rectangle<float> Wheel::powerBounds() const
+{
+    if (! dial.hasPowerToggle())
+        return {};
+    return getLocalArea (&dial, dial.wheelPowerBounds());
+}
+
 void Wheel::paintOverChildren (juce::Graphics& g)
 {
-    // The value always in the face, and the chosen dot's name small over it.
-    const auto centre = faceCentre();
     const bool isRefined = look == Knob::Look::refined;
-    const float width = dial.getDiameter() * 0.8f;
-    const auto valueFont = isRefined ? font (dial.getDiameter() * knobTokens::refined::wheelValue, Weight::semiBold)
-                                     : readoutHeroValueFont();
-    const float valueHeight = valueFont.getHeight() + 4.0f;
-    g.setFont (valueFont);
     const auto valueInk = isRefined ? staple::LookAndFeel::ink (*this, accent) : accent;
-    g.setColour (valueInk);
-    const bool captioned = dots == nullptr && caption.isNotEmpty();
-    const float drop = dots != nullptr || captioned ? (isRefined ? 8.0f : 5.0f) : 0.0f;
-    const auto valueArea = juce::Rectangle<float> (width, valueHeight).withCentre (centre.translated (0.0f, drop));
-    g.drawText (valueText(), valueArea, juce::Justification::centred, false);
-    if (dots != nullptr)
+    if (dial.hasPowerToggle())
     {
-        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
-        g.setColour (tokens::readout::label);
-        g.drawText (dots->chosenName().toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
-                    juce::Justification::centred, false);
+        const auto ink = dial.isPowerOn() && dial.isEnabled() ? valueInk : valueInk.withMultipliedAlpha (tokens::readout::offAlpha);
+        paintWheelReadout (g, faceCentre().translated (0.0f, 10.0f), dial.getDiameter(), ink, valueText(), {}, isRefined);
     }
-    else if (captioned)
-    {
-        g.setFont (font (size::fs1, Weight::medium).withExtraKerningFactor (size::capsTracking));
-        g.setColour (tokens::readout::label);
-        g.drawText (caption.toUpperCase(), valueArea.withHeight (size::fs1 + 2.0f).translated (0.0f, -size::fs1 - 2.0f),
-                    juce::Justification::centred, false);
-    }
+    else
+        paintWheelReadout (g, faceCentre(), dial.getDiameter(), valueInk, valueText(), dots ? dots->currentName() : caption, isRefined);
     if (satelliteDial != nullptr)
     {
         const auto face = satelliteDial->getBounds().toFloat().getCentre();

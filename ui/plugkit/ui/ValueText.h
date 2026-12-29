@@ -72,6 +72,9 @@ juce::String ratio (double ratio);
 // A multiplier to 1 decimal with a true times sign: "×0.5", "×1.5" (reverb1's Low Decay and High Decay).
 juce::String multiplier (double factor);
 
+// An editable decay factor keeps two decimals and places the unit after the number ("1.25×").
+juce::String decayMultiplier (double factor);
+
 // A plain number, its decimals by size: 2 below 1, 1 below 10, then whole ("0.25", "2.5", "40"), with a true minus.
 juce::String number (double value);
 

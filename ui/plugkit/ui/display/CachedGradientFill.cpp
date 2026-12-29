@@ -16,12 +16,22 @@ namespace
 constexpr int tileWidth = 256;
 } // namespace
 
-void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::Colour top, juce::Colour bottom, float height, juce::Point<float> origin)
+void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::Colour top, juce::Colour bottom, float height, juce::Point<float> origin,
+                               float startY)
 {
-    const auto gradient = juce::ColourGradient::vertical (top, 0.0f, bottom, height);
+    fill (g, path, juce::ColourGradient::vertical (top, startY, bottom, height), origin);
+}
+
+void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, const juce::ColourGradient& gradient, juce::Point<float> origin)
+{
+    const auto height = gradient.point2.y;
     const auto scale = staple::imageScaleFor (g, origin);
     const int rows = scale ? static_cast<int> (std::ceil (height * *scale)) : 0;
-    if (! scale || rows <= 0)
+    // The software renderer already limits a gradient to the dirty pixels.
+    // Avoid setting up every tile for a narrow partial repaint.
+    const bool software = dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
+    if (! scale || rows <= 0 || gradient.isRadial || ! juce::exactlyEqual (gradient.point1.x, gradient.point2.x)
+        || (software && ! g.getClipBounds().contains (path.getBounds().getSmallestIntegerContainer())))
     {
         g.setGradientFill (gradient);
         g.fillPath (path);
@@ -29,13 +39,9 @@ void CachedGradientFill::fill (juce::Graphics& g, const juce::Path& path, juce::
     }
     // The tile is drawn by g's renderer: JUCE's software renderer and the platform's work a gradient's colours out
     // differently.
-    const bool software = dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
-    if (top != tileTop || bottom != tileBottom || ! juce::exactlyEqual (height, tileHeight) || ! juce::exactlyEqual (*scale, tileScale)
-        || software != tileSoftware || ! tile.isValid())
+    if (! tile.isValid() || gradient != tileGradient || ! juce::exactlyEqual (*scale, tileScale) || software != tileSoftware)
     {
-        tileTop = top;
-        tileBottom = bottom;
-        tileHeight = height;
+        tileGradient = gradient;
         tileScale = *scale;
         tileSoftware = software;
         tile = software ? juce::Image (juce::Image::ARGB, tileWidth, rows, true, juce::SoftwareImageType())

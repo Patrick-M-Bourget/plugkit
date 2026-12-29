@@ -77,7 +77,7 @@ void ControlSlab::paint (juce::Graphics& g)
     const bool curved = shape == Shape::bell;
     const auto washTop = curved ? tokens::bandPanel::washTop : tokens::controls::slabWashTop;
     const auto washMid = curved ? tokens::bandPanel::washMid : tokens::controls::slabWashMid;
-    g.setColour (LookAndFeel::surface (*this, curved ? colour::raised : colour::dialog));
+    g.setColour (LookAndFeel::surface (*this, curved ? colour::raised : colour::dialog).withAlpha (1.0f));
     g.fillPath (slab);
     {
         const juce::Graphics::ScopedSaveState saved (g);

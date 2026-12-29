@@ -44,6 +44,9 @@ private:
 class OutputMeter final : public juce::Component, public juce::SettableTooltipClient, private EditorTick::Client
 {
 public:
+    // Shared rail insets for matching a neighbouring reduction meter to the clip lights and bar ends.
+    static constexpr int paddingTop = 10, paddingBottom = 12;
+
     explicit OutputMeter (OutputLevelSource& source);
     ~OutputMeter() override;
 
@@ -57,16 +60,26 @@ public:
     bool showsNumberAbove() const { return numberAbove; }
     // The number drawn above the Clip Lights while showsNumberAbove(): the louder held peak, "−inf" on silence.
     juce::String numberText() const;
+    // One-second held peaks from the ticks, per channel, for the helper.
+    juce::String peakReadout() const;
+    // A new monitor source starts a new peak hold. Clip Lights belong to the output path.
+    void resetPeaks();
 
     void paint (juce::Graphics& g) override;
+    void focusGained (FocusChangeType) override { repaint(); }
+    void focusLost (FocusChangeType) override { repaint(); }
+    void mouseEnter (const juce::MouseEvent& e) override { mouseMove (e); }
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent& e) override;
     bool keyPressed (const juce::KeyPress& key) override;
     void resized() override;
 
 private:
     void tick (double seconds) override;
-    bool isActive() const override { return moving; }
-    // Where clicks put out the Clip Lights: over both, at least 10 px tall.
+    bool isActive() const override { return moving || monitorFadeLeft >= 0; }
+    // The whole strip above the bars clears both lights.
+    bool overLights = false;
     juce::Rectangle<float> clipLightArea() const;
     // Where the bars run, from -60 dBFS at the bottom to +6 dBFS at the top, across the rail.
     juce::Rectangle<float> barsArea() const;
@@ -89,6 +102,7 @@ private:
         bool operator== (const Drawn& other) const;
     };
     Drawn drawn;
+    double monitorFadeLeft = -1;
     bool moving = false; // the last tick changed what is drawn
     bool numberAbove = false;
     // How far the Clip Lights and bars sit below the top: the number's row while it shows.

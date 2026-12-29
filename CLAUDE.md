@@ -1,6 +1,6 @@
 # plugkit
 
-The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, limiter1). Read this page first; it points to the deeper docs instead of repeating them.
+The shared SDK for the suite's seven original plugins (eq1, comp1, gate1, delay1, reverb1, limiter1, noise1). Read this page first; it points to the deeper docs instead of repeating them. Wide1 is a newer consumer with its own distinct PlugKit pin.
 
 **Keep this page and `docs/COMPONENTS.md` current.** A PR that changes what they describe (a component, an opt-in setter, a build step, a convention) updates them in the same PR. A weekly check opens a small PR for any drift it finds.
 
@@ -10,9 +10,13 @@ The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, 
 - `ui/plugkit/ui/` (`plugkit-ui`, JUCE): the editor shell, footer, session state, meters, displays, time-effect views. `ui/plugkit/ui/staple/` is Staple, the UI kit (tokens, icons, LookAndFeel, `controls/`), with its design system in `staple/design-system/README.md`.
 - `test-support/include/plugkit/test/`: measurement helpers and `EditorHarness.h` for plugins' tests.
 - `tests/`: `plugkit_dsp_tests` and `plugkit_plugin_tests` (UI). `template/`: what `scripts/new-plugin.sh` copies for a new plugin. `scripts/check.sh`: the check harness every repo runs (its header lists the stages).
+- `ui/plugkit/ui/NoiseView.h` uses display-only AnalyzerSpectrum instances. Keep saved bins independent of the optional slow average and temporary capture.
+- Session can opt into `Config::presetData` for non-parameter state. ABCompare keeps independent copies. The consumer owns the format and validation.
 - `gallery/`: plugkit Gallery, an app showing every UI piece live by category (`scripts/gallery.sh` opens it; `render` writes `docs/gallery/*.png`, which `docs/COMPONENTS.md` embeds).
 - `docs/HANDOFF.md`: how a session picks up an issue, branch and PR conventions, build commands, the suite's rules. `docs/adr/`: decisions every plugin shares.
-- `docs/noise-reduction.md`: the noise-reduction roadmap as plugkit capabilities (drum-bleed gating, de-hum, broadband spectral denoise, impulse removal): what exists, what is new, how each is implemented, and what research is needed first.
+- `docs/noise-reduction.md`: the noise-reduction roadmap as plugkit capabilities (drum-bleed gating, de-hum, broadband spectral denoise and noise profile capture, persistence and prepared updates, impulse removal): what exists, what is new, how each is implemented, and what research is needed first.
+
+GateStage styles and the optional EnvelopeInset rise are described in `docs/GATE-STYLES.md`.
 
 ## Finding a piece
 
@@ -53,4 +57,4 @@ PLUGKIT_GALLERY_BUILD=build scripts/gallery.sh render-all /tmp/gallery   # with 
 
 ## Where work is tracked
 
-Tracking issue: plugkit#96 (order of work). Other repos' current tracking issues are listed in `docs/HANDOFF.md`; if one is closed, search the repo's open issues for "tracking".
+Topic trackers such as #499 (drum bleed) and #523 (noise1) exist. See `docs/HANDOFF.md` for the tracker links and pickup instructions. There is no repository-wide tracking issue.

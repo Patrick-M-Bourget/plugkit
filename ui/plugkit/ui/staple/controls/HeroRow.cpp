@@ -146,13 +146,34 @@ void HeroRow::showOpener (Entry& entry)
     chevron.repaint();
 }
 
+namespace
+{
+bool includesWheel (const auto& heroes)
+{
+    return std::any_of (heroes.begin(), heroes.end(), [] (const auto& entry) {
+        return entry.hero->knob().getDiameter() >= tokens::knob::refined::wheelCompact;
+    });
+}
+
+int columnWidth (const HeroControl& hero, bool hasWheel)
+{
+    return hasWheel ? std::max (mainPanel::heroColumn, hero.knobSize()) : mainPanel::heroColumn;
+}
+} // namespace
+
 int HeroRow::idealWidth() const
 {
+    // Reserve the standard column for ordinary heroes. A wheel-sized face
+    // needs its full footprint, including glow and any ring, before its drawer.
+    const bool hasWheel = includesWheel (entries);
+    int extra = 0;
+    for (const auto& entry : entries)
+        extra += columnWidth (*entry.hero, hasWheel) - mainPanel::heroColumn;
     float open = 0.0f;
     for (const auto& entry : entries)
         if (entry.slide != nullptr && entry.panel != nullptr)
             open += entry.slide->value() * static_cast<float> (openPanelWidth (*entry.panel));
-    return mainPanel::heroesWidth (static_cast<int> (entries.size()), juce::roundToInt (open));
+    return extra + mainPanel::heroesWidth (static_cast<int> (entries.size()), juce::roundToInt (open));
 }
 
 int HeroRow::idealHeight() const
@@ -182,14 +203,23 @@ int HeroRow::faceCentreY() const
 
 void HeroRow::resized()
 {
-    int x = getWidth() / 2 - idealWidth() / 2;
+    // With a large centre wheel, spread the neighbouring controls into the
+    // available space. The wheel stays clear of the drawer at every width.
+    const int gaps = static_cast<int> (entries.size()) - 1;
+    const bool hasWheel = includesWheel (entries);
+    const int width = idealWidth();
+    const int extraGap = hasWheel && gaps > 0 ? std::clamp ((getWidth() - width) / gaps, 0, mainPanel::wheelExtraGap) : 0;
+    int x = getWidth() / 2 - (width + extraGap * gaps) / 2;
     const int centre = faceCentreY(), height = idealHeight();
     for (auto& entry : entries)
     {
         auto& hero = *entry.hero;
-        const int y = centre - hero.knobTop() - hero.knobSize() / 2;
-        hero.setBounds (x, y, mainPanel::heroColumn, height - y);
-        x += mainPanel::heroColumn;
+        const bool besideWheel = hasWheel && hero.knob().getDiameter() < tokens::knob::refined::wheelCompact;
+        const int axis = besideWheel ? height - HeroControl::titleHeight - mainPanel::wheelSideCentreToLabel : centre;
+        const int y = std::clamp (axis - hero.knobTop() - hero.knobSize() / 2, 0, height - hero.idealHeight());
+        const int column = columnWidth (hero, hasWheel);
+        hero.setBounds (x, y, column, height - y);
+        x += column;
         if (entry.panel != nullptr)
         {
             // The panel opens right of its knob, centred on the knob's face, and takes its room as it slides.
@@ -204,7 +234,7 @@ void HeroRow::resized()
             const int titleLine = height - HeroControl::titleHeight / 2;
             entry.chevron->setBounds (hero.getBounds().getCentreX() + titleWidth / 2 + 4, titleLine - side / 2, side, side);
         }
-        x += mainPanel::heroGap;
+        x += mainPanel::heroGap + extraGap;
     }
 }
 

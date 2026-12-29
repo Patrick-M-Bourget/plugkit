@@ -176,14 +176,14 @@ public:
         {
             auto area = plot (i);
             auto& h = i == 0 ? attack : release;
-            g.setFont (staple::font (11, staple::Weight::medium));
+            g.setFont (staple::font (staple::tokens::size::fs2, staple::Weight::medium));
             g.setColour (c::refinedLabel);
             g.drawText (h.getTitle().toUpperCase(), area.withY (9).withHeight (16), juce::Justification::centredLeft);
             g.setColour (accent);
             g.drawText (juce::String (h.getValue(), h.getValue() < 10 ? 2 : 1) + " ms",
                         area.withY (9).withHeight (16), juce::Justification::centredRight);
             if (curves[i].size() < 2) continue;
-            g.setFont (staple::font (10, staple::Weight::medium));
+            g.setFont (staple::font (staple::tokens::size::fs1, staple::Weight::medium));
             for (double ms = curves[i].front().ms; std::isfinite (ms) && ms <= curves[i].back().ms * 1.001; ms *= 10)
             {
                 float x = xAt (i, ms);

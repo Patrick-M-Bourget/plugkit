@@ -40,6 +40,10 @@ public:
     static double tankDecaySeconds (double hz, double decaySeconds, double lowMultiplier, double highMultiplier,
                                     double lowHz = 250.0, double highHz = 4000.0);
 
+    // The shelf's requested time before damping and gating. Infinite is a property
+    // of the base decay, never a threshold applied to the multiplied result.
+    static juce::String shelfReadout (double factor, double baseSeconds, bool frozen);
+
     void setDecay (Decay decay);
     // The picture's size in px; it draws from (0, 0).
     void setSize (int width, int height);

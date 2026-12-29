@@ -3,6 +3,7 @@
 #include "plugkit/ui/eq/HandlesLayer.h"
 
 #include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/eq/BandParameters.h"
 #include "plugkit/ui/staple/Fonts.h"
 #include "plugkit/ui/staple/Painting.h"
 
@@ -36,10 +37,12 @@ std::vector<DynamicRangeHandle> dynamicRangeHandles (const DisplayGeometry& geom
     for (int slot = 1; slot <= frame.slots(); ++slot)
     {
         const auto& band = frame.band (slot);
-        if (! band.eq.inUse)
+        // A static EQ must never advertise a range handle that cannot be edited.
+        if (! band.eq.inUse || (frame.parameters && ! frame.parameters->find (slot, field::dynamicRange)))
             continue;
         const bool alone = frame.selected.size() == 1 && frame.selected.contains (slot);
-        const bool shown = alone ? hasGain (band.eq.shape) && ! band.eq.bypass : isDynamic (band) && ! band.dynamicsBypass;
+        const bool shown = ! band.eq.bypass && ! (isDynamic (band) && band.dynamicsBypass)
+                           && (alone ? hasGain (band.eq.shape) : isDynamic (band));
         if (! shown)
             continue;
         const auto centre = handleOf (geometry, band.eq);
@@ -68,18 +71,20 @@ Readout dragReadout (int slot, const BandSettings& band)
 
 namespace
 {
-void paintReadout (juce::Graphics& g, const DisplayGeometry& geometry, juce::Point<float> handleCentre, const Readout& readout)
+void paintReadout (juce::Graphics& g, const DisplayGeometry& geometry, juce::Point<float> handleCentre, const Readout& readout,
+                   const juce::Component* owner)
 {
     constexpr auto height = static_cast<float> (staple::readoutCard::height);
     const auto box = juce::Rectangle<float> (staple::readoutCardWidth (readout.title, readout.value), height)
                          .withPosition (handleCentre.x + readoutOffset, handleCentre.y - readoutOffset - height)
                          .constrainedWithin (geometry.bounds());
-    staple::drawReadoutCard (g, box, readout.title, readout.value);
+    staple::drawReadoutCard (g, box, readout.title, readout.value, false, owner);
 }
 
 } // namespace
 
-void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows, juce::Point<float> origin)
+void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqFrame& frame, staple::SoftShadowCache& shadows,
+                   juce::Point<float> origin, const juce::Component* owner)
 {
     for (const auto& dynamicRangeHandle : dynamicRangeHandles (geometry, frame))
         staple::handles::paintRangeHandle (g, dynamicRangeHandle.centre, bandColour (dynamicRangeHandle.slot), dynamicRangeHandle.alpha);
@@ -94,7 +99,7 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
                                           .hover = frame.hover[static_cast<size_t> (slot - 1)],
                                           .dragged = frame.dragging && selected,
                                           .globalBypass = frame.globalBypass });
-        const auto centre = handleOf (geometry, band);
+        const auto centre = handleOf (geometry, band, frame.band (slot).mappedHeight);
         staple::handles::paintPoint (g, centre, style, bandColour (slot), shadows, origin);
         if (slot == frame.soloedSlot)
             staple::handles::paintSoloCue (g, centre, style.diameter);
@@ -104,11 +109,22 @@ void paintHandles (juce::Graphics& g, const DisplayGeometry& geometry, const EqF
             if (frame.band (slot).eq.inUse && frame.selected.contains (slot) == (pass == 1))
                 draw (slot);
 
-    if (frame.dragging)
+    if (frame.dragging && ! frame.dragCard)
         for (int slot : frame.selected)
         {
             const auto& band = frame.band (slot).eq;
-            paintReadout (g, geometry, handleOf (geometry, band), dragReadout (slot, band));
+            auto readout = dragReadout (slot, band);
+            if (frame.parameters && frame.parameters->isFixed (slot) && isCut (band.shape))
+            {
+                if (auto* cutoff = frame.parameters->find (slot, field::frequency))
+                {
+                    readout.title = cutoff->getName (32);
+                    readout.value = cutoff->getCurrentValueAsText();
+                }
+                if (const auto& mapping = frame.parameters->gainMapping (slot); mapping.format)
+                    readout.value << "  " << mapping.format (mapping.fromDb (band.gain));
+            }
+            paintReadout (g, geometry, handleOf (geometry, band, frame.band (slot).mappedHeight), readout, owner);
         }
 
     if (frame.marquee)

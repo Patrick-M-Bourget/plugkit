@@ -10,6 +10,7 @@
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -43,6 +44,7 @@ TEST_CASE ("The slide-out panel is laid out as eq1's dynamics section: the fader
 {
     Panel host;
     auto& panel = host.panel;
+    CHECK (panel.hasThreshold());
     CHECK (panel.getWidth() == slideOut::width);
     CHECK (panel.getHeight() == slideOut::height);
     CHECK (panel.threshold().getBounds() == juce::Rectangle<int> (10, 14, slideOut::faderWidth, slideOut::faderTrack));
@@ -62,6 +64,29 @@ TEST_CASE ("The slide-out panel is laid out as eq1's dynamics section: the fader
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 6);
 }
 
+TEST_CASE ("Slide-out drawer accepts two existing dials without a threshold or a corner action")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::AudioParameterFloat a ({ "a", 1 }, "First", { 0.0f, 1.0f }, 0.5f);
+    juce::AudioParameterFloat b ({ "b", 1 }, "Second", { 0.0f, 1.0f }, 0.25f);
+    staple::LabelledKnob left (a, "First", 40), right (b, "Second", 56);
+    for (auto* dial : { &left, &right }) dial->setLook (staple::Knob::Look::refined);
+    staple::SlideOutPanel drawer (left, right);
+    CHECK_FALSE (drawer.hasThreshold());
+    CHECK (drawer.getNumChildComponents() == 2);
+    CHECK (&drawer.firstKnob() == &left.knob());
+    CHECK (&drawer.secondKnob() == &right.knob());
+    CHECK (left.getBottom() == right.getBottom());
+    CHECK (drawer.getLocalBounds().contains (left.getBounds()));
+    CHECK (drawer.getLocalBounds().contains (right.getBounds()));
+    CHECK_FALSE (left.getBounds().intersects (right.getBounds()));
+    const auto rightBounds = right.getBounds();
+    drawer.setSize (drawer.idealWidth() / 2, drawer.idealHeight());
+    CHECK (right.getBounds() == rightBounds);
+    drawer.setSize (drawer.idealWidth(), drawer.idealHeight());
+    CHECK (right.getBounds() == rightBounds);
+}
+
 TEST_CASE ("With one knob and its ring, the slide-out panel hides the second knob and puts the first in a column of its own, wide and tall enough for the ring; two knobs again is eq1's layout")
 {
     Panel host;
@@ -77,13 +102,13 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK_FALSE (panel.secondKnob().isVisible());
     // The fader where it was; the icons and the control centred down their column.
     CHECK (panel.threshold().getBounds() == juce::Rectangle<int> (10, 14, slideOut::faderWidth, slideOut::faderTrack));
-    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 29, slideOut::icon, slideOut::icon));
-    CHECK (host.left.getBounds() == juce::Rectangle<int> (76, 29, slideOut::icon, slideOut::icon));
-    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 55, slideOut::columnWidth, slideOut::buttonHeight));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (89, 27, slideOut::icon, slideOut::icon));
+    CHECK (host.left.getBounds() == juce::Rectangle<int> (59, 27, slideOut::icon, slideOut::icon));
+    CHECK (host.middle.getBounds() == juce::Rectangle<int> (46, 57, slideOut::columnWidth, slideOut::buttonHeight));
     // The knob in the column right of them, its ring's lane inside the panel and clear of the control's column.
     const auto centre = panel.firstKnob().getBounds().getCentre();
     CHECK (centre == juce::Point<int> (166, 48));
-    const float reach = staple::tokens::knob::small / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane;
+    const float reach = panel.firstKnob().getFaceRadius() + staple::ParameterRing::offset + staple::ParameterRing::lane;
     const auto ringBox = juce::Rectangle<float> (2.0f * reach, 2.0f * reach).withCentre (centre.toFloat());
     CHECK (juce::Rectangle<float> (0.0f, 0.0f, static_cast<float> (panel.getWidth()), static_cast<float> (panel.getHeight())).contains (ringBox));
     CHECK (ringBox.getX() >= static_cast<float> (host.middle.getRight()));
@@ -97,14 +122,53 @@ TEST_CASE ("With one knob and its ring, the slide-out panel hides the second kno
     CHECK (ring.getBounds() == panel.firstKnob().getBounds());
     CHECK (static_cast<float> (panel.firstKnob().getWidth()) >= 2.0f * reach);
 
+    juce::Component readout;
+    panel.setLower (&readout);
+    CHECK (host.left.getBottom() < host.middle.getY());
+    CHECK (host.middle.getBottom() < readout.getY());
+    CHECK (readout.getBounds().getCentreX() == host.middle.getBounds().getCentreX());
+    CHECK (panel.getLocalBounds().contains (readout.getBounds()));
+    CHECK (readout.getExplicitFocusOrder() == 5);
     panel.setKnobs (staple::SlideOutPanel::Knobs::two);
+    CHECK_FALSE (readout.isVisible());
+    CHECK (panel.firstKnob().getDiameter() == staple::tokens::knob::small);
     CHECK (panel.getWidth() == slideOut::width);
     CHECK (panel.secondKnob().isVisible());
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 7);
 }
 
-TEST_CASE ("An icon over the ringed knob sits centred above its ring, grows the panel by its height, and comes before the knob in Tab's order")
+TEST_CASE ("A single switch shares the selector row without squeezing its text or moving into the dials")
+{
+    Panel host;
+    auto& panel = host.panel;
+    panel.setIcons (nullptr, &host.right);
+    CHECK (host.middle.getWidth() == slideOut::columnWidth);
+    CHECK (host.middle.getRight() < host.right.getX());
+    CHECK (host.middle.getBounds().getCentreY() == host.right.getBounds().getCentreY());
+    CHECK (host.middle.getBottom() < panel.firstKnob().getBounds().getCentreY() - panel.firstKnob().getFaceRadius());
+    CHECK (panel.getLocalBounds().contains (host.right.getBounds()));
+    panel.setIcons (&host.left, &host.right);
+    CHECK (panel.getWidth() == slideOut::width);
+}
+
+TEST_CASE ("A threshold fader and a ring use only their own columns when the actions are absent")
+{
+    Panel host;
+    auto& panel = host.panel;
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    const int fullWidth = panel.getWidth();
+    panel.setMiddle (nullptr);
+    CHECK (panel.getWidth() == fullWidth);
+    panel.setIcons (nullptr, nullptr);
+    CHECK (panel.getWidth() == fullWidth - slideOut::columnWidth - slideOut::gap);
+    CHECK (panel.getLocalBounds().contains (panel.firstKnob().getBounds()));
+    CHECK (panel.firstKnob().getX() >= panel.threshold().getRight());
+    panel.setMiddle (&host.middle);
+    CHECK (panel.getWidth() == fullWidth);
+}
+
+TEST_CASE ("Sync sits at the upper right of the ring without shifting the knob or its focus order")
 {
     Panel host;
     auto& panel = host.panel;
@@ -116,17 +180,13 @@ TEST_CASE ("An icon over the ringed knob sits centred above its ring, grows the 
     staple::IconButton sync ("Sync", staple::Icon::note);
     panel.setKnobIcon (&sync);
 
-    CHECK (panel.idealHeight() == slideOut::height + slideOut::icon + slideOut::iconGap);
+    CHECK (panel.idealHeight() == slideOut::height);
     CHECK (panel.getHeight() == panel.idealHeight());
     CHECK (panel.getWidth() == panel.idealWidth());
-    // Centred over the knob, above its ring's lane, which keeps its room and stays inside the panel.
-    const auto centre = panel.firstKnob().getBounds().getCentre();
-    CHECK (sync.getBounds().getCentreX() == centre.x);
-    CHECK (centre.y == centreBefore.y + slideOut::icon + slideOut::iconGap);
-    const float reach = staple::tokens::knob::small / 2.0f + staple::ParameterRing::offset + staple::ParameterRing::lane;
-    CHECK (static_cast<float> (sync.getBottom()) <= static_cast<float> (centre.y) - reach);
-    CHECK (sync.getY() >= slideOut::paddingY);
-    CHECK (static_cast<float> (centre.y) + reach <= static_cast<float> (panel.getHeight()));
+    CHECK (panel.firstKnob().getBounds().getCentre() == centreBefore);
+    CHECK (panel.getLocalBounds().contains (sync.getBounds()));
+    CHECK (sync.getX() > centreBefore.x);
+    CHECK (sync.getBottom() < centreBefore.y);
     CHECK (sync.getExplicitFocusOrder() == panel.firstKnob().getExplicitFocusOrder() - 1);
 
     // Taken away, the panel is as it was.
@@ -349,8 +409,12 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     REQUIRE (secondLabel != nullptr);
     CHECK (firstLabel->getText() == "A");
     CHECK (secondLabel->getText() == "R");
-    CHECK (firstLabel->getBounds() == juce::Rectangle<int> (50, 90, 30, 12));
-    CHECK (secondLabel->getBounds() == juce::Rectangle<int> (90, 90, 30, 12));
+    CHECK (panel.firstKnob().getLook() == staple::Knob::Look::refined);
+    CHECK (panel.secondKnob().getLook() == staple::Knob::Look::refined);
+    CHECK (firstLabel->getBounds().getCentre() == juce::Point<int> (65, 96));
+    CHECK (secondLabel->getBounds().getCentre() == juce::Point<int> (105, 96));
+    CHECK (firstLabel->getRight() <= secondLabel->getX());
+    CHECK (secondLabel->getWidth() == slideOut::columnWidth / 2);
     CHECK_FALSE (firstLabel->isAccessible());
     CHECK_FALSE (secondLabel->isAccessible());
     bool clicks = true, childClicks = true;
@@ -369,7 +433,7 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     panel.setIcons (nullptr, &host.right);
     CHECK (host.left.getParentComponent() == nullptr);
     CHECK (host.right.getParentComponent() == &panel);
-    CHECK (host.right.getBounds() == juce::Rectangle<int> (102, 6, 22, 22));
+    CHECK (host.right.getBounds() == juce::Rectangle<int> (128, 7, 22, 22));
     CHECK (panel.threshold().getExplicitFocusOrder() == 1);
     CHECK (host.right.getExplicitFocusOrder() == 2);
     CHECK (host.middle.getExplicitFocusOrder() == 3);
@@ -393,4 +457,70 @@ TEST_CASE ("Slide-out panel slots take the caller's icons and control, empty or 
     CHECK (panel.firstKnob().getExplicitFocusOrder() == 4);
     CHECK (panel.secondKnob().getExplicitFocusOrder() == 5);
     CHECK (panel.firstKnob().getBounds().getCentre() == juce::Point<int> (65, 74));
+}
+
+TEST_CASE ("Labelled drawers share a single open card, skip disabled dials and keep Hold on Release")
+{
+    Panel host;
+    auto& owner = *host.editor;
+    auto& parameter = host.parameter (TestProcessor::mixId);
+    staple::LabelledKnob left (parameter, "Attack", 40), right (parameter, "Release", 40);
+    for (auto* dial : { &left, &right }) dial->setLook (staple::Knob::Look::refined);
+    staple::ParameterRing hold (right.knob(), parameter);
+    staple::SlideOutPanel timing (left, right);
+    timing.addSecondRing (hold);
+    owner.addChildComponent (timing);
+    juce::Component anchor;
+    owner.addAndMakeVisible (anchor);
+    anchor.setBounds (200, 240, 65, 20);
+    const juce::Rectangle<int> area { 0, 0, 500, 300 };
+    CHECK (host.panel.firstEditableControl() == &host.panel.threshold());
+    host.panel.showAsCard (anchor, area);
+    timing.showAsCard (anchor, area);
+    CHECK_FALSE (host.panel.isCard());
+    CHECK (timing.firstEditableControl() == &left.knob());
+    left.setEnabled (false);
+    CHECK (timing.firstEditableControl() == &right.knob());
+    CHECK (hold.getExplicitFocusOrder() > right.getExplicitFocusOrder());
+    CHECK (hold.getBounds() == timing.getLocalArea (&right.knob(), right.knob().getLocalBounds()));
+    CHECK (right.getBounds().contains (hold.getBounds()));
+    CHECK (timing.getLocalArea (&left.knob(), left.knob().getLocalBounds()).getCentreY() == hold.getBounds().getCentreY());
+    CHECK_FALSE (left.getBounds().intersects (hold.getBounds()));
+    CHECK (timing.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (timing.isCard());
+}
+
+TEST_CASE ("A card with a knob icon opens at standard height, over its control or clamped at the top")
+{
+    Panel host;
+    auto& panel = host.panel;
+    staple::IconButton sync ("Sync", staple::Icon::note);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    panel.setKnobIcon (&sync);
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+    juce::Component corner;
+    host.editor->addAndMakeVisible (corner);
+    corner.setBounds (500, 40, 40, 40);
+
+    panel.showAsCard (above, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (216, 182, 208, 108));
+
+    const auto original = sync.getBounds();
+    REQUIRE_FALSE (original.isEmpty());
+    staple::IconButton replacement ("Other", staple::Icon::note);
+    panel.setKnobIcon (&replacement);
+    CHECK (sync.getParentComponent() == nullptr);
+    CHECK (replacement.getParentComponent() == &panel);
+    CHECK (replacement.getBounds() == original);
+    CHECK (replacement.getExplicitFocusOrder() == panel.firstKnob().getExplicitFocusOrder() - 1);
+    panel.showAsCard (corner, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (312, 20, 208, 108));
+
+    panel.hideCard();
+    host.editor->removeChildComponent (&above);
+    host.editor->removeChildComponent (&corner);
+    panel.setKnobIcon (nullptr);
 }

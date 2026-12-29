@@ -1,6 +1,9 @@
 // Copied from eq1's plugin/KeyboardSlider.cpp (eq1 at dbb1127), in namespace plugkit::ui; listed in eq1#231.
 
+#include "plugkit/ui/WheelInput.h"
 #include "KeyboardSlider.h"
+
+#include <cmath>
 
 #include "Accessibility.h"
 #include "staple/LookAndFeel.h"
@@ -23,14 +26,32 @@ KeyboardSlider::~KeyboardSlider()
     endHeldStep();
 }
 
+void KeyboardSlider::cancelUserEdit()
+{
+    endMouseDrag();
+    endHeldStep();
+    wheelTravel = 0;
+}
+
+void KeyboardSlider::setValueFromUser (double value)
+{
+    if (! isEnabled()) return;
+    const double before = getValue();
+    setValue (value, juce::sendNotificationSync);
+    if (activateOnChange && ! juce::approximatelyEqual (before, getValue()))
+        activateOnChange();
+}
+
 bool KeyboardSlider::commitTypedText (const juce::String& text)
 {
     if (! isEnabled() || text.trim().isEmpty())
         return false;
-    const auto parsed = staple::parseValue (text, getTextValueSuffix().trim());
+    const auto parsed = parseTypedValue ? parseTypedValue (text) : staple::parseValue (text, getTextValueSuffix().trim());
+    if (parseTypedValue && ! parsed)
+        return false;
     const double value = juce::jlimit (getMinimum(), getMaximum(), parsed.has_value() ? *parsed : getValueFromText (text));
     const ScopedDragNotification gesture (*this);
-    setValue (value, juce::sendNotificationSync);
+    setValueFromUser (value);
     return true;
 }
 
@@ -46,6 +67,20 @@ bool KeyboardSlider::keyPressed (const juce::KeyPress& key)
     if ((mods.getRawFlags() & ~juce::ModifierKeys::shiftModifier & juce::ModifierKeys::allKeyboardModifiers) != 0)
         return false;
     const int code = key.getKeyCode();
+    // Match the second press of a double-click, including host-defined
+    // defaults on non-linear controls. Leave modified Home to the host.
+    if (code == juce::KeyPress::homeKey && ! mods.isAnyModifierKeyDown() && isEnabled()
+        && isDoubleClickReturnEnabled() && ! isMouseDragging())
+    {
+        staple::LookAndFeel::keyUsed (*this);
+        endHeldStep();
+        if (! juce::approximatelyEqual (getValue(), getDoubleClickReturnValue()))
+        {
+            const ScopedDragNotification gesture (*this);
+            setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
+        }
+        return true;
+    }
     const int direction = code == juce::KeyPress::rightKey || code == juce::KeyPress::upKey     ? 1
                           : code == juce::KeyPress::leftKey || code == juce::KeyPress::downKey ? -1
                                                                                                 : 0;
@@ -56,19 +91,68 @@ bool KeyboardSlider::keyPressed (const juce::KeyPress& key)
     // The held drag starts first, so the step starts from whatever its drag start leaves.
     if (! held)
         held.emplace (*this);
+    step (direction, mods.isShiftDown());
+    return true;
+}
+
+bool wheelTargetsValue (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (e.mods.isAnyMouseButtonDown() || e.mods.isCtrlDown() || e.mods.isCommandDown()
+        || wheel.isInertial || ! std::isfinite (wheel.deltaY) || ! std::isfinite (wheel.deltaX)
+        || std::abs (wheel.deltaY) <= std::abs (wheel.deltaX))
+        return false;
+
+    // Follow the pointer source through fitted editors and hidden proxy sliders.
+    if (! e.mods.isShiftDown() && ! e.mods.isAltDown())
+        for (auto* c = e.eventComponent; c != nullptr; c = c->getParentComponent())
+            if (auto* view = dynamic_cast<juce::Viewport*> (c); view && view->getViewedComponent()
+                && (view->canScrollVertically() || view->canScrollHorizontally()))
+                return false;
+    return true;
+}
+
+bool KeyboardSlider::applyWheelStep (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
+{
+    if (! isEnabled() || ! isScrollWheelEnabled() || mouseDrag || held || ! wheelTargetsValue (e, wheel))
+        return false;
+    const bool fine = e.mods.isShiftDown();
+    const float delta = wheel.isReversed ? -wheel.deltaY : wheel.deltaY;
+    const auto time = e.eventTime.toMilliseconds();
+    // Accumulate small trackpad deltas. Discard fractional travel across
+    // gestures, direction changes and Shift transitions.
+    if (! wheel.isSmooth || time - lastWheelTime > 250 || fine != wheelFine || wheelTravel * delta < 0.0f)
+        wheelTravel = 0.0f;
+    lastWheelTime = time;
+    wheelFine = fine;
+    if (wheel.isSmooth)
+    {
+        constexpr float notch = 0.1f;
+        wheelTravel += delta;
+        if (std::abs (wheelTravel) < notch)
+            return true;
+        wheelTravel = std::fmod (wheelTravel, notch);
+    }
+
+    // A wheel tick is a complete host gesture. It has no matching key-up.
+    const ScopedDragNotification gesture (*this);
+    step (delta > 0.0f ? 1 : -1, fine);
+    return true;
+}
+
+void KeyboardSlider::step (int direction, bool fine)
+{
     const double from = getValue();
     double to;
     if (arrowSteps)
-        to = juce::jlimit (getMinimum(), getMaximum(), from + direction * (mods.isShiftDown() ? arrowSteps->second : arrowSteps->first));
+        to = juce::jlimit (getMinimum(), getMaximum(), from + direction * (fine ? arrowSteps->second : arrowSteps->first));
     else
-        to = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + direction * (mods.isShiftDown() ? 0.002 : 0.01)));
+        to = proportionOfLengthToValue (juce::jlimit (0.0, 1.0, valueToProportionOfLength (from) + direction * (fine ? 0.002 : 0.01)));
     // A step smaller than the interval would round back to where it started.
     if (const double interval = getInterval(); interval > 0.0 && std::abs (to - from) < interval)
         to = juce::jlimit (getMinimum(), getMaximum(), from + direction * interval);
     if (landStep != nullptr)
         to = landStep (from, to);
-    setValue (to, juce::sendNotificationSync);
-    return true;
+    setValueFromUser (to);
 }
 
 bool KeyboardSlider::keyStateChanged (bool isKeyDown)
@@ -98,15 +182,22 @@ void KeyboardSlider::endHeldStep()
 
 void KeyboardSlider::startMouseDrag (const juce::MouseEvent& e, DragAxis axis, std::optional<double> pressed)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown())
+        return;
     mouseDrag.reset();
-    mouseDrag = std::make_unique<MouseDrag> (*this);
+    mouseDrag = std::make_unique<MouseDrag>();
     mouseDrag->axis = axis;
-    if (e.getNumberOfClicks() >= 2 && isDoubleClickReturnEnabled())
+    const bool reset = e.getNumberOfClicks() >= 2 && isDoubleClickReturnEnabled();
+    // A stationary press on a first-edit control must not capture a host
+    // automation change as an undoable edit. Track presses and resets act now.
+    if (! activateOnChange || pressed || reset) mouseDrag->gesture.emplace (*this);
+    if (reset)
         setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
     else if (pressed.has_value())
-        setValue (*pressed, juce::sendNotificationSync);
-    mouseDrag->anchor = along (e);
-    mouseDrag->anchorValue = getValue();
+        setValueFromUser (*pressed);
+    if (! mouseDrag) return; // A synchronous parameter callback can cancel the edit.
+    mouseDrag->lastPosition = mouseDrag->anchor = along (e);
+    mouseDrag->lastValue = mouseDrag->anchorValue = getValue();
     mouseDrag->fine = e.mods.isShiftDown();
 }
 
@@ -114,13 +205,22 @@ void KeyboardSlider::continueMouseDrag (const juce::MouseEvent& e)
 {
     if (mouseDrag == nullptr)
         return;
-    if (e.mods.isShiftDown() != mouseDrag->fine)
+    // A host update can arrive under a stationary pointer. Rebase the next
+    // movement without replaying the old value or activating a dormant stage.
+    const auto position = along (e);
+    const bool shiftChanged = e.mods.isShiftDown() != mouseDrag->fine;
+    if (shiftChanged || ! juce::approximatelyEqual (getValue(), mouseDrag->lastValue))
     {
         mouseDrag->fine = e.mods.isShiftDown();
-        mouseDrag->anchor = along (e);
-        mouseDrag->anchorValue = getValue();
+        mouseDrag->anchor = shiftChanged ? position : mouseDrag->lastPosition;
+        mouseDrag->lastValue = mouseDrag->anchorValue = getValue();
     }
-    setValue (valueDraggedBy (mouseDrag->anchorValue, along (e) - mouseDrag->anchor, mouseDrag->fine), juce::sendNotificationSync);
+    const bool moved = ! juce::approximatelyEqual (position, mouseDrag->lastPosition);
+    mouseDrag->lastPosition = position;
+    if (! moved || shiftChanged) return;
+    if (! mouseDrag->gesture) mouseDrag->gesture.emplace (*this);
+    setValueFromUser (valueDraggedBy (mouseDrag->anchorValue, position - mouseDrag->anchor, mouseDrag->fine));
+    if (mouseDrag) mouseDrag->lastValue = getValue();
 }
 
 void KeyboardSlider::endMouseDrag()
@@ -130,6 +230,8 @@ void KeyboardSlider::endMouseDrag()
 
 float KeyboardSlider::along (const juce::MouseEvent& e) const
 {
+    if (mouseDrag->axis == DragAxis::horizontalVertical)
+        return e.position.x - e.position.y;
     return mouseDrag->axis == DragAxis::vertical ? -e.position.y : e.position.x;
 }
 
@@ -176,7 +278,7 @@ private:
         void setValue (double value) override
         {
             juce::Slider::ScopedDragNotification drag (slider);
-            slider.setValue (value, juce::sendNotificationSync);
+            slider.setValueFromUser (value);
         }
         juce::String getCurrentValueAsString() const override
         {
@@ -185,8 +287,7 @@ private:
         // Read as typed: what the slider is read with ("−6.50 dB", "1.00 kHz") sets it back.
         void setValueAsString (const juce::String& text) override
         {
-            const auto parsed = staple::parseValue (text, slider.getTextValueSuffix().trim());
-            setValue (parsed.has_value() ? *parsed : slider.getValueFromText (text));
+            slider.commitTypedText (text);
         }
         AccessibleValueRange getRange() const override
         {

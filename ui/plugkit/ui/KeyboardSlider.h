@@ -41,12 +41,29 @@ public:
     // Titled with the parameter's name, and read with its value and unit (accessibility::spokenValue).
     void describe (const juce::RangedAudioParameter& parameter);
 
+    // Directional values (e.g. "40 L") have a stricter grammar. A rejected
+    // value leaves the parameter and its undo history alone.
+    std::function<std::optional<double> (const juce::String&)> parseTypedValue;
+
+    // Short correction for rejected entries, evaluated in the current mode.
+    std::function<juce::String()> typedValueHint;
+
     // Text typed for a value: read by staple::parseValue in the value suffix's unit, else by the
     // slider's own text (a parameter's, once attached), clamped to the range and set as one gesture.
     // False if it is disabled or the text is blank.
     bool commitTypedText (const juce::String& text);
     // What a type-in field starts with for a value shown as shown: shown without the value suffix.
     juce::String textToType (const juce::String& shown) const;
+
+    // Opt-in stage power. Fired inside the user gesture after a real, snapped value
+    // change. Host updates, programmatic writes and resets never call this.
+    std::function<void()> activateOnChange;
+    virtual void cancelUserEdit();
+    void setValueFromUser (double value);
+
+    // Forwarded from a knob, its outer lane or a draggable footer value.
+    // False leaves the event to the enclosing viewport.
+    bool applyWheelStep (const juce::MouseEvent&, const juce::MouseWheelDetails&);
 
     bool keyPressed (const juce::KeyPress& key) override;
     bool keyStateChanged (bool isKeyDown) override;
@@ -68,7 +85,8 @@ protected:
     enum class DragAxis
     {
         vertical,  // pixels up
-        horizontal // pixels right
+        horizontal, // pixels right
+        horizontalVertical // rotary controls accepting both right and up
     };
     // A press that sets a value itself (a click on a track) passes it as pressed: the drag anchors there.
     void startMouseDrag (const juce::MouseEvent& e, DragAxis axis = DragAxis::vertical, std::optional<double> pressed = {});
@@ -82,16 +100,19 @@ private:
     bool tabbedTo = false;
     struct MouseDrag
     {
-        explicit MouseDrag (KeyboardSlider& slider) : gesture (slider) {}
         DragAxis axis = DragAxis::vertical;
-        float anchor = 0.0f;
-        double anchorValue = 0.0;
+        float anchor = 0.0f, lastPosition = 0.0f;
+        double anchorValue = 0.0, lastValue = 0.0;
         bool fine = false;
-        ScopedDragNotification gesture;
+        std::optional<ScopedDragNotification> gesture;
     };
     std::unique_ptr<MouseDrag> mouseDrag;
     float along (const juce::MouseEvent& e) const;
 
+    void step (int direction, bool fine);
+    float wheelTravel = 0.0f;
+    juce::int64 lastWheelTime = 0;
+    bool wheelFine = false;
     void endHeldStep();
     void childrenChanged() override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;

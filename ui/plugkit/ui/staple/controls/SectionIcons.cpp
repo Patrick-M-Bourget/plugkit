@@ -67,7 +67,7 @@ void SectionIcons::setCard (SlideOutPanel& panel, juce::Component& above, std::f
     card->onCardClosed = [this] {
         if (! opened)
             return;
-        const bool focusInside = card->hasKeyboardFocus (true);
+        const bool focusInside = card->closedWithFocus();
         setOpen (false);
         if (focusInside)
             open.grabKeyboardFocus();
@@ -86,7 +86,7 @@ void SectionIcons::setOpen (bool shouldOpen)
             const bool fromKeys = open.hasKeyboardFocus (false);
             card->showAsCard (*cardAbove, cardWithin != nullptr ? cardWithin() : card->getParentComponent()->getLocalBounds(), this);
             if (fromKeys)
-                card->threshold().grabKeyboardFocus();
+                if (auto* control = card->firstEditableControl()) control->grabKeyboardFocus();
         }
         else if (! opened)
             card->hideCard();

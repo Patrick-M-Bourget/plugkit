@@ -67,7 +67,7 @@ juce::Rectangle<float> SplitReadout::chipBounds (bool leftSide) const
 void SplitReadout::paint (juce::Graphics& g)
 {
     paintKnobName (g, { name, isEnabled() }, getLocalBounds());
-    g.setFont (font (10.0f, Weight::medium));
+    g.setFont (font (staple::tokens::size::fs1, Weight::medium));
     for (const bool leftSide : { true, false })
     {
         const auto chip = chipBounds (leftSide);

@@ -261,3 +261,16 @@ TEST_CASE ("Parameter Table: the readers give a raw value as Settings hold it: o
     CHECK (table::plainOf (&value) == 37.5);
     CHECK (table::shareOfPercent (&value) == 0.375);
 }
+
+TEST_CASE ("Compressor ratio travel reaches infinity and accepts its displayed value")
+{
+    const auto range = table::compressorRatioRange();
+    CHECK (juce::approximatelyEqual (range.convertFrom0to1 (0.0f), 1.0f));
+    CHECK (juce::approximatelyEqual (range.convertFrom0to1 (0.25f), 2.0f));
+    CHECK (juce::approximatelyEqual (range.convertTo0to1 (4.0f), 0.5625f));
+    CHECK (std::isinf (range.convertFrom0to1 (1.0f)));
+    juce::AudioParameterFloat control (juce::ParameterID { "ratio", 1 }, "Ratio", range, 4.0f, table::compressorRatioText());
+    const juce::AudioProcessorParameter& ratio = control;
+    CHECK (juce::approximatelyEqual (ratio.getValueForText ("inf"), 1.0f));
+    CHECK (juce::approximatelyEqual (ratio.getValueForText (ratio.getText (1.0f, 16)), 1.0f));
+}

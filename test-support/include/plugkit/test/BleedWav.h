@@ -39,6 +39,26 @@ inline double durationSeconds (const WavRead& wav)
     return wav.sampleRate > 0.0 ? double (wav.sampleCount) / wav.sampleRate : 0.0;
 }
 
+namespace detail
+{
+
+// Finish a buffered output before reporting success. The stream type permits a deterministic closing-error
+// test without relying on a full filesystem or a platform-specific device.
+template <typename Output>
+bool closeWrittenFile (Output& out, const std::filesystem::path& path, std::string& error)
+{
+    error.clear();
+    out.close();
+    if (! out)
+    {
+        error = "write or close failed on " + path.string();
+        return false;
+    }
+    return true;
+}
+
+} // namespace detail
+
 // Write the 32-bit float WAV. Returns false when the WAVs cannot be written: an empty audio, a channel layout
 // with mismatched lengths, or any non-finite sample (a NaN or an infinity in the data is rejected, not written).
 // Channels with fewer than one sample are rejected.
@@ -117,12 +137,7 @@ inline bool writeWav (const std::filesystem::path& path, const Channels& audio, 
         for (const auto& channel : audio)
             out.write (reinterpret_cast<const char*> (channel.data() + i), sizeof (float));
 
-    if (! out)
-    {
-        error = "write failed on " + path.string();
-        return false;
-    }
-    return true;
+    return detail::closeWrittenFile (out, path, error);
 }
 
 // Read a 32-bit float WAV back: the bytes are validated (signatures, tag, bits, channels, block alignment, the

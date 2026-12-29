@@ -10,9 +10,11 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/LevelBallistics.h"
 #include "plugkit/ui/MeterNumber.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -377,6 +379,40 @@ TEST_CASE ("The Output Meter's number is the louder channel's held peak, and rea
     CHECK (meter.numberText() == minus + "4.0");
 }
 
+TEST_CASE ("Key Listen changes the peak source without clearing Clip Lights")
+{
+    Host host;
+    auto& meter = host.showing<OutputMeter>();
+    plugkit::ui::MeterLabel label ("OUT");
+    const auto silence = meter.numberText();
+    host.processor.play (-4.0, -8.0);
+    REQUIRE (host.settleUntil ([&] { return meter.numberText() != silence; }));
+    // The unread interval straddles the routing change. Preserve the over
+    // without attributing it to the silent key.
+    host.processor.play (0, 1.0, levelFloorDb);
+    label.setKeyListen (meter, true);
+    CHECK (meter.numberText() == silence);
+    // A block of the fading mix still reaches the output after the switch.
+    // The meter advances at most one frame per tick during the crossfade.
+    // Under load, 230 ms of wall time can contain only a few callbacks.
+    constexpr auto hz = plugkit::ui::EditorTick::activeHz;
+    host.fixTickSeconds (1.0 / hz);
+    const auto start = host.editorTick().count();
+    host.processor.play (-8.0, -16.0);
+    REQUIRE (host.settleUntil ([&] { return host.editorTick().count() - start >= (230 * hz + 999) / 1000; }));
+    CHECK (meter.numberText() == silence);
+    CHECK (host.processor.isClipLit (0));
+    host.processor.play (-25.0, -32.0);
+    REQUIRE (host.settleUntil ([&] { return meter.numberText() != silence; }));
+    const auto keyPeak = meter.numberText();
+    CHECK (keyPeak.endsWith ("25.0"));
+    label.setKeyListen (meter, true);
+    CHECK (meter.numberText() == keyPeak);
+    label.setKeyListen (meter, false);
+    CHECK (meter.numberText() == silence);
+    CHECK (host.processor.isClipLit (0));
+}
+
 TEST_CASE ("The Output Meter's colours are fixed to the scale: -10 dBFS RMS draws in the meter2-meter3 blend at any rail height")
 {
     juce::ScopedJuceInitialiser_GUI juce;
@@ -399,6 +435,55 @@ TEST_CASE ("The Output Meter's colours are fixed to the scale: -10 dBFS RMS draw
     }
 }
 
+TEST_CASE ("Meter help follows the held channel peaks until it closes or another control takes over")
+{
+    Host host;
+    host.prepareStationaryHover();
+    host.fixTickSeconds (1.0e-9);
+    auto& meter = host.showing<OutputMeter>();
+    plugkit::ui::HelpStrip help (*host.editor);
+    help.showHelpOf (&meter);
+    host.processor.play (0, -4.0, -8.0);
+    host.processor.play (1, -7.0, -10.0);
+    REQUIRE (host.settleUntil ([&] { return help.shown().text.contains ("7.0 dBFS"); }));
+    CHECK (help.shown().text.contains ("L " + plugkit::ui::meterNumberText (-4)));
+    CHECK (help.shown().text.contains ("R " + plugkit::ui::meterNumberText (-7)));
+    help.setOpen (false);
+    const auto prior = help.shown();
+    host.processor.channels = 1;
+    host.processor.play (0, -2.0, -5.0);
+    REQUIRE (host.settleUntil ([&] { return meter.peakReadout().contains ("2.0 dBFS"); }));
+    host.settle (300);
+    CHECK (help.shown() == prior);
+    help.setOpen (true);
+    CHECK (help.shown().text.contains ("2.0 dBFS"));
+    CHECK_FALSE (help.shown().text.contains ("L "));
+    CHECK_FALSE (help.shown().text.contains ("R "));
+    help.showHelpOf (nullptr);
+    host.settle (300);
+    CHECK (help.shown().isEmpty());
+}
+
+TEST_CASE ("Only a primary click in the Output Meter header clears clips across its full width")
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    MeterProcessor processor;
+    processor.play (1, 1.0, -4.0);
+    OutputMeter meter (processor);
+    meter.setSize (40, 500);
+    REQUIRE (processor.isClipLit (1));
+    const auto edge = harness::mouseEvent (meter, { 2.0f, 3.0f }, juce::ModifierKeys::leftButtonModifier);
+    meter.mouseMove (edge);
+    CHECK (meter.getMouseCursor() == juce::MouseCursor::PointingHandCursor);
+    meter.mouseDown (harness::mouseEvent (meter, { 22.0f, 12.0f }, juce::ModifierKeys::rightButtonModifier));
+    meter.mouseDown (harness::mouseEvent (meter, { 22.0f, 40.0f }, juce::ModifierKeys::leftButtonModifier));
+    CHECK (processor.isClipLit (1));
+    meter.mouseDown (edge);
+    CHECK_FALSE (processor.isClipLit (1));
+    meter.mouseExit (edge);
+    CHECK (meter.getMouseCursor() == juce::MouseCursor::NormalCursor);
+}
+
 TEST_CASE ("A lit Clip Light draws in meterClip, and clicking either Clip Light puts out both")
 {
     juce::ScopedJuceInitialiser_GUI juce;
@@ -409,7 +494,7 @@ TEST_CASE ("A lit Clip Light draws in meterClip, and clicking either Clip Light 
     CHECK (columnsIn (image, 12, staple::tokens::colour::meterClip) == std::vector<int> { 21, 22, 23, 24, 25, 26 });
     CHECK (columnsIn (image, 12, staple::tokens::colour::meterClipOff) == std::vector<int> { 12, 13, 14, 15, 16, 17 });
 
-    // A click a few px off the unlit left light, within its 10 px tall click area.
+    // A click a few px off the unlit left light, within the header.
     meter.mouseDown (harness::mouseEvent (meter, { 14.0f, 16.0f }, juce::ModifierKeys::leftButtonModifier));
     CHECK_FALSE (processor.isClipLit (0));
     CHECK_FALSE (processor.isClipLit (1));

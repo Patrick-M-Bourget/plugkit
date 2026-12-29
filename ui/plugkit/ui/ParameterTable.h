@@ -23,6 +23,11 @@ namespace plugkit::ui::parameterTable
 // Each but skewed runs its maths in double, so a value set by the host survives save and reload exactly; skewed is
 // JUCE's own skew, in float, as the plugins' copies were.
 
+// Comp1's inverse-ratio travel, from 1:1 to infinity. The Gallery uses the
+// same endpoints, drag sensitivity and typed values as the processor.
+juce::NormalisableRange<float> compressorRatioRange();
+juce::AudioParameterFloatAttributes compressorRatioText();
+
 // Evenly.
 juce::NormalisableRange<float> linear (double low, double high);
 // Evenly in log space, as times, frequencies and Q are heard: each doubling takes the same travel. low must be above 0.

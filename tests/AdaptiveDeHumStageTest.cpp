@@ -5,6 +5,8 @@
 // peak.
 
 #include "plugkit/AdaptiveDeHumStage.h"
+#include "plugkit/DeHumStage.h"
+#include "plugkit/GatedDeHumStage.h"
 #include "plugkit/test/AllocationGuard.h"
 #include "plugkit/test/Signals.h"
 
@@ -397,11 +399,11 @@ TEST_CASE ("AdaptiveDeHum: process allocates nothing")
     {
         const int size = std::min (runSamples, length - start);
         stage.startRun ();
-        std::vector<float*> channels;
-        for (auto& channel : audio) channels.push_back (channel.data() + start);
-        AudioBlock block { channels.data(), static_cast<int> (channels.size()), size };
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        AudioBlock block { channels, 2, size };
         stage.process (block);
     }
+    CHECK (guard.allocations() == 0);
 }
 
 TEST_CASE ("AdaptiveDeHum: the scan window tracks a 50 Hz tone at every sample rate")
@@ -631,4 +633,172 @@ TEST_CASE ("AdaptiveDeHum: the confidence state resets through digital silence, 
     INFO ("returning 4 windows: track=" << moved.trackedFundamentalHz << ", confidence=" << moved.confidence);
     CHECK (moved.trackedFundamentalHz > silent.trackedFundamentalHz + 1.0);
     CHECK (moved.confidence > 0.5);
+}
+
+TEST_CASE ("Hum detector attenuates acquired mains beneath harmonics and an unrelated tone")
+{
+    for (int rate : { 44100, 48000, 88200, 96000, 176400, 192000 })
+        for (double hz : { 50., 60. })
+        {
+            CAPTURE (rate, hz);
+            std::vector<float> x (3 * rate);
+            const double step = 2 * std::numbers::pi / rate;
+            for (int i = 0; i < 3 * rate; ++i)
+            {
+                double v = .02 * std::sin (997 * step * i);
+                for (int k = 1; k <= 4; ++k)
+                    v += .05 / k * std::sin (k * hz * step * i);
+                x[i] = static_cast<float> (v);
+            }
+            const auto out = played (profile (110 - hz, 4), x, 1, rate, 0, nullptr);
+            double re = 0, im = 0;
+            for (int i = 3 * rate / 2; i < 3 * rate; ++i)
+            {
+                re += out[0][i] * std::cos (step * hz * i);
+                im += out[0][i] * std::sin (step * hz * i);
+            }
+            const auto amplitude = 2 * std::hypot (re, im) / (1.5 * rate);
+            CHECK (amplitude <= .05 * std::pow (10., -15. / 20));
+        }
+}
+
+TEST_CASE ("DeHum: retuning an inactive bank matches a fresh bank without allocating")
+{
+    const auto play = [] (auto& bank, Channels& audio) {
+        const auto length = static_cast<int> (audio.front().size());
+        for (int start = 0; start < length; start += runSamples)
+        {
+            bank.startRun();
+            float* channels[] { audio[0].data() + start, audio[1].data() + start };
+            bank.process ({ channels, 2, std::min (runSamples, length - start) });
+        }
+    };
+    const auto verify = [&] (auto& bank, auto& fresh, auto oldSettings, auto nextSettings) {
+        bank.prepare (48000, 2);
+        bank.setSettings (oldSettings, true);
+        Channels audio { test::sine (50, -19, 48000, 36781), test::sine (100, -20, 48000, 36781) };
+        play (bank, audio);
+        fresh.prepare (48000, 2);
+        fresh.setSettings (nextSettings, true);
+        Channels expected { test::sine (60, -41, 48000, 25601), test::sine (120, -42, 48000, 25601) };
+        audio = expected;
+        play (fresh, expected);
+        {
+            plugkit::test::AllocationGuard guard;
+            bank.retune (nextSettings);
+            play (bank, audio);
+            CHECK (guard.allocations() == 0);
+        }
+        CHECK (audio == expected);
+    };
+    DeHumStage fixed, newFixed;
+    verify (fixed, newFixed, DeHumSettings { true, 50, 32, 48, 60 }, DeHumSettings { true, 60, 4, 16, 4 });
+    GatedDeHumStage gated, newGated;
+    verify (gated, newGated, GatedDeHumSettings { true, 50, 32, 48, 60, -90, 1 },
+            GatedDeHumSettings { true, 60, 4, 16, 4, -30, 6 });
+    AdaptiveDeHumStage adaptive, newAdaptive;
+    auto settings = profile (60, 4, 16, 4, 6);
+    settings.profileWindowSec = 60; // Force the maximum storage requirement.
+    verify (adaptive, newAdaptive, profile (50, 32, 48, 60, 1), settings);
+    CHECK (adaptive.bankReadout().confidence == newAdaptive.bankReadout().confidence);
+    CHECK (adaptive.slotReadout (0).profileFloorDb == newAdaptive.slotReadout (0).profileFloorDb);
+}
+
+TEST_CASE ("DeHum: sustained control edits leave the gate and adaptive detector running")
+{
+    GatedDeHumStage gated;
+    AdaptiveDeHumStage adaptive;
+    gated.prepare (48000, 1);
+    adaptive.prepare (48000, 1);
+    GatedDeHumSettings gate { true, 60, 1, 30, 12, -15, 2 };
+    auto track = profile (60, 1);
+    gated.retune (gate);
+    adaptive.retune (track);
+    auto a = test::sine (60, -28, 48000, 96000);
+    auto b = a;
+    {
+        plugkit::test::AllocationGuard guard;
+        for (int i = 0; i < 96000; i += runSamples)
+        {
+            const bool alternate = i % (2 * runSamples) == 0;
+            gate.q = track.q = alternate ? 12.01 : 12.0;
+            gate.depthDb = track.depthDb = alternate ? 24.5 : 24.0;
+            gate.hysteresisDb = track.hysteresisDb = alternate ? 2.5 : 3.0;
+            gate.floorDb = i < 48000 ? -15.0 : -50.0;
+            gated.updateControls (gate);
+            adaptive.updateControls (track);
+            gated.startRun();
+            adaptive.startRun();
+            const int n = std::min (runSamples, 96000 - i);
+            float* first = a.data() + i;
+            float* second = b.data() + i;
+            gated.process ({ &first, 1, n });
+            adaptive.process ({ &second, 1, n });
+        }
+        CHECK (guard.allocations() == 0);
+    }
+    CHECK_FALSE (gated.slotReadout (0).engaged);
+    CHECK (gated.slotReadout (0).depthNowDb < 0.01);
+    CHECK (adaptive.bankReadout().confidence > 0.5);
+    CHECK (adaptive.slotReadout (0).profileFloorDb > -50);
+}
+
+TEST_CASE ("AdaptiveDeHum: odd scan windows and split runs match single-sample detection")
+{
+    // At 44.1 kHz each scan ends after 3749 samples, part way through a run.
+    constexpr int rate = 44100;
+    constexpr int length = rate + 3;
+    const auto render = [=] (int piece) {
+        AdaptiveDeHumStage stage;
+        stage.prepare (rate, 2);
+        stage.setSettings (profile(), true);
+        Channels audio { test::sine (59.5, -22, rate, length), test::sine (119, -34, rate, length) };
+        for (int start = 0; start < length; start += runSamples)
+        {
+            stage.startRun();
+            const int end = std::min (start + runSamples, length);
+            for (int i = start; i < end; i += piece)
+            {
+                float* channels[] { audio[0].data() + i, audio[1].data() + i };
+                stage.process ({ channels, 2, std::min (piece, end - i) });
+            }
+        }
+        return std::pair { std::move (audio), stage.bankReadout() };
+    };
+    const auto reference = render (1);
+    REQUIRE (reference.second.confidence > 0.5);
+    for (int size : { 5, 6, 7, runSamples })
+    {
+        CAPTURE (size);
+        const auto result = render (size);
+        CHECK (result.first == reference.first);
+        CHECK (result.second.trackedFundamentalHz == reference.second.trackedFundamentalHz);
+        CHECK (result.second.confidence == reference.second.confidence);
+    }
+}
+
+TEST_CASE ("AdaptiveDeHum: each stereo notch keeps its own history across runs")
+{
+    // Before the first detector hop the coefficients are fixed. Each channel
+    // must therefore match its own mono bank, including the impulse tail.
+    constexpr int length = 127;
+    constexpr double rate = 48000.0;
+    const auto settings = profile (60.0, maxAdaptiveDeHumSlots);
+    Channels audio (2, std::vector<float> (length));
+    audio[0][0] = 0.5f;
+    audio[1][runSamples + 1] = -0.25f;
+    const auto left = played (settings, audio[0], 1, rate, 0.0, nullptr);
+    const auto right = played (settings, audio[1], 1, rate, 0.0, nullptr);
+
+    AdaptiveDeHumStage stereo;
+    stereo.prepare (rate, 2);
+    stereo.setSettings (settings, true);
+    for (int start = 0; start < length; start += runSamples)
+    {
+        stereo.startRun();
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        stereo.process ({ channels, 2, std::min (runSamples, length - start) });
+    }
+    CHECK (audio[0] == left[0]);
+    CHECK (audio[1] == right[0]);
 }

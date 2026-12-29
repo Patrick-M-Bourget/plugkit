@@ -283,3 +283,28 @@ TEST_CASE ("A popover slider reads to a screen reader as one slider, its title a
     REQUIRE (handler->getValueInterface() != nullptr);
     CHECK (handler->getValueInterface()->getCurrentValueAsString().contains ("dB"));
 }
+
+TEST_CASE ("Popover readout entry is opt-in and commits once or cancels")
+{
+    Host host (PopoverSlider::Fill::fromLeft);
+    auto& slider = host.slider;
+    const auto point = slider.readoutArea().getCentre();
+    REQUIRE_FALSE (slider.hitTest (point.x, point.y));
+    slider.setEditableReadout (true);
+    REQUIRE (slider.hitTest (point.x, point.y));
+    const juce::KeyPress enter (juce::KeyPress::returnKey);
+    REQUIRE (slider.keyPressed (enter));
+    auto* field = dynamic_cast<juce::TextEditor*> (slider.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    field->setText ("3.25");
+    REQUIRE (field->keyPressed (enter));
+    CHECK_THAT (slider.getValue(), WithinAbs (3.25, 0.001));
+    CHECK (host.undoSteps() == 1);
+    REQUIRE (slider.keyPressed (enter));
+    field = dynamic_cast<juce::TextEditor*> (slider.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    field->setText ("1");
+    REQUIRE (field->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_THAT (slider.getValue(), WithinAbs (3.25, 0.001));
+    CHECK (host.undoSteps() == 1);
+}

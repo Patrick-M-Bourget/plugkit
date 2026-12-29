@@ -3,6 +3,7 @@
 #include "LookAndFeel.h"
 
 #include "Icons.h"
+#include "controls/TextChip.h"
 #include "Light.h"
 #include "Painting.h"
 #include "Tokens.h"
@@ -24,7 +25,7 @@ namespace
 constexpr float defaultLabelHeight = 15.0f;
 
 // The column at the left of a menu item for its tick or icon, and the padding either side.
-constexpr float menuTickColumn = 16.0f, menuItemPadding = 10.0f;
+constexpr float menuTickColumn = 19.0f, menuItemPadding = 14.0f;
 
 Weight weightOf (const juce::Font& font)
 {
@@ -64,8 +65,9 @@ LookAndFeel::LookAndFeel()
     setColour (juce::ComboBox::buttonColourId, colour::fill1);
     setColour (juce::ComboBox::arrowColourId, colour::text3);
     setColour (juce::ComboBox::focusedOutlineColourId, colour::focus);
-    // A hair short of opaque, so a menu's window is transparent and its corners can be round.
-    setColour (juce::PopupMenu::backgroundColourId, colour::menu.withAlpha (0.99f));
+    // JUCE uses this alpha to choose the window type. Keep it translucent
+    // across theme changes or JUCE paints white behind the rounded corners.
+    setColour (juce::PopupMenu::backgroundColourId, colour::graphite.withAlpha (0.99f));
     setColour (juce::PopupMenu::textColourId, colour::text1);
     setColour (juce::PopupMenu::headerTextColourId, colour::text3);
     setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::fill1);
@@ -128,12 +130,12 @@ juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int)
 
 juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&)
 {
-    return font (size::fs3);
+    return font (size::fs3, Weight::medium);
 }
 
 juce::Font LookAndFeel::getPopupMenuFont()
 {
-    return font (size::fs4);
+    return font (size::fs3, Weight::medium);
 }
 
 juce::Font LookAndFeel::getSliderPopupFont (juce::Slider&)
@@ -218,10 +220,18 @@ void LookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool d
 {
     const float alpha = enabledAlpha (box);
     const auto bounds = juce::Rectangle<int> (width, height).toFloat();
-    g.setColour (lit (box.findColour (juce::ComboBox::backgroundColourId), box.isMouseOver (true), down).withMultipliedAlpha (alpha));
-    g.fillRoundedRectangle (bounds, size::r2);
+    const bool active = box.isEnabled() && (down || box.isPopupActive());
+    const bool hovered = box.isEnabled() && box.isMouseOver (true);
+    paintSelectorSurface (g, box, bounds, hovered, active);
+    if (box.isEnabled() && ! box.hasFocusOutline() && box.hasKeyboardFocus (true) && ! active)
+    {
+        g.setColour (accent (box, colour::focus).withAlpha (colour::focus.getFloatAlpha()));
+        g.drawRoundedRectangle (bounds.reduced (1.0f), size::r2, 1.0f);
+    }
+    const auto ink = box.findColour (juce::ComboBox::textColourId);
+    const auto arrowInk = active ? accent (box, ink) : ink;
     const auto arrow = juce::Rectangle<int> (buttonX, buttonY, buttonW, buttonH).toFloat().withSizeKeepingCentre (10.0f, 10.0f);
-    drawIcon (g, Icon::dropdown, arrow, box.findColour (juce::ComboBox::arrowColourId).withMultipliedAlpha (alpha));
+    drawIcon (g, Icon::dropdown, arrow, arrowInk.withMultipliedAlpha (alpha * (active || hovered ? 0.95f : 0.6f)));
 }
 
 void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
@@ -239,10 +249,14 @@ int LookAndFeel::getPopupMenuBorderSize()
 void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
 {
     const auto bounds = juce::Rectangle<int> (width, height).toFloat();
-    g.setColour (findColour (juce::PopupMenu::backgroundColourId));
+    const auto tint = isColourSpecified (fillId) ? findColour (fillId) : findColour (juce::PopupMenu::backgroundColourId);
+    const auto face = colour::graphite.interpolatedWith (tint.withAlpha (1.0f), 0.55f);
+    // Opaque-only desktops still need a dark backing behind the corners.
+    if (! juce::Desktop::canUseSemiTransparentWindows()) g.fillAll (colour::bg0);
+    g.setGradientFill ({ face.overlaidWith (colour::line1), 0, 0, face, 0, bounds.getHeight(), false });
     g.fillRoundedRectangle (bounds, size::r3);
-    g.setColour (colour::line2);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), size::r3, 1.0f);
+    g.setGradientFill ({ colour::line3, 0, 0, colour::line1, 0, bounds.getHeight(), false });
+    g.drawRoundedRectangle (bounds.reduced (0.5f), size::r3 - 0.5f, 1.0f);
 }
 
 void LookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
@@ -258,22 +272,24 @@ void LookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<in
     }
 
     auto row = area.toFloat();
-    if (isHighlighted && isActive)
+    if ((isHighlighted || isTicked) && isActive)
     {
-        g.setColour (findColour (juce::PopupMenu::highlightedBackgroundColourId));
-        g.fillRoundedRectangle (row, size::r2);
+        const auto selection = isColourSpecified (accentId) ? findColour (accentId) : colour::text1;
+        g.setColour (selection.withAlpha (isHighlighted ? 0.10f : 0.045f));
+        g.fillRoundedRectangle (row.reduced (5.0f, 1.0f), size::r2);
     }
     // Unavailable items dim like any disabled control.
     const auto base = textColour != nullptr ? *textColour : findColour (juce::PopupMenu::textColourId);
-    const auto ink = isActive ? base : base.withMultipliedAlpha (motion::disabledAlpha);
+    const bool emphasized = isTicked || isHighlighted || textColour != nullptr;
+    const auto ink = base.withMultipliedAlpha (! isActive ? motion::disabledAlpha : emphasized ? 1.0f : 0.84f);
 
     row.removeFromLeft (menuItemPadding);
     row.removeFromRight (menuItemPadding);
-    const auto tick = row.removeFromLeft (menuTickColumn).withSizeKeepingCentre (10.0f, 10.0f);
+    const auto tick = row.removeFromLeft (menuTickColumn).removeFromLeft (12.0f).withSizeKeepingCentre (11.0f, 11.0f);
     if (icon != nullptr)
         icon->drawWithin (g, tick, juce::RectanglePlacement::centred, ink.getFloatAlpha());
     else if (isTicked)
-        drawIcon (g, Icon::check, tick, isColourSpecified (accentId) ? findColour (accentId) : ink);
+        drawIcon (g, Icon::check, tick, isActive && isColourSpecified (accentId) ? findColour (accentId) : ink);
 
     if (hasSubMenu)
         drawIcon (g, Icon::submenu, row.removeFromRight (8.0f).withSizeKeepingCentre (8.0f, 10.0f), ink.withMultipliedAlpha (0.55f));
@@ -282,9 +298,10 @@ void LookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<in
         g.setFont (font (size::fs2));
         g.setColour (colour::text3.withMultipliedAlpha (isActive ? 1.0f : motion::disabledAlpha));
         g.drawText (shortcutKeyText, row, juce::Justification::centredRight);
+        row.removeFromRight (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), shortcutKeyText) + 8.0f);
     }
 
-    g.setFont (getPopupMenuFont());
+    g.setFont (isTicked ? font (size::fs3, Weight::semiBold) : getPopupMenuFont());
     g.setColour (ink);
     g.drawFittedText (text, row.toNearestInt(), juce::Justification::centredLeft, 1);
 }
@@ -493,7 +510,8 @@ std::unique_ptr<juce::FocusOutline> LookAndFeel::createFocusOutlineForComponent 
             if (! lookAndFeel.isFocusRingShown())
                 return;
             const auto ring = juce::Rectangle<int> (width, height).toFloat().reduced (size::focusWidth / 2.0f);
-            g.setColour (colour::focus);
+            const auto accent = lookAndFeel.isColourSpecified (accentId) ? lookAndFeel.findColour (accentId) : colour::focus;
+            g.setColour (accent.withAlpha (colour::focus.getFloatAlpha()));
             g.drawRoundedRectangle (ring, size::r2 + size::focusOffset + size::focusWidth / 2.0f, size::focusWidth);
         }
 
@@ -504,6 +522,7 @@ std::unique_ptr<juce::FocusOutline> LookAndFeel::createFocusOutlineForComponent 
 
 void LookAndFeel::showFocusRing (bool shown)
 {
+    keyboardHelpPending = shown;
     if (std::exchange (focusRingShown, shown) == shown)
         return;
     // The ring is drawn over the focused component's parent, around it.

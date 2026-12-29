@@ -14,8 +14,8 @@
 namespace staple
 {
 
-// A switch between a few choices, all in view at once, one click to pick: a rounded track with a raised segment under
-// the chosen one. Each segment is a button titled with its choice, so a screen reader reads "Duck, selected". On a
+// A switch between a few choices, all in view at once, one click to pick: view names sit on the display with an underline,
+// while processing choices share a quiet recessed track. Each segment is a button titled with its choice, so a screen reader reads "Duck, selected". On a
 // choice parameter, a pick moves it as one gesture, one undo step, and the switch follows the host; on plain choices
 // (editor state, such as delay1's Trail and Field), a pick calls picked and the owner sets what it shows with setChosen.
 class SegmentedSwitch final : public juce::Component
@@ -24,6 +24,10 @@ public:
     explicit SegmentedSwitch (juce::RangedAudioParameter& parameter);
     SegmentedSwitch (const juce::String& name, const juce::StringArray& choices, std::function<void (int)> picked);
     ~SegmentedSwitch() override;
+
+    // Callback choices navigate by default. Parameter choices select a processing setting.
+    // Override for editor state stored as a parameter, or settings that only affect the editor.
+    void setNavigation (bool enabled);
 
     void setRefined (bool enabled)
     {
@@ -51,7 +55,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> attachment;
     std::function<void (int)> picked;
     int choice = 0;
-    bool refined = false;
+    bool refined = false, navigation = true;
 };
 
 } // namespace staple

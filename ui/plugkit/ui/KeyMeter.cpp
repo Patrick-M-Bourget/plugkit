@@ -1,6 +1,6 @@
 // New in plugkit, lifted from delay1's plugin/Visualizer.cpp (delay1 at 81e7f1b): its Key Meter.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "KeyMeter.h"
 
 #include "staple/Fonts.h"
@@ -57,7 +57,7 @@ std::optional<float> KeyMeter::thresholdY() const
 void KeyMeter::update (double keyDb, double seconds)
 {
     const double raw = ballistics.update (keyDb, seconds);
-    const float activity = EditorShell::signalActivity (*this);
+    const float activity = GlobalBypassFade::signalActivity (*this);
     const double now = activity >= 1 ? raw : -scaleDb + activity * std::max (0.0, raw + scaleDb);
     const bool gate = thresholdY().has_value(), sidechain = keyOnSidechain();
     if ((std::abs (now - shown) > 0.05 && (now > -61.0 || shown > -61.0)) || gate != drawnGate || sidechain != drawnSidechain)
@@ -103,8 +103,9 @@ bool KeyMeter::hitTest (int, int y)
     return line && std::abs (static_cast<float> (y) - *line) <= grabDistance;
 }
 
-void KeyMeter::mouseDown (const juce::MouseEvent&)
+void KeyMeter::mouseDown (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     dragging = true;
     dragStartDb = parameter.convertFrom0to1 (parameter.getValue());
     attachment.beginGesture();
@@ -113,6 +114,7 @@ void KeyMeter::mouseDown (const juce::MouseEvent&)
 
 void KeyMeter::mouseDrag (const juce::MouseEvent& e)
 {
+    if (! dragging) return;
     const float dbPerPixel = static_cast<float> (scaleDb) / std::max (1.0f, barArea().getHeight());
     const float scale = e.mods.isShiftDown() ? 0.25f : 1.0f;
     const auto range = parameter.getNormalisableRange();
@@ -123,13 +125,15 @@ void KeyMeter::mouseDrag (const juce::MouseEvent& e)
 
 void KeyMeter::mouseUp (const juce::MouseEvent&)
 {
+    if (! dragging) return;
     dragging = false;
     attachment.endGesture();
     repaint();
 }
 
-void KeyMeter::mouseDoubleClick (const juce::MouseEvent&)
+void KeyMeter::mouseDoubleClick (const juce::MouseEvent& e)
 {
+    if (! isEnabled() || e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) return;
     attachment.setValueAsCompleteGesture (parameter.convertFrom0to1 (parameter.getDefaultValue()));
 }
 

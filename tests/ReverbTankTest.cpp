@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <numbers>
 #include <numeric>
 #include <vector>
 
@@ -399,7 +400,9 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
         right = l * l;
     };
     auto plain = make(), staged = make(), shared = make();
+    CHECK (shared.feedbackStageSilent());
     shared.setFeedbackShare (0.5);
+    CHECK_FALSE (shared.feedbackStageSilent());
     shared.snap();
     auto input = test::noise (2, 24000, 10);
     auto a = input, b = input, c = input;
@@ -411,6 +414,12 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
     // And the stage reaches the tank once it has a share.
     shared.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 }, stage);
     CHECK (a != c);
+
+    // The stage output still contributes until the fade has completed.
+    shared.setFeedbackShare (0.0);
+    CHECK_FALSE (shared.feedbackStageSilent());
+    shared.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 }, stage);
+    CHECK (shared.feedbackStageSilent());
 }
 
 // reset() silences the lines and the filters and restarts the modulation, keeping the settings, so a tank that has
@@ -575,4 +584,58 @@ TEST_CASE ("A reverb tank takes settings beyond their ranges as the nearest end"
     const auto floored = lengths (0.001), below = lengths (0.0005);
     CHECK (floored == below);
     CHECK (below.front() == 53.0);
+}
+
+TEST_CASE ("Reverb tank: settled feedback gains follow a change in decay or size")
+{
+    constexpr double rate = 48000.0;
+    for (const bool resize : { false, true })
+    {
+        CAPTURE (resize);
+        ReverbTank warmed, fresh;
+        warmed.prepare (rate, 2);
+        fresh.prepare (rate, 2);
+        test::Channels warmup (2, std::vector<float> (512));
+        run (warmed, warmup);
+        for (auto* tank : { &warmed, &fresh })
+        {
+            if (resize)
+                tank->setSize (0.72);
+            else
+                tank->setDecay (0.65);
+        }
+        // Allow even the slow Size glide to settle before comparing to snap.
+        test::Channels silence (2, std::vector<float> (4 * 48000));
+        run (warmed, silence);
+        warmed.reset();
+        fresh.snap();
+        const auto response = impulseResponse (warmed, rate, 0.25);
+        const auto expected = impulseResponse (fresh, rate, 0.25);
+        CHECK (std::equal (response.begin(), response.end(), expected.begin()));
+    }
+}
+
+TEST_CASE ("Shortening Decay during a tone keeps the tank feedback smooth between runs", "[reverb]")
+{
+    constexpr double frequency = 440.0;
+    for (const double rate : sampleRates)
+    {
+        ReverbTank tank;
+        tank.setDecay (2.5);
+        tank.setModulation (0.0);
+        tank.prepare (rate, 2);
+        auto tone = test::sine (frequency, -18.0, rate, static_cast<int> (rate));
+        // An abrupt tone onset can still return through the tank during the measurement at high rates.
+        const auto fade = static_cast<std::size_t> (0.05 * rate);
+        for (std::size_t i = 0; i < fade; ++i)
+            tone[i] *= static_cast<float> (0.5 - 0.5 * std::cos (std::numbers::pi * static_cast<double> (i) / static_cast<double> (fade)));
+        const auto change = static_cast<std::ptrdiff_t> (0.75 * rate);
+        test::Channels before (2, std::vector<float> (tone.begin(), tone.begin() + change));
+        test::Channels after (2, std::vector<float> (tone.begin() + change, tone.end()));
+        run (tank, before);
+        tank.setDecay (0.2);
+        run (tank, after);
+        CAPTURE (rate);
+        CHECK (test::discontinuity (after, frequency, rate, 0) < test::clickLimit);
+    }
 }

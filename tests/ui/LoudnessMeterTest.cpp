@@ -69,6 +69,7 @@ Reading loud (double shortTerm, double momentary)
     r.momentary = momentary;
     r.integrated = shortTerm - 1.0;
     r.range = 4.2;
+    r.rangeReady = true;
     r.truePeak = std::pow (10.0, -1.0 / 20.0);
     r.seconds = 12.0;
     return r;
@@ -120,10 +121,10 @@ TEST_CASE ("The Loudness Meter shows Short-term's number, and lists the whole re
     CHECK (LoudnessMeter::numberText (-std::numeric_limits<double>::infinity()) == minus + "inf");
     CHECK (LoudnessMeter::describe (loud (-14.0, -12.0))
            == "Momentary " + minus + "12.0 LUFS, Short-term " + minus + "14.0 LUFS, Integrated " + minus + "15.0 LUFS, Range 4.2 LU, True Peak "
-                  + minus + "1.0 dB. Click to restart.");
+                  + minus + "1.0 dBTP. Click to restart.");
     CHECK (LoudnessMeter::describe ({})
-           == "Momentary " + minus + "inf LUFS, Short-term " + minus + "inf LUFS, Integrated " + minus + "inf LUFS, Range 0.0 LU, True Peak "
-                  + minus + "inf dB. Click to restart.");
+           == "Momentary " + minus + "inf LUFS, Short-term " + minus + "inf LUFS, Integrated " + minus + "inf LUFS, Range pending, True Peak "
+                  + minus + "inf dBTP. Click to restart.");
 }
 
 TEST_CASE ("The Loudness Meter reads its source on the editor's tick, and its tooltip and screen-reader value follow")

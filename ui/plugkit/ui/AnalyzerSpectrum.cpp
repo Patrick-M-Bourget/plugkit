@@ -60,6 +60,8 @@ void AnalyzerSpectrum::prepare (double newSampleRate, AnalyzerResolution newReso
 
     history.assign (static_cast<size_t> (size), 0.0f);
     historyWrite = 0;
+    trailingZeros = history.size();
+    transformDirty = false;
     secondsSilent = 0.0;
     transform.assign (static_cast<size_t> (2 * size), 0.0f);
     power.assign (static_cast<size_t> (size / 2 + 1), silence);
@@ -68,13 +70,26 @@ void AnalyzerSpectrum::prepare (double newSampleRate, AnalyzerResolution newReso
 
 void AnalyzerSpectrum::push (const float* samples, int count)
 {
-    for (int i = std::max (0, count - size); i < count; ++i)
-    {
-        history[historyWrite] = samples[i];
-        historyWrite = (historyWrite + 1) % history.size();
-    }
-    if (count > 0)
-        secondsSilent = 0.0;
+    if (count <= 0 || history.empty())
+        return;
+
+    // Only the last window can affect the next transform. Split at the ring
+    // boundary so neither the copy nor the windowing needs a modulo per sample.
+    samples += std::max (0, count - size);
+    const auto n = static_cast<size_t> (std::min (count, size));
+    const auto first = std::min (n, history.size() - historyWrite);
+    std::copy_n (samples, first, history.data() + historyWrite);
+    std::copy_n (samples + first, n - first, history.data());
+    historyWrite = (historyWrite + n) % history.size();
+    secondsSilent = 0.0;
+    transformDirty = true;
+
+    // A block of zeros is still audio. Only skip the FFT once the entire
+    // history is zero, including any signal left from previous blocks.
+    auto end = n;
+    while (end > 0 && juce::exactlyEqual (samples[end - 1], 0.0f))
+        --end;
+    trailingZeros = end == 0 ? std::min (history.size(), trailingZeros + n) : n - end;
 }
 
 void AnalyzerSpectrum::update (double seconds, AnalyzerSpeed speed)
@@ -83,25 +98,38 @@ void AnalyzerSpectrum::update (double seconds, AnalyzerSpeed speed)
         return;
     // A tap that has sent nothing for a while (a disconnected Sidechain, a host that stopped
     // processing) shows silence, not its last samples over and over.
-    const bool heard = secondsSilent <= hold;
+    const bool heard = secondsSilent <= hold && trailingZeros < history.size();
     secondsSilent += seconds;
-    if (heard)
+    // During the hold, reuse the last transform but keep smoothing and Peak Hold moving.
+    if (heard && transformDirty)
     {
         // The newest size samples, oldest first, windowed.
-        for (size_t i = 0; i < history.size(); ++i)
-            transform[i] = history[(historyWrite + i) % history.size()] * window[i];
+        const auto first = history.size() - historyWrite;
+        for (size_t i = 0; i < first; ++i)
+            transform[i] = history[historyWrite + i] * window[i];
+        for (size_t i = 0; i < historyWrite; ++i)
+            transform[first + i] = history[i] * window[first + i];
         std::fill (transform.begin() + size, transform.end(), 0.0f);
         fft->performFrequencyOnlyForwardTransform (transform.data(), true);
+        transformDirty = false;
     }
 
     const double amount = 1.0 - std::exp (-seconds / timeConstantOf (speed));
     const double fall = std::pow (10.0, -peakHoldFallDbPerSecond * seconds / 10.0);
-    for (size_t bin = 0; bin < power.size(); ++bin)
-    {
-        const double amplitude = heard ? transform[bin] / windowGain : 0.0;
-        const double framePower = std::max (amplitude * amplitude, silence);
+    const auto smooth = [&] (size_t bin, double framePower) {
         power[bin] += (framePower - power[bin]) * amount;
         held[bin] = std::max ({ held[bin] * fall, framePower, silence });
+    };
+    if (! heard)
+    {
+        for (size_t bin = 0; bin < power.size(); ++bin)
+            smooth (bin, silence);
+        return;
+    }
+    for (size_t bin = 0; bin < power.size(); ++bin)
+    {
+        const double amplitude = transform[bin] / windowGain;
+        smooth (bin, std::max (amplitude * amplitude, silence));
     }
 }
 
@@ -122,6 +150,12 @@ double AnalyzerSpectrum::levelDbOf (const std::vector<double>& perBin, double fr
 double AnalyzerSpectrum::levelDb (double frequency, double tiltDbPerOctave) const
 {
     return levelDbOf (power, frequency, tiltDbPerOctave);
+}
+
+bool AnalyzerSpectrum::hasLevelAbove (double floorDb) const
+{
+    const auto floorPower = std::pow (10.0, floorDb / 10.0);
+    return std::any_of (power.begin(), power.end(), [floorPower] (double p) { return p > floorPower; });
 }
 
 double AnalyzerSpectrum::heldLevelDb (double frequency, double tiltDbPerOctave) const

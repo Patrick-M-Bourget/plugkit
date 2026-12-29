@@ -49,7 +49,10 @@ public:
     bool isFull() const;
     int freeSlots() const;
     bool canDelete (int slot) const { return ! bands.isFixed (slot); }
-    bool canChangeShape (int slot) const { return ! bands.isFixed (slot) && bands.find (slot, field::shape) != nullptr; }
+    bool canChangeShape (int slot) const { return bands.isDetector (slot) ? bands.detector (slot).shape != nullptr : ! bands.isFixed (slot) && bands.find (slot, field::shape) != nullptr; }
+
+    // Called inside a single-band edit after confirming a real value change.
+    void activate (int slot);
 
     // A drag of the given Bands. dragBy is relative to where the drag began: Frequency times frequencyRatio and Gain
     // plus gainOffset. The Bands move together, so when one reaches the edge of a range they all stop there. A Band
@@ -111,6 +114,7 @@ private:
         int slot;
         double frequency, gain;
         bool movesGain;
+        bool pendingActivation;
     };
 
     BandParameters& bands;

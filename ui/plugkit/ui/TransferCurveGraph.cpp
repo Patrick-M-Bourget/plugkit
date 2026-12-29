@@ -1,6 +1,6 @@
 // New in plugkit, lifted from comp1's plugin/TransferCurveGraph.cpp (comp1 at 754016a): see TransferCurveGraph.h.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "TransferCurveGraph.h"
 
@@ -126,7 +126,7 @@ void TransferCurveGraph::paint (juce::Graphics& g)
     g.setColour (ink.withMultipliedAlpha (alpha));
     g.strokePath (curvePath, juce::PathStrokeType (curveTokens::mainLine));
 
-    plugkit::ui::EditorShell::paintSignal (*this, g, [&] {
+    plugkit::ui::GlobalBypassFade::paintSignal (*this, g, [&] {
         if (const auto at = dot())
         {
             g.setColour (colour::anSc.withMultipliedAlpha (alpha));

@@ -7,6 +7,7 @@
 #include "plugkit/Ducker.h"
 #include "plugkit/EarlyReflections.h"
 #include "plugkit/Freeze.h"
+#include "plugkit/InputStage.h"
 #include "plugkit/NoteValue.h"
 #include "plugkit/PitchShifter.h"
 #include "plugkit/ReverbTank.h"
@@ -17,13 +18,6 @@
 
 namespace gallery::preview
 {
-// Reverb1 caps the effective hold at one second even for longer notes.
-inline double gateHoldMs (double freeMs, bool sync, int note, double bpm)
-{
-    if (! sync) return freeMs;
-    return std::clamp (1000.0 * plugkit::noteSeconds (plugkit::noteValueAt (note, 18), bpm), 10.0, 1000.0);
-}
-
 inline double trebleDecay (double multiplier, double tone)
 {
     return multiplier * (1.0 - 0.5 * std::log (20000.0 / tone) / std::log (20.0));
@@ -72,6 +66,7 @@ public:
                           plugkit::ui::eq::BandParameters* filters = nullptr)
         : output (p), analysis (std::move (frames)), processor (p), bands (filters)
     {
+        inputStage.prepare (rate, 2);
         tank.prepare (rate, 2, 0.18);
         diffuser.prepare (rate, 2, 8);
         early.prepare (rate);
@@ -89,6 +84,7 @@ public:
     }
 
     StereoOutput output;
+    double duckReductionDb() const { return read ("bypass") > 0 || read ("reverb_gate_bypass") > 0 ? 0.0 : duck.lastGainReductionDb(); }
     const std::shared_ptr<ReverbAnalysis> analysis;
     double midPower = 0, sidePower = 0;
 
@@ -100,13 +96,17 @@ public:
         const bool infinite = decay >= 20;
         const double level = configureRoom (decay, distance, frozen, bypass);
         configureDynamics();
+        inputStage.setSettings (bypass ? InputSettings {} : InputSettings { read ("input_gain"), read ("input_pan") / 100.0 }, first);
         first = false;
-        output.begin (bypass);
+        const bool listen = processor.wetListen.get() && ! bypass;
+        output.begin (bypass, listen);
         const double width = read ("reverb_width") / 100, mix = read ("mix") / 100;
         const double cut = read ("reverb_lowcut");
         const auto hp = onePole (cut, rate), lp = onePole (12000 * std::pow (5.0 / 12, distance), rate);
-        const bool external = read ("reverb_key") > 0;
-        const double keyGain = decibelsToGain (sidechainDb);
+        const bool external = read ("reverb_key") > 0.5f;
+        const bool missing = external && processor.send() == GalleryProcessor::Send::disconnected;
+        if (external && processor.send() != GalleryProcessor::Send::offbeat) sidechainDb = -90.0;
+        const double keyGain = external && processor.send() != GalleryProcessor::Send::offbeat ? 0 : decibelsToGain (sidechainDb);
         double dryPeak = 0, tailPeak = 0;
         midPower = sidePower = 0;
         for (int offset = 0; offset < frame; offset += runSamples)
@@ -124,12 +124,22 @@ public:
                 // A short, repeatable hit with energy on both sides of the decay crossovers.
                 const double x = excite && t < 0.5 ? std::exp (-22 * t) * (0.24 * std::sin (630 * t)
                     + 0.22 * std::sin (4200 * t) + 0.14 * std::sin (39000 * t)) : 0;
-                dryPeak = std::max (dryPeak, std::abs (x));
-                key[i] = static_cast<float> (external ? keyGain * std::sin (1500 * t) : x);
+                dry[0][i] = static_cast<float> (x);
+                dry[1][i] = static_cast<float> (0.85 * x);
+                if (external)
+                    key[i] = static_cast<float> (keyGain * std::sin (1500 * t));
+            }
+            // As in Reverb1, input gain and balance precede the dry path, tank and internal key.
+            inputStage.process ({ input, 2, runSamples });
+            for (int i = 0; i < runSamples; ++i)
+            {
+                const float louder = std::abs (dry[0][i]) >= std::abs (dry[1][i]) ? dry[0][i] : dry[1][i];
+                dryPeak = std::max (dryPeak, std::abs (static_cast<double> (louder)));
+                if (! external)
+                    key[i] = louder;
                 const double send = freeze.next().input;
                 for (int ch = 0; ch < 2; ++ch)
                 {
-                    dry[ch][i] = static_cast<float> (ch == 0 ? x : 0.85 * x);
                     const auto value = send * dry[ch][i];
                     delay.write (ch, static_cast<float> (cut > 20 ? highPass[ch].highPass (hp, value) : value));
                 }
@@ -185,11 +195,11 @@ public:
             const ConstAudioBlock trigger { detector, 1, runSamples };
             gate.startRun();
             duck.startRun();
-            gate.process ({ signal, 2, runSamples }, &trigger);
-            duck.process ({ signal, 2, runSamples }, &trigger);
+            gate.process ({ signal, 2, runSamples }, missing ? nullptr : &trigger);
+            duck.process ({ signal, 2, runSamples }, missing ? nullptr : &trigger);
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = 0; i < runSamples; ++i)
-                    wet[ch][i] = static_cast<float> ((bypass ? 1 : 1 - mix) * dry[ch][i] + mix * wet[ch][i]);
+                    wet[ch][i] = listen ? (external ? key[i] : dry[ch][i]) : static_cast<float> ((bypass ? 1 : 1 - mix) * dry[ch][i] + mix * wet[ch][i]);
             output.process ({ input, 2, runSamples }, { signal, 2, runSamples });
         }
         ++analysis->sequence;
@@ -237,7 +247,7 @@ private:
         freeze.setFrozen (frozen);
         freeze.setBypassed (bypass);
         const double seconds = read ("reverb_sync") > 0
-            ? std::min (2.0, noteSeconds (noteValueAt (juce::roundToInt (read ("pre_delay_note")), 18), 120))
+            ? std::min (2.0, noteSeconds (noteValueAt (juce::roundToInt (read ("pre_delay_note")), 18), read ("delay_tempo")))
             : read ("pre_delay_ms") / 1000;
         const double onset = 1 + std::round (seconds * rate);
         pre.setTarget (onset);
@@ -270,7 +280,7 @@ private:
         using namespace plugkit;
         const bool live = read ("reverb_gate_bypass") < 0.5;
         const double hold = gateHoldMs (read ("reverb_hold"), read ("reverb_hold_sync") > 0,
-                                        juce::roundToInt (read ("reverb_hold_note")), 120);
+                                        juce::roundToInt (read ("reverb_hold_note")), read ("delay_tempo"));
         gate.setSettings (dynamics::wetGateSettings (live && read ("reverb_gate") > 0, read ("reverb_threshold"),
                           read ("reverb_release"), hold, read ("reverb_gate_auto") > 0),
                           dynamics::DetectionSource::External, {}, first);
@@ -288,6 +298,7 @@ private:
     int sample = 0;
     double energy = 0, lastSpace = 0, lastSize = 0;
     bool limitInput = false;
+    plugkit::InputStage inputStage;
     plugkit::ReverbTank tank;
     plugkit::Diffuser diffuser;
     plugkit::EarlyReflections early;

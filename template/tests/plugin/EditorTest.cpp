@@ -24,7 +24,13 @@ TEST_CASE ("The editor opens with the product's header, on stereo and on mono")
     host.editor->addToDesktop (0);
     host.editor->setVisible (true);
 
-    REQUIRE (dynamic_cast<@NAME@::PluginEditor*> (host.editor.get()) != nullptr);
+    auto* editor = dynamic_cast<@NAME@::PluginEditor*> (host.editor.get());
+    REQUIRE (editor != nullptr);
+    auto& footer = editor->footer();
+    REQUIRE (footer.hasInput());
+    CHECK (footer.inputReadout().getRight() < footer.outputReadout().getX());
+    CHECK (footer.outputReadout().getRight() <= footer.uiScaleMenu().getX());
+    CHECK (footer.getBottom() <= editor->helpStrip().getY());
     auto* header = harness::findChild<plugkit::ui::HeaderBar> (*host.editor);
     REQUIRE (header != nullptr);
     CHECK (header->wordmark() == "@PRODUCT@");
@@ -33,6 +39,24 @@ TEST_CASE ("The editor opens with the product's header, on stereo and on mono")
         CAPTURE (title);
         host.showing<juce::Component> (title);
     }
+}
+
+TEST_CASE ("The footer opens one tray at a time, with independent trim and Mix")
+{
+    Editor host;
+    auto& footer = dynamic_cast<@NAME@::PluginEditor&> (*host.editor).footer();
+    footer.inputReadout().onClick();
+    REQUIRE (footer.inputPopover().isOpen());
+    footer.inputPopover().inputGainKnob()->setValue (-6.0, juce::sendNotificationSync);
+    CHECK (host.value (@NAME@::parameters::inputGainId) == -6.0f);
+    footer.outputReadout().onClick();
+    CHECK_FALSE (footer.inputPopover().isOpen());
+    auto& panel = footer.outputPopover();
+    REQUIRE (panel.isOpen());
+    REQUIRE (panel.mixKnob() != nullptr);
+    panel.mixKnob()->setValue (25.0, juce::sendNotificationSync);
+    CHECK (host.value (@NAME@::parameters::mixId) == 25.0f);
+    CHECK (host.value (@NAME@::parameters::outputGainId) == 0.0f);
 }
 
 TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Bypass")

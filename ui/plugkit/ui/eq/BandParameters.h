@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 // The host parameters behind a set of Bands, for the EQ display's editing (BandEditing.h) and its frame (EqFrame.h):
 // each Band's settings found by a field name ("frequency", "gain", ...), as eq1 names them after its "bandN_" prefix,
 // so any plugin's parameter IDs can stand behind the same display. A field a plugin has no parameter for reads from the
@@ -11,6 +13,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <functional>
+#include <array>
 #include <vector>
 
 namespace plugkit::ui::eq
@@ -43,7 +46,7 @@ public:
     using IdOf = std::function<juce::String (int slot, const juce::String& field)>;
     // A field beyond the EQ's and Dynamic Range and Dynamics Bypass, with the value a new or cleared Band takes:
     // eq1's Threshold, Attack, Release and Detection settings. dynamics marks those Clear Dynamics resets. Opt-in:
-    // setOnAdd false keeps the slot's value when a Band is added there (eq1's Detection settings), though Paste and
+    // setOnAdd false keeps the slot's value when a Band is added there, though Paste and
     // Clear Dynamics still set it.
     struct ExtraField
     {
@@ -71,7 +74,29 @@ public:
     // Stereo Placement changed: one of the plugin's own controls shown as a Band. Its In Use reads true unless it has
     // a parameter for it.
     void setFixed (int slot, const BandSettings& fallback);
+    // Opt a fixed detector node into direct activation on edit. Power is positive,
+    // unlike EQ bypass. Only a free detector band supplies the three-shape choice.
+    struct Detector
+    {
+        juce::RangedAudioParameter *enabled = nullptr, *shape = nullptr;
+    };
+    void setDetector (int slot, juce::RangedAudioParameter& enabled, juce::RangedAudioParameter* shape = nullptr)
+    {
+        detectors[static_cast<size_t> (slot - 1)] = { &enabled, shape };
+    }
+    const Detector& detector (int slot) const { return detectors[static_cast<size_t> (slot - 1)]; }
+    bool isDetector (int slot) const { return slot >= 1 && slot <= slots() && detector (slot).enabled != nullptr; }
+    bool detectorOnly() const
+    {
+        return ! detectors.empty() && std::all_of (detectors.begin(), detectors.end(), [] (const Detector& d) { return d.enabled != nullptr; });
+    }
+    static constexpr std::array detectorShapes { Shape::Bell, Shape::LowShelf, Shape::HighShelf };
+
+    // Use the product's name for a permanent filter, independently of the host parameter ID.
+    void setFixedName (int slot, juce::String name) { fixedNames[static_cast<size_t> (slot - 1)] = std::move (name); }
+    const juce::String& fixedName (int slot) const { return fixedNames[static_cast<size_t> (slot - 1)]; }
     bool isFixed (int slot) const { return fixed[static_cast<size_t> (slot - 1)]; }
+    bool allFixed() const { return std::all_of (fixed.begin(), fixed.end(), [] (bool b) { return b; }); }
     // What a missing field reads: the fixed Band's settings, or BandSettings' defaults.
     void setFallback (int slot, const BandSettings& fallback) { fallbacks[static_cast<size_t> (slot - 1)] = fallback; }
 
@@ -87,7 +112,10 @@ public:
     {
         std::function<double (double plain)> toDb;
         std::function<double (double db)> fromDb;
+        std::function<juce::String (double plain)> format {};
+
     };
+    const GainMapping& gainMapping (int slot) const { return gainMappings[static_cast<size_t> (slot - 1)]; }
     void setGainMapping (int slot, GainMapping mapping);
     // A Band's Gain in dB for its Gain parameter's plain value, and back (the identity without a mapping).
     double gainDbOf (int slot, double plain) const;
@@ -101,7 +129,9 @@ private:
     int numSlots;
     IdOf idOf;
     std::vector<ExtraField> extras;
+    std::vector<Detector> detectors;
     std::vector<bool> fixed;
+    std::vector<juce::String> fixedNames;
     std::vector<BandSettings> fallbacks;
     std::vector<GainMapping> gainMappings;
 };

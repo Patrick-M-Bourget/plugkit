@@ -8,6 +8,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/KeyboardSlider.h"
+#include "plugkit/ui/HelpStrip.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -74,6 +75,24 @@ TEST_CASE ("Arrow keys step every slider 1% of its range, 0.2% with Shift, withi
     const auto sliders = host.sliders();
     CHECK (sliders.size() == 2);
     checkArrowSteps (host, sliders);
+}
+
+TEST_CASE ("Home respects a slider's own reset value and leaves modified keys alone")
+{
+    const juce::ScopedJuceInitialiser_GUI gui;
+    plugkit::ui::KeyboardSlider slider;
+    slider.setRange (20.0, 20000.0);
+    slider.setSkewFactorFromMidPoint (1000);
+    slider.setValue (250, juce::dontSendNotification);
+    const juce::KeyPress home (juce::KeyPress::homeKey);
+    CHECK_FALSE (slider.keyPressed (home));
+    slider.setDoubleClickReturnValue (true, 440);
+    CHECK_FALSE (slider.keyPressed (harness::withShift (home)));
+    CHECK_THAT (slider.getValue(), WithinAbs (250, 1.0e-6));
+    CHECK (slider.keyPressed (home));
+    CHECK_THAT (slider.getValue(), WithinAbs (440, 1.0e-6));
+    slider.setEnabled (false);
+    CHECK_FALSE (slider.keyPressed (home));
 }
 
 TEST_CASE ("An arrow key steps a slider from the value its drag start sets")
@@ -216,6 +235,28 @@ TEST_CASE ("Every control Tab reaches has a focus ring, which Tab shows")
     CHECK (gainKnob (host).hasKeyboardFocus (false));
 }
 
+TEST_CASE ("Help strip follows keyboard navigation until the pointer takes over")
+{
+    EveryControl host;
+    host.prepareStationaryHover();
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    auto& gain = gainKnob (host);
+    auto& phase = named<juce::Button> (host, "Phase Invert");
+    staple::setHelp (gain, "Adjust gain");
+    staple::setHelp (phase, "Invert polarity");
+    gain.grabKeyboardFocus();
+    host.press (tab);
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Invert polarity"; }));
+    host.press (harness::withShift (tab));
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Adjust gain"; }));
+    strip->showHelpOf (&phase);
+    host.settle (180);
+    CHECK (strip->shown().text == "Invert polarity");
+    host.press (up);
+    REQUIRE (host.settleUntil ([&] { return strip->shown().text == "Adjust gain"; }));
+}
+
 TEST_CASE ("With nothing focused, Tab focuses the first control and Shift+Tab the last")
 {
     // The editor's own keyPressed (EditorShell's), not KeyboardControl's.
@@ -224,6 +265,15 @@ TEST_CASE ("With nothing focused, Tab focuses the first control and Shift+Tab th
     host.press (tab);
     CHECK (named<juce::Button> (host, "Previous Preset").hasKeyboardFocus (false));
     juce::Component::unfocusAllComponents();
+    host.press (harness::withShift (tab));
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    REQUIRE (strip->toggleButton().hasKeyboardFocus (false));
+    const auto wasOpen = strip->isOpen();
+    CHECK (host.press (returnKey));
+    CHECK (strip->isOpen() != wasOpen);
+    CHECK (host.press (space));
+    CHECK (strip->isOpen() == wasOpen);
     host.press (harness::withShift (tab));
     CHECK (named<juce::Button> (host, "UI Scale").hasKeyboardFocus (false));
 }

@@ -586,9 +586,5 @@ An A/B Compare side whose settings differ from its Loaded Preset's.
 **A/B Compare**:
 Two independent sets of the settings a Preset holds, in one instance, to switch between.
 
-**Lock Mix**:
-A switch in the Preset bar, shown when the plugin has a Mix (its Dry/Wet balance), that keeps Mix where it is while a Preset loads, so a plugin at 100% wet on an aux send can browse Presets without jumping to an insert's mix. Everything else loads as saved. It is saved with the Session, off by default, and in no Preset or A/B Compare side.
-_Avoid_: Mix lock, Keep Mix
-
 **Edit**:
 What the editor sets inside one gesture, undone and redone as one step.

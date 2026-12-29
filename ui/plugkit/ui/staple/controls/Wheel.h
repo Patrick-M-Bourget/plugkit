@@ -14,6 +14,10 @@
 namespace staple
 {
 
+// The same value and optional caption for wheels and wheel-sized hero knobs.
+void paintWheelReadout (juce::Graphics&, juce::Point<float> centre, float diameter, juce::Colour ink,
+                        const juce::String& value, const juce::String& caption, bool refined = true);
+
 // A choice parameter as a dot per choice in an arc round a Wheel's rim: the chosen one lit and larger, a click on a dot
 // picks it (one gesture, one undo step), and with focus the arrow keys step the choice. A screen reader reads it as
 // its parameter's name and the chosen choice's name, as a ranged value it can step. It follows the host.
@@ -133,6 +137,11 @@ public:
     void setFaceCaption (const juce::String& caption);
     juce::String faceCaption() const { return caption; }
 
+    // attachPowerToggle (wheel.knob(), stage) replaces the caption with a power glyph.
+    // A click here toggles the stage. The value below still drags, resets and edits as usual.
+    // Wheel-local hit area, empty without a toggle.
+    juce::Rectangle<float> powerBounds() const;
+
     // The look of the knob, the satellite and the dots (Knob::Look). refined draws them all in the refined look: the
     // satellite at knob::refined::satellite, sunk less into the rim, with its value in its face in place of its short
     // name; the name UPPERCASE and lit while the knob is; the value in the face lighter. Give a refined Wheel
@@ -155,6 +164,8 @@ public:
     IconButton* cornerIcon (Corner corner) const { return corners[static_cast<std::size_t> (corner)]; }
     // A corner icon's centre, in the Wheel's coordinates, once laid out.
     juce::Point<float> cornerCentre (Corner corner) const;
+    // Place a sibling icon around a standalone knob using the same clearance and hit area as a Wheel.
+    static juce::Rectangle<int> cornerBounds (const Knob& knob, const juce::Component& parent, Corner corner, float outerRadius = 0);
     static constexpr int cornerSide = 22;
     static constexpr float cornerGap = 3.0f;
 
@@ -188,6 +199,7 @@ private:
     void orderFocus();
     float dotDistance() const;
     // How far out from the face's centre a corner icon's centre sits, and how far it reaches across and up from there.
+    static juce::Point<float> cornerPoint (juce::Point<float> centre, float distance, Corner corner);
     float cornerDistance() const;
     float cornerReach() const;
     bool hasCornerIcons() const;

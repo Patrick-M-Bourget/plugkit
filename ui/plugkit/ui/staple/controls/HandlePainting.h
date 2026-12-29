@@ -49,7 +49,7 @@ float paintedReach (float radius);
 // The readout card a dragged handle shows: title and value, above the handle at centre (of radius), or below it where
 // above would leave the area's top, and kept across inside the area's width.
 void paintReadout (juce::Graphics& g, juce::Point<float> centre, float radius, float areaWidth, const juce::String& title,
-                   const juce::String& value);
+                   const juce::String& value, const juce::Component* owner = nullptr);
 // Where the readout card of a dragged handle at centre (of radius) goes beside it rather than above it: level with it,
 // kept inside area's height, readoutGap to its right, or to its left where the right would leave area; so the card
 // never covers the handle.

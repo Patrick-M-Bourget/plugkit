@@ -763,3 +763,46 @@ TEST_CASE ("Delay Line: nothing allocates once prepared, reading before writing 
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("Delay Line: whole and allpass reference taps match separate reads through wraparound")
+{
+    DelayLine line;
+    line.prepare (2, 8);
+    AllpassState state[2], reference[2];
+    for (int n = 0; n < 40; ++n)
+    {
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const int delay = 1 + n % 8;
+            CHECK (line.readWhole (ch, delay) == line.read (ch, delay, Interpolation::linear));
+            const double moving = 1.5 + (n % 27) * 0.25;
+            const auto tap = line.readAllpass (ch, moving, state[ch]);
+            CHECK (tap.output == line.read (ch, moving, reference[ch]));
+            CHECK (tap.nearer == line.read (ch, std::floor (moving - 1.5) + 1.0, Interpolation::linear));
+            line.write (ch, static_cast<float> (n + ch * 100));
+        }
+        line.advance();
+    }
+}
+
+TEST_CASE ("Delay Line: history writes match individual samples across multiple wraps")
+{
+    DelayLine bulk, single;
+    bulk.prepare (2, 7);
+    single.prepare (2, 7);
+    auto audio = test::noise (2, 240);
+    for (const int count : { 0, 1, 10, 29, 128, 17 })
+    {
+        const float* pointers[] { audio[0].data(), audio[1].data() };
+        bulk.write ({ pointers, 2, count });
+        for (int i = 0; i < count; ++i)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                single.write (ch, pointers[ch][i]);
+            single.advance();
+        }
+        for (int ch = 0; ch < 2; ++ch)
+            for (int delay = 1; delay <= 7; ++delay)
+                CHECK (bulk.readWhole (ch, delay) == single.readWhole (ch, delay));
+    }
+}

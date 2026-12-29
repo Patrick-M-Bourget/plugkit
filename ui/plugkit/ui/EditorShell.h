@@ -6,6 +6,7 @@
 // Detection Range bar, Display Range, Output Meter and footer are a plugin's, which it lays out below the header.
 
 #include "EditorTick.h"
+#include "GlobalBypassFade.h"
 #include "HeaderBar.h"
 #include "HelpStrip.h"
 #include "KeyboardControl.h"
@@ -29,7 +30,8 @@ namespace plugkit::ui
 // that view's size and limits while it shows; layOutBody lays out for the view the window shows (showsCompactView). It owns the one tick its components follow the processor on
 // (EditorTick), and follows the window's size and UI Scale on it itself, so a restored session shows its own.
 //
-// A plugin's editor derives from it: it adds its components to content() (and its footer's), numbers their Tab order
+// For one body, call open (body, footer) to share focus order and sizing.
+// An editor with multiple sections adds its components to content() (and its footer's), numbers their Tab order
 // from firstFocusOrder, lays them out in layOutBody, and calls open (footer) last in its constructor.
 class EditorShell : public juce::AudioProcessorEditor, public EditorTick::Host, private EditorTick::Client
 {
@@ -48,6 +50,8 @@ public:
     // Shared by every editor and by isolated footer studies in the Gallery.
     static void paintFooterBackground (juce::Graphics&, const juce::Component& theme, juce::Rectangle<int> bounds);
 
+    // Restore just the cached window under a panel, in the panel's local coordinates.
+    void paintPanelBackground (juce::Graphics&, const juce::Component& panel);
     void paint (juce::Graphics& g) override;
     void paintOverChildren (juce::Graphics&) override;
 
@@ -56,11 +60,7 @@ public:
     template <typename Paint>
     static void paintSignal (const juce::Component& child, juce::Graphics& g, Paint draw)
     {
-        const float alpha = signalActivity (child);
-        if (alpha <= 0.0f) return;
-        if (alpha < 1.0f) g.beginTransparencyLayer (alpha);
-        draw();
-        if (alpha < 1.0f) g.endTransparencyLayer();
+        GlobalBypassFade::paintSignal (child, g, draw);
     }
     void resized() override;
     // Cmd-Z undoes, Shift-Cmd-Z (or Cmd-Y) redoes and Cmd-B toggles Global Bypass; Ctrl on Windows.
@@ -99,10 +99,11 @@ protected:
     // bottom, after them in Tab's order, then takes the LookAndFeel, takes in every control for the editor-wide keys
     // (KeyboardControl) and sizes the window (applyUiScale).
     void open (juce::Component& footer);
+    void open (juce::Component& body, juce::Component& footer);
 
     // Lays out the plugin's components in area: content()'s logical pixels between the header and the footer, inside
     // the window's padding, with a gap above and below. A component may reach outside it (to the window's edge).
-    virtual void layOutBody (juce::Rectangle<int> area) = 0;
+    virtual void layOutBody (juce::Rectangle<int> area);
 
 private:
     // Follows the window's size and UI Scale, restored with the plugin's state.
@@ -125,6 +126,7 @@ private:
     // Only explicit displayTip requests may use this overlay. Hover descriptions
     // belong to HelpStrip. KnobTooltip manages editable values independently.
     staple::TooltipWindow tooltips { &contentComponent, [] (juce::Component&) { return juce::String {}; } };
+    juce::Component* singleBody = nullptr; // owned by the derived editor, like the footer
     juce::Component* footer = nullptr; // the plugin's, once open
     HelpStrip help { contentComponent };
     float scale = 1.0f;

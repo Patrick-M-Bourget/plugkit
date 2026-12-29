@@ -31,7 +31,8 @@ bool sameTenth (double a, double b)
 bool drawsSame (const loudness::Reading& a, const loudness::Reading& b)
 {
     return sameTenth (a.momentary, b.momentary) && sameTenth (a.shortTerm, b.shortTerm) && sameTenth (a.integrated, b.integrated)
-           && sameTenth (a.range, b.range) && sameTenth (a.truePeak, b.truePeak);
+           && a.rangeReady == b.rangeReady && sameTenth (a.range, b.range)
+           && sameTenth (juce::Decibels::gainToDecibels (a.truePeak), juce::Decibels::gainToDecibels (b.truePeak));
 }
 } // namespace
 
@@ -55,12 +56,12 @@ double LoudnessMeter::position (double lufs)
 
 juce::String LoudnessMeter::numberText (double lufs) { return meterNumberText (lufs); }
 
-juce::String LoudnessMeter::describe (const loudness::Reading& r)
+juce::String LoudnessMeter::describe (const loudness::Reading& r, bool clickToRestart)
 {
     const double peakDb = r.truePeak > 0.0 ? 20.0 * std::log10 (r.truePeak) : loudness::silence;
     return "Momentary " + valueText::lufs (r.momentary) + ", Short-term " + valueText::lufs (r.shortTerm) + ", Integrated "
-           + valueText::lufs (r.integrated) + ", Range " + valueText::lu (r.range) + ", True Peak "
-           + (std::isfinite (peakDb) ? valueText::signedDb (peakDb) : numberText (peakDb) + " dB") + ". Click to restart.";
+           + valueText::lufs (r.integrated) + ", Range " + (r.rangeReady ? valueText::lu (r.range) : juce::String ("pending")) + ", True Peak "
+           + (std::isfinite (peakDb) ? valueText::signedDb (peakDb) : numberText (peakDb) + " dB") + "TP" + (clickToRestart ? ". Click to restart." : ".");
 }
 
 void LoudnessMeter::tick (double)

@@ -1,6 +1,8 @@
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "SlideOutPanel.h"
+#include "Wheel.h"
+#include "LabelledKnob.h"
 
 #include "../../ValueText.h"
 #include "../Fonts.h"
@@ -96,7 +98,7 @@ void ThresholdFader::tick (double seconds)
         return;
     }
     const double raw = ballistics.update (readLevel(), seconds);
-    const auto activity = plugkit::ui::EditorShell::signalActivity (*this);
+    const auto activity = plugkit::ui::GlobalBypassFade::signalActivity (*this);
     const double read = activity >= 1 ? raw : std::min (raw, plugkit::levelFloorDb * (1.0 - activity));
     moving = ! juce::exactlyEqual (read, level);
     if (isShowing() && std::abs (levelTopY (read) - levelTopY (level)) > 0.1f)
@@ -106,6 +108,10 @@ void ThresholdFader::tick (double seconds)
 
 void ThresholdFader::paint (juce::Graphics& g)
 {
+    const bool dimmed = ! isEnabled();
+    if (dimmed)
+        g.beginTransparencyLayer (tokens::motion::disabledAlpha);
+
     // The track, with the meter's colours faint behind it and the level filling it.
     const auto bar = track();
     juce::Path shape;
@@ -140,6 +146,8 @@ void ThresholdFader::paint (juce::Graphics& g)
         g.setColour (colour::thumbLine);
         g.fillRoundedRectangle (juce::Rectangle<float> (12.0f, 2.0f).withCentre (thumb.getCentre()), slideOut::faderThumbLineRadius);
     }
+    if (dimmed)
+        g.endTransparencyLayer();
 }
 
 void ThresholdFader::mouseDown (const juce::MouseEvent& e)
@@ -236,19 +244,45 @@ void ThresholdAttachment::store()
 }
 
 //==============================================================================
+struct SlideOutPanel::Dynamics
+{
+    Dynamics (double low, double high, const juce::String& firstName, const juce::String& secondName)
+        : fader (low, high), first (tokens::knob::small, firstName), second (tokens::knob::small, secondName) {}
+
+    ThresholdFader fader;
+    Knob first, second;
+    juce::Label firstLabel, secondLabel;
+};
+
+ThresholdFader& SlideOutPanel::threshold()
+{
+    jassert (hasThreshold());
+    return dynamics->fader;
+}
+
+SlideOutPanel::SlideOutPanel (LabelledKnob& left, LabelledKnob& right, juce::Component* rightAction)
+    : leftDial (&left), rightDial (&right), first (left.knob()), second (right.knob())
+{
+    addAndMakeVisible (left);
+    addAndMakeVisible (right);
+    setKnobIcon (rightAction);
+}
+
 SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, const juce::String& firstKnobName,
                               const juce::String& firstText, const juce::String& secondKnobName, const juce::String& secondText)
-    : fader (thresholdLowDb, thresholdTopDb), first (tokens::knob::small, firstKnobName), second (tokens::knob::small, secondKnobName)
+    : dynamics (std::make_unique<Dynamics> (thresholdLowDb, thresholdTopDb, firstKnobName, secondKnobName)),
+      first (dynamics->first), second (dynamics->second)
 {
-    addAndMakeVisible (fader);
-    const std::tuple<Knob*, juce::Label*, juce::String> knobLabels[] = { { &first, &firstLabel, firstText },
-                                                                         { &second, &secondLabel, secondText } };
+    addAndMakeVisible (threshold());
+    const std::tuple<Knob*, juce::Label*, juce::String> knobLabels[] = { { &first, &dynamics->firstLabel, firstText },
+                                                                         { &second, &dynamics->secondLabel, secondText } };
     for (const auto& [knob, label, text] : knobLabels)
     {
+        knob->setLook (Knob::Look::refined);
         knob->setLabel (label); // its Knob Readout covers it
         label->setText (text, juce::dontSendNotification);
         label->setFont (font (tokens::size::fs1));
-        label->setColour (juce::Label::textColourId, colour::text3);
+        label->setColour (juce::Label::textColourId, colour::refinedLabel);
         label->setJustificationType (juce::Justification::centredTop);
         label->setBorderSize ({});
         // The knob is titled with its parameter's name, so a screen reader doesn't stop at the label too.
@@ -264,6 +298,7 @@ SlideOutPanel::SlideOutPanel (double thresholdLowDb, double thresholdTopDb, cons
 
 void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     for (auto* old : { leftIcon, rightIcon })
         if (old != nullptr && old != left && old != right)
             removeChildComponent (old);
@@ -273,18 +308,32 @@ void SlideOutPanel::setIcons (juce::Component* left, juce::Component* right)
         if (icon != nullptr)
             addAndMakeVisible (*icon);
     putInOrder();
+    setSize (idealWidth(), idealHeight());
     resized();
 }
 
 void SlideOutPanel::setMiddle (juce::Component* control)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     if (middle != nullptr && middle != control)
         removeChildComponent (middle);
     middle = control;
     if (middle != nullptr)
         addAndMakeVisible (*middle);
     putInOrder();
+    setSize (idealWidth(), idealHeight());
     resized();
+}
+
+void SlideOutPanel::setLower (juce::Component* control)
+{
+    if (! hasThreshold()) { jassertfalse; return; }
+    if (lower != nullptr && lower != control)
+        removeChildComponent (lower);
+    lower = control;
+    if (lower != nullptr)
+        addChildComponent (lower);
+    setKnobs (shown);
 }
 
 void SlideOutPanel::setAccentColour (juce::Colour colour)
@@ -295,10 +344,13 @@ void SlideOutPanel::setAccentColour (juce::Colour colour)
 
 void SlideOutPanel::setKnobs (Knobs knobs)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     shown = knobs;
     const bool two = shown == Knobs::two;
+    first.setDiameter (two ? tokens::knob::small : 40.0f);
+    if (lower) lower->setVisible (! two);
     second.setVisible (two);
-    secondLabel.setVisible (two);
+    dynamics->secondLabel.setVisible (two);
     // Unused, it needs no help line (staple::controlsWithoutHelp passes it).
     setNeedsNoHelp (second, ! two);
     putInOrder();
@@ -308,6 +360,7 @@ void SlideOutPanel::setKnobs (Knobs knobs)
 
 void SlideOutPanel::addRing (juce::Component& r)
 {
+    if (! hasThreshold()) { jassertfalse; return; }
     if (ring != nullptr && ring != &r)
         removeChildComponent (ring);
     ring = &r;
@@ -328,21 +381,60 @@ void SlideOutPanel::setKnobIcon (juce::Component* icon)
     resized();
 }
 
+void SlideOutPanel::addSecondRing (juce::Component& r, int middleRowHeight, int leftControlWidth)
+{
+    jassert (shown == Knobs::two);
+    if (secondRing != nullptr && secondRing != &r) removeChildComponent (secondRing);
+    secondRing = &r;
+    middleHeight = middleRowHeight;
+    leftWidth = leftControlWidth;
+    addAndMakeVisible (r);
+    putInOrder();
+    setSize (idealWidth(), idealHeight());
+    resized();
+}
+
 int SlideOutPanel::idealHeight() const
 {
-    return shown == Knobs::oneWithRing && knobIcon != nullptr ? slideOut::height + slideOut::icon + slideOut::iconGap : slideOut::height;
+    if (leftDial)
+        return std::max (slideOut::height, std::max (leftDial->idealHeight(), rightDial->idealHeight()) + 2 * slideOut::paddingY);
+    return slideOut::height + (secondRing ? slideOut::gap + middleHeight : 0);
 }
 
 int SlideOutPanel::idealWidth() const
 {
-    return shown == Knobs::two ? slideOut::width : slideOut::width + slideOut::gap + ringColumn;
+    if (leftDial)
+    {
+        namespace refined = tokens::knob::refined;
+        const auto caption = font (refined::labelSize, Weight::bold).withExtraKerningFactor (refined::labelTracking);
+        const int longest = std::max (textWidth (caption, leftDial->labelText().toUpperCase()),
+                                      textWidth (caption, rightDial->labelText().toUpperCase()));
+        const int column = std::max ({ slideOut::columnWidth, first.getIdealSize(), second.getIdealSize(), longest + slideOut::gap });
+        return 2 * (slideOut::paddingX + column);
+    }
+    if (secondRing)
+        return slideOut::width - slideOut::columnWidth + std::max (2 * ringColumn, leftWidth + slideOut::iconGap + slideOut::icon);
+    // A single switch shares the selector row. Keep the full selector width.
+    if (shown == Knobs::two)
+        return slideOut::width + (middle && ! leftIcon && rightIcon ? slideOut::iconGap + slideOut::icon : 0);
+    // A lone ring with a threshold fader (Gate1) needs no empty action column.
+    const int actions = (leftIcon || rightIcon || middle || lower) ? slideOut::columnWidth + slideOut::gap : 0;
+    return slideOut::width - slideOut::columnWidth + actions + ringColumn;
 }
 
 void SlideOutPanel::putInOrder()
 {
     int order = 0;
+    if (leftDial)
+    {
+        leftDial->setExplicitFocusOrder (++order);
+        rightDial->setExplicitFocusOrder (++order);
+        if (secondRing) secondRing->setExplicitFocusOrder (++order);
+        if (knobIcon) knobIcon->setExplicitFocusOrder (++order);
+        return;
+    }
     juce::Component* secondShown = shown == Knobs::two ? &second : nullptr;
-    for (juce::Component* control : std::initializer_list<juce::Component*> { &fader, leftIcon, rightIcon, middle, knobIcon, &first, ring, secondShown })
+    for (juce::Component* control : std::initializer_list<juce::Component*> { &threshold(), leftIcon, rightIcon, middle, secondShown ? nullptr : lower, knobIcon, &first, ring, secondShown, secondRing })
         if (control != nullptr)
             control->setExplicitFocusOrder (++order);
 }
@@ -362,12 +454,25 @@ void SlideOutPanel::paint (juce::Graphics& g)
     g.fillRoundedRectangle (shape, tokens::size::r3);
 }
 
+juce::Component* SlideOutPanel::firstEditableControl()
+{
+    if (hasThreshold() && threshold().isEnabled()) return &threshold();
+    if (first.isEnabled() && first.isVisible()) return &first;
+    if (second.isEnabled() && second.isVisible()) return &second;
+    return nullptr;
+}
+
 void SlideOutPanel::showAsCard (juce::Component& above, juce::Rectangle<int> within, juce::Component* toggle)
 {
     auto* parent = getParentComponent();
     jassert (parent != nullptr);
     if (parent == nullptr)
         return;
+    // Keyboard and accessibility actions can open a sibling without a mouse press.
+    if (! card)
+        for (auto* child : parent->getChildren())
+            if (auto* other = dynamic_cast<SlideOutPanel*> (child); other && other != this && other->isCard())
+                other->hideCard();
     const auto anchor = parent->getLocalArea (&above, above.getLocalBounds());
     const auto bounds = juce::Rectangle<int> (idealWidth(), idealHeight())
                             .withCentre ({ anchor.getCentreX(), anchor.getY() - slideOut::cardGap - idealHeight() / 2 })
@@ -393,6 +498,7 @@ void SlideOutPanel::hideCard()
 {
     if (! card)
         return;
+    hadFocus = hasKeyboardFocus (true);
     card = false;
     listen (false);
     setVisible (false);
@@ -457,39 +563,97 @@ void SlideOutPanel::resized()
 {
     // Laid out at the panel's full width; while it slides open or closed its own bounds clip it.
     auto area = juce::Rectangle<int> (idealWidth(), idealHeight()).reduced (slideOut::paddingX, slideOut::paddingY);
-    fader.setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
+    if (leftDial)
+    {
+        // Align captions and keep the faces full size while the parent clips the reveal.
+        auto leftColumn = area.removeFromLeft (area.getWidth() / 2);
+        if (secondRing)
+        {
+            const int labelY = area.getBottom() - LabelledKnob::labelHeight;
+            const int centreY = labelY - LabelledKnob::gap - std::max (first.getIdealSize(), second.getIdealSize()) / 2;
+            leftDial->alignInColumn (leftColumn, centreY, labelY);
+            rightDial->alignInColumn (area, centreY, labelY);
+            secondRing->setBounds (getLocalArea (&second, second.getLocalBounds()));
+        }
+        else
+        {
+            leftDial->setBounds (leftColumn.removeFromBottom (leftDial->idealHeight()));
+            rightDial->setBounds (area.removeFromBottom (rightDial->idealHeight()));
+        }
+        if (knobIcon)
+            knobIcon->setBounds (Wheel::cornerBounds (second, *this, Wheel::Corner::upperRight));
+        return;
+    }
+    auto& firstLabel = dynamics->firstLabel;
+    auto& secondLabel = dynamics->secondLabel;
+    threshold().setBounds (area.removeFromLeft (slideOut::faderWidth).withSizeKeepingCentre (slideOut::faderWidth, slideOut::faderTrack));
     area.removeFromLeft (slideOut::gap);
-    auto column = area.removeFromLeft (slideOut::columnWidth);
+    const int actions = shown == Knobs::oneWithRing ? area.getWidth() - ringColumn : slideOut::columnWidth;
+    auto column = area.removeFromLeft (shown == Knobs::two ? area.getWidth() : std::min (actions, slideOut::columnWidth));
     const int knob = static_cast<int> (tokens::knob::small);
 
     if (shown == Knobs::oneWithRing)
     {
-        // The icons and the control under them centred down the column; the knob in its own column at the right, its
-        // face at the panel's middle and its label under its ring's lane.
-        const int stack = slideOut::icon + slideOut::iconGap + slideOut::buttonHeight;
+        // Centre the occupied rows together. A readout (e.g. Duck) gets its own row,
+        // so it never depends on hand-positioned bounds in the editor.
+        const int icons = (leftIcon ? 1 : 0) + (rightIcon ? 1 : 0);
+        const int gap = slideOut::iconGap * 2;
+        const int rows = (icons ? 1 : 0) + (middle ? 1 : 0) + (lower ? 1 : 0);
+        const int stack = (icons ? slideOut::icon : 0) + (middle ? slideOut::buttonHeight : 0)
+                        + (lower ? slideOut::icon : 0) + std::max (0, rows - 1) * gap;
         column = column.withSizeKeepingCentre (column.getWidth(), stack);
-        auto toggles = column.removeFromTop (slideOut::icon);
-        if (rightIcon != nullptr)
-            rightIcon->setBounds (toggles.removeFromRight (slideOut::icon));
-        toggles.removeFromRight (slideOut::iconGap);
-        if (leftIcon != nullptr)
-            leftIcon->setBounds (toggles.removeFromRight (slideOut::icon));
-        if (middle != nullptr)
-            middle->setBounds (column.removeFromBottom (slideOut::buttonHeight));
-        area.removeFromLeft (slideOut::gap);
-        auto ringArea = area.removeFromLeft (ringColumn);
-        if (knobIcon != nullptr)
+        if (icons)
         {
-            knobIcon->setBounds (ringArea.removeFromTop (slideOut::icon).withSizeKeepingCentre (slideOut::icon, slideOut::icon));
-            ringArea.removeFromTop (slideOut::iconGap);
+            auto toggles = column.removeFromTop (slideOut::icon).withSizeKeepingCentre (
+                icons * slideOut::icon + (icons - 1) * gap, slideOut::icon);
+            if (leftIcon) leftIcon->setBounds (toggles.removeFromLeft (slideOut::icon));
+            if (rightIcon) rightIcon->setBounds (toggles.removeFromRight (slideOut::icon));
+            column.removeFromTop (gap);
         }
-        const int reach = knob / 2 + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
+        if (middle) middle->setBounds (column.removeFromTop (slideOut::buttonHeight));
+        if (lower) lower->setBounds (column.removeFromBottom (slideOut::icon));
+        if (actions > 0) area.removeFromLeft (slideOut::gap);
+        auto ringArea = area.removeFromLeft (ringColumn);
+        const int reach = juce::roundToInt (first.getFaceRadius()) + juce::roundToInt (ParameterRing::offset + ParameterRing::lane);
         const juce::Point<int> centre { ringArea.getCentreX(), ringArea.getCentreY() - (slideOut::knobLabelGap + slideOut::knobLabelHeight) / 2 };
         const int side = first.getIdealSize();
         first.setBounds (juce::Rectangle<int> (side, side).withCentre (centre));
+        if (knobIcon != nullptr)
+            knobIcon->setBounds (Wheel::cornerBounds (first, *this, Wheel::Corner::upperRight, static_cast<float> (reach))
+                                     .constrainedWithin (getLocalBounds().reduced (2)));
         firstLabel.setBounds (ringArea.getX(), centre.y + reach + slideOut::knobLabelGap, ringArea.getWidth(), slideOut::knobLabelHeight);
         if (ring != nullptr)
             ring->setBounds (first.getBounds());
+        return;
+    }
+
+    if (secondRing || column.getWidth() > slideOut::columnWidth)
+    {
+        auto top = column.removeFromTop (slideOut::buttonHeight);
+        if (rightIcon) rightIcon->setBounds (top.removeFromRight (slideOut::icon).withSizeKeepingCentre (slideOut::icon, slideOut::icon));
+        if (leftIcon) leftIcon->setBounds (top.removeFromLeft (leftWidth));
+        if (middle)
+        {
+            if (secondRing)
+            {
+                column.removeFromTop (slideOut::iconGap);
+                middle->setBounds (column.removeFromTop (middleHeight));
+            }
+            else
+                middle->setBounds (top.removeFromLeft (slideOut::columnWidth));
+        }
+        // Group the captions with the faces, including the outer lane on Release.
+        const int lane = secondRing ? juce::roundToInt (ParameterRing::offset + ParameterRing::lane) : 0;
+        const int group = knob + 2 * lane + slideOut::knobLabelGap + slideOut::knobLabelHeight;
+        column = column.withSizeKeepingCentre (column.getWidth(), group);
+        auto labels = column.removeFromBottom (slideOut::knobLabelHeight);
+        firstLabel.setBounds (labels.removeFromLeft (labels.getWidth() / 2));
+        secondLabel.setBounds (labels);
+        const int centre = column.getCentreY();
+        first.setBounds (juce::Rectangle<int> (first.getIdealSize(), first.getIdealSize()).withCentre ({ firstLabel.getBounds().getCentreX(), centre }));
+        second.setBounds (juce::Rectangle<int> (second.getIdealSize(), second.getIdealSize()).withCentre ({ secondLabel.getBounds().getCentreX(), centre }));
+        if (secondRing) secondRing->setBounds (second.getBounds());
+        if (ring) ring->setBounds (first.getBounds());
         return;
     }
 
@@ -516,7 +680,9 @@ void SlideOutPanel::resized()
         knobs.removeFromLeft (slideOut::knobGap);
         const int side = k->getIdealSize();
         k->setBounds (juce::Rectangle<int> (side, side).withCentre ({ place.getCentreX(), place.getY() + knob / 2 }));
-        label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap).withWidth (knob));
+        // Give captions such as Release the full column without moving the face.
+        label->setBounds (place.withTop (place.getY() + knob + slideOut::knobLabelGap)
+                               .withSizeKeepingCentre (slideOut::columnWidth / 2, slideOut::knobLabelHeight));
     }
     if (ring != nullptr)
         ring->setBounds (first.getBounds());

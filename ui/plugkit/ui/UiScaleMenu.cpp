@@ -18,13 +18,13 @@ UiScaleMenu::UiScaleMenu (Session& s)
     setTitle ("UI Scale");
     setTooltip (session.offersCompactView() ? "UI Scale and view" : "UI Scale");
     setIconSize (14.0f);
-    staple::setHelp (*this, session.offersCompactView() ? "How large the window is drawn, and Full or Compact view; the sound doesn't change"
-                                                        : "How large the window is drawn; the sound doesn't change",
+    staple::setHelp (*this, session.offersCompactView() ? "Resize the interface or switch between Full and Compact."
+                                                        : "Resize the interface without changing the sound.",
                      "UI Scale");
     shown = session.uiScalePercent();
     shownCompact = session.view() == Session::View::compact;
     onClick = [this] {
-        showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<UiScaleMenu> (this)] (int picked) {
+        showMenu (menu(), *this, juce::PopupMenu::Options().withTargetComponent (this).withInitiallySelectedItem (shown), [safe = juce::Component::SafePointer<UiScaleMenu> (this)] (int picked) {
             if (safe != nullptr && picked > 0)
                 safe->pick (picked);
         });

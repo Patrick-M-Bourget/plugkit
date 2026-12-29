@@ -234,3 +234,49 @@ TEST_CASE ("A side holds the plugin's Preset settings: one its IsPresetSetting l
     // Global Bypass is a side's setting now.
     CHECK (value (TestProcessor::globalBypassId) == 1.0f);
 }
+
+TEST_CASE ("A/B Compare carries optional preset data through switch, copy, undo and host restore")
+{
+    Host host;
+    using namespace plugkit::ui;
+    int value = 7;
+    Session::Config config;
+    config.productName = "plugkit test";
+    config.presetFileExtension = ".plugkittest";
+    config.window = TestProcessor::window;
+    config.presetData.capture = [&] { return juce::ValueTree ("PresetData").setProperty ("example", value, nullptr); };
+    config.presetData.apply = [&] (const juce::ValueTree& data) { value = data.getProperty ("example", -1); };
+    Session session (host.processor, host.processor.parameterState(), config);
+    auto preset = session.presetState();
+    session.selectCompareSide (CompareSide::B);
+    value = 11;
+    auto saved = session.saved();
+    session.selectCompareSide (CompareSide::A);
+    CHECK (value == 7);
+    session.editHistory().undo();
+    CHECK (value == 11);
+    session.editHistory().redo();
+    CHECK (value == 7);
+    session.copyToOther();
+    session.selectCompareSide (CompareSide::B);
+    CHECK (value == 7);
+    REQUIRE (session.restore (saved));
+    CHECK (value == 11);
+    session.selectCompareSide (CompareSide::A);
+    CHECK (value == 7);
+    value = 13;
+    REQUIRE (session.loadPreset (preset, "Original"));
+    CHECK (value == 7);
+    CHECK_FALSE (session.isLoadedPresetModified());
+    session.editHistory().undo();
+    CHECK (value == 13);
+    session.editHistory().redo();
+    CHECK (value == 7);
+    value = 19;
+    CHECK (session.isLoadedPresetModified());
+    REQUIRE (session.loadPreset (juce::ValueTree (preset.getType()), "Settings only"));
+    CHECK (value == 19);
+    REQUIRE (session.restore (juce::ValueTree (host.processor.parameterState().state.getType())));
+    CHECK (value == -1);
+    CHECK_FALSE (host.session.presetState().getChildWithName ("PresetData").isValid());
+}

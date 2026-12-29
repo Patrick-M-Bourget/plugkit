@@ -5,6 +5,7 @@
 // plugin beyond eq1: paintUnder and paintOver draw its own curves under the Bands' and over them (reverb1's decay per
 // Frequency), and fixed Bands (BandParameters::setFixed) show its own controls as Bands.
 
+#include "plugkit/ui/display/CachedGradientFill.h"
 #include "plugkit/ui/display/DisplayFades.h"
 #include "plugkit/ui/display/GridLayer.h"
 #include "plugkit/ui/eq/BandEditing.h"
@@ -27,8 +28,14 @@
 #include <set>
 #include <vector>
 
+namespace staple { class DisplayRangeChip; }
+namespace plugkit::ui::display { struct AnalyzerFrame; }
+
 namespace plugkit::ui::eq
 {
+class BandPanel;
+class DetectionRangeBar;
+
 
 // The EQ curve with a handle per Band, over the Analyzer's pre-EQ, post-EQ and Sidechain spectra.
 // Double-click adds a Bell; a ghost Bell follows the mouse over empty space to show where. Click a
@@ -64,9 +71,19 @@ class EqDisplay final : public juce::Component, private EditorTick::Client
 public:
     EqDisplay (EqHost& host, BandEditing& editing);
 
+    // Set once before the first frame. A loop can show subsequent passes of the summed response.
+    EqFrame::Response responseDb = nullptr;
+    int passes = 1;
+    // Time effects use one editable card for both hover and a single-node drag.
+    bool cardDuringDrag = false;
+
     // A plugin's own curves, in the display's coordinates: under the Bands' curves (over the Analyzer) and over them
     // (under the handles). Each is called on every paint; call repaint() when what it draws changes.
     std::function<void (juce::Graphics&, const DisplayGeometry&)> paintUnder, paintOver;
+
+    // The built-in Analyzer or a spectrum supplied by another layer in paintUnder,
+    // sharing this display's fill cache and device-pixel alignment.
+    void paintAnalyzer (juce::Graphics&, const DisplayGeometry&, const display::AnalyzerFrame&);
 
     // Opt-in: the help strip's line for the display itself, over empty space and once the pointer leaves (eq1's
     // "Double-click to add a Band..."), and its title. Without one the strip asks for a pointer on a control there.
@@ -98,6 +115,7 @@ public:
     void focusLost (FocusChangeType cause) override;
     void resized() override;
     void parentHierarchyChanged() override;
+    void visibilityChanged() override;
 
     // What a screen reader reads as a Band's value: "Bell, 1000.0 Hz, +3.50 dB, Q 0.707", Gain left
     // out on Shapes without one, then "Bypassed" and "Dynamic Band" when they apply.
@@ -110,6 +128,8 @@ public:
 
     // The Band whose handle draws the Solo cue: the Soloed one, whichever holder Solos it, or 0.
     int soloCueSlot() const { return frame().soloedSlot; }
+    // Cancel a pending or active node audition without changing the band or its drag.
+    void releaseSolo();
 
     // What the display has built since it opened, for a test of what a frame does: the curves it has
     // designed (display::CurveCache) and how many times it has placed its handles, reading out what
@@ -147,8 +167,10 @@ private:
     void tick (double seconds) override;
     bool isActive() const override { return wantsFrames; }
     bool wantsFrames = false; // as the last tick found it (isActive)
-    // Reads the analysis taps into the spectra, seconds after the last read; false when the Analyzer
-    // shows nothing.
+    // Keep the initial decay smooth across large host blocks, then let idle ticks
+    // finish the decay and check for resumed processing.
+    double analyzerQuietSeconds = 0.0;
+    // Drain even hidden taps. Returns whether the display needs repainting.
     bool updateAnalyzer (double seconds);
     // Where a spectrum is drawn at x, with Analyzer Tilt: the top of the display is 0 dB, the bottom
     // the Analyzer's range below.
@@ -196,6 +218,7 @@ private:
     void copySelection();
     bool paste();
     void showMenu (const juce::MouseEvent& e);
+    juce::PopupMenu menuForSlot (int slot);
 
     EqHost& host;
     BandEditing& editing;
@@ -217,6 +240,8 @@ private:
     int panelSlot = 0; // the slot onSelectionChanged last reported
     std::set<int> selectedBeforeMarquee; // Shift or Cmd adds the marquee to it
     bool dragging = false;
+    int pendingDetector = 0; // A dim detector node activates only after an intentional drag.
+    int overlapCandidate = 0; // A click on a stacked detector node can select the next one.
     // Spectrum Grab, from the press until the mouse moves: only a drag makes the Bell, so a click or a
     // double-click on the spectrum doesn't.
     std::optional<double> grabFrequency;
@@ -230,7 +255,6 @@ private:
     int heldSlot = 0; // the handle being held, before it Solos or the mouse moves
     juce::uint32 heldSince = 0;
     int soloedSlot = 0; // the Soloed Band as last drawn, whichever holder Solos it
-    void releaseSolo();
     void showSolo();
     // How far the mouse moves before a press counts as a drag, in pixels.
     static constexpr int dragThreshold = 3;
@@ -254,6 +278,16 @@ private:
     // The Hover Card, in the editor's overlay layer so it draws over the Band panel. It shows once the
     // pointer has rested on a handle (restingSlot's, from restingSince) for hoverCard::restMs.
     HoverCard card;
+    struct CardWatch final : juce::MouseListener, juce::KeyListener
+    {
+        explicit CardWatch (EqDisplay& owner) : display (owner) {}
+        EqDisplay& display;
+        void mouseDown (const juce::MouseEvent& event) override;
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    } watch { *this };
+    juce::Component::SafePointer<juce::Component> watching;
+    void watchEditor (juce::Component*);
+    bool onCardPath (int slot) const;
     int restingSlot = 0;
     juce::uint32 restingSince = 0;
     // Since when the pointer has been off the shown card and its handle: it hides hoverFadeMs later.
@@ -272,11 +306,17 @@ private:
     // The labels, each drawn once into an image and from it on every frame until it changes
     // (display::CachedLabels): the grid's, and the Analyzer's dB scale.
     display::CachedLabels gridLabelImages, analyzerLabelImages;
+    display::CachedGradientFill analyzerFill;
     // The handles' shadows, each drawn once per size, scale and place within a pixel.
     staple::SoftShadowCache handleShadows;
     // Moves every fade on by seconds, the tick's (EditorTick::Client::tick: at most 0.25 s after a
     // stall); true while any of them moved.
     bool stepFades (double seconds);
 };
+
+// EQ1's full editor and its Gallery study share the same selection, help and overlay anchoring.
+// Embedded EQ displays can still supply their own editing controls.
+void connectBandControls (EqDisplay&, BandPanel&, DetectionRangeBar&, staple::DisplayRangeChip&);
+void layOutBandControls (const EqDisplay&, BandPanel&, DetectionRangeBar&, staple::DisplayRangeChip&);
 
 } // namespace plugkit::ui::eq

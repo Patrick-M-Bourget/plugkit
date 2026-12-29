@@ -258,11 +258,11 @@ TEST_CASE ("SpectralDenoiseStage: process allocates nothing")
     {
         const int size = std::min (runSamples, length - start);
         stage.startRun ();
-        std::vector<float*> channels;
-        for (auto& channel : audio) channels.push_back (channel.data() + start);
-        AudioBlock block { channels.data(), static_cast<int> (channels.size()), size };
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        AudioBlock block { channels, 2, size };
         stage.process (block);
     }
+    CHECK (guard.allocations() == 0);
 }
 
 TEST_CASE ("SpectralDenoiseStage: a block larger than the window is processed in slices")
@@ -472,5 +472,39 @@ TEST_CASE ("SpectralDenoiseStage: the startup ramp is exactly zero with an activ
     {
         INFO ("pre-latency sample " << i << ": " << audio[0][static_cast<std::size_t> (i)]);
         CHECK (audio[0][static_cast<std::size_t> (i)] == 0.0f);
+    }
+}
+
+TEST_CASE ("Prepared FFT matches independent complex bins and a round trip at both noise windows")
+{
+    auto check = []<typename T> (int n) {
+        SpectralAnalyzer<T> fft (n);
+        std::vector<T> input (n), output (n);
+        std::vector<std::complex<T>> spectrum (n);
+        for (int i = 0; i < n; ++i)
+            input[i] = static_cast<T> (.1 * std::sin (.17 * i) + .05 * std::cos (.004 * i));
+        {
+            test::AllocationGuard guard;
+            fft.forward (input.data(), spectrum.data());
+            fft.inverse (spectrum.data(), output.data());
+            CHECK (guard.allocations() == 0);
+        }
+        for (int k : { 0, 1, 27, n / 8, n / 2 - 1, n / 2, n - 1 })
+        {
+            std::complex<double> expected {};
+            for (int i = 0; i < n; ++i)
+                expected += double (input[i]) * std::polar (1., -2 * std::numbers::pi * i * k / n);
+            const double error = std::abs (expected - std::complex<double> (spectrum[k]));
+            CHECK (error < (sizeof (T) == 4 ? 5e-5 : 1e-9));
+        }
+        double peak = 0;
+        for (int i = 0; i < n; ++i)
+            peak = std::max (peak, std::abs (double (input[i]) - output[i]));
+        CHECK (peak < (sizeof (T) == 4 ? 1e-6 : 1e-12));
+    };
+    for (int n : { 1024, 4096 })
+    {
+        check.operator()<float> (n);
+        check.operator()<double> (n);
     }
 }

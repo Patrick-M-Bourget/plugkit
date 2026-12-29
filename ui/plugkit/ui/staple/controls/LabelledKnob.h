@@ -51,6 +51,8 @@ public:
     LabelledKnob (juce::RangedAudioParameter& parameter, const juce::String& label, float diameter, Reading reading = {},
                   const juce::String& hint = {});
 
+    // Move the dial to a different parameter without changing the visible control or Tab order.
+    void retarget (juce::RangedAudioParameter& next, Reading format = {});
     Knob& knob() { return dial; }
     juce::String labelText() const { return label; }
     juce::String valueText() const;
@@ -68,6 +70,9 @@ public:
     void paint (juce::Graphics& g) override;
 
     static constexpr int labelHeight = 16, gap = 4;
+    // Centre the face on a shared axis and the caption on a shared line, even
+    // when a neighbour reserves more space for a second parameter's ring.
+    void alignInColumn (juce::Rectangle<int> column, int faceCentreY, int labelY);
     // Reserve room for an outer arc's end marks above the name.
     void setLabelGap (int pixels)
     {
@@ -80,9 +85,9 @@ public:
     int labelTop() const { return dial.getIdealSize() + labelGap; }
 
 private:
-    juce::RangedAudioParameter& parameter;
+    juce::RangedAudioParameter* parameter;
     Knob dial;
-    juce::SliderParameterAttachment attachment;
+    std::optional<juce::SliderParameterAttachment> attachment;
     juce::String label, hint;
     Reading reading;
     juce::Colour accent;

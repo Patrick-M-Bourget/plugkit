@@ -4,6 +4,11 @@
 #include "OutputReadout.h"
 
 #include "ValueText.h"
+#include "staple/Fonts.h"
+#include "staple/LookAndFeel.h"
+#include "staple/Tokens.h"
+
+#include <algorithm>
 
 #include <cmath>
 
@@ -16,16 +21,51 @@ juce::String outputReadoutText (double db, double silentDb)
     return valueText::signedDb (silent ? -std::numeric_limits<double>::infinity() : db, { .plusAtZero = true });
 }
 
-OutputReadout::OutputReadout()
-    : FooterReadout ("Output", "OUT", "Output: Output Gain, with Auto Gain's estimate while Auto Gain is on. Click for the output controls")
+OutputReadout::OutputReadout (bool input)
+    : FooterReadout (input ? "Input" : "Output", input ? "IN" : "OUT",
+                     input ? "Input: trim before processing" : "Output: trim after processing. Click for output controls"),
+      isInput (input)
 {
     setButtonText (outputReadoutText (0.0));
 }
 
+int OutputReadout::preferredWidth() const
+{
+    return std::max ({ staple::tokens::footer::outputWidth, idealWidthFor (getButtonText()),
+                       widestIdealWidth ({ outputReadoutText (-99.9), outputReadoutText (99.9), outputReadoutText (-std::numeric_limits<double>::infinity()) }) });
+}
+
+void OutputReadout::setMonitorActive (bool active)
+{
+    if (! monitorSlot)
+    {
+        monitorSlot = true;
+        setPadding (20.0f, 6.0f);
+        if (auto* parent = getParentComponent()) parent->resized();
+    }
+    if (monitoring == active) return;
+    monitoring = active;
+    repaint();
+}
+
+void OutputReadout::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    FooterReadout::paintButton (g, highlighted, down);
+    if (! monitoring) return;
+    g.setColour (staple::LookAndFeel::accent (*this, staple::tokens::colour::curveMain));
+    g.setFont (staple::font (staple::tokens::size::fs4, staple::Weight::semiBold));
+    g.drawText ("=", getLocalBounds().removeFromLeft (20), juce::Justification::centred);
+}
+
 void OutputReadout::makeDraggable()
 {
-    FooterReadout::makeDraggable ("Output Gain", "Output: Output Gain, with Auto Gain's estimate while Auto Gain is on. Drag up or "
-                                                 "down; double-click for 0 dB; click for the output controls");
+    outputGain().setArrowSteps (1.0, 0.1);
+    if (isInput)
+    {
+        FooterReadout::makeDraggable ("Input Gain", "Input: Drag, scroll or use arrows. Shift for fine steps. Double-click or press Home for 0 dB. Click for input controls.");
+        return;
+    }
+    FooterReadout::makeDraggable ("Output Gain", "Output: Drag, scroll or use arrows. Shift for fine steps. Double-click or press Home for 0 dB. Click for output controls.");
 }
 
 } // namespace plugkit::ui

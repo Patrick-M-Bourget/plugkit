@@ -63,7 +63,7 @@ float paintedReach (float radius)
 }
 
 void paintReadout (juce::Graphics& g, juce::Point<float> centre, float radius, float areaWidth, const juce::String& title,
-                   const juce::String& value)
+                   const juce::String& value, const juce::Component* owner)
 {
     const float width = readoutCardWidth (title, value);
     const auto height = static_cast<float> (readoutCard::height);
@@ -71,7 +71,7 @@ void paintReadout (juce::Graphics& g, juce::Point<float> centre, float radius, f
     if (card.getY() < 0.0f)
         card.setY (centre.y + radius + readoutGap);
     card.setX (std::clamp (card.getX(), 0.0f, std::max (0.0f, areaWidth - width)));
-    drawReadoutCard (g, card, title, value);
+    drawReadoutCard (g, card, title, value, false, owner);
 }
 
 juce::Rectangle<float> readoutBeside (juce::Point<float> centre, float radius, juce::Rectangle<float> area, const juce::String& title,

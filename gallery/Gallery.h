@@ -6,6 +6,7 @@
 // specimen on its page in the PR that adds it (CLAUDE.md).
 
 #include "GalleryProcessor.h"
+#include "ProductPalette.h"
 
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/HelpStrip.h"
@@ -29,6 +30,7 @@ enum class State
     disabled
 };
 const char* nameOf (State state);
+void applyGalleryPalette (juce::LookAndFeel& look, PaletteChoices choices);
 
 // One piece on a page: a card with the piece's name, its header and a line on what it is for, over a stage where the
 // piece lives. The page's builder makes the piece with make (the specimen owns it), puts it on the stage with place, and
@@ -73,6 +75,11 @@ public:
     }
     // Grows the stage to hold every piece placed on it (a label under a knob), so nothing is clipped.
     void fitStage();
+    // Refit a large editor inside its viewport without recreating its controls.
+    // Fit a linked group without a second editor. Height may include an open drawer.
+    void fitControls (juce::Component& child, int width, std::function<int()> height);
+    void fitWindow (int available, juce::Component& editor, juce::Component& frame, int width, int height);
+    std::function<void (int)> onFit;
     std::function<void()> onPalette;
     void lookAndFeelChanged() override { if (onPalette) onPalette(); }
     bool fixed() const { return isFixed; }
@@ -98,12 +105,15 @@ private:
 };
 
 // What a page's builder gets: the processor its pieces attach to, and the page to add specimens to.
+struct LiveStudies;
 struct PageContext
 {
     GalleryProcessor& processor;
-    int availableWidth;
     State state;
     std::function<Specimen& (const juce::String& name, const juce::String& header, const juce::String& note, int width, int height)> add;
+    bool hasLiveEditor = false;
+    juce::Component* liveEditor = nullptr;
+    LiveStudies* liveStudies = nullptr;
     juce::RangedAudioParameter& parameter (const juce::String& id) { return processor.parameter (id); }
 };
 
@@ -115,18 +125,30 @@ struct PageInfo
 };
 // Every page, in the order the gallery lists them (Pages.cpp).
 const std::vector<PageInfo>& pages();
+inline juce::String pageSlug (const juce::String& slug)
+{
+    if (slug == "editor") return "footer";
+    return slug == "wheel" ? "knobs" : slug;
+}
+
+struct LiveSessions;
 
 // A page's specimens, laid out in rows at width, on the window's ground. It is the overlay layer (staple::Overlay.h), so
 // a Knob Readout or a popover opens inside it, and an EditorTick::Host, so the meters and rings follow their ticks.
 class Page final : public juce::Component, public plugkit::ui::EditorTick::Host
 {
 public:
-    Page (const PageInfo& info, GalleryProcessor& processor, State state, int width);
+    Page (const PageInfo& info, GalleryProcessor& processor, State state, int width, LiveSessions* sessions = nullptr);
     ~Page() override;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    const LiveStudies* liveStudies() const { return live.get(); }
+#endif
 
     plugkit::ui::EditorTick& editorTick() override { return tick; }
     // Shows the state: hovers or disables each specimen's piece. Call once it is on screen (or on the desktop).
     void applyState();
+    void layOut (int width);
+    void setActualSize (bool actual);
     void paint (juce::Graphics& g) override;
 
     static constexpr int margin = 24, gap = 16, headerHeight = 64;
@@ -134,18 +156,30 @@ public:
 private:
     const PageInfo& info;
     State state;
+    int layoutWidth = 0;
+    bool actualSize = false;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    std::unique_ptr<LiveStudies> live;
+    std::unique_ptr<juce::Component> signalSelector;
+#endif
+    GalleryProcessor& processor;
     plugkit::ui::EditorTick tick;
     std::vector<std::unique_ptr<Specimen>> specimens;
-    void layOut (int width);
 };
 
 // The window's content: the pages listed down the left, the state switch along the top, the page in a viewport.
 class GalleryView final : public juce::Component
 {
 public:
-    explicit GalleryView (GalleryProcessor& processor);
+    explicit GalleryView (GalleryProcessor& processor, juce::PropertySet* preferences = nullptr);
     ~GalleryView() override;
     void show (int pageIndex, State state);
+    void usePluginPalettes();
+    juce::String manualName() const
+    {
+        const auto& info = pages()[static_cast<size_t> (current)];
+        return info.plugin ? info.slug : juce::String ("README");
+    }
     void paint (juce::Graphics& g) override;
     void resized() override;
 
@@ -155,10 +189,20 @@ private:
     GalleryProcessor& processor;
     staple::LookAndFeel lookAndFeel;
     std::vector<std::unique_ptr<juce::Button>> pageButtons;
-    std::unique_ptr<juce::Component> stateSwitch;
+    std::unique_ptr<juce::Component> stateSwitch, sizeSwitch;
+    bool actualSize = false;
+    bool perPlugin = false;
+    PaletteChoices sharedChoices;
+    std::vector<PaletteChoices> experiments;
+    PaletteChoices& currentChoices();
+    void refreshPalette();
     juce::ComboBox accents;
     juce::ComboBox fillChoice, inkChoice;
     juce::Viewport viewport;
+#if defined (PLUGKIT_GALLERY_EDITORS)
+    std::unique_ptr<LiveSessions> sessions;
+    std::unique_ptr<juce::Component> inputFormat;
+#endif
     std::unique_ptr<Page> page;
     int current = 0;
     State state = State::rest;

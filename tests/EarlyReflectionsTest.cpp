@@ -350,3 +350,97 @@ TEST_CASE ("Early reflections allocate nothing once prepared")
     CHECK (guard.allocations() == 0);
     CHECK (placed.count > 0);
 }
+
+TEST_CASE ("A blend's placed reflections leave out a side at weight 0 or 1, hold weight and size to their ranges, and list the first pattern's then the second's")
+{
+    // Weight 0 leaves out the second pattern entirely: room's ten, exactly as a plain Room at the same size.
+    {
+        const auto placed = placedReflections (ReflectionPattern::Room, 1.0, ReflectionPattern::Hall, 0.0);
+        REQUIRE (placed.count == reflections::room.size());
+        for (std::size_t r = 0; r < reflections::room.size(); ++r)
+        {
+            CHECK (placed.items[r].seconds == reflections::room[r].ms * 1.0 / 1000.0);
+            CHECK (placed.items[r].gain == reflections::room[r].gain);
+            CHECK (placed.items[r].side == reflections::room[r].side);
+        }
+    }
+    // Weight 1 leaves out the first pattern: hall's eleven, exactly as a plain Hall at the same size.
+    {
+        const auto placed = placedReflections (ReflectionPattern::Room, 1.0, ReflectionPattern::Hall, 1.0);
+        REQUIRE (placed.count == reflections::hall.size());
+        for (std::size_t r = 0; r < reflections::hall.size(); ++r)
+        {
+            CHECK (placed.items[r].seconds == reflections::hall[r].ms * 1.0 / 1000.0);
+            CHECK (placed.items[r].gain == reflections::hall[r].gain);
+            CHECK (placed.items[r].side == reflections::hall[r].side);
+        }
+    }
+    // A weight outside 0 to 1 holds to the nearer end, with the same gains and counts as that end.
+    {
+        const auto low = placedReflections (ReflectionPattern::Room, 1.0, ReflectionPattern::Hall, -0.5);
+        REQUIRE (low.count == reflections::room.size());
+        CHECK (low.items[0].gain == reflections::room[0].gain);
+        const auto high = placedReflections (ReflectionPattern::Room, 1.0, ReflectionPattern::Hall, 1.5);
+        REQUIRE (high.count == reflections::hall.size());
+        CHECK (high.items[0].gain == reflections::hall[0].gain);
+    }
+    // Between the ends, the first pattern at sqrt (1 - weight) then the second at sqrt (weight), in that order.
+    {
+        const auto placed = placedReflections (ReflectionPattern::Room, 1.0, ReflectionPattern::Hall, 0.25);
+        REQUIRE (placed.count == reflections::room.size() + reflections::hall.size());
+        CHECK (placed.items[0].gain == reflections::room[0].gain * std::sqrt (0.75));
+        CHECK (placed.items[reflections::room.size()].gain == reflections::hall[0].gain * 0.5);
+        CHECK (placed.items[reflections::room.size()].seconds == reflections::hall[0].ms / 1000.0);
+        CHECK (placed.items[reflections::room.size()].side == ReflectionSide::Left);
+        CHECK (placed.items[reflections::room.size() - 1].seconds > placed.items[reflections::room.size()].seconds);
+    }
+    // Size holds to 0.5..2, the second pattern's reflections at the size as well.
+    {
+        const auto big = placedReflections (ReflectionPattern::Room, 3.0, ReflectionPattern::Hall, 0.5);
+        CHECK (big.items[reflections::room.size()].seconds == reflections::hall[0].ms * 2.0 / 1000.0);
+        const auto small = placedReflections (ReflectionPattern::Room, 0.1, ReflectionPattern::Hall, 0.5);
+        CHECK (small.items[reflections::room.size()].seconds == reflections::hall[0].ms * 0.5 / 1000.0);
+    }
+    // None on one side leaves only the other side's reflections; None on both places none.
+    {
+        const auto first = placedReflections (ReflectionPattern::None, 1.0, ReflectionPattern::Hall, 0.5);
+        REQUIRE (first.count == reflections::hall.size());
+        CHECK (first.items[0].gain == reflections::hall[0].gain * std::sqrt (0.5));
+        const auto second = placedReflections (ReflectionPattern::Hall, 1.0, ReflectionPattern::None, 0.5);
+        REQUIRE (second.count == reflections::hall.size());
+        CHECK (second.items[0].gain == reflections::hall[0].gain * std::sqrt (0.5));
+        const auto same = placedReflections (ReflectionPattern::Chamber, 1.0, ReflectionPattern::Chamber, 0.5);
+        CHECK (same.count == 2 * reflections::chamber.size());
+        const auto none = placedReflections (ReflectionPattern::None, 1.0, ReflectionPattern::None, 0.7);
+        CHECK (none.count == 0);
+    }
+}
+
+TEST_CASE ("Early reflections hold a blend's weight to 0 to 1 and read out the blend set")
+{
+    // A fresh reflections reads the default blend: no second pattern at weight 0.
+    EarlyReflections fresh;
+    CHECK (fresh.getBlendPattern() == ReflectionPattern::None);
+    CHECK (fresh.getBlendWeight() == 0.0);
+
+    auto reflections = preparedFor (ReflectionPattern::Room, 2.0, 48000.0);
+    reflections.setBlend (ReflectionPattern::Hall, 2.0);
+    CHECK (reflections.getBlendWeight() == 1.0);
+    CHECK (reflections.reflections().count == reflections::hall.size());
+
+    reflections.setBlend (ReflectionPattern::Hall, -1.0);
+    CHECK (reflections.getBlendWeight() == 0.0);
+    CHECK (reflections.reflections().count == reflections::room.size());
+
+    reflections.setBlend (ReflectionPattern::Hall, 0.25);
+    CHECK (reflections.getBlendPattern() == ReflectionPattern::Hall);
+    const auto placed = reflections.reflections();
+    const auto expected = placedReflections (ReflectionPattern::Room, 2.0, ReflectionPattern::Hall, 0.25);
+    REQUIRE (placed.count == expected.count);
+    for (std::size_t i = 0; i < placed.count; ++i)
+    {
+        CHECK (placed.items[i].seconds == expected.items[i].seconds);
+        CHECK (placed.items[i].gain == expected.items[i].gain);
+        CHECK (placed.items[i].side == expected.items[i].side);
+    }
+}

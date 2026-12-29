@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace plugkit
@@ -72,6 +73,22 @@ public:
     // start and misses a piece in the middle keeps gliding by position.
     void process (float* const* channels, int numChannels, std::uint64_t run, int position, int numSamples);
 
+    // A silent slot stays silent until its settings change. Advance only its grid
+    // clock so a subsequent activation in the middle of a run joins normally.
+    bool skipIfSilent (std::uint64_t run, int position, int numSamples)
+    {
+        if (! isSilent())
+            return false;
+        if (numSamples > 0)
+        {
+            const auto last = static_cast<std::uint64_t> (position) + static_cast<std::uint64_t> (numSamples - 1);
+            if (position == 0 || last >= runSamples)
+                startedRun = run + last / runSamples;
+            runPosition = static_cast<int> (last % runSamples) + 1;
+        }
+        return true;
+    }
+
     // How many sections' passes over a piece of a run the Band has skipped since prepare(), each one
     // exactly the identity with nothing in its state (Chain::run). Safe to call from any thread, for tests.
     std::uint64_t sectionsSkipped() const { return skipped.load (std::memory_order_relaxed); }
@@ -128,14 +145,13 @@ private:
         // fused multiply-add's rounding residual, near -300 dBFS (eq1's performance notes, "Identity
         // sections"). One with state left from filtering runs until that has drained. The section
         // count stays fixed for glides.
-        bool skips (size_t s, const Lines& lines, const Piece& piece) const;
+        bool skips (size_t s, std::span<const size_t> channels, const Piece& piece) const;
         // Runs the lines' samples through the cascade, in place: over a gliding run, with the
-        // coefficients interpolated once per position, for every line at once. Two lines (a Stereo
-        // Band on a stereo track) run in two lanes. Returns how many sections it skipped.
+        // coefficients interpolated once per position, for every line at once. Returns how many sections it skipped.
         int run (Lines& lines, const Piece& piece);
         // Two lines through the cascade together, one per lane of a Double2: the same operations in
         // the same order as one line on its own, so each comes out bit for bit as it would alone.
-        int runLanes (Lines& lines, const Piece& piece);
+        int runLanes (float* line0, float* line1, const Piece& piece);
         // Runs the part of the signal the chain's Stereo Placement selects, in place.
         int runPlaced (float* const* channels, int numChannels, Lines& lines, const Piece& piece);
         // On stereo: encodes Mid and Side, runs the Mid (mid) or the Side, and decodes.

@@ -1,7 +1,7 @@
 // Copied from eq1's plugin/DynamicRangeRing.cpp (eq1 at 9f171ae), in namespace staple, without what ties it to eq1's
 // Bands; listed in eq1#231.
 
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "RangeRing.h"
 
 #include "../LookAndFeel.h"
@@ -48,14 +48,14 @@ RangeRing::RangeRing (Knob& k, const juce::String& name)
 
 RangeRing::~RangeRing()
 {
-    endMouseDrag();
+    cancelUserEdit();
     knob.removeKeyListener (this);
     knob.setRing (nullptr);
 }
 
 void RangeRing::restart()
 {
-    endMouseDrag();
+    cancelUserEdit();
     live.reset();
     moving = false;
 }
@@ -102,8 +102,19 @@ double RangeRing::hintAt (double value, double range) const
     return value + range;
 }
 
+void RangeRing::enablementChanged()
+{
+    // Host automation can switch off the ring while the face remains editable.
+    if (! isEnabled())
+        cancelUserEdit();
+    KeyboardSlider::enablementChanged();
+    knob.ringChanged();
+}
+
 void RangeRing::setActive (bool on)
 {
+    if (! on)
+        cancelUserEdit();
     active = on;
     knob.ringChanged();
 }
@@ -113,8 +124,9 @@ void RangeRing::setAvailable (bool available)
     if (available == isVisible())
         return;
     if (! available)
-        endMouseDrag();
+        cancelUserEdit();
     setVisible (available);
+    knob.ringChanged();
     if (available)
         knob.setRing (this, laneWidth, laneOffset, tokens::knob::ringHitWidth);
     else
@@ -247,14 +259,18 @@ juce::String RangeRing::ringTextToType() { return ringValue().upToFirstOccurrenc
 void RangeRing::ringCommitTypedText (const juce::String& text)
 {
     // KeyboardSlider's parse, set as one gesture (its begin and end change), as every typed value is.
-    if (active && commitTypedText (text))
+    if (isInteractive() && commitTypedText (text))
         knob.ringChanged();
 }
 
 //==============================================================================
 bool RangeRing::keyPressed (const juce::KeyPress& key)
 {
-    return KeyboardSlider::keyPressed (key);
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::F2Key)
+        return isEnabled() && ringTakesAltDrag() && knob.editFromKeyboard (true);
+    if (! KeyboardSlider::keyPressed (key)) return false;
+    knob.showRingKeyFeedback();
+    return true;
 }
 
 bool RangeRing::keyPressed (const juce::KeyPress& key, juce::Component*)
@@ -262,7 +278,7 @@ bool RangeRing::keyPressed (const juce::KeyPress& key, juce::Component*)
     const auto mods = key.getModifiers();
     if (! mods.isAltDown() || ! isVisible() || ! active)
         return false;
-    return KeyboardSlider::keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
+    return keyPressed (juce::KeyPress (key.getKeyCode(), mods.withoutFlags (juce::ModifierKeys::altModifier), key.getTextCharacter()));
 }
 
 bool RangeRing::keyStateChanged (bool isKeyDown, juce::Component*)
@@ -281,6 +297,7 @@ void RangeRing::focusGained (FocusChangeType cause)
 void RangeRing::focusLost (FocusChangeType cause)
 {
     KeyboardSlider::focusLost (cause);
+    knob.endRingKeyFeedback();
     knob.repaint();
 }
 
@@ -298,7 +315,7 @@ void RangeRing::tick (double)
         return;
 
     std::optional<double> now;
-    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr && plugkit::ui::EditorShell::signalActivity (knob) > 0)
+    if (isVisible() && ! juce::exactlyEqual (getValue(), 0.0) && liveValue != nullptr && plugkit::ui::GlobalBypassFade::signalActivity (knob) > 0)
         now = liveValue();
     moving = now.has_value() != live.has_value() || (now.has_value() && std::abs (*now - *live) > repaintStep);
     if (moving)

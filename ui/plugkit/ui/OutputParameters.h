@@ -17,8 +17,8 @@ namespace plugkit::ui
 
 // The Output section's parameter IDs: eq1's. Hosts store them in sessions and automation, so they never change; a
 // plugin passes its own only if it already shipped others. An empty autoGain is a plugin without Auto Gain
-// (withoutAutoGain(), limiter1's: its Unity does that job): addOutputParameters adds no Auto Gain parameter,
-// OutputParameterReader reads it as off, and the output popover has no Auto Gain toggle, Phase Invert alone in its row.
+// (withoutAutoGain()): addOutputParameters adds no Auto Gain parameter,
+// OutputParameterReader reads it as off, and the output popover has no Auto Gain toggle. An empty outputGain skips gain creation for a product with its own range.
 struct OutputParameterIds
 {
     juce::String autoGain { "auto_gain" };
@@ -36,6 +36,10 @@ struct OutputParameterIds
     }
     bool hasAutoGain() const { return autoGain.isNotEmpty(); }
 };
+
+// Append after existing parameters so older automation keeps its indices.
+void addInputParameters (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int versionHint = 2);
+void addMixParameter (juce::AudioProcessorValueTreeState::ParameterLayout& layout, int versionHint = 2);
 
 // Output Gain's bottom, in dB: silence, shown as -inf (outputRanges::gainLowDb).
 inline constexpr float outputGainSilentDb = static_cast<float> (outputRanges::gainLowDb);

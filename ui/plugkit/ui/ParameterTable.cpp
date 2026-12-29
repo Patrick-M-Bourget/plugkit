@@ -1,9 +1,42 @@
 #include "ParameterTable.h"
 
 #include <cmath>
+#include <limits>
 
 namespace plugkit::ui::parameterTable
 {
+
+// Ratio, 1:1 to ∞:1: the travel is the square of 1 - 1/Ratio, the share of the level over Threshold taken off. So ∞:1
+// sits at the top, reached exactly, and the low Ratios, where a step is heard most, get the most travel (2:1 at a
+// quarter, 4:1 just past half). The maths runs in double, as plugkit's logarithmic travel does.
+juce::NormalisableRange<float> compressorRatioRange()
+{
+    return { 1.0f,
+             std::numeric_limits<float>::infinity(),
+             [] (float, float, float normalised) {
+                 return static_cast<float> (1.0 / (1.0 - std::sqrt (double { normalised })));
+             },
+             [] (float, float, float value) {
+                 const double taken = 1.0 - 1.0 / double { value };
+                 return static_cast<float> (taken * taken);
+             },
+             [] (float, float, float value) { return value; } };
+}
+
+// Ratio's text: ∞ at the top, which inf reads as too.
+juce::AudioParameterFloatAttributes compressorRatioText()
+{
+    static const juce::String infinitySign { juce::CharPointer_UTF8 ("\xe2\x88\x9e") };
+    return juce::AudioParameterFloatAttributes()
+        .withLabel (":1")
+        .withStringFromValueFunction ([] (float value, int) { return std::isinf (value) ? infinitySign : juce::String (value, 2); })
+        .withValueFromStringFunction ([] (const juce::String& text) {
+            const auto trimmed = text.trim();
+            if (trimmed == infinitySign || trimmed.equalsIgnoreCase ("inf"))
+                return std::numeric_limits<float>::infinity();
+            return trimmed.getFloatValue();
+        });
+}
 
 juce::NormalisableRange<float> linear (double low, double high)
 {

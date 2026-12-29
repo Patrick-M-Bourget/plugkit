@@ -9,6 +9,7 @@
 #include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/TimeEffectView.h"
 #include "plugkit/ui/staple/Tokens.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -35,6 +36,10 @@ namespace colour = staple::tokens::colour;
 class TestView final : public TimeEffectView
 {
 public:
+    using TimeEffectView::LabelSpace;
+    using TimeEffectView::Placement;
+    using TimeEffectView::readoutHandle;
+
     TestView (const juce::StringArray& names, juce::RangedAudioParameter& threshold, juce::RangedAudioParameter& gain)
         : TimeEffectView ("Test View", names),
           fieldIndex (names.size() - 1),
@@ -114,7 +119,7 @@ public:
                         g.fillRect (juce::Rectangle<float> (cell, cell).withCentre (centre.translated (x * (cell + 1.0f), y * (cell + 1.0f))));
                     }
         }
-        floor.paintWidth (g, "Width 130%", false, false, accent(), hintAlpha());
+        floor.paintWidth (g, false, false, accent(), hintAlpha());
     }
 
     // The view's open-area changes, counted by the test.
@@ -191,6 +196,70 @@ int litPixels (const juce::Image& image, juce::Rectangle<int> area)
 
 } // namespace
 
+TEST_CASE ("Time-effect readouts avoid neighbours, stay on the chosen side and follow the active Width arrow")
+{
+    using Box = juce::Rectangle<float>;
+    using Side = TestView::Placement;
+    const Box safe (4, 46, 392, 154);
+    const std::array obstacles { Box (187, 107, 26, 26), Box (210, 80, 20, 22) };
+    const TestView::LabelSpace busy { safe, obstacles }, clear { safe, {} };
+    std::optional<std::size_t> side;
+    const auto moved = busy.place ({ 200, 120 }, 120, 24, Side::above, 0, true, &side);
+    REQUIRE (busy.fits (moved));
+    CHECK (moved.getY() > 120);
+    CHECK (clear.place ({ 200, 120 }, 120, 24, Side::above, 0, true, &side) == moved);
+    CHECK (clear.place ({ 200, 120 }, 120, 24, Side::above).getBottom() < 120);
+    const auto left = busy.place ({ 35, 180 }, 110, 24, Side::leftArrow);
+    const auto right = busy.place ({ 365, 180 }, 110, 24, Side::rightArrow);
+    CHECK (busy.fits (left));
+    CHECK (busy.fits (right));
+    CHECK (left.getRight() < safe.getCentreX());
+    CHECK (right.getX() > safe.getCentreX());
+}
+
+TEST_CASE ("A two-axis Trail drag owns the readout over a hovered partner and either handle's keyboard focus")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    host.settle();
+    auto& time = view.time;
+    auto& feedback = view.decay;
+    time.alsoDrags (&feedback);
+    time.grabKeyboardFocus();
+    if (time.hasKeyboardFocus (false)) CHECK (view.readoutHandle() == &time);
+    const auto over = harness::mouseEvent (feedback, feedback.centre() - feedback.getPosition().toFloat(), {});
+    feedback.mouseEnter (over);
+    CHECK (view.readoutHandle() == &feedback);
+    const auto at = time.centre() - time.getPosition().toFloat();
+    time.mouseDown (harness::mouseEvent (time, at, juce::ModifierKeys::leftButtonModifier));
+    CHECK (feedback.isDragged());
+    CHECK (view.readoutHandle() == &time);
+    time.mouseUp (harness::mouseEvent (time, at, {}));
+    CHECK (view.readoutHandle() == &feedback);
+    feedback.mouseExit (over);
+}
+
+TEST_CASE ("Tap Lane uses themed value ink for all fields and stays above the covered panel")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field" });
+    view.setCoveredBottom (100);
+    view.setColour (staple::LookAndFeel::inkId, juce::Colours::lime);
+    const auto image = harness::paintImage (view.getWidth(), view.getHeight(), [&] (juce::Graphics& g) {
+        view.paintPill (g, { 200, 315 }, juce::String::fromUTF8 ("Tap 2 \xc2\xb7 62% \xc2\xb7 0.0 dB \xc2\xb7 L30"), true);
+    });
+    int first = image.getWidth(), last = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x)
+            if (near (image.getPixelAt (x, y), juce::Colours::lime, 64))
+            {
+                first = std::min (first, x);
+                last = std::max (last, x);
+            }
+    CHECK (last - first > 70); // The value includes fraction, level and pan.
+    CHECK (litPixels (image, { 0, 320, view.getWidth(), 100 }) == 0);
+}
+
 TEST_CASE ("A Time-effect View has a switch of two or three views, titled with their names, and a pick calls its owner")
 {
     Editor host;
@@ -222,6 +291,25 @@ TEST_CASE ("A Time-effect View has a switch of two or three views, titled with t
     CHECK (host.undoSteps() == steps);
     three.setView (0);
     CHECK (three.viewSwitch().chosen() == 0);
+}
+
+TEST_CASE ("Time effect actions and the Duck & Gate card follow an inset display")
+{
+    Editor host;
+    auto& view = host.add ({ "Trail", "Field", "Frequency" });
+    view.setBounds (17, 23, 700, 320);
+    const auto selector = view.viewSwitch().getBounds() + view.getPosition();
+    const auto freeze = view.freezeTarget();
+    const auto taps = view.tapsTarget();
+    CHECK (freeze == TimeEffectView::freezeBounds (selector));
+    CHECK (taps == view.keyListenTarget().translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
+    CHECK (view.keyListenTarget() == freeze.translated (freeze.getWidth() + TimeEffectView::lightGap / 2, 0));
+    const auto card = view.duckGateArea();
+    constexpr int gap = staple::tokens::layout::gap;
+    CHECK (card.getY() == taps.getBottom() + gap);
+    CHECK (card.getBottom() == view.getBottom());
+    CHECK (card.getX() == view.getX() + gap);
+    CHECK (card.getRight() == view.getRight() - gap);
 }
 
 TEST_CASE ("A view with no state words draws no State Light, its top row clear right of the switch")
@@ -395,7 +483,7 @@ TEST_CASE ("A Time-effect View names its sound at the top right only when given 
     const auto centre = view.getLocalBounds().getCentre();
     CHECK (view.message().isEmpty());
     view.setMessage (TimeEffectView::missingSidechainText);
-    CHECK (view.message() == "No sidechain connected. Send one from your DAW, or set Key to Input.");
+    CHECK (view.message() == "No sidechain connected. Send one from your DAW, or set Key to Internal.");
     // The card's edge, in the Sidechain's teal, at its top centre.
     const auto image = render (view);
     bool edge = false;
@@ -478,6 +566,10 @@ TEST_CASE ("A handle's drag is one undo step through the kit's shared drag: Shif
     steps = host.undoSteps();
     drag (decay, at, {}, {}, 1);
     drag (decay, at, { 0.0f, -4.0f }, {}, 2);
+    CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-38.0, 0.01));
+    CHECK (host.undoSteps() == steps + 1);
+
+    decay.mouseDoubleClick (harness::mouseEvent (decay, at, juce::ModifierKeys::rightButtonModifier, at, 2));
     CHECK_THAT (host.value (TestProcessor::thresholdId), WithinAbs (-38.0, 0.01));
     CHECK (host.undoSteps() == steps + 1);
 
@@ -878,7 +970,7 @@ TEST_CASE ("A Time-effect View's hints show while the pointer is over it or it h
     CHECK (host.settleUntil ([&view] { return view.hintAlpha() == 1.0f; }));
 }
 
-TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the readout and L and R at the hints' fade; a lit arrow and its readout whole")
+TEST_CASE ("The Field floor draws \"your input\", the Width arrows and L and R at the hints' fade, with a lit arrow at full strength")
 {
     FieldFloor floor;
     floor.setArea ({ 0.0f, 0.0f, 900.0f, 420.0f });
@@ -891,7 +983,7 @@ TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the 
         return harness::paintImage (900, 420, [&] (juce::Graphics& g) {
             g.fillAll (colour::bg0);
             floor.paintInput (g, -60.0, hints);
-            floor.paintWidth (g, "Width 100%", lit, false, colour::curveMain, hints);
+            floor.paintWidth (g, lit, false, colour::curveMain, hints);
         });
     };
     const auto shown = drawn (1.0f, false), hidden = drawn (0.0f, false), held = drawn (0.0f, true);
@@ -900,11 +992,12 @@ TEST_CASE ("The Field floor draws \"your input\", the Width arrows at rest, the 
     CHECK (litPixels (shown, corners) > 0);
     CHECK (litPixels (hidden, corners) == 0);
     CHECK (litPixels (hidden, readout) == 0);
-    // Held, the arrow and the readout show whatever the fade.
-    CHECK (litPixels (held, readout) > 0);
+    // The overlay owns the value, so the floor itself paints no duplicate caption.
+    CHECK (litPixels (held, readout) == 0);
+    CHECK (litPixels (held, floor.widthGrab (false).toNearestInt()) > 0);
 }
 
-TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a lit one stays, R fades, the right arrow alone holds the readout, whole by default")
+TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a lit one stays, R fades and the arrows show by default")
 {
     FieldFloor floor;
     floor.setArea ({ 0.0f, 0.0f, 900.0f, 420.0f });
@@ -917,7 +1010,7 @@ TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a 
         return harness::paintImage (900, 420, [&] (juce::Graphics& g) {
             g.fillAll (colour::bg0);
             floor.paintInput (g, -60.0, hints);
-            floor.paintWidth (g, "Width 100%", leftLit, rightLit, colour::curveMain, hints);
+            floor.paintWidth (g, leftLit, rightLit, colour::curveMain, hints);
         });
     };
     // At full hints, nothing lit: both arrows and R show.
@@ -930,16 +1023,16 @@ TEST_CASE ("The Field floor's hints at their edges: each arrow at rest fades, a 
     CHECK (litPixels (hidden, leftArrow) == 0);
     CHECK (litPixels (hidden, rightArrow) == 0);
     CHECK (litPixels (hidden, rCorner) == 0);
-    // The right arrow lit alone: it stays whole, the left one stays dark and the readout holds up.
+    // The right arrow lit alone: it stays whole, the left one stays dark and has no caption.
     const auto held = drawn (0.0f, false, true);
     CHECK (litPixels (held, rightArrow) > 0);
     CHECK (litPixels (held, leftArrow) == 0);
-    CHECK (litPixels (held, readout) > 0);
+    CHECK (litPixels (held, readout) == 0);
     // Whole by default, no hints argument: the floor draws its hints at 1.
     const auto whole = harness::paintImage (900, 420, [&] (juce::Graphics& g) {
         g.fillAll (colour::bg0);
         floor.paintInput (g, -60.0);
-        floor.paintWidth (g, "Width 100%", false, false, colour::curveMain);
+        floor.paintWidth (g, false, false, colour::curveMain);
     });
     CHECK (litPixels (whole, leftArrow) > 0);
     CHECK (litPixels (whole, rCorner) > 0);
@@ -977,7 +1070,7 @@ TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on 
     Editor host;
     auto& two = host.add ({ "Trail", "Field" }, { 0, 0, 1050, 400 });
     two.setStateWords ("Echoing", "Frozen");
-    two.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO"));
+    two.setFrozenCaption (juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD"));
     host.settle();
     harness::writeSnapshot (render (two), "time-effect-view-two-views");
     two.setFrozen (true);

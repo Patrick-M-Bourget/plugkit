@@ -5,19 +5,13 @@
 #include "FooterPopoverFrame.h"
 
 #include "staple/Fonts.h"
-#include "staple/Light.h"
-#include "staple/LookAndFeel.h"
-#include "staple/Painting.h"
 #include "staple/Tokens.h"
-
-#include <algorithm>
 
 namespace plugkit::ui
 {
 
 namespace
 {
-namespace colour = staple::tokens::colour;
 namespace size = staple::tokens::size;
 } // namespace
 
@@ -33,15 +27,8 @@ OutputToggle::OutputToggle (const juce::String& title, std::optional<staple::Ico
 
 void OutputToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const bool on = getToggleState();
     const auto bounds = getLocalBounds().toFloat();
-    if (on)
-    {
-        g.setColour (staple::lit (colour::fill2, highlighted, down));
-        g.fillRoundedRectangle (bounds, size::r2);
-    }
-    const auto active = staple::LookAndFeel::accent (*this, colour::curveMain);
-    const auto ink = (on ? active : (highlighted || down ? colour::text1 : colour::text3)).withMultipliedAlpha (staple::enabledAlpha (*this));
+    const auto ink = surface.paint (g, highlighted, down, true, getToggleState());
     if (icon)
         staple::drawIcon (g, *icon, bounds.withSizeKeepingCentre (15.0f, 15.0f), ink);
     else
@@ -52,7 +39,7 @@ void OutputToggle::paintButton (juce::Graphics& g, bool highlighted, bool down)
     }
 }
 
-FooterPopoverFrame::FooterPopoverFrame() : EditorTick::Client (static_cast<juce::Component&> (*this)) {}
+FooterPopoverFrame::FooterPopoverFrame (bool right) : EditorTick::Client (static_cast<juce::Component&> (*this)), alignRight (right) {}
 
 FooterPopoverFrame::~FooterPopoverFrame() = default;
 
@@ -60,15 +47,12 @@ void FooterPopoverFrame::openFrom (juce::Component& readout)
 {
     followProcessor();
     open (readout, Placement::above);
-    if (auto* layer = getParentComponent(); layer != nullptr && isOpen())
-    {
-        const auto anchor = layer->getLocalArea (&readout, readout.getLocalBounds());
-        setTopLeftPosition (std::max (-getCardBounds().getX(), anchor.getRight() - getCardBounds().getRight()), getY());
-    }
+    positionAtOpener (Placement::above, alignRight);
 }
 
 void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& footer)
 {
+    readout.setOpen (false);
     readout.onClick = [this, &readout] {
         if (isOpen())
             close();
@@ -78,7 +62,7 @@ void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& foot
             readout.setOpen (isOpen());
         }
     };
-    onClose = [this, &readout, &footer] {
+    onClose = [this, &footer, &readout] {
         readout.setOpen (false);
         footer.addChildComponent (*this);
     };
@@ -88,7 +72,10 @@ void FooterPopoverFrame::attachTo (FooterReadout& readout, juce::Component& foot
 void FooterPopoverFrame::tick (double)
 {
     if (isOpen())
+    {
         followProcessor();
+        positionAtOpener (Placement::above, alignRight);
+    }
 }
 
 } // namespace plugkit::ui

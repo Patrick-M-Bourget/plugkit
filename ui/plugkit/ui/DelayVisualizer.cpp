@@ -1,5 +1,10 @@
-#include "plugkit/ui/EditorShell.h"
+#include "plugkit/ui/GlobalBypassFade.h"
 #include "DelayVisualizer.h"
+#include "plugkit/FeedbackLoop.h"
+#include "plugkit/InputStage.h"
+#include "plugkit/ui/eq/BandEditing.h"
+#include "plugkit/ui/eq/EqDisplay.h"
+#include "plugkit/ui/eq/EqHost.h"
 
 #include "plugkit/ui/DuckBand.h"
 #include "plugkit/ui/staple/Fonts.h"
@@ -32,7 +37,7 @@ constexpr double firstDepth = 0.6;
 // Tone: how many passes through the loop's filters it draws.
 constexpr int tonePasses = 4;
 // Across the top while Freeze holds.
-const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD UNTIL YOU LET GO");
+const juce::String frozenCaption = juce::String::fromUTF8 ("FROZEN \xc2\xb7 THE ECHOES HOLD");
 // The Gate's shading: how many bins either side of a key over Gate Threshold it counts as open.
 constexpr int gateReach = 2;
 // Trail's margins around its plot: the switch row above, the L and R labels at its left, the beat ticks below.
@@ -44,20 +49,6 @@ double share60 (double db) { return std::clamp ((db + 60.0) / 60.0, 0.0, 1.0); }
 
 const juce::String middleDot = juce::String::fromUTF8 (" \xc2\xb7 ");
 
-// The echoes a handle stands on: Left's, or in Ping-Pong each repeat's louder side (the first listed of each), in time
-// order.
-std::vector<DelayVisualizer::Echo> streamOf (const std::vector<DelayVisualizer::Echo>& echoes, DelayMode mode)
-{
-    std::vector<DelayVisualizer::Echo> stream;
-    for (const auto& e : echoes)
-        if (mode == DelayMode::pingPong ? stream.empty() || stream.back().number != e.number : e.channel == 0)
-            stream.push_back (e);
-    return stream;
-}
-} // namespace
-
-namespace
-{
 double baseDelaySeconds (const DelayVisualizer::Settings& settings, int channel, double bpm)
 {
     const bool right = channel == 1 && settings.delayMode == DelayMode::dual;
@@ -84,10 +75,79 @@ int nearestDivision (double seconds, double bpm)
 }
 } // namespace
 
+// Both nodes edit the existing delay parameters. Resonance occupies the vertical axis of the
+// high cut, with full travel corresponding to its maximum 12 dB peak.
+struct DelayVisualizer::Frequency final : eq::EqHost
+{
+    explicit Frequency (Bindings& b)
+        : source (b), bands (b.state, 2, [&b] (int slot, const juce::String& field) -> juce::String {
+              if (field == eq::field::frequency)
+                  return (slot == 1 ? b.lowCut : b.tone).getParameterID();
+              if (slot == 2 && field == eq::field::gain)
+                  return b.resonance.getParameterID();
+              return {};
+          }), editing (bands, b.edits), display (*this, editing)
+    {
+        bands.setFixed (1, { .inUse = true, .shape = Shape::LowCut, .frequency = 80, .q = 0.7071, .slope = 6 });
+        bands.setFixed (2, { .inUse = true, .shape = Shape::HighCut, .frequency = 6000, .q = 0.7071, .slope = 6 });
+        bands.setFixedName (1, "Low Cut");
+        bands.setFixedName (2, "Tone");
+        bands.setGainMapping (2, { .toDb = [] (double percent) { return percent * 0.12; },
+                                   .fromDb = [] (double db) { return db / 0.12; },
+                                   .format = [] (double percent) { return "Res " + juce::String (percent, 1) + "%"; } });
+        display.cardDuringDrag = true;
+        display.passes = tonePasses;
+        display.responseDb = [] (const BandSettings& band, double hz, double rate) {
+            const double gain = band.shape == Shape::LowCut
+                ? LoopStage::lowCutMagnitude (hz, band.frequency <= 20 ? 0 : band.frequency, DcBlocker::defaultCorner, rate)
+                : LoopStage::highCutMagnitude (hz, band.frequency >= 20000 ? 0 : band.frequency, band.gain / 12.0, rate);
+            return 20.0 * std::log10 (std::max (gain, 1.0e-10));
+        };
+        display.setDisplayHelp ("Drag Low Cut or Tone sideways. Drag Tone up for resonance. Fainter curves show later repeats.", "Frequency");
+    }
+
+    EditHistory& editHistory() override { return source.edits; }
+    double sampleRate() const override
+    {
+        const auto rate = source.state.processor.getSampleRate();
+        return rate > 0 ? rate : 48000.0;
+    }
+    const std::atomic<float>* globalBypass() const override { return source.bypass; }
+    AnalyzerSettings analyzerSettings() const override
+    {
+        AnalyzerSettings analyzer;
+        analyzer.showPreEq = source.input != nullptr;
+        analyzer.showPostEq = source.wet != nullptr;
+        analyzer.showSidechain = false;
+        return analyzer;
+    }
+    MeanTap* tapFor (eq::Tap tap) const
+    {
+        return tap == eq::Tap::preEq ? source.input : tap == eq::Tap::postEq ? source.wet : nullptr;
+    }
+    int analysisCapacity() const override { return source.input ? source.input->capacity() : 0; }
+    int readAnalysis (eq::Tap tap, float* out, int count) override
+    {
+        if (auto* ring = tapFor (tap)) return ring->pop (out, count);
+        return 0;
+    }
+    void skipAnalysis (eq::Tap tap) override
+    {
+        if (auto* ring = tapFor (tap)) ring->skip();
+    }
+
+    Bindings& source;
+    eq::BandParameters bands;
+    eq::BandEditing editing;
+    eq::EqDisplay display;
+};
+
+juce::Component& DelayVisualizer::frequencyDisplay() { return frequency->display; }
+
 DelayVisualizer::DelayVisualizer (Bindings config)
-    : TimeEffectView ("Visualizer", { "Trail", "Field", "Tone" }),
+    : TimeEffectView ("Visualizer", { "Trail", "Field", "Frequency" }),
       bindings (std::move (config)), noteLeft (bindings.note), timeLeft (bindings.milliseconds),
-      feedback (bindings.feedback), width (bindings.width), lowCut (bindings.lowCut), tone (bindings.tone),
+      feedback (bindings.feedback), width (bindings.width),
       history (longestSpan, mostReadings),
       // Where handles overlap, the one added later takes the press: Time over Feedback, the Width arrows over both.
       feedbackHandle (addHandle (feedback, "Feedback", Handle::Axis::vertical,
@@ -109,18 +169,9 @@ DelayVisualizer::DelayVisualizer (Bindings config)
           const auto range = width.getNormalisableRange();
           return plugkit::ui::FieldFloor::widthDraggedBy (from, pixels, fine, true, { range.start, range.end }, plotArea().getWidth() * 0.35f);
       })),
-      // Tone's cutoffs, dragged along Frequency, each kept to its own range (Off at its end).
-      lowCutHandle (addHandle (lowCut, "Low Cut", Handle::Axis::horizontal,
-                               [this] (double from, float pixels, bool fine) {
-                                   const auto range = lowCut.getNormalisableRange();
-                                   return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end),
-                                                        loopFilter.draggedHz (from, pixels, fine));
-                               })),
-      toneHandle (addHandle (tone, "Tone", Handle::Axis::horizontal, [this] (double from, float pixels, bool fine) {
-          const auto range = tone.getNormalisableRange();
-          return juce::jlimit (static_cast<double> (range.start), static_cast<double> (range.end), loopFilter.draggedHz (from, pixels, fine));
-      }))
+      frequency (std::make_unique<Frequency> (bindings))
 {
+    addControl (frequency->display);
     // Taps: the lane over Trail's first span, on every tap's parameters.
     {
         taps = std::make_unique<TapLane> (*this, bindings.taps, bindings.tapCount);
@@ -134,14 +185,12 @@ DelayVisualizer::DelayVisualizer (Bindings config)
     widthLeft.setAccessible (false);
     widthLeft.setWantsKeyboardFocus (false);
     // What the view switch and each handle say in the help strip.
-    staple::setHelp (viewSwitch(), "Trail shows the echoes over time, Field their stereo spread, Tone the filter in the loop.", "View");
+    staple::setHelp (viewSwitch(), "Trail shows the echoes over time, Field their stereo spread, Frequency the filters on each repeat.", "View");
     staple::setHelp (feedbackHandle, "Drag up for more repeats; at the top they keep going.", "Feedback");
     staple::setHelp (timeHandle, "Drag sideways to set the time between echoes; right is longer.", "Time");
     for (auto* h : { &widthLeft, &widthRight })
         staple::setHelp (*h, "Drag outward to spread the echoes wider; inward narrows them.", "Width");
-    staple::setHelp (lowCutHandle, "Drag right to thin the echoes' lows; each repeat loses more.", "Low Cut");
-    staple::setHelp (toneHandle, "Drag left to darken the echoes; each repeat gets darker.", "Tone");
-    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight, &lowCutHandle, &toneHandle })
+    for (auto* h : { &feedbackHandle, &timeHandle, &widthLeft, &widthRight })
     {
         h->onValueChange = [this] {
             layOut();
@@ -160,7 +209,26 @@ DelayVisualizer::DelayVisualizer (Bindings config)
 
 DelayVisualizer::~DelayVisualizer()
 {
+    removeControl (frequency->display);
     removeControl (*taps);
+}
+
+void DelayVisualizer::setTimeChannel (int channel)
+{
+    if (rightRequested == (channel == 1))
+        return;
+    rightRequested = channel == 1;
+    refresh();
+}
+
+// Trail and Field follow the same channel. In Ping-Pong follow each repeat's louder side.
+std::vector<DelayVisualizer::Echo> DelayVisualizer::activeEchoes() const
+{
+    std::vector<Echo> stream;
+    for (const auto& e : echoes)
+        if (settings.delayMode == DelayMode::pingPong ? stream.empty() || stream.back().number != e.number : e.channel == (editingRight ? 1 : 0))
+            stream.push_back (e);
+    return stream;
 }
 
 DelayVisualizer::View DelayVisualizer::view() const { return static_cast<View> (TimeEffectView::view()); }
@@ -168,13 +236,15 @@ DelayVisualizer::View DelayVisualizer::view() const { return static_cast<View> (
 void DelayVisualizer::setView (View v)
 {
     TimeEffectView::setView (static_cast<int> (v));
+    staple::setHelp (timeHandle, v == View::field ? "Drag the first echo farther away for a longer delay."
+                                                 : "Drag sideways to set the time between echoes; right is longer.", "Time");
     layOut();
     repaint();
 }
 
 void DelayVisualizer::update (const Levels& levels, double seconds)
 {
-    if (EditorShell::signalActivity (*this) <= 0)
+    if (GlobalBypassFade::signalActivity (*this) <= 0)
     {
         history.clear();
         echoBallistics.reset();
@@ -234,7 +304,25 @@ void DelayVisualizer::layOut()
     if (layingOut)
         return;
     const juce::ScopedValueSetter<bool> busy (layingOut, true);
-    settings = bindings.read();
+    auto next = bindings.read();
+    // Mirror the single delay line heard on a mono track without changing saved routing.
+    if (next.mono)
+    {
+        next.delayMode = DelayMode::single;
+        next.spreadMs = 0.0;
+    }
+    if (next.mono != settings.mono)
+        staple::setHelp (viewSwitch(), next.mono ? "Trail shows repeat timing, Field shows depth, Frequency shows the filters on each repeat."
+                                                 : "Trail shows the echoes over time, Field their stereo spread, Frequency the filters on each repeat.", "View");
+    // Never detach an open host gesture or send its remaining motion to a new target.
+    if (timeHandle.isDragged())
+    {
+        next.delayMode = settings.delayMode;
+        next.sync = settings.sync;
+    }
+    else
+        editingRight = rightRequested && next.delayMode == DelayMode::dual && bindings.noteRight && bindings.millisecondsRight;
+    settings = next;
     bpm = std::isfinite (settings.tempo) && settings.tempo > 0 ? settings.tempo : 120;
     beatSeconds = 60.0 / bpm;
     const bool single = settings.delayMode == DelayMode::single;
@@ -285,7 +373,7 @@ void DelayVisualizer::layOut()
     else
     {
         stream (times[0], 0, false);
-        stream (times[1], 1, false);
+        if (! settings.mono) stream (times[1], 1, false);
     }
     // Field: the echo time Trail spaces its span by stands firstDepth deep.
     floor.setTimeScale (spanSeconds / echoesShown, firstDepth);
@@ -298,8 +386,13 @@ void DelayVisualizer::layOut()
 void DelayVisualizer::placeHandles()
 {
     const bool field = view() == View::field, toneShown = view() == View::tone;
-    const auto stream = streamOf (echoes, settings.delayMode);
-    timeHandle.attachTo (settings.sync ? noteLeft : timeLeft);
+    const auto stream = activeEchoes();
+    auto& note = editingRight ? *bindings.noteRight : noteLeft;
+    auto& milliseconds = editingRight ? *bindings.millisecondsRight : timeLeft;
+    timeHandle.attachTo (settings.sync ? note : milliseconds);
+    const auto title = settings.delayMode != DelayMode::dual ? "Time" : (editingRight ? "Time Right" : "Time Left");
+    if (timeHandle.getTitle() != title)
+        timeHandle.setTitle (title);
     timeHandle.setAxis (field ? Handle::Axis::vertical : Handle::Axis::horizontal);
     // On Trail the first echo is dragged both ways: sideways for Time, up and down for Feedback (the tail's handle,
     // which moves with it).
@@ -320,20 +413,13 @@ void DelayVisualizer::placeHandles()
         taps->setBounds (juce::Rectangle<float>::leftTopRightBottom (from, top, std::max (from + 1.0f, to), plot.getCentreY())
                              .getSmallestIntegerContainer());
     }
-    // Tone: the picture over the plot down to the slab's edge (its Frequency labels clear of the slab), a cutoff's
-    // handle on its one-pass curve.
-    const auto plot = tonePlot();
-    loopFilter.setSize (juce::roundToInt (plot.getWidth()), juce::roundToInt (plot.getHeight()));
-    loopFilter.setResponse (bindings.loopGain, tonePasses);
-    for (auto [handle, hz] : { std::pair { &lowCutHandle, lowCutHzShown() }, std::pair { &toneHandle, toneHzShown() } })
-    {
-        handle->setVisible (toneShown);
-        handle->place (plot.getPosition() + loopFilter.pointOn (hz));
-    }
+    const auto plot = openArea().withTop (plotArea().getY());
+    frequency->display.setBounds (plot.toNearestInt());
+    frequency->display.setVisible (toneShown);
     for (auto* arrow : { &widthLeft, &widthRight })
     {
         const bool right = arrow == &widthRight;
-        arrow->setVisible (field);
+        arrow->setVisible (field && ! settings.mono);
         arrow->place (widthArrow (right), floor.widthGrab (right));
     }
 }
@@ -372,7 +458,7 @@ juce::Point<float> DelayVisualizer::echoPoint (const Echo& echo) const
 
 juce::Point<float> DelayVisualizer::firstEchoHandle() const
 {
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     if (stream.empty())
         return {};
     if (view() == View::field)
@@ -382,7 +468,7 @@ juce::Point<float> DelayVisualizer::firstEchoHandle() const
 
 juce::Point<float> DelayVisualizer::tailHandle() const
 {
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     if (stream.size() < 2)
         return {};
     if (view() == View::field)
@@ -404,10 +490,11 @@ juce::Point<float> DelayVisualizer::widthArrow (bool right) const { return floor
 
 juce::String DelayVisualizer::timeReadout() const
 {
-    const double ms = baseDelaySeconds (settings, 0, bpm) * 1000.0;
+    const juce::String side = settings.delayMode != DelayMode::dual ? "" : (editingRight ? "R " : "L ");
+    const double ms = baseDelaySeconds (settings, editingRight ? 1 : 0, bpm) * 1000.0;
     if (settings.sync)
-        return plugkit::ui::valueText::noteValue (settings.noteLeft) + middleDot + plugkit::ui::valueText::time (ms);
-    return plugkit::ui::valueText::time (ms);
+        return side + plugkit::ui::valueText::noteValue (editingRight ? settings.noteRight : settings.noteLeft) + middleDot + plugkit::ui::valueText::time (ms);
+    return side + plugkit::ui::valueText::time (ms);
 }
 
 juce::String DelayVisualizer::feedbackReadout() const
@@ -494,37 +581,17 @@ void DelayVisualizer::paintView (juce::Graphics& g)
 {
     if (view() == View::field)
         paintField (g);
-    else if (view() == View::tone)
-        paintTone (g);
-    else
+    else if (view() == View::trail)
         paintTrail (g);
 }
 
-juce::Rectangle<float> DelayVisualizer::tonePlot() const
+double DelayVisualizer::passDb (double hz, int pass) const
 {
-    auto plot = plotArea();
-    return plot.withBottom (std::min (plot.getBottom(), openArea().getBottom() - 4.0f));
-}
-
-double DelayVisualizer::lowCutHzShown() const { return settings.lowCutHz > 0.0 ? settings.lowCutHz : lowCut.getNormalisableRange().start; }
-double DelayVisualizer::toneHzShown() const { return settings.toneHz > 0.0 ? settings.toneHz : tone.getNormalisableRange().end; }
-
-void DelayVisualizer::paintTone (juce::Graphics& g)
-{
-    const juce::Graphics::ScopedSaveState saved (g);
-    g.setOrigin (tonePlot().getPosition().toInt());
-    loopFilter.paint (g, accent());
-}
-
-void DelayVisualizer::paintToneHandles (juce::Graphics& g)
-{
-    // Each cutoff's handle on the first pass's curve, its pill above it while lit: "Low Cut · 80 Hz", "Tone · 6.0 kHz".
-    for (auto [handle, hz] : { std::tuple { &lowCutHandle, lowCutHzShown() }, std::tuple { &toneHandle, toneHzShown() } })
-    {
-        paintHandle (g, *handle);
-        const auto at = handle->centre();
-        paintPill (g, { at.x, at.y - 24.0f }, handle->parameter().getName (32) + middleDot + ((handle == &lowCutHandle ? settings.lowCutHz : settings.toneHz) <= 0.0 ? juce::String ("Off") : valueText::frequency (hz)), handle->isLit());
-    }
+    const double rate = frequency->sampleRate();
+    double total = 0;
+    for (int slot = 1; slot <= frequency->bands.slots(); ++slot)
+        total += frequency->display.responseDb (frequency->bands.read (slot).eq, std::min (hz, rate * 0.4999), rate);
+    return total * std::clamp (pass, 1, frequency->display.passes);
 }
 
 void DelayVisualizer::paintTrail (juce::Graphics& g)
@@ -544,7 +611,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     plugkit::ui::InputHistory::envelope (input, envelope);
 
     // The Gate, while on: the stretches where the key is over Gate Threshold, where it lets the echoes through.
-    if (settings.gateOn)
+    if (settings.gateOn && ! settings.missingKey)
     {
         const auto teal = colour::anSc;
         // Over Gate Threshold at a bin or one within gateReach of it, so the stretches read whole, not block by block.
@@ -555,7 +622,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
             return false;
         };
         // Each stretch open, as one shaded column with a teal line along its top.
-        for (int b = 0; b < binCount;)
+        for (int b = 0; ! settings.gateAuto && b < binCount;)
         {
             if (! over (b))
             {
@@ -575,7 +642,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
         // A caption that only explains, so a hint: it shows while the pointer is over the view.
         g.setColour (teal.withAlpha (0.8f * hintAlpha()));
         // The words in capitals, the value with its unit as written ("−30.0 dB").
-        g.drawText ("GATE OPENS OVER " + valueText::signedDb (settings.gateThresholdDb),
+        g.drawText (settings.gateAuto ? juce::String ("AUTO GATE") : "GATE OPENS OVER " + valueText::signedDb (settings.gateThresholdDb),
                     juce::Rectangle<float> (plot.getX() + 8.0f, plot.getBottom() - 18.0f, 260.0f, 16.0f), juce::Justification::centredLeft, false);
     }
 
@@ -623,7 +690,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (plot.getX(), centreY - 0.5f, plot.getWidth(), 1.0f));
 
     // The echoes: each a bar as tall as its level, lit as they ring.
-    const double ringing = EditorShell::signalActivity (*this) * share60 (echoDb);
+    const double ringing = GlobalBypassFade::signalActivity (*this) * share60 (echoDb);
     const float barWidth = std::clamp (static_cast<float> (0.12 * (echoes.size() > 1 ? (echoes[1].seconds - echoes[0].seconds) : spanSeconds)
                                                             / spanSeconds * plot.getWidth()),
                                        3.0f, 8.0f);
@@ -644,7 +711,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
         }
         const auto bar = e.channel == 0 ? juce::Rectangle<float> (x - barWidth / 2.0f, centreY - h, barWidth, h)
                                         : juce::Rectangle<float> (x - barWidth / 2.0f, centreY, barWidth, h);
-        paintEcho (g, bar, c, e.number, false);
+        paintEcho (g, settings.mono ? bar.withBottom (centreY + h) : bar, c, e.number, false);
     }
 
     if (taps->isVisible())
@@ -654,7 +721,7 @@ void DelayVisualizer::paintTrail (juce::Graphics& g)
     }
 
     // The decay: a dashed curve over the tops of the echoes the handles stand on.
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     const auto tint = accent();
     if (stream.size() > 1)
     {
@@ -700,9 +767,9 @@ void DelayVisualizer::paintField (juce::Graphics& g)
 
     // A line across the floor at each echo of the stream, labelled with how many echo times in it is ("2× 1/4." for
     // two dotted quarters), where the label clears the one nearer and the Feedback handle's echo.
-    const auto stream = streamOf (echoes, settings.delayMode);
-    const auto every = settings.sync ? plugkit::ui::valueText::noteValue (settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
-                                     : plugkit::ui::valueText::time (baseDelaySeconds (settings, 0, bpm) * 1000.0);
+    const auto stream = activeEchoes();
+    const auto every = settings.sync ? plugkit::ui::valueText::noteValue (editingRight ? settings.noteRight : settings.noteLeft).replace (" dotted", ".").replace (" triplet", "T")
+                                     : plugkit::ui::valueText::time (baseDelaySeconds (settings, editingRight ? 1 : 0, bpm) * 1000.0);
     std::vector<plugkit::ui::FieldFloor::Mark> marks;
     for (const auto& e : stream)
         marks.push_back ({ floor.depthOf (e.seconds), juce::String (e.number) + juce::String::fromUTF8 ("\xc3\x97 ") + every });
@@ -734,7 +801,7 @@ void DelayVisualizer::paintField (juce::Graphics& g)
     }
 
     // The echoes, farthest first, each as big as it is loud and smaller as it recedes.
-    const double ringing = EditorShell::signalActivity (*this) * share60 (echoDb);
+    const double ringing = GlobalBypassFade::signalActivity (*this) * share60 (echoDb);
     for (auto it = inOrder.rbegin(); it != inOrder.rend(); ++it)
     {
         const auto& e = *it;
@@ -752,27 +819,32 @@ void DelayVisualizer::paintField (juce::Graphics& g)
 
 double DelayVisualizer::firstEchoSeconds (double from) const
 {
-    // Where the first echo of the stream lands with Time at from: Left's time plus what Feel and Spread add.
+    // Where the first echo of the stream lands with Time at from: the selected time plus what Feel and Spread add.
     auto at = settings;
     if (at.sync)
-        at.noteLeft = plugkit::noteValueAt (static_cast<int> (std::lround (from)), noteCount);
+        (editingRight ? at.noteRight : at.noteLeft) = plugkit::noteValueAt (static_cast<int> (std::lround (from)), noteCount);
     else
-        at.timeLeftMs = from;
+        (editingRight ? at.timeRightMs : at.timeLeftMs) = from;
     const double spread = at.delayMode == DelayMode::single ? at.spreadMs / 1000.0 : 0.0;
-    return std::max (0.001, baseDelaySeconds (at, 0, bpm) + at.feelMs / 1000.0 + spread);
+    return std::max (0.001, baseDelaySeconds (at, editingRight ? 1 : 0, bpm) + at.feelMs / 1000.0 + spread);
 }
 
 double DelayVisualizer::timeValueFor (double seconds) const
 {
-    // The echo's time less what Feel and Spread add to Left's.
+    // The echo's time less the Feel and Spread offsets.
     const double spread = settings.delayMode == DelayMode::single ? settings.spreadMs / 1000.0 : 0.0;
     const double base = std::max (0.001, seconds - settings.feelMs / 1000.0 - spread);
-    return settings.sync ? static_cast<double> (nearestDivision (base, bpm))
-                         : std::clamp (base * 1000.0, double (timeLeft.getNormalisableRange().start), double (timeLeft.getNormalisableRange().end));
+    if (settings.sync)
+        return static_cast<double> (nearestDivision (base, bpm));
+    const auto& range = timeHandle.parameter().getNormalisableRange();
+    return std::clamp (base * 1000.0, double (range.start), double (range.end));
 }
 
 double DelayVisualizer::timeDraggedBy (double from, float pixels, bool fine) const
 {
+    // A Feedback-only gesture must preserve the stored note even when its duration is capped.
+    if (juce::approximatelyEqual (pixels, 0.0f))
+        return from;
     const float moved = pixels * (fine ? 0.25f : 1.0f);
     const double startSeconds = firstEchoSeconds (from);
     if (view() == View::field)
@@ -789,32 +861,78 @@ double DelayVisualizer::timeDraggedBy (double from, float pixels, bool fine) con
 
 void DelayVisualizer::paintOverFades (juce::Graphics& g)
 {
-    // The handles, their value pills and the picture's labels stay crisp over the faded edges, as eq1's handles do
-    // (plugkit's open Time-effect View).
-    if (view() == View::field)
-        paintFieldHandles (g);
-    else if (view() == View::tone)
-        paintToneHandles (g);
+    if (view() == View::tone) return;
+    const bool field = view() == View::field;
+    const auto* active = readoutHandle();
+    if (field)
+    {
+        for (const auto* h : { &timeHandle, &feedbackHandle })
+            if (h->isVisible()) paintHandle (g, *h);
+        if (! settings.mono)
+            floor.paintWidth (g, active == &widthLeft, active == &widthRight, accent(), hintAlpha());
+    }
     else
     {
         paintTrailHandles (g);
-        if (taps->isVisible())
+        if (taps->isVisible() && ! (active && active->isDragged()))
+        {
             taps->paintPill (g);
+            if (taps->litTap()) return; // Tap hover takes precedence over keyboard focus.
+        }
     }
+    if (active == nullptr) return;
+
+    using Box = juce::Rectangle<float>;
+    const auto safe = openArea().withTop (marginTop).reduced (4, 0);
+    std::array<Box, 5> occupied {};
+    std::size_t used = 0;
+    for (const auto* h : { &timeHandle, &feedbackHandle })
+        if (h->isVisible())
+            occupied[used++] = Box (2 * hitRadius, 2 * hitRadius).withCentre (h->centre());
+    if (field)
+    {
+        if (! settings.mono)
+            for (const bool right : { false, true }) occupied[used++] = floor.widthGrab (right);
+        occupied[used++] = Box (80, 18).withCentre (floor.inputPoint().translated (
+            0, FieldFloor::inputRadius (history.shownInputDb()) + 9));
+    }
+
+    juce::String text, secondAxis;
+    auto preferred = Placement::above;
+    if (active == &timeHandle)
+    {
+        text = "Time" + middleDot + timeReadout();
+        if (! field) preferred = Placement::right;
+        // Trail's first echo drags Feedback on the other axis. Keep both values
+        // together instead of drawing a second card over the tail.
+        if (active->isDragged() && active->alsoDragged() && feedbackHandle.isDragged())
+            secondAxis = feedbackReadout();
+    }
+    else if (active == &feedbackHandle)
+        text = feedbackReadout();
+    else
+    {
+        text = widthReadout();
+        preferred = active == &widthLeft ? Placement::leftArrow : Placement::rightArrow;
+    }
+    paintReadout (g, active->centre(), text, { safe, { occupied.data(), used } }, preferred, active, secondAxis);
 }
 
 void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
 {
     const auto plot = plotArea();
     const float centreY = plot.getCentreY();
-    const auto stream = streamOf (echoes, settings.delayMode);
+    const auto stream = activeEchoes();
     const auto tint = accent();
 
     // The channels' letters and what the grey picture is: hints, shown while the pointer is over the view.
     g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
     g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
-    g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
-    g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    if (! settings.mono)
+    {
+        g.drawText ("L", juce::Rectangle<float> (4.0f, centreY - 26.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+        g.drawText ("R", juce::Rectangle<float> (4.0f, centreY + 8.0f, marginLeft - 8.0f, 18.0f), juce::Justification::centred, false);
+    }
     g.setFont (staple::font (size::fs2));
     // At the plot's top left: its bottom runs on behind the floating slab.
     g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 6.0f, plot.getY() + 3.0f, 120.0f, 16.0f), juce::Justification::centredLeft, false);
@@ -825,48 +943,27 @@ void DelayVisualizer::paintTrailHandles (juce::Graphics& g)
     if (! stream.empty())
     {
         const auto handle = firstEchoHandle();
-        const auto lit = timeHandle.isLit();
         const float dots[] { 2.0f, 3.0f };
         g.setColour (tint.withAlpha (0.6f));
         g.drawDashedLine (juce::Line<float> (handle.x, handle.y + handleRadius, handle.x, centreY - barHeight (stream.front().level)), dots, 2, 1.0f);
-        g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
-        g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        if (! timeHandle.isLit())
+        {
+            g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
+            g.drawText (juce::String::fromUTF8 ("\xe2\x86\x90"), juce::Rectangle<float> (handle.x - 30.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+            g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), juce::Rectangle<float> (handle.x + 14.0f, handle.y - 8.0f, 16.0f, 16.0f), juce::Justification::centred, false);
+        }
         paintHandle (g, timeHandle);
-        paintPill (g, { handle.x + 18.0f, handle.y }, timeReadout(), lit);
     }
     // The tail's handle on the curve: Feedback.
     if (stream.size() > 1)
     {
         const auto tail = tailHandle();
-        const bool lit = feedbackHandle.isLit();
         paintHandle (g, feedbackHandle);
+        if (feedbackHandle.isLit()) return;
         g.setColour (tint);
         g.setFont (staple::font (size::fs3, staple::Weight::semiBold));
         g.drawText (juce::String::fromUTF8 ("\xe2\x86\x95"), juce::Rectangle<float> (tail.x - 8.0f, tail.y - 26.0f, 16.0f, 14.0f), juce::Justification::centred, false);
-        paintPill (g, { tail.x, tail.y - 28.0f }, feedbackReadout(), lit);
     }
-}
-
-void DelayVisualizer::paintFieldHandles (juce::Graphics& g)
-{
-    const auto tint = accent();
-    const auto stream = streamOf (echoes, settings.delayMode);
-    // The handles: the first echo (Time) and the farthest (Feedback).
-    if (! stream.empty())
-    {
-        paintHandle (g, timeHandle);
-        paintPill (g, firstEchoHandle(), timeReadout(), timeHandle.isLit());
-    }
-    if (stream.size() > 1)
-    {
-        const auto tail = tailHandle();
-        paintHandle (g, feedbackHandle);
-        paintPill (g, tail, feedbackReadout(), feedbackHandle.isLit());
-    }
-
-    // Width: an arrow at each edge of the floor, dragged outwards wider, and the L and R corners.
-    floor.paintWidth (g, widthReadout(), widthLeft.isLit(), widthRight.isLit(), tint, hintAlpha());
 }
 
 } // namespace plugkit::ui

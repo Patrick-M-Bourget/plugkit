@@ -4,6 +4,7 @@
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/staple/Painting.h"
+#include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
@@ -88,6 +89,7 @@ TEST_CASE ("A hairline ring takes the refined lane, defaults to refinedRing, and
     staple::Knob dial (refined::small, "Gain");
     dial.setLook (staple::Knob::Look::refined);
     staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setVisible (true);
     const int laneSize = dial.getIdealSize();
     CHECK (ring.getStyle() == staple::ParameterRing::Style::lane);
     ring.setStyle (staple::ParameterRing::Style::hairline);
@@ -105,6 +107,31 @@ TEST_CASE ("A hairline ring takes the refined lane, defaults to refinedRing, and
     ring.setStyle (staple::ParameterRing::Style::hairline);
     CHECK (ring.getColour() == colour::text2);
     CHECK (dial.getIdealSize() <= laneSize);
+}
+
+TEST_CASE ("Themed handle cards use the same surface and border as knob readouts")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::Component owner;
+    const juce::Colour surface { 0xff182e26 };
+    owner.setColour (staple::LookAndFeel::fillId, surface);
+    owner.setColour (staple::LookAndFeel::accentId, colour::greenAccent);
+    const auto paint = [&] (bool handle, juce::Colour accent = {}) {
+        return harness::paintImage (150, 70, [&] (juce::Graphics& g) {
+            g.fillAll (colour::bg0);
+            const juce::Rectangle<float> box { 10, 10, 125, 43 };
+            if (handle)
+                staple::drawReadoutCard (g, box, "Threshold", "-18 dB", false, &owner);
+            else
+                staple::drawReadoutCardBackground (g, box, owner, accent);
+        });
+    };
+    const auto handle = paint (true);
+    const auto knob = paint (false);
+    const auto frozen = paint (false, colour::freeze);
+    CHECK (distance (handle.getPixelAt (16, 30), surface) < 2);
+    CHECK (distance (handle.getPixelAt (10, 30), knob.getPixelAt (10, 30)) < 2);
+    CHECK (distance (frozen.getPixelAt (10, 30), knob.getPixelAt (10, 30)) > 5);
 }
 
 TEST_CASE ("The light Knob Readout is a light chip with dark text; the standard one stays dark")
@@ -262,6 +289,7 @@ TEST_CASE ("Outer ring hover highlights the hairline without changing the knob f
     staple::Knob dial (refined::small, "Gain");
     dial.setLook (staple::Knob::Look::refined);
     staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setVisible (true);
     ring.setStyle (staple::ParameterRing::Style::hairline);
     dial.setSize (dial.getIdealSize(), dial.getIdealSize());
     const auto centre = dial.getFaceCentre();
@@ -281,4 +309,131 @@ TEST_CASE ("Outer ring hover highlights the hairline without changing the knob f
             }
     CHECK (changedFace == 0);
     CHECK (changedLane > 20);
+}
+
+TEST_CASE ("Dropdowns keep a transparent window around the themed surface")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& look = host.editor->getLookAndFeel();
+    // JUCE pre-fills the whole menu white if this colour is opaque.
+    CHECK_FALSE (look.findColour (juce::PopupMenu::backgroundColourId).isOpaque());
+    for (auto fill : { colour::graphite, colour::refinedFaceMid })
+    {
+        look.setColour (staple::LookAndFeel::fillId, fill);
+        const auto image = harness::paintImage (144, 96, [&look] (juce::Graphics& g) { look.drawPopupMenuBackground (g, 144, 96); });
+        if (juce::Desktop::canUseSemiTransparentWindows())
+            for (int x : { 0, 143 })
+                for (int y : { 0, 95 })
+                    CHECK (image.getPixelAt (x, y).isTransparent());
+        CHECK (image.getPixelAt (72, 88).isOpaque());
+        const auto tinted = colour::graphite.interpolatedWith (fill, 0.55f);
+        CHECK (distance (image.getPixelAt (72, 88), tinted) < 4);
+    }
+}
+
+TEST_CASE ("Only a refined knob notifies its owner on face hover and ring input lights the ring separately")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob dial (refined::small, "Gain");
+    host.editor->addAndMakeVisible (dial);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    int changes = 0;
+    dial.onLitChange = [&changes] { ++changes; };
+    auto source = juce::Desktop::getInstance().getMainMouseSource();
+    auto mouseEvent = [&] (juce::Point<float> at, juce::ModifierKeys mods) {
+        return juce::MouseEvent (source, at, mods, {}, {}, {}, {}, {}, &dial, &dial, juce::Time::getCurrentTime(), at,
+                                 juce::Time::getCurrentTime(), 0, false);
+    };
+
+    // Standard: the pointer over the face lights it, but the owner hears nothing.
+    auto face = dial.getFaceCentre();
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 0);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (! dial.isLit());
+    CHECK (changes == 0);
+
+    // Refined: it tells the owner as it lights and as it goes out, and only on that change.
+    dial.setLook (staple::Knob::Look::refined);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    face = dial.getFaceCentre();
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == 1);
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (changes == 1);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (! dial.isLit());
+    CHECK (changes == 2);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK (changes == 2);
+
+    // Ring and face are separate targets.
+    staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+    ring.setVisible (true);
+    ring.setStyle (staple::ParameterRing::Style::hairline);
+    dial.setBounds (40, 40, dial.getIdealSize(), dial.getIdealSize());
+    face = dial.getFaceCentre();
+    const auto onRing = face.translated (0.0f, -(refined::small / 2.0f + refined::ringOffset));
+    REQUIRE (dial.isOnRing (onRing));
+    dial.mouseDown (mouseEvent (onRing, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+    CHECK (dial.isRingLit());
+    CHECK_FALSE (dial.isLit());
+    dial.mouseUp (mouseEvent (onRing, {}));
+    dial.mouseExit (mouseEvent (onRing, {}));
+    CHECK_FALSE (dial.isRingLit());
+    CHECK_FALSE (dial.isLit());
+    const auto afterRelease = changes;
+    dial.mouseEnter (mouseEvent (face, {}));
+    CHECK (dial.isLit());
+    CHECK (changes == afterRelease + 1);
+    dial.setLook (staple::Knob::Look::standard);
+    dial.mouseExit (mouseEvent (face, {}));
+    CHECK_FALSE (dial.isLit());
+    CHECK (changes == afterRelease + 1);
+    host.editor->removeChildComponent (&dial);
+}
+
+TEST_CASE ("Popup menu selection is quieter than hover and inactive rows stay clear")
+{
+    harness::OpenEditor<TestProcessor> host;
+    auto& look = host.editor->getLookAndFeel();
+    const auto rowAlpha = [&] (bool active, bool hovered, bool selected) {
+        return harness::paintImage (160, 30, [&] (juce::Graphics& g) {
+            look.drawPopupMenuItem (g, { 0, 0, 160, 30 }, false, active, hovered, selected, false, "Clean", {}, nullptr, nullptr);
+        }).getPixelAt (125, 15).getAlpha();
+    };
+    CHECK (rowAlpha (true, false, false) == 0);
+    CHECK (rowAlpha (true, false, true) > 0);
+    CHECK (rowAlpha (true, false, true) < rowAlpha (true, true, false));
+    CHECK (rowAlpha (false, true, true) == 0);
+}
+
+TEST_CASE ("A refined knob has an exact ideal size round its end dots, outside a hairline or lane ring, and a ring's colour follows its style until set")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob standard (refined::small, "Gain");
+    CHECK (standard.getIdealSize() == 96);
+    staple::Knob dial (refined::small, "Gain");
+    dial.setLook (staple::Knob::Look::refined);
+    CHECK (dial.getIdealSize() == 72);
+    staple::Knob medium (refined::medium, "Gain");
+    medium.setLook (staple::Knob::Look::refined);
+    CHECK (medium.getIdealSize() == 108);
+    staple::Knob wheel (refined::wheel, "Gain");
+    wheel.setLook (staple::Knob::Look::refined);
+    CHECK (wheel.getIdealSize() == 184);
+    {
+        staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+        ring.setStyle (staple::ParameterRing::Style::hairline);
+        CHECK (dial.getIdealSize() == 88);
+        CHECK (ring.getColour() == colour::refinedRing);
+        ring.setStyle (staple::ParameterRing::Style::lane);
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+    }
+    CHECK (dial.getIdealSize() == 72);
 }

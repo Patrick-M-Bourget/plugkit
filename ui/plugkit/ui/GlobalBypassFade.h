@@ -7,6 +7,8 @@
 
 #include <atomic>
 
+namespace juce { class Component; }
+
 namespace plugkit::ui
 {
 
@@ -17,6 +19,19 @@ namespace plugkit::ui
 class GlobalBypassFade
 {
 public:
+    // Meter and graph painters can follow the host editor without including the editor shell.
+    // An unhosted control (such as a catalogue study) stays active.
+    static float signalActivity (const juce::Component& child);
+    template <typename Paint>
+    static void paintSignal (const juce::Component& child, juce::Graphics& g, Paint&& draw)
+    {
+        const float alpha = signalActivity (child);
+        if (alpha <= 0.0f) return;
+        if (alpha < 1.0f) g.beginTransparencyLayer (alpha);
+        draw();
+        if (alpha < 1.0f) g.endTransparencyLayer();
+    }
+
     // Under Global Bypass, the share of their own alphas what shows the plugin's work keeps.
     static constexpr float scale = staple::tokens::motion::globalBypassScale;
 

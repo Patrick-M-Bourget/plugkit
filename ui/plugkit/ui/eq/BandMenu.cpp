@@ -35,15 +35,16 @@ juce::PopupMenu slopeMenu (BandEditing& edit, const std::vector<int>& slots)
     const auto shared = [&] (auto&& appliesTo, auto&& hasValue) {
         return any (appliesTo) && std::all_of (bands.begin(), bands.end(), [&] (const DisplayBand& b) { return ! appliesTo (b) || hasValue (b); });
     };
-    // The Slope parameter is continuous: a listed value is ticked only where every Band exactly equals it.
+    // The Slope parameter is continuous: a listed value is ticked where every Band holds it, within its parameter's round trip.
     const auto withSlope = [] (const DisplayBand& b) { return hasSlope (b.eq.shape); };
     const auto cut = [] (const DisplayBand& b) { return isCut (b.eq.shape); };
     juce::PopupMenu slopes;
     for (double slope : listedSlopes)
         slopes.addItem (valueText::slope (slope),
                         true,
-                        shared (withSlope, [slope] (const DisplayBand& b) { return ! isBrickwall (b) && juce::exactlyEqual (b.eq.slope, slope); }),
+                        shared (withSlope, [slope] (const DisplayBand& b) { return ! isBrickwall (b) && ! differs (b.eq.slope, slope); }),
                         [&edit, slots, slope] { edit.setSlope (slots, slope); });
+    if (! slots.empty() && edit.parameters().isDetector (slots.front())) return slopes;
     slopes.addItem ("Brickwall", any (cut), shared (cut, isBrickwall), [&edit, slots] { edit.setBrickwall (slots); });
     return slopes;
 }
@@ -66,6 +67,27 @@ juce::PopupMenu BandMenu::build() const
     const bool anyMovable = std::any_of (slots.begin(), slots.end(), [&] (int slot) { return edit.canChangeShape (slot); });
     const bool anyDeletable = std::any_of (slots.begin(), slots.end(), [&] (int slot) { return edit.canDelete (slot); });
 
+    if (parameters.detectorOnly())
+    {
+        if (! slots.empty())
+        {
+            const bool off = ! any ([] (const DisplayBand& b) { return ! b.eq.bypass; });
+            menu.addItem (off ? "Enable" : "Bypass", [&edit, slots, off] { edit.setBypass (slots, ! off); });
+            if (slots.size() == 1 && anyMovable)
+            {
+                juce::PopupMenu shapes;
+                for (const auto shape : BandParameters::detectorShapes)
+                    shapes.addItem (shapeNames()[static_cast<int> (shape)], true, bands.front().eq.shape == shape,
+                                    [&edit, slots, shape] { edit.setShape (slots, shape); });
+                menu.addSubMenu ("Shape", shapes);
+            }
+            if (slots.size() == 1 && parameters.find (slots.front(), field::slope))
+                menu.addSubMenu ("Slope", slopeMenu (editing, selection));
+        }
+        if (selectAll) menu.addItem ("Select All", selectAll);
+        return menu;
+    }
+
     // Paste, with the Bands on the clipboard that fit into the free Band Slots.
     const auto pasted = clipboardBands (format, clipboard);
     const auto toPaste = static_cast<int> (pasted.size());
@@ -79,10 +101,13 @@ juce::PopupMenu BandMenu::build() const
 
     if (! bands.empty())
     {
+        // Group commands act on the entire selection. Never change an inactive band silently.
+        const bool editable = ! any ([] (const DisplayBand& b) { return b.eq.bypass; });
+        const bool dynamicsEditable = editable && ! any ([] (const DisplayBand& b) { return b.dynamicsBypass && b.dynamicRange != 0.0; });
         const bool allBypassed = ! any ([] (const DisplayBand& b) { return ! b.eq.bypass; });
         const bool anyBypassable = std::any_of (slots.begin(), slots.end(), [&] (int slot) { return parameters.find (slot, field::bypass) != nullptr; });
         menu.addItem (allBypassed ? "Remove Bypass" : "Bypass", anyBypassable, false, [&edit, slots, allBypassed] { edit.setBypass (slots, ! allBypassed); });
-        menu.addItem ("Invert Gain", any ([] (const DisplayBand& b) { return hasGain (b.eq.shape); }), false, [&edit, slots] { edit.invertGain (slots); });
+        menu.addItem ("Invert Gain", dynamicsEditable && any ([] (const DisplayBand& b) { return hasGain (b.eq.shape); }), false, [&edit, slots] { edit.invertGain (slots); });
         if (parameters.find (slots.front(), field::dynamicRange) != nullptr)
         {
             // A Shape with dynamics whose every dynamics setting is already its default has nothing to clear.
@@ -96,7 +121,7 @@ juce::PopupMenu BandMenu::build() const
                     return extra.dynamics && differs (parameters.value (slot, extra.name, extra.defaultValue), extra.defaultValue);
                 });
             });
-            menu.addItem ("Clear Dynamics", toClear, false, [&edit, slots] { edit.clearDynamics (slots); });
+            menu.addItem ("Clear Dynamics", dynamicsEditable && toClear, false, [&edit, slots] { edit.clearDynamics (slots); });
         }
 
         menu.addSeparator();
@@ -107,9 +132,9 @@ juce::PopupMenu BandMenu::build() const
             shapes.addItem (shapeNames()[i], true, shared (all, [shape] (const DisplayBand& b) { return b.eq.shape == shape; }),
                             [&edit, slots, shape] { edit.setShape (slots, shape); });
         }
-        menu.addSubMenu ("Shape", shapes, anyMovable);
+        menu.addSubMenu ("Shape", shapes, editable && anyMovable);
 
-        menu.addSubMenu ("Slope", slopeMenu (editing, selection), any ([] (const DisplayBand& b) { return hasSlope (b.eq.shape); }));
+        menu.addSubMenu ("Slope", slopeMenu (editing, selection), editable && any ([] (const DisplayBand& b) { return hasSlope (b.eq.shape); }));
 
         juce::PopupMenu placements;
         for (int i = 0; i < placementNames().size(); ++i)
@@ -120,7 +145,7 @@ juce::PopupMenu BandMenu::build() const
                                 shared (all, [placement] (const DisplayBand& b) { return b.eq.placement == placement; }),
                                 [&edit, slots, placement] { edit.setPlacement (slots, placement); });
         }
-        menu.addSubMenu ("Stereo Placement", placements, stereoPlacementAvailable && anyMovable);
+        menu.addSubMenu ("Stereo Placement", placements, editable && stereoPlacementAvailable && anyMovable);
 
         menu.addSeparator();
         const auto copy = [&edit, slots, toClipboard = copyToClipboard, format = format] { toClipboard (copiedText (format, edit, slots)); };
@@ -135,7 +160,7 @@ juce::PopupMenu BandMenu::build() const
         }));
         const int splits = std::min (toSplit, editing.freeSlots());
         menu.addItem (splits > 0 && splits < toSplit ? "Split (" + juce::String (splits) + " of " + juce::String (toSplit) + ")" : juce::String ("Split"),
-                      stereoPlacementAvailable && splits > 0,
+                      editable && stereoPlacementAvailable && splits > 0,
                       false,
                       [&edit, slots, selectLefts = select] { selectLefts (edit.split (slots)); });
         menu.addSeparator();

@@ -21,9 +21,18 @@ if(TARGET plugkit-ui)
         $<TARGET_PROPERTY:plugkit-ui,INTERFACE_INCLUDE_DIRECTORIES>)
 endif()
 
+# Optional suite check. A normal kit build and plugin consumers never build another host.
+if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS AND TARGET juce::juce_audio_processors)
+    add_executable(plugkit_vst3_recall_check EXCLUDE_FROM_ALL src/Vst3RecallCheck.cpp)
+    target_compile_definitions(plugkit_vst3_recall_check PRIVATE
+        JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(plugkit_vst3_recall_check PRIVATE
+        juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
+endif()
+
 # bleed-render: the drum-bleed offline render command. Renders the seeded fixture into 32-bit float
 # WAVs with a reproducibility manifest; verifies a directory against its manifest. Plain C++20, no JUCE.
-if(TARGET plugkit::dsp)
+if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS AND TARGET plugkit::dsp)
     add_executable(bleed-render bleed-render/BleedRender.cpp)
     target_link_libraries(bleed-render PRIVATE plugkit::dsp)
     target_include_directories(bleed-render PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)

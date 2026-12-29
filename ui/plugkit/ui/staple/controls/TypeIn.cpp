@@ -47,7 +47,12 @@ std::unique_ptr<juce::TextEditor> makeTypeInField (const juce::String& title, co
     field->setColour (juce::TextEditor::focusedOutlineColourId, colour::line3);
     field->setColour (juce::TextEditor::textColourId, colour::text1);
     field->setText (text, false);
-    field->onFocusLost = std::move (onCancel);
+    // JUCE can deliver a queued focus loss after Enter or Escape has
+    // detached this field and the same control has begun a new edit.
+    field->onFocusLost = [safe = juce::Component::SafePointer<juce::TextEditor> (field.get()), cancel = std::move (onCancel)] {
+        if (safe != nullptr && safe->getParentComponent() != nullptr && cancel)
+            cancel();
+    };
     return field;
 }
 

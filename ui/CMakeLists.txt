@@ -29,143 +29,185 @@ juce_add_binary_data(plugkit-ui-fonts
         ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/manrope-semibold.ttf
         ${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/manrope-bold.ttf)
 
-# An interface library, as JUCE's modules are: its sources compile into each target that links it, with that
-# target's JUCE configuration, so a plugin links one copy of JUCE and of plugkit-ui. Link it from one target per
-# executable (the plugin's). One source per line, sorted.
+# Each module owns its sources exactly once. As with JUCE, they compile with the final
+# target's flags. Link the desired module privately on the plugin, never on its wrappers
+# or test consumers. The full plugkit::ui target remains available to existing clients.
+function(_plugkit_ui_module name)
+    add_library(plugkit-ui-${name} INTERFACE)
+    add_library(plugkit::ui_${name} ALIAS plugkit-ui-${name})
+    list(TRANSFORM ARGN PREPEND "plugkit/ui/")
+    target_sources(plugkit-ui-${name} INTERFACE ${ARGN})
+endfunction()
+
+_plugkit_ui_module(core
+    ABCompare.cpp
+    Accessibility.cpp
+    CompareGroup.cpp
+    EditHistory.cpp
+    EditorShell.cpp
+    EditorTick.cpp
+    FooterPopoverFrame.cpp
+    FooterReadout.cpp
+    FooterSelector.cpp
+    GlobalBypassFade.cpp
+    HeaderBar.cpp
+    HeaderBypass.cpp
+    HelpStrip.cpp
+    KeyboardControl.cpp
+    KeyboardSlider.cpp
+    MeterLabel.cpp
+    MeterNumber.cpp
+    OutputMeter.cpp
+    OutputParameters.cpp
+    OutputPopover.cpp
+    OutputReadout.cpp
+    ParameterTable.cpp
+    PeakMeter.cpp
+    PluginFooter.cpp
+    PopoverSlider.cpp
+    PresetBar.cpp
+    PresetBrowser.cpp
+    PresetLibrary.cpp
+    PresetSettings.cpp
+    Session.cpp
+    SetTogether.cpp
+    UiScaleMenu.cpp
+    UserSettings.cpp
+    ValueText.cpp
+    ViewSwitch.cpp
+    display/DisplayGeometry.cpp
+    staple/Accessibility.cpp
+    staple/Fonts.cpp
+    staple/Help.cpp
+    staple/Icons.cpp
+    staple/LookAndFeel.cpp
+    staple/Painting.cpp
+    staple/TipWatchdog.cpp
+    staple/TooltipWindow.cpp
+    staple/WindowBackground.cpp
+    staple/controls/ChoiceChip.cpp
+    staple/controls/ControlStrip.cpp
+    staple/controls/DragHandle.cpp
+    staple/controls/HandlePainting.cpp
+    staple/controls/IconButton.cpp
+    staple/controls/Knob.cpp
+    staple/controls/KnobTooltip.cpp
+    staple/controls/LabelledKnob.cpp
+    staple/controls/LevelRing.cpp
+    staple/controls/Overlay.cpp
+    staple/controls/ParameterRing.cpp
+    staple/controls/ParseValue.cpp
+    staple/controls/PillButton.cpp
+    staple/controls/Popover.cpp
+    staple/controls/PowerToggle.cpp
+    staple/controls/SectionTab.cpp
+    staple/controls/SegmentedSwitch.cpp
+    staple/controls/SlideOutPanel.cpp
+    staple/controls/TextChip.cpp
+    staple/controls/Tween.cpp
+    staple/controls/TypeIn.cpp
+    staple/controls/Wheel.cpp)
+target_include_directories(plugkit-ui-core INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_features(plugkit-ui-core INTERFACE cxx_std_20)
+target_link_libraries(plugkit-ui-core INTERFACE
+    plugkit-ui-fonts plugkit::dsp juce::juce_gui_basics juce::juce_audio_processors
+    juce::juce_dsp juce::juce_data_structures)
+
+_plugkit_ui_module(display
+    display/CachedGradientFill.cpp
+    display/DisplayFades.cpp
+    display/EdgeFadeLayer.cpp
+    display/GridLayer.cpp)
+target_link_libraries(plugkit-ui-display INTERFACE plugkit::ui_core)
+
+_plugkit_ui_module(spectrum
+    AnalyzerSpectrum.cpp)
+target_link_libraries(plugkit-ui-spectrum INTERFACE plugkit::ui_display)
+
+_plugkit_ui_module(frequency
+    display/AnalyzerLayer.cpp
+    eq/BandClipboard.cpp
+    eq/BandEditing.cpp
+    eq/BandMenu.cpp
+    eq/BandPanel.cpp
+    eq/BandParameters.cpp
+    eq/CurvesLayer.cpp
+    eq/DetectionRangeBar.cpp
+    eq/DynamicRangeRing.cpp
+    eq/EqDisplay.cpp
+    eq/GhostLayer.cpp
+    eq/HandlesLayer.cpp
+    eq/HoverCard.cpp
+    eq/ShapeIcon.cpp
+    staple/controls/EdgeSelector.cpp
+    staple/controls/RangeBar.cpp
+    staple/controls/RangeRing.cpp)
+target_link_libraries(plugkit-ui-frequency INTERFACE plugkit::ui_spectrum)
+
+_plugkit_ui_module(eq
+    AnalyzerPopover.cpp
+    display/DisplayRange.cpp
+    eq/DynamicsSection.cpp
+    staple/controls/CyclingRow.cpp
+    staple/controls/DisplayRangeChip.cpp)
+target_link_libraries(plugkit-ui-eq INTERFACE plugkit::ui_frequency)
+
+_plugkit_ui_module(dynamics
+    GainReductionMeter.cpp
+    LevelGraph.cpp
+    ThresholdLine.cpp
+    TransferCurveGraph.cpp
+    staple/controls/EnvelopeInset.cpp
+    staple/controls/HeroControl.cpp
+    staple/controls/HeroRow.cpp)
+target_link_libraries(plugkit-ui-dynamics INTERFACE plugkit::ui_frequency)
+
+_plugkit_ui_module(time
+    DuckBand.cpp
+    FieldFloor.cpp
+    TimeEffectView.cpp)
+target_link_libraries(plugkit-ui-time INTERFACE plugkit::ui_frequency)
+
+_plugkit_ui_module(delay
+    DelayVisualizer.cpp
+    KeyMeter.cpp
+    TapLane.cpp)
+target_link_libraries(plugkit-ui-delay INTERFACE plugkit::ui_time)
+
+_plugkit_ui_module(reverb
+    DecayResponse.cpp
+    ReverbVisualizer.cpp)
+target_link_libraries(plugkit-ui-reverb INTERFACE plugkit::ui_time)
+
+_plugkit_ui_module(limiter
+    LimiterDisplay.cpp
+    LimiterStrip.cpp
+    LoudnessMeter.cpp
+    LoudnessPanel.cpp
+    PeakHistoryGraph.cpp
+    QualityPopover.cpp
+    VuMeter.cpp
+    staple/controls/LinkedDrag.cpp)
+target_link_libraries(plugkit-ui-limiter INTERFACE plugkit::ui_display)
+
+# The Gallery and library tests exercise the whole catalogue, including these standalone
+# components. Keep the direct include property for consumers that need headers only.
 add_library(plugkit-ui INTERFACE)
 add_library(plugkit::ui ALIAS plugkit-ui)
-target_sources(plugkit-ui INTERFACE
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ABCompare.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Accessibility.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerPopover.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicsSection.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DetectionRangeBar.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/QualityPopover.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DelayVisualizer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ReverbVisualizer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterStrip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LimiterDisplay.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/AnalyzerSpectrum.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/CompareGroup.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DuckBand.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditHistory.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditorShell.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/EditorTick.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FieldFloor.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterPopoverFrame.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterAdvanced.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBypass.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterSelector.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/FooterReadout.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PluginFooter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GainReductionMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/GlobalBypassFade.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HeaderBar.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/HelpStrip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardControl.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyboardSlider.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/KeyMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LevelGraph.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LoudnessMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LoudnessPanel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PeakMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterLabel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/MeterNumber.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputParameters.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputPopover.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/OutputReadout.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PeakHistoryGraph.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PopoverSlider.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetBar.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetBrowser.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetLibrary.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/PresetSettings.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/Session.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ParameterTable.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/SetTogether.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ThresholdLine.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TapLane.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/LoopFilterResponse.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/DecayResponse.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TimeEffectView.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/TransferCurveGraph.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UiScaleMenu.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ViewSwitch.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/UserSettings.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/ValueText.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/AnalyzerLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/CachedGradientFill.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayFades.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayGeometry.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/DisplayRange.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/EdgeFadeLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/display/GridLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandClipboard.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandEditing.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandMenu.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandPanel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/BandParameters.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/CurvesLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/DynamicRangeRing.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/EqDisplay.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/GhostLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HandlesLayer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/HoverCard.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/eq/ShapeIcon.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Accessibility.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Fonts.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Help.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Icons.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/LookAndFeel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/Painting.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/TipWatchdog.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/TooltipWindow.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/WindowBackground.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ChoiceChip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlSlab.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlGroups.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DisplayTray.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/EnvelopeInset.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DisplayRangeChip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/MenuChip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/LinkedDrag.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/DragHandle.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/EdgeSelector.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/HandlePainting.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/HeroControl.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/FaderColumn.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/IconButton.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Knob.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/KnobTooltip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/LabelledKnob.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/LevelRing.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Overlay.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ParameterRing.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ParseValue.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/PillButton.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Popover.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/RangeBar.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/RangeRing.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SegmentedSwitch.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SectionIcons.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SectionTab.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ControlStrip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/CyclingRow.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ViewSelector.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/HeroRow.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SlideOutPanel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/TextChip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Tween.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/TypeIn.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/Wheel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/ArcSlider.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/KnobSideButtons.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/PowerToggle.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/SplitReadout.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/plugkit/ui/staple/controls/TapLabel.cpp
-)
 target_include_directories(plugkit-ui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_features(plugkit-ui INTERFACE cxx_std_20)
-# juce_dsp for the Analyzer's FFT: a consumer that fetched JUCE has it. plugkit-dsp for the Output Level.
-target_link_libraries(plugkit-ui INTERFACE plugkit-ui-fonts plugkit::dsp juce::juce_gui_basics juce::juce_audio_processors juce::juce_dsp juce::juce_data_structures)
+target_link_libraries(plugkit-ui INTERFACE
+    plugkit::ui_eq plugkit::ui_dynamics plugkit::ui_delay plugkit::ui_reverb plugkit::ui_limiter)
+target_sources(plugkit-ui INTERFACE
+    plugkit/ui/DetectionHandles.cpp
+    plugkit/ui/FooterAdvanced.cpp
+    plugkit/ui/LoopFilterResponse.cpp
+    plugkit/ui/staple/controls/ArcSlider.cpp
+    plugkit/ui/staple/controls/ControlGroups.cpp
+    plugkit/ui/staple/controls/ControlSlab.cpp
+    plugkit/ui/staple/controls/DisplayTray.cpp
+    plugkit/ui/staple/controls/FaderColumn.cpp
+    plugkit/ui/staple/controls/KnobSideButtons.cpp
+    plugkit/ui/staple/controls/SectionIcons.cpp
+    plugkit/ui/staple/controls/SplitReadout.cpp
+    plugkit/ui/staple/controls/TapLabel.cpp
+    plugkit/ui/staple/controls/ViewSelector.cpp)
