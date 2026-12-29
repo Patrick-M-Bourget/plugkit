@@ -602,3 +602,21 @@ TEST_CASE ("A bundled Factory Preset with no group is found by its name alone, a
     CHECK (presets[0].hint == "Try: anything.");
     CHECK (presets[0].data == bundled::defaultData);
 }
+
+TEST_CASE ("Presets and folders list in number order: 2 before 10, and a Factory group keeps the plugin's order")
+{
+    Folder user;
+    for (const auto* name : { "Take 10", "Take 2", "Take 1", "Kit 10/Snare", "Kit 9/Kick" })
+        writePreset (user.folder.getChildFile (juce::String (name) + fileExtension));
+    const PresetLibrary library (configWithFactoryPresets ({ { "Preset 10", "", "" }, { "Preset 9", "", "" }, { "Mix 10", "Vocals", "" }, { "Mix 2", "Vocals", "" } }), user.folder);
+
+    CHECK (namesAndFolders (library.listing())
+           == juce::StringArray ({ "Factory: Preset 9", "Factory: Preset 10", "Factory/Vocals: Mix 10", "Factory/Vocals: Mix 2",
+                                   "User: Take 1", "User: Take 2", "User: Take 10", "User/Kit 9: Kick", "User/Kit 10: Snare" }));
+    CHECK (library.userSubfolders() == std::vector<juce::String> { "User/Kit 9", "User/Kit 10" });
+
+    juce::StringArray files;
+    for (const auto& file : library.userPresets())
+        files.add (file.getRelativePathFrom (user.folder).replaceCharacter ('\\', '/').upToLastOccurrenceOf (fileExtension, false, false));
+    CHECK (files == juce::StringArray ({ "Take 1", "Take 2", "Take 10", "Kit 9/Kick", "Kit 10/Snare" }));
+}
