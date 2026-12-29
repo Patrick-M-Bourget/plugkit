@@ -394,6 +394,20 @@ TEST_CASE ("The true-peak estimator reads a constant as itself, under a floor th
     CHECK (window[3] == 6.0);
 }
 
+TEST_CASE ("The true-peak floor includes every tap and equality uses the bound")
+{
+    const auto& estimator = truepeak::estimator();
+    std::array<double, truepeak::Estimator::taps> window {};
+    const double bound = 0.25 * estimator.mostReading();
+    for (auto& sample : window)
+    {
+        sample = -0.25;
+        CHECK (estimator.peak (window.data(), bound) == bound);
+        CHECK (estimator.peak (window.data(), std::nextafter (bound, 0.0)) == estimator.peak (window.data(), 0.0));
+        sample = 0.0;
+    }
+}
+
 TEST_CASE ("The true-peak meter reads the loudest prepared channel, and reset forgets its history")
 {
     truepeak::Meter meter;

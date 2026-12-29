@@ -125,14 +125,34 @@ private:
     void accumulate (Side& side, ConstAudioBlock audio, EndStep&& endStep)
     {
         const int measured = std::min (audio.numChannels, static_cast<int> (side.states.size()));
-        for (int i = 0; i < audio.numSamples; ++i)
+        for (int i = 0; i < audio.numSamples;)
         {
-            for (int ch = 0; ch < measured; ++ch)
+            const int n = std::min (audio.numSamples - i, stepSamples - side.count);
+            const int end = i + n;
+            if (measured == 2)
             {
-                const double y = side.states[static_cast<std::size_t> (ch)].process (weighting, static_cast<double> (audio.channels[ch][i]));
-                side.sum += y * y;
+                // Keep both filter histories local for a stereo run. Accumulate
+                // left then right for each frame, just as in the general path.
+                auto left = side.states[0], right = side.states[1];
+                for (; i < end; ++i)
+                {
+                    const double l = left.process (weighting, audio.channels[0][i]);
+                    const double r = right.process (weighting, audio.channels[1][i]);
+                    side.sum += l * l;
+                    side.sum += r * r;
+                }
+                side.states[0] = left;
+                side.states[1] = right;
             }
-            if (++side.count == stepSamples)
+            else
+                for (; i < end; ++i)
+                    for (int ch = 0; ch < measured; ++ch)
+                    {
+                        const double y = side.states[static_cast<std::size_t> (ch)].process (weighting, audio.channels[ch][i]);
+                        side.sum += y * y;
+                    }
+            side.count += n;
+            if (side.count == stepSamples)
             {
                 endStep (measured > 0 ? side.sum / (static_cast<double> (stepSamples) * measured) : 0.0);
                 side.sum = 0.0;

@@ -295,3 +295,23 @@ TEST_CASE ("Measured Auto Gain glide after one block of 40 steps: only its last 
     autoGain.measureOutput ({ lastPointers, 2, 4800 });
     CHECK_THAT (autoGain.correctionDb(), WithinAbs (aim * (1.0 - std::exp (-3.3)), 1.0e-9));
 }
+
+TEST_CASE ("Measured Auto Gain preserves independent stereo histories across steps and partial blocks")
+{
+    // Duplicate the stereo pair so the general path sees the same mean square.
+    // Drive each channel with different input and output to expose state swaps.
+    MeasuredAutoGain stereo, reference;
+    stereo.prepare (sampleRate, 2, 2);
+    reference.prepare (sampleRate, 4, 4);
+    const auto noise = test::pinkNoise (4, 10000, -20.0, 23);
+    for (int n : { 4799, 2, 16, 10000, 1, 511, 4800 })
+    {
+        const float* in[] { noise[0].data(), noise[1].data(), noise[0].data(), noise[1].data() };
+        const float* out[] { noise[2].data(), noise[3].data(), noise[2].data(), noise[3].data() };
+        stereo.measureInput ({ in, 2, n });
+        stereo.measureOutput ({ out, 2, n });
+        reference.measureInput ({ in, 4, n });
+        reference.measureOutput ({ out, 4, n });
+        CHECK_THAT (stereo.correctionDb(), WithinAbs (reference.correctionDb(), 1.0e-10));
+    }
+}
