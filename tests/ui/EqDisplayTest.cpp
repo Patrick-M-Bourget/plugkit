@@ -9,6 +9,9 @@
 #include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
+#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/Accessibility.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -403,6 +406,93 @@ TEST_CASE ("Stacked detector handles cycle without editing and the keyboard card
     REQUIRE (host.press (juce::KeyPress (juce::KeyPress::spaceKey)));
     CHECK_FALSE (params.read (1).eq.bypass);
     CHECK (params.read (2).eq.bypass);
+}
+
+TEST_CASE ("EQ display edges: a Band is spoken as Shape, Frequency, Gain if it has one, Q, then Bypassed and Dynamic Band")
+{
+    Host host;
+    host.set ("low_cut", 1000.0f);
+    host.settle();
+    const auto& lowCut = host.parameter ("low_cut");
+    const auto lowCutSpoken = plugkit::ui::accessibility::spokenValue (lowCut, lowCut.getValue());
+    CHECK (host.display().spokenBand (1)
+           == eq::shapeNames()[static_cast<int> (plugkit::Shape::LowCut)] + ", " + lowCutSpoken);
+
+    host.set ("band2_in_use", 1.0f);
+    host.set ("band2_shape", 0.0f);
+    host.set ("band2_gain", 3.5f);
+    host.set ("band2_frequency", 1000.0f);
+    host.set ("band2_q", 1.0f);
+    host.settle();
+    const auto& frequency = host.parameter ("band2_frequency");
+    const auto& gain = host.parameter ("band2_gain");
+    const auto& q = host.parameter ("band2_q");
+    const auto bell = eq::shapeNames()[0] + ", "
+                      + plugkit::ui::accessibility::spokenValue (frequency, frequency.getValue()) + ", "
+                      + plugkit::ui::accessibility::spokenValue (gain, gain.getValue()) + ", Q "
+                      + plugkit::ui::accessibility::spokenValue (q, q.getValue());
+    CHECK (host.display().spokenBand (2) == bell);
+
+    host.set ("band2_bypass", 1.0f);
+    host.settle();
+    CHECK (host.display().spokenBand (2) == bell + ", Bypassed");
+
+    host.set ("band2_dynamic_range", -6.0f);
+    host.settle();
+    CHECK (host.display().spokenBand (2) == bell + ", Bypassed, Dynamic Band");
+}
+
+TEST_CASE ("EQ display edges: a right-click selects a Band outside the selection alone, keeps one inside it, and the ghost Bell hides over a handle and with every slot in use")
+{
+    Host host;
+    host.set ("band2_in_use", 1.0f);
+    host.set ("band3_in_use", 1.0f);
+    host.set ("band2_frequency", 100.0f);
+    host.set ("band3_frequency", 5000.0f);
+    host.set ("band2_gain", 0.0f);
+    host.set ("band3_gain", 0.0f);
+    host.settle();
+
+    // A Band outside the selection becomes the selection alone.
+    host.display().selectBand (2);
+    host.display().rightClickAt (host.handle (3));
+    CHECK (host.display().selection() == std::set<int> { 3 });
+
+    // A Band inside the selection keeps it.
+    host.display().grabKeyboardFocus();
+    host.press (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
+    host.settle();
+    CHECK (host.display().selection() == std::set<int> { 1, 2, 3 });
+    host.display().rightClickAt (host.handle (2));
+    CHECK (host.display().selection() == std::set<int> { 1, 2, 3 });
+
+    // On empty space the selection is kept and the menu offers Paste and Select All.
+    const auto menu = host.display().rightClickAt ({ 360.0f, 40.0f });
+    CHECK (host.display().selection() == std::set<int> { 1, 2, 3 });
+    std::vector<juce::String> items;
+    for (juce::PopupMenu::MenuItemIterator it (menu, false); it.next();)
+        if (! it.getItem().isSeparator)
+            items.push_back (it.getItem().text);
+    REQUIRE (items.size() == 2);
+    CHECK (items[0].startsWith ("Paste"));
+    CHECK (items[1] == "Select All");
+
+    // The ghost Bell follows the pointer over empty space, and hides over a handle at once.
+    host.display().mouseMove (harness::mouseEvent (host.display(), { 360.0f, 40.0f }));
+    CHECK (host.display().ghost().has_value());
+    host.display().mouseMove (harness::mouseEvent (host.display(), host.handle (2)));
+    CHECK (! host.display().ghost().has_value());
+
+    // With every Band Slot in use it hides, even over empty space.
+    host.set ("band4_in_use", 1.0f);
+    host.set ("band5_in_use", 1.0f);
+    host.set ("band6_in_use", 1.0f);
+    host.settle();
+    host.display().mouseMove (harness::mouseEvent (host.display(), { 360.0f, 40.0f }));
+    auto* card = harness::findChild<eq::HoverCard> (*host.editor);
+    REQUIRE (card != nullptr);
+    REQUIRE (host.settleUntil ([&] { return card->shownSlot() == 0; }));
+    CHECK (! host.display().ghost().has_value());
 }
 
 TEST_CASE ("Page scrolling over a selected EQ band preserves Q and the undo history")
