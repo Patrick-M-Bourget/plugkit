@@ -5,6 +5,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LoudnessMeter.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -221,4 +222,45 @@ TEST_CASE ("The Loudness Meter's snapshot")
     auto& meter = host.showing<LoudnessMeter>();
     REQUIRE (host.settleUntil ([&] { return juce::exactlyEqual (meter.shownReading().shortTerm, -15.3); }));
     harness::writeSnapshot (*host.editor, "loudness-meter");
+}
+
+TEST_CASE ("Loudness Targets keep their stored order, and read as a level with a short name on the chip and a name with a level in the menu")
+{
+    using plugkit::loudness::Target;
+    using plugkit::loudness::infoOf;
+    using plugkit::loudness::targets;
+    using plugkit::ui::loudnessTargetLabels;
+    using plugkit::ui::loudnessTargetNames;
+    using plugkit::ui::loudnessTargetText;
+
+    const auto minus = juce::String::fromUTF8 ("\xe2\x88\x92");
+
+    CHECK (targets.size() == 6);
+    for (int i = 0; i < 6; ++i)
+    {
+        CHECK (targets[i].id == static_cast<Target> (i));
+        CHECK (&infoOf (static_cast<Target> (i)) == &targets[i]);
+    }
+
+    CHECK (loudnessTargetNames() == juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" });
+
+    CHECK (loudnessTargetText (Target::streaming) == minus + "14 (Strm)");
+    CHECK (loudnessTargetText (Target::appleMusic) == minus + "16 (Apple)");
+    CHECK (loudnessTargetText (Target::podcast) == minus + "16 (Pod)");
+    CHECK (loudnessTargetText (Target::broadcast) == minus + "23 (Bcast)");
+    CHECK (loudnessTargetText (Target::loudMaster) == minus + "9 (Loud)");
+    CHECK (loudnessTargetText (Target::off) == "Off");
+
+    CHECK (loudnessTargetText (Target::streaming, true) == "Streaming " + minus + "14");
+    CHECK (loudnessTargetText (Target::appleMusic, true) == "Apple Music " + minus + "16");
+    CHECK (loudnessTargetText (Target::podcast, true) == "Podcast " + minus + "16");
+    CHECK (loudnessTargetText (Target::broadcast, true) == "Broadcast " + minus + "23");
+    CHECK (loudnessTargetText (Target::loudMaster, true) == "Loud master " + minus + "9");
+    CHECK (loudnessTargetText (Target::off, true) == "Off");
+
+    const auto labels = loudnessTargetLabels();
+    CHECK (labels.text (0) == minus + "14 (Strm)");
+    CHECK (labels.item (4) == "Loud master " + minus + "9");
+    CHECK (labels.text (5) == "Off");
+    CHECK (labels.item (5) == "Off");
 }
