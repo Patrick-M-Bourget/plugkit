@@ -19,7 +19,7 @@
 //   high one (250 Hz and 4 kHz by default): the line's gain is its mid gain plus, in parallel, a one-pole low-pass
 //   (low crossover) times the low gain's difference and a one-pole high-pass (high crossover) times the high gain's.
 //   With High Decay at most 1, the gain at every frequency is at most the largest of the three, so every setting
-//   decays. The rates (1 / RT60) glide with plugkit's Smoother, and the gains follow once a run of runSamples.
+//   decays. The rates (1 / RT60) glide with plugkit's Smoother, and the gains interpolate between successive run targets.
 // - Lossless: for Freeze and an Infinite Decay, the loss and the damping glide away: the rates to 0, where each
 //   gain is exactly 1, and the high cut to nothing, so each pass returns exactly what went round and the tail holds.
 //   What goes in is the plugin's to fade.
@@ -233,6 +233,7 @@ public:
     // Every setting where it was last set, at once: no glide. prepare() does this itself.
     void snap()
     {
+        snapGains = true;
         gainsCurrent = false;
         midRate.reset (midRateTarget());
         lowRate.reset (midRateTarget() / lowMultiplier);
@@ -290,6 +291,21 @@ public:
             if (untilRun == 0)
                 startRun();
             --untilRun;
+            if (rampingGains)
+            {
+                if (untilRun == 0)
+                {
+                    gains = gainTargets; // Land exactly, including at unity for lossless feedback.
+                    rampingGains = false;
+                }
+                else
+                    for (std::size_t i = 0; i < reverbTankLines; ++i)
+                    {
+                        gains[i].mid += gainSteps[i].mid;
+                        gains[i].low += gainSteps[i].low;
+                        gains[i].high += gainSteps[i].high;
+                    }
+            }
             const double left = in.channels[0][n];
             const double right = in.numChannels > 1 ? in.channels[1][n] : left;
             double outLeft = 0.0, outRight = 0.0;
@@ -408,9 +424,18 @@ private:
         {
             // -3 L / fs dB-decades a pass for each 1 / RT60: 10^(-3 L / (fs RT60)), exactly 1 at a rate of 0.
             const double perRate = -3.0 * lengths[i].value() / sampleRate;
-            gains[i] = { std::pow (10.0, perRate * midRate.value()), std::pow (10.0, perRate * lowRate.value()),
-                         std::pow (10.0, perRate * highRate.value()) };
+            gainTargets[i] = { std::pow (10.0, perRate * midRate.value()), std::pow (10.0, perRate * lowRate.value()),
+                               std::pow (10.0, perRate * highRate.value()) };
+            // A gain held for a whole run adds sidebands at multiples of the update rate during a glide.
+            // Keep the powers at run rate and spread the change over the samples that follow.
+            gainSteps[i] = { (gainTargets[i].mid - gains[i].mid) / runSamples,
+                             (gainTargets[i].low - gains[i].low) / runSamples,
+                             (gainTargets[i].high - gains[i].high) / runSamples };
         }
+        rampingGains = ! snapGains && gainTargets != gains;
+        if (snapGains)
+            gains = gainTargets;
+        snapGains = false;
     }
 
     double midRateTarget() const { return lossless ? 0.0 : 1.0 / decaySeconds; }
@@ -489,6 +514,8 @@ private:
     struct Gains
     {
         double mid = 1.0, low = 1.0, high = 1.0;
+
+        bool operator== (const Gains&) const = default;
     };
 
     double sampleRate = 48000.0;
@@ -508,7 +535,8 @@ private:
     std::array<Smoother, reverbTankLines> lengths {};
     std::array<double, reverbTankLines> lengthTargets {};
     int untilRun = 0;
-    std::array<Gains, reverbTankLines> gains {};
+    std::array<Gains, reverbTankLines> gains {}, gainTargets {}, gainSteps {};
+    bool snapGains = true, rampingGains = false;
     double highCutMix = 0.0;
 
     DelayLine lines;
