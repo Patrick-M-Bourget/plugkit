@@ -506,6 +506,31 @@ TEST_CASE ("Switching the Gate on or off glides its Gain Reduction in or out, an
     CHECK_FALSE (offAfter[9000]);
 }
 
+TEST_CASE ("The Gate tracks the next quieter peak and silence as louder key samples expire")
+{
+    // A 2:1 expander with matching attack and release lets us follow the expected
+    // reduction directly from the loudest sample in each 1 ms window.
+    const GateSettings gate { .thresholdDb = -12.0, .rangeDb = 48.0, .inverseRatio = 0.5, .attackMs = 0.5,
+                              .releaseMs = 0.5, .holdMs = 0.0, .levelHoldMs = 1.0, .hysteresisDb = 0.0 };
+    Channels key (1, std::vector<float> (512));
+    auto& samples = key.front();
+    for (std::size_t i = 0; i < 320; ++i)
+        samples[i] = (i % 83 == 0) ? -0.5f : 0.125f / static_cast<float> (i + 1);
+    const auto out = gated (on (gate), 48000.0, test::steadyLevel (1, 512, 0.0), &key, DetectionSource::External);
+    const double k = pole (gate.attackMs, 48000.0);
+    double expectedDb = 0.0;
+    for (std::size_t i = 0; i < samples.size(); ++i)
+    {
+        double loudestDb = -std::numeric_limits<double>::infinity();
+        for (auto j = i - std::min<std::size_t> (i, 48); j <= i; ++j)
+            loudestDb = std::max (loudestDb, gainToDecibels (std::abs (static_cast<double> (samples[j]))));
+        const double target = std::clamp (gate.thresholdDb - loudestDb, 0.0, gate.rangeDb);
+        expectedDb = k * expectedDb + (1.0 - k) * target;
+        CAPTURE (i);
+        REQUIRE (std::abs (out.gains[i] - decibelsToGain (-expectedDb)) < 1.0e-6);
+    }
+}
+
 TEST_CASE ("LevelHold is the loudest level over the sample and the window before it, as the window changes")
 {
     std::mt19937 random (7);

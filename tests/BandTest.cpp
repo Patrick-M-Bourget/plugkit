@@ -57,6 +57,46 @@ void runBand (Band& band, std::vector<std::vector<float>>& signal, size_t from, 
 }
 } // namespace
 
+TEST_CASE ("Silent slots keep their live gain clock across a partial run")
+{
+    Band regular, sparse;
+    auto settings = bell (1000.0, 1.0, 1.0);
+    settings.bypass = true;
+    for (auto* band : { &regular, &sparse })
+    {
+        band->prepare (sampleRate, 1);
+        band->setSettings (bell (1000.0, 1.0, 1.0), true);
+        band->setSettings (settings, false);
+    }
+
+    // Keep the gain moving until the bypass fade has finished. Once silent, the
+    // slot still interpolates its last gain endpoints by the host's grid position.
+    auto input = test::noise (1, length * 2, 47);
+    auto skipped = input;
+    std::uint64_t run = 0, otherRun = 0;
+    int position = 0, otherPosition = 0;
+    size_t start = 0;
+    for (; start < input[0].size() - 64; start += runSamples)
+    {
+        if (sparse.skipIfSilent (run, position, 0))
+            break;
+        for (auto* band : { &regular, &sparse })
+            band->setDynamicOffset (run % 2 == 0 ? 2.0 : -2.0);
+        runBand (regular, input, start, start + runSamples, run, position, runSamples);
+        runBand (sparse, skipped, start, start + runSamples, otherRun, otherPosition, runSamples);
+    }
+    REQUIRE (start > 0);
+    REQUIRE (start < input[0].size() - 64);
+    for (const auto count : { 5, 3, 8, 37 })
+    {
+        REQUIRE (sparse.skipIfSilent (run, position, count));
+        runBand (regular, input, start, start + static_cast<size_t> (count), run, position, runSamples);
+        start += static_cast<size_t> (count);
+        CHECK (regular.liveGainDb() == sparse.liveGainDb());
+    }
+    CHECK (skipped == input);
+}
+
 TEST_CASE ("Band plays as the Band model does, bit for bit, steady and through a glide, at every Stereo Placement")
 {
     const auto placement = GENERATE (StereoPlacement::Stereo, StereoPlacement::Left, StereoPlacement::Right, StereoPlacement::Mid,
