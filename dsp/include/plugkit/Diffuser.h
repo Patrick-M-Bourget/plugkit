@@ -1,7 +1,6 @@
 #pragma once
 
-// New in plugkit, for reverb1's input diffusion and any effect that smears echoes into a wash; nothing in eq1, comp1
-// or delay1 diffuses.
+// Input diffusion in reverb1 and the feedback loop in delay1.
 //
 // The Diffuser: a chain of Schroeder allpass stages, each on a DelayLine read before it is written. A stage of delay M
 // and coefficient g takes x to y = -g x + d, where d is what was written M samples earlier, and writes x + g y, so its
@@ -175,6 +174,22 @@ public:
             samples += stageSamples * (1.0 + 3.0 / -std::log10 (g));
         }
         return samples / sampleRate;
+    }
+
+    // A single frame in a feedback loop. A settled chain can write its result in
+    // place. For a glide or dry pass, process() keeps the chain and fade advancing.
+    void processFrame (float* frame, int channels)
+    {
+        assert (channels <= numChannels);
+        if (share.isSettled() && share.value() == 1.0)
+        {
+            diffuseFrame (frame, channels);
+            return;
+        }
+        float* samples[maxChannels] {};
+        for (int ch = 0; ch < channels; ++ch)
+            samples[ch] = frame + ch;
+        process ({ samples, channels, 1 });
     }
 
     // Diffuses block in place: up to the prepared channels.
