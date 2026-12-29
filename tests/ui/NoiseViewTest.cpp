@@ -74,14 +74,24 @@ TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and w
         for (int i = 0; i < 4096; ++i)
             tap.push (float (std::sin (2 * std::numbers::pi * 1500 * i / 48000)));
     };
-    const std::array<float, 2> profile { -30, -50 };
+    view.setSize (1062, 312);
+    const auto quiet = view.liveTraceBounds();
+    REQUIRE_FALSE (quiet.isEmpty());
+    CHECK (quiet.getY() > view.getHeight() / 4);
+    // A fixed reference above the moving trace does not enlarge its dirty area.
+    const std::array<float, 2> profile { -5, -50 };
     view.setProfile (profile, 48000);
+    CHECK (view.liveTraceBounds() == quiet);
     CHECK_FALSE (view.advance (input, 1.0 / 60));
     tone (input);
     REQUIRE (view.advance (input, 1.0));
     CHECK (view.inputDb (1500) > -1);
+    const auto loud = view.liveTraceBounds();
+    CHECK (loud.contains (quiet));
+    CHECK (loud.getY() < 10);
     REQUIRE (view.advance (input, 1.0));
     CHECK (view.inputDb (1500) < -90);
+    CHECK (view.liveTraceBounds() == quiet);
     CHECK_FALSE (view.advance (input, 1.0 / 60));
     for (int i = 0; i < 4096; ++i)
         input.push (0.0f);
@@ -91,6 +101,7 @@ TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and w
     tone (capture);
     REQUIRE (view.advance (input, 1.0 / 60, &capture));
     CHECK (view.overlayDb (1500) > -20);
+    CHECK (view.liveTraceBounds() == loud);
     CHECK_FALSE (view.advance (input, 1.0 / 60, &capture));
     view.endCapture();
     view.showRolling();
@@ -99,6 +110,7 @@ TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and w
     REQUIRE (view.advance (input, 1.0));
     CHECK (view.inputDb (1500) < -90);
     CHECK (view.overlayDb (1500) > -20);
+    CHECK (view.liveTraceBounds() == loud);
     CHECK (view.advance (input, 1.0 / 60));
 }
 

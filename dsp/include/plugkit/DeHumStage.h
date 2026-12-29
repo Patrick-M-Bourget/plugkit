@@ -1,7 +1,7 @@
 #pragma once
 
 // New in plugkit: the static notch bank. One notch per harmonic of a fixed hum (60 Hz plus its harmonics, the
-// classic, simplest de-hum), designed per run at the current glided depth, applied to every channel the same way.
+// classic, simplest de-hum), designed when needed at the current glided depth, applied to every channel the same way.
 // It watches nothing and moves nothing: a drifting hum (P4) and signal present in the audio (P3) are both out of
 // scope for it, and the bank is not on the audio path at all while it is off — bypass is bit for bit, not a unity-gain
 // filter passed through.
@@ -66,6 +66,7 @@ public:
         settings_ = DeHumSettings{};
         slotCount_ = 0;
         prepared_ = true;
+        dirty_ = false;
     }
 
     // Reuse a prepared, inaudible bank before crossfading it in. Drop the
@@ -81,16 +82,21 @@ public:
     void setSettings (const DeHumSettings& settings, bool snap = false)
     {
         settings_ = settings;
+        dirty_ = true;
         if (snap)
             depthSmoother_.reset (settings.enabled ? settings.depthDb : 0.0);
         else
             depthSmoother_.setTarget (settings.enabled ? settings.depthDb : 0.0);
     }
 
-    // Redesigns the bank at the run's start and advances the depth glide by one run. Caller calls this before each run.
+    // Advance the depth glide each run. Once settled the coefficients remain valid until the next settings change.
     void startRun()
     {
-        if (! depthSmoother_.isSettled())
+        const bool moving = ! depthSmoother_.isSettled();
+        if (! dirty_ && ! moving)
+            return;
+        dirty_ = false;
+        if (moving)
             depthSmoother_.skip (plugkit::runSamples);
         const double depth = depthSmoother_.value();
         // At zero depth process() skips the filters. Retire their history once
@@ -160,6 +166,7 @@ private:
     DeHumSettings settings_ {};
     int slotCount_ = 0;
     bool prepared_ = false;
+    bool dirty_ = false;
 };
 
 } // namespace plugkit::dynamics

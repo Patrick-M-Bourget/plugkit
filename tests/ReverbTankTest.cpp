@@ -400,7 +400,9 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
         right = l * l;
     };
     auto plain = make(), staged = make(), shared = make();
+    CHECK (shared.feedbackStageSilent());
     shared.setFeedbackShare (0.5);
+    CHECK_FALSE (shared.feedbackStageSilent());
     shared.snap();
     auto input = test::noise (2, 24000, 10);
     auto a = input, b = input, c = input;
@@ -412,6 +414,12 @@ TEST_CASE ("A stage in a reverb tank's feedback at share 0 leaves it bit for bit
     // And the stage reaches the tank once it has a share.
     shared.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 }, stage);
     CHECK (a != c);
+
+    // The stage output still contributes until the fade has completed.
+    shared.setFeedbackShare (0.0);
+    CHECK_FALSE (shared.feedbackStageSilent());
+    shared.process ({ pc.data(), 2, 24000 }, { pc.data(), 2, 24000 }, stage);
+    CHECK (shared.feedbackStageSilent());
 }
 
 // reset() silences the lines and the filters and restarts the modulation, keeping the settings, so a tank that has

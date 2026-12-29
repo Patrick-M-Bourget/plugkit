@@ -212,8 +212,7 @@ public:
         catchStage.setOn (true, true);
         reduction = {};
         stagePeaks.assign (static_cast<std::size_t> (maxBlock), 0.0);
-        for (auto* delay : { &meterFast, &meterSlow, &meterBoth })
-            delay->prepare (meterDelaySamples (largest, true));
+        meter.prepare (meterDelaySamples (largest, true));
 
         const double glide = glideTimeConstantSeconds * sampleRate;
         mix.configure (glide, arrivalTolerance);
@@ -307,33 +306,34 @@ public:
 
 private:
     // A delay of a fixed most length, read at a length that may be shorter.
+    template <typename Value>
     class Ring
     {
     public:
         void prepare (int mostLength)
         {
-            data.assign (static_cast<std::size_t> (std::max (mostLength, 0) + 1), 0.0);
+            data.assign (static_cast<std::size_t> (std::max (mostLength, 0) + 1), Value {});
             clear (0);
         }
         void clear (int newLength)
         {
-            std::fill (data.begin(), data.end(), 0.0);
+            std::fill (data.begin(), data.end(), Value {});
             length = std::min (newLength, static_cast<int> (data.size()) - 1);
             position = 0;
         }
         // Writes x and returns what was written length samples ago (x itself at length 0).
-        double push (double x)
+        Value push (Value x)
         {
             if (length == 0)
                 return x;
-            const double out = data[static_cast<std::size_t> (position)];
+            const Value out = data[static_cast<std::size_t> (position)];
             data[static_cast<std::size_t> (position)] = x;
             position = position + 1 == length ? 0 : position + 1;
             return out;
         }
 
     private:
-        std::vector<double> data;
+        std::vector<Value> data;
         int length = 0, position = 0;
     };
 
@@ -453,8 +453,7 @@ private:
         marginGain = factor > 1 ? decibelsToGain (-oversampledMarginDb) : 1.0;
         const int direct = layout.lookahead + oversampling::pairDelaySamples (layout.oversampling);
         const int total = direct + (layout.truePeak ? Limiter::reserveSamples (sampleRate) : 0);
-        for (auto* delay : { &meterFast, &meterSlow, &meterBoth })
-            delay->clear (meterDelaySamples (layout.oversampling, layout.truePeak));
+        meter.clear (meterDelaySamples (layout.oversampling, layout.truePeak));
         for (std::size_t ch = 0; ch < oversamplers.size(); ++ch)
         {
             oversamplers[ch].setOversampling (layout.oversampling);
@@ -605,10 +604,11 @@ private:
                 }
                 detectorTail = resting ? detectorTail - 1 : window + 1;
             }
-            reduction.transientDb = std::max (reduction.transientDb, meterFast.push (fastPeak));
-            reduction.releaseDb = std::max (reduction.releaseDb, meterSlow.push (slowPeak));
+            const auto delayed = meter.push ({ fastPeak, slowPeak, bothPeak });
+            reduction.transientDb = std::max (reduction.transientDb, delayed.fast);
+            reduction.releaseDb = std::max (reduction.releaseDb, delayed.slow);
             auto& peak = stagePeaks[static_cast<std::size_t> (i / factor)];
-            peak = std::max (peak, meterBoth.push (bothPeak));
+            peak = std::max (peak, delayed.both);
         }
 
         // Down: the residual onto the input after Gain, delayed the same, so with nothing to do it is the input.
@@ -684,7 +684,8 @@ private:
             inputPower = inputSquares[at] + powerPole * (inputPower - inputSquares[at]);
             outputPower = outSquares + powerPole * (outputPower - outSquares);
             constexpr double silent = 1.0e-12;
-            unityDb.setTarget (inputPower > silent && outputPower > silent ? std::min (0.0, powerToDecibels (inputPower / outputPower)) : 0.0);
+            // Unity only attenuates. The target is zero without a logarithm when the input is as loud or louder.
+            unityDb.setTarget (inputPower > silent && inputPower < outputPower ? powerToDecibels (inputPower / outputPower) : 0.0);
             const double offset = unityDb.next();
             const double u = unityShare.isSettled() ? unityShare.value() : unityShare.next();
             const double d = deltaShare.isSettled() ? deltaShare.value() : deltaShare.next();
@@ -716,7 +717,7 @@ private:
     std::vector<double*> shapedChannels;
     std::vector<double> residual, inputSquares;
     std::vector<std::vector<double>> deltaInput;
-    std::vector<Ring> upDelay, shapedDelay, releaseDelay, inputDelay, dryDelay, deltaDelay;
+    std::vector<Ring<double>> upDelay, shapedDelay, releaseDelay, inputDelay, dryDelay, deltaDelay;
     std::vector<SlidingMax> held;
     std::vector<BoxAverage> averaged;
     std::vector<double> releaseLevel, transientLevel, overs;
@@ -728,7 +729,12 @@ private:
     std::vector<float*> deltaOutputChannels;
     Limiter catchStage;
     Reduction reduction;
-    Ring meterFast, meterSlow, meterBoth;
+    // All three peaks refer to one oversampled instant and travel the same delay.
+    struct Peaks
+    {
+        double fast, slow, both;
+    };
+    Ring<Peaks> meter;
     std::vector<double> stagePeaks;
 
     Smoother gain, mix, ceilingDb, unityShare, deltaShare, unityDb;

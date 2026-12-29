@@ -266,8 +266,11 @@ On macOS, use Python 3.9+ and matching Release Ninja builds of the product test 
 
 ```sh
 python3 scripts/runtime-profile.py ../eq1/build-shared
+python3 scripts/runtime-profile.py --dashboard suite.html --runs 3 ../{comp1,delay1,eq1,gate1,limiter1,noise1,reverb1}/build-shared
 python3 scripts/runtime-profile.py --idle-only ../{comp1,delay1,eq1,gate1,limiter1,noise1,reverb1}/build-shared
 ```
+
+Open the generated HTML locally. Each metric shows the median of the per-process means or 95th percentiles. Peak memory covers the entire probe through editor rendering, including the offscreen image. Select **Save JSON** to keep the individual samples. Open a later report and choose **Compare with JSON** to see changes on the same CPU and macOS version. Default-preset snapshots help identify where to investigate. Confirm changes with paired trials using the affected presets before accepting an optimization.
 
 The probe links the production libraries in a temporary directory and uses fresh settings. It feeds stereo noise at 48 kHz in 128-sample blocks without opening an audio device. Audio percentages are calling-thread CPU time over the block budget, averaged over 25-block windows. They exclude background workers. Paint times force full offscreen redraws at 2× and cannot predict a DAW frame rate. The idle probe samples the requested editor rate during playback and at four and twelve seconds after callbacks stop. Run on a quiet machine for timing comparisons.
 

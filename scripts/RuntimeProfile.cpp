@@ -8,6 +8,7 @@
 #include <iostream>
 #include <numeric>
 #include <vector>
+#include <sys/resource.h>
 
 namespace
 {
@@ -29,7 +30,8 @@ void emit (const char* label, std::vector<double> times)
 int main (int argc, char** argv)
 {
     const bool idleOnly = argc == 3 && std::string_view (argv[2]) == "--idle-only";
-    if (argc != 2 && ! idleOnly) return 1;
+    const bool snapshot = argc == 3 && std::string_view (argv[2]) == "--snapshot";
+    if (argc != 2 && ! idleOnly && ! snapshot) return 1;
     juce::ScopedJuceInitialiser_GUI gui;
     juce::ScopedNoDenormals flush;
     juce::File folder (argv[1]);
@@ -100,15 +102,25 @@ int main (int argc, char** argv)
     }
     if (! idleOnly) emit ("paint_ms", paints);
     std::cout << "signal_tick_hz " << tick.rateHz() << "\n";
-    const auto stoppedAt = juce::Time::getMillisecondCounterHiRes();
-    for (int seconds : { 4, 12 })
+    if (snapshot)
     {
-        while (juce::Time::getMillisecondCounterHiRes() < stoppedAt + seconds * 1000.)
+        rusage usage {};
+        if (getrusage (RUSAGE_SELF, &usage) != 0) return 5;
+        // macOS reports peak resident bytes for the entire probe, including the editor.
+        std::cout << "peak_bytes " << usage.ru_maxrss << "\n";
+    }
+    else
+    {
+        const auto stoppedAt = juce::Time::getMillisecondCounterHiRes();
+        for (int seconds : { 4, 12 })
         {
-            juce::Timer::callPendingTimersSynchronously();
-            juce::Thread::sleep (5);
+            while (juce::Time::getMillisecondCounterHiRes() < stoppedAt + seconds * 1000.)
+            {
+                juce::Timer::callPendingTimersSynchronously();
+                juce::Thread::sleep (5);
+            }
+            std::cout << "stopped_" << seconds << "s_hz " << tick.rateHz() << "\n";
         }
-        std::cout << "stopped_" << seconds << "s_hz " << tick.rateHz() << "\n";
     }
     ed.reset();
     p.releaseResources();

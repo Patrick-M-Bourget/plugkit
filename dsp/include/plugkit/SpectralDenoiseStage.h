@@ -354,8 +354,11 @@ private:
     {
         const int W = windowSize_;
         const long long base = static_cast<long long> (k) * hopSize_;
-        const int inSlots = static_cast<int> (inRing_[0].size());
-        const int outSlots = static_cast<int> (outRing_[0].size());
+        // The input and output rings have equal capacity, at least one full window.
+        // Split at the wrap so both window operations can use contiguous samples.
+        const int slots = static_cast<int> (inRing_[0].size());
+        const int start = static_cast<int> (base % slots);
+        const int first = std::min (W, slots - start);
         const int numBins = W / 2 + 1;
         if (exchange_)
         {
@@ -373,8 +376,10 @@ private:
             auto& outRing = outRing_[static_cast<std::size_t> (ch)];
 
             // The window, windowed.
-            for (int i = 0; i < W; ++i)
-                windowed_[static_cast<std::size_t> (i)] = inRing[static_cast<std::size_t> ((base + i) % inSlots)] * analyzer_.windowWeight (i);
+            for (int i = 0; i < first; ++i)
+                windowed_[static_cast<std::size_t> (i)] = inRing[static_cast<std::size_t> (start + i)] * analyzer_.windowWeight (i);
+            for (int i = first; i < W; ++i)
+                windowed_[static_cast<std::size_t> (i)] = inRing[static_cast<std::size_t> (i - first)] * analyzer_.windowWeight (i);
 
             analyzer_.forward (windowed_.data(), spectrum_.data());
 
@@ -412,10 +417,10 @@ private:
             // (it is applied on encode only), and the two covering windows' weights sum to exactly
             // 1 — so the unmodified path reconstructs the input up to the float FFT error. Re-applying
             // the window here would square it and halve the amplitude at some positions.
-            for (int i = 0; i < W; ++i)
-            {
-                outRing[static_cast<std::size_t> ((base + i) % outSlots)] += denoised_[static_cast<std::size_t> (i)];
-            }
+            for (int i = 0; i < first; ++i)
+                outRing[static_cast<std::size_t> (start + i)] += denoised_[static_cast<std::size_t> (i)];
+            for (int i = first; i < W; ++i)
+                outRing[static_cast<std::size_t> (i - first)] += denoised_[static_cast<std::size_t> (i)];
         }
     }
 

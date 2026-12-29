@@ -137,6 +137,20 @@ public:
     bool hasOverlay() const { return capturing || rolling || ! profile.empty(); }
     bool isCapturing() const { return capturing; }
 
+    // Only moving traces dirty pixels on an audio tick. Their fill reaches the
+    // bottom, but linear power interpolation cannot rise above both adjacent
+    // bins. Skip the top third when every live bin is below the -30 dB line.
+    juce::Rectangle<int> liveTraceBounds() const
+    {
+        const auto plot = plotBounds();
+        if (plot.isEmpty()) return {};
+        const bool reachesTop = input.hasLevelAbove (-30)
+                            || ((capturing || rolling) && (capturing ? provisional : average).hasLevelAbove (-30));
+        const int top = reachesTop ? plot.getY() : plot.getY() + plot.getHeight() / 3;
+        // Preserve the full width for steep joins in the software renderer.
+        return getLocalBounds().withTop (top - 4); // stroke and antialiasing
+    }
+
     // At most one ringful and one display transform per visible trace.
     // Returns whether this tick requested a repaint. The editor shell repaints
     // its children independently while Global Bypass fades.
@@ -150,6 +164,7 @@ public:
             return input.hasLevelAbove (floorDb) || (rolling && ! capturing && average.hasLevelAbove (floorDb));
         };
         const bool wasVisible = visibleTrace();
+        const auto previous = liveTraceBounds();
         bool captureUpdated = false;
         const auto read = [&] (TapRing<float, 1>& ring) {
             return ring.pop (scratch.data(), static_cast<int> (scratch.size()));
@@ -174,7 +189,7 @@ public:
         }
         if (! wasVisible && ! captureUpdated && ! visibleTrace())
             return false;
-        repaint();
+        repaint (previous.getUnion (liveTraceBounds()));
         return true;
     }
 
@@ -194,11 +209,11 @@ public:
     void paint (juce::Graphics& g) override
     {
         using namespace staple::tokens::colour;
-        constexpr int left = staple::tokens::layout::outerPadding;
-        const int width = getWidth() - left - 54, height = getHeight() - 30;
+        const auto plot = plotBounds();
+        const int left = plot.getX(), width = plot.getWidth(), height = plot.getHeight();
         if (width < 1 || height < 1) return;
         const auto axis = frequencyAxis (width);
-        auto x = [&axis] (double hz) { return float (left) + axis.xOf (hz); };
+        auto x = [&axis, left] (double hz) { return float (left) + axis.xOf (hz); };
         auto y = [=] (double db) { return float (height * std::clamp (db / floorDb, 0.0, 1.0)); };
         g.setFont (staple::captionFont());
         for (int db = 0; db >= floorDb; db -= 15)
@@ -278,6 +293,12 @@ public:
     }
 
 private:
+    juce::Rectangle<int> plotBounds() const
+    {
+        return getLocalBounds().withTrimmedLeft (staple::tokens::layout::outerPadding)
+                               .withTrimmedRight (54).withTrimmedTop (10).withTrimmedBottom (20);
+    }
+
     static constexpr int floorDb = -90;
     std::array<display::CachedGradientFill, 2> gradients;
     AnalyzerSpectrum input, average, provisional;
