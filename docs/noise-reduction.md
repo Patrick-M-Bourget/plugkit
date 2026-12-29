@@ -226,7 +226,7 @@ These are stage contracts. Test plugin Global Bypass separately from the legacy 
 
 **Gain and limits.** The profile has one level per non-negative bin, including DC and Nyquist. A bin-centred unit sine away from the endpoints has raw Hann-windowed magnitude `windowSize / 4`. The stage accounts for that scale when comparing profile and input power. For input power P and profile power N, Wiener applies gain `max(1 − N/P, 0)` with a denominator guard. Subtraction targets magnitude `sqrt(max(P − factor × N, 0))`. Both preserve phase and mirror the positive-frequency bins. The lower magnitude bound is the profile magnitude reduced by Floor, capped at the input magnitude to avoid boosting quiet bins.
 
-[Boll (1979)](https://course.ece.cmu.edu/~ece491/homework/Boll79.pdf) describes estimating noise during pauses and subtracting its spectrum. [Berouti, Schwartz and Makhoul (1979)](https://doi.org/10.1109/ICASSP.1979.1170788) discuss over-subtraction and a spectral floor to control musical noise. [Cohen and Gannot](https://signalprocessingsociety.org/sites/default/files/tutorial_sipa_2011_part1.pdf) compare spectral subtraction and Wiener estimation. These methods motivate the two gain choices. Strong suppression can leave watery, bubbling residuals. The papers do not establish the sound of these settings on music.
+[Boll (1979)](https://doi.org/10.1109/TASSP.1979.1163209) describes estimating noise during pauses and subtracting its spectrum. [Berouti, Schwartz and Makhoul (1979)](https://doi.org/10.1109/ICASSP.1979.1170788) discuss over-subtraction and a spectral floor to control musical noise. [Cohen and Gannot](https://signalprocessingsociety.org/sites/default/files/tutorial_sipa_2011_part1.pdf) compare spectral subtraction and Wiener estimation. These methods motivate the two gain choices. Strong suppression can leave watery, bubbling residuals. The papers do not establish the sound of these settings on music.
 
 **Regression evidence**
 
@@ -326,7 +326,7 @@ Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256
 
 **Suggested order: 1 → 2 → 3 → 4, with 5 as a parallel branch once 2 and 3 prove the notch engine (its own latency and artifacts need separate design), 6 deferred, 7 at the end.**
 
-**A key cap-stone decision for P5:** Pat wants real-time. The efficient path is the SIMPLER decomposition — **tonal hum via P2/P3 + broadband hiss via P5 = the most complete coverage**. Verify with real material. If P5's complexity does not justify the time relative to P2/P3, the suite may choose to skip P5 entirely.
+**P5 status.** The real-time stage is implemented. Evaluate broadband hiss reduction separately from P2/P3 tonal hum removal, then test them together on real material.
 
 ## 4. Decisions (settled with Pat, 2026-12-16)
 
@@ -340,7 +340,7 @@ Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256
 ## 5. Open questions and honest boundaries
 
 - **The patent is blocked (403).** Do not cite the ±2% drift budget or the 1,024–4,096 notch count as specs; cite them as vendor documentation. Re-search before implementation.
-- **The sources are vendor/blog articles.** iZotope, CEDAR, Neva and RX docs are not peer-reviewed. The 1,024–4,096 notch count, the ±2% drift budget and the 2,000 ms latency are all vendor claims; cite them as such. P5 and P6 especially need peer-reviewed literature (Berouti et al. 1979, Boll 1979, Lippmann & Nelson 1998, Kamath & Martin 1997 are the starting points) before implementation.
+- **Vendor evidence.** The 1,024–4,096 notch count, ±2% drift budget and 2,000 ms latency are vendor claims. P5 links the spectral subtraction and Wiener literature above. P6 still needs a separate literature review before implementation.
 - **P6 (impulse removal) is undocumented.** Do not start it until P1–P3 are tested on real material.
 - **Profile integration.** P5 has capture, prepared updates and saved profiles. P3 capture and consumer session wiring remain separate work.
 - **A full-window FFT for real-time denoise (P5)** — the latency budget of a 1,024–4,096 sample window at 44.1 kHz is 23–93 ms; it is implemented (real-time, one FFT pair per hop per channel, in place, no allocation) and the legacy settings bypass check (bit-for-bit) and the no-noise RMS bound are verified in `tests/SpectralDenoiseStageTest.cpp`. What is NOT verified: a footprint measurement on real material, and any acoustic (as opposed to synthetic-signal) claim about the musical-noise artefact.
