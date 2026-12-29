@@ -10,6 +10,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
+
 namespace
 {
 namespace footer = staple::tokens::footer;
@@ -220,4 +222,55 @@ TEST_CASE ("Footer pressure spends whitespace before using an explicit compact v
         CHECK (summary.getWidth() == (reduction == 50 ? 90 : 150));
         CHECK (summary.getX() >= value.getRight() + 4);
     }
+}
+
+TEST_CASE ("Plugin footer tick: the plugin's silent bottom, not applied, and a new layout only when the text changes")
+{
+    Host host;
+    auto c = host.config (false, false);
+    c.outputSilentDb = -20.0;
+    plugkit::ui::PluginFooter footer (host.processor, host.processor.parameterState(), host.processor.sessionState(), c);
+    juce::Component item;
+    footer.addLeft (item, [] { return 100; });
+    footer.setSize (900, 40);
+
+    host.reading = { -20.0, true };
+    footer.refresh();
+    CHECK (footer.outputReadout().getButtonText() == plugkit::ui::outputReadoutText (-std::numeric_limits<double>::infinity()));
+    CHECK (footer.outputReadout().getButtonText() != plugkit::ui::outputReadoutText (-20.0));
+    CHECK (footer.outputReadout().isNotApplied());
+
+    host.reading = { -19.9, false };
+    footer.refresh();
+    CHECK (footer.outputReadout().getButtonText() == plugkit::ui::outputReadoutText (-19.9));
+    CHECK_FALSE (footer.outputReadout().isNotApplied());
+
+    // An unchanged text lays the footer out no more, so an item set to no width keeps it.
+    item.setBounds ({});
+    footer.refresh();
+    CHECK (item.getWidth() == 0);
+
+    host.reading = { -12.0, false };
+    footer.refresh();
+    CHECK (item.getWidth() == 100);
+}
+
+TEST_CASE ("The Output Gain attachment refreshes the footer immediately and bypass keeps the left anchor in place")
+{
+    Host host;
+    Footer panel (host, false, false);
+    panel.setSize (900, 40);
+    const int x = panel.leftItem.getX();
+    const int ticks = panel.ticks;
+    auto& state = host.processor.parameterState();
+    auto& gain = *state.getParameter (plugkit::ui::OutputParameterIds {}.outputGain);
+    host.reading = { -6.0, false };
+    gain.setValueNotifyingHost (gain.convertTo0to1 (-6.0f));
+    CHECK (panel.ticks == ticks + 1);
+    CHECK (panel.outputReadout().getButtonText() == plugkit::ui::outputReadoutText (-6.0, plugkit::ui::outputGainSilentDb));
+    state.getParameter (plugkit::test::TestProcessor::globalBypassId)->setValueNotifyingHost (1.0f);
+    host.reading.notApplied = true;
+    panel.refresh();
+    CHECK (panel.outputReadout().isNotApplied());
+    CHECK (panel.leftItem.getX() == x);
 }

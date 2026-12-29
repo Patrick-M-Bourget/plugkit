@@ -489,3 +489,38 @@ TEST_CASE ("Labelled drawers share a single open card, skip disabled dials and k
     CHECK (timing.keyWhileCard (juce::KeyPress (juce::KeyPress::escapeKey)));
     CHECK_FALSE (timing.isCard());
 }
+
+TEST_CASE ("A card with a knob icon opens at standard height, over its control or clamped at the top")
+{
+    Panel host;
+    auto& panel = host.panel;
+    staple::IconButton sync ("Sync", staple::Icon::note);
+    panel.setKnobs (staple::SlideOutPanel::Knobs::oneWithRing);
+    panel.setKnobIcon (&sync);
+    const juce::Rectangle<int> within { 20, 20, 500, 400 };
+    juce::Component above;
+    host.editor->addAndMakeVisible (above);
+    above.setBounds (300, 300, 40, 40);
+    juce::Component corner;
+    host.editor->addAndMakeVisible (corner);
+    corner.setBounds (500, 40, 40, 40);
+
+    panel.showAsCard (above, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (216, 182, 208, 108));
+
+    const auto original = sync.getBounds();
+    REQUIRE_FALSE (original.isEmpty());
+    staple::IconButton replacement ("Other", staple::Icon::note);
+    panel.setKnobIcon (&replacement);
+    CHECK (sync.getParentComponent() == nullptr);
+    CHECK (replacement.getParentComponent() == &panel);
+    CHECK (replacement.getBounds() == original);
+    CHECK (replacement.getExplicitFocusOrder() == panel.firstKnob().getExplicitFocusOrder() - 1);
+    panel.showAsCard (corner, within);
+    CHECK (panel.getBounds() == juce::Rectangle<int> (312, 20, 208, 108));
+
+    panel.hideCard();
+    host.editor->removeChildComponent (&above);
+    host.editor->removeChildComponent (&corner);
+    panel.setKnobIcon (nullptr);
+}
