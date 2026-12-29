@@ -522,6 +522,7 @@ private:
 
         // The two stages, at the oversampled rate: each sample's residual, the limited sample less the one that went
         // in, both over the Lookahead, written back into up.
+        const bool linkedStereo = count == 2 && settings.transientLink == 1.0 && settings.releaseLink == 1.0;
         std::fill_n (stagePeaks.begin(), n, 0.0);
         for (int i = 0; i < osCount; ++i)
         {
@@ -531,12 +532,23 @@ private:
             runPosition = runPosition + 1 == runSamples ? 0 : runPosition + 1;
             const double ceilingGain = ceilingGains[static_cast<std::size_t> (i / factor)] * marginGain;
             double loudest = 0.0;
-            for (int ch = 0; ch < count; ++ch)
+            if (linkedStereo)
             {
-                const double level = std::abs (shaped[static_cast<std::size_t> (ch)][at]);
-                const double over = level > ceilingGain ? gainToDecibels (level / ceilingGain) : 0.0;
-                overs[static_cast<std::size_t> (ch)] = over;
-                loudest = std::max (loudest, over);
+                // With both links at 100% only the louder channel sets the target.
+                // Keep both histories advancing so later unlinking remains exact.
+                const double level = std::max (std::abs (shaped[0][at]), std::abs (shaped[1][at]));
+                loudest = level > ceilingGain ? gainToDecibels (level / ceilingGain) : 0.0;
+                overs[0] = overs[1] = loudest;
+            }
+            else
+            {
+                for (int ch = 0; ch < count; ++ch)
+                {
+                    const double level = std::abs (shaped[static_cast<std::size_t> (ch)][at]);
+                    const double over = level > ceilingGain ? gainToDecibels (level / ceilingGain) : 0.0;
+                    overs[static_cast<std::size_t> (ch)] = over;
+                    loudest = std::max (loudest, over);
+                }
             }
             autoRelease.hear (loudest > 0.0);
             const double release = autoRelease.release (releasePole);

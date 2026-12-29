@@ -611,3 +611,37 @@ TEST_CASE ("A silent channel cannot drain an absent channel's pending gain reduc
     REQUIRE (uninterrupted[239] > 0.5f);
     CHECK (run (true) == uninterrupted);
 }
+
+TEST_CASE ("Linked stereo matches a duplicated channel through changes to either link")
+{
+    TwoStageSettings settings;
+    settings.gainDb = 14.0;
+    TwoStageLimiter stereo, reference;
+    stereo.prepare (48000.0, 2, 512, settings);
+    reference.prepare (48000.0, 3, 512, settings);
+
+    for (int block = 0; block < 5; ++block)
+    {
+        settings.transientLink = block == 1 ? 0.0 : 1.0;
+        settings.releaseLink = block == 3 ? 0.5 : 1.0;
+        stereo.set (settings, false);
+        reference.set (settings, false);
+        auto audio = test::noise (2, 512, 73);
+        for (float& x : audio[static_cast<std::size_t> (block % 2)])
+            x *= 0.03f;
+        auto expected = audio;
+        auto duplicate = audio[0];
+        float* two[] { audio[0].data(), audio[1].data() };
+        float* three[] { expected[0].data(), expected[1].data(), duplicate.data() };
+        stereo.process ({ two, 2, 512 });
+        reference.process ({ three, 3, 512 });
+        CHECK (audio == expected);
+        const auto a = stereo.takeReduction();
+        const auto b = reference.takeReduction();
+        REQUIRE (a.totalDb > 0.0);
+        CHECK (a.transientDb == b.transientDb);
+        CHECK (a.releaseDb == b.releaseDb);
+        CHECK (a.catchDb == b.catchDb);
+        CHECK (a.totalDb == b.totalDb);
+    }
+}
