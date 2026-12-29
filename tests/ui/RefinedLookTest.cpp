@@ -345,3 +345,31 @@ TEST_CASE ("Popup menu selection is quieter than hover and inactive rows stay cl
     CHECK (rowAlpha (true, false, true) < rowAlpha (true, true, false));
     CHECK (rowAlpha (false, true, true) == 0);
 }
+
+TEST_CASE ("A refined knob has an exact ideal size round its end dots, outside a hairline or lane ring, and a ring's colour follows its style until set")
+{
+    harness::OpenEditor<TestProcessor> host;
+    staple::Knob standard (refined::small, "Gain");
+    CHECK (standard.getIdealSize() == 96);
+    staple::Knob dial (refined::small, "Gain");
+    dial.setLook (staple::Knob::Look::refined);
+    CHECK (dial.getIdealSize() == 72);
+    staple::Knob medium (refined::medium, "Gain");
+    medium.setLook (staple::Knob::Look::refined);
+    CHECK (medium.getIdealSize() == 108);
+    staple::Knob wheel (refined::wheel, "Gain");
+    wheel.setLook (staple::Knob::Look::refined);
+    CHECK (wheel.getIdealSize() == 184);
+    {
+        staple::ParameterRing ring (dial, host.parameter (TestProcessor::mixId));
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+        ring.setStyle (staple::ParameterRing::Style::hairline);
+        CHECK (dial.getIdealSize() == 88);
+        CHECK (ring.getColour() == colour::refinedRing);
+        ring.setStyle (staple::ParameterRing::Style::lane);
+        CHECK (dial.getIdealSize() == 96);
+        CHECK (ring.getColour() == colour::text2);
+    }
+    CHECK (dial.getIdealSize() == 72);
+}
