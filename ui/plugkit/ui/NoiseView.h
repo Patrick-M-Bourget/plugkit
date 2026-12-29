@@ -9,6 +9,7 @@
 #include "display/CachedGradientFill.h"
 #include "display/DisplayFades.h"
 #include "display/GridLayer.h"
+#include "staple/CachedLayer.h"
 #include "staple/Fonts.h"
 #include "staple/LookAndFeel.h"
 #include "staple/Tokens.h"
@@ -148,7 +149,26 @@ public:
                             || ((capturing || rolling) && (capturing ? provisional : average).hasLevelAbove (-30));
         const int top = reachesTop ? plot.getY() : plot.getY() + plot.getHeight() / 3;
         // Preserve the full width for steep joins in the software renderer.
-        return getLocalBounds().withTop (top - 4); // stroke and antialiasing
+        const auto bounds = getLocalBounds().withTop (top - 4);
+
+        if (! stableGradient) return bounds;
+
+        // Below the lowest moving point both frames have the same gradient.
+        // Sample the same vertices as paint, including the two endpoints. The
+        // clip must also clear the lowest point of the saved reference.
+        const auto axis = frequencyAxis (plot.getWidth());
+        double low = 0;
+        for (int i = 0; i <= plot.getWidth(); ++i)
+        {
+            const double hz = axis.frequencyAt (float (i));
+            low = std::min (low, inputDb (hz));
+            if (hasOverlay())
+                low = std::min (low, overlayDb (hz));
+            if (low <= floorDb) return bounds;
+        }
+        // Include stroke and antialiasing on both sides of the old/new union.
+        const int bottom = plot.getY() + int (std::ceil (plot.getHeight() * low / floorDb)) + 4;
+        return bounds.withBottom (bottom);
     }
 
     // At most one ringful and one display transform per visible trace.
@@ -239,6 +259,10 @@ public:
         // A stored profile is a reference. Only the live traces and
         // confidence reading follow the same bypass fade as the meters.
         const auto origin = display::DisplayFades::originInWindow (*this);
+        // Only a device-aligned tile stays identical under a shorter clip.
+        // Software switches to a direct gradient when the clip cuts the fill.
+        stableGradient = staple::imageScaleFor (g, origin).has_value()
+                      && dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) == nullptr;
         const auto activity = GlobalBypassFade::signalActivity (*this);
         for (int layer = 0; layer < (hasOverlay() ? 2 : 1); ++layer)
         {
@@ -306,6 +330,7 @@ private:
     double rate = 48000, profileRate = 48000, fundamental = 0;
     int markers = 0;
     bool capturing = false, rolling = false;
+    bool stableGradient = false;
     std::optional<double> confidenceValue;
 };
 } // namespace plugkit::ui

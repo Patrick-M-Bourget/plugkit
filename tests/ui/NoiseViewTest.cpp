@@ -114,6 +114,53 @@ TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and w
     CHECK (view.advance (input, 1.0 / 60));
 }
 
+TEST_CASE ("NoiseView trims the unchanged fill below every displayed trace")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    plugkit::MeanTap input;
+    view.prepare (48000);
+    view.setSize (1062, 312);
+    input.prepare (48000);
+    juce::Random random (470);
+    for (int frame = 0; frame < 15; ++frame)
+    {
+        for (int i = 0; i < 800; ++i)
+            input.push (random.nextFloat() - 0.5f);
+        REQUIRE (view.advance (input, 1.0 / 60));
+    }
+    const auto full = view.liveTraceBounds();
+    CHECK (full.getBottom() == view.getHeight());
+    juce::Image native (juce::Image::ARGB, 1062, 312, true, juce::NativeImageType());
+    juce::Graphics g (native);
+    view.paint (g);
+    const auto live = view.liveTraceBounds();
+    if (dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr)
+    {
+        CHECK (live == full);
+        return;
+    }
+    CHECK (live.getBottom() < view.getHeight() - 60);
+    // Keep the clip clear of a deeper stored reference and the start of capture.
+    const std::array<float, 2> profile { -60, -85 };
+    view.setProfile (profile, 48000);
+    CHECK (view.liveTraceBounds().getBottom() > live.getBottom());
+    view.beginCapture();
+    CHECK (view.liveTraceBounds().getBottom() == view.getHeight());
+    view.endCapture();
+    view.clearProfile();
+    CHECK (view.liveTraceBounds() == live);
+    juce::Image software (juce::Image::ARGB, 1062, 312, true, juce::SoftwareImageType());
+    juce::Graphics fallback (software);
+    view.paint (fallback);
+    CHECK (view.liveTraceBounds() == full);
+    view.paint (g);
+    for (int i = 0; i < 4096; ++i)
+        input.push (0.0f);
+    REQUIRE (view.advance (input, 1.0));
+    CHECK (view.liveTraceBounds().getBottom() == view.getHeight());
+}
+
 TEST_CASE ("NoiseView hides missing confidence and invalid profile data and paints a calibrated display")
 {
     juce::ScopedJuceInitialiser_GUI gui;
