@@ -1,6 +1,6 @@
 # plugkit
 
-The shared SDK for the suite's six plugins (eq1, comp1, gate1, delay1, reverb1, limiter1). Read this page first; it points to the deeper docs instead of repeating them.
+The shared SDK for the suite's seven original plugins (eq1, comp1, gate1, delay1, reverb1, limiter1, noise1). Read this page first; it points to the deeper docs instead of repeating them. Wide1 is a newer consumer with its own distinct PlugKit pin.
 
 **Keep this page and `docs/COMPONENTS.md` current.** A PR that changes what they describe (a component, an opt-in setter, a build step, a convention) updates them in the same PR. A weekly check opens a small PR for any drift it finds.
 
@@ -57,4 +57,4 @@ PLUGKIT_GALLERY_BUILD=build scripts/gallery.sh render-all /tmp/gallery   # with 
 
 ## Where work is tracked
 
-Tracking issue: plugkit#96 (order of work). Other repos' current tracking issues are listed in `docs/HANDOFF.md`; if one is closed, search the repo's open issues for "tracking".
+Topic trackers such as #499 (drum bleed) and #523 (noise1) exist. See `docs/HANDOFF.md` for the tracker links and pickup instructions. There is no repository-wide tracking issue.
