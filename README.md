@@ -2,6 +2,37 @@
 
 [Plugin user manuals](docs/manuals/README.md) cover all seven products. Press **F1** on a Gallery product page to open its bundled guide. Run `python3 scripts/manuals.py` to check the guides. With Python-Markdown 3.9 installed, `python3 scripts/manuals.py --output build/manuals` creates an offline HTML edition. Open `README.html` there.
 
+## Start here
+
+**1. Build the starter.** From a clean, published PlugKit `main` checkout (macOS or Windows Git Bash):
+
+```sh
+kit="$PWD"
+"$kit/scripts/new-plugin.sh" ../demo1 --name demo1 --plugin-code Dm01 --plugkit-tag "$(git -C "$kit" rev-parse HEAD)"
+cd ../demo1
+"$kit/scripts/check.sh" build && "$kit/scripts/check.sh" test
+```
+
+This makes a local repo (no GitHub publication), with a plain-C++ `engine/`, the JUCE `plugin/` shell and a blank editor, factory presets, tests and CI. `plugkit.conf` records the exact shared revision in `PLUGKIT_TAG`. See [Building a plugin](#building-a-plugin) and [the check harness](#the-check-harness).
+
+**2. Add one knob.** In the generated `plugin/Parameters.h`, declare `inline constexpr const char* exampleId = "example_amount";` beside the other IDs. In `plugin/Parameters.cpp`'s `createLayout()`, before `return layout;`, add:
+
+```cpp
+layout.add (std::make_unique<juce::AudioParameterFloat> (
+    juce::ParameterID { exampleId, 1 }, "Amount", juce::NormalisableRange<float> { 0.0f, 100.0f }, 50.0f));
+```
+
+In `plugin/PluginEditor.h`, include `plugkit/ui/staple/controls/LabelledKnob.h`. Add `void resized() override;` and, after `footerComponent`, the member `staple::LabelledKnob amount;`. Append this initializer to the editor constructor's list in `plugin/PluginEditor.cpp` (the control owns the parameter attachment):
+
+```cpp
+amount (*p.parameterState().getParameter (parameters::exampleId), "Amount",
+        staple::tokens::knob::gain, {}, "Example amount (no DSP yet)")
+```
+
+Before `open (bodyComponent, footerComponent);` add `bodyComponent.addAndMakeVisible (amount);`. Define `PluginEditor::resized()` in the same `.cpp`: call `EditorShell::resized();`, then `amount.setBounds (bodyComponent.getLocalBounds().withSizeKeepingCentre (amount.knob().getIdealSize(), amount.idealHeight()));`. Re-run build and test. The knob is saved and automatable; connect it to `SettingsReader` and the Engine only when implementing the actual effect. See [Knobs](docs/COMPONENTS.md#knobs) and [first edits and host updates](docs/COMPONENTS.md#first-edits-and-host-updates).
+
+**3. Add a view.** The same `bodyComponent` holds the editor's display. For example, own an `OutputMeter` (`plugkit/ui/OutputMeter.h`) in the editor, add it to the body and lay it out beside the knob in `resized()`. Implement `OutputLevelSource` in `plugin/PluginProcessor.h` using one prepared `OutputLevelTap` per output channel and `ClipLights`; feed each tap after processing, not from the editor. See [Meters, graphs, footer and shell](docs/COMPONENTS.md#meters-graphs-footer-and-shell) for these pieces, and preview the display in the [Gallery](docs/COMPONENTS.md#see-them-the-gallery).
+
 PlugKit provides shared UI and DSP for seven audio plugins including [noise1](https://github.com/Patrick-M-Bourget/noise1) (noise reduction), [eq1](https://github.com/Patrick-M-Bourget/eq1) (the EQ), [comp1](https://github.com/Patrick-M-Bourget/comp1) (the compressor), [gate1](https://github.com/Patrick-M-Bourget/gate1) (the gate), [delay1](https://github.com/Patrick-M-Bourget/delay1) (the delay), [reverb1](https://github.com/Patrick-M-Bourget/reverb1) (the reverb) and [limiter1](https://github.com/Patrick-M-Bourget/limiter1) (the limiter). It has two modules, mirroring eq1's own split, and two test-only targets:
 
 - **`plugkit-dsp`:** plain C++ with no JUCE. From eq1 it holds the Smoother and the 16-sample run grid, the matched filter designs, Placement, LatestValue (the lock-free hand-off of the newest settings from the UI thread to the audio thread), NoSubnormals (held by a plugin's audio callback for each `process()`, it flushes subnormal numbers to zero on x64 and arm64 and restores the thread's mode when it goes), and OutputLevel, a channel's peak and RMS in dBFS for the Output Meter, with OutputLevelTap, which measures it on the audio thread for one reader thread, and the output section's stage (OutputStage: Output Gain, Output Pan in its Pan Mode and Phase Invert, folded into one gliding 2x2 mix that passes the audio bit for bit at its identity), with MeasuredAutoGain, an Auto Gain any plugin can use, which compares the loudness of its input and its output. From comp1 it holds TapRing, a tap's single-producer single-consumer ring from the audio thread to one reader, holding at least 150 ms of samples or of records (the Analyzer's taps, a level history), Oversampling (the 2x, 4x and 8x half-band filters, and OversampledSection, which runs a nonlinear stage's residual oversampled at a fixed delay whatever the factor), the saturation module (a soft-clip shape with first-order ADAA on its residual), the one Crossfade a plugin's switches share, the DelayLine (whole-sample reads, and linear, Lagrange, Hermite or allpass reads between samples at a fixed or moving delay, a delay of its own on each channel, and reads before writing, several a sample, for a feedback loop), the feedback-path kit (a Loop Stage on each channel, a 2x2 feedback matrix and Mid/Side), DryWet, the delay-matched Dry/Wet sum, and the dynamics kit, in `plugkit::dynamics`: the Transfer Curve (Threshold, Ratio, Knee and Range), the branching detector with Attack, Release and Hold, Auto Release, the detection stage (Internal or External detection, with the Detection EQ and the Mid and Side for Stereo Placement), the sidechain delay, Lookahead, the Gate (a downward expander with Gate Ratio and Gate Knee, a hard gate by default, with Gate Hold, a level hold and hysteresis, the last two settable, Gate Lookahead, switched on and off with no latency while off, and a Duck Gate Mode), and the Limiter (the Ceiling held on the sample peak with no latency, or on an 8x true-peak estimate over a 1 ms reserve). For the time effects, delay1 and reverb1, it holds the host's tempo and Note Values (Transport, NoteValue), the LFO, the pitch shifter, the one-pole and state-variable filters, how a delay time changes (DelayTime), Freeze, the Diffuser, the Early Reflections and the Reverb tank, and in the dynamics kit Key Source and the Gate and Ducker on a wet signal.
