@@ -29,6 +29,8 @@ add_executable(plugkit_dsp_tests
     DetectionEqTest.cpp
     DeHumStageTest.cpp
     GatedDeHumStageTest.cpp
+    HumIdentityTransitionTest.cpp
+    HumInactiveSlotTest.cpp
     AdaptiveDeHumStageTest.cpp
     SpectralDenoiseStageTest.cpp
     DetectionTest.cpp
