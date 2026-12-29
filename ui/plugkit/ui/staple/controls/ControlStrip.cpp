@@ -60,12 +60,20 @@ juce::Path ControlStrip::topEdge() const
 void ControlStrip::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
+    if (bounds.isEmpty()) return;
+    // The raised edge and radial wash only reach the wheel's shoulders.
+    // Leave room for half the widest stroke and antialiasing at fractional scales.
+    const auto clip = g.getClipBounds().toFloat();
+    constexpr float glowWidth = 8.0f, margin = glowWidth * 0.5f + 2.0f;
+    const bool outsideWheel = clip.getRight() <= bulgeCentre - bulgeHalfWidth - margin
+                              || clip.getX() >= bulgeCentre + bulgeHalfWidth + margin;
+    if (outsideWheel && clip.getBottom() <= bulgeTall - margin)
+        return;
     const auto edge = topEdge();
     juce::Path ground (edge);
     ground.lineTo (bounds.getRight(), bounds.getBottom());
     ground.lineTo (0.0f, bounds.getBottom());
     ground.closeSubPath();
-    if (bounds.isEmpty()) return;
     // Fade into the window itself. A live graph may extend behind the entire strip.
     {
         const juce::Graphics::ScopedSaveState state (g);
@@ -80,7 +88,7 @@ void ControlStrip::paint (juce::Graphics& g)
                                 LookAndFeel::surface (*this, colour::refinedFaceTop).withAlpha (0.34f));
     }
 
-    if (bulgeTall > 0.0f)
+    if (bulgeTall > 0.0f && ! outsideWheel)
     {
         // A single wash crosses the baseline. A second fill ending there
         // would leave a horizontal seam across the wheel.
@@ -91,10 +99,12 @@ void ControlStrip::paint (juce::Graphics& g)
                             (bounds.getHeight() - bulgeTall * 0.62f) / bulgeHalfWidth, surface.withAlpha (0.86f));
     }
 
-    // Only the wheel needs an edge. Its highlight dies away on both sides.
-    if (bulgeTall > 0.0f)
+    // The horizontal glow extends beyond the shoulders but stops just below the baseline.
+    if (bulgeTall > 0.0f && clip.getY() < bulgeTall + margin)
     {
         const float reach = bulgeHalfWidth / strip::bulgeHalf * strip::edgeReach;
+        if (clip.getRight() <= bulgeCentre - reach - margin || clip.getX() >= bulgeCentre + reach + margin)
+            return;
         const auto lineTint = LookAndFeel::accent (*this, colour::structureLine);
         juce::ColourGradient fade (lineTint.withAlpha (0.0f), bulgeCentre - reach, 0.0f,
                                    lineTint.withAlpha (0.0f), bulgeCentre + reach, 0.0f, false);
@@ -107,7 +117,7 @@ void ControlStrip::paint (juce::Graphics& g)
             g.setGradientFill (lit);
             g.strokePath (edge, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         };
-        glow (8.0f, 0.06f);
+        glow (glowWidth, 0.06f);
         glow (4.0f, 0.14f);
         g.setGradientFill (fade);
         g.strokePath (edge, juce::PathStrokeType (strip::bulgeEdge, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));

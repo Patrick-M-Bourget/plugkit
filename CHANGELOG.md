@@ -26,6 +26,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 
 ### Changed
 
+- Noise1 redraws less of its spectrum, and Reverb1 and shared control panels skip invisible detail ([#668](https://github.com/Patrick-M-Bourget/plugkit/pull/668)).
+
 ### Fixed
 
 - Reverb Decay moves smoothly between feedback gain updates, reducing extra tones during automation ([#666](https://github.com/Patrick-M-Bourget/plugkit/pull/666)).

@@ -920,7 +920,7 @@ void ReverbVisualizer::paintView (juce::Graphics& g)
 void ReverbVisualizer::paintOverFades (juce::Graphics& g)
 {
     // The channels' letters at the Tail's left edge, crisp over its fade: hints, shown while someone looks at the view.
-    if (view() == View::tail)
+    if (view() == View::tail && hintAlpha() > 0.0f)
     {
         const float centreY = plotArea().getCentreY();
         g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
@@ -975,8 +975,11 @@ void ReverbVisualizer::paintTail (juce::Graphics& g)
         }
     }
     // "your input" only explains: a hint, shown while someone looks at the view.
-    g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
-    g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 4.0f, plot.getBottom() + 4.0f, 100.0f, 16.0f), juce::Justification::centredLeft, false);
+    if (hintAlpha() > 0.0f)
+    {
+        g.setColour (colour::text3.withMultipliedAlpha (hintAlpha()));
+        g.drawText ("your input", juce::Rectangle<float> (plot.getX() + 4.0f, plot.getBottom() + 4.0f, 100.0f, 16.0f), juce::Justification::centredLeft, false);
+    }
 
     // The input and the key, binned across the span: each bin the loudest reading of its age.
     constexpr int binCount = 180;
@@ -987,11 +990,9 @@ void ReverbVisualizer::paintTail (juce::Graphics& g)
     if (settings.duck > 0.0)
         plugkit::ui::DuckBand::paint (g, plot, plugkit::ui::DuckBand::amounts (key), settings.duck);
 
-    // The centre line and the channels' letters.
+    // The centre line. The channel letters go over the edge fades.
     g.setColour (colour::line2);
     g.fillRect (juce::Rectangle<float> (plot.getX(), centreY - 0.5f, plot.getWidth(), 1.0f));
-    g.setFont (staple::font (size::fs4, staple::Weight::semiBold));
-    g.setColour (colour::text3);
 
     // The tail: two bands from Pre-delay on, each mirrored about the centre line and grained, falling in dB to -60 at
     // its own time: the lows (Decay times Low Decay), warm, and the highs (Decay times High Decay), paler, inside them.

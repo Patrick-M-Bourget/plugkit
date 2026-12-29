@@ -114,6 +114,60 @@ TEST_CASE ("NoiseView paints the final quiet frame, sleeps through silence and w
     CHECK (view.advance (input, 1.0 / 60));
 }
 
+TEST_CASE ("NoiseView trims the unchanged fill below every displayed trace")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    NoiseView view;
+    plugkit::MeanTap input;
+    view.prepare (48000);
+    view.setSize (1062, 312);
+    input.prepare (48000);
+    juce::Random random (470);
+    for (int frame = 0; frame < 15; ++frame)
+    {
+        for (int i = 0; i < 800; ++i)
+            input.push (random.nextFloat() - 0.5f);
+        REQUIRE (view.advance (input, 1.0 / 60));
+    }
+    const auto full = view.liveTraceBounds();
+    CHECK (full.getBottom() == view.getHeight());
+    const auto paint = [&] (const juce::ImageType& type)
+    {
+        bool software = false;
+        harness::paintImage (view.getWidth(), view.getHeight(), [&] (juce::Graphics& g)
+        {
+            software = dynamic_cast<juce::LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
+            view.paint (g);
+        }, type);
+        return software;
+    };
+    const bool nativeUsesSoftware = paint (juce::NativeImageType());
+    const auto live = view.liveTraceBounds();
+    if (nativeUsesSoftware)
+    {
+        CHECK (live == full);
+        return;
+    }
+    CHECK (live.getBottom() < view.getHeight() - 60);
+    // Keep the clip clear of a deeper stored reference and the start of capture.
+    const std::array<float, 2> profile { -60, -85 };
+    view.setProfile (profile, 48000);
+    CHECK (view.liveTraceBounds().getBottom() > live.getBottom());
+    view.beginCapture();
+    CHECK (view.liveTraceBounds().getBottom() == view.getHeight());
+    view.endCapture();
+    view.clearProfile();
+    CHECK (view.liveTraceBounds() == live);
+    paint (juce::SoftwareImageType());
+    CHECK (view.liveTraceBounds() == full);
+    paint (juce::NativeImageType());
+    CHECK (view.liveTraceBounds() == live);
+    for (int i = 0; i < 4096; ++i)
+        input.push (0.0f);
+    REQUIRE (view.advance (input, 1.0));
+    CHECK (view.liveTraceBounds().getBottom() == view.getHeight());
+}
+
 TEST_CASE ("NoiseView hides missing confidence and invalid profile data and paints a calibrated display")
 {
     juce::ScopedJuceInitialiser_GUI gui;
