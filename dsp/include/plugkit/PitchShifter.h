@@ -109,6 +109,16 @@ public:
         line.advance();
     }
 
+    // Keeps the delay history and both head positions current while no shifted
+    // output is needed. The next processFrame reads exactly as if it ran throughout.
+    void pushFrame (const float* frame)
+    {
+        advancePhase();
+        for (int ch = 0; ch < line.getNumChannels(); ++ch)
+            line.write (ch, frame[ch]);
+        line.advance();
+    }
+
     // The most channels process() takes.
     static constexpr int maxFrameChannels = 8;
 
@@ -162,13 +172,19 @@ private:
         double gain; // the first head's; the second's is 1 - gain
     };
 
-    // Moves the glides and the heads on by a sample, and returns where the heads read.
-    Heads advanceHeads()
+    // Move the glides and the common sweep phase on a sample, returning the window in samples.
+    double advancePhase()
     {
         const double r = ratio.next();
         const double w = window.next();
         phase += (1.0 - r) / w;
         phase -= std::floor (phase);
+        return w;
+    }
+
+    Heads advanceHeads()
+    {
+        const double w = advancePhase();
         double other = phase + 0.5;
         if (other >= 1.0)
             other -= 1.0;

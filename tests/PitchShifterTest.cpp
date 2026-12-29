@@ -278,6 +278,34 @@ TEST_CASE ("The pitch shifter keeps its channels apart, frame by frame as in a b
     CHECK (test::samplePeak ({ block[0] }) > 0.3);
 }
 
+TEST_CASE ("Pushing unheard pitch frames preserves the next shifted read across glides")
+{
+    PitchShifter reference, intermittent;
+    for (auto* shifter : { &reference, &intermittent })
+        shifter->prepare (48000.0, 2);
+    const auto audio = test::noise (2, 12000, 53);
+    for (std::size_t i = 0; i < audio[0].size(); ++i)
+    {
+        if (i == 500 || i == 6500)
+            for (auto* shifter : { &reference, &intermittent })
+            {
+                shifter->setSemitones (i == 500 ? 7.0 : -12.0);
+                shifter->setWindowSeconds (i == 500 ? 0.04 : 0.08);
+            }
+        float expected[2] { audio[0][i], audio[1][i] };
+        float frame[2] { expected[0], expected[1] };
+        reference.processFrame (expected);
+        if (i < 5000 || (i >= 6000 && i % 3 == 0))
+            intermittent.pushFrame (frame);
+        else
+        {
+            intermittent.processFrame (frame);
+            REQUIRE (frame[0] == expected[0]);
+            REQUIRE (frame[1] == expected[1]);
+        }
+    }
+}
+
 TEST_CASE ("The pitch shifter allocates nothing once prepared")
 {
     PitchShifter shifter;
@@ -290,6 +318,7 @@ TEST_CASE ("The pitch shifter allocates nothing once prepared")
     shifter.process ({ channels, 2, 9600 });
     float frame[2] { 0.5f, -0.5f };
     shifter.processFrame (frame);
+    shifter.pushFrame (frame);
     shifter.reset();
     CHECK (guard.allocations() == 0);
 }
