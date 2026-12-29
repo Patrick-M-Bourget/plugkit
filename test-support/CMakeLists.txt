@@ -29,3 +29,13 @@ if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS AND TARGET juce::juce_audio_proc
     target_link_libraries(plugkit_vst3_recall_check PRIVATE
         juce::juce_audio_processors juce::juce_audio_formats juce::juce_recommended_config_flags)
 endif()
+
+# bleed-render: the drum-bleed offline render command. Renders the seeded fixture into 32-bit float
+# WAVs with a reproducibility manifest; verifies a directory against its manifest. Plain C++20, no JUCE.
+if(PROJECT_IS_TOP_LEVEL AND PLUGKIT_BUILD_TESTS AND TARGET plugkit::dsp)
+    add_executable(bleed-render bleed-render/BleedRender.cpp)
+    target_link_libraries(bleed-render PRIVATE plugkit::dsp)
+    target_include_directories(bleed-render PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_features(bleed-render PRIVATE cxx_std_20)
+    target_compile_options(bleed-render PRIVATE ${plugkit_compile_options})
+endif()

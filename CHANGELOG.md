@@ -9,6 +9,7 @@ Changes from this development line onward are recorded here. Earlier history rem
 - Gated and adaptive hum detectors now integrate a full mains cycle at high sample rates. This reduces phase-dependent false opening and closing. The detector response at 50/60 Hz now takes 20/16.7 ms per read. Both banks reuse settled notch designs.
 
 ### Added
+- Drum-bleed validation harness: deterministic seeded fixtures, an authorization manifest, event matching and scoring, and the offline `bleed-render` command (#514).
 
 - GateStage supports opt-in response styles and EnvelopeInset can draw a custom rise. Existing consumers keep the Classic response.
 
