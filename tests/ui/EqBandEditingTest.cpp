@@ -12,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <memory>
+#include <vector>
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -47,6 +48,313 @@ TEST_CASE ("BandParameters reads each Band from its plugin's own IDs; a fixed Ba
     CHECK (host.parameters.isFixed (1));
     CHECK (host.parameters.find (1, eq::field::gain) == nullptr);
     CHECK (host.parameters.find (3, eq::field::gain) != nullptr);
+}
+
+TEST_CASE ("Band parameters fallback: eq1's IDs, and every field but In Use in order, then the extra ones")
+{
+    Host host;
+    eq::BandParameters parameters { host.processor.state, eqtest::slots,
+                                   eq::BandParameters::eq1Ids(),
+                                   { { "threshold", -30.0 }, { "attack", 10.0, false } } };
+    CHECK (eq::BandParameters::eq1Ids() (3, "gain") == "band3_gain");
+    CHECK (eq::BandParameters::eq1Ids() (12, "dynamic_range") == "band12_dynamic_range");
+    CHECK (parameters.fields() == std::vector<juce::String> { "bypass",       "shape",      "frequency",
+                                                             "gain",        "q",          "slope",
+                                                             "brickwall",   "placement",  "dynamic_range",
+                                                             "dynamics_bypass", "threshold", "attack" });
+    CHECK (parameters.extraFields().size() == 2);
+    CHECK (parameters.extraFields()[1].defaultValue == 10.0);
+    CHECK_FALSE (parameters.extraFields()[1].dynamics);
+    CHECK (parameters.slots() == 6);
+}
+
+TEST_CASE ("Band parameters fallback: a missing field reads its Band's fallback, a parameter wins, and a fixed Band is in use only without an In Use parameter")
+{
+    Host host;
+    eq::BandParameters parameters { host.processor.state, eqtest::slots,
+                                   [] (int slot, const juce::String& name) {
+                                       if (slot == 2 && (name == eq::field::gain || name == eq::field::inUse))
+                                           return juce::String {};
+                                       return eqtest::bandId (slot, name);
+                                   } };
+    CHECK (parameters.find (2, "gain") == nullptr);
+    CHECK (parameters.find (2, "q") != nullptr);
+    const auto band2 = parameters.read (2);
+    CHECK (band2.eq.gain == 0.0);
+    CHECK_FALSE (band2.eq.inUse);
+    CHECK (parameters.value (2, "gain", 3.25) == 3.25);
+    CHECK (parameters.value (2, "no_such_field", -1.5) == -1.5);
+    CHECK_THAT (parameters.value (2, "q", 9.0), WithinRel (1.0, 1.0e-3));
+    parameters.setFallback (2, { .inUse = true, .frequency = 50.0, .gain = -7.5 });
+    const auto fallback = parameters.read (2);
+    CHECK (fallback.eq.gain == -7.5);
+    CHECK (fallback.eq.inUse);
+    CHECK_THAT (fallback.eq.frequency, WithinRel (1000.0, 1.0e-3));
+    CHECK_FALSE (parameters.isFixed (2));
+    parameters.setFixed (2, { .gain = 2.0 });
+    const auto fixed = parameters.read (2);
+    CHECK (fixed.eq.inUse);
+    CHECK (fixed.eq.gain == 2.0);
+    CHECK (parameters.isFixed (2));
+    parameters.setFixed (3, {});
+    CHECK (parameters.isFixed (3));
+    CHECK_FALSE (parameters.read (3).eq.inUse);
+}
+
+TEST_CASE ("BandEditing edges: Split takes the lowest Frequencies when slots are short, Right halves in that order, Lefts by slot, one undo step")
+{
+    Host host;
+    REQUIRE (host.editing.add (1500.0, 0.0) == 2);
+    REQUIRE (host.editing.add (500.0, -6.0) == 3);
+    REQUIRE (host.editing.add (4000.0, 0.0) == 4);
+    CHECK_THAT (host.editing.band (2).eq.frequency, WithinRel (1500.0, 1.0e-3));
+    // Slot 5 is untouched and reads the default Frequency.
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (1000.0, 1.0e-3));
+    auto plain = [] (const juce::RangedAudioParameter* p) { return static_cast<double> (p->convertFrom0to1 (p->getValue())); };
+    auto* q = host.parameters.find (3, "q");
+    q->setValueNotifyingHost (q->convertTo0to1 (4.0f));
+    auto* threshold = host.parameters.find (3, "threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    auto* bypass = host.parameters.find (3, "bypass");
+    bypass->setValueNotifyingHost (1.0f);
+    CHECK_THAT (plain (host.parameters.find (3, "q")), WithinAbs (4.0, 1.0e-3));
+    CHECK_THAT (plain (host.parameters.find (3, "threshold")), WithinAbs (-50.0, 1.0e-3));
+    CHECK (plain (host.parameters.find (3, "bypass")) >= 0.5);
+    host.editing.setDynamicRange (3, 6.0);
+    const auto steps = host.history.undoSteps();
+
+    REQUIRE (host.editing.split ({ 5, 4, 3, 2 }) == std::vector<int> { 2, 3 });
+    CHECK (host.editing.band (2).eq.placement == plugkit::StereoPlacement::Left);
+    CHECK (host.editing.band (3).eq.placement == plugkit::StereoPlacement::Left);
+    CHECK (host.editing.band (4).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK (host.editing.band (5).eq.placement == plugkit::StereoPlacement::Right);
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (500.0, 1.0e-3));
+    CHECK (host.editing.band (6).eq.placement == plugkit::StereoPlacement::Right);
+    CHECK_THAT (host.editing.band (6).eq.frequency, WithinRel (1500.0, 1.0e-3));
+    CHECK (host.editing.isFull());
+    CHECK (host.history.undoSteps() == steps + 1);
+    // The Right half copies every field but Placement, by normalised value: exact, not WithinAbs.
+    for (const auto& name : host.parameters.fields())
+    {
+        if (name == "placement")
+            continue;
+        const auto* from = host.parameters.find (3, name);
+        const auto* to = host.parameters.find (5, name);
+        REQUIRE (from != nullptr);
+        REQUIRE (to != nullptr);
+        CHECK (to->getValue() == from->getValue());
+    }
+    // A split of the fixed Band alone splits nothing.
+    REQUIRE (host.editing.split ({ 1 }).empty());
+    host.history.undo();
+    CHECK (host.editing.band (2).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK (host.editing.band (3).eq.placement == plugkit::StereoPlacement::Stereo);
+    CHECK_FALSE (host.editing.band (5).eq.inUse);
+    CHECK_FALSE (host.editing.band (6).eq.inUse);
+    CHECK (host.editing.freeSlots() == 2);
+}
+
+TEST_CASE ("BandEditing edges: Paste with too few slots keeps the given order and resets a reused slot; Clear Dynamics skips a Cut")
+{
+    Host host;
+    REQUIRE (host.editing.add (100.0, 0.0) == 2);
+    REQUIRE (host.editing.add (200.0, 0.0) == 3);
+    REQUIRE (host.editing.add (300.0, 0.0) == 4);
+    auto plain = [] (const juce::RangedAudioParameter* p) { return static_cast<double> (p->convertFrom0to1 (p->getValue())); };
+    // Slot 6 is free but holds Q 4 and a Threshold of -50.
+    auto* q = host.parameters.find (6, "q");
+    q->setValueNotifyingHost (q->convertTo0to1 (4.0f));
+    auto* threshold = host.parameters.find (6, "threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    const auto steps = host.history.undoSteps();
+
+    const auto pasted = host.editing.paste ({
+        { { "frequency", 800.0 }, { "gain", 3.0 } },
+        { { "frequency", 4000.0 } },
+        { { "frequency", 300.0 }, { "in_use", 0.0 } }
+    });
+    // The lowest-Frequency copies (300 and 800), kept in the order given: the 800-Hz Band first.
+    REQUIRE (pasted == std::vector<int> { 5, 6 });
+    CHECK_THAT (host.editing.band (5).eq.frequency, WithinRel (800.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (5).eq.gain, WithinAbs (3.0, 1.0e-3));
+    const auto band6 = host.editing.band (6);
+    CHECK (band6.eq.inUse);
+    CHECK_THAT (band6.eq.frequency, WithinRel (300.0, 1.0e-3));
+    CHECK (band6.eq.shape == plugkit::Shape::Bell);
+    CHECK_THAT (band6.eq.gain, WithinAbs (0.0, 1.0e-3));
+    CHECK_THAT (band6.eq.q, WithinAbs (1.0, 1.0e-3));
+    CHECK_THAT (plain (host.parameters.find (6, "threshold")), WithinAbs (-30.0, 1.0e-3));
+    CHECK (host.history.undoSteps() == steps + 1);
+
+    // Every slot is in use: a paste of one Band returns nothing.
+    REQUIRE (host.editing.paste ({ { { "frequency", 100.0 } } }).empty());
+
+    // Clear Dynamics on a Bell resets its range, Threshold and Dynamics Bypass; a Cut is left alone.
+    host.editing.setDynamicRange (2, 6.0);
+    auto* dynamicsBypass = host.parameters.find (2, "dynamics_bypass");
+    dynamicsBypass->setValueNotifyingHost (1.0f);
+    host.editing.setShape (3, plugkit::Shape::LowCut);
+    host.editing.setDynamicRange (3, 6.0);
+    host.editing.clearDynamics ({ 2, 3 });
+    CHECK_THAT (host.editing.band (2).dynamicRange, WithinAbs (0.0, 1.0e-6));
+    CHECK_FALSE (host.editing.band (2).dynamicsBypass);
+    CHECK_THAT (host.editing.band (3).dynamicRange, WithinAbs (6.0, 1.0e-3));
+}
+
+TEST_CASE ("Gain mapping edges: Bands dragged together stop at the mapped Band's range in dB")
+{
+    Host host;
+    auto& p = host.parameters;
+    // Band 3's Gain parameter reads as half the dB drawn.
+    p.setGainMapping (3, { .toDb = [] (double plain) { return plain / 2.0; }, .fromDb = [] (double db) { return db * 2.0; } });
+    const auto plainGain = [&p] { return static_cast<double> (p.find (3, eq::field::gain)->convertFrom0to1 (p.find (3, eq::field::gain)->getValue())); };
+    const auto slot2 = host.editing.add (1000.0, 0.0);
+    REQUIRE (slot2 == 2);
+    const auto slot3 = host.editing.add (2000.0, 0.0);
+    REQUIRE (slot3 == 3);
+    host.editing.beginDrag ({ 2, 3 });
+    host.editing.dragBy (1.0, 100.0);
+    host.editing.endDrag();
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (15.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (15.0, 1.0e-3));
+    CHECK_THAT (plainGain(), WithinAbs (30.0, 1.0e-3));
+    host.editing.beginDrag ({ 2, 3 });
+    host.editing.dragBy (1.0, -100.0);
+    host.editing.endDrag();
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (-15.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (-15.0, 1.0e-3));
+    CHECK_THAT (plainGain(), WithinAbs (-30.0, 1.0e-3));
+}
+
+TEST_CASE ("Gain mapping edges: Paste's default Gain and Add go through the mapping; a Band with no Gain parameter reads its own")
+{
+    Host host;
+    auto& p = host.parameters;
+    const auto mapping = [] { return eq::BandParameters::GainMapping { .toDb = [] (double plain) { return plain - 6.0; }, .fromDb = [] (double db) { return db + 6.0; } }; };
+    p.setGainMapping (1, mapping());
+    p.setGainMapping (2, mapping());
+    p.setGainMapping (3, mapping());
+    const auto plainGain = [&p] (int slot) {
+        const auto* gain = p.find (slot, eq::field::gain);
+        return static_cast<double> (gain->convertFrom0to1 (gain->getValue()));
+    };
+    CHECK_THAT (host.editing.band (1).eq.gain, WithinAbs (0.0, 1.0e-3)); // Band 1 has no Gain parameter
+    const auto pasted = host.editing.paste ({ eq::CopiedBand { { "frequency", 2000.0 } } });
+    CHECK (pasted == std::vector<int> { 2 });
+    CHECK_THAT (plainGain (2), WithinAbs (6.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (2).eq.gain, WithinAbs (0.0, 1.0e-3));
+    p.gainScale = [] { return 0.5; };
+    const auto added = host.editing.add (1000.0, 4.0);
+    REQUIRE (added == 3);
+    CHECK_THAT (plainGain (3), WithinAbs (14.0, 1.0e-3));
+    CHECK_THAT (host.editing.band (3).eq.gain, WithinAbs (8.0, 1.0e-3));
+}
+
+TEST_CASE ("Extra field edges: a field set on add by default resets as a Band is added; one neither set on add nor a dynamics field survives Clear Dynamics")
+{
+    Host host;
+    auto* threshold = host.processor.state.getParameter ("band2_threshold");
+    threshold->setValueNotifyingHost (threshold->convertTo0to1 (-50.0f));
+    REQUIRE (host.editing.add (500.0, 0.0) == 2);
+    CHECK_THAT (host.parameters.value (2, "threshold", 0.0), WithinAbs (-30.0, 1.0e-4));
+
+    {
+        BandsProcessor processor;
+        plugkit::ui::EditHistory history { processor };
+        eq::BandParameters parameters { processor.state, slots, eqtest::bandId,
+                                        { { .name = "threshold", .defaultValue = -30.0, .dynamics = false, .setOnAdd = false } } };
+        eq::BandEditing editing { parameters, history };
+        auto* nonDynamics = processor.state.getParameter ("band2_threshold");
+        nonDynamics->setValueNotifyingHost (nonDynamics->convertTo0to1 (-50.0f));
+        REQUIRE (editing.add (500.0, 0.0) == 2);
+        CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-50.0, 1.0e-4));
+        editing.setDynamicRange (2, 6.0);
+        editing.clearDynamics ({ 2 });
+        CHECK_THAT (editing.band (2).dynamicRange, WithinAbs (0.0, 1.0e-6));
+        CHECK_THAT (parameters.value (2, "threshold", 0.0), WithinAbs (-50.0, 1.0e-4));
+    }
+}
+
+TEST_CASE ("Band clipboard text holds its type, version and each Band's fields as PARAM children, in the order given")
+{
+    const eq::ClipboardFormat format { .type = "testBands", .version = 3 };
+    const std::vector<eq::CopiedBand> bands {
+        { { "gain", -5.0 }, { "frequency", 800.0 } },
+        {},
+        { { "q", 2.5 } }
+    };
+    const auto tree = eq::captureBands (format, bands);
+    CHECK (tree.hasType ("testBands"));
+    CHECK (static_cast<int> (tree.getProperty ("version")) == 3);
+    REQUIRE (tree.getNumChildren() == 3);
+    const auto first = tree.getChild (0);
+    CHECK (first.hasType ("Band"));
+    CHECK (first.getNumChildren() == 2);
+    CHECK (first.getChild (0).hasType ("PARAM"));
+    CHECK (first.getChild (0).getProperty ("id").toString() == "frequency");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (first.getChild (0).getProperty ("value")) == 800.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (first.getChild (1).getProperty ("id").toString() == "gain");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (first.getChild (1).getProperty ("value")) == -5.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (tree.getChild (1).getNumChildren() == 0);
+    const auto third = tree.getChild (2);
+    CHECK (third.hasType ("Band"));
+    CHECK (third.getChild (0).getProperty ("id").toString() == "q");
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (static_cast<double> (third.getChild (0).getProperty ("value")) == 2.5);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (eq::readBands (format, tree) == bands);
+    CHECK (eq::clipboardBands (format, tree.toXmlString()) == bands);
+    CHECK (eq::clipboardBands (format, "").empty());
+    CHECK (eq::clipboardBands (format, "not xml").empty());
+}
+
+TEST_CASE ("Band clipboard reads another format only when listed, migrates its own on a copy, and skips stray children")
+{
+    int migrations = 0;
+    const eq::ClipboardFormat format { .type = "testBands", .version = 2, .alsoReads = { "otherBands" },
+                                       .migrate = [&migrations] (juce::ValueTree& tree) {
+                                           ++migrations;
+                                           for (auto band : tree)
+                                           {
+                                               if (! band.hasType ("Band"))
+                                                   continue;
+                                               for (auto param : band)
+                                                   if (param.hasType ("PARAM") && param.getProperty ("id").toString() == "gain_db")
+                                                       param.setProperty ("id", "gain", nullptr);
+                                           }
+                                       } };
+
+    const auto tree = juce::ValueTree::fromXml ("<testBands version=\"1\"><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM value=\"9\"/><Note id=\"q\" value=\"3\"/></Band><Note><PARAM id=\"gain\" value=\"1\"/></Note></testBands>");
+    REQUIRE (tree.hasType ("testBands"));
+    REQUIRE (tree.getNumChildren() == 2);
+    const auto bands = eq::readBands (format, tree);
+    REQUIRE (bands.size() == 1);
+    REQUIRE (bands[0].size() == 1);
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (bands[0].at ("gain") == 4.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (migrations == 1);
+    CHECK (tree.getChild (0).getChild (0).getProperty ("id").toString() == "gain_db");
+    CHECK (tree.getChild (0).getChild (0).getProperty ("value").toString() == "4");
+
+    const auto other = eq::clipboardBands (format, "<otherBands><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM id=\"wet\" value=\"0.5\"/></Band></otherBands>");
+    REQUIRE (other.size() == 1);
+    REQUIRE (other[0].size() == 2);
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (other[0].at ("gain_db") == 4.0);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    JUCE_BEGIN_IGNORE_WARNINGS_GCC_LIKE ("-Wfloat-equal")
+    CHECK (other[0].at ("wet") == 0.5);
+    JUCE_END_IGNORE_WARNINGS_GCC_LIKE
+    CHECK (migrations == 1);
+
+    CHECK (eq::clipboardBands (format, "<thirdBands><Band/></thirdBands>").empty());
+    const eq::ClipboardFormat bare { .type = "testBands", .version = 2 };
+    CHECK (eq::clipboardBands (bare, "<otherBands><Band><PARAM id=\"gain_db\" value=\"4\"/><PARAM id=\"wet\" value=\"0.5\"/></Band></otherBands>").empty());
 }
 
 TEST_CASE ("BandEditing adds into the lowest free slot, never over a fixed Band, and says when all are in use")
