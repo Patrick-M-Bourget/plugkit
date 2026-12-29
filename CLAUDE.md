@@ -6,6 +6,7 @@ The shared SDK for the suite's seven original plugins (eq1, comp1, gate1, delay1
 
 ## Map
 
+- [Start here](README.md#start-here): scaffold a plugin, add a knob and find a shared display.
 - `dsp/include/plugkit/` (`plugkit-dsp`, plain C++, no JUCE): filters, glides, delay lines, oversampling, saturation, the dynamics kit (`plugkit::dynamics`), reverb tank, output stage, meters' taps.
 - `ui/plugkit/ui/` (`plugkit-ui`, JUCE): the editor shell, footer, session state, meters, displays, time-effect views. `ui/plugkit/ui/staple/` is Staple, the UI kit (tokens, icons, LookAndFeel, `controls/`), with its design system in `staple/design-system/README.md`.
 - `test-support/include/plugkit/test/`: measurement helpers and `EditorHarness.h` for plugins' tests.
