@@ -62,6 +62,20 @@ struct BiquadState
     {
         return static_cast<float> (biquadStep (c.b0, c.b1, c.b2, c.a1, c.a2, static_cast<double> (input), s1, s2));
     }
+
+    // An exactly cancelled numerator stops feeding the filter but leaves its stable poles to
+    // drain the previous state. Evaluate the homogeneous recurrence directly: subtracting
+    // equal input terms in the general step can introduce rounding noise into a clear state.
+    // Only call for a section whose numerator equals its denominator.
+    float processCancelled (const BiquadCoefficients& c, float input)
+    {
+        if (isClear())
+            return input;
+        const double previous = s1;
+        s1 = s2 - c.a1 * previous;
+        s2 = -c.a2 * previous;
+        return static_cast<float> (static_cast<double> (input) + previous);
+    }
 };
 
 } // namespace plugkit

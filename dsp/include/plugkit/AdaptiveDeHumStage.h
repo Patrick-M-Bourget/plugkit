@@ -400,6 +400,7 @@ public:
                 const auto& coeff = coefficients_[slot];
                 if (coeff.b0 <= 0.0)
                     continue;
+                const bool cancelled = isIdentity (coeff);
                 const auto k = static_cast<std::size_t> (slot);
                 if (channels == 2)
                 {
@@ -407,8 +408,10 @@ public:
                     auto right = state_[maxAdaptiveDeHumSlots + k];
                     for (int i = 0; i < main.numSamples; ++i)
                     {
-                        main.channels[0][i] = left.process (coeff, main.channels[0][i]);
-                        main.channels[1][i] = right.process (coeff, main.channels[1][i]);
+                        main.channels[0][i] = cancelled ? left.processCancelled (coeff, main.channels[0][i])
+                                                       : left.process (coeff, main.channels[0][i]);
+                        main.channels[1][i] = cancelled ? right.processCancelled (coeff, main.channels[1][i])
+                                                       : right.process (coeff, main.channels[1][i]);
                     }
                     state_[k] = left;
                     state_[maxAdaptiveDeHumSlots + k] = right;
@@ -420,7 +423,8 @@ public:
                         auto& state = state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots + k];
                         auto* samples = main.channels[channel];
                         for (int i = 0; i < main.numSamples; ++i)
-                            samples[i] = state.process (coeff, samples[i]);
+                            samples[i] = cancelled ? state.processCancelled (coeff, samples[i])
+                                                   : state.process (coeff, samples[i]);
                     }
                 }
             }
@@ -715,10 +719,24 @@ private:
         trackedFundamental_ = adaptiveDeHumTrackAlpha * trackedFundamental_ + (1.0 - adaptiveDeHumTrackAlpha) * peakHz;
     }
 
+    // Slots no longer processed cannot drain. Retire only their histories;
+    // active slots at zero depth still drain through the cancelled poles.
+    void retireSlots (int count)
+    {
+        if (count >= slotCount_)
+            return;
+        for (int channel = 0; channel < numChannels_; ++channel)
+        {
+            auto* states = state_.data() + static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots;
+            std::fill (states + count, states + slotCount_, BiquadState{});
+        }
+    }
+
     void recomputeSlots ()
     {
         if (! prepared_ || ! settings_.enabled)
         {
+            retireSlots (0);
             slotCount_ = 0;
             engagedCount_ = 0;
             return;
@@ -749,6 +767,7 @@ private:
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
         }
+        retireSlots (count);
         slotCount_ = count;
         int engaged = 0;
         for (int slot = 0; slot < slotCount_; ++slot)
@@ -759,11 +778,14 @@ private:
 
     BiquadCoefficients designSlot (double frequency, double depthDb, double q) const
     {
-        if (depthDb <= 0.0)
-            return BiquadCoefficients{};
         const AnalogSection analog { 1.0, 0.0, 1.0, 1.0, 1.0 / q, 1.0 };
         const double squaredAtMatch = std::pow (10.0, -std::max (depthDb, 0.0) / 10.0);
-        return matchMagnitudes (analog, frequency, sampleRate_, frequency, 1.0, squaredAtMatch, 1.0);
+        const auto designed = matchMagnitudes (analog, frequency, sampleRate_, frequency, 1.0, squaredAtMatch, 1.0);
+        // At zero depth cancel the same poles, rather than replacing them with a
+        // literal identity that would discard the live filter history in two samples.
+        if (depthDb <= 0.0)
+            return { 1.0, designed.a1, designed.a2, designed.a1, designed.a2 };
+        return designed;
     }
 
     struct SlotState

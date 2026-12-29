@@ -200,13 +200,12 @@ public:
                 auto* samples = main.channels[channel];
                 for (int slot = 0; slot < slotCount_; ++slot)
                 {
-                    // A unity slot passes the sample through exactly (skipped entirely).
-                    if (coefficients_[slot].b0 <= 0.0)
-                        continue;
                     const auto& coeff = coefficients_[slot];
+                    if (coeff.b0 <= 0.0)
+                        continue;
                     auto& state = chs[static_cast<std::size_t> (slot)];
-                    const auto x = static_cast<double> (samples[i]);
-                    samples[i] = static_cast<float> (biquadStep (coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2, x, state.s1, state.s2));
+                    samples[i] = isIdentity (coeff) ? state.processCancelled (coeff, samples[i])
+                                                    : state.process (coeff, samples[i]);
                 }
             }
         }
@@ -278,10 +277,24 @@ private:
 
     // Re-derive the slots from the current settings and gliding depths. Called at startRun and at prepare and
     // at setSettings; the out-of-range slots are reset so a shrinking profile leaves no stale notches.
+    // Slots no longer processed cannot drain. Retire only their histories;
+    // active slots at zero depth still drain through the cancelled poles.
+    void retireSlots (int count)
+    {
+        if (count >= slotCount_)
+            return;
+        for (int channel = 0; channel < numChannels_; ++channel)
+        {
+            auto* states = state_.data() + static_cast<std::size_t> (channel) * maxGatedDeHumSlots;
+            std::fill (states + count, states + slotCount_, BiquadState{});
+        }
+    }
+
     void recomputeSlots ()
     {
         if (! prepared_ || ! settings_.enabled)
         {
+            retireSlots (0);
             slotCount_ = 0;
             engagedCount_ = 0;
             return;
@@ -312,6 +325,7 @@ private:
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
         }
+        retireSlots (count);
         slotCount_ = count;
         int engaged = 0;
         for (int slot = 0; slot < slotCount_; ++slot)
@@ -325,11 +339,14 @@ private:
     // slot and at Nyquist.
     BiquadCoefficients designSlot (double frequency, double depthDb, double q) const
     {
-        if (depthDb <= 0.0)
-            return BiquadCoefficients{};
         const AnalogSection analog { 1.0, 0.0, 1.0, 1.0, 1.0 / q, 1.0 };
         const double squaredAtMatch = std::pow (10.0, -std::max (depthDb, 0.0) / 10.0);
-        return matchMagnitudes (analog, frequency, sampleRate_, frequency, 1.0, squaredAtMatch, 1.0);
+        const auto designed = matchMagnitudes (analog, frequency, sampleRate_, frequency, 1.0, squaredAtMatch, 1.0);
+        // At zero depth cancel the same poles, rather than replacing them with a
+        // literal identity that would discard the live filter history in two samples.
+        if (depthDb <= 0.0)
+            return { 1.0, designed.a1, designed.a2, designed.a1, designed.a2 };
+        return designed;
     }
 
     double sampleRate_ = 0.0;
