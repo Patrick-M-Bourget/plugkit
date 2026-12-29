@@ -27,6 +27,8 @@ Changes from this development line onward are recorded here. Earlier history rem
 ### Changed
 
 ### Fixed
+
+- Reverb Decay moves smoothly between feedback gain updates, reducing extra tones during automation ([#666](https://github.com/Patrick-M-Bourget/plugkit/pull/666)).
 - Arc sliders now accept clicks across the twelve o’clock position, including the ends of the arc. ([#651](https://github.com/Patrick-M-Bourget/plugkit/pull/651))
 - `plugkit::dynamics::AdaptiveDeHumStage.h` (P4): the winner-less scan return now resets the confidence state — the meter reported a stale 1.0 through exact digital silence and the three-consecutive-window requirement survived the gap, so when a new tone returned the track moved straight toward it on the first window; the return now sets confidence to 0, resets the consecutive-window counter and the accumulated power, and the track re-earns its move after the silence ([#480](https://github.com/Patrick-M-Bourget/plugkit/issues/480))
 - `plugkit::dynamics::AdaptiveDeHumStage.h` (P4): the latency default is now zero — the detector, the track and the notches all run on the same (in-place) audio, so a stage that adds no delay by default reports zero latency; the delay line is still configurable at construction (a consumer needing the vendor-documented archival fixed processing delay — ~2,000 ms — passes it explicitly), kept through bypass, and `latencySamples()` still reports the configured latency either way ([#480](https://github.com/Patrick-M-Bourget/plugkit/issues/480))
