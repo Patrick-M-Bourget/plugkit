@@ -776,3 +776,35 @@ TEST_CASE ("Peak History Graph inspection follows the chosen hit until it leaves
     host.feed (steady (-4), Host::runsIn (measured.span()));
     CHECK (measured.inspectionText().isEmpty());
 }
+
+TEST_CASE ("The Display speed menu ticks only the current choice and each action updates the graph")
+{
+    Host host;
+    auto& graph = host.graph();
+    plugkit::ui::FooterSelector selector ("Display", PeakHistoryGraph::speedNames(),
+        [&graph] { return static_cast<int> (graph.speed()); },
+        [&graph] (int choice) { graph.setSpeed (static_cast<PeakHistoryGraph::Speed> (choice)); }, nullptr, "Display Speed");
+    auto& chip = selector.chip();
+    const auto names = PeakHistoryGraph::speedNames();
+    for (const int target : { 2, 0, 3, 1 })
+    {
+        const auto menu = chip.menu();
+        juce::StringArray ticked;
+        std::function<void()> choose;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        {
+            if (it.getItem().isTicked)
+                ticked.add (it.getItem().text);
+            if (it.getItem().text == names[target])
+                choose = it.getItem().action;
+        }
+        CHECK (ticked == juce::StringArray { names[static_cast<int> (graph.speed())] });
+        REQUIRE (choose);
+        choose();
+        CHECK (static_cast<int> (graph.speed()) == target);
+        CHECK (chip.getButtonText() == names[target]);
+        chip.pick (-1);
+        chip.pick (names.size());
+        CHECK (static_cast<int> (graph.speed()) == target);
+    }
+}
