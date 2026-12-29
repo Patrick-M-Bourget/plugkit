@@ -4,8 +4,11 @@
 // (tests/plugin/DisplayRangeTest.cpp), against plain sliders and the test processor's editor rather than eq1's Bands;
 // listed in eq1#231.
 
+#include "EqBands.h"
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/DetectionHandles.h"
+#include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/display/DisplayRange.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 #include "plugkit/ui/staple/Tokens.h"
@@ -19,6 +22,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -529,4 +533,235 @@ TEST_CASE ("Range ring edges: a ring not setting a range is never faint, and ign
     CHECK_THAT (r.ring->getValue(), WithinAbs (-6.0, 1.0e-9));
 
     r.ring->removeListener (&gestures);
+}
+
+namespace
+{
+// The Detection handles fixture: an empty layout with the handles' 8 parameters (three power Bools, three Frequencies
+// in Hz, the Free band's Gain and Q), the processor and the history, and the handles over a 600 x 300 component.
+struct DetectionHandlesFixture
+{
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout()
+    {
+        juce::AudioProcessorValueTreeState::ParameterLayout layout;
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hp_on", 1 }, "High-Pass On", true),
+                    std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "lp_on", 1 }, "Low-Pass On", true),
+                    std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "free_on", 1 }, "Free Band On", true));
+        const auto frequency = juce::NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.3f);
+        const auto label = juce::AudioParameterFloatAttributes().withLabel ("Hz");
+        auto frequencyParam = [&] (const char* id, const char* name, float value) {
+            layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, frequency, value, label));
+        };
+        frequencyParam ("hp", "High-Pass Frequency", 100.0f);
+        frequencyParam ("lp", "Low-Pass Frequency", 8000.0f);
+        frequencyParam ("free_frequency", "Free Band Frequency", 1000.0f);
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "gain", 1 }, "Free Band Gain",
+                                                                juce::NormalisableRange<float> (-30.0f, 30.0f, 0.0f), 12.0f,
+                                                                juce::AudioParameterFloatAttributes().withLabel ("dB")),
+                    std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "q", 1 }, "Free Band Q",
+                                                                juce::NormalisableRange<float> (0.1f, 10.0f, 0.0f, 0.3f), 1.0f));
+        return layout;
+    }
+
+    eqtest::BandsProcessor processor { layout() };
+    plugkit::ui::EditHistory history { processor };
+    juce::RangedAudioParameter& highPassOn = *processor.state.getParameter ("hp_on");
+    juce::RangedAudioParameter& highPass = *processor.state.getParameter ("hp");
+    juce::RangedAudioParameter& lowPassOn = *processor.state.getParameter ("lp_on");
+    juce::RangedAudioParameter& lowPass = *processor.state.getParameter ("lp");
+    juce::RangedAudioParameter& freeOn = *processor.state.getParameter ("free_on");
+    juce::RangedAudioParameter& freeFrequency = *processor.state.getParameter ("free_frequency");
+    juce::RangedAudioParameter& gain = *processor.state.getParameter ("gain");
+    juce::RangedAudioParameter& q = *processor.state.getParameter ("q");
+    std::unique_ptr<plugkit::ui::DetectionHandles> handles;
+
+    DetectionHandlesFixture()
+        : handles (new plugkit::ui::DetectionHandles (history, highPassOn, highPass, lowPassOn, lowPass,
+                                                      plugkit::ui::DetectionHandles::FreeBand { freeOn, freeFrequency, gain, q }))
+    {
+        handles->setSize (600, 300);
+    }
+};
+} // namespace
+
+TEST_CASE ("Detection handles sit at their Frequencies and Gain, and a drag is one undo step")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    using Band = plugkit::ui::DetectionHandles::Band;
+
+    SECTION ("The handles sit at their Frequencies and Gain, on the display's scale")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        CHECK (h.geometry().rangeDb == 30);
+        CHECK_THAT (h.centreOf (Band::highPass).x, WithinAbs (172.56, 0.05));
+        CHECK_THAT (h.centreOf (Band::highPass).y, WithinAbs (150.0, 0.05));
+        CHECK_THAT (h.centreOf (Band::freeBand).x, WithinAbs (345.11, 0.05));
+        CHECK_THAT (h.centreOf (Band::freeBand).y, WithinAbs (93.6, 0.05));
+        CHECK_THAT (h.centreOf (Band::lowPass).x, WithinAbs (500.95, 0.05));
+        CHECK_THAT (h.centreOf (Band::lowPass).y, WithinAbs (150.0, 0.05));
+    }
+
+    SECTION ("A Free band drag sets Frequency and Gain together as one undo step")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::freeBand);
+        const auto centre = h.centreOf (Band::freeBand);
+        const auto qBefore = fixture.q.getValue();
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto local = handle.localCentre();
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        const auto to = local + juce::Point<float> (50.0f, -20.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        CHECK (fixture.history.isEditing());
+        handle.mouseUp (harness::mouseEvent (handle, to, left, local));
+        CHECK_THAT (fixture.freeFrequency.convertFrom0to1 (fixture.freeFrequency.getValue()),
+                    WithinRel (h.geometry().frequencyAt (centre.x + 50.0f), 1.0e-3));
+        CHECK_THAT (fixture.gain.convertFrom0to1 (fixture.gain.getValue()),
+                    WithinRel (h.geometry().dbAt (centre.y - 20.0f), 1.0e-3));
+        CHECK_THAT (fixture.q.getValue(), WithinAbs (qBefore, 0.0));
+        CHECK (fixture.history.undoSteps() == 1);
+
+        fixture.history.undo();
+        CHECK_THAT (fixture.freeFrequency.convertFrom0to1 (fixture.freeFrequency.getValue()), WithinRel (1000.0, 1.0e-3));
+        CHECK_THAT (fixture.gain.convertFrom0to1 (fixture.gain.getValue()), WithinAbs (12.0, 1.0e-3));
+    }
+
+    SECTION ("Shift drags finely, and only the Frequency moves")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::highPass);
+        const auto centre = h.centreOf (Band::highPass);
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);
+        const auto local = handle.localCentre();
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        const auto to = local + juce::Point<float> (100.0f, 0.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        handle.mouseUp (harness::mouseEvent (handle, to, left, local));
+        CHECK_THAT (fixture.highPass.convertFrom0to1 (fixture.highPass.getValue()),
+                    WithinRel (h.geometry().frequencyAt (centre.x + 25.0f), 1.0e-3));
+        CHECK_THAT (h.centreOf (Band::highPass).y, WithinAbs (centre.y, 0.05));
+        CHECK_THAT (h.centreOf (Band::freeBand).x, WithinAbs (345.11, 0.05));
+        CHECK_THAT (h.centreOf (Band::lowPass).x, WithinAbs (500.95, 0.05));
+    }
+
+    SECTION ("The Free band clamps at 20000 Hz")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::freeBand);
+        const auto local = handle.localCentre();
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        const auto to = local + juce::Point<float> (1000.0f, 0.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        handle.mouseUp (harness::mouseEvent (handle, to, left, local));
+        CHECK_THAT (fixture.freeFrequency.convertFrom0to1 (fixture.freeFrequency.getValue()), WithinAbs (20000.0, 0.01));
+    }
+}
+
+TEST_CASE ("Detection handles at their edges: Alt and the wheel set Q, an off band only selects, the readout")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    using Band = plugkit::ui::DetectionHandles::Band;
+
+    SECTION ("Alt on the Free band drags Q up, Frequency and Gain unchanged, one undo step")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::freeBand);
+        const auto qBefore = fixture.q.getValue();
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+        const auto local = handle.localCentre();
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        const auto to = local + juce::Point<float> (0.0f, -20.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        REQUIRE (h.readout().has_value());
+        CHECK (h.readout()->value.startsWith ("Q "));
+        CHECK_THAT (fixture.freeFrequency.convertFrom0to1 (fixture.freeFrequency.getValue()), WithinRel (1000.0, 1.0e-3));
+        CHECK_THAT (fixture.gain.convertFrom0to1 (fixture.gain.getValue()), WithinAbs (12.0, 1.0e-3));
+        handle.mouseUp (harness::mouseEvent (handle, to, left, local));
+        CHECK_THAT (fixture.q.getValue(), WithinAbs (qBefore + 0.1f, 1.0e-4));
+        CHECK (fixture.history.undoSteps() == 1);
+    }
+
+    SECTION ("The wheel raises Q by 0.05 on the Free band, one undo step; the high-pass handle is ignored")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& freeHandle = h.handle (Band::freeBand);
+        auto& hpHandle = h.handle (Band::highPass);
+        const auto qBefore = fixture.q.getValue();
+        h.mouseWheelMove (harness::mouseEvent (freeHandle, freeHandle.localCentre()), harness::wheelTurn());
+        CHECK_THAT (fixture.q.getValue(), WithinAbs (qBefore + 0.05f, 1.0e-4));
+        CHECK (fixture.history.undoSteps() == 1);
+
+        const auto qAfter = fixture.q.getValue();
+        h.mouseWheelMove (harness::mouseEvent (hpHandle, hpHandle.localCentre()), harness::wheelTurn());
+        CHECK_THAT (fixture.q.getValue(), WithinAbs (qAfter, 0.0));
+        CHECK (fixture.history.undoSteps() == 1);
+    }
+
+    SECTION ("An off band only selects: a press, no drag, no edit")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::highPass);
+        std::optional<Band> selected;
+        h.onSelect = [&] (Band band) { selected = band; };
+        fixture.highPassOn.setValueNotifyingHost (0.0f);
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto local = handle.localCentre();
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        CHECK (selected == Band::highPass);
+        CHECK_FALSE (fixture.history.isEditing());
+        const auto to = local + juce::Point<float> (50.0f, 0.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        handle.mouseUp (harness::mouseEvent (handle, to, left, local));
+        CHECK_THAT (fixture.highPass.convertFrom0to1 (fixture.highPass.getValue()), WithinAbs (100.0, 0.001));
+        CHECK (fixture.history.undoSteps() == 0);
+        CHECK_FALSE (fixture.history.isEditing());
+    }
+
+    SECTION ("The readout: none at rest, the dragged band's value, and (off) for the off band")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        CHECK_FALSE (h.readout().has_value());
+
+        auto& freeHandle = h.handle (Band::freeBand);
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto local = freeHandle.localCentre();
+        freeHandle.mouseDown (harness::mouseEvent (freeHandle, local, left, local));
+        const auto to = local + juce::Point<float> (50.0f, -20.0f);
+        freeHandle.mouseDrag (harness::mouseEvent (freeHandle, to, left, local));
+        REQUIRE (h.readout().has_value());
+        CHECK (h.readout()->title == "Detection Free Band");
+        CHECK (h.readout()->value == plugkit::ui::valueText::frequency (fixture.freeFrequency.convertFrom0to1 (fixture.freeFrequency.getValue()))
+                                   + "  " + plugkit::ui::valueText::signedDb (fixture.gain.convertFrom0to1 (fixture.gain.getValue())));
+        freeHandle.mouseUp (harness::mouseEvent (freeHandle, to, left, local));
+
+        fixture.highPassOn.setValueNotifyingHost (0.0f);
+        auto& hpHandle = h.handle (Band::highPass);
+        hpHandle.mouseEnter (harness::mouseEvent (hpHandle, hpHandle.localCentre()));
+        REQUIRE (h.readout().has_value());
+        CHECK (h.readout()->value.endsWith ("  (off)"));
+    }
+
+    SECTION ("Destroyed mid-drag: the edit ends without a mouseUp")
+    {
+        DetectionHandlesFixture fixture;
+        auto& h = *fixture.handles;
+        auto& handle = h.handle (Band::freeBand);
+        const auto left = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        const auto local = handle.localCentre();
+        handle.mouseDown (harness::mouseEvent (handle, local, left, local));
+        const auto to = local + juce::Point<float> (50.0f, -20.0f);
+        handle.mouseDrag (harness::mouseEvent (handle, to, left, local));
+        CHECK (fixture.history.isEditing());
+        fixture.handles.reset();
+        CHECK_FALSE (fixture.history.isEditing());
+    }
 }
