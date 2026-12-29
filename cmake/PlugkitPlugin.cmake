@@ -76,6 +76,10 @@ function(plugkit_finish_plugin target)
     endif()
     set(dead_strip "$<OR:${strip},${release_config}>")
     if(APPLE)
+        # JUCE hides its C++ symbols. When a host test enables OBJCXX, CMake
+        # compiles JUCE's .mm files with a separate visibility setting. Keep
+        # both SharedCode and the wrappers isolated from the host's JUCE.
+        set_target_properties(${target} PROPERTIES OBJCXX_VISIBILITY_PRESET hidden)
         target_compile_options(${target} PUBLIC $<${strip}:-g>)
     endif()
     foreach(format VST3 AU AAX Standalone CLAP)
@@ -85,6 +89,7 @@ function(plugkit_finish_plugin target)
             continue()
         endif()
         if(APPLE)
+            set_target_properties(${binary} PROPERTIES OBJCXX_VISIBILITY_PRESET hidden)
             target_link_options(${binary} PRIVATE $<${dead_strip}:LINKER:-dead_strip>)
             # With link-time optimisation the linker compiles everything into one temporary object, which it deletes
             # after the link unless told where to keep it; dsymutil reads the debug information from there. A
