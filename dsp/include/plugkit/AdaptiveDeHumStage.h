@@ -393,22 +393,34 @@ public:
                 }
             }
 
-            // Process the whole piece at each notch while its state is hot. Keep the
-            // float boundary between sections and each channel's own recursive state.
-            for (int channel = 0; channel < channels; ++channel)
+            // Run both stereo channels through each notch together. Each has its
+            // own history and rounds to float between sections as in the scalar path.
+            for (int slot = 0; slot < slotCount_; ++slot)
             {
-                auto* chs = &state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots];
-                auto* samples = main.channels[channel];
-                for (int slot = 0; slot < slotCount_; ++slot)
+                const auto& coeff = coefficients_[slot];
+                if (coeff.b0 <= 0.0)
+                    continue;
+                const auto k = static_cast<std::size_t> (slot);
+                if (channels == 2)
                 {
-                    const auto& coeff = coefficients_[slot];
-                    if (coeff.b0 <= 0.0)
-                        continue;
-                    auto& state = chs[static_cast<std::size_t> (slot)];
+                    auto left = state_[k];
+                    auto right = state_[maxAdaptiveDeHumSlots + k];
                     for (int i = 0; i < main.numSamples; ++i)
                     {
-                        const auto x = static_cast<double> (samples[i]);
-                        samples[i] = static_cast<float> (biquadStep (coeff.b0, coeff.b1, coeff.b2, coeff.a1, coeff.a2, x, state.s1, state.s2));
+                        main.channels[0][i] = left.process (coeff, main.channels[0][i]);
+                        main.channels[1][i] = right.process (coeff, main.channels[1][i]);
+                    }
+                    state_[k] = left;
+                    state_[maxAdaptiveDeHumSlots + k] = right;
+                }
+                else
+                {
+                    for (int channel = 0; channel < channels; ++channel)
+                    {
+                        auto& state = state_[static_cast<std::size_t> (channel) * maxAdaptiveDeHumSlots + k];
+                        auto* samples = main.channels[channel];
+                        for (int i = 0; i < main.numSamples; ++i)
+                            samples[i] = state.process (coeff, samples[i]);
                     }
                 }
             }
