@@ -5,6 +5,7 @@
 
 #include "TestProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+#include "plugkit/ui/DelayControls.h"
 #include "plugkit/ui/FieldFloor.h"
 #include "plugkit/ui/InputHistory.h"
 #include "plugkit/ui/TimeEffectView.h"
@@ -1101,4 +1102,93 @@ TEST_CASE ("The Time-effect View's snapshots: two views, three views, Freeze on 
     three.setView (0);
     three.setMessage (TimeEffectView::missingSidechainText);
     harness::writeSnapshot (render (three), "time-effect-view-missing-sidechain");
+}
+
+TEST_CASE ("Delay controls: the Time hint names the side in Dual, Cross in Ping-Pong, and Spread otherwise")
+{
+    const juce::String left = "Turn Time to change Left only. Tap tempo sets both channels.";
+    const juce::String right = "Turn Time to change Right only. Tap tempo sets both channels.";
+    const juce::String cross = "Set the repeat interval. Turn the outer ring for Cross to send repeats to the opposite side.";
+    const juce::String help = plugkit::ui::delay::timeHelp;
+    CHECK (juce::String (plugkit::ui::delay::timeHint (true, false, false)) == left);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (true, false, true)) == left);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (true, true, false)) == right);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (true, true, true)) == right);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (false, false, false)) == help);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (false, false, true)) == cross);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (false, true, false)) == help);
+    CHECK (juce::String (plugkit::ui::delay::timeHint (false, true, true)) == cross);
+}
+
+TEST_CASE ("Delay controls: each mode shows and enables its own ring, and Start Side shows only in Ping-Pong")
+{
+    Editor host;
+    staple::Wheel wheel (host.parameter (TestProcessor::gainId), "Time");
+    staple::ParameterRing spread (wheel.knob(), host.parameter (TestProcessor::mixId));
+    staple::ParameterRing cross (wheel.knob(), host.parameter (TestProcessor::depthId));
+    host.editor->addAndMakeVisible (wheel);
+    wheel.setBounds (20, 20, wheel.idealWidth(), wheel.idealHeight());
+    host.settle();
+
+    // Single: the spread ring is on the wheel and in hairline; cross is disabled and not on the wheel.
+    plugkit::ui::delay::selectRing (wheel, spread, cross, true, false);
+    CHECK (spread.getParentComponent() == &wheel);
+    CHECK (spread.isVisible());
+    CHECK (spread.isEnabled());
+    CHECK (spread.getStyle() == staple::ParameterRing::Style::hairline);
+    CHECK (! cross.isEnabled());
+    CHECK (cross.getParentComponent() != &wheel);
+
+    // Ping-Pong: cross takes the wheel, spread hides and disables.
+    plugkit::ui::delay::selectRing (wheel, spread, cross, false, true);
+    CHECK (cross.getParentComponent() == &wheel);
+    CHECK (cross.isVisible());
+    CHECK (cross.isEnabled());
+    CHECK (cross.getStyle() == staple::ParameterRing::Style::hairline);
+    CHECK (! spread.isVisible());
+    CHECK (! spread.isEnabled());
+
+    // Back to Single: spread shows and enables again; cross hides and disables.
+    plugkit::ui::delay::selectRing (wheel, spread, cross, true, false);
+    CHECK (spread.getParentComponent() == &wheel);
+    CHECK (spread.isVisible());
+    CHECK (spread.isEnabled());
+    CHECK (! cross.isVisible());
+    CHECK (! cross.isEnabled());
+
+    // Dual: spread stays visible but disabled; cross hidden and disabled.
+    plugkit::ui::delay::selectRing (wheel, spread, cross, false, false);
+    CHECK (spread.isVisible());
+    CHECK (! spread.isEnabled());
+    CHECK (! cross.isVisible());
+    CHECK (! cross.isEnabled());
+
+    // Calling Single twice in a row changes nothing between the calls.
+    plugkit::ui::delay::selectRing (wheel, spread, cross, true, false);
+    const auto visible = spread.isVisible();
+    const auto enabled = spread.isEnabled();
+    const auto* parent = spread.getParentComponent();
+    plugkit::ui::delay::selectRing (wheel, spread, cross, true, false);
+    CHECK (spread.isVisible() == visible);
+    CHECK (spread.isEnabled() == enabled);
+    CHECK (spread.getParentComponent() == parent);
+
+    // Start Side: visible only in Ping-Pong.
+    plugkit::ui::FooterSelector stereo (host.parameter (TestProcessor::placementId), host.processor.editHistory(), "Stereo");
+    plugkit::ui::FooterSelector start (host.parameter (TestProcessor::shapeId), host.processor.editHistory(), "Start");
+    host.editor->addAndMakeVisible (stereo);
+    host.editor->addAndMakeVisible (start);
+    stereo.setBounds (20, 520, stereo.getIdealWidth(), 24);
+    start.setBounds (20, 560, start.getIdealWidth(), 24);
+    host.settle();
+    plugkit::ui::delay::showStartSide (stereo, start, false);
+    CHECK (! start.isVisible());
+    plugkit::ui::delay::showStartSide (stereo, start, true);
+    CHECK (start.isVisible());
+    start.chip().grabKeyboardFocus();
+    if (start.hasKeyboardFocus (true))
+    {
+        plugkit::ui::delay::showStartSide (stereo, start, false);
+        CHECK (stereo.chip().hasKeyboardFocus (false));
+    }
 }
