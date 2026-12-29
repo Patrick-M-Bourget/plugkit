@@ -46,26 +46,24 @@ void Band::Chain::Lines::prepare (int numChannels)
     count = 0;
 }
 
-bool Band::Chain::skips (size_t s, const Lines& lines, const Piece& piece) const
+bool Band::Chain::skips (size_t s, std::span<const size_t> channels, const Piece& piece) const
 {
     if (! isIdentity (cascade.sections[s]) || (piece.from != nullptr && ! isIdentity (piece.from->sections[s])))
         return false;
-    for (size_t line = 0; line < static_cast<size_t> (lines.count); ++line)
-        if (! states[lines.states[line]][s].isClear())
+    for (auto ch : channels)
+        if (! states[ch][s].isClear())
             return false;
     return true;
 }
 
 int Band::Chain::run (Lines& lines, const Piece& piece)
 {
-    if (lines.count == 2)
-        return runLanes (lines, piece);
     const auto numLines = static_cast<size_t> (lines.count);
     const auto numSamples = static_cast<size_t> (piece.numSamples);
     int skipped = 0;
     for (size_t s = 0; s < static_cast<size_t> (cascade.count); ++s)
     {
-        if (skips (s, lines, piece))
+        if (skips (s, std::span (lines.states).first (numLines), piece))
         {
             ++skipped;
             continue;
@@ -93,21 +91,20 @@ int Band::Chain::run (Lines& lines, const Piece& piece)
     return skipped;
 }
 
-int Band::Chain::runLanes (Lines& lines, const Piece& piece)
+int Band::Chain::runLanes (float* line0, float* line1, const Piece& piece)
 {
-    float* line0 = lines.samples[0];
-    float* line1 = lines.samples[1];
     const auto numSamples = static_cast<size_t> (piece.numSamples);
     int skipped = 0;
     for (size_t s = 0; s < static_cast<size_t> (cascade.count); ++s)
     {
-        if (skips (s, lines, piece))
+        constexpr std::array<size_t, 2> stereo { 0, 1 };
+        if (skips (s, stereo, piece))
         {
             ++skipped;
             continue;
         }
-        auto& state0 = states[lines.states[0]][s];
-        auto& state1 = states[lines.states[1]][s];
+        auto& state0 = states[0][s];
+        auto& state1 = states[1][s];
         Double2 s1 = make2<Double2> (state0.s1, state1.s1), s2 = make2<Double2> (state0.s2, state1.s2);
         // As BiquadState::process: a float in and out of each section, the state in double.
         const auto step = [&] (const BiquadCoefficients& c, size_t i) {
@@ -137,6 +134,10 @@ int Band::Chain::runLanes (Lines& lines, const Piece& piece)
 
 int Band::Chain::runPlaced (float* const* channels, int numChannels, Lines& lines, const Piece& piece)
 {
+    // Only Stereo routes two lines. Use their channels and states directly.
+    if (numChannels == 2 && setup.placement == StereoPlacement::Stereo)
+        return runLanes (channels[0], channels[1], piece);
+
     lines.count = 0;
     std::optional<bool> midSide;
     routePlacement (

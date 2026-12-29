@@ -64,9 +64,16 @@ public:
     // peak so far) gets the same answer.
     double peak (const double* window, double floor) const
     {
-        double loudest = 0.0;
-        for (int j = 0; j < Taps; ++j)
-            loudest = std::max (loudest, std::abs (window[j]));
+        // Independent lanes avoid a long serial maximum over the full window.
+        constexpr int lanes = Taps % 4 == 0 ? 4 : 1;
+        std::array<double, lanes> peaks {};
+        for (int j = 0; j < Taps; j += lanes)
+            for (int k = 0; k < lanes; ++k)
+            {
+                auto& lane = peaks[static_cast<std::size_t> (k)];
+                lane = std::max (lane, std::abs (window[j + k]));
+            }
+        const double loudest = *std::max_element (peaks.begin(), peaks.end());
         if (loudest * mostGain <= floor)
             return loudest * mostGain;
         // Each tap contributes to independent phase accumulators. Keeping the
