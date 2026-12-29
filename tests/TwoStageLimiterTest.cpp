@@ -580,3 +580,34 @@ TEST_CASE ("The limiter allocates nothing as it plays and its settings, Oversamp
     }
     CHECK (guard.allocations() == 0);
 }
+
+TEST_CASE ("A silent channel cannot drain an absent channel's pending gain reduction")
+{
+    TwoStageSettings settings;
+    settings.oversampling = Oversampling::x1;
+    settings.truePeak = false;
+    settings.lookaheadMs = 5.0;
+    settings.transientLink = settings.releaseLink = 0.0;
+    settings.autoRelease = false;
+    settings.attackMs = 0.0;
+    settings.releaseMs = 1.0;
+    // Feed one hot right sample. Its gain must still arrive with that sample
+    // even if the left channel runs alone for longer than the lookahead.
+    const auto run = [&] (bool gap)
+    {
+        TwoStageLimiter limiter;
+        limiter.prepare (48000.0, 2, 512, settings);
+        test::Channels audio (2, std::vector<float> (512));
+        float* channels[] { audio[0].data(), audio[1].data() };
+        audio[1][0] = 2.0f;
+        limiter.process ({ channels, 2, 1 });
+        if (gap)
+            limiter.process ({ channels, 1, 512 });
+        std::fill (audio[1].begin(), audio[1].end(), 0.25f);
+        limiter.process ({ channels, 2, 512 });
+        return audio[1];
+    };
+    const auto uninterrupted = run (false);
+    REQUIRE (uninterrupted[239] > 0.5f);
+    CHECK (run (true) == uninterrupted);
+}
