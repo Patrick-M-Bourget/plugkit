@@ -230,6 +230,10 @@ public:
         share.setTarget (shareTarget);
     }
 
+    // While settled at zero the stage still receives every frame to maintain its history,
+    // but its output is unused until the next share change.
+    bool feedbackStageSilent() const { return share.isSettled() && share.value() == 0.0; }
+
     // Every setting where it was last set, at once: no glide. prepare() does this itself.
     void snap()
     {
