@@ -301,32 +301,27 @@ Reject trailing bytes and blobs above 64 KiB. Valid encodings are 2,112 or 8,256
 
 ### P8 — The plugin composition
 
-**Goal.** Decide which plugin(s) hold each capability, and which capabilities stay in plugkit.
+PlugKit owns the reusable processing stages and displays. [Noise1](https://github.com/Patrick-M-Bourget/plugkit/issues/523) combines them in a single insert. This keeps the original separation between shared capabilities and plugin code. Gate1 remains a separate consumer of the Gate.
 
-**Decision (recorded with Pat): capabilities in plugkit, not a new plugin or gate1.** No new plugin will be created for these. Any suite plugin that needs noise reduction composes plugkit pieces; the "noise reduction" user experience — the spectrogram, the profile, the confidence — lives in plugkit-ui so any plugin can use it. This is consistent with gate1's existing pattern (an Engine owns plugkit's Gate) and eq1's pattern (a plugin owns plugkit's Band chain).
-
-**What this means for the suite:**
-- gate1 (the gate) continues to own a Gate; the expanded capabilities are available to it if the bleed use case needs them — which is already covered.
-- New plugins doing noise reduction are **not** created by this roadmap.
+- The [Noise1 engine](https://github.com/Patrick-M-Bourget/noise1/blob/a752ac13141459827c6604a799980e74386ff431/engine/src/Engine.cpp) selects Static, Gated or Adaptive Hum, learns a profile for Denoise and uses the shared Gate for Expand. Expand does not imply drum-bleed separation.
+- The [Noise1 editor](https://github.com/Patrick-M-Bourget/noise1/blob/a752ac13141459827c6604a799980e74386ff431/plugin/Body.h) hosts NoiseView. The display can show input, a captured profile and detector confidence when supplied. The plugin owns the workflow and saved state.
 
 ## 3. Sequencing
 
-| Step | Capability | New plugkit-dsp | New plugkit-ui | Research needed | Risk |
-|---|---|---|---|---|---|
-| 1 | P1 — Drum-bleed gate / expander | none | none | low | none |
-| 2 | P2 — Static notch de-hum | `DeHumStage` + notch engine | — | medium | medium |
-| 2a | P2 — Static notch de-hum | **implemented** (branch `noise-reduction/capabilities`) | — | — | — |
-| 3 | P3 — Dynamic/gated de-hum | `GatedDeHumStage` + profiles | NoiseView (profile overlay), confidence meter | medium | medium |
-| 3a | P3 — Dynamic/gated de-hum | **implemented** (branch `noise-reduction/capabilities`) | No P3 confidence source | — | — |
-| 4 | P4 — Adaptive de-hum (ULTIMATE) | **implemented** (branch `noise-reduction/capabilities`, `AdaptiveDeHumStage`, zero-latency default, configurable delay) | `bankReadout()` confidence in NoiseView | high (patent blocked, vendor-documented) | high |
-| 5a | P5 — Broadband spectral denoise | **implemented** (one window of active delay, 23–93 ms at 44.1 kHz) | NoiseView accepts calibrated bins | high (standalone timing and listening) | high |
-| 6 | P6 — Impulse removal | deferred | — | high | high |
-| 7 | P7 — Noise view | TapRing | NoiseView, Gallery and UI tests | low | none |
-| 8 | P8 — Plugin composition | — | — | low | medium |
+The four processing stages landed together in [PlugKit #497](https://github.com/Patrick-M-Bourget/plugkit/pull/497). [Profile capture](https://github.com/Patrick-M-Bourget/plugkit/pull/535) and [prepared profile updates](https://github.com/Patrick-M-Bourget/plugkit/pull/537) followed. The table separates implementation from the remaining evidence.
 
-**Suggested order: 1 → 2 → 3 → 4, with 5 as a parallel branch once 2 and 3 prove the notch engine (its own latency and artifacts need separate design), 6 deferred, 7 at the end.**
+| Step | Capability | Implementation | Qualification or limit |
+|---|---|---|---|
+| 1 | P1 — Drum-bleed gate / expander | Existing Gate composition | [Drum-bleed validation](https://github.com/Patrick-M-Bourget/plugkit/issues/499) is separate from Noise1. |
+| 2 | P2 — Static notch de-hum | Merged [DeHumStage](../dsp/include/plugkit/DeHumStage.h) | Fixed tuning for steady hum. |
+| 3 | P3 — Dynamic/gated de-hum | Merged [GatedDeHumStage](../dsp/include/plugkit/GatedDeHumStage.h) | No P3 confidence source for NoiseView. |
+| 4 | P4 — Adaptive de-hum | Merged [AdaptiveDeHumStage](../dsp/include/plugkit/AdaptiveDeHumStage.h) | [Acceptance review](https://github.com/Patrick-M-Bourget/plugkit/issues/480) remains open. |
+| 5 | P5 — Broadband spectral denoise | Merged [SpectralDenoiseStage](../dsp/include/plugkit/SpectralDenoiseStage.h) | [Standalone runtime evidence](https://github.com/Patrick-M-Bourget/plugkit/issues/481) remains open. |
+| 6 | P6 — Impulse removal | Deferred | Outside Noise1 V1. |
+| 7 | P7 — Noise view | [NoiseView](../ui/plugkit/ui/NoiseView.h) merged in [PlugKit #541](https://github.com/Patrick-M-Bourget/plugkit/pull/541) | Display coverage establishes no acoustic result. |
+| 8 | P8 — Plugin composition | Noise1 [engine](https://github.com/Patrick-M-Bourget/noise1/pull/2) and [editor](https://github.com/Patrick-M-Bourget/noise1/pull/4) merged | Qualification remains open under [Noise1 V1](https://github.com/Patrick-M-Bourget/plugkit/issues/523). |
 
-**P5 status.** The real-time stage is implemented. Evaluate broadband hiss reduction separately from P2/P3 tonal hum removal, then test them together on real material.
+**Remaining sequence.** Evaluate broadband hiss reduction separately from tonal hum removal, then test them together on real material. [N8](https://github.com/Patrick-M-Bourget/plugkit/issues/531) requires signal, runtime, recording and listening evidence. [N9](https://github.com/Patrick-M-Bourget/plugkit/issues/532) depends on N8 for host validation and the internal release decision. Neither milestone follows automatically from a merge.
 
 ## 4. Decisions (settled with Pat, 2026-12-16)
 
