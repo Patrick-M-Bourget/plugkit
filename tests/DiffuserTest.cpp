@@ -344,3 +344,21 @@ TEST_CASE ("A Diffuser of one stage at a whole-sample length gives the allpass's
             }
     }
 }
+
+TEST_CASE ("Modulated Diffuser stages advance identically at single-sample and block boundaries", "[diffuser]")
+{
+    for (const int stages : { 1, defaultDiffuserStages, maxDiffuserStages - 1, maxDiffuserStages })
+    {
+        Diffuser diffuser;
+        diffuser.setDiffusion (0.7);
+        diffuser.setModulation (0.5);
+        diffuser.prepare (48000.0, 2, stages);
+        const auto input = test::noise (2, 8192, 17);
+        auto singles = input;
+        run (diffuser, singles, { 1 });
+        diffuser.reset();
+        auto blocks = input;
+        run (diffuser, blocks, { 5, 16, 63, 129 });
+        CHECK (singles == blocks);
+    }
+}

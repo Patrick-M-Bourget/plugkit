@@ -210,6 +210,7 @@ private:
     {
         const double g = coefficient.next();
         const double wobble = depth.next();
+        // Rotate the independent oscillators together before the serial delay stages.
         for (int s = 0; s < numStages; ++s)
         {
             const auto stage = static_cast<std::size_t> (s);
@@ -219,7 +220,10 @@ private:
             const double norm = 1.5 - 0.5 * (sine * sine + cosine * cosine);
             sines[stage] = sine * norm;
             cosines[stage] = cosine * norm;
-
+        }
+        for (int s = 0; s < numStages; ++s)
+        {
+            const auto stage = static_cast<std::size_t> (s);
             DelayLine& line = lines[stage];
             for (int ch = 0; ch < channels; ++ch)
             {

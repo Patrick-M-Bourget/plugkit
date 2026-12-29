@@ -776,3 +776,29 @@ TEST_CASE ("AdaptiveDeHum: odd scan windows and split runs match single-sample d
         CHECK (result.second.confidence == reference.second.confidence);
     }
 }
+
+TEST_CASE ("AdaptiveDeHum: each stereo notch keeps its own history across runs")
+{
+    // Before the first detector hop the coefficients are fixed. Each channel
+    // must therefore match its own mono bank, including the impulse tail.
+    constexpr int length = 127;
+    constexpr double rate = 48000.0;
+    const auto settings = profile (60.0, maxAdaptiveDeHumSlots);
+    Channels audio (2, std::vector<float> (length));
+    audio[0][0] = 0.5f;
+    audio[1][runSamples + 1] = -0.25f;
+    const auto left = played (settings, audio[0], 1, rate, 0.0, nullptr);
+    const auto right = played (settings, audio[1], 1, rate, 0.0, nullptr);
+
+    AdaptiveDeHumStage stereo;
+    stereo.prepare (rate, 2);
+    stereo.setSettings (settings, true);
+    for (int start = 0; start < length; start += runSamples)
+    {
+        stereo.startRun();
+        float* channels[] { audio[0].data() + start, audio[1].data() + start };
+        stereo.process ({ channels, 2, std::min (runSamples, length - start) });
+    }
+    CHECK (audio[0] == left[0]);
+    CHECK (audio[1] == right[0]);
+}
