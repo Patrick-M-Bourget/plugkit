@@ -277,11 +277,15 @@ private:
     }
 
     // Re-derive the slots from the current settings and gliding depths. Called at startRun and at prepare and
-    // at setSettings; the out-of-range slots are reset so a shrinking profile leaves no stale notches.
+    // at setSettings; the out-of-range slots are reset so a shrinking profile leaves no stale notches, and a
+    // slot that stops being designed has its history retired with them.
     void recomputeSlots ()
     {
+        const int oldCount = slotCount_;
         if (! prepared_ || ! settings_.enabled)
         {
+            if (oldCount > 0)
+                std::fill (state_.begin(), state_.end(), BiquadState{});
             slotCount_ = 0;
             engagedCount_ = 0;
             return;
@@ -312,6 +316,9 @@ private:
             slotStates_[slot].hasRead = false;
             slotStates_[slot].engaged = true;
         }
+        for (int slot = count; slot < oldCount; ++slot)
+            for (int channel = 0; channel < numChannels_; ++channel)
+                state_[static_cast<std::size_t> (channel) * maxGatedDeHumSlots + static_cast<std::size_t> (slot)] = BiquadState{};
         slotCount_ = count;
         int engaged = 0;
         for (int slot = 0; slot < slotCount_; ++slot)
