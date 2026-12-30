@@ -29,6 +29,8 @@ public:
         return true;
     }
 
+    // Owner only, after producer and reader have returned the slot.
+    void reset() noexcept { used = 0; failed = false; }
     bool overflow() const noexcept { return failed; }
     std::span<const float> view() const noexcept
     {
@@ -41,7 +43,22 @@ private:
     bool failed = false;
 };
 
-enum class Quality { incomplete, invalid, insufficient, measured };
+// Half-open sample coordinates on a captured detector trace already in dB.
+// Never substitute source amplitude for a processor's actual detector.
+struct Mark { std::size_t first, end; };
+inline std::optional<double> markedPeakDb (std::span<const float> detectorDb, Mark mark) noexcept
+{
+    if (mark.first >= mark.end || mark.end > detectorDb.size()) return {};
+    double peak = detectorDb[mark.first];
+    for (std::size_t i = mark.first; i < mark.end; ++i)
+    {
+        if (! std::isfinite (detectorDb[i])) return {};
+        peak = std::max (peak, static_cast<double> (detectorDb[i]));
+    }
+    return peak;
+}
+
+enum class Quality { incomplete, invalid, silent, measured };
 struct Frame
 {
     double rmsDb, peakDb, rms300Db;
@@ -53,7 +70,8 @@ struct Levels
     Quality quality = Quality::incomplete;
     double peak = -150, anchor = -150, range = 0, activePeak = -150, p10 = 0, p90 = 0;
     int active = 0, stable = 0;
-    bool quiet = false, sparse = false, flat = false, clipped = false;
+    bool clipped = false;
+    int aboveMinus60 = 0;
     std::optional<double> stableRms;
     std::vector<Frame> frames;
 
@@ -128,15 +146,12 @@ inline Levels measure (std::span<const float> audio, int rate, int seconds = 4)
         if (i >= 14 && count >= 10) stable.push_back (f.rms300Db);
     }
     result.clipped = peak >= 1;
-    result.quiet = result.anchor < -50 || std::count_if (all.begin(), all.end(), [] (double v) { return v > -60; }) < 20;
-    result.sparse = active.size() < 20;
-    result.flat = result.range < 6;
-    result.quality = result.clipped ? Quality::invalid : result.quiet || result.sparse || result.flat
-                       ? Quality::insufficient : Quality::measured;
-    if (result.quality != Quality::measured)
+    result.aboveMinus60 = static_cast<int> (std::count_if (all.begin(), all.end(), [] (double v) { return v > -60; }));
+    result.quality = result.clipped ? Quality::invalid : peak == 0.0 ? Quality::silent : Quality::measured;
+    if (result.quality == Quality::silent)
     {
-        result.activePeak = -150;
         for (auto& f : result.frames) f.active = false;
+        result.activePeak = -150;
         return result;
     }
     result.active = static_cast<int> (active.size());

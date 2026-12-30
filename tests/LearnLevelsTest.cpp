@@ -61,9 +61,22 @@ void verifyLevels()
         std::vector<float> x (static_cast<std::size_t> (6 * rate), 0.0f);
         requireLevel (measure (x, rate).quality == Quality::incomplete);
         requireLevel (measure (std::span<const float> (x).first (10), rate).quality == Quality::incomplete);
-        requireLevel (measure (x, rate, 6).quality == Quality::insufficient);
+        requireLevel (measure (x, rate, 6).quality == Quality::silent);
         std::fill (x.begin(), x.end(), 0.00001f);
-        requireLevel (measure (x, rate, 6).quiet);
+        const auto quiet = measure (x, rate, 6);
+        requireLevel (quiet.quality == Quality::measured && quiet.aboveMinus60 == 0 && quiet.frames.size() == 300);
+        std::fill (x.begin(), x.end(), 0.1f);
+        const auto flat = measure (x, rate, 6);
+        requireLevel (flat.quality == Quality::measured && flat.stableRms && flat.range == 0 && flat.active == 300);
+        requireLevel (! opening (flat));
+        std::fill (x.begin(), x.end(), 0.0f);
+        x.front() = 0.5f;
+        const auto sparse = measure (x, rate, 6);
+        requireLevel (sparse.quality == Quality::measured && sparse.frames.front().peakDb > -7);
+        Capture slot (1);
+        requireLevel (! slot.push (x));
+        slot.reset();
+        requireLevel (! slot.overflow() && slot.view().empty() && slot.push (std::span<const float> (x).first (1)));
         for (int i = 0; i < 6 * rate; ++i)
             x[static_cast<std::size_t> (i)] = i % rate < rate / 2 ? 0.04f : 0.10f;
         const auto overlap = measure (x, rate, 6);
