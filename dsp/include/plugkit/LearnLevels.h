@@ -1,0 +1,149 @@
+#pragma once
+
+#include <plugkit/OutputLevelTap.h>
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace plugkit::learn
+{
+// Single producer. Construct/transfer ownership outside process(). No wrap or
+// truncation on overrun. The caller owns the lifetime and generation.
+class Capture
+{
+public:
+    explicit Capture (std::size_t capacity) : storage (capacity) {}
+
+    bool push (std::span<const float> block) noexcept
+    {
+        if (failed || block.size() > storage.size() - used)
+        {
+            failed = true;
+            return false;
+        }
+        std::copy (block.begin(), block.end(), storage.begin() + static_cast<std::ptrdiff_t> (used));
+        used += block.size();
+        return true;
+    }
+
+    bool overflow() const noexcept { return failed; }
+    std::span<const float> view() const noexcept
+    {
+        return failed ? std::span<const float> {} : std::span<const float> { storage.data(), used };
+    }
+
+private:
+    std::vector<float> storage;
+    std::size_t used = 0;
+    bool failed = false;
+};
+
+enum class Quality { incomplete, invalid, insufficient, measured };
+struct Frame
+{
+    double rmsDb, peakDb, rms300Db;
+    bool active;
+};
+
+struct Levels
+{
+    Quality quality = Quality::incomplete;
+    double peak = -150, anchor = -150, range = 0, activePeak = -150, p10 = 0, p90 = 0;
+    int active = 0, stable = 0;
+    bool quiet = false, sparse = false, flat = false, clipped = false;
+    std::optional<double> stableRms;
+    std::vector<Frame> frames;
+
+    // Call only with comparable measurements from the same chain.
+    bool exceeds (const Levels& reference, double marginDb) const noexcept
+    {
+        return peak > reference.peak + marginDb || anchor > reference.anchor + marginDb;
+    }
+};
+
+inline double quantile (std::vector<double> values, double p)
+{
+    if (values.empty() || ! (p >= 0 && p <= 1)) return 0;
+    std::sort (values.begin(), values.end());
+    const auto z = static_cast<double> (values.size() - 1) * p;
+    const auto i = static_cast<std::size_t> (z);
+    return std::lerp (values[i], values[std::min (i + 1, values.size() - 1)], z - static_cast<double> (i));
+}
+
+// Worker only. Input is mono, in complete 20 ms frames. The caller selects
+// the window length. Frames remain available to marked-level clients even
+// when the unmarked activity profile lacks contrast. No threshold or identity.
+inline Levels measure (std::span<const float> audio, int rate, int seconds = 4)
+{
+    Levels result;
+    if (rate < 8000 || rate > 192000 || rate % 50 || seconds < 1 || seconds > 12)
+    {
+        result.quality = Quality::invalid;
+        return result;
+    }
+    if (audio.size() != static_cast<std::size_t> (rate * seconds)) return result;
+    const int width = rate / 50;
+    const auto db = [] (double x) { return 20 * std::log10 (std::max (3.162277660168379e-8, x)); };
+    OutputLevelTap tap;
+    tap.prepare (rate);
+    std::vector<double> all, active, stable;
+    double peak = 0;
+    for (int n = 0; n < seconds * 50; ++n)
+    {
+        const float* data = audio.data() + n * width;
+        double energy = 0;
+        for (int i = 0; i < width; ++i)
+        {
+            const double x = data[i];
+            if (! std::isfinite (x))
+            {
+                result = {};
+                result.quality = Quality::invalid;
+                return result;
+            }
+            peak = std::max (peak, std::abs (x));
+            energy += x * x;
+        }
+        tap.process (data, width);
+        const auto level = tap.read();
+        all.push_back (db (std::sqrt (energy / width)));
+        result.frames.push_back ({ all.back(), level.peakDb, level.rmsDb, false });
+    }
+    result.peak = db (peak);
+    result.anchor = quantile (all, .95);
+    result.range = result.anchor - quantile (all, .1);
+    int count = 0;
+    for (std::size_t i = 0; i < result.frames.size(); ++i)
+    {
+        auto& f = result.frames[i];
+        f.active = f.rmsDb >= result.anchor - 18;
+        count += f.active;
+        if (i >= 15) count -= result.frames[i - 15].active;
+        if (! f.active) continue;
+        active.push_back (f.rmsDb);
+        result.activePeak = std::max (result.activePeak, f.peakDb);
+        if (i >= 14 && count >= 10) stable.push_back (f.rms300Db);
+    }
+    result.clipped = peak >= 1;
+    result.quiet = result.anchor < -50 || std::count_if (all.begin(), all.end(), [] (double v) { return v > -60; }) < 20;
+    result.sparse = active.size() < 20;
+    result.flat = result.range < 6;
+    result.quality = result.clipped ? Quality::invalid : result.quiet || result.sparse || result.flat
+                       ? Quality::insufficient : Quality::measured;
+    if (result.quality != Quality::measured)
+    {
+        result.activePeak = -150;
+        for (auto& f : result.frames) f.active = false;
+        return result;
+    }
+    result.active = static_cast<int> (active.size());
+    result.p10 = quantile (active, .1);
+    result.p90 = quantile (active, .9);
+    result.stable = static_cast<int> (stable.size());
+    if (! stable.empty()) result.stableRms = quantile (stable, .5);
+    return result;
+}
+} // namespace plugkit::learn
