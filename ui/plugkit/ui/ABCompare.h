@@ -9,6 +9,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
 #include <functional>
 
 namespace plugkit::ui
@@ -44,6 +45,8 @@ public:
     ~ABCompare() override;
 
     CompareSide side() const;
+    // Lock-free invalidation stamp only. A/B operations can advance this more than once.
+    int compareRevision() const noexcept { return changes.load(); }
 
     // Puts the side's settings on the host parameters, inside gestures, as one undo step.
     void select (CompareSide side);
@@ -133,7 +136,8 @@ private:
     };
     mutable LoadedIndex loadedIndex;
     juce::ValueTree arriving; // the settings putOnParameters() is putting on the parameters, while it does
-    int changes = 0;          // counts every change of the above, so a save can tell it raced one
+    static_assert (std::atomic<int>::is_always_lock_free);
+    std::atomic<int> changes { 0 };          // counts every change of the above, so a save can tell it raced one
 
     JUCE_DECLARE_NON_COPYABLE (ABCompare)
 };
