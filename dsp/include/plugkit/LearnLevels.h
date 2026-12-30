@@ -10,12 +10,18 @@
 
 namespace plugkit::learn
 {
-// Single producer. Construct/transfer ownership outside process(). No wrap or
-// truncation on overrun. The caller owns the lifetime and generation.
+// Fixed-address, single-producer slot. The owner serializes handoff outside
+// process(), passing a slot reference and generation. Reject stale generations
+// before borrowing view(). Return every borrower before reset or destruction.
+// No internal synchronization. An overrun invalidates the entire capture.
 class Capture
 {
 public:
     explicit Capture (std::size_t capacity) : storage (capacity) {}
+    Capture (const Capture&) = delete;
+    Capture& operator= (const Capture&) = delete;
+    Capture (Capture&&) = delete;
+    Capture& operator= (Capture&&) = delete;
 
     bool push (std::span<const float> block) noexcept
     {

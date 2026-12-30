@@ -3,6 +3,7 @@
 #include <array>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 #ifndef PLUGKIT_LEARN_STANDALONE
 #include <catch2/catch_test_macros.hpp>
@@ -32,8 +33,45 @@ std::optional<double> opening (const Levels& levels)
     return (wanted + background + 6.0) / 2.0;
 }
 
+static_assert (! std::is_copy_constructible_v<Capture> && ! std::is_copy_assignable_v<Capture>);
+static_assert (! std::is_move_constructible_v<Capture> && ! std::is_move_assignable_v<Capture>);
+
+void verifyOwnership()
+{
+    Capture first (3), second (3);
+    const std::array<float, 3> full { 1, 2, 3 };
+    const std::array<float, 1> next { 4 };
+    requireLevel (first.push (full) && second.push (next));
+    requireLevel (first.view().data() != second.view().data());
+
+    // Exercise the external owner's serialized handoff contract. A delayed
+    // request holds identity only, never a span across a reset.
+    struct Ticket { const Capture* slot; unsigned generation; };
+    Ticket current { &first, 1 };
+    const auto borrow = [&current] (Ticket request) -> std::span<const float>
+    {
+        if (request.slot != current.slot || request.generation != current.generation) return {};
+        return request.slot->view();
+    };
+    const auto stale = current;
+    requireLevel (borrow (current).size() == 3 && borrow ({ &second, 1 }).empty());
+    first.reset();
+    ++current.generation;
+    requireLevel (first.view().empty() && first.push (next));
+    requireLevel (borrow (stale).empty() && borrow (current).size() == 1 && borrow (current).front() == 4);
+
+    // Two samples still fit, but no writes are accepted after an overrun.
+    requireLevel (! first.push (full) && first.overflow() && first.view().empty());
+    requireLevel (! first.push (next) && first.overflow() && first.view().empty());
+    requireLevel (second.view().size() == 1 && second.view().front() == 4 && ! second.overflow());
+    first.reset();
+    ++current.generation;
+    requireLevel (! first.overflow() && first.push (full) && borrow (current).back() == 3);
+}
+
 void verifyLevels()
 {
+    verifyOwnership();
     for (const int rate : { 44100, 48000, 96000 })
     {
         Levels reference;
@@ -73,10 +111,6 @@ void verifyLevels()
         x.front() = 0.5f;
         const auto sparse = measure (x, rate, 6);
         requireLevel (sparse.quality == Quality::measured && sparse.frames.front().peakDb > -7);
-        Capture slot (1);
-        requireLevel (! slot.push (x));
-        slot.reset();
-        requireLevel (! slot.overflow() && slot.view().empty() && slot.push (std::span<const float> (x).first (1)));
         for (int i = 0; i < 6 * rate; ++i)
             x[static_cast<std::size_t> (i)] = i % rate < rate / 2 ? 0.04f : 0.10f;
         const auto overlap = measure (x, rate, 6);
