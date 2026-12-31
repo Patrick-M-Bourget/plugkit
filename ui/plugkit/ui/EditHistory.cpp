@@ -71,6 +71,11 @@ void EditHistory::closeStep()
     outsideBefore = {};
     if (step.changes.empty() && ! step.outsideAfter.isValid())
         return;
+    remember (std::move (step));
+}
+
+void EditHistory::remember (Step step)
+{
     undoStack.push_back (std::move (step));
     if (undoStack.size() > maxSteps)
         undoStack.erase (undoStack.begin());
@@ -79,9 +84,9 @@ void EditHistory::closeStep()
 
 void EditHistory::audioProcessorParameterChangeGestureBegin (juce::AudioProcessor*, int index)
 {
-    catchUp();
     if (applying)
         return;
+    catchUp();
     ++openGestures;
     openStep();
     gestured.insert (index);
@@ -89,10 +94,11 @@ void EditHistory::audioProcessorParameterChangeGestureBegin (juce::AudioProcesso
 
 void EditHistory::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int)
 {
+    if (applying) return;
     catchUp();
     // An end without its begin (one begun before the history was listening, or before a session was
     // restored) changes nothing.
-    if (applying || openGestures == 0)
+    if (openGestures == 0)
         return;
     --openGestures;
     closeStep();
@@ -100,6 +106,7 @@ void EditHistory::audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*
 
 void EditHistory::beginTransaction()
 {
+    if (applying) return;
     catchUp();
     ++openTransactions;
     openStep();
@@ -107,6 +114,7 @@ void EditHistory::beginTransaction()
 
 void EditHistory::endTransaction()
 {
+    if (applying) return;
     catchUp();
     if (openTransactions == 0)
         return;
@@ -116,14 +124,30 @@ void EditHistory::endTransaction()
 
 void EditHistory::setAsOneEdit (const std::vector<NewValue>& values)
 {
+    if (applying) return;
     beginTransaction();
     setTogether (values);
     endTransaction();
 }
 
-void EditHistory::apply (const Step& step, bool forward)
+bool EditHistory::performGuarded (Action action)
+{
+    if (applying || ! action) return false;
+    catchUp();
+    if (editInProgress()) return false;
+    Step step;
+    step.action = std::move (action);
+    if (! apply (step, Direction::initial)) return false;
+    remember (std::move (step));
+    return true;
+}
+
+bool EditHistory::apply (const Step& step, Direction direction)
 {
     const juce::ScopedValueSetter<bool> notAnEdit (applying, true);
+    if (step.action)
+        return step.action (direction) && upToDate();
+    const bool forward = direction == Direction::redo;
     const auto& parameters = processor.getParameters();
     std::vector<NewValue> values;
     for (const auto& change : step.changes)
@@ -131,26 +155,22 @@ void EditHistory::apply (const Step& step, bool forward)
     setTogether (values);
     if (outside != nullptr && step.outsideAfter.isValid())
         outside->restore (forward ? step.outsideAfter : step.outsideBefore);
+    return upToDate();
 }
 
-void EditHistory::undo()
+void EditHistory::transfer (std::vector<Step>& from, std::vector<Step>& to, Direction direction)
 {
+    if (applying) return;
     catchUp();
-    if (editInProgress() || undoStack.empty())
-        return;
-    apply (undoStack.back(), false);
-    redoStack.push_back (std::move (undoStack.back()));
-    undoStack.pop_back();
+    if (editInProgress() || from.empty()) return;
+    // No stack reference survives a synchronous host callback.
+    auto step = std::move (from.back());
+    from.pop_back();
+    if (apply (step, direction))
+        to.push_back (std::move (step));
 }
 
-void EditHistory::redo()
-{
-    catchUp();
-    if (editInProgress() || redoStack.empty())
-        return;
-    apply (redoStack.back(), true);
-    undoStack.push_back (std::move (redoStack.back()));
-    redoStack.pop_back();
-}
+void EditHistory::undo() { transfer (undoStack, redoStack, Direction::undo); }
+void EditHistory::redo() { transfer (redoStack, undoStack, Direction::redo); }
 
 } // namespace plugkit::ui

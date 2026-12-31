@@ -8,6 +8,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
+#include <functional>
 #include <set>
 #include <vector>
 
@@ -44,6 +45,15 @@ public:
     // one after another: adding a Band, or Spectrum Grab and its drag, in eq1. Transactions nest.
     void beginTransaction();
     void endTransaction();
+
+    // A parameter-only action that owns its gestures and rollback. Run it
+    // synchronously for the initial edit and for each replay, without also
+    // inferring a step from host notifications. Capture no editor pointers.
+    // False means no reversible ownership remains: discard that action.
+    enum class Direction { initial, undo, redo };
+    using Action = std::function<bool (Direction)>;
+    bool performGuarded (Action);
+
     // Sets several parameters inside gestures as one undo step, as a single edit in the editor does: a Style that
     // writes its own settings (comp1's, limiter1's), or Match writing Gain. Through setTogether, so the host sees every
     // gesture begin before the first value changes; inside one transaction, so the step is one however the host orders
@@ -58,7 +68,7 @@ public:
     void redo();
 
     // True from the start of an edit until it is finished: during a drag, for one.
-    bool isEditing() const { return upToDate() && editInProgress(); }
+    bool isEditing() const { return applying || (upToDate() && editInProgress()); }
 
     // A session was restored: the history empties, and the edit in progress is forgotten. From any
     // thread, as hosts restore state from theirs; the message thread catches up on its next call.
@@ -73,6 +83,7 @@ private:
     };
     struct Step
     {
+        Action action;
         std::vector<Change> changes;
         juce::ValueTree outsideBefore, outsideAfter; // invalid when the step left it alone
     };
@@ -89,7 +100,9 @@ private:
     void openStep();
     void closeStep();
     std::vector<float> values() const;
-    void apply (const Step& step, bool forward);
+    bool apply (const Step&, Direction);
+    void transfer (std::vector<Step>& from, std::vector<Step>& to, Direction);
+    void remember (Step);
 
     // Long enough for any session; the oldest steps go first.
     static constexpr size_t maxSteps = 500;

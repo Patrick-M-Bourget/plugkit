@@ -404,3 +404,128 @@ TEST_CASE ("An edit that changes nothing adds no undo step, and a gesture end wi
     CHECK (host.history.undoSteps() == 0);
     CHECK (host.history.canRedo());
 }
+
+namespace
+{
+using Direction = plugkit::ui::EditHistory::Direction;
+
+// A host may reassert the same value or replace it before the last gesture
+// returns. Only the action knows which parameters it can still replay.
+struct ReentrantHost final : juce::AudioProcessorListener
+{
+    Host& host;
+    bool armed = false, sameValue = false;
+    int shapeNotifications = 0;
+
+    explicit ReentrantHost (Host& h) : host (h) { host.processor.addListener (this); }
+    ~ReentrantHost() override { host.processor.removeListener (this); }
+
+    void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails&) override {}
+    void audioProcessorParameterChanged (juce::AudioProcessor*, int index, float) override
+    {
+        if (index == host.parameter (TestProcessor::shapeId).getParameterIndex())
+            ++shapeNotifications;
+    }
+    void audioProcessorParameterChangeGestureEnd (juce::AudioProcessor*, int) override
+    {
+        if (! armed) return;
+        armed = false;
+        CHECK (host.history.isEditing());
+        host.history.undo();
+        host.history.redo();
+        CHECK_FALSE (host.history.performGuarded ([] (Direction) { return true; }));
+        auto& shape = host.parameter (TestProcessor::shapeId);
+        shape.setValueNotifyingHost (sameValue ? shape.getValue() : shape.convertTo0to1 (2.0f));
+    }
+};
+} // namespace
+
+TEST_CASE ("Guarded history replays only the changes still owned after gesture end", "[guarded-history]")
+{
+    for (bool same : { false, true })
+    {
+        Host host;
+        ReentrantHost callback (host);
+        callback.sameValue = same;
+        auto& history = host.history;
+        host.edit (TestProcessor::frequencyId, 500.0f);
+        auto& gain = host.parameter (TestProcessor::gainId);
+        auto& shape = host.parameter (TestProcessor::shapeId);
+        int calls = 0;
+        callback.armed = true;
+        const auto accepted = history.performGuarded ([&, ownsShape = true] (Direction direction) mutable
+        {
+            ++calls;
+            const bool undo = direction == Direction::undo;
+            const int previous = callback.shapeNotifications;
+            gain.beginChangeGesture();
+            if (ownsShape) shape.beginChangeGesture();
+            gain.setValueNotifyingHost (gain.convertTo0to1 (undo ? 0.0f : 6.0f));
+            if (ownsShape) shape.setValueNotifyingHost (shape.convertTo0to1 (undo ? 0.0f : 3.0f));
+            gain.endChangeGesture();
+            if (ownsShape) shape.endChangeGesture();
+            if (callback.shapeNotifications != previous + 1) ownsShape = false;
+            return true;
+        });
+        REQUIRE (accepted);
+        REQUIRE_FALSE (callback.armed);
+        REQUIRE (history.undoSteps() == 2);
+        CHECK (callback.shapeNotifications == 2);
+        history.undo();
+        CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (0.0, 1.0e-4));
+        CHECK (host.value (TestProcessor::shapeId) == (same ? 3.0f : 2.0f));
+        history.undo();
+        CHECK_THAT (host.value (TestProcessor::frequencyId), WithinRel (1000.0f, 1.0e-4f));
+        history.redo();
+        history.redo();
+        CHECK_THAT (host.value (TestProcessor::gainId), WithinAbs (6.0, 1.0e-4));
+        CHECK (host.value (TestProcessor::shapeId) == (same ? 3.0f : 2.0f));
+        CHECK (callback.shapeNotifications == 2);
+        CHECK (calls == 3);
+        CHECK_FALSE (history.isEditing());
+        CHECK_FALSE (history.canRedo());
+    }
+}
+
+TEST_CASE ("A declined guarded action leaves ordinary undo and redo intact", "[guarded-history]")
+{
+    Host host;
+    auto& history = host.history;
+    int calls = 0;
+    const auto decline = [&] (Direction) { ++calls; return false; };
+    host.edit (TestProcessor::gainId, 6.0f);
+    host.edit (TestProcessor::shapeId, 3.0f);
+    history.undo();
+    history.beginTransaction();
+    CHECK_FALSE (history.performGuarded (decline));
+    history.endTransaction();
+    CHECK (calls == 0);
+    CHECK_FALSE (history.performGuarded (decline));
+    CHECK (calls == 1);
+    REQUIRE (history.undoSteps() == 1);
+    REQUIRE (history.canRedo());
+    history.redo();
+    CHECK (host.value (TestProcessor::shapeId) == 3.0f);
+    CHECK (history.undoSteps() == 2);
+}
+
+TEST_CASE ("Interrupted guarded replay retires its step and a restore invalidates both stacks", "[guarded-history]")
+{
+    for (bool restore : { false, true })
+    {
+        Host host;
+        auto& history = host.history;
+        host.edit (TestProcessor::gainId, 6.0f);
+        REQUIRE (history.performGuarded ([&] (Direction direction)
+        {
+            if (direction == Direction::initial) return true;
+            if (restore) history.sessionRestored();
+            return restore;
+        }));
+        history.undo();
+        CHECK_FALSE (history.canRedo());
+        CHECK (history.undoSteps() == (restore ? 0 : 1));
+        host.edit (TestProcessor::shapeId, 3.0f);
+        CHECK (history.undoSteps() == (restore ? 1 : 2));
+    }
+}
