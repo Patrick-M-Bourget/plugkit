@@ -406,6 +406,10 @@ public:
     // and the stage keeps it whether it is read or not, at the cost of a few pointers. What Detection Audition plays.
     const DetectionSignal& detectionSignal() const { return heard; }
 
+    // Last held level used by the threshold comparison. Processing thread only,
+    // after a nonempty block. Offline marked replay uses one sample per block.
+    double heldDetectorDb() const noexcept { return heldDb; }
+
     // How many samples detectionSignal() ran ahead of the audio the last process() played: with Gate Lookahead on
     // (switched on, or crossfading to on), its Gate Lookahead, rounded to a whole sample as the Gate hears it; else
     // 0. Delayed by this much, the detection signal plays in time with the audio.
