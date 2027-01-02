@@ -161,7 +161,7 @@ def parse_header(header: Path) -> tuple[dict[str, dict], dict[tuple[str, str], i
             group["tokens"].append({"name": kebab(source_name), "value": value, "usage": usage})
             continue
 
-        declaration = re.match(r"constexpr\s+(?:float|int)\s+(.+);", code)
+        declaration = re.match(r"constexpr\s+(?:float|double|int)\s+(.+);", code)
         if declaration:
             for part in re.split(r",\s*(?=[A-Za-z_]\w*\s*=)", declaration.group(1)):
                 item = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*", part)
