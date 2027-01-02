@@ -36,11 +36,11 @@ struct OutputExtras
     // Dry and Wet, the levels the plugin's unprocessed and processed paths are summed at (dB, Off at the bottom):
     // level sliders under Output Pan, each reading its name at the left and its level at the right ("Off", "-6.0 dB").
     juce::String dry, wet;
-    juce::String dryTooltip = "Dry: the unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off";
-    juce::String wetTooltip = "Wet: the processed signal's level. Double-click for 0 dB";
+    juce::String dryHelp = "The unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off";
+    juce::String wetHelp = "The processed signal's level. Double-click for 0 dB";
     // The output limiter's switch, "L", in the toggle row after Auto Gain.
     juce::String limiter;
-    juce::String limiterTooltip = "Limiter: keeps the output from passing the Ceiling";
+    juce::String limiterHelp = "Keeps the output from passing the Ceiling";
 
     bool hasCeiling() const { return ceiling.isNotEmpty(); }
     bool hasDryWet() const { return dry.isNotEmpty() && wet.isNotEmpty(); }
@@ -71,7 +71,7 @@ struct OutputPopoverOptions
     // With ids.autoGain empty (OutputParameterIds::withoutAutoGain()) the popover has no Auto Gain toggle.
     OutputParameterIds ids;
     // What Auto Gain's toggle says it does: eq1's reads "so EQ changes are heard without a loudness bias".
-    juce::String autoGainTooltip = "Auto Gain: compensates the output level so changes are heard without a loudness bias";
+    juce::String autoGainHelp = "Compensates the output level so changes are heard without a loudness bias";
     // The optional pieces the plugin's output has (OutputExtras); none by default.
     OutputExtras extras;
     // Output Pan lives on the gain knob's outer ring. Set false for the separate slider.

@@ -181,7 +181,8 @@ TEST_CASE ("The output popover's controls set their parameters")
     CHECK (host.undoSteps() == steps + 1);
     harness::settle();
     CHECK (panMode.getButtonText() == "M/S");
-    CHECK (panMode.getTooltip().contains ("Pan Mode"));
+    CHECK (panMode.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&panMode).title == "Pan Mode");
 
     auto& pan = host.titled<juce::Slider> ("Output Pan");
     CHECK (host.popover.panReadout() == "Centre");
@@ -216,22 +217,29 @@ TEST_CASE ("The output popover's controls set their parameters")
     }
 }
 
-TEST_CASE ("The output popover's controls carry eq1's tooltips, the Auto Gain one the plugin's own if it gives one")
+TEST_CASE ("Output controls explain their actions in the help strip and retain the Phase Invert name")
 {
     Footer host;
-    CHECK (host.titled<juce::Slider> ("Output Pan").getTooltip() == "Output Pan: drag; double-click to centre");
-    CHECK (host.titled<juce::Button> ("Phase Invert").getTooltip() == "Phase Invert");
-    CHECK (host.titled<juce::Button> ("Auto Gain").getTooltip() == plugkit::ui::OutputPopover::Options {}.autoGainTooltip);
-    CHECK (host.titled<juce::Button> ("Pan Mode").getTooltip()
-           == "Pan Mode L/R: Output Pan balances Left against Right. Click for M/S");
+    auto& pan = host.titled<juce::Slider> ("Output Pan");
+    auto& phase = host.titled<juce::Button> ("Phase Invert");
+    auto& gain = host.titled<juce::Button> ("Auto Gain");
+    auto& mode = host.titled<juce::Button> ("Pan Mode");
+    CHECK (pan.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&pan).text.contains ("double-click"));
+    CHECK (phase.getTooltip() == "Phase Invert");
+    CHECK (staple::helpAt (&phase).text.contains ("polarity"));
+    CHECK (gain.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&gain).text == plugkit::ui::OutputPopover::Options {}.autoGainHelp);
+    CHECK (mode.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&mode).text.contains ("Mid against Side"));
 
     plugkit::ui::OutputPopover::Options eq1Text;
-    eq1Text.autoGainTooltip = "Auto Gain: compensates the output level so EQ changes are heard without a loudness bias";
+    eq1Text.autoGainHelp = "Compensates the output level so EQ changes are heard without a loudness bias";
     plugkit::ui::OutputPopover own (host.processor, host.processor.parameterState(), eq1Text);
     bool found = false;
     for (auto* child : own.getChildren())
         if (child->getTitle() == "Auto Gain")
-            found = dynamic_cast<juce::Button&> (*child).getTooltip() == eq1Text.autoGainTooltip;
+            found = dynamic_cast<juce::Button&> (*child).getTooltip().isEmpty() && staple::helpAt (child).text == eq1Text.autoGainHelp;
     CHECK (found);
 }
 
@@ -511,7 +519,8 @@ TEST_CASE ("The optional pieces set their own parameters: Ceiling, Dry and Wet a
     CHECK_FALSE (limiter.getToggleState());
     limiter.setToggleState (true, juce::sendNotificationSync);
     CHECK (host.value (plugkit::test::TestProcessor::bypassId) == 1.0f);
-    CHECK (limiter.getTooltip() == "Limiter: keeps the output from passing the Ceiling");
+    CHECK (limiter.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&limiter).text == "Keeps the output from passing the Ceiling");
 }
 
 TEST_CASE ("Ceiling's ring shows the limiter's Gain Reduction the plugin gives, from the top of its range")
@@ -922,7 +931,7 @@ TEST_CASE ("Output popover snapshots: with Output Pan's slider, with its ring", 
     }
 }
 
-TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and Wet keep the plain width with their own tooltips")
+TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and Wet keep the plain width with their own help lines")
 {
     int plainHeight = 0;
     {
@@ -945,8 +954,10 @@ TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and W
         Footer host (std::move (extras));
         REQUIRE (host.popover.drySlider() != nullptr);
         REQUIRE (host.popover.wetSlider() != nullptr);
-        CHECK (host.popover.drySlider()->getTooltip() == "Dry: the unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off");
-        CHECK (host.popover.wetSlider()->getTooltip() == "Wet: the processed signal's level. Double-click for 0 dB");
+        CHECK (host.popover.drySlider()->getTooltip().isEmpty());
+        CHECK (staple::helpAt (host.popover.drySlider()).text == "The unprocessed signal's level, summed with Wet for parallel processing. Double-click for Off");
+        CHECK (host.popover.wetSlider()->getTooltip().isEmpty());
+        CHECK (staple::helpAt (host.popover.wetSlider()).text == "The processed signal's level. Double-click for 0 dB");
         CHECK (host.popover.ceilingKnob() == nullptr);
         CHECK (host.popover.limiterToggle() == nullptr);
         CHECK (host.popover.getCardBounds().getWidth() == 200 + 2 * staple::tokens::popover::edge);
@@ -954,7 +965,7 @@ TEST_CASE ("Output popover pieces alone: Dry without Wet adds neither, Dry and W
     }
 }
 
-TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone with the plugin's tooltip")
+TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone with the plugin's help line")
 {
     int plainHeight = 0;
     {
@@ -976,10 +987,11 @@ TEST_CASE ("Output popover pieces alone: a Ceiling without a ring, and L alone w
     {
         plugkit::ui::OutputExtras extras;
         extras.limiter = plugkit::test::TestProcessor::bypassId;
-        extras.limiterTooltip = "Limiter: the plugin's own words";
+        extras.limiterHelp = "The plugin's own words";
         Footer host (std::move (extras));
         REQUIRE (host.popover.limiterToggle() != nullptr);
-        CHECK (host.popover.limiterToggle()->getTooltip() == "Limiter: the plugin's own words");
+        CHECK (host.popover.limiterToggle()->getTooltip().isEmpty());
+        CHECK (staple::helpAt (host.popover.limiterToggle()).text == "The plugin's own words");
         CHECK (host.popover.ceilingKnob() == nullptr);
         CHECK (host.popover.getCardBounds().getWidth() == 200 + 2 * staple::tokens::popover::edge);
         CHECK (host.popover.getCardBounds().getHeight() == plainHeight);

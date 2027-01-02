@@ -53,9 +53,9 @@ private:
 class FooterReadout : public staple::TextChip
 {
 public:
-    // Titled by its setting ("Saturation"), with the short label it shrinks to ("SAT") and a tooltip saying what it
+    // Titled by its setting ("Saturation"), with the short label it shrinks to ("SAT") and a help line saying what it
     // reads and that a click opens its popover.
-    FooterReadout (const juce::String& title, const juce::String& label, const juce::String& tooltip);
+    FooterReadout (const juce::String& title, const juce::String& label, const juce::String& helpText);
 
     // The width it needs to show its label: the least a footer gives it.
     void setShortLabel (const juce::String& text)
@@ -74,8 +74,8 @@ public:
     bool isOpen() const { return open; }
 
     // Lets a drag, the up and down keys and a double-click move its setting, settingName ("Output Gain"), through
-    // setting(); tooltip replaces its tooltip, to say so.
-    void makeDraggable (const juce::String& settingName, const juce::String& tooltip);
+    // setting(); helpText replaces the previous help line.
+    void makeDraggable (const juce::String& settingName, const juce::String& helpText);
     bool isDraggable() const { return draggable; }
     // The hidden slider a drag moves, for the plugin to attach to the setting's parameter.
     KeyboardSlider& setting() { return slider; }

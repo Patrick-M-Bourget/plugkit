@@ -75,7 +75,6 @@ OutputMeter::OutputMeter (OutputLevelSource& s) : EditorTick::Client (static_cas
         clipLights[static_cast<size_t> (ch)] = std::make_unique<ClipLight> (*this, ch);
         addChildComponent (*clipLights[static_cast<size_t> (ch)]);
     }
-    setTooltip ("Output Meter: click a Clip Light to put both out");
     // Tab reaches the Clip Lights, which Space or Return puts out; a click leaves focus where it was.
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (false);

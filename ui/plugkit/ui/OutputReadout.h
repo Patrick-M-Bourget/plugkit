@@ -36,7 +36,7 @@ public:
     bool monitorActive() const { return monitoring; }
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
-    // Draggable as Output Gain, with a tooltip saying so (FooterReadout::makeDraggable).
+    // Draggable as Output Gain, with a help line saying so (FooterReadout::makeDraggable).
     void makeDraggable();
     KeyboardSlider& outputGain() { return setting(); }
 

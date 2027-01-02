@@ -82,14 +82,13 @@ int GainScaleReadout::getIdealWidth() const
            + std::max (gainScaleWidth, staple::textWidth (readoutFont(), "200%") + 2 * readoutPadding);
 }
 
-FooterReadout::FooterReadout (const juce::String& title, const juce::String& l, const juce::String& tooltip)
+FooterReadout::FooterReadout (const juce::String& title, const juce::String& l, const juce::String& helpText)
     : staple::TextChip ({}, Look::plain), label (l)
 {
     setName (title);
     setTitle (title);
     setTextIsValue (true);
-    setTooltip (tooltip);
-    staple::setHelp (*this, staple::helpLineOf (tooltip), title);
+    staple::setHelp (*this, staple::helpLineOf (helpText), title);
     setInk (colour::text1);
 }
 
@@ -105,13 +104,12 @@ void FooterReadout::setOpen (bool o)
     setChevron (footerChevron (8.0f, open));
 }
 
-void FooterReadout::makeDraggable (const juce::String& settingName, const juce::String& tooltip)
+void FooterReadout::makeDraggable (const juce::String& settingName, const juce::String& helpText)
 {
     draggable = true;
     slider.setName (settingName);
     slider.setTitle (settingName);
-    setTooltip (tooltip);
-    staple::setHelp (*this, staple::helpLineOf (tooltip), getTitle());
+    staple::setHelp (*this, staple::helpLineOf (helpText), getTitle());
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
 }

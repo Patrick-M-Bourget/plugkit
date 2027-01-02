@@ -187,8 +187,6 @@ public:
         surface.stateChanged();
         const bool midSide = getToggleState();
         setButtonText (midSide ? "M/S" : "L/R");
-        setTooltip (midSide ? "Pan Mode M/S: Output Pan balances Mid against Side. Click for L/R"
-                            : "Pan Mode L/R: Output Pan balances Left against Right. Click for M/S");
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool down) override
@@ -221,7 +219,6 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         outputPan.setArrowSteps (5.0, 1.0);
         outputPan.setDoubleClickReturnValue (true, 0.0);
         outputPan.setDragStep (1.0);
-        outputPan.setTooltip ("Output Pan: drag; double-click to centre");
         outputPan.readout = [this] (double pan) -> PopoverSlider::Readout {
             const bool midSide = panMode->getToggleState();
             return { midSide ? "Mid" : "L", outputPanText (pan, midSide), midSide ? "Side" : "R" };
@@ -239,7 +236,6 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
         autoGain.setTitle (parameterOf (state, ids.autoGain).getName (100));
 
     phaseInvert.setTooltip ("Phase Invert");
-    autoGain.setTooltip (options.autoGainTooltip);
     if (auto* parameter = state.getParameter ("mix"))
     {
         mix = std::make_unique<staple::Knob> (knobDiameter, "Mix");
@@ -275,8 +271,7 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     }
     if (extras.hasDryWet())
     {
-        const auto level = [&state] (std::unique_ptr<PopoverSlider>& slider, std::unique_ptr<SliderAttachment>& attachment, const juce::String& id,
-                                     const juce::String& tooltip) {
+        const auto level = [&state] (std::unique_ptr<PopoverSlider>& slider, std::unique_ptr<SliderAttachment>& attachment, const juce::String& id) {
             auto& parameter = parameterOf (state, id);
             slider = std::make_unique<PopoverSlider> (PopoverSlider::Fill::fromLeft, parameter.getName (100));
             attachment = std::make_unique<SliderAttachment> (state, id, *slider);
@@ -284,19 +279,16 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
             slider->readout = [title = slider->getTitle()] (double db) {
                 return PopoverSlider::Readout { title, {}, std::isinf (db) ? juce::String ("Off") : valueText::signedDb (db) };
             };
-            slider->setTooltip (tooltip);
         };
-        level (dry, dryAttachment, extras.dry, extras.dryTooltip);
-        level (wet, wetAttachment, extras.wet, extras.wetTooltip);
+        level (dry, dryAttachment, extras.dry);
+        level (wet, wetAttachment, extras.wet);
     }
     if (extras.hasLimiter())
     {
         limiter = std::make_unique<OutputToggle> ("Limiter", std::nullopt, "L");
         limiterAttachment = std::make_unique<ButtonAttachment> (state, extras.limiter, *limiter);
         limiter->setTitle (parameterOf (state, extras.limiter).getName (100));
-        limiter->setTooltip (extras.limiterTooltip);
     }
-    // What each says in the help strip: the plugin's tooltips where it gives them, without their leading name.
     staple::setHelp (outputGain, "Drag up for louder. Return to type. Arrows step 1 dB. Hold Shift with arrows or wheel for 0.1 dB. Double-click for 0 dB.", "Output Gain");
     if (panRing != nullptr)
         staple::setHelp (*panRing, "Drag to balance. Return to type. Double-click to centre. Arrows step 5%. Hold Shift with arrows or wheel for 1%.", "Output Pan");
@@ -305,15 +297,15 @@ OutputPopover::OutputPopover (juce::AudioProcessor& p, juce::AudioProcessorValue
     staple::setHelp (*panMode, "Whether Output Pan balances Left against Right, or Mid against Side", "Pan Mode");
     staple::setHelp (phaseInvert, "Flips the output's polarity, to line it up with another track", "Phase Invert");
     if (ids.hasAutoGain())
-        staple::setHelp (autoGain, staple::helpLineOf (options.autoGainTooltip), autoGain.getTitle());
+        staple::setHelp (autoGain, options.autoGainHelp, autoGain.getTitle());
     if (ceiling != nullptr)
         staple::setHelp (*ceiling, "The highest level the output may reach; drag down to leave more headroom", ceiling->getTitle());
     if (dry != nullptr)
-        staple::setHelp (*dry, staple::helpLineOf (extras.dryTooltip), dry->getTitle());
+        staple::setHelp (*dry, extras.dryHelp, dry->getTitle());
     if (wet != nullptr)
-        staple::setHelp (*wet, staple::helpLineOf (extras.wetTooltip), wet->getTitle());
+        staple::setHelp (*wet, extras.wetHelp, wet->getTitle());
     if (limiter != nullptr)
-        staple::setHelp (*limiter, staple::helpLineOf (extras.limiterTooltip), limiter->getTitle());
+        staple::setHelp (*limiter, extras.limiterHelp, limiter->getTitle());
     // Output Pan's readout names Pan Mode's sides.
     panMode->onStateChange = [this] {
         outputPan.repaint();
