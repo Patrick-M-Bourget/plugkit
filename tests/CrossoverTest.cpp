@@ -9,8 +9,11 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <complex>
+#include <cstdint>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -328,4 +331,182 @@ TEST_CASE ("A Crossover keeps a crossover set before prepare, lands a glide at o
                 CHECK (bandsA[i] == bandsC[i]);
         }
     }
+}
+
+// Frozen regression for plugkit#683. Identical twins, except one receives a rejected command.
+// Count mismatches without invoking Catch or allocating on the guarded audio path.
+namespace
+{
+struct Crossover683Result
+{
+    int stateErrors = 0, sampleErrors = 0, controlErrors = 0;
+    std::size_t allocations = 0;
+};
+
+bool same683 (double a, double b)
+{
+    return std::isfinite (a) && std::isfinite (b)
+        && std::bit_cast<std::uint64_t> (a) == std::bit_cast<std::uint64_t> (b);
+}
+
+void compare683 (const Crossover& a, const Crossover& b, Crossover683Result& result)
+{
+    result.stateErrors += a.bands() != b.bands() || a.splitCount() != b.splitCount();
+    for (int s = 0; s < Crossover::maxSplits; ++s)
+        result.stateErrors += ! same683 (a.frequency (s), b.frequency (s));
+}
+
+void render683 (Crossover& a, Crossover& b, int channels, int samples, Crossover683Result& result)
+{
+    compare683 (a, b, result);
+    for (int n = 0; n < samples; ++n)
+    {
+        a.step();
+        b.step();
+        compare683 (a, b, result);
+        for (int channel = 0; channel < channels; ++channel)
+        {
+            const double x = 0.6 * std::sin (0.041 * n + 0.37 * channel)
+                           + 0.15 * std::cos (0.37 * n + 1.1 * channel);
+            const auto av = a.process (channel, x), bv = b.process (channel, x);
+            for (int band = 0; band < Crossover::maxBands; ++band)
+                result.sampleErrors += ! same683 (av[static_cast<std::size_t> (band)], bv[static_cast<std::size_t> (band)]);
+        }
+    }
+}
+
+using FrequencySetter683 = void (Crossover::*) (int, double);
+
+// stage 0: steady; 1: active glide; 2: before first prepare (default or set destination);
+// 3: dormant split becomes active. Every rejection must be a complete no-op.
+Crossover683Result rejection683 (int stage, int bandCount, int channels, int split,
+                                 FrequencySetter683 setter, bool explicitTarget = true)
+{
+    Crossover a, b;
+    Crossover683Result result;
+    {
+        plugkit::test::AllocationGuard guard;
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        constexpr double rate = 48000.0;
+        if (stage == 2)
+        {
+            if (explicitTarget)
+            {
+                (a.*setter) (split, 30000.0);
+                (b.*setter) (split, 30000.0);
+            }
+            (a.*setter) (split, nan);
+            a.prepare (rate, bandCount);
+            b.prepare (rate, bandCount);
+        }
+        else if (stage == 3)
+        {
+            a.prepare (rate, 2);
+            b.prepare (rate, 2);
+            a.setFrequency (split, 30000.0);
+            b.setFrequency (split, 30000.0);
+            (a.*setter) (split, nan);
+            render683 (a, b, channels, 257, result);
+            a.prepare (96000.0, bandCount);
+            b.prepare (96000.0, bandCount);
+        }
+        else
+        {
+            a.prepare (rate, bandCount);
+            b.prepare (rate, bandCount);
+            a.setFrequencyNow (split, 850.0);
+            b.setFrequencyNow (split, 850.0);
+            render683 (a, b, channels, 257, result);
+            if (stage == 1)
+            {
+                a.setFrequency (split, 3600.0);
+                b.setFrequency (split, 3600.0);
+                render683 (a, b, channels, 113, result);
+                result.controlErrors += ! (b.frequency (split) > 850.0 && b.frequency (split) < 3600.0);
+            }
+            (a.*setter) (split, nan);
+        }
+        render683 (a, b, channels, 257, result);
+        (a.*setter) (split, nan); // repeated bad command while audio is live
+        render683 (a, b, channels, 9600, result);
+        if (stage == 1)
+            result.controlErrors += ! same683 (b.frequency (split), 3600.0);
+
+        // Reprepare before a valid replacement: exposes a corrupted destination even if live output seemed fine.
+        a.prepare (96000.0, bandCount);
+        b.prepare (96000.0, bandCount);
+        render683 (a, b, channels, 257, result);
+        (a.*setter) (split, 1900.0);
+        (b.*setter) (split, 1900.0);
+        render683 (a, b, channels, 24000, result);
+        result.controlErrors += ! same683 (b.frequency (split), 1900.0);
+        result.allocations = guard.allocations();
+    }
+    return result;
+}
+
+// Infinity is not NaN: retain existing lower/upper clamps for both setters.
+Crossover683Result clamp683 (FrequencySetter683 setter, bool positive)
+{
+    Crossover a, b;
+    Crossover683Result result;
+    {
+        plugkit::test::AllocationGuard guard;
+        constexpr double rate = 44100.0;
+        const double edge = positive ? Crossover::highestShare * rate : Crossover::lowestFrequency;
+        const double inf = std::numeric_limits<double>::infinity();
+        a.prepare (rate, 4);
+        b.prepare (rate, 4);
+        render683 (a, b, 2, 257, result);
+        (a.*setter) (1, positive ? inf : -inf);
+        (b.*setter) (1, edge);
+        render683 (a, b, 2, 9600, result);
+        result.controlErrors += ! same683 (b.frequency (1), edge);
+        // Valid finite requests still work after a clamped infinity.
+        (a.*setter) (1, 2200.0);
+        (b.*setter) (1, 2200.0);
+        render683 (a, b, 2, 9600, result);
+        result.controlErrors += ! same683 (b.frequency (1), 2200.0);
+        result.allocations = guard.allocations();
+    }
+    return result;
+}
+
+} // namespace
+
+TEST_CASE ("Crossover rejects NaN without changing a valid destination or glide", "[crossover683]")
+{
+    for (const auto setter : { &Crossover::setFrequency, &Crossover::setFrequencyNow })
+        for (int bands = 2; bands <= 4; ++bands)
+            for (int channels = 1; channels <= 2; ++channels)
+                for (int split = 0; split < bands - 1; ++split)
+                    for (int stage = 0; stage < 4; ++stage)
+                    {
+                        if (stage == 3 && split == 0) continue;
+                        for (const bool explicitTarget : { false, true })
+                        {
+                            if (stage != 2 && ! explicitTarget) continue;
+                            CAPTURE (bands, channels, split, stage, explicitTarget,
+                                     setter == &Crossover::setFrequencyNow);
+                            const auto result = rejection683 (stage, bands, channels, split, setter, explicitTarget);
+                            CHECK (result.controlErrors == 0);
+                            CHECK (result.allocations == 0);
+                            CHECK (result.stateErrors == 0);
+                            CHECK (result.sampleErrors == 0);
+                        }
+                    }
+}
+
+TEST_CASE ("Crossover keeps infinity and finite frequency clamps", "[crossover683]")
+{
+    for (const auto setter : { &Crossover::setFrequency, &Crossover::setFrequencyNow })
+        for (const bool positive : { false, true })
+        {
+            CAPTURE (positive, setter == &Crossover::setFrequencyNow);
+            const auto result = clamp683 (setter, positive);
+            CHECK (result.controlErrors == 0);
+            CHECK (result.allocations == 0);
+            CHECK (result.stateErrors == 0);
+            CHECK (result.sampleErrors == 0);
+        }
 }
