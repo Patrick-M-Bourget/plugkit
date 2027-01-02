@@ -77,6 +77,8 @@ public:
     // Sets crossover split (0 for the lowest) to glide to hz, clamped to [lowestFrequency, highestShare * rate].
     void setFrequency (int split, double hz)
     {
+        if (std::isnan (hz))
+            return;
         auto& s = splits[static_cast<std::size_t> (std::clamp (split, 0, maxSplits - 1))];
         s.target = hz;
         s.glide.setTarget (clamped (hz));
@@ -84,6 +86,8 @@ public:
     // The same, there at once (a session loading, not playing).
     void setFrequencyNow (int split, double hz)
     {
+        if (std::isnan (hz))
+            return;
         setFrequency (split, hz);
         auto& s = splits[static_cast<std::size_t> (std::clamp (split, 0, maxSplits - 1))];
         s.glide.reset (clamped (hz));
