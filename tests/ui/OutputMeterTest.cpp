@@ -17,6 +17,8 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/staple/Tokens.h"
 
+#include "plugkit/ui/staple/Help.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -324,6 +326,8 @@ TEST_CASE ("The Output Meter's rail: a 6 x 4 Clip Light at the top and a 6 px ba
     MeterProcessor processor;
     processor.channels = GENERATE (1, 2);
     OutputMeter meter (processor);
+    CHECK (meter.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&meter).text.contains ("clear clips"));
     const auto image = paintMeter (meter, 500);
 
     const std::vector<int> expected = processor.channels == 1 ? std::vector<int> { 17, 18, 19, 20, 21, 22 }

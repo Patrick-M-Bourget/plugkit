@@ -10,6 +10,8 @@
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/staple/LookAndFeel.h"
 
+#include "plugkit/ui/staple/Help.h"
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -130,7 +132,8 @@ TEST_CASE ("The Output readout reads as its value, draws text4 while not applied
     REQUIRE (readout.getWidth() == 70);
     CHECK (readout.getTitle() == "Output");
     CHECK (readout.getButtonText() == "+0.0 dB");
-    CHECK (readout.getTooltip().startsWith ("Output"));
+    CHECK (readout.getTooltip().isEmpty());
+    CHECK (staple::helpAt (&readout).title == "Output");
     auto* handler = readout.getAccessibilityHandler();
     REQUIRE (handler != nullptr);
     REQUIRE (handler->getValueInterface() != nullptr);
@@ -213,7 +216,7 @@ TEST_CASE ("A readout not made draggable moves nothing on a drag or up and down,
     // Its hidden slider is attached, so only the readout's own handling keeps Gain still.
     juce::SliderParameterAttachment attachment { host.parameter (plugkit::test::TestProcessor::gainId), host.output.outputGain() };
     CHECK_FALSE (host.output.isDraggable());
-    CHECK_FALSE (host.output.getTooltip().contains ("Drag"));
+    CHECK_FALSE (staple::helpAt (&host.output).text.contains ("Drag"));
     juce::Component& c = host.output;
     const juce::Point<float> from { 10.0f, 10.0f }, to { 10.0f, -10.0f };
     c.mouseDown (harness::mouseEvent (c, from, juce::ModifierKeys::leftButtonModifier, from));
@@ -335,7 +338,7 @@ TEST_CASE ("The output popover stays anchored when the footer moves with the edi
 TEST_CASE ("A draggable Output readout steps Output Gain on up and down as a Knob does, each press one undo step, and opens the popover on Return")
 {
     DraggableFooter host;
-    CHECK (host.output.getTooltip().contains ("Drag"));
+    CHECK (staple::helpAt (&host.output).text.contains ("Drag"));
     host.output.grabKeyboardFocus();
     REQUIRE (host.output.hasKeyboardFocus (false));
     const int steps = host.undoSteps();
